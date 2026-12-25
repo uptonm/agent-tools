@@ -22,12 +22,12 @@ import type {
   TaskLine,
 } from "../../../queue/overview";
 import { ago } from "../../../server/time";
-import type { WorkerModel } from "../../../workers/workers";
 import { Address, Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
 
 type Press = (form: FormData) => Promise<void>;
+type WorkerModel = NonNullable<Overview["models"]>[number];
 
 /** What the buttons do. Only the page has them, with the owner's own sign-in. */
 export interface Presses {
