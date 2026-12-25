@@ -1,0 +1,138 @@
+import { expect, test } from "bun:test";
+import { connectors } from "@agent-tools/catalog";
+import type { ApiCall } from "@agent-tools/internal/api";
+import { loadApi } from "../apps/mcp/access/api-catalog";
+import { change } from "../apps/mcp/access/permissions";
+import { standard } from "../apps/mcp/access/presets";
+import { startInProcess } from "./app-in-process";
+import { OWNER } from "./fake-clerk";
+import { rerouteGithub } from "./fake-github";
+import { REPO } from "./fake-github-data";
+import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { callAs } from "./mcp-caller";
+
+const github = connectors.find(({ service }) => service === "github");
+if (!github) throw new Error("GitHub is missing.");
+const generated = await loadApi(github);
+if (!generated) throw new Error("GitHub API tools are missing.");
+
+function callFor(path: string, method: ApiCall["method"] = "GET") {
+  const call = generated?.api.calls.find(
+    (call) => call.path === path && call.method === method,
+  );
+  if (!call) throw new Error(`No API call for ${method} ${path}.`);
+  return call;
+}
+
+test("GitHub API access, one right on the key, secrets and a missing group through MCP", async () => {
+  const fake = startFakeGithub();
+  const undo = rerouteGithub(fake.url);
+  const stack = await startInProcess();
+  const original = globalThis.fetch;
+  let sends = 0;
+  globalThis.fetch = Object.assign(
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (
+        url.pathname === `/repos/${REPO}/languages` &&
+        (input instanceof Request ? input.method : init?.method) !== "POST"
+      ) {
+        expect(init?.redirect).toBe("manual");
+        sends++;
+        return Response.json({
+          TypeScript: 12,
+          privateKey: "fixture-only-private",
+          token: "ghs_fixture_only_token_value",
+        });
+      }
+      return original(input, init);
+    },
+    original,
+  );
+  try {
+    const { app: installed, pem } = fake.register({ permissions: PERMISSIONS });
+    installed.isInstalled = true;
+    process.env.GITHUB_APP_ID = String(installed.id);
+    process.env.GITHUB_PRIVATE_KEY = pem;
+    const app = await import("../apps/mcp/db/agents");
+    const { saveConnection } = await import("../apps/mcp/db/connections");
+    const { changeFields } = await import("../apps/mcp/db/key-store");
+    const { callTool } = await import("../apps/mcp/calls/call-tool");
+    await saveConnection(OWNER, "github", {
+      installationId: `${installed.id * 10}`,
+    });
+    await changeFields(OWNER, "github", () => ({ defaultRepo: REPO }));
+    const clientId = "github-api-test";
+    await app.addAgent(OWNER, {
+      clientId,
+      name: "Muse",
+      returnsTo: "https://agent.example",
+    });
+    const id = (
+      await stack.database.query("select id from agents where client_id = $1", [
+        clientId,
+      ])
+    ).rows[0].id as string;
+    await app.allowAgent(OWNER, id, standard());
+    await app.setToolList(OWNER, id, "all");
+    const caller = async () => {
+      const agent = await app.findAgent(OWNER, id);
+      if (!agent) throw new Error("Expected the test agent.");
+      return agent;
+    };
+    const languages = callFor("/repos/{owner}/{repo}/languages");
+    const input = { owner: "octo", repo: "widgets" };
+    expect((await callAs(await caller(), languages.name, input)).isError).toBe(
+      true,
+    );
+    expect(
+      (await callTool(await caller(), "mcp", languages.name, input)).ok,
+    ).toBe(false);
+    expect(sends).toBe(0);
+
+    const allowed = change(
+      standard(),
+      ...generated.api.config.groups.map(
+        ({ name }) =>
+          ({
+            group: name,
+            setting: {
+              reads: "allow",
+              writes: "allow",
+              upTo: generated.api.update,
+            },
+          }) as const,
+      ),
+    );
+    await app.resetPermissions(OWNER, id, allowed);
+
+    const before = fake.given.length;
+    const success = await callAs(await caller(), "call_tool", {
+      name: languages.name,
+      input,
+    });
+    expect(success.isError).not.toBe(true);
+    expect(success.text).toContain("TypeScript");
+    expect(success.text).not.toContain("fixture-only-private");
+    expect(success.text).not.toContain("ghs_fixture_only_token_value");
+    const granted = fake.given[before];
+    expect(granted).toEqual({ metadata: "read" });
+    expect(fake.givenFor.at(-1)).toEqual(["widgets"]);
+
+    await app.changePermissions(OWNER, id, {
+      tool: languages.name,
+      setting: "off",
+      since: languages.since,
+    });
+    expect((await callAs(await caller(), languages.name, input)).isError).toBe(
+      true,
+    );
+  } finally {
+    globalThis.fetch = original;
+    undo();
+    delete process.env.GITHUB_APP_ID;
+    delete process.env.GITHUB_PRIVATE_KEY;
+    await stack.stop();
+    await fake.stop();
+  }
+}, 60_000);

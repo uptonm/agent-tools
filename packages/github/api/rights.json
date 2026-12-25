@@ -1,0 +1,4531 @@
+{
+  "DELETE /enterprises/{enterprise}/copilot/policies/coding_agent/organizations": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "enterprise_ai_controls" }]
+  },
+  "DELETE /enterprises/{enterprise}/copilot/policies/copilot_in_the_cloud/organizations": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "enterprise_ai_controls" }]
+  },
+  "DELETE /organizations/{org}/settings/billing/budgets/{budget_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/hosted-runners/images/custom/{image_definition_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_runner_custom_images" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/hosted-runners/images/custom/{image_definition_id}/versions/{version}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_runner_custom_images" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/hosted-runners/{hosted_runner_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/oidc/customization/properties/repo/{custom_property_name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/permissions/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/permissions/self-hosted-runners/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/policies/{policy_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/runner-groups/{runner_group_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/runner-groups/{runner_group_id}/runners/{runner_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/runners/{runner_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/runners/{runner_id}/labels": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/runners/{runner_id}/labels/{name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_secrets" }]
+  },
+  "DELETE /orgs/{org}/actions/secrets/{secret_name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [{ "access": "write", "permission": "organization_secrets" }]
+  },
+  "DELETE /orgs/{org}/actions/variables/{name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_actions_variables" }
+    ]
+  },
+  "DELETE /orgs/{org}/actions/variables/{name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_actions_variables" }
+    ]
+  },
+  "DELETE /orgs/{org}/agents/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_agent_secrets" }]
+  },
+  "DELETE /orgs/{org}/agents/secrets/{secret_name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [{ "access": "write", "permission": "organization_agent_secrets" }]
+  },
+  "DELETE /orgs/{org}/agents/variables/{name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_agent_variables" }
+    ]
+  },
+  "DELETE /orgs/{org}/agents/variables/{name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_agent_variables" }
+    ]
+  },
+  "DELETE /orgs/{org}/attestations/digest/{subject_digest}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "attestations" }]
+  },
+  "DELETE /orgs/{org}/attestations/{attestation_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "attestations" }]
+  },
+  "DELETE /orgs/{org}/blocks/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_user_blocking" }]
+  },
+  "DELETE /orgs/{org}/campaigns/{campaign_number}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_campaigns" }]
+  },
+  "DELETE /orgs/{org}/code-security/configurations/detach": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/code-security/configurations/{configuration_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/codespaces/access/selected_users": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_codespaces_settings" }
+    ]
+  },
+  "DELETE /orgs/{org}/codespaces/secrets/{secret_name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_codespaces_secrets" }
+    ]
+  },
+  "DELETE /orgs/{org}/codespaces/secrets/{secret_name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_codespaces_secrets" }
+    ]
+  },
+  "DELETE /orgs/{org}/copilot-spaces/{space_number}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_spaces" }
+    ]
+  },
+  "DELETE /orgs/{org}/copilot-spaces/{space_number}/collaborators/{actor_type}/{actor_identifier}": {
+    "any": false,
+    "needs": [
+      {
+        "access": "write",
+        "permission": "organization_copilot_seat_management"
+      }
+    ]
+  },
+  "DELETE /orgs/{org}/copilot-spaces/{space_number}/resources/{space_resource_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_spaces" }
+    ]
+  },
+  "DELETE /orgs/{org}/copilot/billing/selected_teams": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" },
+      {
+        "access": "write",
+        "permission": "organization_copilot_seat_management"
+      }
+    ]
+  },
+  "DELETE /orgs/{org}/copilot/billing/selected_users": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" },
+      {
+        "access": "write",
+        "permission": "organization_copilot_seat_management"
+      }
+    ]
+  },
+  "DELETE /orgs/{org}/copilot/coding-agent/permissions/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_agent_settings" }
+    ]
+  },
+  "DELETE /orgs/{org}/dependabot/secrets/{secret_name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_dependabot_secrets" }
+    ]
+  },
+  "DELETE /orgs/{org}/dependabot/secrets/{secret_name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_dependabot_secrets" }
+    ]
+  },
+  "DELETE /orgs/{org}/hooks/{hook_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_hooks" }]
+  },
+  "DELETE /orgs/{org}/interaction-limits": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/invitations/{invitation_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /orgs/{org}/issue-fields/{issue_field_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issue_fields" }]
+  },
+  "DELETE /orgs/{org}/issue-types/{issue_type_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issue_types" }]
+  },
+  "DELETE /orgs/{org}/members/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /orgs/{org}/members/{username}/codespaces/{codespace_name}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_codespaces" },
+      { "access": "write", "permission": "codespaces" }
+    ]
+  },
+  "DELETE /orgs/{org}/memberships/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /orgs/{org}/organization-roles/teams/{team_slug}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /orgs/{org}/organization-roles/teams/{team_slug}/{role_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /orgs/{org}/organization-roles/users/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /orgs/{org}/organization-roles/users/{username}/{role_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /orgs/{org}/outside_collaborators/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /orgs/{org}/private-registries/{secret_name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_private_registries" }
+    ]
+  },
+  "DELETE /orgs/{org}/projectsV2/{project_number}/items/{item_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_projects" }]
+  },
+  "DELETE /orgs/{org}/properties/installations/values/{property_name}": {
+    "any": false,
+    "needs": [
+      {
+        "access": "write",
+        "permission": "organization_external_properties_for_repos"
+      }
+    ]
+  },
+  "DELETE /orgs/{org}/properties/schema/{custom_property_name}": {
+    "any": false,
+    "needs": [
+      { "access": "admin", "permission": "organization_custom_properties" }
+    ]
+  },
+  "DELETE /orgs/{org}/rulesets/{ruleset_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/secret-scanning/custom-patterns": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/secret-scanning/custom-patterns/dry-runs/{dry_run_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/security-managers/teams/{team_slug}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/settings/immutable-releases/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "DELETE /orgs/{org}/settings/network-configurations/{network_configuration_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_network_configurations" }
+    ]
+  },
+  "DELETE /orgs/{org}/teams/{team_slug}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /orgs/{org}/teams/{team_slug}/copilot/customizations": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_agent_settings" }
+    ]
+  },
+  "DELETE /orgs/{org}/teams/{team_slug}/memberships/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /orgs/{org}/teams/{team_slug}/repos/{owner}/{repo}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "members" },
+      { "access": "write", "permission": "administration" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/caches": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/caches/{cache_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/policies/{policy_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/runners/{runner_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/runners/{runner_id}/labels": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/runners/{runner_id}/labels/{name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/runs/{run_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/runs/{run_id}/logs": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "secrets" }]
+  },
+  "DELETE /repos/{owner}/{repo}/actions/variables/{name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions_variables" }]
+  },
+  "DELETE /repos/{owner}/{repo}/agents/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "agent_secrets" }]
+  },
+  "DELETE /repos/{owner}/{repo}/agents/variables/{name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "agent_variables" }]
+  },
+  "DELETE /repos/{owner}/{repo}/autolinks/{autolink_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/automated-security-fixes": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/branches/{branch}/protection": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/code-scanning/analyses/{analysis_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "security_events" }]
+  },
+  "DELETE /repos/{owner}/{repo}/code-scanning/codeql/databases/{language}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "DELETE /repos/{owner}/{repo}/codespaces/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "codespaces_secrets" }]
+  },
+  "DELETE /repos/{owner}/{repo}/collaborators/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/comments/{comment_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "DELETE /repos/{owner}/{repo}/comments/{comment_id}/reactions/{reaction_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "DELETE /repos/{owner}/{repo}/contents/{path}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "contents" },
+      { "access": "write", "permission": "workflows" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}/dependabot/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "dependabot_secrets" }]
+  },
+  "DELETE /repos/{owner}/{repo}/deployments/{deployment_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "deployments" }]
+  },
+  "DELETE /repos/{owner}/{repo}/environments/{environment_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules/{protection_rule_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/environments/{environment_name}/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "environments" }]
+  },
+  "DELETE /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "environments" }]
+  },
+  "DELETE /repos/{owner}/{repo}/git/refs/{ref}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "DELETE /repos/{owner}/{repo}/hooks/{hook_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_hooks" }]
+  },
+  "DELETE /repos/{owner}/{repo}/immutable-releases": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/interaction-limits": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/interaction-limits/pulls/bypass-list": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/invitations/{invitation_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}/pin": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}/reactions/{reaction_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/{issue_number}/artifacts/{artifact_number}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/{issue_number}/assignees": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by/{issue_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values/{issue_field_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/{issue_number}/lock": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/{issue_number}/reactions/{reaction_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/{issue_number}/relates_to/{issue_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "DELETE /repos/{owner}/{repo}/issues/{issue_number}/sub_issue": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "DELETE /repos/{owner}/{repo}/keys/{key_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/labels/{name}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}/milestones/{milestone_number}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}/pages": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "administration" },
+      { "access": "write", "permission": "pages" }
+    ]
+  },
+  "DELETE /repos/{owner}/{repo}/private-vulnerability-reporting": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/pulls/comments/{comment_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "DELETE /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions/{reaction_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "DELETE /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/{identifier}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "DELETE /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "DELETE /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "DELETE /repos/{owner}/{repo}/releases/{release_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/secret-scanning/custom-patterns": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/secret-scanning/custom-patterns/dry-runs/{dry_run_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /repos/{owner}/{repo}/vulnerability-alerts": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "DELETE /teams/{team_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /teams/{team_id}/members/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /teams/{team_id}/memberships/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "DELETE /teams/{team_id}/repos/{owner}/{repo}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "members" },
+      { "access": "write", "permission": "administration" }
+    ]
+  },
+  "DELETE /user/installations/{installation_id}/repositories/{repository_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "installation_repositories" }]
+  },
+  "DELETE /users/{username}/attestations/digest/{subject_digest}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "attestations" }]
+  },
+  "DELETE /users/{username}/attestations/{attestation_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "attestations" }]
+  },
+  "GET /enterprises/{enterprise}/copilot/metrics/reports/enterprise-1-day": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "enterprise_copilot_metrics" }]
+  },
+  "GET /enterprises/{enterprise}/copilot/metrics/reports/enterprise-28-day/latest": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "enterprise_copilot_metrics" }]
+  },
+  "GET /enterprises/{enterprise}/copilot/metrics/reports/repos-1-day": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "enterprise_copilot_metrics" }]
+  },
+  "GET /enterprises/{enterprise}/copilot/metrics/reports/user-teams-1-day": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "enterprise_copilot_metrics" }]
+  },
+  "GET /enterprises/{enterprise}/copilot/metrics/reports/users-1-day": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "enterprise_copilot_metrics" }]
+  },
+  "GET /enterprises/{enterprise}/copilot/metrics/reports/users-28-day/latest": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "enterprise_copilot_metrics" }]
+  },
+  "GET /enterprises/{enterprise}/dependabot/repository-access": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "enterprise_security_products" }
+    ]
+  },
+  "GET /organizations/{org}/actions/cache/retention-limit": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /organizations/{org}/actions/cache/storage-limit": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /organizations/{org}/settings/billing/ai_credit/usage": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /organizations/{org}/settings/billing/budgets": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /organizations/{org}/settings/billing/budgets/{budget_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /organizations/{org}/settings/billing/premium_request/usage": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /organizations/{org}/settings/billing/usage": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /organizations/{org}/settings/billing/usage/summary": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/cache/usage": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/cache/usage-by-repository": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/hosted-runners": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/hosted-runners/images/custom": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_runner_custom_images" }
+    ]
+  },
+  "GET /orgs/{org}/actions/hosted-runners/images/custom/{image_definition_id}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_runner_custom_images" }
+    ]
+  },
+  "GET /orgs/{org}/actions/hosted-runners/images/custom/{image_definition_id}/versions": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_runner_custom_images" }
+    ]
+  },
+  "GET /orgs/{org}/actions/hosted-runners/images/custom/{image_definition_id}/versions/{version}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_runner_custom_images" }
+    ]
+  },
+  "GET /orgs/{org}/actions/hosted-runners/images/github-owned": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/hosted-runners/images/partner": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/hosted-runners/limits": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/hosted-runners/machine-sizes": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/hosted-runners/platforms": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/hosted-runners/{hosted_runner_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/oidc/customization/properties/repo": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/oidc/customization/sub": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/permissions": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/permissions/artifact-and-log-retention": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/permissions/fork-pr-contributor-approval": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/permissions/fork-pr-workflows-private-repos": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/permissions/repositories": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/permissions/selected-actions": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/permissions/self-hosted-runners": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/permissions/self-hosted-runners/repositories": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/permissions/workflow": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/actions/policies": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "GET /orgs/{org}/actions/policies/{policy_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "GET /orgs/{org}/actions/runner-groups": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "GET /orgs/{org}/actions/runner-groups/{runner_group_id}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "GET /orgs/{org}/actions/runner-groups/{runner_group_id}/hosted-runners": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "GET /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "GET /orgs/{org}/actions/runner-groups/{runner_group_id}/runners": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "GET /orgs/{org}/actions/runners": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "GET /orgs/{org}/actions/runners/deprecations/{version}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "GET /orgs/{org}/actions/runners/downloads": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "GET /orgs/{org}/actions/runners/{runner_id}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "GET /orgs/{org}/actions/runners/{runner_id}/labels": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "GET /orgs/{org}/actions/secrets": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_secrets" }]
+  },
+  "GET /orgs/{org}/actions/secrets/public-key": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_secrets" }]
+  },
+  "GET /orgs/{org}/actions/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_secrets" }]
+  },
+  "GET /orgs/{org}/actions/secrets/{secret_name}/repositories": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_secrets" }]
+  },
+  "GET /orgs/{org}/actions/variables": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_actions_variables" }
+    ]
+  },
+  "GET /orgs/{org}/actions/variables/{name}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_actions_variables" }
+    ]
+  },
+  "GET /orgs/{org}/actions/variables/{name}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_actions_variables" }
+    ]
+  },
+  "GET /orgs/{org}/agents/secrets": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_agent_secrets" }]
+  },
+  "GET /orgs/{org}/agents/secrets/public-key": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_agent_secrets" }]
+  },
+  "GET /orgs/{org}/agents/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_agent_secrets" }]
+  },
+  "GET /orgs/{org}/agents/secrets/{secret_name}/repositories": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_agent_secrets" }]
+  },
+  "GET /orgs/{org}/agents/variables": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_agent_variables" }
+    ]
+  },
+  "GET /orgs/{org}/agents/variables/{name}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_agent_variables" }
+    ]
+  },
+  "GET /orgs/{org}/agents/variables/{name}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_agent_variables" }
+    ]
+  },
+  "GET /orgs/{org}/artifacts/metadata/deployment-record/cluster/{cluster}/jobs/{job_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "artifact_metadata" }]
+  },
+  "GET /orgs/{org}/artifacts/{subject_digest}/metadata/deployment-records": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "artifact_metadata" }]
+  },
+  "GET /orgs/{org}/artifacts/{subject_digest}/metadata/storage-records": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "artifact_metadata" }]
+  },
+  "GET /orgs/{org}/attestations/repositories": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "attestations" }]
+  },
+  "GET /orgs/{org}/blocks": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_user_blocking" }]
+  },
+  "GET /orgs/{org}/blocks/{username}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_user_blocking" }]
+  },
+  "GET /orgs/{org}/campaigns": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_campaigns" }]
+  },
+  "GET /orgs/{org}/campaigns/{campaign_number}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_campaigns" }]
+  },
+  "GET /orgs/{org}/code-scanning/ai-scan": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/code-scanning/alerts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "security_events" }]
+  },
+  "GET /orgs/{org}/code-security/configurations": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/code-security/configurations/defaults": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/code-security/configurations/{configuration_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/code-security/configurations/{configuration_id}/repositories": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/codespaces": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "organization_codespaces" },
+      { "access": "read", "permission": "codespaces" }
+    ]
+  },
+  "GET /orgs/{org}/codespaces/secrets": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_codespaces_secrets" }
+    ]
+  },
+  "GET /orgs/{org}/codespaces/secrets/public-key": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_codespaces_secrets" }
+    ]
+  },
+  "GET /orgs/{org}/codespaces/secrets/{secret_name}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_codespaces_secrets" }
+    ]
+  },
+  "GET /orgs/{org}/codespaces/secrets/{secret_name}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_codespaces_secrets" }
+    ]
+  },
+  "GET /orgs/{org}/copilot-spaces": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_copilot_spaces" }]
+  },
+  "GET /orgs/{org}/copilot-spaces/{space_number}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_copilot_spaces" }]
+  },
+  "GET /orgs/{org}/copilot-spaces/{space_number}/collaborators": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_copilot_seat_management" }
+    ]
+  },
+  "GET /orgs/{org}/copilot-spaces/{space_number}/resources": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_copilot_spaces" }]
+  },
+  "GET /orgs/{org}/copilot-spaces/{space_number}/resources/{space_resource_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_copilot_spaces" }]
+  },
+  "GET /orgs/{org}/copilot/billing": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "organization_administration" },
+      { "access": "read", "permission": "organization_copilot_seat_management" }
+    ]
+  },
+  "GET /orgs/{org}/copilot/billing/seats": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "organization_administration" },
+      { "access": "read", "permission": "organization_copilot_seat_management" }
+    ]
+  },
+  "GET /orgs/{org}/copilot/coding-agent/permissions": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_copilot_agent_settings" }
+    ]
+  },
+  "GET /orgs/{org}/copilot/coding-agent/permissions/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_copilot_agent_settings" }
+    ]
+  },
+  "GET /orgs/{org}/copilot/content_exclusion": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "org_copilot_content_exclusion" }
+    ]
+  },
+  "GET /orgs/{org}/copilot/metrics/reports/organization-1-day": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_copilot_metrics" }
+    ]
+  },
+  "GET /orgs/{org}/copilot/metrics/reports/organization-28-day/latest": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_copilot_metrics" }
+    ]
+  },
+  "GET /orgs/{org}/copilot/metrics/reports/repos-1-day": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_copilot_metrics" }
+    ]
+  },
+  "GET /orgs/{org}/copilot/metrics/reports/user-teams-1-day": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_copilot_metrics" }
+    ]
+  },
+  "GET /orgs/{org}/copilot/metrics/reports/users-1-day": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_copilot_metrics" }
+    ]
+  },
+  "GET /orgs/{org}/copilot/metrics/reports/users-28-day/latest": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_copilot_metrics" }
+    ]
+  },
+  "GET /orgs/{org}/dependabot/alerts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "vulnerability_alerts" }]
+  },
+  "GET /orgs/{org}/dependabot/repository-access": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/dependabot/secrets": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_dependabot_secrets" }
+    ]
+  },
+  "GET /orgs/{org}/dependabot/secrets/public-key": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_dependabot_secrets" }
+    ]
+  },
+  "GET /orgs/{org}/dependabot/secrets/{secret_name}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_dependabot_secrets" }
+    ]
+  },
+  "GET /orgs/{org}/dependabot/secrets/{secret_name}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_dependabot_secrets" }
+    ]
+  },
+  "GET /orgs/{org}/failed_invitations": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/hooks": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_hooks" }]
+  },
+  "GET /orgs/{org}/hooks/{hook_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_hooks" }]
+  },
+  "GET /orgs/{org}/hooks/{hook_id}/config": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_hooks" }]
+  },
+  "GET /orgs/{org}/hooks/{hook_id}/deliveries": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_hooks" }]
+  },
+  "GET /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_hooks" }]
+  },
+  "GET /orgs/{org}/insights/api/route-stats/{actor_type}/{actor_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_api_insights" }]
+  },
+  "GET /orgs/{org}/insights/api/subject-stats": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_api_insights" }]
+  },
+  "GET /orgs/{org}/insights/api/summary-stats": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_api_insights" }]
+  },
+  "GET /orgs/{org}/insights/api/summary-stats/users/{user_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_api_insights" }]
+  },
+  "GET /orgs/{org}/insights/api/summary-stats/{actor_type}/{actor_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_api_insights" }]
+  },
+  "GET /orgs/{org}/insights/api/time-stats": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_api_insights" }]
+  },
+  "GET /orgs/{org}/insights/api/time-stats/users/{user_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_api_insights" }]
+  },
+  "GET /orgs/{org}/insights/api/time-stats/{actor_type}/{actor_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_api_insights" }]
+  },
+  "GET /orgs/{org}/insights/api/user-stats/{user_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_api_insights" }]
+  },
+  "GET /orgs/{org}/installations": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/interaction-limits": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/interaction-limits/pulls/creation-cap": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "GET /orgs/{org}/invitations": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/invitations/{invitation_id}/teams": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/issue-fields": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issue_fields" }]
+  },
+  "GET /orgs/{org}/issue-types": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issue_types" }]
+  },
+  "GET /orgs/{org}/members": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/members/{username}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/members/{username}/codespaces": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "organization_codespaces" },
+      { "access": "read", "permission": "codespaces" }
+    ]
+  },
+  "GET /orgs/{org}/members/{username}/copilot": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "organization_administration" },
+      { "access": "read", "permission": "organization_copilot_seat_management" }
+    ]
+  },
+  "GET /orgs/{org}/memberships/{username}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/organization-roles": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_custom_org_roles" }
+    ]
+  },
+  "GET /orgs/{org}/organization-roles/{role_id}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_custom_org_roles" }
+    ]
+  },
+  "GET /orgs/{org}/organization-roles/{role_id}/teams": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/organization-roles/{role_id}/users": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/outside_collaborators": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/personal-access-token-requests": {
+    "any": false,
+    "needs": [
+      {
+        "access": "read",
+        "permission": "organization_personal_access_token_requests"
+      }
+    ]
+  },
+  "GET /orgs/{org}/personal-access-token-requests/{pat_request_id}/repositories": {
+    "any": false,
+    "needs": [
+      {
+        "access": "read",
+        "permission": "organization_personal_access_token_requests"
+      }
+    ]
+  },
+  "GET /orgs/{org}/personal-access-tokens": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_personal_access_tokens" }
+    ]
+  },
+  "GET /orgs/{org}/personal-access-tokens/{pat_id}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_personal_access_tokens" }
+    ]
+  },
+  "GET /orgs/{org}/private-registries": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_private_registries" }
+    ]
+  },
+  "GET /orgs/{org}/private-registries/public-key": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_private_registries" }
+    ]
+  },
+  "GET /orgs/{org}/private-registries/{secret_name}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_private_registries" }
+    ]
+  },
+  "GET /orgs/{org}/projectsV2": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_projects" }]
+  },
+  "GET /orgs/{org}/projectsV2/{project_number}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_projects" }]
+  },
+  "GET /orgs/{org}/projectsV2/{project_number}/fields": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_projects" }]
+  },
+  "GET /orgs/{org}/projectsV2/{project_number}/fields/{field_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_projects" }]
+  },
+  "GET /orgs/{org}/projectsV2/{project_number}/items": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_projects" }]
+  },
+  "GET /orgs/{org}/projectsV2/{project_number}/items/{item_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_projects" }]
+  },
+  "GET /orgs/{org}/projectsV2/{project_number}/views/{view_number}/items": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_projects" }]
+  },
+  "GET /orgs/{org}/properties/installations": {
+    "any": false,
+    "needs": [
+      {
+        "access": "admin",
+        "permission": "organization_external_properties_for_repos"
+      }
+    ]
+  },
+  "GET /orgs/{org}/properties/installations/schema": {
+    "any": false,
+    "needs": [
+      {
+        "access": "read",
+        "permission": "organization_external_properties_for_repos"
+      }
+    ]
+  },
+  "GET /orgs/{org}/properties/schema": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_custom_properties" }
+    ]
+  },
+  "GET /orgs/{org}/properties/schema/{custom_property_name}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_custom_properties" }
+    ]
+  },
+  "GET /orgs/{org}/properties/values": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_custom_properties" }
+    ]
+  },
+  "GET /orgs/{org}/public_members": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/public_members/{username}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/repos": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /orgs/{org}/rulesets": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" },
+      { "access": "read", "permission": "organization_rulesets" }
+    ]
+  },
+  "GET /orgs/{org}/rulesets/rule-suites": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" },
+      { "access": "read", "permission": "organization_rulesets" }
+    ]
+  },
+  "GET /orgs/{org}/rulesets/rule-suites/{rule_suite_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" },
+      { "access": "read", "permission": "organization_rulesets" }
+    ]
+  },
+  "GET /orgs/{org}/rulesets/{ruleset_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" },
+      { "access": "read", "permission": "organization_rulesets" }
+    ]
+  },
+  "GET /orgs/{org}/rulesets/{ruleset_id}/history": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "GET /orgs/{org}/rulesets/{ruleset_id}/history/{version_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "GET /orgs/{org}/secret-scanning/alerts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "secret_scanning_alerts" }]
+  },
+  "GET /orgs/{org}/secret-scanning/custom-patterns": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/secret-scanning/custom-patterns/dry-runs/{dry_run_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/secret-scanning/pattern-configurations": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/security-advisories": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_advisories" }]
+  },
+  "GET /orgs/{org}/security-managers": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/settings/immutable-releases": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/settings/immutable-releases/repositories": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "organization_administration" }]
+  },
+  "GET /orgs/{org}/settings/network-configurations": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_network_configurations" }
+    ]
+  },
+  "GET /orgs/{org}/settings/network-configurations/{network_configuration_id}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_network_configurations" }
+    ]
+  },
+  "GET /orgs/{org}/settings/network-settings/{network_settings_id}": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_network_configurations" }
+    ]
+  },
+  "GET /orgs/{org}/teams": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/teams/{team_slug}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/teams/{team_slug}/copilot/customizations": {
+    "any": false,
+    "needs": [
+      { "access": "read", "permission": "organization_copilot_agent_settings" }
+    ]
+  },
+  "GET /orgs/{org}/teams/{team_slug}/invitations": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/teams/{team_slug}/members": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/teams/{team_slug}/memberships/{username}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/teams/{team_slug}/repos": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/teams/{team_slug}/repos/{owner}/{repo}": {
+    "any": true,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /orgs/{org}/teams/{team_slug}/teams": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /repos/{owner}/{repo}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/artifacts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/cache/retention-limit": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/cache/storage-limit": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/cache/usage": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/caches": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/concurrency_groups": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/jobs/{job_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/jobs/{job_id}/steps/{step_number}/logs": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/oidc/customization/sub": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/organization-secrets": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/organization-variables": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions_variables" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/permissions": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/permissions/access": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/permissions/fork-pr-workflows-private-repos": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/permissions/selected-actions": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/permissions/workflow": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/policies": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/policies/{policy_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runners": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runners/deprecations/{version}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runners/downloads": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runners/{runner_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runners/{runner_id}/labels": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/logs": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}/concurrency_groups": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}/logs": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}/pending_deployments": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/runs/{run_id}/timing": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/secrets": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/secrets/public-key": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/variables": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions_variables" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/variables/{name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions_variables" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/workflows": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/timing": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/activity": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/agents/organization-secrets": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "agent_secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/agents/organization-variables": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "agent_variables" }]
+  },
+  "GET /repos/{owner}/{repo}/agents/secrets": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "agent_secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/agents/secrets/public-key": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "agent_secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/agents/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "agent_secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/agents/variables": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "agent_variables" }]
+  },
+  "GET /repos/{owner}/{repo}/agents/variables/{name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "agent_variables" }]
+  },
+  "GET /repos/{owner}/{repo}/assignees": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/assignees/{assignee}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/attestations/{subject_digest}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "attestations" }]
+  },
+  "GET /repos/{owner}/{repo}/autolinks": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/autolinks/{autolink_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/automated-security-fixes": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/branches": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}/protection": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/check-runs/{check_run_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "checks" }]
+  },
+  "GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "checks" }]
+  },
+  "GET /repos/{owner}/{repo}/check-suites/{check_suite_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "checks" }]
+  },
+  "GET /repos/{owner}/{repo}/check-suites/{check_suite_id}/check-runs": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "checks" }]
+  },
+  "GET /repos/{owner}/{repo}/code-quality/findings": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "code_quality" }]
+  },
+  "GET /repos/{owner}/{repo}/code-quality/findings/{finding_number}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "code_quality" }]
+  },
+  "GET /repos/{owner}/{repo}/code-quality/setup": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/ai-scan": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "security_events" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/alerts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "security_events" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/alerts/{alert_number}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "security_events" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/alerts/{alert_number}/autofix": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "security_events" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/alerts/{alert_number}/instances": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "security_events" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/analyses": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "security_events" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/analyses/{analysis_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "security_events" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/codeql/databases": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/codeql/databases/{language}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/codeql/variant-analyses/{codeql_variant_analysis_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/codeql/variant-analyses/{codeql_variant_analysis_id}/repos/{repo_owner}/{repo_name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/default-setup": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/code-scanning/sarifs/{sarif_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "security_events" }]
+  },
+  "GET /repos/{owner}/{repo}/code-security-configuration": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/codeowners/errors": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/codespaces/devcontainers": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "codespaces_metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/codespaces/machines": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "codespaces_metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/codespaces/secrets": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "codespaces_secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/codespaces/secrets/public-key": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "codespaces_secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/codespaces/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "codespaces_secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/collaborators": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/collaborators/{username}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/collaborators/{username}/permission": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/comments": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/comments/{comment_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/comments/{comment_id}/reactions": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/commits": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/commits/{commit_sha}/branches-where-head": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/commits/{commit_sha}/comments": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/commits/{ref}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/commits/{ref}/check-runs": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "checks" }]
+  },
+  "GET /repos/{owner}/{repo}/commits/{ref}/check-suites": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "checks" }]
+  },
+  "GET /repos/{owner}/{repo}/commits/{ref}/status": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "statuses" }]
+  },
+  "GET /repos/{owner}/{repo}/commits/{ref}/statuses": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "statuses" }]
+  },
+  "GET /repos/{owner}/{repo}/community/profile": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/compare/{basehead}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/contents/{path}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/contributors": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/copilot/cloud-agent/configuration": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "copilot_agent_settings" }]
+  },
+  "GET /repos/{owner}/{repo}/copilot/code-review/settings": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/dependabot/alerts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "vulnerability_alerts" }]
+  },
+  "GET /repos/{owner}/{repo}/dependabot/alerts/{alert_number}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "vulnerability_alerts" }]
+  },
+  "GET /repos/{owner}/{repo}/dependabot/runner-settings": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/dependabot/secrets": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "dependabot_secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/dependabot/secrets/public-key": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "dependabot_secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/dependabot/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "dependabot_secrets" }]
+  },
+  "GET /repos/{owner}/{repo}/dependabot/updates/{update_job_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/dependency-graph/compare/{basehead}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/dependency-graph/sbom": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/dependency-graph/sbom/fetch-report/{sbom_uuid}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/dependency-graph/sbom/generate-report": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/deployments": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "deployments" }]
+  },
+  "GET /repos/{owner}/{repo}/deployments/{deployment_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "deployments" }]
+  },
+  "GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "deployments" }]
+  },
+  "GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses/{status_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "deployments" }]
+  },
+  "GET /repos/{owner}/{repo}/environments": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules/apps": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules/{protection_rule_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "actions" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}/secrets": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "environments" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}/secrets/public-key": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "environments" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "environments" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}/variables": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "environments" }]
+  },
+  "GET /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "environments" }]
+  },
+  "GET /repos/{owner}/{repo}/events": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/forks": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/git/blobs/{file_sha}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/git/commits/{commit_sha}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/git/matching-refs/{ref}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/git/ref/{ref}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/git/tags/{tag_sha}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/git/trees/{tree_sha}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/hash-algorithm": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/hooks": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_hooks" }]
+  },
+  "GET /repos/{owner}/{repo}/hooks/{hook_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_hooks" }]
+  },
+  "GET /repos/{owner}/{repo}/hooks/{hook_id}/config": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_hooks" }]
+  },
+  "GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_hooks" }]
+  },
+  "GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_hooks" }]
+  },
+  "GET /repos/{owner}/{repo}/immutable-releases": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/interaction-limits": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/interaction-limits/pulls/bypass-list": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/interaction-limits/pulls/creation-cap": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/invitations": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "administration" },
+      { "access": "read", "permission": "private_repository_invitations" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issue-types": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/issues": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/comments": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issues/comments/{comment_id}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issues/comments/{comment_id}/reactions": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/events": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/events/{event_id}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/artifacts": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/artifacts/{artifact_number}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/assignees/{assignee}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/comments": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocking": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/events": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/labels": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/parent": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/reactions": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/relates_to": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/sub_issues": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/suggestions": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/issues/{issue_number}/timeline": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/keys": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/keys/{key_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/labels": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/labels/{name}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/languages": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/license": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/milestones": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/milestones/{milestone_number}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/milestones/{milestone_number}/labels": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "issues" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/pages": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pages" }]
+  },
+  "GET /repos/{owner}/{repo}/pages/builds": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pages" }]
+  },
+  "GET /repos/{owner}/{repo}/pages/builds/latest": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pages" }]
+  },
+  "GET /repos/{owner}/{repo}/pages/builds/{build_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pages" }]
+  },
+  "GET /repos/{owner}/{repo}/pages/deployments/{pages_deployment_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pages" }]
+  },
+  "GET /repos/{owner}/{repo}/pages/health": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "administration" },
+      { "access": "write", "permission": "pages" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/planning-statuses": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "issues" }]
+  },
+  "GET /repos/{owner}/{repo}/private-vulnerability-reporting": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/properties/values": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/comments": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/comments/{comment_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "contents" },
+      { "access": "read", "permission": "pull_requests" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/artifacts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/{identifier}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/comments": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/commits": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/files": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/merge": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/merge-async/{uuid}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/comments": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/readme": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/readme/{dir}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/releases": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/releases/assets/{asset_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/releases/latest": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/releases/tags/{tag}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/releases/{release_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/releases/{release_id}/assets": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/rules/branches/{branch}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/rulesets": {
+    "any": true,
+    "needs": [{ "access": "read", "permission": "rulesets" }]
+  },
+  "GET /repos/{owner}/{repo}/rulesets/rule-suites": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "administration" },
+      { "access": "read", "permission": "rulesets" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/rulesets/rule-suites/{rule_suite_id}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "administration" },
+      { "access": "read", "permission": "rulesets" }
+    ]
+  },
+  "GET /repos/{owner}/{repo}/rulesets/{ruleset_id}": {
+    "any": true,
+    "needs": [{ "access": "read", "permission": "rulesets" }]
+  },
+  "GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/secret-scanning/alerts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "secret_scanning_alerts" }]
+  },
+  "GET /repos/{owner}/{repo}/secret-scanning/alerts/{alert_number}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "secret_scanning_alerts" }]
+  },
+  "GET /repos/{owner}/{repo}/secret-scanning/alerts/{alert_number}/locations": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "secret_scanning_alerts" }]
+  },
+  "GET /repos/{owner}/{repo}/secret-scanning/custom-patterns": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/secret-scanning/custom-patterns/dry-runs/{dry_run_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/secret-scanning/scan-history": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "secret_scanning_alerts" }]
+  },
+  "GET /repos/{owner}/{repo}/security-advisories": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_advisories" }]
+  },
+  "GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_advisories" }]
+  },
+  "GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_advisories" }]
+  },
+  "GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments/{comment_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_advisories" }]
+  },
+  "GET /repos/{owner}/{repo}/stacks": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/stacks/{stack_number}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "pull_requests" }]
+  },
+  "GET /repos/{owner}/{repo}/stargazers": {
+    "any": true,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/stargazers/count": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/stargazers/history": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/stats/code_frequency": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/stats/commit_activity": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/stats/contributors": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/stats/participation": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/stats/punch_card": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/subscribers": {
+    "any": true,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/tags": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/tarball/{ref}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repos/{owner}/{repo}/teams": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/topics": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /repos/{owner}/{repo}/traffic/clones": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/traffic/popular/paths": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/traffic/popular/referrers": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/traffic/views": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/vulnerability-alerts": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "administration" }]
+  },
+  "GET /repos/{owner}/{repo}/zipball/{ref}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "GET /repositories": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /search/labels": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /teams/{team_id}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /teams/{team_id}/invitations": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /teams/{team_id}/members": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /teams/{team_id}/members/{username}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /teams/{team_id}/memberships/{username}": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /teams/{team_id}/repos": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /teams/{team_id}/repos/{owner}/{repo}": {
+    "any": true,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /teams/{team_id}/teams": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "members" }]
+  },
+  "GET /users/{username}/keys": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "keys" }]
+  },
+  "GET /users/{username}/repos": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "metadata" }]
+  },
+  "GET /users/{username}/starred": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "starring" }]
+  },
+  "GET /users/{username}/subscriptions": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "watching" }]
+  },
+  "PATCH /enterprises/{enterprise}/dependabot/repository-access": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "enterprise_security_products" }
+    ]
+  },
+  "PATCH /organizations/{org}/settings/billing/budgets/{budget_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PATCH /orgs/{org}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PATCH /orgs/{org}/actions/hosted-runners/{hosted_runner_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PATCH /orgs/{org}/actions/runner-groups/{runner_group_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "PATCH /orgs/{org}/actions/variables/{name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_actions_variables" }
+    ]
+  },
+  "PATCH /orgs/{org}/agents/variables/{name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_agent_variables" }
+    ]
+  },
+  "PATCH /orgs/{org}/campaigns/{campaign_number}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_campaigns" }]
+  },
+  "PATCH /orgs/{org}/code-scanning/ai-scan": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PATCH /orgs/{org}/code-security/configurations/{configuration_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PATCH /orgs/{org}/dependabot/repository-access": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PATCH /orgs/{org}/hooks/{hook_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_hooks" }]
+  },
+  "PATCH /orgs/{org}/hooks/{hook_id}/config": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_hooks" }]
+  },
+  "PATCH /orgs/{org}/interaction-limits/pulls/creation-cap": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PATCH /orgs/{org}/issue-fields/{issue_field_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issue_fields" }]
+  },
+  "PATCH /orgs/{org}/private-registries/{secret_name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_private_registries" }
+    ]
+  },
+  "PATCH /orgs/{org}/projectsV2/{project_number}/items/{item_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_projects" }]
+  },
+  "PATCH /orgs/{org}/properties/installations/values": {
+    "any": false,
+    "needs": [
+      {
+        "access": "write",
+        "permission": "organization_external_properties_for_repos"
+      }
+    ]
+  },
+  "PATCH /orgs/{org}/properties/installations/values/{property_name}": {
+    "any": false,
+    "needs": [
+      {
+        "access": "write",
+        "permission": "organization_external_properties_for_repos"
+      }
+    ]
+  },
+  "PATCH /orgs/{org}/properties/schema": {
+    "any": false,
+    "needs": [
+      { "access": "admin", "permission": "organization_custom_properties" }
+    ]
+  },
+  "PATCH /orgs/{org}/properties/values": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_custom_properties" }
+    ]
+  },
+  "PATCH /orgs/{org}/secret-scanning/custom-patterns/{pattern_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PATCH /orgs/{org}/secret-scanning/pattern-configurations": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PATCH /orgs/{org}/settings/network-configurations/{network_configuration_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_network_configurations" }
+    ]
+  },
+  "PATCH /orgs/{org}/teams/{team_slug}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "PATCH /repos/{owner}/{repo}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PATCH /repos/{owner}/{repo}/actions/variables/{name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions_variables" }]
+  },
+  "PATCH /repos/{owner}/{repo}/agents/variables/{name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "agent_variables" }]
+  },
+  "PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_pull_request_reviews": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PATCH /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "checks" }]
+  },
+  "PATCH /repos/{owner}/{repo}/check-suites/preferences": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "checks" }]
+  },
+  "PATCH /repos/{owner}/{repo}/code-quality/setup": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PATCH /repos/{owner}/{repo}/code-scanning/ai-scan": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PATCH /repos/{owner}/{repo}/code-scanning/alerts/{alert_number}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "security_events" }]
+  },
+  "PATCH /repos/{owner}/{repo}/code-scanning/default-setup": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PATCH /repos/{owner}/{repo}/comments/{comment_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "PATCH /repos/{owner}/{repo}/copilot/code-review/settings": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PATCH /repos/{owner}/{repo}/dependabot/alerts/{alert_number}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "vulnerability_alerts" }]
+  },
+  "PATCH /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "environments" }]
+  },
+  "PATCH /repos/{owner}/{repo}/git/refs/{ref}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "contents" },
+      { "access": "write", "permission": "workflows" }
+    ]
+  },
+  "PATCH /repos/{owner}/{repo}/hooks/{hook_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_hooks" }]
+  },
+  "PATCH /repos/{owner}/{repo}/hooks/{hook_id}/config": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_hooks" }]
+  },
+  "PATCH /repos/{owner}/{repo}/interaction-limits/pulls/creation-cap": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PATCH /repos/{owner}/{repo}/invitations/{invitation_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "PATCH /repos/{owner}/{repo}/issues/{issue_number}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "PATCH /repos/{owner}/{repo}/issues/{issue_number}/artifacts/{artifact_number}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "PATCH /repos/{owner}/{repo}/issues/{issue_number}/sub_issues/priority": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "PATCH /repos/{owner}/{repo}/labels/{name}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "PATCH /repos/{owner}/{repo}/milestones/{milestone_number}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "PATCH /repos/{owner}/{repo}/properties/values": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "repository_custom_properties" }
+    ]
+  },
+  "PATCH /repos/{owner}/{repo}/pulls/comments/{comment_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "PATCH /repos/{owner}/{repo}/pulls/{pull_number}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "PATCH /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/{identifier}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "PATCH /repos/{owner}/{repo}/releases/assets/{asset_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "PATCH /repos/{owner}/{repo}/releases/{release_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "contents" },
+      { "access": "write", "permission": "workflows" }
+    ]
+  },
+  "PATCH /repos/{owner}/{repo}/secret-scanning/alerts/{alert_number}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "secret_scanning_alerts" }]
+  },
+  "PATCH /repos/{owner}/{repo}/secret-scanning/custom-patterns/{pattern_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PATCH /repos/{owner}/{repo}/security-advisories/{ghsa_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_advisories" }]
+  },
+  "PATCH /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments/{comment_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_advisories" }]
+  },
+  "PATCH /teams/{team_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "POST /enterprises/{enterprise}/copilot/policies/coding_agent/organizations": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "enterprise_ai_controls" }]
+  },
+  "POST /enterprises/{enterprise}/copilot/policies/copilot_in_the_cloud/organizations": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "enterprise_ai_controls" }]
+  },
+  "POST /markdown": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "POST /organizations/{org}/settings/billing/budgets": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "POST /orgs/{org}/actions/hosted-runners": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "POST /orgs/{org}/actions/oidc/customization/properties/repo": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "POST /orgs/{org}/actions/policies": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "POST /orgs/{org}/actions/runner-groups": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "POST /orgs/{org}/actions/runners/generate-jitconfig": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "POST /orgs/{org}/actions/runners/registration-token": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "POST /orgs/{org}/actions/runners/remove-token": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "POST /orgs/{org}/actions/runners/{runner_id}/labels": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "POST /orgs/{org}/actions/variables": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_actions_variables" }
+    ]
+  },
+  "POST /orgs/{org}/agents/variables": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_agent_variables" }
+    ]
+  },
+  "POST /orgs/{org}/artifacts/metadata/deployment-record": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "artifact_metadata" }]
+  },
+  "POST /orgs/{org}/artifacts/metadata/deployment-record/cluster/{cluster}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "artifact_metadata" }]
+  },
+  "POST /orgs/{org}/artifacts/metadata/deployment-record/cluster/{cluster}/jobs": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "artifact_metadata" }]
+  },
+  "POST /orgs/{org}/artifacts/metadata/storage-record": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "artifact_metadata" }]
+  },
+  "POST /orgs/{org}/attestations/delete-request": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "attestations" }]
+  },
+  "POST /orgs/{org}/campaigns": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_campaigns" }]
+  },
+  "POST /orgs/{org}/code-security/configurations": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "POST /orgs/{org}/code-security/configurations/{configuration_id}/attach": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "POST /orgs/{org}/codespaces/access/selected_users": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_codespaces_settings" }
+    ]
+  },
+  "POST /orgs/{org}/copilot-spaces": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_spaces" }
+    ]
+  },
+  "POST /orgs/{org}/copilot-spaces/{space_number}/collaborators": {
+    "any": false,
+    "needs": [
+      {
+        "access": "write",
+        "permission": "organization_copilot_seat_management"
+      }
+    ]
+  },
+  "POST /orgs/{org}/copilot-spaces/{space_number}/resources": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_spaces" }
+    ]
+  },
+  "POST /orgs/{org}/copilot/billing/selected_teams": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" },
+      {
+        "access": "write",
+        "permission": "organization_copilot_seat_management"
+      }
+    ]
+  },
+  "POST /orgs/{org}/copilot/billing/selected_users": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" },
+      {
+        "access": "write",
+        "permission": "organization_copilot_seat_management"
+      }
+    ]
+  },
+  "POST /orgs/{org}/hooks": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_hooks" }]
+  },
+  "POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/attempts": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_hooks" }]
+  },
+  "POST /orgs/{org}/hooks/{hook_id}/pings": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_hooks" }]
+  },
+  "POST /orgs/{org}/invitations": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "POST /orgs/{org}/issue-fields": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issue_fields" }]
+  },
+  "POST /orgs/{org}/issue-types": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issue_types" }]
+  },
+  "POST /orgs/{org}/members/{username}/codespaces/{codespace_name}/stop": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_codespaces" },
+      { "access": "write", "permission": "codespaces_lifecycle_admin" }
+    ]
+  },
+  "POST /orgs/{org}/personal-access-token-requests": {
+    "any": false,
+    "needs": [
+      {
+        "access": "write",
+        "permission": "organization_personal_access_token_requests"
+      }
+    ]
+  },
+  "POST /orgs/{org}/personal-access-token-requests/{pat_request_id}": {
+    "any": false,
+    "needs": [
+      {
+        "access": "write",
+        "permission": "organization_personal_access_token_requests"
+      }
+    ]
+  },
+  "POST /orgs/{org}/personal-access-tokens": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_personal_access_tokens" }
+    ]
+  },
+  "POST /orgs/{org}/personal-access-tokens/{pat_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_personal_access_tokens" }
+    ]
+  },
+  "POST /orgs/{org}/private-registries": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_private_registries" }
+    ]
+  },
+  "POST /orgs/{org}/projectsV2/{project_number}/drafts": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_projects" }]
+  },
+  "POST /orgs/{org}/projectsV2/{project_number}/fields": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_projects" }]
+  },
+  "POST /orgs/{org}/projectsV2/{project_number}/items": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_projects" }]
+  },
+  "POST /orgs/{org}/projectsV2/{project_number}/views": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_projects" }]
+  },
+  "POST /orgs/{org}/properties/installations": {
+    "any": false,
+    "needs": [
+      {
+        "access": "admin",
+        "permission": "organization_external_properties_for_repos"
+      }
+    ]
+  },
+  "POST /orgs/{org}/repos": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "administration" },
+      { "access": "write", "permission": "repository_creation" }
+    ]
+  },
+  "POST /orgs/{org}/rulesets": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "POST /orgs/{org}/secret-scanning/custom-patterns": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "POST /orgs/{org}/secret-scanning/custom-patterns/dry-runs": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "POST /orgs/{org}/settings/network-configurations": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_network_configurations" }
+    ]
+  },
+  "POST /orgs/{org}/teams": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "POST /orgs/{org}/{security_product}/{enablement}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/policies": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runners/registration-token": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runners/remove-token": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runners/{runner_id}/labels": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runs/{run_id}/approve": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runs/{run_id}/deployment_protection_rule": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "deployments" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runs/{run_id}/force-cancel": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runs/{run_id}/pending_deployments": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "deployments" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/variables": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions_variables" }]
+  },
+  "POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "POST /repos/{owner}/{repo}/agents/variables": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "agent_variables" }]
+  },
+  "POST /repos/{owner}/{repo}/attestations": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "attestations" }]
+  },
+  "POST /repos/{owner}/{repo}/autolinks": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/branches/{branch}/protection/required_signatures": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/branches/{branch}/rename": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/check-runs": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "checks" }]
+  },
+  "POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "checks" }]
+  },
+  "POST /repos/{owner}/{repo}/check-suites": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "checks" }]
+  },
+  "POST /repos/{owner}/{repo}/check-suites/{check_suite_id}/rerequest": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "checks" }]
+  },
+  "POST /repos/{owner}/{repo}/code-scanning/agentic-autofixes": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "security_events" },
+      { "access": "write", "permission": "contents" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/code-scanning/alerts/{alert_number}/autofix": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "security_events" }]
+  },
+  "POST /repos/{owner}/{repo}/code-scanning/alerts/{alert_number}/autofix/commits": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/code-scanning/codeql/variant-analyses": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/code-scanning/sarifs": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "security_events" }]
+  },
+  "POST /repos/{owner}/{repo}/comments/{comment_id}/reactions": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/commits/{commit_sha}/comments": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/dependabot/updates": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/dependabot/updates/multi-ecosystem-groups/{group_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/dependency-graph/snapshots": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/deployments": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "deployments" }]
+  },
+  "POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "deployments" }]
+  },
+  "POST /repos/{owner}/{repo}/dispatches": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/environments/{environment_name}/variables": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "environments" }]
+  },
+  "POST /repos/{owner}/{repo}/forks": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "administration" },
+      { "access": "read", "permission": "contents" },
+      { "access": "write", "permission": "repository_creation" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/git/blobs": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/git/commits": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/git/refs": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "contents" },
+      { "access": "write", "permission": "workflows" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/git/tags": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/git/trees": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/hooks": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_hooks" }]
+  },
+  "POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_hooks" }]
+  },
+  "POST /repos/{owner}/{repo}/hooks/{hook_id}/pings": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_hooks" }]
+  },
+  "POST /repos/{owner}/{repo}/hooks/{hook_id}/tests": {
+    "any": false,
+    "needs": [{ "access": "read", "permission": "repository_hooks" }]
+  },
+  "POST /repos/{owner}/{repo}/issues": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "POST /repos/{owner}/{repo}/issues/comments/{comment_id}/reactions": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/artifacts": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/assignees": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/comments": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/labels": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/reactions": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/relates_to": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/sub_issues": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/suggestions/{suggestion_id}/approve": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/issues/{issue_number}/suggestions/{suggestion_id}/dismiss": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/keys": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/labels": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/merge-upstream": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/merges": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/milestones": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/pages": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "administration" },
+      { "access": "write", "permission": "pages" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/pages/builds": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pages" }]
+  },
+  "POST /repos/{owner}/{repo}/pages/deployments": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pages" }]
+  },
+  "POST /repos/{owner}/{repo}/pages/deployments/{pages_deployment_id}/cancel": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pages" }]
+  },
+  "POST /repos/{owner}/{repo}/pulls": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/pulls/{pull_number}/comments": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/pulls/{pull_number}/copilot-code-review": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers/rerequest": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/events": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/releases": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "contents" },
+      { "access": "write", "permission": "workflows" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/releases/generate-notes": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "POST /repos/{owner}/{repo}/rulesets": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/secret-scanning/custom-patterns": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/secret-scanning/custom-patterns/dry-runs": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "POST /repos/{owner}/{repo}/security-advisories": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_advisories" }]
+  },
+  "POST /repos/{owner}/{repo}/security-advisories/reports": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_advisories" }]
+  },
+  "POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_advisories" }]
+  },
+  "POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/cve": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "repository_advisories" }]
+  },
+  "POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/forks": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "administration" },
+      { "access": "read", "permission": "repository_advisories" }
+    ]
+  },
+  "POST /repos/{owner}/{repo}/stacks": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/stacks/{stack_number}/add": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/stacks/{stack_number}/unstack": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "POST /repos/{owner}/{repo}/statuses/{sha}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "statuses" }]
+  },
+  "POST /repos/{template_owner}/{template_repo}/generate": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "administration" },
+      { "access": "read", "permission": "contents" },
+      { "access": "write", "permission": "repository_creation" }
+    ]
+  },
+  "POST /user/repos": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "administration" },
+      { "access": "write", "permission": "repository_creation" }
+    ]
+  },
+  "POST /users/{username}/attestations/delete-request": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "attestations" }]
+  },
+  "PUT /enterprises/{enterprise}/copilot/policies/coding_agent": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "enterprise_ai_controls" }]
+  },
+  "PUT /enterprises/{enterprise}/copilot/policies/copilot_in_the_cloud": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "enterprise_ai_controls" }]
+  },
+  "PUT /enterprises/{enterprise}/dependabot/repository-access/default-level": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "enterprise_security_products" }
+    ]
+  },
+  "PUT /organizations/{org}/actions/cache/retention-limit": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /organizations/{org}/actions/cache/storage-limit": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/oidc/customization/sub": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions/artifact-and-log-retention": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions/fork-pr-contributor-approval": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions/fork-pr-workflows-private-repos": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions/selected-actions": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions/self-hosted-runners": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions/self-hosted-runners/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions/self-hosted-runners/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/permissions/workflow": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/policies/{policy_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/runners": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/runners/{runner_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/runners/{runner_id}/labels": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_self_hosted_runners" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_secrets" }]
+  },
+  "PUT /orgs/{org}/actions/secrets/{secret_name}/repositories": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_secrets" }]
+  },
+  "PUT /orgs/{org}/actions/secrets/{secret_name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [{ "access": "write", "permission": "organization_secrets" }]
+  },
+  "PUT /orgs/{org}/actions/variables/{name}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_actions_variables" }
+    ]
+  },
+  "PUT /orgs/{org}/actions/variables/{name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_actions_variables" }
+    ]
+  },
+  "PUT /orgs/{org}/agents/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_agent_secrets" }]
+  },
+  "PUT /orgs/{org}/agents/secrets/{secret_name}/repositories": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_agent_secrets" }]
+  },
+  "PUT /orgs/{org}/agents/secrets/{secret_name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [{ "access": "write", "permission": "organization_agent_secrets" }]
+  },
+  "PUT /orgs/{org}/agents/variables/{name}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_agent_variables" }
+    ]
+  },
+  "PUT /orgs/{org}/agents/variables/{name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_agent_variables" }
+    ]
+  },
+  "PUT /orgs/{org}/blocks/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "organization_user_blocking" }]
+  },
+  "PUT /orgs/{org}/code-security/configurations/{configuration_id}/defaults": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/codespaces/access": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_codespaces_settings" }
+    ]
+  },
+  "PUT /orgs/{org}/codespaces/secrets/{secret_name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_codespaces_secrets" }
+    ]
+  },
+  "PUT /orgs/{org}/codespaces/secrets/{secret_name}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_codespaces_secrets" }
+    ]
+  },
+  "PUT /orgs/{org}/codespaces/secrets/{secret_name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_codespaces_secrets" }
+    ]
+  },
+  "PUT /orgs/{org}/copilot-spaces/{space_number}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_spaces" }
+    ]
+  },
+  "PUT /orgs/{org}/copilot-spaces/{space_number}/collaborators/{actor_type}/{actor_identifier}": {
+    "any": false,
+    "needs": [
+      {
+        "access": "write",
+        "permission": "organization_copilot_seat_management"
+      }
+    ]
+  },
+  "PUT /orgs/{org}/copilot-spaces/{space_number}/resources/{space_resource_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_spaces" }
+    ]
+  },
+  "PUT /orgs/{org}/copilot/coding-agent/permissions": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_agent_settings" }
+    ]
+  },
+  "PUT /orgs/{org}/copilot/coding-agent/permissions/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_agent_settings" }
+    ]
+  },
+  "PUT /orgs/{org}/copilot/coding-agent/permissions/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_agent_settings" }
+    ]
+  },
+  "PUT /orgs/{org}/copilot/content_exclusion": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "org_copilot_content_exclusion" }
+    ]
+  },
+  "PUT /orgs/{org}/dependabot/repository-access/default-level": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/dependabot/secrets/{secret_name}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_dependabot_secrets" }
+    ]
+  },
+  "PUT /orgs/{org}/dependabot/secrets/{secret_name}/repositories": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_dependabot_secrets" }
+    ]
+  },
+  "PUT /orgs/{org}/dependabot/secrets/{secret_name}/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_dependabot_secrets" }
+    ]
+  },
+  "PUT /orgs/{org}/interaction-limits": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/issue-types/{issue_type_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issue_types" }]
+  },
+  "PUT /orgs/{org}/memberships/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "PUT /orgs/{org}/organization-roles/teams/{team_slug}/{role_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "PUT /orgs/{org}/organization-roles/users/{username}/{role_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "PUT /orgs/{org}/outside_collaborators/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "PUT /orgs/{org}/properties/schema/{custom_property_name}": {
+    "any": false,
+    "needs": [
+      { "access": "admin", "permission": "organization_custom_properties" }
+    ]
+  },
+  "PUT /orgs/{org}/rulesets/{ruleset_id}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/security-managers/teams/{team_slug}": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/settings/immutable-releases": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/settings/immutable-releases/repositories": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/settings/immutable-releases/repositories/{repository_id}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "organization_administration" }
+    ]
+  },
+  "PUT /orgs/{org}/teams/{team_slug}/copilot/customizations": {
+    "any": false,
+    "needs": [
+      { "access": "write", "permission": "organization_copilot_agent_settings" }
+    ]
+  },
+  "PUT /orgs/{org}/teams/{team_slug}/memberships/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "PUT /orgs/{org}/teams/{team_slug}/repos/{owner}/{repo}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "members" },
+      { "access": "write", "permission": "administration" }
+    ]
+  },
+  "PUT /repos/{owner}/{repo}/actions/cache/retention-limit": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/cache/storage-limit": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/oidc/customization/sub": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/permissions": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/permissions/access": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/permissions/fork-pr-workflows-private-repos": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/permissions/selected-actions": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/permissions/workflow": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/policies/{policy_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/runners/{runner_id}/labels": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "secrets" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "actions" }]
+  },
+  "PUT /repos/{owner}/{repo}/agents/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "agent_secrets" }]
+  },
+  "PUT /repos/{owner}/{repo}/automated-security-fixes": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/branches/{branch}/protection": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/apps": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/users": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/codespaces/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "codespaces_secrets" }]
+  },
+  "PUT /repos/{owner}/{repo}/collaborators/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/contents/{path}": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "contents" },
+      { "access": "write", "permission": "workflows" }
+    ]
+  },
+  "PUT /repos/{owner}/{repo}/dependabot/runner-settings": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/dependabot/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "dependabot_secrets" }]
+  },
+  "PUT /repos/{owner}/{repo}/environments/{environment_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/environments/{environment_name}/secrets/{secret_name}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "environments" }]
+  },
+  "PUT /repos/{owner}/{repo}/immutable-releases": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/interaction-limits": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/interaction-limits/pulls/bypass-list": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/issues/comments/{comment_id}/pin": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "issues" }]
+  },
+  "PUT /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "PUT /repos/{owner}/{repo}/issues/{issue_number}/labels": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "PUT /repos/{owner}/{repo}/issues/{issue_number}/lock": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "issues" },
+      { "access": "write", "permission": "pull_requests" }
+    ]
+  },
+  "PUT /repos/{owner}/{repo}/pages": {
+    "any": true,
+    "needs": [
+      { "access": "write", "permission": "administration" },
+      { "access": "write", "permission": "pages" }
+    ]
+  },
+  "PUT /repos/{owner}/{repo}/private-vulnerability-reporting": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/{identifier}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge-async": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "contents" }]
+  },
+  "PUT /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "PUT /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/dismissals": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "pull_requests" }]
+  },
+  "PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/topics": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /repos/{owner}/{repo}/vulnerability-alerts": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "administration" }]
+  },
+  "PUT /teams/{team_id}/members/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "PUT /teams/{team_id}/memberships/{username}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "members" }]
+  },
+  "PUT /teams/{team_id}/repos/{owner}/{repo}": {
+    "any": true,
+    "needs": [
+      { "access": "read", "permission": "members" },
+      { "access": "write", "permission": "administration" }
+    ]
+  },
+  "PUT /user/installations/{installation_id}/repositories/{repository_id}": {
+    "any": false,
+    "needs": [{ "access": "write", "permission": "installation_repositories" }]
+  }
+}
