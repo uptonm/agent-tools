@@ -22,7 +22,7 @@ flowchart LR
   T3 -- "ended or stuck" --> Events
   Events -- "a time or an alert starts a run, which can open tasks" --> Queue
   Identity -- "signs in as itself" --> T3
-  Memory -- "what to recall" --> T3
+  Memory -- "looked up when needed" --> T3
   Skills["Rules and skills"] -- "added to each run" --> T3
   T3 -- "hands over files" --> Artifacts
   T3 -- "pull request" --> Review[Review Gate]
@@ -58,7 +58,7 @@ Linear has the list and the order. First these four, one after the other, each o
 
 1. **[Rules and skills](specs/rules-and-skills.md),** which are added to the text of every run.
 2. **[Runs](specs/events.md)** on a schedule or an event. A run can open tasks. Security triage is the first one.
-3. **[Memory](specs/memory.md),** which agents store and recall.
+3. **[Memory](specs/memory.md),** which agents look up when they need it, and never get handed.
 4. **[Artifacts](specs/specs-and-artifacts.md):** HTML and Markdown files that agents make, in the repo. Drawing Mermaid in Specs comes first.
 
 [The decisions](decisions.md#december-25-2026) say what each of them is. In between comes what's clear without a design, or what has a date:

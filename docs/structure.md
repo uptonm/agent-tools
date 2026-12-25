@@ -39,7 +39,7 @@ All in `apps/mcp`, except where it says `packages`.
 | `messages`   | Holds what an agent asks Mike to do or to answer, and what he said                       | Approvals         | `decisions`, `notify`                                        |
 | `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress       | Messages          | `queue`, `workers`, `decisions`                              |
 | `rules`      | Adds Mike's rules and the names of his skills to the text of every run                   | Rules and skills  | `repo-texts`                                                 |
-| `memories`   | Stores facts, and finds them for agents that may read them                               | Memory            | nothing                                                      |
+| `memories`   | Stores, changes and deletes memories with evidence, and finds them when an agent asks     | Memory            | nothing                                                      |
 | `files`      | Saves an agent's Markdown and HTML into one folder of a repo, and shows them             | Artifacts         | `packages/github`, `texts`                                   |
 | `sign-ins`   | Says which sign-in on a machine is which agent, and what kind of machine it is           | Machines, Agents  | nothing                                                      |
 

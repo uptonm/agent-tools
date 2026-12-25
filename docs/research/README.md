@@ -18,6 +18,6 @@ We run such a tool as it is, and don't fork it into this repo. T3 Code is the ex
 | ------------------------------- | ----------------------------------- | --------------------------------- |
 | [OpenDesign](open-design.md)    | Designs with our own kit            | Try it on Boris                   |
 | [Computer use](computer-use.md) | A computer of their own for workers | Try Cua, after the security check |
-| [Memory](memory.md)             | What agents store and recall        | Build it ourselves                |
+| [Memory](memory.md)             | What agents look up when they need it | Build it ourselves                |
 
 **What each connector could still do** gets a page for each one, in `docs/research/connectors/`: the tools that we have or plan, and all that the service's API could do. Mike asked for it, and picks from it. It's being written.
