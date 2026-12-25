@@ -50,6 +50,8 @@
 
 **My pick is C with a second app.** Half the code, every part is in GitHub's docs, and GitHub holds `main` even when our code is wrong. Mike's settings and the five tries come first, with no code. If one fails, A. **A stays the tighter one:** an agent gets nothing of GitHub's, and only its own branch. If step 5's check wants that, A goes in front, and the app and the rules stay.
 
-**Open:** going live by hand. The lead can merge and deploy the site, but the CLI's release has to come from Mike or from Actions, which costs minutes. It was decided that the two go out together.
+**Decided on December 25, 2026:** C with a second app is the direction for step 5. That's Claude's pick. Mike gets his part as one short list when step 5 comes.
+
+**Open, and Mike's to settle:** going live by hand, when GitHub's minutes are used up. He decided that the site and the CLI always go out together, by hand if need be. With C, the CLI's release has to come from him or from Actions. So an update that doesn't change the CLI could still go live by hand. One that does would wait for new minutes or for his click. Until step 5, nothing changes.
 
 **For Mike to decide:** that his GitHub sign-in leaves T3 Code's machine, the second app with its key, and the rules in each repo.
