@@ -86,10 +86,18 @@ It's for what the connectors at home can't reach, such as logs and backups. It's
 - **Work that starts by itself needs the identities for the CLI first.** Today the CLI on a machine counts as you, so an agent that starts there at night could do everything you can. Until [Who is using the CLI](cli-identities.md) is live on a machine, tasks for T3 Code there wait for your Start.
 - Home Connection, for Claude on Boris.
 
+## Later
+
+**Webhooks, so that an event arrives at once.** They come after schedules and triggers work: GitHub first, then Linear and Vercel, and the services at home last.
+
+- **What happened and how Agent Tools heard of it are two things.** A trigger takes an event, and doesn't know whether it came from a look or from a webhook. The same event twice makes one task.
+- **Looking stays, as the net under it,** because a webhook can get lost. Where there is one, Agent Tools looks less often.
+- **A webhook is only a knock.** Its signature is checked before anything else, and before the database wakes up. Then Agent Tools asks the service itself what's true. An event that no trigger wants never wakes the database.
+- **One address and one secret for each service, and nothing for you to set up for a repo or a project.** GitHub sends them through the App that you have. By their docs, [Linear](https://linear.app/developers/webhooks) and [Vercel](https://vercel.com/docs/webhooks#integration-webhooks) do the same through the apps that Agent Tools has there, and Vercel names no paid plan for those. Nobody has tried it yet.
+
 ## Left out on purpose
 
 - **Exact times.** They'd need a second clock on Boris.
-- **Events that arrive at once.** They need an address and a secret at each service, and Vercel has them only on paid plans.
 - **Rules with conditions,** such as "Codex at night". You have the three lines and Change.
 - **Limits in dollars.** I found no way for T3 Code to tell Agent Tools what a run costs.
 - **Claude in Anthropic's cloud.** It can be started, but I found no way to stop it from outside.
