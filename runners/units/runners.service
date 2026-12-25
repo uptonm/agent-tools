@@ -1,0 +1,41 @@
+[Unit]
+Description=Runs GitHub's jobs, each in a fresh machine on this computer
+Wants=network-online.target runners-helper.socket runners-firewall.service
+After=network-online.target runners-helper.socket runners-firewall.service
+
+[Service]
+User=runners
+Group=runners
+ExecStart=/usr/bin/python3 -s -E /usr/local/lib/runners/service.py
+Restart=always
+RestartSec=10
+StateDirectory=runners
+StateDirectoryMode=0700
+RuntimeDirectory=runners
+UMask=0077
+MemoryMax=300M
+TasksMax=100
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

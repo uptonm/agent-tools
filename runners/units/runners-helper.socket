@@ -1,0 +1,13 @@
+[Unit]
+Description=The door between the runners' service and root
+
+[Socket]
+ListenStream=/run/runners-helper.sock
+SocketUser=root
+SocketGroup=runners
+SocketMode=0660
+Accept=yes
+MaxConnections=64
+
+[Install]
+WantedBy=sockets.target

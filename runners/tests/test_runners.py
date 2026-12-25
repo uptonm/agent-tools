@@ -1,0 +1,451 @@
+"""python3 -m unittest discover runners/tests. Needs openssl, and no network."""
+
+import contextlib
+import io
+import json
+import pathlib
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent / "lib"), str(HERE)]
+sys.dont_write_bytecode = True
+
+import app_page
+import config
+import helper
+import names
+import plan
+import service
+import status
+import vms
+from fake_github import FakeGitHub
+from github import GitHub, GitHubError
+
+NOW = 1_800_000_000
+LABEL = "home-linux-x64"
+A, B = "uptonm/a", "uptonm/b"
+
+
+def name(age, computer="boris"):
+    return names.make(computer, NOW - age)
+
+
+def runner(its_name, busy=False, runner_id=1):
+    return {"id": runner_id, "name": its_name, "busy": busy}
+
+
+def decide(repos, machines=(), slots=4, starting=None, complete=True):
+    machines = machines if isinstance(machines, dict) else dict.fromkeys(machines, "Running")
+    starting = starting or {}
+    return plan.make(NOW, "boris", slots, 3600, repos, machines, starting, complete)
+
+
+class Settings(unittest.TestCase):
+    def read(self, change=lambda text: text):
+        text = change((HERE.parent / "runners.conf").read_text())
+        with tempfile.NamedTemporaryFile("w", suffix=".conf") as file:
+            file.write(text)
+            file.flush()
+            return config.read(file.name)
+
+    def test_the_file_as_it_comes(self):
+        settings = self.read()
+        self.assertEqual(settings.repos, ("uptonm/agent-tools",))
+        self.assertEqual(settings.slots, 2)
+
+    def test_a_repo_is_one_line(self):
+        settings = self.read(lambda text: text + "uptonm/plate\n")
+        self.assertEqual(settings.repos[-1], "uptonm/plate")
+
+    def test_one_number_decides_how_many(self):
+        for memory, slots in ((4, 0), (4.5, 1), (9, 2), (40, 8), (70, 15)):
+            change = lambda text: re.sub(r"\nmemory_gb = .*", f"\nmemory_gb = {memory}", text)
+            self.assertEqual(self.read(change).slots, slots)
+
+    def test_odd_settings_are_errors(self):
+        for before, after in (
+            ("memory_gb = 9", "memory_gb = lots"),
+            ("memory_gb = 9", "memory_gb = -1"),
+            ("memory_gb = 9", "memory_gb = nan"),
+            ("name = boris", "name = bo ris"),
+            ("uptonm/agent-tools", "uptonm/../agent-tools/x"),
+            ("uptonm/agent-tools", "uptonm/a\nuptonm/A"),
+            ("[repos]", "[other]"),
+            ("uptime_kuma =", "uptime_kuma = file:///etc/passwd"),
+        ):
+            with self.subTest(after), self.assertRaises(config.ConfigError):
+                self.read(lambda text: text.replace(before, after))
+
+
+class Planning(unittest.TestCase):
+    def test_one_machine_for_each_job_until_its_full(self):
+        jobs = ["2026-01-01T00:00:01Z", "2026-01-01T00:00:03Z"]
+        repos = {A: plan.Repo(jobs), B: plan.Repo(["2026-01-01T00:00:02Z"])}
+        self.assertEqual(decide(repos).start, [A, B, A])
+        self.assertEqual(decide(repos, slots=2).start, [A, B])
+        self.assertEqual(decide(repos, slots=0).start, [])
+        self.assertEqual(decide(repos, machines=[name(5)], slots=2).start, [A])
+
+    def test_a_machine_that_boots_counts_for_a_waiting_job(self):
+        booting = name(20)
+        repos = {A: plan.Repo(["x"], [runner(booting)])}
+        self.assertEqual(decide(repos, [booting]).start, [])
+
+    def test_another_computers_machine_counts_too(self):
+        repos = {A: plan.Repo(["x"], [runner(name(20, "studio"))])}
+        self.assertEqual(decide(repos).start, [])
+        # But not for ever: that computer may be off.
+        repos = {A: plan.Repo(["x"], [runner(name(900, "studio"))])}
+        self.assertEqual(decide(repos), plan.Plan(start=[A]))
+
+    def test_one_thats_on_its_way_counts_before_github_shows_it(self):
+        mine = name(2)
+        repos = {A: plan.Repo(["x", "y"])}
+        self.assertEqual(decide(repos, starting={mine: A}).start, [A])
+        repos = {A: plan.Repo(["x", "y"], [runner(mine)])}
+        self.assertEqual(decide(repos, [mine], starting={mine: A}).start, [A])
+
+    def test_a_busy_one_is_left_alone_until_its_too_old(self):
+        busy = name(3000)
+        repos = {A: plan.Repo([], [runner(busy, busy=True)])}
+        self.assertEqual(decide(repos, [busy]).stop, [])
+        old = name(4000)
+        repos = {A: plan.Repo([], [runner(old, busy=True)])}
+        self.assertEqual(decide(repos, [old]).stop, [(old, None, None, "it's too old")])
+
+    def test_what_nobody_needs_is_stopped(self):
+        idle, done, off = name(300), name(100), name(100)
+        repos = {A: plan.Repo([], [runner(idle, runner_id=9)])}
+        found = decide(repos, {idle: "Running", done: "Running", off: "Stopped"}).stop
+        self.assertEqual(
+            sorted(why for *_, why in found), ["it's off", "its job is done", "no job came"]
+        )
+        self.assertIn((idle, A, 9, "no job came"), found)
+
+    def test_when_a_repo_doesnt_answer_its_machines_stay(self):
+        self.assertEqual(decide({}, [name(200)], complete=False).stop, [])
+        self.assertEqual(len(decide({}, [name(200)]).stop), 1)
+
+    def test_a_machine_that_isnt_a_runner_only_takes_room(self):
+        building = names.make("image", NOW - 900)
+        repos = {A: plan.Repo(["x", "y"])}
+        decided = decide(repos, [building], slots=2)
+        self.assertEqual((decided.start, len(decided.stop)), ([A], 0))
+
+    def test_a_left_over_runner_is_taken_off_github(self):
+        gone, theirs = name(500), name(500, "studio")
+        repos = {A: plan.Repo([], [runner(gone, runner_id=4), runner(theirs)])}
+        self.assertEqual(decide(repos).remove, [(A, 4, gone)])
+
+
+class FakeMachines:
+    """The helper's side, without LXD."""
+
+    def __init__(self, github, slots=2):
+        self.github = github
+        self.slots = slots
+        self.there = {}
+        self.fails = False
+        self.image_made = time.time()
+
+    def __call__(self, request, timeout=60):
+        if request["do"] == "look":
+            there = [{"name": n, "status": "Running", "slot": 0} for n in list(self.there)]
+            return {"machines": there, "slots": self.slots, "image_made": self.image_made}
+        if request["do"] == "start":
+            if self.fails:
+                raise service.HelperError("no")
+            self.there[request["name"]] = request["jit"]
+        else:
+            self.there.pop(request["name"], None)
+        return {}
+
+
+class Whole(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.key = f"{cls.folder.name}/app.key"
+        command = ["openssl", "genrsa", "-out", cls.key, "2048"]
+        subprocess.run(command, check=True, capture_output=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def setUp(self):
+        self.github = FakeGitHub()
+        self.addCleanup(self.github.close)
+        self.github.add_repo(A)
+        self.machines = FakeMachines(self.github)
+        self.repos = (A,)
+        self.quiet = io.StringIO()
+        silent = contextlib.redirect_stdout(self.quiet)
+        silent.__enter__()
+        self.addCleanup(silent.__exit__, None, None, None)
+        self.hub = GitHub("Iv23fake", self.key, self.github.address)
+        self.service = service.Service(self.hub, self.machines, self.read)
+
+    def read(self):
+        rest = dict(job_memory_gb=4, job_cpus=4, job_disk_gb=30, job_hours=3)
+        kuma = {"uptime_kuma": "", "label": LABEL, "repos": self.repos}
+        return config.Config(name="boris", memory_gb=9, **rest, **kuma)
+
+    def turn(self):
+        said = self.service.turn()
+        until = time.time() + 10
+        while (self.service._starting or self.service._stopping) and time.time() < until:
+            time.sleep(0.01)
+        return said
+
+    def test_jobs_wait_in_line_and_all_get_a_machine_of_their_own(self):
+        jobs = [self.github.add_job(A, LABEL) for _ in range(3)]
+        self.turn()
+        self.assertEqual(len(self.machines.there), 2)
+        for job, its in zip(jobs, list(self.github.runners[A])):
+            job["status"], its["busy"] = "in_progress", True
+        self.turn()
+        self.assertEqual(len(self.machines.there), 2)
+        first = self.github.runners[A].pop(0)
+        jobs[0]["status"] = "completed"
+        del self.machines.there[first["name"]]
+        self.turn()
+        self.assertEqual(len(self.machines.there), 2)
+        self.assertNotIn(first["name"], self.machines.there)
+
+    def test_a_job_for_a_mac_or_for_github_starts_nothing(self):
+        for label in ("macos-26", "ubuntu-24.04", "home-mac"):
+            self.github.add_job(A, label)
+        self.assertEqual(self.turn()["waiting"], 0)
+        self.assertEqual(self.machines.there, {})
+
+    def test_a_public_repo_is_refused_and_one_that_becomes_public_stops(self):
+        self.github.add_job(A, LABEL)
+        self.turn()
+        self.assertEqual(len(self.machines.there), 1)
+        self.github.repos[A].update(private=False, visibility="public")
+        self.github.add_job(A, LABEL, run=2)
+        self.service._now = lambda: time.time() + plan.GRACE + 5
+        said = self.turn()
+        self.assertIn("is public", said["problems"][0])
+        self.assertEqual(self.machines.there, {})
+
+    def test_a_repo_with_no_clear_answer_is_refused(self):
+        for odd in ({"private": None}, {"visibility": "internal"}, {"full_name": "x/y"}):
+            with self.subTest(odd):
+                self.github.add_repo(A)
+                self.github.repos[A].update(odd)
+                self.assertTrue(self.hub.why_not(A))
+
+    def test_a_token_is_for_one_repo_and_two_rights(self):
+        self.hub.why_not(A)
+        rights = {"actions": "read", "administration": "write", "metadata": "read"}
+        self.assertEqual(self.github.wanted, {"repositories": ["a"], "permissions": rights})
+
+    def test_looking_again_costs_nothing(self):
+        self.turn()
+        self.github.asked.clear()
+        self.turn()
+        self.assertEqual({status for *_, status in self.github.asked}, {304})
+
+    def test_a_long_run_is_read_to_its_end(self):
+        for _ in range(130):
+            self.github.add_job(A, LABEL, status="completed")
+        self.github.add_job(A, LABEL)
+        self.assertEqual(len(self.hub.waiting_jobs(A, LABEL)), 1)
+
+    def test_when_a_machine_doesnt_start_its_runner_is_taken_back(self):
+        self.github.add_job(A, LABEL)
+        self.machines.fails = True
+        self.turn()
+        self.assertEqual(self.github.runners[A], [])
+        said = self.turn()
+        self.assertIn("didn't start", said["problems"][0])
+        made = [path for _, path, status in self.github.asked if "jitconfig" in path]
+        self.assertEqual(len(made), 1, "it waits a minute before it tries again")
+
+    def test_github_is_down_and_nothing_is_stopped(self):
+        self.github.add_job(A, LABEL)
+        self.turn()
+        self.github.down = True
+        self.service._now = lambda: time.time() + 200
+        self.assertIn("503", self.turn()["problems"][0])
+        self.assertEqual(len(self.machines.there), 1)
+
+    def test_an_idle_machine_that_just_got_a_job_stays(self):
+        job = self.github.add_job(A, LABEL)
+        self.turn()
+        job["status"] = "completed"
+        self.service._now = lambda: time.time() + plan.PATIENCE + 5
+        real = self.hub.remove_runner
+        its = self.github.runners[A][0]
+
+        def just_then(*values):
+            its["busy"] = True
+            return real(*values)
+
+        self.hub.remove_runner = just_then
+        self.turn()
+        self.assertEqual(len(self.machines.there), 1)
+
+    def test_without_an_image_nothing_starts_and_it_says_so(self):
+        self.github.add_job(A, LABEL)
+        self.machines.image_made = None
+        self.assertIn("no image", self.turn()["problems"][0])
+        self.assertEqual(self.machines.there, {})
+        self.machines.image_made = time.time() - 11 * 86400
+        self.assertIn("11 days old", self.turn()["problems"][0])
+
+    def test_the_key_and_the_configuration_are_in_no_output(self):
+        self.github.add_job(A, LABEL)
+        self.turn()
+        self.machines.fails = True
+        self.github.add_job(A, LABEL, run=2)
+        self.turn()
+        for secret in ("ghs_fake", "QUJDQUJD", "PRIVATE"):
+            self.assertNotIn(secret, self.quiet.getvalue())
+
+
+class Door(unittest.TestCase):
+    """What the service may ask root for."""
+
+    class Machines:
+        def __init__(self):
+            self.done = []
+
+        def start_job(self, its_name, jit):
+            self.done.append(("start", its_name))
+
+        def remove(self, its_name):
+            self.done.append(("stop", its_name))
+
+    def ask(self, request):
+        machines = self.Machines()
+        settings = Whole.read(type("S", (), {"repos": (A,)}))
+        try:
+            helper.answer(request, settings, machines)
+        except vms.Refused:
+            self.assertEqual(machines.done, [])
+            return "refused"
+        return machines.done
+
+    def test_only_its_own_runners_and_only_three_words(self):
+        good, jit = name(1), "QUJD" * 40
+        self.assertEqual(self.ask({"do": "stop", "name": good}), [("stop", good)])
+        start = {"do": "start", "name": good, "jit": jit}
+        self.assertEqual(self.ask(start), [("start", good)])
+        for request in (
+            {"do": "stop", "name": "t3"},
+            {"do": "stop", "name": names.make("image")},
+            {"do": "stop", "name": f"{good}/../t3"},
+            {"do": "stop", "name": f"{good}\n"},
+            {"do": "stop", "name": f"{good}?project=default"},
+            {"do": "stop", "name": [good]},
+            {"do": "stop"},
+            {"do": "delete", "name": good},
+            {"do": "start", "name": good},
+            {"do": "start", "name": good, "jit": "$(id)" * 40},
+            {"do": "start", "name": good, "jit": jit + "\n"},
+            {"do": "start", "name": good, "jit": {"a": 1}},
+            [],
+            "look",
+        ):
+            with self.subTest(str(request)[:80]):
+                self.assertEqual(self.ask(request), "refused")
+
+
+class MakingTheApp(unittest.TestCase):
+    def setUp(self):
+        self.github = FakeGitHub()
+        self.addCleanup(self.github.close)
+        made = {"id": 1, "slug": "boris-runners", "client_id": "Iv23", "pem": "THE KEY"}
+        self.github.codes["good"] = {**made, "client_secret": "s", "webhook_secret": None}
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.path = pathlib.Path(self.folder.name)
+        page = app_page.handler(
+            "boris", "10.0.0.1:8765", "/secret", "state", self.path, self.github.address
+        )
+        server = app_page.http.server.ThreadingHTTPServer(("127.0.0.1", 0), page)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.address = f"http://127.0.0.1:{server.server_port}"
+
+    def get(self, path):
+        try:
+            with urllib.request.urlopen(self.address + path) as answer:
+                return answer.status, answer.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read().decode()
+
+    def test_the_way_from_the_button_to_the_key(self):
+        status_code, text = self.get("/secret")
+        self.assertEqual(status_code, 200)
+        form = re.search(r'name="manifest" value="([^"]*)"', text)[1]
+        sent = json.loads(app_page.html.unescape(form))
+        self.assertEqual(
+            sent["default_permissions"], {"administration": "write", "actions": "read"}
+        )
+        self.assertIs(sent["public"], False)
+        self.assertIs(sent["hook_attributes"]["active"], False)
+        self.assertEqual(sent["redirect_url"], "http://10.0.0.1:8765/secret/made")
+        status_code, text = self.get("/secret/made?code=good&state=state")
+        self.assertEqual(status_code, 200)
+        self.assertIn("/apps/boris-runners/installations/new", text)
+        self.assertNotIn("THE KEY", text)
+        key = self.path / "app.key"
+        self.assertEqual((key.read_text(), key.stat().st_mode & 0o777), ("THE KEY", 0o400))
+        self.assertEqual(json.loads((self.path / "app.json").read_text())["client_id"], "Iv23")
+
+    def test_nobody_else_gets_in(self):
+        for path, expected in (
+            ("/", 404),
+            ("/made?code=good&state=state", 404),
+            ("/secret/made?code=good&state=wrong", 400),
+            ("/secret/made?state=state", 400),
+            ("/secret/made?code=bad&state=state", 502),
+            ("/secret/made?code=..%2F..%2Fuser&state=state", 502),
+        ):
+            with self.subTest(path):
+                self.assertEqual(self.get(path)[0], expected)
+        self.assertEqual(list(self.path.iterdir()), [])
+
+
+class Telling(unittest.TestCase):
+    def test_it_says_when_the_service_stands_still(self):
+        said = {"at": NOW, "problems": []}
+        self.assertEqual(next(status.lines(said, NOW + 20)), "All right.")
+        self.assertIn("5 minutes", " ".join(status.lines(said, NOW + 300)))
+
+    def test_the_time_of_a_job_is_read_as_utc(self):
+        self.assertEqual(service._time("1970-01-02T00:00:00Z"), 86400)
+
+
+class Rules(unittest.TestCase):
+    """The rules as text. That they work is tried in a machine: see README.md."""
+
+    def test_every_network_at_home_is_in_there(self):
+        text = (HERE.parent / "lib" / "firewall.sh").read_text()
+        for network in (
+            *("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"),
+            *("169.254.0.0/16", "127.0.0.0/8", "224.0.0.0/3"),
+        ):
+            self.assertIn(network, text)
+
+    def test_shell_scripts_are_whole(self):
+        for file in ("setup.sh", "lib/firewall.sh", "image/build.sh", "image/start-job.sh"):
+            subprocess.run(["bash", "-n", str(HERE.parent / file)], check=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,85 @@
+"""Decides what to start and what to stop, from what's there now.
+
+It remembers nothing. GitHub's list of runners and the list of machines say
+everything, so after a crash or a restart it goes on from what it finds. A
+second computer with the same label sees the same list on GitHub, and starts
+nothing for a job that the first one has started a machine for.
+"""
+
+from dataclasses import dataclass, field
+
+import names
+
+# How long a new runner has until it takes a job. After that, nobody needs it.
+PATIENCE = 240
+
+# How long GitHub may take to show a runner that was just made.
+GRACE = 90
+
+
+@dataclass
+class Repo:
+    """What GitHub says about a repo that may run here."""
+
+    waiting: list = field(default_factory=list)
+    runners: list = field(default_factory=list)
+
+
+@dataclass
+class Plan:
+    start: list = field(default_factory=list)
+    # (machine, repo or None, runner's id or None, why)
+    stop: list = field(default_factory=list)
+    # (repo, runner's id, name)
+    remove: list = field(default_factory=list)
+
+
+def make(now, computer, slots, oldest, repos, machines, starting, complete):
+    """`machines`: name to status. `starting`: names that are on their way.
+
+    `complete`: every repo answered. If one didn't, a machine that nobody
+    knows may be busy for that one, so it stays.
+    """
+    plan = Plan()
+    known = {}
+    for repo, seen in repos.items():
+        for runner in seen.runners:
+            known[runner["name"]] = (repo, runner)
+
+    for name, status in machines.items():
+        age = names.age_of(name, now)
+        repo, runner = known.get(name, (None, None))
+        runner_id = runner["id"] if runner else None
+        # The machine that builds the image isn't a runner, and only takes room.
+        if names.computer_of(name) != computer or name in starting:
+            continue
+        if status == "Stopped":
+            plan.stop.append((name, repo, runner_id, "it's off"))
+        elif age > oldest:
+            plan.stop.append((name, None, None, "it's too old"))
+        elif runner is None and complete and age > GRACE:
+            plan.stop.append((name, None, None, "its job is done"))
+        elif runner and not runner["busy"] and age > PATIENCE:
+            plan.stop.append((name, repo, runner_id, "no job came"))
+
+    stopping = {name for name, *_ in plan.stop}
+    wanted = []
+    for repo, seen in repos.items():
+        ready = 0
+        for runner in seen.runners:
+            name, age = runner["name"], names.age_of(runner["name"], now)
+            if age is None or runner["busy"] or name in stopping:
+                continue
+            if age <= PATIENCE:
+                ready += 1
+            elif names.computer_of(name) == computer and name not in machines:
+                plan.remove.append((repo, runner["id"], name))
+        # GitHub may not show a runner yet that's on its way.
+        shown = {runner["name"] for runner in seen.runners}
+        ready += sum(1 for name, its in starting.items() if its == repo and name not in shown)
+        wanted += [(made, repo) for made in seen.waiting[ready:]]
+
+    taken = len(set(machines) | set(starting))
+    free = max(0, slots - taken)
+    plan.start = [repo for _, repo in sorted(wanted)[:free]]
+    return plan

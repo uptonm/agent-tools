@@ -12,11 +12,14 @@ concurrency:
 
 permissions: {}
 
+# Where the jobs run: without the variable LINUX_RUNNER, on GitHub's machines.
+# With it on `home-linux-x64`, each runs in a fresh machine at home. If those are
+# down, delete the variable, and start the run again: see runners/README.md.
 jobs:
   # One after the other, the tests take ten minutes. Each file builds the hosted
   # app into the same folder, so the parts need a machine each.
   check:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -55,7 +58,7 @@ jobs:
 
   # Also runs on pull requests, so a broken build shows up before the merge.
   build-cli:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -104,7 +107,7 @@ jobs:
   deploy:
     needs: check
     if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -130,7 +133,7 @@ jobs:
   release:
     needs: [build-cli, deploy]
     if: needs.build-cli.outputs.changed == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: write

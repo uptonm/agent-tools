@@ -1,0 +1,13 @@
+[Unit]
+Description=Keeps runners out of the home network
+Wants=network-online.target
+After=network-online.target nftables.service
+
+[Service]
+ExecStartPre=/usr/local/lib/runners/firewall.sh once
+ExecStart=/usr/local/lib/runners/firewall.sh stay
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

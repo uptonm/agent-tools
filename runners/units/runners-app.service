@@ -1,0 +1,19 @@
+# Isn't enabled: `setup.sh app` starts it, and it ends after half an hour.
+[Unit]
+Description=A page for a few minutes, on which the app on GitHub is made
+
+[Service]
+User=runners
+Group=runners
+EnvironmentFile=/run/runners-app.env
+ExecStart=/usr/bin/python3 -s -E /usr/local/lib/runners/app_page.py ${COMPUTER} ${ADDRESS} ${PORT}
+StateDirectory=runners
+StateDirectoryMode=0700
+RuntimeDirectory=runners-app
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

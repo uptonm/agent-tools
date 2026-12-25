@@ -1,0 +1,9 @@
+[Unit]
+Description=Makes a new image for jobs, and tries whether it can reach anything at home
+Wants=network-online.target
+After=network-online.target runners-firewall.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -s -E /usr/local/lib/runners/image.py
+TimeoutStartSec=8h

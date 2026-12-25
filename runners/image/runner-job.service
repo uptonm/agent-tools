@@ -1,0 +1,15 @@
+# Isn't enabled: runners/lib/vms.py starts it, once it has put the job's key in.
+[Unit]
+Description=One job from GitHub
+Wants=network-online.target
+After=network-online.target
+SuccessAction=poweroff-force
+FailureAction=poweroff-force
+
+[Service]
+Type=exec
+User=runner
+WorkingDirectory=/home/runner/actions-runner
+ExecStartPre=+/opt/runner/start-job.sh prepare
+ExecStart=/opt/runner/start-job.sh
+TimeoutStopSec=5
