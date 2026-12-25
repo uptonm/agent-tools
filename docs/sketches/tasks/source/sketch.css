@@ -1,0 +1,741 @@
+/*
+ * What the sketches need beyond the kit. Only its tokens: no color, size of
+ * type or radius of our own. What's marked "New" would be a new part.
+ */
+
+.sk-shell {
+  height: 100dvh;
+}
+
+.sk-shell .ls-shell > .frame > .scroll {
+  position: relative;
+}
+
+.sk-quiet {
+  color: var(--text-muted);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.sk-you {
+  color: var(--accent);
+  font: var(--text-caption);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sk-id {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sk-waits,
+.sk-works {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-muted);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.sk-works {
+  color: var(--text);
+}
+
+.sk-self {
+  display: inline-flex;
+  margin-left: var(--space-6);
+  vertical-align: -1px;
+  color: var(--text-muted);
+}
+
+.sk-auto {
+  display: inline-flex;
+  margin-left: var(--space-8);
+  vertical-align: middle;
+}
+
+.sk-auto .ls-pop {
+  font: var(--text-ui);
+  text-align: left;
+  white-space: normal;
+}
+
+.sk-since {
+  margin-top: var(--space-12);
+}
+
+/* New: the mark of the four steps. */
+.sk-steps {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+.sk-steps i {
+  width: 10px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--neutral-tint);
+}
+
+.sk-steps i.past {
+  background: var(--text-muted);
+}
+
+.sk-steps i.now {
+  background: var(--accent);
+}
+
+/* New: the kit's bar, small, in a row. */
+.sk-mini {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.sk-mini .bar {
+  width: 56px;
+}
+
+.sk-mini .ls-num {
+  min-width: 52px;
+}
+
+/* New: the tree. */
+.sk-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-32);
+}
+
+.sk-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.sk-project {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--row);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-8);
+  background: var(--bg-panel);
+  font: var(--text-ui);
+}
+
+.sk-project > .ls-icon,
+.sk-project .sk-caret .ls-icon {
+  color: var(--text-muted);
+}
+
+.sk-project .own-address {
+  font: var(--text-caption);
+}
+
+.sk-project .sk-auto {
+  margin-left: 0;
+}
+
+.sk-caret {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 14px;
+  color: var(--text-muted);
+}
+
+.sk-row .ls-lrow {
+  min-height: 36px;
+}
+
+.sk-row:hover .ls-lrow:not(.selected) {
+  background: var(--bg-hover);
+}
+
+.sk-row .ls-lrow > .id {
+  min-width: 56px;
+}
+
+.sk-row .ls-lrow > .ls-icon,
+.sk-row .ls-lrow > .sk-caret {
+  flex: none;
+}
+
+.sk-row.idea .ls-lrow .t,
+.sk-row.idea .ls-lrow .own-name {
+  color: var(--text-muted);
+}
+
+.sk-row .ls-lrow .main .t {
+  display: flex;
+  align-items: center;
+}
+
+.sk-row .ls-lrow .t .own-name {
+  font-weight: 450;
+}
+
+.sk-epic .ls-lrow .t .own-name {
+  font-weight: 600;
+}
+
+.sk-epic .ls-lrow {
+  min-height: var(--row);
+}
+
+.sk-epic .sk-caret + .ls-icon {
+  color: var(--text-muted);
+}
+
+.sk-delegate {
+  display: inline-flex;
+}
+
+.sk-delegate .ls-pop {
+  white-space: normal;
+  text-align: left;
+}
+
+.sk-folded {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--control);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.sk-caption {
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-2);
+  color: var(--text-muted);
+  font: var(--text-micro);
+}
+
+/* A task's text, right below its row. */
+.sk-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 232px;
+  gap: var(--space-16);
+  margin-top: var(--space-4);
+  margin-bottom: var(--space-12);
+  padding: var(--space-12);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-10);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-control);
+}
+
+.sk-open .side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.sk-open .acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.untrusted.sk-text {
+  display: block;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-8);
+  font: var(--text-ui);
+  line-height: 20px;
+  align-self: start;
+}
+
+/* Direction B: two columns that both stay. */
+.sk-b {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 388px;
+  height: 100%;
+}
+
+.sk-list {
+  min-width: 0;
+  overflow: auto;
+}
+
+.sk-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-header);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--bar);
+  padding: 0 var(--space-8) 0 var(--space-12);
+  background: var(--bg-base);
+}
+
+.sk-bar .ls-field-box {
+  width: 220px;
+  min-height: var(--control);
+}
+
+.sk-now {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  overflow: auto;
+  padding: var(--space-8) var(--space-8) var(--space-24);
+  border-left: var(--hairline) solid var(--border);
+}
+
+/* What waits for the owner. It's the one thing with the brand's color around it. */
+.sk-needs {
+  padding: var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-10);
+  background: var(--accent-tint);
+}
+
+.sk-needs.none {
+  border-color: var(--border-panel);
+  background: var(--bg-panel);
+}
+
+.sk-needs header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8);
+}
+
+.sk-needs h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+  font-weight: 600;
+}
+
+.sk-need {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4) var(--space-12);
+  align-items: end;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-8);
+  background: var(--bg-panel);
+}
+
+.sk-need + .sk-need {
+  margin-top: var(--space-4);
+}
+
+.sk-need .what {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.sk-need .what .id {
+  flex: none;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sk-need p {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.sk-need p strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.sk-live .ls-sechead {
+  align-items: center;
+  margin-bottom: var(--space-4);
+  padding: 0 var(--space-8);
+}
+
+.sk-live .ls-sechead h2 {
+  font-size: 13px;
+}
+
+.sk-live .ls-lrow .t {
+  display: flex;
+  gap: var(--space-6);
+}
+
+.sk-live .ls-lrow .t .own-name {
+  font-weight: 450;
+}
+
+.sk-live > .ls-help {
+  padding: 0 var(--space-8);
+}
+
+.sk-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.sk-step .word {
+  margin: 0 var(--space-4) 0 var(--space-2);
+  color: var(--text);
+}
+
+.sk-place {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  color: var(--text-muted);
+  font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The settings, in the kit's side panel. */
+.sk-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+}
+
+.sk-settings section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.sk-settings h3 {
+  margin: 0;
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.sk-settings .ls-help {
+  margin-top: calc(-1 * var(--space-4));
+}
+
+.sk-settings .pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  gap: var(--space-8);
+  width: 100%;
+}
+
+.sk-settings section > .ls-pop-wrap {
+  width: 100%;
+}
+
+.sk-settings .line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: var(--control);
+}
+
+.sk-settings .line .own-address {
+  font: var(--text-caption);
+}
+
+.sk-start .ls-card {
+  margin-bottom: var(--space-16);
+}
+
+.sk-yes {
+  margin: 0;
+  padding-top: var(--space-4);
+  color: var(--text);
+  font: var(--text-caption);
+}
+
+/* A row's title may hold a popover, which the row mustn't cut off. */
+.sk-row .ls-lrow .main,
+.sk-row .ls-lrow .main .t {
+  min-width: 0;
+  overflow: visible;
+}
+
+/* Direction A: a slim strip over one wide list, and the text at the side. */
+.sk-a {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.sk-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border-bottom: var(--hairline) solid var(--border);
+}
+
+.sk-strip .sk-needs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.sk-strip .sk-needs header {
+  flex: none;
+}
+
+.sk-strip .sk-need {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-10);
+}
+
+.sk-strip .sk-need .what {
+  flex: 1;
+}
+
+.sk-strip .sk-need .why {
+  flex: none;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.sk-cells {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 176px;
+  gap: var(--space-8);
+}
+
+.sk-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-8) var(--space-10);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-10);
+  background: var(--bg-panel);
+}
+
+.sk-cell .top {
+  display: flex;
+  gap: var(--space-6);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.sk-cell .sk-quiet {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sk-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.sk-split > .sk-list {
+  flex: 1;
+}
+
+.sk-side {
+  position: relative;
+  flex: none;
+  width: 420px;
+}
+
+.sk-side .ls-overlay {
+  padding: var(--space-8);
+}
+
+.sk-side .ls-panel {
+  width: 100%;
+}
+
+.sk-side .side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin-top: var(--space-16);
+}
+
+.sk-side .acts {
+  display: flex;
+  gap: var(--space-8);
+}
+
+/* Direction C: a list of projects, and one project's epics as lists in order. */
+.sk-c {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  height: 100%;
+}
+
+.sk-projects {
+  overflow: auto;
+  padding: var(--space-8);
+  border-right: var(--hairline) solid var(--border);
+}
+
+.sk-projects .ls-lrow .t .own-name {
+  font-weight: 450;
+}
+
+.sk-projects .ls-lrow[aria-current] .t .own-name {
+  font-weight: 600;
+}
+
+.sk-epics {
+  min-width: 0;
+  overflow: auto;
+  padding: var(--space-16) var(--space-24) var(--space-32);
+}
+
+.sk-epics-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin-bottom: var(--space-16);
+}
+
+.sk-epics-head h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font: var(--text-heading);
+}
+
+.sk-epics > .sk-needs {
+  margin-bottom: var(--space-16);
+}
+
+.sk-block {
+  margin-bottom: var(--space-16);
+}
+
+.sk-flow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-12) var(--space-8);
+}
+
+.sk-flow .stage {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-10);
+  border-radius: var(--radius-full);
+  box-shadow: inset 0 0 0 var(--hairline) var(--ring-control);
+  color: var(--text-muted);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.sk-flow .stage b {
+  color: var(--text-strong);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sk-flow .stage.you {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text);
+}
+
+.sk-flow > .ls-icon {
+  color: var(--text-faint);
+}
+
+.sk-stage-name {
+  padding: var(--space-8) var(--space-8) var(--space-2);
+  color: var(--text-muted);
+  font: var(--text-micro);
+}
+
+/* A phone: one column, and the site's tabs at the bottom. */
+.sk-shell.phone {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-base);
+}
+
+.sk-phone-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-8);
+}
+
+.sk-phone-scroll .ls-lrow .t {
+  white-space: normal;
+}
+
+.sk-phone-scroll .ls-lrow {
+  min-height: var(--touch);
+}
+
+.sk-phone-scroll > section,
+.sk-phone-scroll > .ls-tabs {
+  margin-bottom: var(--space-12);
+}
+
+.sk-phone-scroll .sk-need {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sk-phone-scroll .sk-need .what span:last-child {
+  white-space: normal;
+}
+
+.sk-phone-scroll .sk-project {
+  margin-top: var(--space-8);
+}
+
+.sk-sheet-text {
+  padding: 0 var(--space-16) var(--space-16);
+}
+
+.sk-sheet-text .ls-help {
+  margin: var(--space-12) 0;
+}
+
+/* Where a title has two lines of room, it takes them. */
+.sk-cell .top .own-name,
+.sk-live .ls-lrow .t .own-name,
+.sk-need .what .own-name,
+.sk-phone-scroll .own-name {
+  white-space: normal;
+}
+
+.sk-cell .top,
+.sk-live .ls-lrow .t {
+  overflow: visible;
+  white-space: normal;
+}
+
+.sk-cell .top .sk-id,
+.sk-live .ls-lrow .t .sk-id {
+  flex: none;
+}
+
+.sk-live .ls-lrow {
+  padding-block: var(--space-4);
+}
+
+.sk-live .ls-lrow .t {
+  display: block;
+}
+
+.sk-live .ls-lrow .t .own-name {
+  display: inline;
+}

@@ -17,5 +17,11 @@
     "noEmit": true
   },
   "include": ["**/*", "**/.well-known/**/*"],
-  "exclude": ["node_modules", "dist", "**/.next", "packages/design-kit/export"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/.next",
+    "packages/design-kit/export",
+    "docs/sketches"
+  ]
 }
