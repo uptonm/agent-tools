@@ -1,6 +1,6 @@
 # A tool for every call of every API
 
-**Being built.** You said on December 25, 2026: "go through every connector and list every potential tool we could add, and ship PRs to add them defaulting them to never. Every connector". [The notes for builders](../all-api-tools.md) have the details and the numbers.
+**Being built.** You said on December 25, 2026: "go through every connector and list every potential tool we could add, and ship PRs to add them defaulting them to never. Every connector". Details and numbers: [the notes for builders](../all-api-tools.md).
 
 Today there are 511 tools, made by hand. Your services' APIs have about 8,100 calls. So each connector gets a tool for every call that none of ours makes yet. A program makes them from the service's own description of its API.
 
@@ -19,7 +19,7 @@ Agents still find a tool made by hand first.
 - **Still off after an update.** A call that a service adds or changes is off, also in a group that you turned on. The row says "3 new, off", and one press turns them on.
 - **You never see a list of thousands.** An open connector on the Agents page says "From the API: 1,261 more in 36 groups".
 - **A group has Reads and Writes,** like a connector. You can set several at once, set a single tool, or search.
-- **Groups are cut by what you'd trust somebody with,** such as "DNS" or "A repo's rules". So a narrow worker can get one group and nothing else.
+- **Groups are cut by what you'd trust somebody with,** such as "DNS" or "A repo's rules". So a narrow worker can get just one.
 
 ## Reads or Writes
 
@@ -82,5 +82,5 @@ Today GitHub takes 271 of the 959 calls open to an App, Cloudflare 1,292 of 3,66
 
 ## Not decided yet
 
-1. **Should a key that a call makes be kept for you?** Saved encrypted, shown to you once on the request, and never to an agent. Later, another tool could use it without anybody seeing it. Such a tool would be on Off or Ask, and never on Allow. Claude's pick: yes, after the connectors.
+1. **Should a key that a call makes be kept for you?** Saved encrypted, shown to you once on the request, and never to an agent. Later, another tool could use it unseen. Such a tool would never be on Allow. Claude's pick: yes, after the connectors.
 2. **May an agent get "A repo's rules" on Allow?** That group can turn off what protects `main`, where the queue merges. Claude's pick: yes, if you set it. It's off, no preset has it, and its row says what Allow means, as the row for Specs does. The other way is to leave it out for everybody.
