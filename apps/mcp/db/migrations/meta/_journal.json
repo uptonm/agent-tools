@@ -141,6 +141,13 @@
       "when": 1798149919092,
       "tag": "0019_decisions_devices_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798169476928,
+      "tag": "0020_messages_to_owner",
+      "breakpoints": true
     }
   ]
 }

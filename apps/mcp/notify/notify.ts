@@ -33,6 +33,8 @@ export interface Notice {
   readonly path: string;
   /** From then on, it's no use any more. */
   readonly endsAt?: Date;
+  /** An agent sent it by itself, as often as it liked. So its sound is counted apart, and never makes anything else silent. */
+  readonly isMessage?: boolean;
 }
 
 /** As WebKit's Declarative Web Push has it. Safari shows it by itself, elsewhere public/notifications.js does. */
@@ -82,6 +84,7 @@ async function sendTo(
           hasEnded: pushed === "ended",
           wasCounted: isCounted,
           wasSilent: isSilent,
+          isMessage: notice.isMessage === true,
         }),
   );
   return pushed;
@@ -94,7 +97,8 @@ async function sendToAll(
 ): Promise<void> {
   const notice = await write();
   if (!notice) return;
-  const targets = await countUnseen(userId, notice.path);
+  const { path, isMessage = false } = notice;
+  const targets = await countUnseen(userId, path, isMessage);
   await Promise.all(
     targets.map((target) =>
       sendTo(
@@ -110,7 +114,8 @@ async function sendToAll(
 /**
  * Tells the owner that something waits for them, on every device that they
  * turned on. The first one makes a sound. Until they've looked, more come
- * without one, but only for some hours.
+ * without one, but only for some hours. After a message from an agent, the
+ * first one that isn't a message still makes its sound.
  *
  * Call it after what waits is saved. It never throws, and nobody waits for it:
  * `write` and everything after it run in the background. Without a notice,
