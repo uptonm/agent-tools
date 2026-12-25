@@ -342,6 +342,11 @@ test("a switch says what it would stop, and specs go and come back with it", asy
   await acceptAll(database);
   const plan = { id: "p1", name: "Launch", repo: "github.com/OCTO/basement" };
   await app.saveSettings(OWNER, { projects: [plan] });
+  const saved = await database.query(
+    "select json_array_elements(projects) ->> 'repo' as repo from queue_settings",
+  );
+  // The move to this version reads them like that.
+  expect(saved.rows).toEqual([{ repo: plan.repo }]);
   expect(await specs()).toHaveLength(2);
 
   const { text } = await see();
@@ -407,7 +412,7 @@ test("nothing but the page can change what's on, or read the list of all repos",
 });
 
 /** The move to this version, with what the version before had saved. */
-test("the repos with a spec that the owner approved stay on, and all others start off", async () => {
+test("the repos with an approved spec or a project in the queue stay on, and all others start off", async () => {
   const folder = await mkdtemp(join(tmpdir(), "agent-tools-picks-"));
   const postgres = await startPostgres(folder);
   const old = new Pool({ connectionString: postgres.url });
@@ -422,6 +427,10 @@ test("the repos with a spec that the owner approved stay on, and all others star
             [1, "octo/approved"],
             [2, "octo/only-new"],
             [3, "octo/no-specs"],
+            [4, "octo/Queued"],
+            [5, "octo/twice"],
+            [6, "octo/twice"],
+            [7, "octo/queued.old"],
           ]) {
             await old.query(
               "insert into repo_folders (user_id, folder, repo_id, name, branch, is_archived) values ($1, 'docs/specs', $2, $3, 'main', false)",
@@ -438,7 +447,24 @@ test("the repos with a spec that the owner approved stay on, and all others star
               [user, repo, path, approved],
             );
           }
+          // Two projects in one repo, one in a repo with an approved spec, and three that nobody can be sure of.
+          const picked = [
+            ...["Octo/queued", "OCTO/queued", "octo/approved", "octo/twice"],
+            ...["octo/never-read", "octo/not-mine"],
+          ].map((repo) => ({
+            id: repo,
+            name: repo,
+            repo: `github.com/${repo}`,
+          }));
+          await old.query(
+            "insert into queue_settings (user_id, workers, models, projects) values ($1, 1, '[]', $2)",
+            [user, JSON.stringify(picked)],
+          );
         }
+        // The same repo in another folder is still one, and a repo that only somebody else has isn't this owner's.
+        await old.query(
+          "insert into repo_folders (user_id, folder, repo_id, name, branch, is_archived) values ('one', 'docs/artifacts', 4, 'octo/Queued', 'main', false), ('new', 'docs/specs', 8, 'octo/not-mine', 'main', false)",
+        );
         await old.query(
           "insert into connections (user_id, service, encrypted_values) values ('one', 'github', 'x'), ('one', 'linear', 'x'), ('without-github', 'linear', 'x'), ('new', 'github', 'x')",
         );
@@ -446,12 +472,16 @@ test("the repos with a spec that the owner approved stay on, and all others star
       await old.query(await Bun.file(join(MIGRATIONS, `${tag}.sql`)).text());
     }
     const { rows } = await old.query(
-      "select user_id, service, item_id, name from connection_picks",
+      "select user_id, service, item_id, name from connection_picks order by item_id",
     );
     expect(rows).toEqual([
       {
         ...{ user_id: "one", service: "github" },
         ...{ item_id: "1", name: "octo/approved" },
+      },
+      {
+        ...{ user_id: "one", service: "github" },
+        ...{ item_id: "4", name: "octo/Queued" },
       },
     ]);
   } finally {
