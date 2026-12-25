@@ -156,6 +156,8 @@ Every page of `apps/mcp` is made of `@agent-tools/design-kit`: its components, a
 
 What an agent or a machine calls itself is plain text, with `Name`, and an agent's address always stands next to it as quiet plain text, with `Address`. Both are in `app/untrusted.tsx`, and mark what could fool a reader. The gray box, `Untrusted`, is for what an agent wants to do and for longer text that somebody else wrote, such as a mail, an error or a request's inputs. The typewriter font is for a tool's name, and for what the owner copies or types.
 
+**Look at it in a browser before you open the pull request.** Commit, run `bun run sample`, and open the address that it prints: that signs you in as the owner. It's the built site with made-up data, and it reaches no real service.
+
 A whole text in Markdown, such as a spec or a skill, is `Markdown` from `texts/markdown.tsx`. What's different between two versions of one is `Changes` from `texts/changes.tsx`, with what `compare` found. A very long one is cut: when `isTooLong` or `missing` says so, offer no Approve. Never turn Markdown into HTML yourself.
 
 ## Rules for tools
