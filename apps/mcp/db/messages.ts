@@ -34,11 +34,11 @@ export interface MessageWords {
   readonly answers: readonly string[];
 }
 
-/** What the owner said to a question. With neither, none of the answers fit. */
+/** What the owner said to a question, or why they won't do a task. With neither, none of the answers fit, or they gave no reason. */
 export interface MessageAnswer {
   /** One of its answers. */
   readonly picked?: string;
-  /** The owner's own words instead. */
+  /** The owner's own words. */
   readonly wrote?: string;
 }
 
@@ -194,7 +194,7 @@ export async function endMessage(
     .set({
       status,
       encryptedAnswer:
-        status === "answered"
+        status === "answered" || status === "declined"
           ? sealValues(labelOf(names, "answer"), answer)
           : null,
       changedAt: now,

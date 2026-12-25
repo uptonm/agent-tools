@@ -257,7 +257,7 @@ test("a task reaches the phone and Approvals, and the agent reads that it's done
     `|Task|What it asks|Plug in the cable\n\n${STEPS}|What stands in a box`,
   );
   expect(text).toContain(
-    "|Done only tells this agent that you pressed it. It approves nothing.|Done|",
+    "|Both buttons only tell this agent what you pressed. They approve nothing.|Done|Not doing it|",
   );
   expect(html).not.toContain("ls-btn primary");
 
@@ -284,6 +284,70 @@ test("a task reaches the phone and Approvals, and the agent reads that it's done
   expect(await see()).toContain(
     "|Task: “ClaudeClaudeClaudeCl…: Plug in the cable”|",
   );
+});
+
+test("the owner can say that they won't do a task, and why", async () => {
+  const agent = await agentWith();
+  const first = outputOf(await agent.ask());
+  await press(first.id, "Not doing it", { why: " The cable is gone. " });
+  const second = outputOf(await agent.ask());
+  // The same words again are another task, once the first one is over.
+  expect(second.id).not.toBe(first.id);
+  await press(second.id, "Not doing it", { why: " " });
+  const [silent, wrote] = await agent.sent();
+  expect(wrote).toMatchObject({
+    ...{ id: first.id, state: "declined", wrote: "The cable is gone." },
+    endedAt: expect.any(Date),
+  });
+  expect(silent).toMatchObject({ id: second.id, state: "declined" });
+  expect(silent).not.toHaveProperty("wrote");
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(await see(first.id)).toContain("|You said that you won't do it.|");
+  expect(await see()).toContain("|You said that you won't do it, ");
+  // Only the agent reads why.
+  const saved = [await rowsOf("decisions"), await rowsOf("messages_to_owner")];
+  expect(JSON.stringify(saved)).not.toContain("cable is gone");
+  // Both tools say what can come of it.
+  const { tools } = await (await connectAs(await agent.caller())).listTools();
+  const about = (tool: string) =>
+    tools.find(({ name }) => name === tool)?.description;
+  expect(about(ASK)).toContain("won't do it");
+  expect(about(LIST)).toContain("declined");
+});
+
+test("only the first press on a task counts, also when both come at once", async () => {
+  const agent = await agentWith();
+  const { id } = outputOf(await agent.ask());
+  const page = await open(id);
+  await press(id, "Not doing it", { why: "No" }, page);
+  await press(id, "Done", {}, page);
+  expect(await agent.sent()).toMatchObject([
+    { state: "declined", wrote: "No" },
+  ]);
+  const other = outputOf(await agent.ask({ text: "Open the door" }));
+  const later = await open(other.id);
+  await press(other.id, "Done", {}, later);
+  await press(other.id, "Not doing it", { why: "No" }, later);
+  expect((await agent.sent())[0]).toMatchObject({ state: "done" });
+
+  for (let turn = 0; turn < 5; turn++) {
+    const { id } = outputOf(await agent.ask({ text: `Task ${turn}` }));
+    const page = await open(id);
+    await Promise.all([
+      press(id, "Done", {}, page),
+      press(id, "Not doing it", { why: "No" }, page),
+    ]);
+    const sent = (await agent.sent()).find((each) => each.id === id);
+    const isDone = sent?.state === "done";
+    expect(sent).toMatchObject(
+      isDone ? { state: "done" } : { state: "declined", wrote: "No" },
+    );
+    expect("wrote" in (sent ?? {})).toBe(!isDone);
+    // The page says the same as what the agent reads.
+    expect(await see(id)).toContain(
+      isDone ? "|You marked it as done.|" : "|You said that you won't do it.|",
+    );
+  }
 });
 
 test("only the owner's own press ends it, and only once", async () => {
