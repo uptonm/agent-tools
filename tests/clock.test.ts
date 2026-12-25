@@ -1188,6 +1188,7 @@ test("the site's own jobs are the daily ones, the decisions and the quiet tasks"
     "tidy-machine-requests",
     "tidy-decisions",
     "tidy-suggestions",
+    "tidy-messages",
   ]);
   const lines = spyOn(console, "log").mockImplementation(() => {});
   try {
