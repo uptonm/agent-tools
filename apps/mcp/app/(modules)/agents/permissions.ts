@@ -90,6 +90,7 @@ const toolItems = (
 ): PermissionItem["tools"] =>
   tools.map((tool) => ({
     name: tool.name,
+    startsOff: tool.startsOff,
     title: titleOf(service, tool.name),
     column: columnOf(tool),
     careful: tool.careful,

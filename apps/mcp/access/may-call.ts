@@ -7,6 +7,7 @@ import {
 import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
 import { agentsPage } from "../auth/mcp-address";
 import type { Toolbox } from "../toolboxes";
+import { mayMachineCall } from "./machine-tools";
 import { settingOf } from "./permissions";
 
 /** What decides about an agent's calls. */
@@ -38,14 +39,14 @@ const partWith = (toolbox: Toolbox, name: string) =>
 export function mayCall(
   caller: MachineCaller | AgentAccess,
   toolbox: Toolbox,
-  tool: Pick<Tool, "name" | "effect">,
+  tool: Pick<Tool, "name" | "effect" | "fromApi" | "startsOff">,
 ): (typeof VERDICTS)[Setting] {
-  if (caller.kind === "machine") return "run";
+  if (caller.kind === "machine") return mayMachineCall(tool) ? "run" : "refuse";
   if (caller.isWaiting) return "refuse";
-  const part = partWith(toolbox, tool.name);
-  if (!part) return "refuse";
+  const part = tool.fromApi ? undefined : partWith(toolbox, tool.name);
+  if (!tool.fromApi && !part) return "refuse";
   return VERDICTS[
-    settingOf(caller.permissions, part.id, columnOf(tool), tool.name)
+    settingOf(caller.permissions, part?.id, columnOf(tool), tool)
   ];
 }
 
@@ -57,12 +58,21 @@ export function mayCall(
 export function mayHear(
   caller: MachineCaller | AgentAccess,
   toolbox: Toolbox,
-  { name, effect }: Pick<Tool, "name" | "effect">,
+  { name, effect, fromApi }: Pick<Tool, "name" | "effect" | "fromApi">,
 ): boolean {
   if (effect === "read") return true;
-  const tools = partWith(toolbox, name)?.tools ?? [];
+  const tools = fromApi
+    ? toolbox.tools.filter((tool) => tool.fromApi?.group === fromApi.group)
+    : (partWith(toolbox, name)?.tools ?? []);
   return tools
-    .filter((tool) => tool.effect === "read")
+    .filter(
+      (tool) =>
+        tool.effect === "read" &&
+        (!tool.startsOff ||
+          tool.fromApi ||
+          caller.kind === "machine" ||
+          caller.permissions.tools.has(tool.name)),
+    )
     .every((read) => mayCall(caller, toolbox, read) === "run");
 }
 

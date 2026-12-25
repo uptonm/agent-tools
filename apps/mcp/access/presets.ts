@@ -13,9 +13,11 @@ export interface NewPreset {
 const allParts = () => toolboxes.flatMap(partsOf);
 
 /** With two columns for everything that this version has. What `permissions` doesn't name is off. */
-export const fillIn = ({ columns, tools }: Permissions): Permissions => ({
-  columns: new Map(allParts().map(({ id }) => [id, columns.get(id) ?? OFF])),
-  tools,
+export const fillIn = (permissions: Permissions): Permissions => ({
+  ...permissions,
+  columns: new Map(
+    allParts().map(({ id }) => [id, permissions.columns.get(id) ?? OFF]),
+  ),
 });
 
 /** What it names has its Reads on Allow, and these Writes. Everything else is off. */

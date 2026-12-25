@@ -24,6 +24,7 @@ const ASKS_FIRST = "The owner has to approve each call before it runs.";
 
 /** The tool as this caller sees it, or nothing when it may not call it. */
 function show(caller: Caller, toolbox: AnyToolbox, tool: Tool): Tool[] {
+  if (tool.fromApi) return [];
   const verdict = mayCall(caller, toolbox, tool);
   if (verdict === "refuse") return [];
   if (verdict === "run") return [tool];

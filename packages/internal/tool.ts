@@ -106,8 +106,17 @@ export interface ToolSummary {
   readonly preview: string | undefined;
 }
 
+/** A generated tool belongs to one group and one version of its call. */
+export interface ApiToolAccess {
+  readonly group: string;
+  readonly since: number;
+}
+
 /** What the apps see: input arrives unchecked and `run` validates it. */
 export interface Tool {
+  readonly fromApi?: ApiToolAccess | undefined;
+  /** Starts Off for agents, independently of its column. */
+  readonly startsOff?: true | undefined;
   readonly name: string;
   readonly title: string | undefined;
   readonly description: string;

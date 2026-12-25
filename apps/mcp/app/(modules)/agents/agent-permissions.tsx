@@ -29,6 +29,22 @@ const controlsOf = (agentId: string): Controls => ({
       />
     </form>
   ),
+  enableNew: (tools) => (
+    <form action={choose}>
+      <input type="hidden" name="id" value={agentId} />
+      {tools.map(({ tool, setting }) => (
+        <input
+          key={tool}
+          type="hidden"
+          name={fieldOf({ tool })}
+          value={setting}
+        />
+      ))}
+      <SubmitButton size="sm" variant="secondary">
+        Turn on these {tools.length}
+      </SubmitButton>
+    </form>
+  ),
   buttonFor: ({ tools, setting = "", label }) => (
     <form action={choose}>
       <input type="hidden" name="id" value={agentId} />

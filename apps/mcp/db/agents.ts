@@ -34,6 +34,7 @@ import { db } from "./client";
 import { ASK_TOOL, cancelMessages } from "./messages";
 import { activity } from "./schema/activity";
 import {
+  agentApiGroups,
   agentColumns,
   agentLevels,
   agentPartLevels,
@@ -71,7 +72,7 @@ async function readPermissions(
   database: Pick<Transaction, "select">,
   agentIds: string[],
 ): Promise<ReadonlyMap<string, Permissions>> {
-  const [columns, tools] = await Promise.all([
+  const [columns, tools, groups] = await Promise.all([
     database
       .select({
         saved: agentColumns,
@@ -102,6 +103,10 @@ async function readPermissions(
       .select()
       .from(agentTools)
       .where(inArray(agentTools.agentId, agentIds)),
+    database
+      .select()
+      .from(agentApiGroups)
+      .where(inArray(agentApiGroups.agentId, agentIds)),
   ]);
   /** The most that an older version left, or everything when it changed nothing. */
   const leftBy = (saved: Level | null, now: Level | null): Level =>
@@ -116,18 +121,28 @@ async function readPermissions(
           leftBy(row.savedServiceLevel, row.serviceLevel),
         ),
       ]);
+      const ownTools = tools.filter(({ agentId }) => agentId === id);
+      const versions = ownTools.flatMap(({ tool, since }) =>
+        since === null ? [] : [[tool, since] as const],
+      );
+      const apiGroups = groups.filter(({ agentId }) => agentId === id);
       const saved: Permissions = {
+        ...(versions.length > 0 && { toolVersions: new Map(versions) }),
+        ...(apiGroups.length > 0 && {
+          groups: new Map(
+            apiGroups.map(({ group, reads, writes, upTo }) => [
+              group,
+              { reads, writes, upTo },
+            ]),
+          ),
+        }),
         columns: new Map(
           own.map(({ saved: { part, reads, writes } }): [PartId, Columns] => [
             part,
             { reads, writes },
           ]),
         ),
-        tools: new Map(
-          tools
-            .filter(({ agentId }) => agentId === id)
-            .map(({ tool, setting }) => [tool, setting]),
-        ),
+        tools: new Map(ownTools.map(({ tool, setting }) => [tool, setting])),
       };
       return [id, lowerTo(new Map(levels), saved)];
     }),
@@ -167,6 +182,12 @@ export async function replacePermissions(
     agentId,
     tool,
     setting,
+    since: permissions.toolVersions?.get(tool),
+  }));
+  const groups = [...(permissions.groups ?? [])].map(([group, setting]) => ({
+    agentId,
+    group,
+    ...setting,
   }));
   await cancelRequests(transaction, agentId, refused);
   const ended = refused.includes(ASK_TOOL)
@@ -175,6 +196,7 @@ export async function replacePermissions(
   for (const table of [
     agentColumns,
     agentTools,
+    agentApiGroups,
     agentPartLevels,
     agentLevels,
   ]) {
@@ -182,6 +204,8 @@ export async function replacePermissions(
   }
   await transaction.insert(agentColumns).values(parts);
   if (tools.length > 0) await transaction.insert(agentTools).values(tools);
+  if (groups.length > 0)
+    await transaction.insert(agentApiGroups).values(groups);
   await transaction.insert(agentPartLevels).values(parts);
   await transaction.insert(agentLevels).values(services);
   return ended;

@@ -9,6 +9,9 @@ import { toolboxes } from "../toolboxes";
 /** Every tool that this version has, of a connector or of Agent Tools itself. */
 const catalog = () => toolboxes.flatMap(({ tools }) => tools);
 
+export const listedTool = (name: string) =>
+  catalog().find((tool) => tool.name === name);
+
 const isPlain = (value: unknown) => Object(value) !== value;
 
 /** That something was there, and not what. */
@@ -25,7 +28,7 @@ const hide = (value: unknown) =>
 function forLog(name: string, input: unknown): unknown {
   if (input === undefined || input === null) return null;
   if (isPlain(input) || Array.isArray(input)) return hide(input);
-  const tool = catalog().find((candidate) => candidate.name === name);
+  const tool = listedTool(name);
   const known = Object.keys(tool?.inputSchema.properties ?? {});
   const entries = Object.entries(input).map(([key, value]) => {
     const isPrivate =

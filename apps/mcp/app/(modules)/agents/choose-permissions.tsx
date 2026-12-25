@@ -67,6 +67,11 @@ export function ChoosePermissions({
         onChange={(value) => choose({ ...place, setting: value as Setting })}
       />
     ),
+    enableNew: (tools) => (
+      <Button size="sm" variant="secondary" onClick={() => choose(...tools)}>
+        Turn on these {tools.length}
+      </Button>
+    ),
     buttonFor: ({ tools, setting, label }) => (
       <Button
         size="sm"
