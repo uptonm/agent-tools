@@ -3,11 +3,13 @@ import { agents } from "./agents";
 import { time } from "./time";
 
 /**
- * `waiting` until the owner has seen to it. Then `done`, or `answered` for a
- * question. `ended` when neither will come: the owner disconnected the agent,
- * or dropped an answer that couldn't be saved.
+ * `waiting` until the owner has seen to it. Then `done` for a task, or
+ * `declined` when they won't do it, and `answered` for a question. `ended` when
+ * none of these will come: the owner disconnected the agent, or dropped an
+ * answer that couldn't be saved.
  */
-export type MessageStatus = "waiting" | "done" | "answered" | "ended";
+export type MessageStatus =
+  "waiting" | "done" | "declined" | "answered" | "ended";
 
 /** What agents ask the owner to do or to answer. Each has a decision with the same ID. */
 export const messagesToOwner = pgTable(
@@ -26,7 +28,7 @@ export const messagesToOwner = pgTable(
     status: text("status").$type<MessageStatus>().notNull().default("waiting"),
     /** The text, the steps and the answers to pick from. */
     encryptedWords: text("encrypted_words").notNull(),
-    /** What the owner picked or wrote. Null for a task, and until then. */
+    /** What the owner picked or wrote. Null for a task that's done, and until then. */
     encryptedAnswer: text("encrypted_answer"),
     createdAt: time("created_at").notNull().defaultNow(),
     /** When the status last changed. */
