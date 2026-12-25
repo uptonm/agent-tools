@@ -6,11 +6,11 @@ const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** First, so that it's read before the rest, and again, so that nothing in there replaces it. */
-const mark = (part: object): object => ({
-  notice: NOTICE,
-  ...part,
-  ...{ notice: NOTICE },
-});
+function mark(part: object): object {
+  const result = { notice: NOTICE, ...part };
+  result.notice = NOTICE;
+  return result;
+}
 
 /**
  * Tells an agent that what a service returned isn't from its user. That goes

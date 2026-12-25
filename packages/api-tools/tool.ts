@@ -93,7 +93,9 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
       try {
         const before = await runApi(api, current, parsed.data, context);
         const names = new Set(
-          call.inputs.filter(({ at }) => at === "body").map(({ name }) => name),
+          call.inputs
+            .filter(({ at }) => at === "body")
+            .map(({ name, wireName }) => wireName ?? name),
         );
         const shown =
           call.method === "PATCH" && before && typeof before === "object"

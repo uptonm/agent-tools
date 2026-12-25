@@ -158,13 +158,13 @@ test("every generated call sends the declared method and inputs, and filters its
         String(values[name]).replaceAll(" ", "%20"),
       );
       expect(request?.path).toBe(path);
-      for (const { name, at, type, whole } of call.inputs) {
+      for (const { name, at, type, whole, wireName = name } of call.inputs) {
         if (at === "query" && type !== "array") {
-          expect(request?.query.get(name)).toBe(String(values[name]));
+          expect(request?.query.get(wireName)).toBe(String(values[name]));
         }
         if (at === "body" && call.media === "application/json") {
           const actual = JSON.parse(request?.body ?? "null");
-          expect(whole ? actual : actual[name]).toEqual(
+          expect(whole ? actual : actual[wireName]).toEqual(
             type === "array" || type === "object"
               ? JSON.parse(String(values[name]))
               : values[name],

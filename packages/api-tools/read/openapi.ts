@@ -224,6 +224,19 @@ function answerFields(resolve: Resolve, op: Node) {
   return { leavesOut: [...privateFields].sort(), hasSecret: successHasSecret };
 }
 
+/** A name can be used in both the query and the body. Keep their values separate. */
+function separateInputs(inputs: readonly ApiInput[]): ApiInput[] {
+  const used = new Set(["confirm", "__proto__", "constructor", "prototype"]);
+  return inputs.map((input) => {
+    let name = input.name;
+    while (used.has(name)) name = `${input.at}_${name}`;
+    used.add(name);
+    return name === input.name
+      ? input
+      : { ...input, name, wireName: input.name };
+  });
+}
+
 export interface Operation extends ApiRoute, ApiRead {
   readonly id: string;
   readonly summary: string;
@@ -262,10 +275,10 @@ export function readOpenApi(source: string): {
             description: text(op.description),
             tags: strings(op.tags),
             ...body,
-            inputs: [
+            inputs: separateInputs([
               ...parametersOf(resolve, item.parameters, op.parameters),
               ...body.inputs,
-            ],
+            ]),
             ...answerFields(resolve, op),
             old: op.deprecated === true,
             needs: [...new Set(security.flat())].sort(),

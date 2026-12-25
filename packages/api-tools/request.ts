@@ -52,6 +52,17 @@ export function requestOf(
   values: Readonly<Record<string, unknown>>,
 ): ApiRequest {
   const { method, media, path: template } = call;
+  if (
+    Object.values(values).reduce<number>(
+      (sum, value) => sum + String(value).length,
+      0,
+    ) > 20_000
+  ) {
+    throw new ToolError(
+      "invalid_input",
+      "The request is longer than 20,000 characters.",
+    );
+  }
   if (call.effect === "read" && !safeRead(call) && !postRead(call, call.title))
     invalidPath();
   if (!template.startsWith("/") || /[?#\\%]/.test(template)) invalidPath();
@@ -71,7 +82,8 @@ export function requestOf(
           return segment;
         }
         const input = call.inputs.find(
-          ({ at, name }) => at === "path" && name === match[1],
+          ({ at, name, wireName }) =>
+            at === "path" && (wireName ?? name) === match[1],
         );
         const raw = input && values[input.name];
         if (typeof raw !== "string" && typeof raw !== "number")
@@ -92,14 +104,14 @@ export function requestOf(
     if (input.at === "query") {
       for (const item of Array.isArray(value) ? value : [value]) {
         query.append(
-          input.name,
+          input.wireName ?? input.name,
           typeof item === "object" ? JSON.stringify(item) : String(item),
         );
       }
     } else if (input.whole) {
       whole = value;
     } else {
-      fields.set(input.name, value);
+      fields.set(input.wireName ?? input.name, value);
     }
   }
   const body = whole ?? (fields.size ? Object.fromEntries(fields) : undefined);

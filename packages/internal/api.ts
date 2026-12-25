@@ -11,6 +11,7 @@ export type ApiMedia =
 
 export interface ApiInput {
   readonly name: string;
+  readonly wireName?: string;
   readonly at: "path" | "query" | "body";
   readonly type: ApiInputType;
   readonly required: boolean;
