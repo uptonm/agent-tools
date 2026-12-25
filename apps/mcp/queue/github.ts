@@ -26,6 +26,13 @@ export function isSamePull(one: string | null, other: string): boolean {
   );
 }
 
+const REPO =
+  /^(?:https:\/\/)?(?:github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/;
+
+/** A repo as somebody typed it, as in `acme/web`. Undefined when it's none. */
+export const repoPath = (typed: string): string | undefined =>
+  typed.trim().match(REPO)?.[1];
+
 /** What a merge, a revert and running checks again need. */
 const CHANGES = { contents: "write", pull_requests: "write", actions: "write" };
 

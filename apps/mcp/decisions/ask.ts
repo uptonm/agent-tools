@@ -6,6 +6,7 @@ import {
   saveDecision,
   type Transaction,
   withdrawDecision,
+  withdrawDecisionsFrom,
 } from "../db/decisions";
 import { notify } from "../notify/notify";
 import { quoted } from "../notify/quoted";
@@ -76,3 +77,10 @@ export const withdraw = (
   about: string,
   transaction?: Transaction,
 ): Promise<void> => withdrawDecision(userId, kind, about, transaction);
+
+/** The same for all of a kind whose `about` begins like this: a module that puts more than an ID there, after a space. */
+export const withdrawFrom = (
+  userId: string,
+  kind: string,
+  begins: string,
+): Promise<void> => withdrawDecisionsFrom(userId, kind, begins);

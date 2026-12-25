@@ -105,6 +105,7 @@
     "decisions/ask",
     "decisions/kind",
     "notify/notify",
+    "notify/quoted",
     "packages/github",
     "packages/linear",
     "repo-texts/for-agents",

@@ -258,6 +258,25 @@ export async function withdrawDecision(
     );
 }
 
+/** The same for every open decision of a kind whose `about` begins like this, such as an ID and a space. */
+export async function withdrawDecisionsFrom(
+  userId: string,
+  kind: string,
+  begins: string,
+): Promise<void> {
+  await db()
+    .update(decisions)
+    .set({ status: "gone", ...OVER, changedAt: sql`now()` })
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        eq(decisions.kind, kind),
+        sql`starts_with(${decisions.about}, ${begins})`,
+        inArray(decisions.status, ["waiting", "stuck"]),
+      ),
+    );
+}
+
 async function readRow(userId: string, id: string): Promise<Row | undefined> {
   // It can come from a page or an address. The database only takes a real ID.
   if (!z.uuid().safeParse(id).success) return undefined;
