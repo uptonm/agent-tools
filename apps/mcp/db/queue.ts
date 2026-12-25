@@ -58,6 +58,35 @@ export async function saveSettings(
     .onConflictDoUpdate({ target: queueSettings.userId, set: change });
 }
 
+/**
+ * Changes what's saved by what's saved at that moment. The row is held from
+ * the read to the write, so of two presses at once the second one sees what
+ * the first one did, and neither is lost.
+ */
+export async function changeSettings(
+  userId: string,
+  change: (saved: Settings) => Partial<Settings>,
+): Promise<void> {
+  await db().transaction(async (transaction) => {
+    // So that there's a row to hold.
+    await transaction
+      .insert(queueSettings)
+      .values({ ...START, userId })
+      .onConflictDoNothing();
+    const [saved] = await transaction
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    const next = change(saved ?? START);
+    if (Object.keys(next).length === 0) return;
+    await transaction
+      .update(queueSettings)
+      .set(next)
+      .where(eq(queueSettings.userId, userId));
+  });
+}
+
 /** The owner's yes for one task. */
 export type Approved = Omit<typeof tasks.$inferSelect, "id" | "userId">;
 
@@ -319,6 +348,21 @@ export async function modelsOut(
     .where(and(eq(runs.userId, userId), gt(runs.modelBackAt, now)))
     .groupBy(runs.model);
   return new Map(rows.map(({ model, backAt }) => [model, new Date(backAt)]));
+}
+
+/** How many tasks of each plan are done, by Linear's ID of the project. */
+export async function doneByPlan(userId: string): Promise<Map<string, number>> {
+  const rows = await db()
+    .select({
+      plan: runs.plan,
+      count: sql<number>`count(distinct ${runs.issueId})::int`,
+    })
+    .from(runs)
+    .where(
+      and(eq(runs.userId, userId), eq(runs.state, "done"), isNull(runs.reads)),
+    )
+    .groupBy(runs.plan);
+  return new Map(rows.map(({ plan, count }) => [plan, count]));
 }
 
 /** What changes in a run. Its words are sealed here, and null empties them. */

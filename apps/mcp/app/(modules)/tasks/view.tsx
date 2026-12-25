@@ -9,10 +9,8 @@ import {
   StatusIcon,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
-import { SelectField, TextField } from "../../../design/field";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
-import { TitledCard } from "../../../design/titled-card";
 import { effortOf } from "../../../queue/effort";
 import type {
   Overview,
@@ -25,24 +23,20 @@ import { ago } from "../../../server/time";
 import { Address, Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
+import { QueueCard, type QueuePresses } from "./queue-card";
 
 type Press = (form: FormData) => Promise<void>;
-type WorkerModel = NonNullable<Overview["models"]>[number];
 
 /** What the buttons do. Only the page has them, with the owner's own sign-in. */
-export interface Presses {
+export interface Presses extends QueuePresses {
   readonly lookAtPlan: Press;
   readonly stop: Press;
-  readonly setWorkers: Press;
-  readonly pickProject: Press;
-  readonly unpickProject: Press;
-  readonly addModel: Press;
-  readonly setEffort: Press;
-  readonly removeModel: Press;
 }
 
 interface Props {
   readonly overview: Overview;
+  /** The repos that our App sees, as owner/name, for a project that's added. Undefined when nobody knows. */
+  readonly repos?: readonly string[];
   readonly press?: Presses;
   /** It's in the page's address, and anybody can send the owner a link with that. So it's true too when they pressed nothing. */
   readonly notSaved?: boolean;
@@ -206,169 +200,68 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
   };
 }
 
-/** With its provider, because two of them can have a model with the same name. */
-const modelName = ({ name, provider }: WorkerModel) => `${name} (${provider})`;
+/** What has or waits for a worker, a reader or a merge. */
+const UNDER_WAY: readonly Standing[] = [
+  ...(["starts", "works", "asks"] as const),
+  ...(["read", "merging", "merged", "your merge"] as const),
+];
 
-/** What T3 Code's own pages call them. */
-const effortName = (effort: string) =>
-  effort === "xhigh"
-    ? "Extra high"
-    : effort.charAt(0).toUpperCase() + effort.slice(1);
-
-/** One model of the order, with how hard it thinks. While nobody can say what it offers, it's only its ID. */
-function ModelRow({
-  id,
-  number,
-  model,
-  effort,
-  press,
-}: {
-  id: string;
-  number: number;
-  model: WorkerModel | undefined;
-  effort: string;
-  press: Presses;
-}) {
-  const { efforts = [] } = model ?? {};
-  const options = efforts.map((value) => ({ value, label: effortName(value) }));
-  // Then it starts with its own default, and the list shows that instead of the first one.
-  if (!efforts.includes(effort)) {
-    options.unshift({ value: "", label: "Its own default" });
-  }
-  return (
-    <div className={`${styles.one} ${styles.model}`}>
-      <span>
-        {number}. <Name text={model ? modelName(model) : id} />
-      </span>
-      <div className={styles.presses}>
-        {efforts.length > 0 && (
-          <form action={press.setEffort} className={styles.effort}>
-            <input type="hidden" name="model" value={id} />
-            <SelectField
-              label="Effort"
-              name="effort"
-              defaultValue={efforts.includes(effort) ? effort : ""}
-              options={options}
-            />
-            <SubmitButton size="sm" working="Saving">
-              Save
-            </SubmitButton>
-          </form>
-        )}
-        <form action={press.removeModel}>
-          <input type="hidden" name="model" value={id} />
-          <SubmitButton size="sm" working="Removing">
-            Remove
-          </SubmitButton>
-        </form>
-      </div>
-    </div>
-  );
+/** How far a project is: of its open tasks and those that the queue finished, how many are done. */
+function progressOf(open: readonly TaskLine[], done: number) {
+  const all = open.length + done;
+  if (all === 0) return { stage: "backlog", words: "No tasks yet" } as const;
+  const isUnderWay = done > 0 || open.some(({ is }) => UNDER_WAY.includes(is));
+  const stage = open.length === 0 ? "done" : isUnderWay ? "progress" : "todo";
+  return { stage, words: `${done} of ${all} done` } as const;
 }
 
-/** What the owner sets: how many workers, on which models in which order, and which projects with which repo. */
-function Settings({ overview, press }: { overview: Overview; press: Presses }) {
-  const { settings, models, projects } = overview;
-  const moreModels = (models ?? []).filter(
-    ({ id }) => !settings.models.includes(id),
-  );
-  const moreProjects = (projects ?? []).filter(
-    ({ id }) => !settings.projects.some((picked) => picked.id === id),
-  );
+/** What the owner sets, as the card shows it. A name that isn't ours is marked on the way. */
+function Settings({
+  overview,
+  repos,
+  press,
+}: {
+  overview: Overview;
+  repos: readonly string[] | undefined;
+  press: Presses;
+}) {
+  const { settings, models, projects, plans, out, done } = overview;
+  const rows = settings.models.map((id) => {
+    // While nobody can say what it offers, it's only its ID.
+    const model = models?.find((model) => model.id === id);
+    const name = model?.name ?? id;
+    return {
+      ...{ id, name, shown: <Name text={name} /> },
+      ...(model && { provider: <Name text={model.provider} /> }),
+      ...{ efforts: model?.efforts ?? [], effort: effortOf(settings, id) },
+      ...(out.has(id) && { backAt: out.get(id)?.toISOString() }),
+    };
+  });
+  const picked = settings.projects.map(({ id, name, repo }) => {
+    const tasks = plans?.find((plan) => plan.id === id)?.tasks;
+    return {
+      ...{ id, name, shown: <Name text={name} /> },
+      repo: <Address text={repo} />,
+      ...(tasks && { progress: progressOf(tasks, done.get(id) ?? 0) }),
+    };
+  });
   return (
-    <TitledCard title="Queue">
-      <div className={styles.settings}>
-        <form action={press.setWorkers} className={styles.set}>
-          <SelectField
-            label="Workers at once"
-            name="workers"
-            defaultValue={String(settings.workers)}
-            options={[1, 2, 3, 4, 5, 6, 7, 8].map((number) => ({
-              value: String(number),
-              label: String(number),
-            }))}
-          />
-          <SubmitButton working="Saving">Save</SubmitButton>
-        </form>
-        <section aria-label="Models">
-          <h3>Models, in the order in which they're tried</h3>
-          {settings.models.map((id, index) => (
-            <ModelRow
-              key={id}
-              id={id}
-              number={index + 1}
-              model={models?.find((model) => model.id === id)}
-              effort={effortOf(settings, id)}
-              press={press}
-            />
-          ))}
-          {settings.models.length === 0 && (
-            <p className="ls-help">None yet. Nothing starts without one.</p>
-          )}
-          {models === undefined && (
-            <p className="ls-help">
-              T3 Code can't be asked for its models right now.
-            </p>
-          )}
-          {moreModels.length > 0 && (
-            <form action={press.addModel} className={styles.set}>
-              <SelectField
-                label="Add a model"
-                name="model"
-                options={moreModels.map((model) => ({
-                  value: model.id,
-                  label: modelName(model),
-                }))}
-              />
-              <SubmitButton working="Adding">Add</SubmitButton>
-            </form>
-          )}
-        </section>
-        <section aria-label="Projects">
-          <h3>Projects in Linear that the queue works on</h3>
-          {settings.projects.map(({ id, name, repo }) => (
-            <form key={id} action={press.unpickProject} className={styles.one}>
-              <input type="hidden" name="project" value={id} />
-              <span>
-                <Name text={name} />, in <Address text={repo} />
-              </span>
-              <SubmitButton size="sm" working="Removing">
-                Remove
-              </SubmitButton>
-            </form>
-          ))}
-          {projects === undefined && (
-            <p className="ls-help">
-              Linear can't be read right now. Connect it on the Connectors page.
-            </p>
-          )}
-          {moreProjects.length > 0 && (
-            <form action={press.pickProject} className={styles.set}>
-              <SelectField
-                label="Add a project"
-                name="project"
-                options={moreProjects.map(({ id, name }) => ({
-                  value: id,
-                  label: name,
-                }))}
-              />
-              <TextField
-                label="Its repo"
-                help="As owner/name. Its workers start there."
-                name="repo"
-                required
-              />
-              <SubmitButton working="Adding">Add</SubmitButton>
-            </form>
-          )}
-        </section>
-      </div>
-    </TitledCard>
+    <QueueCard
+      workers={settings.workers}
+      models={rows}
+      moreModels={models?.filter(({ id }) => !settings.models.includes(id))}
+      projects={picked}
+      moreProjects={projects?.filter(
+        ({ id }) => !settings.projects.some((picked) => picked.id === id),
+      )}
+      repos={repos}
+      press={press}
+    />
   );
 }
 
 /** The whole page below its header. */
-export function TasksView({ overview, press, notSaved }: Props) {
+export function TasksView({ overview, repos, press, notSaved }: Props) {
   const { settings, plans, runs } = overview;
   const groups: GroupedListProps["groups"] = [];
   if (runs.length > 0) {
@@ -411,7 +304,7 @@ export function TasksView({ overview, press, notSaved }: Props) {
       )}
       {press && (
         <div className={styles.queue}>
-          <Settings overview={overview} press={press} />
+          <Settings overview={overview} repos={repos} press={press} />
         </div>
       )}
     </Page>

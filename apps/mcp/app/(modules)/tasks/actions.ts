@@ -71,6 +71,14 @@ export async function addModel(form: FormData) {
   await press(() => set.model(userId, model, true));
 }
 
+/** One place up or down. The model goes by its ID, so it moves in the order that's saved, whatever the page showed. */
+export async function moveModel(form: FormData) {
+  const userId = await requireOwner();
+  const model = read(form, "model", id);
+  const to = read(form, "to", z.enum(["up", "down"]));
+  await press(() => set.move(userId, model, to));
+}
+
 export async function setEffort(form: FormData) {
   const userId = await requireOwner();
   const model = read(form, "model", id);

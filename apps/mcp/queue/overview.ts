@@ -2,9 +2,12 @@ import { ToolError } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
 import {
   approvals,
+  changeSettings,
+  doneByPlan,
   failedTries,
   findRun,
   listRuns,
+  modelsOut,
   type Picked,
   type Run,
   type RunState,
@@ -140,15 +143,19 @@ function standOf(run: Run): RunLine["state"] | undefined {
 /** What the Tasks page shows. Each part that couldn't be read is left out, and the rest stands. */
 export async function overview(userId: string) {
   const settings = await readSettings(userId);
+  const now = new Date();
   const orNothing = <Value>(read: Promise<Value>) =>
     read.catch(() => undefined);
-  const [isPaused, plans, models, projects, runs] = await Promise.all([
-    readPause(userId).then((since) => since !== undefined),
-    orNothing(plansOf(userId)),
-    orNothing(workersOf(userId).models()),
-    orNothing(listProjects(userId)),
-    listRuns(userId, new Date()),
-  ]);
+  const [isPaused, plans, models, projects, runs, out, done] =
+    await Promise.all([
+      readPause(userId).then((since) => since !== undefined),
+      orNothing(plansOf(userId)),
+      orNothing(workersOf(userId).models()),
+      orNothing(listProjects(userId)),
+      listRuns(userId, now),
+      modelsOut(userId, now),
+      doneByPlan(userId),
+    ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
     const state = standOf(run);
@@ -156,7 +163,13 @@ export async function overview(userId: string) {
       ? []
       : [{ id, task, state, isReader: run.reads !== null, model, since }];
   });
-  return { settings, isPaused, plans, models, projects, runs: stoppable };
+  return {
+    ...{ settings, isPaused, plans, models, projects, runs: stoppable },
+    /** The models that are out of usage, each with when it has some again. */
+    out: out as ReadonlyMap<string, Date>,
+    /** How many tasks of each picked project are done. */
+    done: done as ReadonlyMap<string, number>,
+  };
 }
 
 export type Overview = Awaited<ReturnType<typeof overview>>;
@@ -189,7 +202,11 @@ export async function stopRun(userId: string, id: string): Promise<void> {
 const REPO =
   /^(?:https:\/\/)?(?:github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/;
 
-/** What the owner sets. Each reads what's there first, so only their own project or model changes. */
+/**
+ * What the owner sets. Each changes what's saved at that moment, and only its
+ * own project or model: a page can be older than that, and two presses can
+ * come at once.
+ */
 export const set = {
   async workers(userId: string, workers: number) {
     await saveSettings(userId, { workers });
@@ -207,10 +224,10 @@ export const set = {
         "Pick a project, and say its repo as owner/name.",
       );
     }
-    const { projects } = await readSettings(userId);
-    const others = projects.filter((picked) => picked.id !== id);
     const picked = { id, name, repo: `github.com/${path}` };
-    await saveSettings(userId, { projects: [...others, picked] });
+    await changeSettings(userId, ({ projects }) => ({
+      projects: [...projects.filter((other) => other.id !== id), picked],
+    }));
   },
 
   /**
@@ -220,10 +237,9 @@ export const set = {
    * after a merge the main branch is still watched.
    */
   async unpick(userId: string, id: string) {
-    const { projects } = await readSettings(userId);
-    await saveSettings(userId, {
+    await changeSettings(userId, ({ projects }) => ({
       projects: projects.filter((picked) => picked.id !== id),
-    });
+    }));
     await takeBackPlan(userId, id);
     const now = new Date();
     for (const run of await listRuns(userId, now)) {
@@ -234,27 +250,47 @@ export const set = {
     }
   },
 
-  /** Puts a model last in the order, or takes it out. */
+  /** Puts a model last in the order, or takes it out. One that's in already keeps its place. */
   async model(userId: string, id: string, isIn: boolean) {
     const offered = await workersOf(userId).models();
     if (isIn && !offered.some((model) => model.id === id)) {
       throw new ToolError("invalid_input", "No worker can run on that model.");
     }
-    const { models } = await readSettings(userId);
-    const others = models.filter((model) => model !== id);
-    await saveSettings(userId, { models: isIn ? [...others, id] : others });
+    await changeSettings(userId, ({ models }) => {
+      if (isIn) return models.includes(id) ? {} : { models: [...models, id] };
+      return { models: models.filter((model) => model !== id) };
+    });
     // Without a model the queue rested, and the net didn't look.
     if (isIn) lookSoon(userId);
+  },
+
+  /**
+   * One place up or down in the order. By its ID, in the order that's saved:
+   * a page shows where it was, and that can be somewhere else by now. At the
+   * end of the order, or gone from it, nothing changes.
+   */
+  async move(userId: string, id: string, to: "up" | "down") {
+    await changeSettings(userId, ({ models }) => {
+      const from = models.indexOf(id);
+      const other = models[from + (to === "up" ? -1 : 1)];
+      if (from < 0 || other === undefined) return {};
+      const swapped = new Map([
+        [id, other],
+        [other, id],
+      ]);
+      return { models: models.map((model) => swapped.get(model) ?? model) };
+    });
   },
 
   /** How hard a model of the order thinks, from its next start on. */
   async effort(userId: string, id: string, effort: string) {
     const offered = await workersOf(userId).models();
-    const { models, efforts } = await readSettings(userId);
     const model = offered.find((model) => model.id === id);
-    if (!models.includes(id) || !model?.efforts.includes(effort)) {
-      throw new ToolError("invalid_input", "That model has no such effort.");
-    }
-    await saveSettings(userId, { efforts: { ...efforts, [id]: effort } });
+    await changeSettings(userId, ({ models, efforts }) => {
+      if (!models.includes(id) || !model?.efforts.includes(effort)) {
+        throw new ToolError("invalid_input", "That model has no such effort.");
+      }
+      return { efforts: { ...efforts, [id]: effort } };
+    });
   },
 };

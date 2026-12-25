@@ -90,77 +90,8 @@
   margin-top: var(--space-24);
 }
 
-.settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-24);
-}
-
-.settings h3 {
-  margin: 0 0 var(--space-8);
-  color: var(--text-strong);
-  font: var(--text-body);
-  font-weight: 600;
-}
-
-/* A field with its button after it. */
-.set {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-12);
-  max-width: 560px;
-}
-
-.set > :not(button) {
-  flex: 1 1 200px;
-}
-
-/* One model or project, with the button that takes it out. */
-.one {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-  max-width: 560px;
-  padding: var(--space-4) 0;
-  font: var(--text-body);
-}
-
-/* One model: its name on the line of its list and buttons, below the list's label. */
-.model {
-  align-items: flex-end;
-  margin-bottom: var(--space-12);
-}
-
-.model > span {
-  padding-bottom: var(--space-4);
-}
-
-.presses {
-  display: flex;
-  flex: none;
-  align-items: flex-end;
-  gap: var(--space-12);
-}
-
-.effort {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-8);
-}
-
-/* By itself, the list is only as wide as its arrow. */
-.effort > :not(button) {
-  width: 160px;
-}
-
 /* A phone has no room for the button next to the words. */
 @media (max-width: 768px) {
-  .one {
-    flex-wrap: wrap;
-  }
-
   .first {
     flex-wrap: wrap;
   }

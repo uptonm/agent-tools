@@ -32,6 +32,8 @@ const EMPTY: Overview = {
   ],
   projects: [{ id: "p1", name: "Launch" }],
   runs: [],
+  out: new Map(),
+  done: new Map(),
 };
 
 const IN_USE: Overview = {
@@ -78,7 +80,8 @@ const press = async () => {};
 const PRESSES: Presses = {
   ...{ lookAtPlan: press, stop: press, setWorkers: press },
   ...{ pickProject: press, unpickProject: press },
-  ...{ addModel: press, setEffort: press, removeModel: press },
+  ...{ addModel: press, moveModel: press, setEffort: press },
+  removeModel: press,
 };
 
 async function see(overview: Overview, notSaved = false) {
