@@ -58,7 +58,10 @@ const root = [
   ["docs-old", "dir", 0],
   ["big.txt", "file", Buffer.byteLength(BIG)],
   ["logo.png", "file", PICTURE.length],
-].map(([path, type, size]) => ({ name: path, path, type, size }));
+].map(([path, type, size]) => ({
+  ...{ name: path, path, type, size },
+  sha: `${type}-${path}`,
+}));
 
 const tree = [
   { path: "big.txt", type: "blob", size: Buffer.byteLength(BIG) },

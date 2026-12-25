@@ -3,10 +3,11 @@ import type { createClients } from "../../../tests/clients";
 import { OWNER } from "../../../tests/fake-clerk";
 import { idOf } from "../../../tests/fake-cloudflare-data";
 import type { LocalStack } from "../../../tests/local-stack";
+import { SPEC_PUSHES } from "./specs";
 
 /** What the site has in it when somebody has used it for a while. All of it is invented. */
 
-interface Place {
+export interface Place {
   /** The version that runs. */
   repo: string;
   database: Pool;
@@ -16,7 +17,7 @@ interface Place {
   unfit: Set<string>;
 }
 
-const id = (number: number) =>
+export const id = (number: number) =>
   `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 
 const LAPTOP = id(1);
@@ -24,19 +25,19 @@ const DESKTOP = id(2);
 const OLD_LAPTOP = id(3);
 export const ASSISTANT = id(11);
 export const CODER = id(12);
-const INSPECTOR = id(13);
+export const INSPECTOR = id(13);
 export const NEWCOMER = id(14);
 export const FORMER = id(15);
 
 /** How long ago, in the app's own time. */
-const ago = (words: string) => ({ ago: words });
+export const ago = (words: string) => ({ ago: words });
 type Value = string | number | boolean | null | object | undefined;
 
 /**
  * Adds rows. What this version's database has no table or column for is left
  * out, because it can't show it either.
  */
-async function insert(
+export async function insert(
   { database, unfit }: Pick<Place, "database" | "unfit">,
   table: string,
   rows: Record<string, Value>[],
@@ -71,7 +72,7 @@ async function insert(
 }
 
 /** What each level gave, while there still were levels. */
-const COLUMNS = {
+export const COLUMNS = {
   off: { reads: "off", writes: "off" },
   read: { reads: "allow", writes: "off" },
   ask: { reads: "allow", writes: "ask" },
@@ -295,17 +296,38 @@ const DEVICES = [
   { name: "iPad", added_at: ago("6 days"), is_on: false },
 ].map((each) => ({ ...each, user_id: OWNER, id: each.name }));
 
-const tokenOf = ({ stack }: Place, agent: string) =>
+const tokenOf = ({ stack }: Pick<Place, "stack">, agent: string) =>
   stack.clerk.issueToken(`client-${agent}`, OWNER, {
     audience: "https://tools.example.com/api/mcp",
   });
 
+/** Calls a tool as one of the agents does, and returns what it hears, and whether that's an error. */
+export async function callAs(
+  { clients, stack }: Pick<Place, "clients" | "stack">,
+  agent: string,
+  tool: string,
+  input: Record<string, unknown>,
+) {
+  const token = tokenOf({ stack }, agent);
+  const { text, isError } = await clients.callMcp(token, tool, input);
+  return { text, isFailure: isError === true };
+}
+
+/** An agent was only now seen because it called. This says again when it was really last seen. */
+export async function seenAsBefore({ database }: Pick<Place, "database">) {
+  for (const { id: agent, last_seen_at } of AGENTS) {
+    await database.query(
+      "update agents set last_seen_at = now() - $2::interval where id = $1",
+      [agent, last_seen_at?.ago ?? null],
+    );
+  }
+}
+
 /** The agents really ask, so that each version saves a request in its own way. */
 async function askForChanges(place: Place) {
-  const { database, clients } = place;
+  const { database } = place;
   for (const { agent, tool, input, is, asked, changed } of REQUESTS) {
-    const token = tokenOf(place, agent);
-    const { text } = await clients.callMcp(token, tool, {
+    const { text } = await callAs(place, agent, tool, {
       ...input,
       confirm: true,
     });
@@ -374,6 +396,42 @@ async function askTheOwner(place: Place) {
   }
 }
 
+/** The site copies the specs from the fake repos itself, and the owner has seen all but the last pushes. */
+async function copySpecs({ database, clients, stack, unfit }: Place) {
+  const { rows } = await database.query(
+    "select to_regclass('repo_looks') as looks",
+  );
+  if (!rows[0].looks) {
+    unfit.add("repo_looks");
+    return;
+  }
+  const { repos } = stack.github;
+  const added = new Map<string, ReturnType<typeof repos.add>>();
+  // By the clock of the sample, as everything here.
+  const now = Date.now();
+  const push = (isNews: boolean) => {
+    for (const { repo, files, by, hoursAgo, ...rest } of SPEC_PUSHES) {
+      if (Boolean(rest.isNews) !== isNews) continue;
+      const own = added.get(repo) ?? repos.add(repo);
+      added.set(repo, own);
+      own.push(files, { by, at: new Date(now - hoursAgo * 3_600_000) });
+    }
+  };
+  const look = async (lookedAt: string) => {
+    const page = await clients.createBrowser(OWNER).open("/specs");
+    // It's all there once the whole page is.
+    await page.text();
+    await database.query(`update repo_looks set looked_at = ${lookedAt}`);
+  };
+  push(false);
+  await look("now() - interval '1 hour'");
+  await database.query("update repo_texts set approved_blob = blob");
+  push(true);
+  // No page looks again, because GitHub has other repos on the other pages.
+  await look("now() + interval '1 year'");
+  repos.clear();
+}
+
 /** Fills the site as if the owner, a few agents and machines had used it for some weeks. */
 export async function fillWithData(place: Place) {
   const { database } = place;
@@ -391,13 +449,6 @@ export async function fillWithData(place: Place) {
   await insert(place, "devices", DEVICES);
   await askForChanges(place);
   await askTheOwner(place);
-  // An agent was only now seen because it asked.
-  for (const { id: agent, last_seen_at } of AGENTS) {
-    if (last_seen_at) {
-      await database.query(
-        "update agents set last_seen_at = now() - $2::interval where id = $1",
-        [agent, last_seen_at.ago],
-      );
-    }
-  }
+  await copySpecs(place);
+  await seenAsBefore(place);
 }

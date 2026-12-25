@@ -1,4 +1,9 @@
 import type { ReactNode } from "react";
+import type { PlanToStart, RunWords } from "../../../../queue/kinds";
+import { FAILED_TWICE, RUN_ASKS, START_PLAN } from "../../../../queue/runs";
+import type { SuggestionDetails } from "../../../../suggestions/suggestions";
+import { PlanDetails, RunDetails } from "./queue";
+import { Suggested } from "./suggested";
 
 /** What a kind says instead of Approve and Deny. */
 export interface Words {
@@ -72,6 +77,13 @@ export const view = <Details,>(own: DecisionView<Details>): DecisionView =>
 
 /** One for each of `decision-kinds.ts`, by the same name. A test compares them. */
 export const decisionViews: Readonly<Record<string, DecisionView>> = {
+  specs: view<SuggestionDetails>({
+    group: "Suggestions",
+    name: "Suggestion",
+    icon: "file",
+    theirs: "the new text after each plus",
+    Details: Suggested,
+  }),
   "message-question": {
     group: "Questions",
     name: "Question",
@@ -101,6 +113,55 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
     onlyTells:
       "Done only tells this agent that you pressed it. It approves nothing.",
   },
+  [START_PLAN]: view<PlanToStart>({
+    group: "Plans",
+    name: "Plan",
+    icon: "checklist",
+    words: {
+      yes: "Start it",
+      no: "Not yet",
+      saidYes: "You started it",
+      saidNo: "You didn't start it",
+      why: {
+        title: "Not yet?",
+        about:
+          "These tasks wait until somebody asks again. Tasks of this plan that have your yes already go on.",
+      },
+    },
+    theirs: "the project's name",
+    Details: PlanDetails,
+  }),
+  [RUN_ASKS]: view<RunWords>({
+    group: "Workers that wait for you",
+    name: "Worker that waits for you",
+    icon: "message",
+    words: {
+      no: "Answer",
+      saidNo: "You answered",
+      why: {
+        title: "Your answer",
+        about:
+          "This worker gets it and goes on. If the task is tried again, its next worker gets it too.",
+      },
+    },
+    Details: RunDetails,
+  }),
+  [FAILED_TWICE]: view<RunWords>({
+    group: "Failed twice",
+    name: "Task that failed twice",
+    icon: "checklist",
+    words: {
+      yes: "Try again",
+      no: "Leave it",
+      saidYes: "You said to try again",
+      saidNo: "You left the task",
+      why: {
+        title: "Leave the task?",
+        about: "It stays in Linear, and only starts again with your yes.",
+      },
+    },
+    Details: RunDetails,
+  }),
 };
 
 /** For a kind without one, which a test doesn't let in. */

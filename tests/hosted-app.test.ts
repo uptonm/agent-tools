@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFile, stat } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { catalog } from "@agent-tools/catalog";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -11,6 +10,7 @@ import { Pool } from "pg";
 import { checkConnectorCase } from "./check-connector-case";
 import { createClients, findForm, stateOn, visible, waysOn } from "./clients";
 import { appsOfCases, CONNECTOR_CASES } from "./connector-cases";
+import { EVERY_TOOL } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -90,15 +90,13 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect(JSON.parse(mcp.text)).toEqual(output);
   const hintsOf = (name: string) =>
     mcp.tools.find((tool) => tool.name === name)?.annotations;
-  // Every tool but those of the services that this server has no app for, and
-  // then those of Agent Tools itself.
-  expect(mcp.tools.map(({ name }) => name)).toEqual([
-    ...catalog
-      .map(({ name }) => name)
-      .filter((name) => !/^(google|github|cloudflare)_/.test(name)),
-    "messages_ask_owner",
-    "messages_list_sent",
-  ]);
+  // Every tool but those of the services that this server has no app for,
+  // and then those of Agent Tools itself.
+  expect(mcp.tools.map(({ name }) => name)).toEqual(
+    EVERY_TOOL.map(({ name }) => name).filter(
+      (name) => !/^(google|github|cloudflare)_/.test(name),
+    ),
+  );
   expect(hintsOf("linear_list_my_issues")).toEqual({
     readOnlyHint: true,
     destructiveHint: false,
@@ -470,7 +468,7 @@ const PAGES = [...new Bun.Glob("**/{page.tsx,route.ts}").scanSync(APP)]
     `/${dirname(file)}`
       .replace(/\/\([^/]+\)/g, "")
       .replace("[service]", "linear")
-      .replace(/\[\w+\]/g, crypto.randomUUID()),
+      .replace(/\[(?:\.{3})?\w+\]/g, crypto.randomUUID()),
   );
 
 test("somebody else is told whose account this is, and can sign out", async () => {

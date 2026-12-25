@@ -1,0 +1,339 @@
+import { seal, unseal } from "@agent-tools/internal";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
+import { settings } from "../server/settings";
+import { db } from "./client";
+import {
+  type Picked,
+  queueSettings,
+  type RunState,
+  runs,
+  tasks,
+} from "./schema/queue";
+
+export type { Picked, RunState };
+
+export interface Settings {
+  readonly workers: number;
+  readonly models: readonly string[];
+  readonly projects: readonly Picked[];
+  readonly toldLowAt: Date | null;
+  readonly restsSince: Date | null;
+}
+
+/** Until the owner sets something: two workers, and nothing to work on. */
+const START: Settings = {
+  ...{ workers: 2, models: [] },
+  ...{ projects: [], toldLowAt: null, restsSince: null },
+};
+
+export async function readSettings(userId: string): Promise<Settings> {
+  const [row] = await db()
+    .select()
+    .from(queueSettings)
+    .where(eq(queueSettings.userId, userId));
+  return row ?? START;
+}
+
+export async function saveSettings(
+  userId: string,
+  change: Partial<Settings>,
+): Promise<void> {
+  await db()
+    .insert(queueSettings)
+    .values({ ...START, ...change, userId })
+    .onConflictDoUpdate({ target: queueSettings.userId, set: change });
+}
+
+/** The owner's yes for one task. */
+export type Approved = Omit<typeof tasks.$inferSelect, "id" | "userId">;
+
+/** Every yes of this owner, by Linear's ID of the issue. */
+export async function approvals(
+  userId: string,
+): Promise<Map<string, Approved>> {
+  const rows = await db().select().from(tasks).where(eq(tasks.userId, userId));
+  return new Map(rows.map((row) => [row.issueId, row]));
+}
+
+/** Saves a yes for each of these texts, all or none. A newer one replaces the one before. */
+export async function approve(
+  userId: string,
+  texts: readonly Pick<Approved, "issueId" | "version" | "plan">[],
+  approvedAt: Date,
+  addedByRunId: string | null = null,
+): Promise<void> {
+  if (texts.length === 0) return;
+  const said = { approvedAt, addedByRunId };
+  await db()
+    .insert(tasks)
+    .values(texts.map((text) => ({ ...text, ...said, userId })))
+    .onConflictDoUpdate({
+      target: [tasks.userId, tasks.issueId],
+      set: {
+        ...said,
+        version: sql`excluded.version`,
+        plan: sql`excluded.plan`,
+      },
+    });
+}
+
+/** Takes every yes of a plan back: the owner took it out of the queue. */
+export async function takeBackPlan(userId: string, plan: string) {
+  await db()
+    .delete(tasks)
+    .where(and(eq(tasks.userId, userId), eq(tasks.plan, plan)));
+}
+
+/** How many tries of each task failed since its yes, by Linear's ID of the issue. */
+export async function failedTries(
+  userId: string,
+): Promise<Map<string, number>> {
+  const rows = await db()
+    .select({ issueId: runs.issueId, count: sql<number>`count(*)::int` })
+    .from(runs)
+    .innerJoin(
+      tasks,
+      and(eq(tasks.userId, runs.userId), eq(tasks.issueId, runs.issueId)),
+    )
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.state, "failed"),
+        gt(runs.endedAt, tasks.approvedAt),
+      ),
+    )
+    .groupBy(runs.issueId);
+  return new Map(rows.map(({ issueId, count }) => [issueId, count]));
+}
+
+/** Takes a yes back: the task is done, or it starts only with the next yes. */
+export async function takeBack(userId: string, issueId: string): Promise<void> {
+  await db()
+    .delete(tasks)
+    .where(and(eq(tasks.userId, userId), eq(tasks.issueId, issueId)));
+}
+
+const key = () => settings().KEY_ENCRYPTION_KEY;
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** What a run has in words. Each is sealed, and the next worker of its task gets the last three. */
+const WORDS = {
+  text: "encryptedText",
+  question: "encryptedQuestion",
+  answer: "encryptedAnswer",
+  report: "encryptedReport",
+} as const;
+type Words = keyof typeof WORDS;
+
+/** Whose run it is, is part of the seal: words that were moved to another row don't open. */
+const labelOf = (userId: string, id: string, what: Words) =>
+  `${userId}/run/${id}/${what}`;
+
+type Row = typeof runs.$inferSelect;
+
+function toRun(row: Row) {
+  const { encryptedText, encryptedQuestion, encryptedAnswer, ...rest } = row;
+  const { encryptedReport, ...plain } = rest;
+  const open = (what: Words, sealed: string | null) =>
+    sealed === null
+      ? undefined
+      : unseal(key(), labelOf(row.userId, row.id, what), sealed);
+  return {
+    ...plain,
+    text: open("text", encryptedText) ?? "",
+    question: open("question", encryptedQuestion),
+    answer: open("answer", encryptedAnswer),
+    report: open("report", encryptedReport),
+  };
+}
+
+export type Run = ReturnType<typeof toRun>;
+
+/** What a new run starts with. Its ID is made first, because its text names it. */
+export type NewRun = Pick<
+  Run,
+  "id" | "issueId" | "task" | "plan" | "attempt" | "model" | "text" | "version"
+>;
+
+/** Saves a run before its worker starts. False, and nothing saved, when the task has a run that isn't over. */
+export async function addRun(
+  userId: string,
+  { text, ...run }: NewRun,
+): Promise<boolean> {
+  const encryptedText = seal(key(), labelOf(userId, run.id, "text"), text);
+  const added = await db()
+    .insert(runs)
+    .values({ ...run, userId, state: "waits", encryptedText })
+    .onConflictDoNothing()
+    .returning({ id: runs.id });
+  return added.length > 0;
+}
+
+/** Takes a run away that never had a worker, because Linear didn't let it start. */
+export async function removeRun({ userId, id }: Pick<Run, "userId" | "id">) {
+  await db()
+    .delete(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        eq(runs.state, "waits"),
+        isNull(runs.startedAt),
+      ),
+    );
+}
+
+/** A run of this owner's by our own ID. Undefined when there's none, also for somebody else's. */
+export async function findRun(
+  userId: string,
+  id: string,
+): Promise<Run | undefined> {
+  // Anything else is nobody's run, such as what the runner calls one.
+  if (!UUID.test(id)) return undefined;
+  const [row] = await db()
+    .select()
+    .from(runs)
+    .where(and(eq(runs.userId, userId), eq(runs.id, id)));
+  return row && toRun(row);
+}
+
+/** The runs that aren't over, the oldest first, and then those that ended since `since`. */
+export async function listRuns(userId: string, since: Date): Promise<Run[]> {
+  const rows = await db()
+    .select()
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        or(isNull(runs.endedAt), gt(runs.endedAt, since)),
+      ),
+    )
+    .orderBy(asc(runs.createdAt), asc(runs.id));
+  return rows.map(toRun);
+}
+
+/** The runs of a task that are over, the last one first. */
+export async function endedRuns(
+  userId: string,
+  issueId: string,
+): Promise<Run[]> {
+  const rows = await db()
+    .select()
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.issueId, issueId),
+        isNotNull(runs.endedAt),
+      ),
+    )
+    .orderBy(desc(runs.endedAt))
+    .limit(20);
+  return rows.map(toRun);
+}
+
+/**
+ * Which place a run has among those that have or wait for a worker, from 1.
+ * Asked right before each start: with more workers than the owner set, it waits.
+ */
+export async function placeOf({
+  userId,
+  id,
+}: Pick<Run, "userId" | "id">): Promise<number> {
+  const [row] = await db()
+    .select({ count: sql<number>`count(*)::int` })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        inArray(runs.state, ["waits", "works"]),
+        sql`(${runs.createdAt}, ${runs.id}) <= (select created_at, id from runs where id = ${id})`,
+      ),
+    );
+  return row?.count ?? 0;
+}
+
+/** The models that are out of usage, each with when it has some again. */
+export async function modelsOut(
+  userId: string,
+  now: Date,
+): Promise<Map<string, Date>> {
+  const rows = await db()
+    .select({ model: runs.model, backAt: sql<Date>`max(${runs.modelBackAt})` })
+    .from(runs)
+    .where(and(eq(runs.userId, userId), gt(runs.modelBackAt, now)))
+    .groupBy(runs.model);
+  return new Map(rows.map(({ model, backAt }) => [model, new Date(backAt)]));
+}
+
+/** What changes in a run. Its words are sealed here, and null empties them. */
+export type RunChange = Partial<
+  Omit<Row, "id" | "userId" | (typeof WORDS)[Words]>
+> & { readonly [What in Exclude<Words, "text">]?: string | null };
+
+/**
+ * Changes a run that's still in one of these states, in one step. False, and
+ * nothing changed, when it isn't: then somebody else was faster.
+ */
+export async function changeRun(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  from: readonly RunState[],
+  { question, answer, report, ...change }: RunChange,
+): Promise<boolean> {
+  const sealed = Object.entries({ question, answer, report }).flatMap(
+    ([what, words]) =>
+      words === undefined
+        ? []
+        : [
+            [
+              WORDS[what as Words],
+              words === null
+                ? null
+                : seal(key(), labelOf(userId, id, what as Words), words),
+            ],
+          ],
+  );
+  const changed = await db()
+    .update(runs)
+    .set({ ...change, ...Object.fromEntries(sealed) })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        inArray(runs.state, [...from]),
+      ),
+    )
+    .returning({ id: runs.id });
+  return changed.length > 0;
+}
+
+/** The owners with a run that has a worker, waits for one, or waits for its merge. */
+export async function ownersWithRuns(): Promise<string[]> {
+  const rows = await db()
+    .selectDistinct({ userId: runs.userId })
+    .from(runs)
+    .where(inArray(runs.state, ["waits", "works", "merging"]));
+  return rows.map(({ userId }) => userId);
+}
+
+/** The owners with a yes to a task that isn't done: all of them, or only those whose queue doesn't rest. */
+export async function ownersWithAYes(alsoLow: boolean): Promise<string[]> {
+  const rows = await db()
+    .selectDistinct({ userId: tasks.userId })
+    .from(tasks)
+    .leftJoin(queueSettings, eq(queueSettings.userId, tasks.userId))
+    .where(alsoLow ? undefined : isNull(queueSettings.restsSince));
+  return rows.map(({ userId }) => userId);
+}

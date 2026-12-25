@@ -1,0 +1,230 @@
+import { NotSure } from "@agent-tools/internal";
+import { readPause } from "../db/pause";
+import {
+  approvals,
+  approve,
+  changeRun,
+  endedRuns,
+  findRun,
+  type Picked,
+  readSettings,
+  takeBack,
+} from "../db/queue";
+import {
+  type Asked,
+  type DecisionKind,
+  NotAgain,
+  NotNow,
+} from "../decisions/kind";
+import { workersOf } from "../workers";
+import { listIssues, type PlanIssue } from "./linear";
+import { lookSoon } from "./look";
+import { MOST_TRIES } from "./runs";
+import { couldStart, NEVER_MAIN, stamp, versionOf } from "./text";
+
+// What the queue puts in front of the owner. No tool answers any of them: only
+// the page does, with the owner's own sign-in.
+
+const changedSince = (what: string) =>
+  new NotAgain(
+    `${what} has changed since you looked. Look at it once more.`,
+    "ours",
+  );
+
+/** What the owner sees of a plan before they start it. */
+export interface PlanToStart {
+  /** The project's name as the owner picked it. */
+  readonly plan: string;
+  readonly repo: string;
+  /** How many workers run at once. */
+  readonly workers: number;
+  /** Each task with its exact text: the yes counts for these words, and for no others. */
+  readonly tasks: readonly {
+    readonly task: string;
+    readonly title: string;
+    readonly text: string;
+    /** The tasks that have to be done first. */
+    readonly after: readonly string[];
+  }[];
+}
+
+/** The tasks of a plan that could start, and don't have the owner's yes for the text that they have now. */
+export async function waitingIn(
+  userId: string,
+  { id }: Pick<Picked, "id">,
+): Promise<PlanIssue[]> {
+  const yeses = await approvals(userId);
+  return (await listIssues(userId, [id])).filter(
+    (issue) =>
+      couldStart(issue) && yeses.get(issue.id)?.version !== versionOf(issue),
+  );
+}
+
+/** The plan as it stands, or undefined once nothing of it waits for a yes. */
+async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
+  const { projects, workers } = await readSettings(userId);
+  const picked = projects.find(({ id }) => id === about);
+  if (!picked) return undefined;
+  const waiting = await waitingIn(userId, picked);
+  if (waiting.length === 0) return undefined;
+  const { name, repo } = picked;
+  const version = stamp(about, name, repo, workers, waiting.map(versionOf));
+  return { picked, workers, waiting, version };
+}
+
+/**
+ * "Start this plan?" One yes is for every task of it, each with the text that
+ * was shown. A text that changes while it waits makes it another question.
+ */
+export const startPlan: DecisionKind<PlanToStart> = {
+  async show(asked) {
+    const now = await planOf(asked);
+    if (!now) return undefined;
+    const { picked, workers, waiting, version } = now;
+    const tasks = waiting.map((issue) => ({
+      ...{ task: issue.identifier, title: issue.title },
+      ...{ text: issue.description, after: issue.waitsFor },
+    }));
+    const details = { plan: picked.name, repo: picked.repo, workers, tasks };
+    // The project's name is Linear's, so it's in the details and not here.
+    return { title: "Start this plan?", line: "Plan", version, details };
+  },
+
+  async yes(asked) {
+    const now = await planOf(asked);
+    // Nothing waits any more: this yes was saved before.
+    if (!now) return undefined;
+    if (now.version !== asked.version)
+      throw changedSince("A task of this plan");
+    const texts = now.waiting.map((issue) => ({
+      ...{ issueId: issue.id, version: versionOf(issue) },
+      plan: now.picked.id,
+    }));
+    await approve(asked.userId, texts, new Date());
+    lookSoon(asked.userId);
+    return undefined;
+  },
+
+  // The tasks go on waiting, and anybody can ask again.
+  no: async () => undefined,
+};
+
+/** What the owner sees of a run that needs them: which task, and what each worker said. */
+export interface RunWords {
+  readonly task: string;
+  /** In the order of the tries. The words are the worker's, and nobody approved them. */
+  readonly tries: readonly { readonly model: string; readonly words: string }[];
+}
+
+/**
+ * A worker that waits for the owner: it asked, or it ended without a report.
+ * The answer is the owner's own sentence, and it only goes to the run that's
+ * named here, by the ID in our own row.
+ */
+export const runAsks: DecisionKind<RunWords> = {
+  async show({ userId, about }) {
+    const run = await findRun(userId, about);
+    if (run?.state !== "asks") return undefined;
+    return {
+      title: `${run.task} waits for your answer`,
+      line: "Task",
+      version: stamp(run.id, run.question ?? ""),
+      details: {
+        task: run.task,
+        tries: [{ model: run.model, words: run.question ?? "" }],
+      },
+    };
+  },
+
+  async no({ userId, about, version }, wrote) {
+    const run = await findRun(userId, about);
+    // Answered before, or over.
+    if (run?.state !== "asks" || !run.workerRun) return undefined;
+    if (version !== stamp(run.id, run.question ?? ""))
+      throw changedSince("What it asks");
+    if (await readPause(userId)) {
+      throw new NotNow(
+        "Your agents are paused. The worker gets your answer once they go on.",
+      );
+    }
+    const now = new Date();
+    const going = { state: "works", heardAt: now, toldAt: null } as const;
+    const answer = wrote?.trim() ?? "";
+    if (!(await changeRun(run, ["asks"], { ...going, answer }))) {
+      return undefined;
+    }
+    const text = answer
+      ? `The owner answered:\n\n${answer}`
+      : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
+    try {
+      await workersOf(userId).write(run.workerRun, `${text}\n\n${NEVER_MAIN}`);
+    } catch (error) {
+      // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
+      if (!(error instanceof NotSure)) {
+        await changeRun(run, ["works"], { state: "asks" });
+        throw error;
+      }
+    }
+    // It has a worker again, so the net looks at it.
+    lookSoon(userId);
+    return undefined;
+  },
+};
+
+/** The tries that failed since the owner's last yes, the first one first. Undefined when they're fewer than two. */
+async function failedOf({ userId, about }: Pick<Asked, "userId" | "about">) {
+  const yes = (await approvals(userId)).get(about);
+  if (!yes) return undefined;
+  const tries = (await endedRuns(userId, about))
+    .filter(
+      ({ state, endedAt }) =>
+        state === "failed" && endedAt !== null && endedAt > yes.approvedAt,
+    )
+    .toReversed();
+  if (tries.length < MOST_TRIES) return undefined;
+  const version = stamp(
+    about,
+    tries.map(({ id }) => id),
+  );
+  return { yes, tries, version };
+}
+
+/**
+ * A task that was tried twice and isn't done. Yes gives it two new tries. No
+ * takes the owner's yes away, so it only starts again with a new one.
+ */
+export const failedTwice: DecisionKind<RunWords> = {
+  async show(asked) {
+    const now = await failedOf(asked);
+    const task = now?.tries[0]?.task;
+    if (!now || task === undefined) return undefined;
+    return {
+      title: `${task} failed twice`,
+      line: "Task",
+      version: now.version,
+      details: {
+        task,
+        tries: now.tries.map(({ model, report }) => ({
+          ...{ model, words: report ?? "" },
+        })),
+      },
+    };
+  },
+
+  async yes(asked) {
+    const now = await failedOf(asked);
+    // Nothing left to decide: it was answered before.
+    if (!now) return undefined;
+    if (now.version !== asked.version) throw changedSince("The task");
+    const { version, plan, addedByRunId } = now.yes;
+    const text = { issueId: asked.about, version, plan };
+    await approve(asked.userId, [text], new Date(), addedByRunId);
+    lookSoon(asked.userId);
+    return undefined;
+  },
+
+  async no(asked) {
+    if (await failedOf(asked)) await takeBack(asked.userId, asked.about);
+    return undefined;
+  },
+};

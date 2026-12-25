@@ -3,7 +3,7 @@ import { GITHUB } from "../repo";
 import type { Versions } from "../versions";
 import { count } from "../words";
 import type { CoverageChange, Share } from "./compare";
-import { percent } from "./draw";
+import { CARD, percent } from "./draw";
 import type { Measured } from "./measure";
 
 /** Writes about the coverage: the changed code first, then each area, then each file. */
@@ -47,7 +47,7 @@ export function writeCoverage(
     changed.total > 0
       ? `**${changed.tested.toLocaleString("en-US")} of ${count(changed.total, "changed line")} of code ran in a test: ${percent(changed)}.** Of all code, it's ${percent(change.after, 1)}, and it was ${percent(change.before, 1)} on \`${base}\`.`
       : `**No code changed.** ${percent(change.after, 1)} of all code ran in a test, and it was ${percent(change.before, 1)} on \`${base}\`.`,
-    `<picture><source media="(prefers-color-scheme: dark)" srcset="${keptFile("coverage-dark.svg")}"><img src="${keptFile("coverage-light.svg")}" alt="How much of the code is tested" width="720"></picture>`,
+    `<img src="${keptFile("coverage.png")}" alt="How much of the code is tested" width="${CARD.width}">`,
   ];
   const same = areas.filter(
     ({ before, after }) => difference(before, after) === "same",
@@ -101,9 +101,15 @@ export function writeCoverage(
   };
 }
 
-/** Many files take more than one table, so that a part of them can move to a page of its own. */
+/** Files in one table. */
+const SIZE = 5;
+
+/** What didn't fit has the fewest untested lines, so it's enough to say so. */
+export const nameFiles = (tables: number, files: number) =>
+  `Not listed here: ${count(files - tables * SIZE, "other changed file")}, with the fewest untested lines.`;
+
+/** Many files take more than one table, so that only a part of them can be left out. */
 function tablesOf(rows: string[]): Block[] {
-  const SIZE = 5;
   return Array.from({ length: Math.ceil(rows.length / SIZE) }, (_, index) => {
     const some = rows.slice(index * SIZE, (index + 1) * SIZE);
     const first = index * SIZE + 1;

@@ -29,6 +29,12 @@ const PACKAGES = join(import.meta.dir, "../packages");
  */
 const ONLY_BY_NAME = ["db/decisions", "db/schema/decisions"];
 
+/**
+ * A page can't have these either. Whoever does can start an agent on the
+ * owner's machine, and only the queue knows what the owner pressed.
+ */
+const ONLY_FOR_THE_QUEUE = "workers";
+
 /** `db` of `db/agents.ts`, and `jobs` of `jobs.ts`. */
 const partOf = (path: string) => nameOf(path.split("/")[0] ?? "");
 
@@ -44,7 +50,7 @@ function crosses({ file, to }: Import): boolean {
   if (to === UNKNOWN) return true;
   if (ONLY_BY_NAME.includes(to)) return nameOf(file) !== "db/decisions";
   return (
-    partOf(file) !== "app" &&
+    (partOf(file) !== "app" || partOf(to) === ONLY_FOR_THE_QUEUE) &&
     partOf(file) !== partOf(to) &&
     !allows("packages/internal", to) &&
     (/^(packages|app|\.\.)(\/|$)/.test(to) || parts.has(partOf(to)))
@@ -93,6 +99,22 @@ test("only decisions and jobs get to what saves an answer", async () => {
   expect(await from("calls/run-tool.ts", "../db/approvals.ts")).toEqual([]);
   // One that nobody listed is refused however it's written.
   expect(await from("server/time.ts", "../access/index.ts")).toHaveLength(1);
+});
+
+test("only the queue gets to the workers", async () => {
+  const listed = Object.keys(LISTED).filter((part) =>
+    LISTED[part]?.some((entry) => partOf(entry) === ONLY_FOR_THE_QUEUE),
+  );
+  expect(listed.filter((part) => part !== "queue")).toEqual([]);
+  for (const [file, name] of [
+    ["app/(modules)/tasks/page.tsx", "../../../workers"],
+    ["app/api/mcp/route.ts", "../../../workers/workers"],
+    ["calls/run-tool.ts", "../workers"],
+    ["jobs.ts", "./workers/workers.ts"],
+  ] as const) {
+    const code = { [file]: `import type { Workers } from "${name}";` };
+    expect(refusedIn(await importsOf(code))).toHaveLength(1);
+  }
 });
 
 test("sees an import however it's written, and refuses what it can't read", async () => {

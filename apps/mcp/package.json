@@ -21,6 +21,8 @@
     "@agent-tools/design-kit": "workspace:*",
     "@agent-tools/github": "workspace:*",
     "@agent-tools/internal": "workspace:*",
+    "@agent-tools/linear": "workspace:*",
+    "@agent-tools/t3-code": "workspace:*",
     "@clerk/nextjs": "7.15.3",
     "@clerk/shared": "4.55.0",
     "@modelcontextprotocol/server": "2.6.0",

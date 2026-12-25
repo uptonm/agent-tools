@@ -9,12 +9,12 @@ import {
 } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { type PartId, partsOf } from "@agent-tools/internal";
+import type { PartId } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { change, NOTHING } from "../apps/mcp/access/permissions";
-import { toolboxes } from "../apps/mcp/toolboxes";
 import { startInProcess } from "./app-in-process";
 import { columnsOf, inShort } from "./columns-of";
+import { EVERY_PART } from "./every-part";
 import { FAKE_KEY } from "./fake-linear";
 import { FakeHome } from "./fake-text-home";
 import { callAs } from "./mcp-caller";
@@ -22,7 +22,7 @@ import { callAs } from "./mcp-caller";
 // What the buttons on the Agents page do, whoever sends their forms. On a real Postgres.
 
 const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
-const PARTS = toolboxes.flatMap(partsOf).map(({ id }) => id);
+const PARTS = EVERY_PART;
 /** This server has no app for these, so no page shows them. */
 const NOT_OFFERED: PartId[] = ["github", "google/gmail", "spotify"];
 

@@ -1,0 +1,122 @@
+import { expect, test } from "bun:test";
+import { renderToReadableStream } from "react-dom/server";
+import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
+import type { Overview, TaskLine } from "../apps/mcp/queue/overview";
+import { visible } from "./clients";
+
+// The words of the Tasks page, for a queue that's invented here. What the
+// overview finds in Linear and the database is in `queue.test.ts`.
+
+const line = (number: number, title: string, is: TaskLine["is"]): TaskLine => ({
+  ...{ task: `ENG-${number}`, title, is, after: [], isApproved: true },
+  url: `https://linear.app/example/issue/ENG-${number}`,
+});
+
+const LAUNCH = { id: "p1", name: "Launch", repo: "github.com/acme/web" };
+
+const EMPTY: Overview = {
+  settings: {
+    ...{ workers: 2, models: [], projects: [] },
+    ...{ toldLowAt: null, restsSince: null },
+  },
+  isPaused: false,
+  plans: [],
+  models: [{ id: "big", name: "The big one" }],
+  projects: [{ id: "p1", name: "Launch" }],
+  runs: [],
+};
+
+const IN_USE: Overview = {
+  ...EMPTY,
+  settings: { ...EMPTY.settings, models: ["big"], projects: [LAUNCH] },
+  plans: [
+    {
+      ...LAUNCH,
+      tasks: [
+        line(1, "Fix the gate", "works"),
+        line(2, "Paint the fence", "asks"),
+        line(3, "Sweep the yard", "in line"),
+        { ...line(4, "Oil the hinge", "blocked"), after: ["ENG-3"] },
+        line(5, "<b>Came later</b>", "no yes"),
+        line(6, "Came later too", "no yes"),
+        line(7, "Clean the shed", "merging"),
+        line(8, "Mend the roof", "failed twice"),
+      ],
+    },
+  ],
+  runs: [
+    {
+      ...{ id: "00000000-0000-4000-8000-000000000001", task: "ENG-1" },
+      ...{ state: "works", model: "big", since: new Date() },
+    },
+    {
+      ...{ id: "00000000-0000-4000-8000-000000000007", task: "ENG-7" },
+      ...{ state: "merging", model: "big", since: new Date() },
+    },
+  ],
+};
+
+const press = async () => {};
+const PRESSES: Presses = {
+  ...{ lookAtPlan: press, stop: press, setWorkers: press },
+  ...{ pickProject: press, unpickProject: press },
+  ...{ addModel: press, removeModel: press },
+};
+
+async function see(overview: Overview, notSaved = false) {
+  const stream = await renderToReadableStream(
+    <TasksView overview={overview} press={PRESSES} notSaved={notSaved} />,
+  );
+  await stream.allReady;
+  const html = visible(await new Response(stream).text());
+  // What there is to read, with "|" between the elements.
+  const text = html.replace(/<[^>]*>/g, "|").replace(/(\s*\|\s*)+/g, "|");
+  return { html, text };
+}
+
+test("an empty queue says what to do first", async () => {
+  const { text } = await see(EMPTY);
+  expect(text).toContain("Nothing waits for you");
+  expect(text).toContain("No plan yet");
+  expect(text).toContain("None yet. Nothing starts without one.");
+  expect(text).toContain("Add a project");
+});
+
+test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
+  const { text, html } = await see(IN_USE);
+  // A task that failed twice is the owner's too, and a run that waits for its merge takes no worker's place.
+  expect(text).toContain("4 tasks wait for you");
+  expect(text).toContain(
+    "1 of 2 workers busy, 2 in line, 1 waiting for a merge",
+  );
+  expect(text).toContain("Failed twice. Try again or leave it, in Approvals");
+  // It can wait for good, with a wrong number for one. So it has a Stop too.
+  expect(html).toContain('value="00000000-0000-4000-8000-000000000007"');
+  for (const words of [
+    "A worker is on it",
+    "Its worker waits for your answer",
+    "In line",
+    "Waits for ENG-3",
+    "Waits for your yes",
+    "Look at 2 tasks and start",
+    "Stop",
+  ]) {
+    expect(text).toContain(words);
+  }
+  // A title is Linear's, and stays text.
+  expect(html).not.toContain("<b>Came later</b>");
+  expect(text).toContain("&lt;b&gt;Came later&lt;/b&gt;");
+  // The run's own ID is in the form, and nothing of the runner's is on the page.
+  expect(html).toContain('value="00000000-0000-4000-8000-000000000001"');
+});
+
+test("paused, unreadable and not saved each say so", async () => {
+  const paused = await see({ ...IN_USE, isPaused: true });
+  expect(paused.text).toContain(
+    "Paused. Nothing starts until your agents go on",
+  );
+  const unread = { ...IN_USE, plans: undefined, projects: undefined };
+  const { text } = await see(unread, true);
+  expect(text).toContain("Linear can't be read right now");
+  expect(text).toContain("If you just pressed something, that didn't work");
+});

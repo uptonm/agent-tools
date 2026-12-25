@@ -11,3 +11,17 @@ test("every module has a page, and phones reach each of them once", async () => 
   expect(new Set([...TABS, ...MORE])).toEqual(new Set(modules));
   expect(TABS.length + MORE.length).toBe(modules.length);
 });
+
+test("Tasks comes first under Workspace, and a phone keeps Approvals, Tasks, Agents and Activity in reach", () => {
+  const labels = (modules: readonly { label: string }[]) =>
+    modules.map(({ label }) => label);
+  expect(labels(TABS)).toEqual(["Approvals", "Tasks", "Agents", "Activity"]);
+  expect(labels(MORE)).toEqual([
+    ...["Specs", "Connectors"],
+    ...["Home Connection", "Machines"],
+  ]);
+  const workspace = SECTIONS.find(({ title }) => title === "Workspace");
+  expect(labels(workspace?.modules ?? [])).toEqual([
+    ...["Tasks", "Specs", "Connectors", "Agents"],
+  ]);
+});

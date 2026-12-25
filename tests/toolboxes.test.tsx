@@ -37,9 +37,9 @@ import {
 } from "./invented-toolbox";
 import { callAs, connectAs } from "./mcp-caller";
 
-// A part of Agent Tools itself that has tools, without being a connector. This
-// puts an invented one into the site's list, instead of its own, in this
-// process and on a real Postgres. Everything else is the site's own code: who
+// A part of Agent Tools itself that has tools, without being a connector.
+// This puts an invented one into the site's list, next to its real ones, in
+// this process and on a real Postgres. Everything else is the site's own code: who
 // may call what, Approvals, Activity, MCP, the CLI's list and the pages.
 
 const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
@@ -319,8 +319,12 @@ function problemsIn(list: readonly OwnToolbox[]): string[] {
   });
 }
 
-test("the site's own parts keep the rules, and come after the connectors", () => {
-  expect(real.own.map(({ service }) => service)).toEqual(["messages"]);
+test("the site's own parts keep the rules, and its list is the connectors and then them", () => {
+  expect(real.own.map(({ service }) => service)).toEqual([
+    "messages",
+    "tasks",
+    "specs",
+  ]);
   expect(real.all).toEqual([...connectors, ...real.own]);
   expect(problemsIn(real.own)).toEqual([]);
 });

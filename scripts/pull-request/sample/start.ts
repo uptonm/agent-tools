@@ -18,6 +18,7 @@ import { freePort } from "../../../tests/postgres";
 import { withoutPaths } from "../chance";
 import { CLOCK } from "./clock";
 import { fillWithData } from "./data";
+import { addTasks } from "./tasks";
 
 /**
  * Runs one version of Agent Tools, built, on the fakes that the tests use.
@@ -185,6 +186,9 @@ export async function startSample(repo: string) {
       await connectOnline();
       await attempt("Adding the sample data", () =>
         fillWithData({ repo, database, clients, stack, unfit }),
+      );
+      await attempt("Adding the tasks", () =>
+        addTasks({ repo, database, clients, stack, unfit }),
       );
     },
     async "in trouble"() {

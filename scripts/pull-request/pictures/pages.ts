@@ -47,6 +47,15 @@ async function setup(database: Pool) {
   return rows[0] && `/home-connection/cloudflare?machineId=${rows[0].id}`;
 }
 
+/** The page of an invented spec. A version without that table fails to read it. */
+const spec = (name: string) => async (database: Pool) => {
+  const { rows } = await database.query(
+    "select repo_id from repo_texts where path = $1",
+    [`docs/specs/${name}.md`],
+  );
+  return rows[0] && `/specs/${rows[0].repo_id}/${name}`;
+};
+
 /** The connectors with a page that's unlike the others', once they're connected. */
 const CONNECTED = {
   Linear: "linear",
@@ -71,7 +80,9 @@ const TO_CONNECT = {
 export const PAGES: readonly PagePlan[] = [
   ...[
     { name: "Approvals", path: "/approvals" },
+    { name: "Tasks", path: "/tasks" },
     { name: "Activity", path: "/activity" },
+    { name: "Specs", path: "/specs" },
     { name: "Connectors", path: "/connectors" },
     { name: "Add a connector", path: "/connectors/add" },
     { name: "Agents", path: "/agents" },
@@ -139,6 +150,12 @@ export const PAGES: readonly PagePlan[] = [
   { name: "Approvals", path: "/approvals", state: "in use" },
   { name: "A request that waits", path: request("waiting"), state: "in use" },
   { name: "A request that's done", path: request("done"), state: "in use" },
+  { name: "Tasks", path: "/tasks", state: "in use" },
+  {
+    name: "A plan that waits to start",
+    path: decision("start-plan"),
+    state: "in use",
+  },
   {
     name: "A task that waits",
     path: decision("message-task"),
@@ -153,6 +170,19 @@ export const PAGES: readonly PagePlan[] = [
   {
     name: "Activity, only agents",
     path: "/activity?via=mcp",
+    state: "in use",
+  },
+  { name: "Specs", path: "/specs", state: "in use" },
+  { name: "Specs, searched", path: "/specs?q=nightly", state: "in use" },
+  { name: "A spec", path: spec("alerts"), state: "in use" },
+  {
+    name: "A spec that changed in the repo",
+    path: spec("backups"),
+    state: "in use",
+  },
+  {
+    name: "A spec that's new in the repo",
+    path: spec("watering"),
     state: "in use",
   },
   { name: "Connectors", path: "/connectors", state: "in use" },

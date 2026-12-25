@@ -32,6 +32,11 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   messages/        what agents ask the owner to do or to answer, and what came of it
   notify/          notifications on the owner's devices
   public/logos/    one file for each service
+  queue/           Tasks: gives the tasks of the owner's Linear projects to workers, as many at once as they set, and knows how each run went. Only it uses workers/
+    look.ts          one look: how each run is doing, and the next task where a place is free. Pause and the number of workers are checked right before each start
+    kinds.ts         what it puts in front of the owner: "Start this plan?", a worker that waits for them, and a task that failed twice
+    linear.ts        the only file that gets to their Linear, and github.ts the only one that gets to their GitHub
+  repo-texts/      Specs: a copy of the Markdown files in docs/specs of every repo, what the owner approved of them, and saving a change after their yes. for-agents.ts says what an agent gets
   server/          what the app needs to run at all. settings.ts is the only file that reads the environment
   services/        how the site shows a service: its logo, and whether it's cloud or local
   suggestions/     what agents want to change in a text, until the owner has answered

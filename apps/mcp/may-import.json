@@ -41,7 +41,13 @@
     "server",
     "toolboxes"
   ],
-  "decision-kinds": ["decisions/kind", "messages/kinds"],
+  "decision-kinds": [
+    "decisions/kind",
+    "messages/kinds",
+    "queue/kinds",
+    "queue/runs",
+    "repo-texts/specs"
+  ],
   "decisions": [
     "clock/tell",
     "db/decisions",
@@ -75,7 +81,9 @@
     "connect/renew",
     "db",
     "db/decisions",
-    "decisions/carry-out"
+    "decisions/carry-out",
+    "queue/look",
+    "repo-texts/daily"
   ],
   "messages": [
     "db/messages",
@@ -87,6 +95,29 @@
   "notify": ["db", "server"],
   "proxy": ["auth/clerk"],
   "public": [],
+  "queue": [
+    "calls/tool-context",
+    "clock/daily",
+    "clock/job",
+    "clock/tell",
+    "db/pause",
+    "db/queue",
+    "decisions/ask",
+    "decisions/kind",
+    "notify/notify",
+    "packages/github",
+    "packages/linear",
+    "server/trace",
+    "workers"
+  ],
+  "repo-texts": [
+    "calls/tool-context",
+    "db/repo-texts",
+    "packages/github",
+    "server",
+    "suggestions",
+    "texts"
+  ],
   "server": [],
   "services": ["packages/design-kit", "toolboxes"],
   "suggestions": [
@@ -97,5 +128,11 @@
     "texts/paragraphs"
   ],
   "texts": ["server"],
-  "toolboxes": ["packages/catalog", "messages/tools"]
+  "toolboxes": [
+    "messages/tools",
+    "packages/catalog",
+    "queue/tools",
+    "repo-texts/tools"
+  ],
+  "workers": ["calls/tool-context", "packages/t3-code"]
 }

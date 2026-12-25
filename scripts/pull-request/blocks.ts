@@ -11,23 +11,35 @@ export interface Block {
 export interface Layout {
   /** For the pull request. */
   text: string;
-  /** What didn't fit, for a page of its own. */
+  /** What didn't fit. */
   rest: Block[];
 }
 
+/** The only address with which GitHub shows a picture to somebody who isn't signed in there, such as in an app. */
+export const ATTACHMENT =
+  /^https:\/\/github\.com\/user-attachments\/assets\/[\w-]+$/;
+
+/** One that only looks real, for a text whose files aren't up yet. */
+export const ANY_ATTACHMENT =
+  "https://github.com/user-attachments/assets/00000000-0000-0000-0000-000000000000";
+
 /**
- * How a text names a file that's kept with the pull request. Where that file is
- * comes in at the end, because nobody knows it before it's uploaded.
+ * How a text names a file that it shows. Its address comes in at the end,
+ * because nobody knows it before the file is up.
  */
 export const keptFile = (name: string) => `kept:${name}`;
+const KEPT = /\bkept:([\w.-]+)/g;
 export const withAddresses = (
   text: string,
   addressOf: (file: string) => string,
-) => text.replaceAll(/\bkept:([\w.-]+)/g, (_, file) => addressOf(file));
+) => text.replaceAll(KEPT, (_, file) => addressOf(file));
+/** Each file that a text shows, once. */
+export const filesIn = (text: string) => [
+  ...new Set(Array.from(text.matchAll(KEPT), ([, file = ""]) => file)),
+];
 
-/** About as long as the address of a kept file is. */
 const lengthOf = (text: string) =>
-  withAddresses(text, () => "-".repeat(130)).length;
+  withAddresses(text, () => ANY_ATTACHMENT).length;
 
 const folded = ({ title, text }: Block) =>
   `<details><summary>${title}</summary>\n\n${text}\n\n</details>`;
@@ -57,9 +69,13 @@ export function layOut(
   return { text: parts.join("\n\n"), rest };
 }
 
-/** A page with everything that didn't fit. Files next to it need no address. */
-export const pageOf = (blocks: readonly Block[]) =>
-  withAddresses(
-    blocks.map(({ title, text }) => `## ${title}\n\n${text}\n`).join("\n"),
-    (file) => file,
-  );
+/** Of a list of names. Nobody reads more of them. */
+const MOST_NAMES = 50;
+
+/** Only names what isn't shown. */
+export function nameRest(names: readonly string[]): string {
+  if (names.length === 0) return "";
+  const more = names.length - MOST_NAMES;
+  const some = names.slice(0, MOST_NAMES).join("; ");
+  return `**Different too, but not shown here:** ${some}${more > 0 ? `; and ${more} more` : ""}.`;
+}

@@ -2,7 +2,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { type HeldJob, holdJob, letGoOfJob } from "../db/clock";
 import { codeOf } from "../server/trace";
 import type { Job } from "./job";
-import { type NoteStore, readNote, runtimeCache, writeNote } from "./note";
+import {
+  dueIn,
+  type Note,
+  type NoteStore,
+  readNote,
+  runtimeCache,
+  withJobs,
+  writeNote,
+} from "./note";
 
 /** How often Vercel calls: see `vercel.json`. */
 const MINUTES_BETWEEN_LOOKS = 15;
@@ -10,10 +18,16 @@ const MINUTES_BETWEEN_LOOKS = 15;
 const MINUTES_TO_ASK_WITHOUT_A_NOTE = 2;
 /** How long a note counts. One that's wrong makes a job this late at most. */
 const HOURS_A_NOTE_COUNTS = 6;
-/** Each one keeps the database awake for 5 minutes. On Neon's free plan, 40 a day are a quarter of the month's hours. */
+/**
+ * For our own work: a clean-up, and a note that's missing or too old. Each one
+ * keeps the database awake for 5 minutes, and on Neon's free plan, 40 a day are
+ * a quarter of the month's hours. What the owner asked for has no such limit.
+ */
 const MOST_WAKES_A_DAY = 40;
-/** How long a job that failed waits. */
+/** How long a job that failed waits, at least. */
 const MINUTES_UNTIL_AGAIN = 60;
+/** And at most. A note counts for as long, so a longer wait would end then anyway. */
+const MOST_MINUTES_UNTIL_AGAIN = 60 * HOURS_A_NOTE_COUNTS;
 
 /** How long a look waits. Tests set shorter ones. */
 export interface Patience {
@@ -37,11 +51,29 @@ const dayOf = (now: Date) => now.toISOString().slice(0, 10);
 const later = (than: Date, wait: number) =>
   new Date(Math.floor(than.getTime() / 60_000) * 60_000 + minutes(wait));
 
-const earliest = (times: readonly (Date | null)[]): Date | null =>
-  times.reduce<Date | null>(
-    (first, time) => (time && (!first || time < first) ? time : first),
-    null,
+/**
+ * How long a job waits after it failed at `now`. An hour after a run that
+ * worked, because most failures are over by then. After that, as long as it
+ * hasn't worked: a job that keeps failing must not wake the database every
+ * hour for good. 6 hours at most, also for one that never worked.
+ */
+function minutesUntilAgain(now: Date, before: HeldJob | undefined): number {
+  if (!before?.failedAt) return MINUTES_UNTIL_AGAIN;
+  if (!before.ranAt) return MOST_MINUTES_UNTIL_AGAIN;
+  const failing = (now.getTime() - before.ranAt.getTime()) / 60_000;
+  return Math.min(
+    Math.max(Math.ceil(failing), MINUTES_UNTIL_AGAIN),
+    MOST_MINUTES_UNTIL_AGAIN,
   );
+}
+
+/**
+ * The later one of a wait and the one that the note had for this job. A look
+ * that another job brought would otherwise end a long wait: it finds the job
+ * in the hour after it failed, and can only give it the rest of that hour.
+ */
+const longer = (wait: Date, had: number | undefined) =>
+  had !== undefined && had > wait.getTime() ? new Date(had) : wait;
 
 /** For the log, which gets the code and never the message. */
 const failure = (code: string) => Object.assign(new Error(code), { code });
@@ -78,11 +110,14 @@ async function within(ms: number, run: Promise<void>): Promise<void> {
  * Runs one job if it's due. Returns the time until which it has to wait, when
  * it failed or another look has it, and nothing otherwise. Never throws, so
  * one job that fails doesn't stop the others.
+ *
+ * `waitsUntil` is the wait that the note had for it, when it had one.
  */
 async function runIfDue(
   job: Job,
   now: Date,
   jobMs: number,
+  waitsUntil: number | undefined,
 ): Promise<Date | undefined> {
   const isDue = async () => {
     const due = await dueOf(job, now);
@@ -94,10 +129,13 @@ async function runIfDue(
     held = await holdJob(job.name, now);
     // Another look is running it. This one comes back, in case that one dies.
     if (!held) return later(now, MINUTES_BETWEEN_LOOKS);
+    // An hour at least, whoever looks. After it, a look that's here for
+    // another job runs this one too: the database is awake anyway. The note
+    // keeps a look away for the rest of a longer wait, so that one stays.
     const again = held.failedAt && later(held.failedAt, MINUTES_UNTIL_AGAIN);
     if (again && again > now) {
       await letGoOfJob(job.name, held.heldUntil);
-      return again;
+      return longer(again, waitsUntil);
     }
     // The other look may have done it while this one waited for the job.
     if (!(await isDue())) {
@@ -114,7 +152,7 @@ async function runIfDue(
         () => {},
       );
     }
-    return later(now, MINUTES_UNTIL_AGAIN);
+    return later(now, minutesUntilAgain(now, held));
   }
 }
 
@@ -126,6 +164,57 @@ async function nextOf(job: Job, now: Date): Promise<Date | null> {
     failed(job, error);
     return later(now, MINUTES_UNTIL_AGAIN);
   }
+}
+
+/** Whether a note still says what's due. After 6 hours, or from a clock that ran ahead, it doesn't. */
+function stillCounts(note: Note, now: Date): boolean {
+  const age = now.getTime() - note.askedAt;
+  return age >= 0 && age < minutes(60 * HOURS_A_NOTE_COUNTS);
+}
+
+interface Reason {
+  /** For the log. */
+  readonly why: string;
+  /** Whether it's only for our own work, and so one of our 40. */
+  readonly isOurs: boolean;
+}
+
+/**
+ * Why this look has to wake the database. Undefined when it doesn't.
+ *
+ * What's the owner's comes first, so that no count of ours can hold it back.
+ * Our own work then runs along with it, and costs no wake-up.
+ */
+function reasonToWake(
+  note: Note | undefined,
+  isOurs: (name: string) => boolean,
+  now: Date,
+): Reason | undefined {
+  if (!note) {
+    // A cache that keeps nothing would wake the database at every look. So
+    // without a note, only a look in the first 2 minutes of an hour asks.
+    // From Vercel that's one, so 24 a day. Nothing can count the looks of
+    // anybody else here: who calls all the time keeps the database awake for
+    // 7 minutes of each hour, the 2 and the 5 that it stays awake.
+    return now.getUTCMinutes() < MINUTES_TO_ASK_WITHOUT_A_NOTE
+      ? { why: "there is no note", isOurs: true }
+      : undefined;
+  }
+  const isPast = (due: number | null) => due !== null && due <= now.getTime();
+  if (isPast(dueIn(note, (name) => !isOurs(name)))) {
+    return { why: "something is due", isOurs: false };
+  }
+  // Enough of our own for one day. The rest waits for a look that something of
+  // the owner's brings, or for midnight UTC.
+  if (note.day === dayOf(now) && note.wakes >= MOST_WAKES_A_DAY) {
+    return undefined;
+  }
+  if (!stillCounts(note, now)) {
+    return { why: "the note is too old", isOurs: true };
+  }
+  return isPast(dueIn(note, isOurs))
+    ? { why: "a clean-up is due", isOurs: true }
+    : undefined;
 }
 
 /**
@@ -142,55 +231,91 @@ export async function look(
   patience: Patience = PATIENCE,
 ): Promise<boolean> {
   const started = performance.now();
+  const ours = jobs.filter((job) => job.isOurs);
+  const owners = jobs.filter((job) => !job.isOurs);
   const note = await readNote(store);
+  const reason = reasonToWake(
+    note,
+    (name) => ours.some((job) => job.name === name),
+    now,
+  );
+  if (!reason) return false;
   const today = dayOf(now);
-  const wakes = note?.day === today ? note.wakes : 0;
-  let why = "something is due";
-  if (note) {
-    // Enough for one day. Nothing runs by itself until midnight UTC.
-    if (wakes >= MOST_WAKES_A_DAY) return false;
-    const age = now.getTime() - note.askedAt;
-    const counts = age >= 0 && age < minutes(60 * HOURS_A_NOTE_COUNTS);
-    if (counts && (note.next === null || note.next > now.getTime())) {
-      return false;
-    }
-    if (!counts) why = "the note is too old";
-  } else {
-    // A cache that keeps nothing would wake the database at every look. So
-    // without a note, only a look in the first 2 minutes of an hour asks.
-    // From Vercel that's one, so 24 a day. Nothing can count the looks of
-    // anybody else here: who calls all the time keeps the database awake for
-    // 7 minutes of each hour, the 2 and the 5 that it stays awake.
-    if (now.getUTCMinutes() >= MINUTES_TO_ASK_WITHOUT_A_NOTE) return false;
-    why = "there is no note";
-  }
+  const before = note?.day === today ? note : undefined;
+  const counted = {
+    askedAt: now.getTime(),
+    day: today,
+    wakes: (before?.wakes ?? 0) + (reason.isOurs ? 1 : 0),
+    ownersWakes: (before?.ownersWakes ?? 0) + (reason.isOurs ? 0 : 1),
+  };
   // The only line a look writes. Counting them for a day says how often the
   // database was woken, without asking it.
   console.log(
-    `clock woke the database, because ${why}. Wake-up ${wakes + 1} of ${today}.`,
+    `clock woke the database, because ${reason.why}. Wake-up ${counted.wakes + counted.ownersWakes} of ${today}, ${counted.wakes} of them for our own work.`,
   );
-  const counted = { askedAt: now.getTime(), day: today, wakes: wakes + 1 };
-  // The next look, and never sooner: otherwise a job that's still due after
-  // its run would let anybody use up the day's 40 within a minute.
+  // The next look, and never sooner: otherwise anybody could have a job that's
+  // still due after its run done again and again, within a minute.
   const nextLook = later(now, MINUTES_BETWEEN_LOOKS);
+  const notSooner = (time: number) => Math.max(time, nextLook.getTime());
+
+  // What the next note says. Until this look has asked a job, it's what the
+  // last note knew: a job that was due then, or that nobody knows about, comes
+  // back at the next look.
+  const known = note && stillCounts(note, now) ? note.jobs : undefined;
+  const had = new Map(Object.entries(known ?? {}));
+  const due = new Map(
+    jobs.map(({ name }) => {
+      const time = had.get(name);
+      return [name, time === null ? null : notSooner(time ?? 0)];
+    }),
+  );
+  const waits = new Map(Object.entries(note?.notBefore ?? {}));
+  const save = () =>
+    writeNote(store, {
+      ...withJobs({ ...counted, next: null }, Object.fromEntries(due)),
+      // Nobody can call a look back for a run that it wouldn't get.
+      notBefore: Object.fromEntries(
+        [...waits].filter(([name]) => due.has(name)),
+      ),
+    });
+
+  const run = async (some: readonly Job[]) => {
+    for (const job of some) {
+      const waitsUntil = waits.get(job.name);
+      const hasTime = performance.now() - started < patience.lookMs;
+      const wait = hasTime
+        ? await runIfDue(job, now, patience.jobMs, waitsUntil)
+        : // The next look runs it, unless it waits for longer than that.
+          longer(nextLook, waitsUntil);
+      if (wait) waits.set(job.name, notSooner(wait.getTime()));
+      else waits.delete(job.name);
+    }
+  };
+  // A time for each job, so that one of them can move its own later, too.
+  const ask = async (some: readonly Job[]) => {
+    for (const job of some) {
+      const time = waits.get(job.name) ?? (await nextOf(job, now))?.getTime();
+      due.set(job.name, time === undefined ? null : notSooner(time));
+    }
+  };
+
   // Counted before the jobs run. A look that dies in one of them leaves a note
   // that brings the next look back, and that one counts too.
-  await writeNote(store, { ...counted, next: nextLook.getTime() });
-  const waits: (Date | undefined)[] = [];
-  for (const job of jobs) {
-    const hasTime = performance.now() - started < patience.lookMs;
-    waits.push(hasTime ? await runIfDue(job, now, patience.jobMs) : nextLook);
+  await save();
+  // The owner's first: one of ours that takes all the time, or ends the look,
+  // can't keep them from running.
+  await run(owners);
+  if (owners.length > 0 && ours.length > 0) {
+    // Then the note is right about the owner's before ours run. Otherwise a
+    // look that dies in a clean-up would bring the next one back as theirs,
+    // and that has no end.
+    await ask(owners);
+    await save();
   }
+  await run(ours);
   // Asked only now, after all have run: a job can make another one due, and
   // what a module told the clock during this look would be lost otherwise.
-  const times: (Date | null)[] = [];
-  for (const [at, job] of jobs.entries()) {
-    times.push(waits[at] ?? (await nextOf(job, now)));
-  }
-  const next = earliest(times);
-  await writeNote(store, {
-    ...counted,
-    next: next && Math.max(next.getTime(), nextLook.getTime()),
-  });
+  await ask(jobs);
+  await save();
   return true;
 }

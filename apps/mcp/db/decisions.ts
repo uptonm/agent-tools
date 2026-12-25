@@ -46,6 +46,14 @@ export interface Problem {
   readonly text: string;
   /** Agent Tools' own words, with nobody else's in them. Otherwise the page puts them in a box. */
   readonly isOurs: boolean;
+  /** Its kind said that it doesn't help to try again. After anything else, the answer may even have worked. */
+  readonly isFinal?: boolean;
+}
+
+/** How an answer ended, if its kind had something to say about that. */
+export interface SavedEnding {
+  readonly line: string;
+  readonly link?: string | undefined;
 }
 
 export interface Decision {
@@ -60,6 +68,8 @@ export interface Decision {
   readonly nextTryAt: Date | undefined;
   /** Why the last try didn't work. */
   readonly problem: Problem | undefined;
+  /** Only once it's done. */
+  readonly ending: SavedEnding | undefined;
   readonly endsAt: Date | undefined;
   readonly createdAt: Date;
   readonly changedAt: Date;
@@ -67,7 +77,7 @@ export interface Decision {
   readonly isUnreadable?: never;
 }
 
-type Sealed = "title" | "words" | "version" | "problem";
+type Sealed = "title" | "words" | "version" | "problem" | "ending";
 
 /**
  * One that doesn't open any more, such as after a change by hand. Nobody knows
@@ -95,6 +105,7 @@ function openRow(row: Row): Decision {
     sealed === null ? undefined : unseal(key(), labelOf(row, what), sealed);
   const { id, userId, kind, about, status, tries, createdAt, changedAt } = row;
   const problem = open("problem", row.encryptedProblem);
+  const ending = open("ending", row.encryptedEnding);
   return {
     id,
     userId,
@@ -114,6 +125,7 @@ function openRow(row: Row): Decision {
       : undefined,
     nextTryAt: row.nextTryAt ?? undefined,
     problem: problem === undefined ? undefined : JSON.parse(problem),
+    ending: ending === undefined ? undefined : JSON.parse(ending),
     endsAt: row.endsAt ?? undefined,
   };
 }
@@ -203,6 +215,27 @@ export async function saveDecision(
       if (same) return { id: same.id, isNew: false };
     }
   });
+}
+
+/**
+ * Whether the owner still has a decision about this in front of them, or one
+ * that isn't over: it waits, its answer isn't carried out yet, or it got stuck.
+ */
+export async function hasUnfinished(
+  userId: string,
+  kind: string,
+  about: string,
+): Promise<boolean> {
+  const count = await db().$count(
+    decisions,
+    and(
+      eq(decisions.userId, userId),
+      eq(decisions.kind, kind),
+      eq(decisions.about, about),
+      inArray(decisions.status, ["waiting", "answered", "stuck"]),
+    ),
+  );
+  return count > 0;
 }
 
 /** Ends an open decision because there's nothing left to decide. One that's being carried out goes on. */
@@ -453,18 +486,22 @@ export const markStuck = (
  * same answer. When the owner has dropped it since, its kind still has to hear
  * that, and "You dropped this" stays true.
  */
-export const endAnswered = (
+export async function endAnswered(
   decision: Decision,
   status: "done" | "dropped" | "late",
-): Promise<boolean> =>
-  move(
+  ending?: SavedEnding,
+): Promise<boolean> {
+  const encryptedEnding =
+    ending && seal(key(), labelOf(decision, "ending"), JSON.stringify(ending));
+  return move(
     decision,
     ["answered", "stuck"],
-    { status, ...OVER },
+    { status, ...OVER, ...(encryptedEnding && { encryptedEnding }) },
     decision.saved
       ? eq(decisions.answer, decision.saved.answer)
       : isNull(decisions.answer),
   );
+}
 
 /** Nothing is left to decide. False when the owner has answered. */
 export const endUndecided = (

@@ -16,6 +16,7 @@ import {
 } from "../../../db/agents";
 import { pauseAgents, resumeAgents } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
+import { lookSoon } from "../../../queue/look";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
 import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
@@ -89,7 +90,10 @@ export async function pause() {
 }
 
 export async function resume() {
-  await resumeAgents(await requireOwner());
+  const userId = await requireOwner();
+  await resumeAgents(userId);
+  // The queue goes on at once.
+  lookSoon(userId);
   show();
 }
 

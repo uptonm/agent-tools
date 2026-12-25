@@ -1,0 +1,347 @@
+import { randomUUID } from "node:crypto";
+import { ToolError } from "@agent-tools/internal";
+import { waitUntil } from "@vercel/functions";
+import { daily } from "../clock/daily";
+import type { Job } from "../clock/job";
+import { jobIsDue } from "../clock/tell";
+import { readPause } from "../db/pause";
+import {
+  type Approved,
+  addRun,
+  approvals,
+  changeRun,
+  endedRuns,
+  findRun,
+  listRuns,
+  modelsOut,
+  ownersWithAYes,
+  ownersWithRuns,
+  type Picked,
+  placeOf,
+  type Run,
+  type RunChange,
+  readSettings,
+  removeRun,
+  saveSettings,
+  takeBack,
+} from "../db/queue";
+import { ask, isUnfinished } from "../decisions/ask";
+import { notify } from "../notify/notify";
+import { codeOf } from "../server/trace";
+import { workersOf } from "../workers";
+import { pullRequestNow } from "./github";
+import { listIssues, type PlanIssue, putBack, start } from "./linear";
+import { end, FAILED_TWICE, MOST_TRIES, needsOwner, TASKS } from "./runs";
+import { couldStart, isBlocked, stamp, textFor, versionOf } from "./text";
+
+const HOUR_MS = 3_600_000;
+/** Longer than any look lasts. */
+const LOOK_MS = 300_000;
+/** With these, whatever runs the workers said a clear no, and says the same next time. Anything else may pass. */
+const CLEAR_NO = ["invalid_input", "not_found", "ambiguous", "not_allowed"];
+
+// The queue gives out the work: it looks how each run is doing, and starts
+// the next task where a worker's place is free. It looks whenever a worker
+// reports or the owner answers, and every 15 minutes as the net, for as long
+// as something could happen by itself.
+
+/** Pause and the number of workers, asked right before each start: whatever runs the workers knows neither. */
+async function mayStart(run: Pick<Run, "userId" | "id">): Promise<boolean> {
+  if (await readPause(run.userId)) return false;
+  return (await placeOf(run)) <= (await readSettings(run.userId)).workers;
+}
+
+/**
+ * Starts the worker of a run that has none yet. After an answer that got
+ * lost, the next look sends the same again: it's the same request, so never a
+ * second worker. The text is the one in our own row, and nobody else's.
+ */
+async function send(
+  run: Pick<Run, "userId" | "id" | "issueId" | "task" | "text" | "model"> &
+    Pick<Run, "state" | "startedAt" | "toldAt">,
+  repo: string | undefined,
+  now: Date,
+): Promise<void> {
+  if (repo === undefined || !(await mayStart(run))) return;
+  const { userId, id: requestId, text, model } = run;
+  const workers = workersOf(userId);
+  const job = { requestId, text, model, repo };
+  const workerRun = await workers.start(job).catch(async (error) => {
+    // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
+    if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
+      await end(run, "failed", now, { report: error.message });
+      return undefined;
+    }
+    const since = run.startedAt?.getTime() ?? now.getTime();
+    if (!run.toldAt && now.getTime() - since >= HOUR_MS) {
+      await changeRun(run, ["waits"], { toldAt: now });
+      notify(userId, async () => ({
+        title: `Task: ${run.task}`,
+        text: "Its worker couldn't start.",
+        path: TASKS,
+      }));
+    }
+    throw error;
+  });
+  if (workerRun === undefined) return;
+  const works = { state: "works", workerRun, heardAt: now, toldAt: null };
+  if (await changeRun(run, ["waits"], works as RunChange)) return;
+  // The owner stopped it while it started: then this worker is nobody's. After
+  // another look that was faster, it's that look's worker too, and it stays.
+  if ((await findRun(userId, requestId))?.endedAt !== null) {
+    await workers.stop(workerRun);
+  }
+}
+
+/** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
+async function hear(run: Run, words: string, asks: boolean, now: Date) {
+  const lastWords = stamp(asks, words);
+  const isNew = lastWords !== run.lastWords;
+  const isQuiet =
+    run.toldAt === null &&
+    now.getTime() - (run.heardAt ?? now).getTime() >= HOUR_MS;
+  const tells = asks ? isNew : !isNew && isQuiet;
+  if (isNew) {
+    const toldAt = tells ? now : null;
+    await changeRun(run, ["works"], { lastWords, heardAt: now, toldAt });
+  } else if (tells) {
+    await changeRun(run, ["works"], { toldAt: now });
+  }
+  if (!tells) return;
+  notify(run.userId, async () => ({
+    title: `Task: ${run.task}`,
+    text: asks
+      ? "Its worker asks you something where it runs."
+      : "Its worker has been quiet for an hour.",
+    path: TASKS,
+  }));
+}
+
+/** The run's ID there is the one in our row. What the worker wrote last is never the owner's word. */
+async function lookAtWorker(run: Run, now: Date): Promise<void> {
+  if (!run.workerRun) return;
+  const { userId, issueId } = run;
+  const { state, lastMessage, backAt } = await workersOf(userId).look(
+    run.workerRun,
+  );
+  if (state === "works" || state === "asks") {
+    await hear(run, lastMessage ?? "", state === "asks", now);
+  } else if (state === "done") {
+    // It ended by itself and reported nothing, or what it asked there ran out.
+    await needsOwner(run, lastMessage ?? "");
+  } else if (state === "failed") {
+    await end(run, "failed", now, {
+      ...(lastMessage && { report: lastMessage }),
+    });
+  } else if (state === "out-of-usage") {
+    // The next model in the owner's order takes the task over.
+    const modelBackAt = backAt ?? new Date(now.getTime() + HOUR_MS);
+    await end(run, "stopped", now, { modelBackAt });
+  } else {
+    // Somebody stopped it, and only the owner starts it again.
+    await takeBack(userId, issueId);
+    await end(run, "stopped", now);
+  }
+}
+
+/** Done means merged. Closed without a merge is a failed try. While GitHub can't say, it waits. */
+async function lookAtMerge(run: Run, now: Date): Promise<void> {
+  if (!run.pullRequest) return;
+  const state = await pullRequestNow(run.userId, run.pullRequest);
+  if (state === "merged") {
+    await end(run, "done", now);
+  } else if (state === "closed") {
+    await end(run, "failed", now);
+  }
+}
+
+/**
+ * Takes one task. False when it didn't: it failed twice and is the owner's
+ * now, it has a run, or somebody changed it in Linear meanwhile.
+ */
+async function begin(
+  userId: string,
+  issue: PlanIssue,
+  yes: Approved,
+  picked: Picked,
+  model: string,
+  now: Date,
+): Promise<boolean> {
+  const before = await endedRuns(userId, issue.id);
+  const failed = before.filter(
+    ({ state, endedAt }) =>
+      state === "failed" && endedAt !== null && endedAt > yes.approvedAt,
+  );
+  if (failed.length >= MOST_TRIES) {
+    if (!(await isUnfinished(userId, FAILED_TWICE, issue.id))) {
+      await ask(userId, {
+        ...{ kind: FAILED_TWICE, about: issue.id },
+        notice: {
+          title: `Task: ${issue.identifier}`,
+          text: "It was tried twice and isn't done.",
+        },
+      });
+    }
+    return false;
+  }
+  const id = randomUUID();
+  const left = before.find(
+    ({ pullRequest, report, question }) => pullRequest || report || question,
+  );
+  const run = {
+    ...{ userId, id, issueId: issue.id, task: issue.identifier },
+    ...{ plan: picked.id, attempt: failed.length + 1, model },
+    // The very text that the owner's yes was just compared with.
+    text: textFor(issue, picked, id, left),
+    version: yes.version,
+  };
+  // The run is saved before anything starts, and Linear says no to a second taker.
+  if (!(await addRun(userId, run))) return false;
+  if (!(await start(userId, issue.id))) {
+    await removeRun(run);
+    return false;
+  }
+  // Only a run that Linear knows of gets a worker.
+  if (!(await changeRun(run, ["waits"], { startedAt: now }))) {
+    await putBack(userId, issue.id);
+    return false;
+  }
+  // It has its place, and the next look sends it again.
+  const saved = { ...run, startedAt: now, toldAt: null };
+  await send({ ...saved, state: "waits" }, picked.repo, now).catch((error) =>
+    console.error(`The queue couldn't start a worker: ${codeOf(error)}`),
+  );
+  return true;
+}
+
+/** Starts what's ready where a place is free, in Linear's order. Then notes whether anything more can start by itself. */
+async function fill(userId: string, now: Date): Promise<void> {
+  const settings = await readSettings(userId);
+  const { workers, models, projects, toldLowAt, restsSince } = settings;
+  const day = new Date(now.getTime() - 24 * HOUR_MS);
+  const runs = await listRuns(userId, day);
+  const open = runs.filter(({ endedAt }) => endedAt === null);
+  const busy = new Set(open.map(({ issueId }) => issueId));
+  const yeses = await approvals(userId);
+  const ids = projects.map(({ id }) => id);
+  const issues = ids.length > 0 ? await listIssues(userId, ids) : [];
+  // The owner's yes stands for the text that the issue has now, and this read is the one that a worker gets.
+  let line = issues.filter(
+    (issue) =>
+      couldStart(issue) &&
+      !busy.has(issue.id) &&
+      yeses.get(issue.id)?.version === versionOf(issue),
+  );
+  const out = await modelsOut(userId, now);
+  const model = models.find((id) => !out.has(id));
+  let free =
+    workers -
+    open.filter(({ state }) => state === "waits" || state === "works").length;
+  if (model !== undefined && !(await readPause(userId))) {
+    for (const issue of line.filter((issue) => !isBlocked(issue))) {
+      if (free <= 0) break;
+      const yes = yeses.get(issue.id);
+      const picked = projects.find(({ id }) => id === issue.plan);
+      if (!yes || !picked) continue;
+      // Whatever comes of it, it's in line no more: it has a place, or it's the owner's.
+      line = line.filter(({ id }) => id !== issue.id);
+      if (await begin(userId, issue, yes, picked, model, now)) free--;
+    }
+  }
+  // "The queue runs low": a place is free and nothing can start. Said once,
+  // until it has been filled again, and only if something ran. A queue that's
+  // low or has no model rests, whether anything ran or not: the net has
+  // nothing to look for then.
+  const isLow = free > 0 && line.every(isBlocked);
+  const rests = isLow || models.length === 0;
+  const tells = isLow && !toldLowAt && runs.length > 0;
+  const change = {
+    ...(rests !== (restsSince !== null) && { restsSince: rests ? now : null }),
+    ...(toldLowAt && !isLow && { toldLowAt: null }),
+    ...(tells && { toldLowAt: now }),
+  };
+  if (Object.keys(change).length > 0) await saveSettings(userId, change);
+  if (!tells) return;
+  notify(userId, async () => ({
+    title: "Tasks",
+    text: "The queue runs low.",
+    path: TASKS,
+  }));
+}
+
+/** One look for one owner. What goes wrong with one run doesn't stop the others. */
+export async function look(userId: string, now: Date): Promise<void> {
+  const { projects } = await readSettings(userId);
+  for (const run of await listRuns(userId, now)) {
+    try {
+      if (run.state === "works") await lookAtWorker(run, now);
+      if (run.state === "merging") await lookAtMerge(run, now);
+      if (run.state !== "waits") continue;
+      if (run.startedAt) {
+        const repo = projects.find(({ id }) => id === run.plan)?.repo;
+        await send(run, repo, now);
+      } else if (now.getTime() - run.createdAt.getTime() > LOOK_MS) {
+        // Linear never said that it started, and no look is at it any more.
+        // Undone, so the task is compared anew.
+        await putBack(userId, run.issueId);
+        await removeRun(run);
+      }
+    } catch (error) {
+      console.error(`The queue couldn't look at a run: ${codeOf(error)}`);
+    }
+  }
+  await fill(userId, now);
+}
+
+/** The owners that the net looks at: where something could happen by itself. A queue that's paused or low starts nothing. */
+async function ownersDue(): Promise<string[]> {
+  const waiting = await ownersWithAYes(false);
+  const paused = await Promise.all(waiting.map(readPause));
+  const going = waiting.filter((_, index) => paused[index] === undefined);
+  return [...new Set([...(await ownersWithRuns()), ...going])];
+}
+
+async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
+  for (const userId of owners) {
+    try {
+      await look(userId, now);
+    } catch (error) {
+      console.error(`The queue couldn't look: ${codeOf(error)}`);
+    }
+  }
+}
+
+/**
+ * The net, every 15 minutes while a run has or waits for a worker or a merge,
+ * or a yes is left that could start something. Two starts can take longer
+ * than a job has, so the look goes on after the job is done.
+ */
+export const queueJob: Job = {
+  name: "queue",
+  due: async (now) => ((await ownersDue()).length > 0 ? now : null),
+  run: async (now) => waitUntil(lookAtAll(await ownersDue(), now)),
+};
+
+/** Once a day, for what somebody changed in Linear by hand while the queue was low or paused. */
+export const dailyLook = daily("queue-daily", async () =>
+  waitUntil(lookAtAll(await ownersWithAYes(true), new Date())),
+);
+
+/**
+ * A look right now, for who only wants the next one to start: a report or an
+ * answer was saved, whatever this does. Nobody waits for it, because starting
+ * workers can take longer than they have. Then the clock hears whether the
+ * net has something to look for.
+ */
+export function lookSoon(userId: string): void {
+  const now = new Date();
+  const soon = async () => {
+    await lookAtAll([userId], now);
+    await jobIsDue(queueJob.name, await queueJob.due(now));
+  };
+  waitUntil(
+    soon().catch((error) =>
+      console.error(`The queue couldn't tell the clock: ${codeOf(error)}`),
+    ),
+  );
+}

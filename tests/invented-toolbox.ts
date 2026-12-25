@@ -7,9 +7,9 @@ import {
 import { z } from "zod";
 import type { OwnToolbox } from "../apps/mcp/toolboxes";
 
-// A part of Agent Tools itself for the tests: a notebook that every caller of
-// one owner shares. Its name isn't in `OwnPart`, which is the only thing that a
-// real one adds outside its folder.
+// A part of Agent Tools itself that only the tests have: a notebook that every
+// caller of one owner shares. Its name isn't in `OwnPart`, which is the only
+// thing that a real one adds outside its folder.
 
 /** As a real one has it, in `OwnPart`. */
 export const NOTEBOOK = "notebook" as OwnPart;

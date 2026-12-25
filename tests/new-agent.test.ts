@@ -6,9 +6,9 @@ import type { Pool } from "pg";
 import { change, NOTHING } from "../apps/mcp/access/permissions";
 import { standard } from "../apps/mcp/access/presets";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
-import { toolboxes } from "../apps/mcp/toolboxes";
 import { startInProcess } from "./app-in-process";
 import { columnsOf, inShort } from "./columns-of";
+import { EVERY_PART, EVERY_TOOL } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { FAKE_BOT_TOKEN, FAKE_GUILD, GENERAL } from "./fake-discord";
 import { FAKE_KEY } from "./fake-linear";
@@ -206,12 +206,7 @@ test("one press gives what the first preset has, for every app, connected or not
   const { isWaiting, permissions } = await callerFor(await signInAndAllow());
   expect(isWaiting).toBe(false);
   expect(inShort(permissions)).toEqual(inShort(standard()));
-  expect([...permissions.columns.keys()].sort()).toEqual(
-    toolboxes
-      .flatMap(partsOf)
-      .map(({ id }) => id)
-      .sort(),
-  );
+  expect([...permissions.columns.keys()].sort()).toEqual(EVERY_PART.toSorted());
 });
 
 test("a new agent starts as the owner decided", () => {
@@ -499,9 +494,7 @@ test("machines don't change: every tool runs, and none says it asks", async () =
   } as const;
   const { tools } = await (await connectAs(machine)).listTools();
   const descriptions = new Map(
-    toolboxes
-      .flatMap(({ tools }) => tools)
-      .map(({ name, description }) => [name, description]),
+    EVERY_TOOL.map(({ name, description }) => [name, description]),
   );
   expect(tools.length).toBeGreaterThan(5);
   for (const { name, description } of tools) {

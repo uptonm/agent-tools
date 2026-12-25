@@ -401,9 +401,10 @@ export async function disconnectAgent(
   agentId: string,
 ): Promise<OneRequest[]> {
   return db().transaction(async (transaction) => {
+    const now = new Date();
     const disconnected = await transaction
       .update(agents)
-      .set({ disconnectedAt: new Date() })
+      .set({ disconnectedAt: now })
       .where(connected(userId, agentId))
       .returning({ id: agents.id });
     if (disconnected.length === 0) return [];

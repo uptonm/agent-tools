@@ -19,15 +19,15 @@ All in `apps/mcp`, except where it says `packages`.
 
 ### Shared, built once and first
 
-| Module        | Its one job                                                                           | Used by                                                              | May import               |
-| ------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------ |
-| `clock`       | Looks every 15 minutes, and runs each job that's due, once                            | The queue, schedules, triggers, files, notes, today's daily clean-up | nothing                  |
-| `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since       | Approvals, decisions                                                 | nothing                  |
-| `texts`       | Splits a text at its headings, shows it safely, marks the words that changed          | Specs, skills, rules, artifacts                                      | nothing                  |
-| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once            | Gates, suggestions, tasks that failed twice, stopped conversations   | `notify`, `clock`        |
-| `inbox`       | Puts everything that waits for Mike in one order, and counts it                       | Approvals page, the number in the navigation                         | `approvals`, `decisions` |
-| `suggestions` | Holds a suggested change to a text, and knows whether it still fits                   | Specs, skills, rules                                                 | `decisions`, `texts`     |
-| `workers`     | The line to whatever runs a worker: start, look, write, stop. T3 Code is the only one | The queue, Messages                                                  | `packages/t3-code`       |
+| Module        | Its one job                                                                           | Used by                                                                     | May import               |
+| ------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------ |
+| `clock`       | Looks every 15 minutes, and runs each job that's due, once                            | The queue, schedules, triggers, files, notes, today's daily clean-up        | nothing                  |
+| `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since       | Approvals, decisions                                                        | nothing                  |
+| `texts`       | Splits a text at its headings, shows it safely, marks the words that changed          | Specs, skills, rules, artifacts                                             | nothing                  |
+| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once            | Plans to start, suggestions, tasks that failed twice, stopped conversations | `notify`, `clock`        |
+| `inbox`       | Puts everything that waits for Mike in one order, and counts it                       | Approvals page, the number in the navigation                                | `approvals`, `decisions` |
+| `suggestions` | Holds a suggested change to a text, and knows whether it still fits                   | Specs, skills, rules                                                        | `decisions`, `texts`     |
+| `workers`     | The line to whatever runs a worker: start, look, write, stop. T3 Code is the only one | The queue, Messages                                                         | `packages/t3-code`       |
 
 ### For the parts
 
@@ -91,19 +91,19 @@ One thread builds these first, on the branch `pull-request-proof`, because every
 
 `approvals` stays as it is, with its own table, because it makes sure that a call runs at most once. A decision has other rules:
 
-|               | Approval                                              | Decision                                                                   |
-| ------------- | ----------------------------------------------------- | -------------------------------------------------------------------------- |
-| What it holds | One tool call                                         | A gate, a suggestion, a question, or a task or conversation that got stuck |
-| Clock         | 24 hours                                              | None, or a time with what happens then                                     |
-| Mike's answer | Yes or no                                             | Yes, no with a sentence, or one of a few answers                           |
-| After a yes   | Runs once. If the end is unknown, it's never repeated | Saved first, then carried out. Repeated until it worked, but not forever   |
+|               | Approval                                              | Decision                                                                            |
+| ------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| What it holds | One tool call                                         | A plan to start, a suggestion, a question, or a task or conversation that got stuck |
+| Clock         | 24 hours                                              | None, or a time with what happens then                                              |
+| Mike's answer | Yes or no                                             | Yes, no with a sentence, or one of a few answers                                    |
+| After a yes   | Runs once. If the end is unknown, it's never repeated | Saved first, then carried out. Repeated until it worked, but not forever            |
 
 - **Every kind of decision has to notice that it's done already.** For a spec, that's the file having the new text. Otherwise repeating it isn't safe.
 - **It's tried five times:** at once, then after 15 minutes, 1 hour, 4 hours and 12 hours. After that it's back in Approvals, says what's wrong in the service's own words, and offers **Try again** and **Drop it**. When it's about something else by now, **Try again** is only there if the answer still counts. The same goes for one with nothing left to decide, once its kind has said that trying again can't help.
 - **It comes back at once when trying again can't help,** such as when the file is gone or the text no longer fits. A service that says it isn't allowed is no such case, because Mike can put that right.
 - **Until it worked, it doesn't look done.** The page says "Not finished yet" and when it's tried next. When a kind just has to wait, such as while others are changing the text, it says why in our own words.
 - **An answer counts for what Mike saw, and for nothing else.** When something has changed since he opened the page, he has to look again. One case is different: an agent that keeps changing its own suggestion doesn't stop him from answering another agent's. Each kind of decision says when that's so, and compares once more before it changes anything.
-- **Approvals shows everything in one order:** what agents want to do, gates, suggestions, questions, conversations that stopped, and tasks that failed twice.
+- **Approvals shows everything in one order:** what agents want to do, plans to start, suggestions, questions, conversations that stopped, and tasks that failed twice.
 
 **No tool can answer a decision,** over MCP or the CLI. Only the page can, with Mike's own sign-in.
 
@@ -118,7 +118,6 @@ The plan is made as if Neon is on the free plan. That has 100 compute hours a mo
 - **Triggers look without the database too.** For GitHub and Vercel, the key belongs to the site and isn't in the database: they only need the ID of the installation, which is no secret. Uptime Kuma and Beszel need a saved password. `clock` keeps those next to the note, encrypted as in the database, for 6 hours at most. Disconnect removes them first, and says so if that fails. The database only wakes up when something changed since the last look.
 - **Nothing that Mike asked for is ever held back by a number of ours.** That's a schedule, a trigger, a start that waits for a free slot, the end of a run that frees one, a task that's taken back, and a yes of his that still has to be carried out. A look runs them whenever they're due, however often the database woke up that day. After one failed, it waits an hour or longer before it tries again, as today.
 - **Only our own work has a limit:** 40 wake-ups a day for the clean-up and for a note that's missing or too old. They have a count of their own, so neither can use up what the other needs. When it's reached, our work waits for a look that something else brings, or for midnight UTC. A job is Mike's unless it says that it's ours, so forgetting to say it holds nothing back.
-- **Today it's one count for everything,** and at 40 nothing runs by itself until midnight. That's fine while nothing of his repeats. It has to be changed before the queue goes live, because work waits in line there, and not only before schedules do.
 - **Anybody can call the address, and it does nothing but what's due.** With a note, a look only wakes the database when something is due, and a job that has just run isn't due again for 15 minutes. So a stranger can only bring forward what would have run anyway. Vercel's new Schedules can call a private function without a key. They're in beta, so `clock` moves to them once they're out of it.
 - **While a worker runs, each look wakes the database.** The sign-in for T3 Code stays there and nowhere else. That's about 20 of the 100 hours a month for 8 hours of work each night, and 61 around the clock. It's fine until step 6, and gets measured before.
 - **When the month's hours get tight, the page for schedules says so early,** with about how many of the 100 are used and the day they'd run out at this pace. Nothing is skipped because of it. The number is worked out from the calls in Activity and the looks of `clock`, so it's an estimate. Neon knows the exact one, but asking it takes a key, and a new key waits for Mike.
@@ -160,19 +159,19 @@ The settings of a new part need no migration: they have a name of their own in t
 
 What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md). Notify is live. **Only these six are built by hand. The queue builds everything after them,** once it's more than [an idea](roadmap.md#ideas).
 
-|     | Step                                       | What goes live                                                                                                         | Who builds it                  |
-| --- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| 1   | Messages to Mike                           | An agent tells him something, or asks him. He answers on the page                                                      | Messages                       |
-| 2   | The thin queue, and Specs                  | `queue`, and `workers` with T3 Code behind it. `repo-texts` as it is                                                   | Tasks, Starting work, Specs    |
-| 3   | The real try with T3 Code                  | Nothing. It shows that a worker can be started from outside                                                            | Starting work                  |
-| 4   | The first full loop, with a press          | One press starts the tasks of a plan. A second model reads each change, and a merge that breaks the site is taken back | Tasks, Starting work, the lead |
-| 5   | Identity, and a check of T3 Code's machine | `sign-ins`, by itself, so a rollback takes nothing else along                                                          | Identities, the lead           |
-| 6   | The press goes away                        | A yes to a plan starts its tasks, in Linear's order                                                                    | Tasks                          |
+|     | Step                                       | What goes live                                                                                                       | Who builds it                  |
+| --- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| 1   | Messages to Mike                           | An agent tells him something, or asks him. He answers on the page                                                    | Messages                       |
+| 2   | The thin queue, and Specs                  | `queue`, and `workers` with T3 Code behind it. `repo-texts` as it is                                                 | Tasks, Starting work, Specs    |
+| 3   | The real try with T3 Code                  | Nothing. It shows that a worker can be started from outside                                                          | Starting work                  |
+| 4   | The first full loop                        | His yes starts the tasks of a plan. A second model reads each change, and a merge that breaks the site is taken back | Tasks, Starting work, the lead |
+| 5   | Identity, and a check of T3 Code's machine | `sign-ins`, by itself, so a rollback takes nothing else along                                                        | Identities, the lead           |
+| 6   | The queue runs without him watching        | Nothing new. It takes step 5, and his yes to each plan stays                                                         | The lead                       |
 
 - **Each thread finishes what's in these six and starts nothing else.** Whatever it would do next is an issue in Linear: for the queue when it's clear, and otherwise an idea.
 - **Each step goes out as small as it's useful, and he uses it before the next one is settled.** What he says then may change the ones after it. Nothing gets polished that he hasn't used, and there's no rule for a case that he hasn't met.
 - **After step 4 the whole loop works for the first time.** He tries it on a small, real plan before anything is built on it.
-- **Until step 6, nothing starts without a press of his.** One press may stand for all tasks of a plan. It counts for the texts he saw, like every yes. What a worker does counts as him until step 5, which is why 5 comes first. The worker gets the text he saw, and not a link to look it up.
+- **Nothing starts without a yes of his.** One yes stands for all tasks of a plan. It counts for the texts he saw, like every yes. What a worker does counts as him until step 5, which is why 5 comes first. The worker gets the text he saw, and not a link to look it up.
 - **The queue never starts an idea,** also when somebody marks it as ready by mistake. That's one check in `queue`, and the only code for it.
 - **What a worker adds inside its own plan may start,** when he has approved that plan. Anything else that an agent adds waits for his yes. So `queue` notes which run added a task.
 - **His answer reaches a worker through `write`.** It goes to the run that asked, and nowhere else. An agent that could name any thread could have his words sent to one that may do more than itself.

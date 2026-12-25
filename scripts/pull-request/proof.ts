@@ -1,12 +1,13 @@
 import { join, resolve } from "node:path";
-import { type Block, keptFile, layOut, pageOf } from "./blocks";
+import { type Block, layOut, nameRest } from "./blocks";
 import { compareCoverage } from "./coverage/compare";
-import { draw, LOOKS } from "./coverage/draw";
+import { CARD, draw } from "./coverage/draw";
 import { measure } from "./coverage/measure";
-import { writeCoverage } from "./coverage/write";
+import { nameFiles, writeCoverage } from "./coverage/write";
 import { compareOutput } from "./output/compare";
 import { launchBrowser } from "./pictures/browser";
 import { comparePictures } from "./pictures/compare";
+import { savePicture } from "./pictures/files";
 import { LEGEND, useReady, writeComparison } from "./pictures/write";
 import { type Place, type Shown, showBoth } from "./runs";
 import type { Versions } from "./versions";
@@ -16,6 +17,8 @@ import type { Versions } from "./versions";
 export interface Wishes extends Place {
   /** Pictures that somebody took. */
   pictures?: string;
+  /** The names of the pages that the change is about. */
+  show?: string[];
   /** Why a part isn't made. */
   skip: { pictures?: string; coverage?: string };
 }
@@ -25,18 +28,19 @@ interface Part {
   blocks: Block[];
 }
 
-/** The part as text. What's too long for a pull request goes on a page of its own. */
-async function write(
+/** Pages with pictures in one text, when nobody says which ones the change is about. */
+const MOST_PAGES = 12;
+
+/** The part as text. What's too long for a pull request is only named. */
+function write(
   { summary, blocks }: Part,
   sizes: { open: number; most: number },
-  folder: string,
-  /** The page for the rest, and what the link to it says. */
-  [page, link]: [string, string],
+  name = (rest: Block[]) => nameRest(rest.map(({ title }) => title)),
 ) {
   const { text, rest } = layOut(blocks, sizes);
-  if (rest.length > 0) await Bun.write(join(folder, page), pageOf(rest));
-  const more = rest.length > 0 && `[${link}](${keptFile(page)})`;
-  return [summary, text, more].filter(Boolean).join("\n\n");
+  return [summary, text, rest.length > 0 && name(rest)]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 function writeProblems({ before, after }: Record<"before" | "after", Shown>) {
@@ -67,7 +71,7 @@ function checkAllShown({ shots }: Shown) {
 export async function makePictures(
   versions: Versions,
   folder: string,
-  { pictures, skip, ...place }: Wishes,
+  { pictures, show, skip, ...place }: Wishes,
 ): Promise<string> {
   const { base } = versions;
   if (skip.pictures && !pictures) {
@@ -78,14 +82,12 @@ export async function makePictures(
     ? await useReady(browser, resolve(pictures), folder)
     : [];
   // Somebody chose these, so they're all open.
-  const chosen = await write(
+  const chosen = write(
     {
       summary: ready.length > 0 ? "These were taken by hand:" : "",
       blocks: ready,
     },
-    { open: ready.length, most: 18_000 },
-    folder,
-    ["more-taken-by-hand.md", "The others that were taken by hand"],
+    { open: ready.length, most: 14_000 },
   );
   if (skip.pictures) {
     await browser.close();
@@ -103,24 +105,27 @@ export async function makePictures(
   const others = blocks.filter(
     ({ title }) => !ready.some((page) => page.title === title),
   );
+  // The new ones are first, and then those that differ most.
+  const wanted = others.filter(({ title }, index) =>
+    show ? show.includes(title) : index < MOST_PAGES,
+  );
+  const unwanted = others.filter((page) => !wanted.includes(page));
+  const { text, rest } = layOut(wanted, {
+    open: chosen ? 0 : 3,
+    most: 20_000,
+  });
   const { unfit } = shown.after;
   const parts = [
     summary,
     chosen,
-    others.length > 0 && (chosen ? `The others. ${LEGEND}` : LEGEND),
-    await write(
-      { summary: "", blocks: others },
-      { open: chosen ? 0 : 3, most: 24_000 },
-      folder,
-      ["more-pictures.md", "The other pages"],
-    ),
+    wanted.length > 0 && (chosen ? `The others. ${LEGEND}` : LEGEND),
+    text,
+    nameRest([...rest, ...unwanted].map(({ title }) => title)),
     "### What the CLI prints",
-    await write(
-      compareOutput(shown.before.printed, shown.after.printed, base),
-      { open: 0, most: 9_000 },
-      folder,
-      ["more-output.md", "The other commands"],
-    ),
+    write(compareOutput(shown.before.printed, shown.after.printed, base), {
+      open: 0,
+      most: 9_000,
+    }),
     writeProblems(shown),
     unfit.length > 0 &&
       `**The made-up data is out of date.** The new version has no ${unfit.map((name) => `\`${name}\``).join(", ")} for it any more, so the pictures don't show that. It's in \`scripts/pull-request/sample/data.ts\`.`,
@@ -139,13 +144,12 @@ export async function makeCoverage(
     measure(versions.after, place),
   ]);
   const change = await compareCoverage(versions, { before, after });
-  for (const look of LOOKS) {
-    await Bun.write(join(folder, `coverage-${look}.svg`), draw(change, look));
-  }
-  return write(
-    writeCoverage(change, { before, after }, versions),
-    { open: 0, most: 8_000 },
-    folder,
-    ["more-coverage.md", "The other files"],
+  const browser = await launchBrowser();
+  const file = join(folder, "coverage.png");
+  await savePicture(browser, draw(change), CARD, file);
+  await browser.close();
+  const written = writeCoverage(change, { before, after }, versions);
+  return write(written, { open: 0, most: 12_000 }, ({ length }) =>
+    nameFiles(written.blocks.length - length, change.files.length),
   );
 }

@@ -22,6 +22,13 @@ const connectors: Module = {
   icon: "grid",
 };
 export const AGENTS: Module = { label: "Agents", path: "/agents", icon: "bot" };
+/** Its page is the queue: what runs, what waits in line, and what waits for the owner. */
+export const TASKS: Module = {
+  label: "Tasks",
+  path: "/tasks",
+  icon: "checklist",
+};
+const specs: Module = { label: "Specs", path: "/specs", icon: "file" };
 const homeConnection: Module = {
   label: "Home Connection",
   path: "/home-connection",
@@ -46,17 +53,12 @@ export const SECTIONS: readonly {
   modules: readonly Module[];
 }[] = [
   { modules: [approvals, activity] },
-  { title: "Workspace", modules: [connectors, AGENTS] },
+  { title: "Workspace", modules: [TASKS, specs, connectors, AGENTS] },
   { title: "Infrastructure", modules: [homeConnection, machines] },
 ];
 
 /** The ones a phone keeps in reach. With More, five is the most that fits. */
-export const TABS: readonly Module[] = [
-  approvals,
-  connectors,
-  AGENTS,
-  activity,
-];
+export const TABS: readonly Module[] = [approvals, TASKS, AGENTS, activity];
 
 export const MODULES: readonly Module[] = SECTIONS.flatMap(
   ({ modules }) => modules,

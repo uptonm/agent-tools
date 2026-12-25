@@ -63,7 +63,9 @@ const dropped = async (asked: Asked) => endMessage(await find(asked), "ended");
 /** Something for the owner to do. */
 export const taskKind = {
   show: showAs(TASK),
-  yes: async (asked) => endMessage(await find(asked), "done"),
+  async yes(asked) {
+    await endMessage(await find(asked), "done");
+  },
   dropped,
 } satisfies DecisionKind;
 
@@ -80,7 +82,8 @@ export const questionKind = {
     }
     await endMessage(message, "answered", { picked });
   },
-  no: async (asked, wrote) =>
-    endMessage(await find(asked), "answered", wrote ? { wrote } : {}),
+  async no(asked, wrote) {
+    await endMessage(await find(asked), "answered", wrote ? { wrote } : {});
+  },
   dropped,
 } satisfies DecisionKind;

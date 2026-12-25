@@ -195,7 +195,10 @@ test("a refresh whose answer got lost can be repeated, for 30 minutes", async ()
   const challenge = new Bun.CryptoHasher("sha256")
     .update(verifier)
     .digest("base64url");
-  const page = connection.signInPage(client, { state: "state", challenge });
+  const page = await connection.signInPage(client, {
+    state: "state",
+    challenge,
+  });
   const code = approve(new URL(page)).searchParams.get("code") ?? "";
   const answer = { code, issuer: undefined, verifier };
   const { refreshToken = "" } = await connection.exchange(client, answer);

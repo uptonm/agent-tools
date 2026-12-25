@@ -1,0 +1,102 @@
+import { OWNER } from "../../../tests/fake-clerk";
+import {
+  ASSISTANT,
+  COLUMNS,
+  callAs,
+  id,
+  insert,
+  type Place,
+  seenAsBefore,
+} from "./data";
+
+/**
+ * What the Tasks page shows: a plan that the owner picked for the queue, with
+ * tasks that wait for their yes, one that waits for another, and the request
+ * to start it in Approvals. All of it is invented. The issues are made in the
+ * fake Linear, through the site's own tools, because that's inside the site.
+ * No worker runs: that would take a runner.
+ */
+
+/** The fake Linear's first project, "Launch". */
+const LAUNCH = id(50);
+
+const ISSUES = [
+  {
+    title: "Write the release notes",
+    description:
+      "List what changed since the last release, for people who use the site. Done when docs/releases has a page for it.",
+  },
+  {
+    title: "Fix the sign-in page on phones",
+    description:
+      "The button is cut off on a narrow screen. Done when it's whole at 320 pixels.",
+  },
+  {
+    title: "Warn a week before a certificate runs out",
+    description:
+      "Add a check that looks at every site once a day. Done when a certificate with 6 days left shows up in the morning's report.",
+  },
+  { title: "Tag the release", description: "After the release notes." },
+];
+
+/** Adds the plan, as if the owner had picked it and an agent had cut its issues. */
+export async function addTasks(place: Place) {
+  const { database, unfit } = place;
+  const { rows: tables } = await database.query(
+    "select 1 from information_schema.tables where table_schema = 'public' and table_name = 'queue_settings'",
+  );
+  // A version from before the queue has no page for it either.
+  if (tables.length === 0) {
+    unfit.add("tasks");
+    return;
+  }
+  const { rows: before } = await database.query("select id from activity");
+  const own = { agent_id: ASSISTANT, part: "tasks", level: "allow" };
+  await insert(place, "agent_levels", [
+    { agent_id: ASSISTANT, service: "tasks", level: "allow" },
+  ]);
+  await insert(place, "agent_part_levels", [
+    { ...own, service_level: "allow" },
+  ]);
+  await insert(place, "agent_columns", [{ ...own, ...COLUMNS.allow }]);
+  await insert(place, "queue_settings", [
+    {
+      ...{ user_id: OWNER, workers: 2 },
+      models: JSON.stringify([]),
+      projects: JSON.stringify([
+        { id: LAUNCH, name: "Launch", repo: "github.com/acme/web" },
+      ]),
+    },
+  ]);
+
+  /** Calls a tool that changes something, as the agent. */
+  const call = async (tool: string, input: object) => {
+    const sent = { ...input, confirm: true };
+    const { text, isFailure } = await callAs(place, ASSISTANT, tool, sent);
+    if (isFailure) throw new Error(`${tool} didn't work: ${text}`);
+    return text;
+  };
+
+  const names: string[] = [];
+  for (const issue of ISSUES) {
+    const heard = await call("linear_create_issue", {
+      ...{ ...issue, team: "ENG", project: "Launch", state: "Todo" },
+    });
+    const [, name] = heard.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
+    if (!name) throw new Error(`${issue.title} wasn't made: ${heard}`);
+    names.push(name);
+  }
+  // The last one comes after the first.
+  await call("linear_link_issues", {
+    ...{ issue: names[0], relation: "blocks", relatedIssue: names.at(-1) },
+  });
+  // The agent asks the owner to start the plan. That waits in Approvals.
+  await call("tasks_ask_to_start", { plan: "Launch" });
+
+  // None of this is in the activity log: it would be "just now" there, and
+  // take as long as it happened to.
+  await database.query("delete from activity where id <> all($1::uuid[])", [
+    before.map((row) => row.id),
+  ]);
+  await seenAsBefore(place);
+}

@@ -1,0 +1,112 @@
+import { sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  json,
+  pgTable,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { time } from "./time";
+
+/** A Linear project that the owner picked: the queue only takes tasks from these. */
+export interface Picked {
+  /** Linear's ID of the project. */
+  readonly id: string;
+  /** Its name when they picked it. Workers get this one, and never Linear's current one. */
+  readonly name: string;
+  /** Where its workers start, such as `github.com/acme/web`. */
+  readonly repo: string;
+}
+
+/** What the owner set for the queue. One row each. */
+export const queueSettings = pgTable("queue_settings", {
+  userId: text("user_id").primaryKey(),
+  /** How many workers run at once. The rest waits in line. */
+  workers: integer("workers").notNull(),
+  /** The models' IDs, in the order that they're tried in. */
+  models: json("models").$type<readonly string[]>().notNull(),
+  projects: json("projects").$type<readonly Picked[]>().notNull(),
+  /** When they were told that the queue runs low. Emptied once there's work again. */
+  toldLowAt: time("told_low_at"),
+  /** Since when nothing more can start by itself: the queue is low, or has no model. The net doesn't look then. */
+  restsSince: time("rests_since"),
+});
+
+/**
+ * The owner's yes to a task, for the exact text that it had. A task starts
+ * only while Linear still has that text, whoever changed it since.
+ */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    /** Linear's own ID of the issue. */
+    issueId: text("issue_id").notNull(),
+    /** Says which text the yes is for. `queue/text.ts` makes it. */
+    version: text("version").notNull(),
+    /** Linear's ID of the project that it was in. In another one, the yes doesn't count. */
+    plan: text("plan").notNull(),
+    approvedAt: time("approved_at").notNull(),
+    /** The run whose worker added it, inside its own plan. Null when the owner said yes themselves. */
+    addedByRunId: uuid("added_by_run_id"),
+  },
+  (table) => [uniqueIndex().on(table.userId, table.issueId)],
+);
+
+/**
+ * `waits` until its worker is known to run. `asks` waits for the owner's
+ * answer, and `merging` for its pull request: both have no worker.
+ */
+export type RunState =
+  "waits" | "works" | "asks" | "merging" | "done" | "failed" | "stopped";
+
+/** One try of one worker at one task. */
+export const runs = pgTable(
+  "runs",
+  {
+    /** Also what the worker is started with, and what it reports with. */
+    id: uuid("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    issueId: text("issue_id").notNull(),
+    /** Linear's name for the issue, such as ENG-12. */
+    task: text("task").notNull(),
+    plan: text("plan").notNull(),
+    /** Which try of the task this is, from 1. */
+    attempt: integer("attempt").notNull(),
+    model: text("model").notNull(),
+    /** What the runner calls it. Only this table says it: never a caller, a page or an address. */
+    workerRun: text("worker_run"),
+    state: text("state").$type<RunState>().notNull(),
+    /** The text that the owner said yes to, as the worker got it. */
+    encryptedText: text("encrypted_text").notNull(),
+    version: text("version").notNull(),
+    /** What the worker asked the owner last, or said last when it ended without a report. An agent's words. */
+    encryptedQuestion: text("encrypted_question"),
+    /** The owner's own sentence to that. */
+    encryptedAnswer: text("encrypted_answer"),
+    /** The worker's last report: what's done, what's left, what didn't work. An agent's words. */
+    encryptedReport: text("encrypted_report"),
+    pullRequest: text("pull_request"),
+    /** With a model that ran out of usage: when it has some again. Until then, no run starts with that model. */
+    modelBackAt: time("model_back_at"),
+    /** Stands for what the worker wrote last, and when that was first seen. An hour of the same is silence. */
+    lastWords: text("last_words"),
+    heardAt: time("heard_at"),
+    /** When the owner was told that it's quiet, or that it asks where it runs. */
+    toldAt: time("told_at"),
+    createdAt: time("created_at").notNull().defaultNow(),
+    /** When Linear heard that it's started. A run without a worker yet is sent again from then on. */
+    startedAt: time("started_at"),
+    endedAt: time("ended_at"),
+  },
+  (table) => [
+    // A task has one run at a time.
+    uniqueIndex("runs_open_task")
+      .on(table.userId, table.issueId)
+      .where(sql`${table.endedAt} is null`),
+    index().on(table.userId, table.endedAt),
+  ],
+);

@@ -179,7 +179,7 @@ async function checkEverythingWorks() {
   const { rows: tables } = await database.query(
     "select table_name from information_schema.columns where column_name = 'user_id' and table_schema = 'public'",
   );
-  expect(tables).toHaveLength(18);
+  expect(tables).toHaveLength(25);
   for (const { table_name } of tables) {
     const { rows } = await database.query(
       `select distinct user_id from ${table_name}`,

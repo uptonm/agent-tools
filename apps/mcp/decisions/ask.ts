@@ -1,6 +1,7 @@
 import { waitUntil } from "@vercel/functions";
 import { somethingIsDue } from "../clock/tell";
 import {
+  hasUnfinished,
   readDecision,
   saveDecision,
   type Transaction,
@@ -52,6 +53,18 @@ export async function ask(
   });
   return id;
 }
+
+/**
+ * Whether a decision about this isn't over yet: it waits for the owner, their
+ * answer is still being carried out, or that got stuck. `ask` only knows the
+ * first of them. For a module that would otherwise ask again about something
+ * the owner has just answered.
+ */
+export const isUnfinished = (
+  userId: string,
+  kind: string,
+  about: string,
+): Promise<boolean> => hasUnfinished(userId, kind, about);
 
 /**
  * Takes a decision away, because there's nothing left to decide. An answer

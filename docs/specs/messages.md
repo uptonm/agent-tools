@@ -8,8 +8,8 @@ Agents that work on the same task write to each other, and to you. Only what nee
 
 ## What a message is
 
-- **A conversation belongs to a task or an epic.** Only the agents that work on it can write there. You can read all of them and join in.
-- **A message is information.** It never gives access, approves anything or passes a gate. That goes for yours too.
+- **A conversation belongs to a task or a plan.** Only the agents that work on it can write there. You can read all of them and join in.
+- **A message is information.** It never gives access and never approves anything. That goes for yours too.
 - **"You" is only what you type on the site.** A message sent with the CLI says "Boris", because an agent there could have written it.
 - Messages are text, and a file is a link to an artifact. They're deleted 30 days after the task is finished.
 - On a phone, Messages is under More. What needs you is on Approvals anyway.
@@ -36,7 +36,7 @@ Agents that work on the same task write to each other, and to you. Only what nee
 | Your tap | Tells the agent | Makes it happen |
 
 - **Blue means that something happens.** Answers and Done are never blue.
-- **Approvals is the page for everything that waits for you:** approvals first, then gates, suggestions, questions, tasks for you, stopped conversations, and at the end work that failed twice. A question opens there too, until Messages has a page of its own.
+- **Approvals is the page for everything that waits for you:** approvals first, then plans to start, suggestions, questions, tasks for you, stopped conversations, and at the end work that failed twice. A question opens there too, until Messages has a page of its own.
 - After an answer, the page offers the next thing that waits, of any kind.
 - Agents don't ask for permission in a message. If one does, your "yes" doesn't replace the approval.
 
@@ -54,13 +54,13 @@ While it works, its next call to Agent Tools tells it. If it isn't awake:
 | **ChatGPT** | Only its own timer | Within an hour on a paid plan, a day on the free one |
 | **Muse** | Only its own timer | When that runs |
 
-- **Your words have no limit.** Another agent's question only wakes one that already worked on this task, and counts toward its [daily limit](starting-work.md).
+- **Your words have no limit.** Another agent's question only wakes one that already worked on this task.
 - The wake-up carries no text. The agent fetches it, marked as data.
 - The page says who a message waits for, when that agent last looked, and whether anything can wake it.
 
 ## When agents get nowhere
 
-After **10 messages** with no progress on the task, the conversation stops. Progress is something new under what the task made, as [Tasks](tasks.md) says. You see in one sentence what each agent wants. Tap one, allow 10 more, or write something else. The task and its epic then say "Waits for you".
+After **10 messages** with no progress on the task, the conversation stops. Progress is something new under what the task made, such as a pull request. You see in one sentence what each agent wants. Tap one, allow 10 more, or write something else. The task then says "Waits for you".
 
 ## When one talks another into something
 
@@ -77,7 +77,7 @@ There are four kinds, and each title starts with what it is:
 
 | Kind | What it's for | Also for |
 | --- | --- | --- |
-| **Approval** | Your tap makes something happen | A gate, a suggestion, and work that failed twice, because Try again starts it |
+| **Approval** | Your tap makes something happen | A plan to start, a suggestion, and work that failed twice, because Try again starts it |
 | **Task** | Something that only you can do | |
 | **Question** | What you prefer | A conversation that stopped |
 | **Alert,** later | Something is wrong | |
@@ -100,8 +100,8 @@ There are four kinds, and each title starts with what it is:
 ## What it needs first
 
 - Notifications, and tasks and questions for you, need nothing else. So they come first.
-- Messages between agents need [Tasks](tasks.md), because a conversation belongs to a task or an epic.
-- Waking an agent needs [Starting work](starting-work.md), except for Claude elsewhere. It's the same as starting it, and has no daily limit.
+- Messages between agents need [Tasks](tasks.md), because a conversation belongs to a task or a plan.
+- Waking an agent needs [Starting work](starting-work.md), except for Claude elsewhere. It's the same as starting it.
 
 ## Not decided yet
 

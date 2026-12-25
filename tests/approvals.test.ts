@@ -915,11 +915,12 @@ test("an approved call that ran is finished, even when that takes a few tries", 
   const agent = await addAgent();
   const id = await ask(agent);
   const { seen } = await see(id);
-  await database.query("create sequence tries");
+  // Not `tries`: that's a table of Tasks.
+  await database.query("create sequence tries_to_finish");
   const lines = await whileRefusing(
     {
       table: "approvals",
-      when: "new.status = 'done' and nextval('tries') < 3",
+      when: "new.status = 'done' and nextval('tries_to_finish') < 3",
     },
     async () => {
       expect(await app.approve(OWNER, id, seen)).toMatchObject({
@@ -928,7 +929,7 @@ test("an approved call that ran is finished, even when that takes a few tries", 
       });
     },
   );
-  await database.query("drop sequence tries");
+  await database.query("drop sequence tries_to_finish");
   expect(lines).toBe("");
   expect((await rowOf(id)).status).toBe("done");
   expect((await answerFor(agent, id)).ok).toBe(true);

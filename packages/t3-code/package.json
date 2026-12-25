@@ -1,0 +1,13 @@
+{
+  "name": "@agent-tools/t3-code",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./workers": "./workers.ts"
+  },
+  "dependencies": {
+    "@agent-tools/internal": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

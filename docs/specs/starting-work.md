@@ -1,95 +1,48 @@
 # Starting work
 
-You press **Start** on a task, or a time or an event does it for you, or an agent takes the task itself. An agent works, and its report comes back to the task. What you start yourself has no daily limit. What starts by itself has every limit below.
+**Nobody has tried it yet.** The line to T3 Code is written, and only tested against a copy of it that we made. The queue would start its workers with it, but T3 Code can't be connected on the site before the first real try has worked.
 
-## Start
+A worker is an agent that does one task on a machine of yours. Today T3 Code runs it there. This page says what Agent Tools can do with a worker. Which task comes next, how many work at once and what happens after a failed try is in [Tasks](tasks.md).
 
-- A task has one button, and it names who will do it: **Start with Opus**.
-- **Who does what** decides that name. It has three lines, and you can change each one:
+## What Agent Tools can do with a worker
 
-| Kind | Which tasks | For example |
-| --- | --- | --- |
-| Code | Tasks that need GitHub | Opus in T3 Code |
-| Home | Tasks that need something at home | Claude on Boris |
-| Everything else | Mail, plans, research | Muse |
-
-- The kind comes from what the task needs. See [Tasks](tasks.md).
-- **Change**, next to the button, picks someone else for this one task. For T3 Code, you pick the model too.
-- An agent does one task at a time. If it's busy, the button says so, and you wait or pick another.
-- When a model is out of credits, you wait or pick another. Agent Tools never switches by itself.
-
-## A run
-
-A run is one try of one agent at one task. You see it on the task.
-
-- **While it works:** who, for how long, and one line on what it's doing. You can stop it, or open it in T3 Code.
-- **After, its report:** pictures first, then a few sentences, then what came out, such as a pull request. The way there is one press away.
-- **If it's not right,** you say what's wrong, and that starts the next run.
-- **If it needs you,** it asks, and that waits in Approvals.
-- **If it fails, is stopped or goes quiet,** the run ends and says so. The task gets a second try, by a different agent if there is one. After two, it waits for you in Approvals.
-
-## Schedules and triggers
-
-A schedule is a time, a trigger is an event. **Both only make a task.** Each one says what to do, who does it, and whether the task may start right away. That's off until you turn it on. They're a tab on Tasks.
-
-- Agent Tools looks every 15 minutes, with the connectors you already have. So a trigger needs no setup at the other service.
-- A schedule can be up to 15 minutes late. A trigger usually sees something within 15 minutes, and within 30 at worst.
-- If the trouble is over before anyone starts, the task closes itself.
-
-The first five:
-
-| Trigger | Found through |
+| | |
 | --- | --- |
-| A site doesn't deploy | Vercel |
-| Checks fail on main | GitHub |
-| Something is offline, two looks in a row | Uptime Kuma |
-| A machine is in trouble, such as a full disk | Beszel |
-| A certificate runs out in 14 days | Uptime Kuma |
+| **Start** | Gives it a text, a model and a repo. It works in a copy of its own, from the default branch. The text is all that it gets |
+| **Look** | Says that it works, asks, is done, failed, was stopped, is out of usage or is gone, with its last message and a link that opens it |
+| **Write** | Reaches it in the middle of its work. One that has ended goes on, and still knows all that it did |
+| **Stop** | Ends what it's doing. You can still write to it after |
+| **Models** | Lists what a worker can run on right now |
 
-When Home Connection is offline, the last three can't look, and the page says so.
+- **No start makes two workers.** When the answer to one gets lost, Agent Tools sends it again with the same ID and gets the same worker.
+- **"Done" only means that it stopped by itself.** Whether the task is done is for the queue to find out.
+- **"Asks" means that it waits for you where it runs.** Workers are told to ask through Agent Tools. If one doesn't, you get a notification that opens it.
+- **What a worker writes is never your word.**
 
-## What stops a runaway
+## What can take T3 Code's place
 
-These hold for everything that starts without your press: by a schedule, by a trigger, or because an agent took the task itself.
+Whatever can do these five things. Only one part of the code knows T3 Code, and none of our work is kept there: no queue, tries, schedules, approvals or questions. The same test runs against T3 Code's part and against pretend workers that know nothing of it.
 
-1. **A trigger has one open task at most.** If it happens 37 times, or to 14 devices at once, it's all in that task.
-2. **A task that an agent made waits for you,** unless it's in an epic whose plan you approved. Such an epic stops by itself when it has grown by half.
-3. **Each agent does one task at a time,** for about an hour. Then it's stopped.
-4. **Each agent has a daily limit,** five to begin with. It counts the last 24 hours, so midnight doesn't double it. Being woken for a message counts too. The rest waits.
-5. **A task gets two tries.** Then it's yours.
+**The question for each change:** if T3 Code were gone tomorrow, would only that one part have to be written again?
 
-So the worst night costs about five hours of work for each agent. One switch turns all of it off, and then every task waits for you.
+## How T3 Code does it
 
-Two things these limits can't do: Agent Tools doesn't see the helpers that an agent starts inside T3 Code, and it can't stop Muse, only give it no more tasks.
+- **You sign in there every 30 days,** and pick how much every worker may do without asking: see [setup](../setup.md#t3-code). When the sign-in ends, work waits for the next one.
+- **That sign-in can also read every thread and merge pull requests.** T3 Code has no smaller one. It's kept encrypted, in one place, and no agent gets it.
+- **A worker is a thread,** named after the first line of its text, with a short mark to find it again.
+- **A repo needs exactly one project there.** Otherwise nothing starts, and the message says what to do.
+- **Out of usage is read from T3 Code's words.** With words that are new to us, the worker counts as failed.
+- **Helpers that a worker starts by itself aren't seen,** and don't count for how many work at once.
 
-## Who can be started
+## What was different before
 
-| Agent | How | What to know |
-| --- | --- | --- |
-| **T3 Code** | Agent Tools starts a thread there, with the model you picked | You sign in again every 30 days. The page reminds you |
-| **Claude on Boris** | Over Home Connection | Uses the same credits as Claude in T3 Code |
-| **Codex** | As a model in T3 Code | Nothing of its own to set up |
-| **Muse** | Nobody can start it | It looks for work by itself. The page shows when it last did |
+Why is in [the decisions](../decisions.md).
 
-## Claude on Boris
-
-It's for what the connectors at home can't reach, such as logs and backups. It's built last, because an agent in T3 Code can already do most work at home through the connectors.
-
-- One command on Boris sets it up, and one removes it.
-- It has its own user without `sudo`, so it can't open your files or change the system. It gets no Docker either, because that's as much as `sudo`.
-- It's an agent like the others, with settings of its own. The CLI isn't signed in there, so it never counts as you.
-- What needs `sudo` comes back to you as a command to read and run. You press **I ran it, check**, and it looks again.
-
-## What it needs first
-
-- [Tasks](tasks.md). Start is a button on a task, and schedules and triggers only make tasks.
-- **Work that starts by itself needs the identities for the CLI first.** Today the CLI on a machine counts as you, so an agent that starts there at night could do everything you can. Until [Who is using the CLI](cli-identities.md) is live on a machine, tasks for T3 Code there wait for your Start.
-- Home Connection, for Claude on Boris.
-
-## Left out on purpose
-
-- **Exact times.** They'd need a second clock on Boris.
-- **Events that arrive at once.** They need an address and a secret at each service, and Vercel has them only on paid plans.
-- **Rules with conditions,** such as "Codex at night". You have the three lines and Change.
-- **Limits in dollars.** I found no way for T3 Code to tell Agent Tools what a run costs.
-- **Claude in Anthropic's cloud.** It can be started, but I found no way to stop it from outside.
+| Before | Now |
+| --- | --- |
+| Agents could take a task themselves, Muse too | The queue gives out the work, and Muse gets none |
+| Three kinds of tasks, each with its agent | One order of models for everything |
+| Out of usage: you wait or pick another | The next model in your order takes over |
+| One task at a time for each agent, for an hour, five a day | One number for how many work at once, and no other limit |
+| A quiet worker was stopped | You get a notification |
+| Schedules, triggers and Claude on Boris were part of this | They're [ideas](../roadmap.md#ideas). The plan for them is in [this page's older version](https://github.com/uptonm/agent-tools/blob/65aff31/docs/specs/starting-work.md) |

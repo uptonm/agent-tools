@@ -5,7 +5,7 @@ Go through the list from top to bottom. You can stop after any step: what you've
 1. [Install the CLI and sign in](#install-the-cli-and-sign-in)
 2. [Get the values `home` already has](#get-the-values-home-already-has)
 3. [Register the server's apps](#register-the-servers-apps), once, as the owner
-4. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify), [Cloudflare](#cloudflare)
+4. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify), [Cloudflare](#cloudflare), [T3 Code](#t3-code)
 5. [Set up Home Connection](#home-connection)
 6. Connect the devices at home: [Home Assistant](#home-assistant), [Beszel](#beszel), [Uptime Kuma](#uptime-kuma), [UniFi](#unifi), [UniFi Protect](#unifi-protect), [Sonos](#sonos)
 7. [Install the programs for Graphite and text to speech](#graphite-and-text-to-speech)
@@ -268,6 +268,8 @@ These permissions of the App are for the tools that change something:
 
 If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
 
+**Specs** use Contents and Pull requests too. When you say yes to a change, the site makes one commit on the main branch of that repo. If GitHub doesn't take that, mostly because of a rule of the repo, it opens a pull request, and you merge it on GitHub. Look at its changes there before you do: an agent with Writes for GitHub can add to it, and to its text, after the site has looked. This way always needs your yes. The GitHub tools below have their own settings: an agent with Writes on **Allow** can change a file in `docs/specs` with them too, and then nothing asks you. A spec that changed like that gets a mark in the list, until you accept it or put it back. Other agents keep getting what you approved last, and never a word of the change. They only hear how many specs are new. Nothing counts as approved because it was there first: you accept what's in a repo when you connect it.
+
 **What asks you:** a new agent starts with Writes on **Ask**, so every change does. The preset **Builder** has Writes on **Allow**. With it, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. In Builder, these are custom, on **Ask**:
 
 - deleting a branch
@@ -277,7 +279,7 @@ If one is missing, the tools that need it say which, and the others go on workin
 
 What you set counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
 
-**Disconnect GitHub** only forgets the installation here. To change the repos or uninstall the App, use https://github.com/settings/installations.
+**Disconnect GitHub** forgets the installation here, deletes the copy of your specs, and ends what's still suggested for them. Of what you approved, it only keeps the path of each file and GitHub's ID of its text, but no word of it. So when you connect it again, a spec that's still the same counts as approved, and one that changed in the meantime has its mark. The same goes for a repo that the App couldn't see for more than 30 days. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
 ## Discord
 
@@ -447,6 +449,23 @@ The optional ones that a tool uses:
 - A route in a tunnel that takes its routes from a file on the machine.
 
 For the first two, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change that could break an address, and every change on Vercel, and say so.
+
+## T3 Code
+
+T3 Code runs your coding agents on a machine of yours. With this, the queue can start workers there. It isn't on the Connectors page yet: it comes once the first real try has worked.
+
+**Where its address is:**
+
+1. In T3 Code, on the machine that it runs on, open **Settings**, then **Sharing & access**, and turn on **T3 Connect**. Without it, only that machine itself can reach T3 Code. The machine also has to be awake whenever something should start.
+2. On the same page, copy the **MCP URL**. It starts with `https://` and ends in `/mcp`. If it says `localhost`, T3 Connect is still off.
+
+Agent Tools only takes an address like that one: no IP address, no other port, and nothing on your home network. It asks there first whether it's T3 Code, before it sends anything secret.
+
+**Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker gets as much as you pick there. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
+
+**Whoever has this sign-in can start agents on that machine and read every thread there.** It can also merge pull requests that T3 Code can. So it's encrypted like every other sign-in, only ever goes to T3 Code itself, and no agent has a tool that uses it.
+
+It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
 
 ## Home Connection
 

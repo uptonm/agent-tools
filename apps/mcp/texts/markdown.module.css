@@ -104,8 +104,12 @@
   background: none;
 }
 
-.wide {
+.wide,
+.whole {
   margin: 0 0 var(--space-16);
+}
+
+.wide {
   overflow-x: auto;
 }
 
@@ -117,11 +121,22 @@
 }
 
 .text :is(th, td) {
-  min-width: 80px;
+  /* Enough for most words, or a phone would cut them. */
+  min-width: 96px;
   padding: var(--space-8) var(--space-12) var(--space-8) 0;
   border-bottom: var(--hairline) solid var(--border-strong);
   text-align: left;
   vertical-align: top;
+}
+
+/* Columns of the same width, or a long text would leave no room for a short word. */
+.whole table {
+  table-layout: fixed;
+}
+
+.whole :is(th, td) {
+  min-width: 0;
+  padding-right: var(--space-8);
 }
 
 .text th {

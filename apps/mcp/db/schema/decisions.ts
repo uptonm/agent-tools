@@ -46,6 +46,8 @@ export const decisions = pgTable(
     nextTryAt: time("next_try_at"),
     /** Why the last try didn't work, as JSON. Null once it's over. */
     encryptedProblem: text("encrypted_problem"),
+    /** How the answer ended, as JSON. Null until it's done, and when its kind had nothing to say about that. */
+    encryptedEnding: text("encrypted_ending"),
     /** Until when the owner can answer. Null for as long as it takes. */
     endsAt: time("ends_at"),
     createdAt: time("created_at").notNull().defaultNow(),

@@ -13,6 +13,7 @@ import {
   LOOK_QUERIES,
   LOOKS_AROUND,
 } from "./fake-github-looks";
+import { KeptRepos } from "./fake-github-repos";
 
 /**
  * Stands in for GitHub, both the website and the API, from the App's point of
@@ -52,6 +53,7 @@ const CLI_REPO = "/repos/uptonm/agent-tools";
 
 const limitsSchema = z.strictObject({
   repositories: z.array(z.string()).optional(),
+  repository_ids: z.array(z.int()).optional(),
   permissions: z.record(z.string(), z.string()),
 });
 type TokenLimits = z.output<typeof limitsSchema>;
@@ -287,8 +289,11 @@ export function startFakeGithub() {
   const asked: string[] = [];
   /** What each token may do. */
   const given: Permissions[] = [];
+  const repos = new KeptRepos();
   /** The repos of each token that isn't for all of them. */
   const givenFor: string[][] = [];
+  /** The same for those that have the repo's ID. */
+  const givenTo: number[][] = [];
   /** Whether to fail the next change, after it was sent. */
   let failsChange = false;
   /** Every change that was made in the repo. */
@@ -404,13 +409,15 @@ export function startFakeGithub() {
             !CLI_REPO.endsWith(`/${name}`) &&
             !data.installedRepos.some((each) => each.name === name),
         );
-        if (isMore || isElsewhere) {
+        const isGone = limits?.repository_ids?.some((id) => !repos.has(id));
+        if (isMore || isElsewhere || isGone) {
           return json({ message: "SECRET-DETAIL" }, 422);
         }
         const token = `ghs_${randomBytes(20).toString("hex")}`;
         tokens.set(token, { app, ...(limits && { limits }) });
         given.push(wanted);
         if (limits?.repositories) givenFor.push(limits.repositories);
+        if (limits?.repository_ids) givenTo.push(limits.repository_ids);
         return json({ token, permissions: wanted }, 201);
       }
 
@@ -456,6 +463,8 @@ export function startFakeGithub() {
           : notFound();
       }
       const granted = limits?.permissions ?? app.permissions;
+      const kept = await repos.answer(request, granted, limits?.repository_ids);
+      if (kept) return kept;
       return pathname === "/graphql"
         ? answerQuery(await request.json(), granted)
         : answerRest(request, granted, made);
@@ -467,7 +476,10 @@ export function startFakeGithub() {
     asked,
     given,
     givenFor,
+    givenTo,
     made,
+    /** Those that keep their files. */
+    repos,
     goDown(requests: number) {
       failures = requests;
     },
