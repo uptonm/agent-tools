@@ -452,6 +452,9 @@ export async function fetchAnswer(
   return { status, tool: row.tool, result: openResult(row) };
 }
 
+/** A request waits for a day at most, and then runs for minutes. Two days have every one that changed in the last day. */
+const RECENT_MS = 2 * HOURS_TO_DECIDE * 3_600_000;
+
 /**
  * Whether an agent waits for the owner's answer to a request at `now`, and
  * when one of its requests last changed: was answered, ran, was taken back or
@@ -476,7 +479,13 @@ export async function askedBy(
       changedAt: approvals.changedAt,
     })
     .from(approvals)
-    .where(eq(approvals.agentId, agentId));
+    // An older one changed for the last time long before anybody asks.
+    .where(
+      and(
+        eq(approvals.agentId, agentId),
+        gt(approvals.createdAt, new Date(now.getTime() - RECENT_MS)),
+      ),
+    );
   const waits: number[] = [];
   const changed: number[] = [];
   for (const { status, createdAt, changedAt } of rows) {

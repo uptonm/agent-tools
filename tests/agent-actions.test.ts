@@ -433,8 +433,22 @@ test("a disconnected agent is out, also when its requests can't be taken away", 
 });
 
 test("one press pauses, and one resumes", async () => {
+  // An agent holds a task, and was last heard of 40 minutes ago.
+  const id = await signIn();
+  const { claim } = await import("../apps/mcp/db/work");
+  const lastHeard = new Date(Date.now() - 40 * 60_000);
+  expect(
+    await claim(me(), randomUUID(), { agentId: id }, lastHeard),
+  ).toMatchObject({ heardAt: lastHeard });
   await app.actions.pause();
   expect(await app.readPause(me())).toBeInstanceOf(Date);
   await app.actions.resume();
   expect(await app.readPause(me())).toBeUndefined();
+  // It couldn't say where it is meanwhile, so its 30 minutes start again.
+  const { rows } = await database.query(
+    "select heard_at, ended_at from tries where agent_id = $1",
+    [id],
+  );
+  expect(rows).toEqual([{ heard_at: expect.any(Date), ended_at: null }]);
+  expect(rows[0].heard_at.getTime()).toBeGreaterThan(Date.now() - 60_000);
 });

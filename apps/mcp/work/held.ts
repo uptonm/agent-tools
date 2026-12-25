@@ -1,6 +1,4 @@
 import { ToolError } from "@agent-tools/internal";
-import { waitUntil } from "@vercel/functions";
-import { somethingIsDue } from "../clock/tell";
 import {
   type Ending,
   endTry,
@@ -41,20 +39,29 @@ export async function issueOrNone(userId: string, ref: string) {
   }
 }
 
-/** Brings Linear in line with how a try ended: done there, or ready again. Then it's settled. */
+/** Whether a task in Linear is still its holder's: started, with no person on it, and not removed. */
+export const isStillHeld = (issue: TaskText): boolean =>
+  issue.state.type === "started" && !issue.hasPerson && !issue.isGone;
+
+/**
+ * Brings Linear in line with how a try ended: done there, or ready again.
+ * Then it's settled. Only while the issue is as its holder left it: when the
+ * owner moved it, put a person on it or removed it meanwhile, that counts, and
+ * nothing is changed there.
+ */
 export async function settleTry(
   { id, userId, issueId }: Pick<Try, "id" | "userId" | "issueId">,
   ending: Ending,
   now: Date,
 ): Promise<void> {
-  // False when the owner moved it meanwhile. Then that counts.
-  if (ending === "done") await complete(userId, issueId);
-  else await putBack(userId, issueId);
+  const issue = await issueOrNone(userId, issueId);
+  if (issue && isStillHeld(issue)) {
+    // Linear can't look and change in one step, so this looks a second time.
+    if (ending === "done") await complete(userId, issueId);
+    else await putBack(userId, issueId);
+  }
   await settle(id, now);
 }
-
-/** A try ended and Linear doesn't know yet. Has `clock` come soon, so `quiet.ts` tells it. Nobody waits for that. */
-export const settleSoon = () => waitUntil(somethingIsDue(new Date()));
 
 /** After Linear answered once, a try that ended still ends when Linear then fails: `quiet.ts` settles it later. */
 export async function settleOrLeave(tried: Try, ending: Ending, now: Date) {
@@ -62,15 +69,18 @@ export async function settleOrLeave(tried: Try, ending: Ending, now: Date) {
     await settleTry(tried, ending, now);
   } catch (error) {
     if (!(error instanceof ToolError)) throw error;
-    settleSoon();
   }
 }
 
-/** Puts a task that has no try left in front of the owner. While they're asked about it already, this changes nothing. */
+/**
+ * Puts a task that has no try left in front of the owner. While they're asked
+ * about it already, this changes nothing. The notification is on the lock
+ * screen, so it has Linear's number for the task and not its title.
+ */
 const askOwner = (
   userId: string,
   taskId: string,
-  title: string,
+  identifier: string,
   save?: Parameters<typeof ask>[2],
 ) =>
   ask(
@@ -79,10 +89,9 @@ const askOwner = (
       kind: FAILED_TWICE,
       about: taskId,
       notice: {
-        title: "Failed twice",
-        text: "A task was tried twice and isn't done. Say whether to try again.",
+        title: `${identifier} failed twice`,
+        text: "It was tried twice and isn't done. Say whether to try again.",
       },
-      named: title,
     },
     save,
   );
@@ -94,10 +103,10 @@ const askOwner = (
  */
 export async function askAgain(
   userId: string,
-  { id, title }: Pick<TaskText, "id" | "title">,
+  { id, identifier }: Pick<TaskText, "id" | "identifier">,
 ): Promise<void> {
   const taskId = await taskIdOf(userId, id);
-  if (taskId) await askOwner(userId, taskId, title);
+  if (taskId) await askOwner(userId, taskId, identifier);
 }
 
 /** Thrown inside the owner's question, so that it isn't asked about a try that didn't end. */
@@ -112,7 +121,7 @@ class NotEnded extends Error {}
  */
 export async function endHeld(
   tried: Try,
-  { title }: Pick<TaskText, "title">,
+  { identifier }: Pick<TaskText, "identifier">,
   ending: Exclude<Ending, "done">,
   now: Date,
   words: { report?: string; ifLastHeardAt?: Date } = {},
@@ -124,7 +133,7 @@ export async function endHeld(
   let hasEnded: boolean | undefined;
   if (isLast) {
     try {
-      await askOwner(userId, taskId, title, async (transaction) => {
+      await askOwner(userId, taskId, identifier, async (transaction) => {
         hasEnded = await endTry(tried, ending, now, words, transaction);
         if (!hasEnded) throw new NotEnded();
       });
@@ -138,10 +147,6 @@ export async function endHeld(
   await settleOrLeave(tried, ending, now);
   return { isAsked: isLast };
 }
-
-/** Whether a task in Linear is still its holder's: started, with no person on it, and not removed. */
-export const isStillHeld = (issue: TaskText): boolean =>
-  issue.state.type === "started" && !issue.hasPerson && !issue.isGone;
 
 /** The owner changed it in Linear, so it's nobody's try any more. Linear is as they left it, so nothing is moved there. */
 export async function stopChanged(tried: Try, now: Date): Promise<void> {

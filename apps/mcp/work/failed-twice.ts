@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
 import { listAgents } from "../db/agents";
-import { findTask, forgetTries, knownTasks, triesOf } from "../db/work";
+import {
+  findTask,
+  forgetTries,
+  knownTasks,
+  triesOf,
+  unsettled,
+} from "../db/work";
 import { type Asked, type DecisionKind, NotAgain } from "../decisions/kind";
-import { FAILED_TWICE, issueOrNone, MOST_TRIES } from "./held";
+import { FAILED_TWICE, issueOrNone, MOST_TRIES, settleTry } from "./held";
 import { drop, isReady, type TaskText } from "./linear";
 
 /** Its name in `decision-kinds.ts`. */
@@ -29,10 +35,13 @@ async function standing({ userId, about }: Pick<Asked, "userId" | "about">) {
   const task = await findTask(userId, about);
   if (!task) return undefined;
   const issue = await issueOrNone(userId, task.issueId);
-  // The owner moved or removed it in Linear, and that was their answer.
-  if (!issue || !isReady(issue)) return undefined;
+  if (!issue) return undefined;
   const now = (await knownTasks(userId, [issue.id])).get(issue.id);
   if (!now || now.heldBy || now.tried.length < MOST_TRIES) return undefined;
+  // While Linear hasn't heard how the last try ended, the issue is still
+  // started there, and the question stands. After that, an issue that isn't
+  // ready was moved or removed by the owner, and that was their answer.
+  if (!now.isSettling && !isReady(issue)) return undefined;
   const tries = (await triesOf(userId, issue.id)).filter(
     ({ endedAt, ending }) =>
       endedAt !== null &&
@@ -116,8 +125,22 @@ export const failedTwice: DecisionKind<FailedTwice> = {
   async no(asked) {
     const now = await sameAsAnswered(asked);
     if (!now) return undefined;
+    const { userId } = asked;
+    const { issue } = now;
+    // Linear has to know how the last try ended before the issue can be
+    // dropped there. If that fails, this is tried again later.
+    for (const tried of await unsettled(MOST_TRIES, {
+      userId,
+      issueId: issue.id,
+    })) {
+      if (tried.ending) await settleTry(tried, tried.ending, new Date());
+    }
     // False when it's no longer ready in Linear. Then the owner changed it there.
-    await drop(asked.userId, now.issue.id);
+    await drop(userId, issue.id);
+    // If they bring it back in Linear, that's their "try again". Only after the
+    // drop: before it, the task would be offered for a moment.
+    const last = now.tries.at(-1)?.endedAt ?? new Date();
+    await forgetTries(userId, asked.about, last);
     return undefined;
   },
 };

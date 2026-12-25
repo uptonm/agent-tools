@@ -99,6 +99,7 @@
     "calls/tool-context",
     "clock/tell",
     "db/agents",
+    "db/pause",
     "db/work",
     "decisions/ask",
     "decisions/kind",

@@ -1,8 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { seal, unseal } from "@agent-tools/internal";
-import { and, asc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+} from "drizzle-orm";
 import { settings } from "../server/settings";
 import { db } from "./client";
+import { agents } from "./schema/agents";
 import {
   type Ending,
   type MadeKind,
@@ -236,36 +247,50 @@ const selectTries = (database: Pick<Transaction, "select"> = db()) =>
  * Claims a task: one open try for it, and for an agent one at a time. `taken`
  * when somebody else holds the task, and `busy` when this agent holds another
  * one. Postgres decides both, so two claims at once can't both win.
+ *
+ * `disconnected` for an agent that the owner disconnected. Its row is locked
+ * while the claim is made, so a disconnect comes before this or after it, and
+ * `stopTriesOf` never misses a try.
  */
 export async function claim(
   userId: string,
   issueId: string,
   taker: Taker,
   now: Date,
-): Promise<Try | "taken" | "busy"> {
+): Promise<Try | "taken" | "busy" | "disconnected"> {
   const taskId = await rowOf(userId, issueId);
-  const [made] = await db()
-    .insert(tries)
-    .values({
-      id: randomUUID(),
-      ...{ taskId, userId, startedAt: now, heardAt: now },
-      agentId: "agentId" in taker ? taker.agentId : null,
-      machineId: "machineId" in taker ? taker.machineId : null,
-    })
-    .onConflictDoNothing()
-    .returning({ id: tries.id });
-  if (made) {
-    const id = made.id;
-    return {
-      ...{ id, userId, taskId, issueId, taker },
-      ...{ startedAt: now, heardAt: now, endedAt: null, ending: null },
-    };
-  }
-  const [open] = await db()
-    .select({ id: tries.id })
-    .from(tries)
-    .where(and(eq(tries.taskId, taskId), isNull(tries.endedAt)));
-  return open ? "taken" : "busy";
+  return db().transaction(async (transaction) => {
+    if ("agentId" in taker) {
+      const [agent] = await transaction
+        .select({ disconnectedAt: agents.disconnectedAt })
+        .from(agents)
+        .where(and(eq(agents.id, taker.agentId), eq(agents.userId, userId)))
+        .for("share");
+      if (!agent || agent.disconnectedAt !== null) return "disconnected";
+    }
+    const [made] = await transaction
+      .insert(tries)
+      .values({
+        id: randomUUID(),
+        ...{ taskId, userId, startedAt: now, heardAt: now },
+        agentId: "agentId" in taker ? taker.agentId : null,
+        machineId: "machineId" in taker ? taker.machineId : null,
+      })
+      .onConflictDoNothing()
+      .returning({ id: tries.id });
+    if (made) {
+      const id = made.id;
+      return {
+        ...{ id, userId, taskId, issueId, taker },
+        ...{ startedAt: now, heardAt: now, endedAt: null, ending: null },
+      };
+    }
+    const [open] = await transaction
+      .select({ id: tries.id })
+      .from(tries)
+      .where(and(eq(tries.taskId, taskId), isNull(tries.endedAt)));
+    return open ? "taken" : "busy";
+  });
 }
 
 /** Takes a claim back as if it had never been, such as when Linear didn't follow. It's no try then. */
@@ -317,6 +342,24 @@ export async function hear(
 }
 
 /**
+ * Every agent of this owner that holds a task counts as heard at `now`. For
+ * when the owner lets them go on after a pause, in which none could speak up.
+ */
+export async function hearAgents(userId: string, now: Date): Promise<void> {
+  await db()
+    .update(tries)
+    .set({ heardAt: now })
+    .where(
+      and(
+        eq(tries.userId, userId),
+        isNotNull(tries.agentId),
+        isNull(tries.endedAt),
+        lt(tries.heardAt, now),
+      ),
+    );
+}
+
+/**
  * Ends a try. False when it had ended already, so that two who end it at once
  * don't both go on. Linear doesn't know yet: `settle` says when it does.
  *
@@ -352,7 +395,9 @@ export async function endTry(
 
 /**
  * Ends what an agent holds, because it's disconnected. Part of the caller's
- * transaction, which has changed the agent's row, so it can't claim meanwhile.
+ * transaction, which has changed the agent's row. `claim` locks that row, so
+ * no claim of this agent is under way: one that comes later finds it
+ * disconnected.
  */
 export async function stopTriesOf(
   transaction: Transaction,
@@ -373,10 +418,23 @@ export async function settle(id: string, now: Date): Promise<void> {
     .where(and(eq(tries.id, id), isNotNull(tries.endedAt)));
 }
 
-/** The tries that have ended, and that Linear doesn't know about yet. The oldest first. */
-export async function unsettled(limit: number): Promise<Try[]> {
+/**
+ * The tries that have ended, and that Linear doesn't know about yet. The
+ * oldest first. Of every owner, or of one, or of one of their issues.
+ */
+export async function unsettled(
+  limit: number,
+  of: { userId?: string; issueId?: string } = {},
+): Promise<Try[]> {
   const rows = await selectTries()
-    .where(and(isNotNull(tries.endedAt), isNull(tries.settledAt)))
+    .where(
+      and(
+        isNotNull(tries.endedAt),
+        isNull(tries.settledAt),
+        of.userId === undefined ? undefined : eq(tries.userId, of.userId),
+        of.issueId === undefined ? undefined : eq(tasks.issueId, of.issueId),
+      ),
+    )
     .orderBy(asc(tries.endedAt))
     .limit(limit);
   return rows.map(toTry);
