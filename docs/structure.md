@@ -173,7 +173,7 @@ From Mike and Claude, on December 24, 2026. What Mike can do after each step is 
 - **Each step goes out as small as it's useful, and he uses it before the next one is settled.** What he says then may change the ones after it. Nothing gets polished that he hasn't used, and there's no rule for a case that he hasn't met.
 - **After step 4 the whole loop works for the first time.** He tries it on a small, real plan before anything is built on it.
 - **Until step 7, nothing starts without a press of his.** One press may stand for all tasks of a plan. It counts for the texts he saw, like every yes. What a worker does counts as him until step 5. The worker gets the text he saw, and not a link to look it up.
-- **What an agent adds inside a plan that he approved may start. Anything else waits for his yes.**
+- **What a worker adds inside its own plan may start,** when he has approved that plan. Anything else that an agent adds waits for his yes. So `queue` notes which run added a task.
 - **An answer goes to the conversation that asked, and nowhere else.** An agent that could name any thread could have his words sent to one that may do more than itself.
 - **A deep security review is only for what decides who may do what, or handles keys.** The same goes for tests that break something on purpose. For the rest, normal tests and one read by the lead.
 - **Home Connection's narrow sign-in,** the first step in the spec for the CLI, is live already.

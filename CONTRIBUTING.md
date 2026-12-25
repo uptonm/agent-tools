@@ -17,11 +17,29 @@ Whoever does one of these says so to the thread that keeps Linear, in the same m
 
 The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
 
+**Before each go-live,** that thread compares the list with [docs/roadmap.md](docs/roadmap.md) and with what's merged. It reads lists for that, not single issues.
+
+## When something needs Mike
+
+He gets a notification from Agent Tools itself, for four things and nothing else: a question for him, his approval, something to test, or a change that needs more access than we have. Never that something is done.
+
+- **It comes from one place, Claude,** so that he doesn't hear the same from several threads. A thread that needs him tells the lead, and the lead passes it on in one block that starts with "**Needs Mike:**".
+- **The block says** what he should do, why only he can do it, and what waits for it. Everything else goes on meanwhile.
+- **It gets an issue in Todo,** with him as the assignee, until he has answered.
+
+## Specs stay true
+
+A spec says how something is, and the code does it. When they differ, one of them is wrong.
+
+- **The spec changes together with the code,** in the same pull request. The part "What changes" says in one line "The spec says the same", or what's different and which issue closes that gap.
+- **Before each go-live,** somebody who didn't write that part reads its spec next to the code and lists what differs. Only for the parts in it, and it's no long round. Each difference is fixed in the code or in the spec, or it gets an issue.
+- **A spec for something that isn't built says so at the top.** Then nobody takes a plan for what's live.
+
 ## What every pull request has
 
 Mike reviews by these texts, often several in a row and weeks later. So half a minute has to be enough to see what changed, what it looks like and how well it's tested. Each text has these parts, in this order. [The template](.github/pull_request_template.md) has them too, and says what goes in each.
 
-1. **Spec and issues.** The section of a spec in `docs/specs` that the change makes true. If the spec doesn't say it yet, change the spec in the same pull request. For work on the repo itself, a section of this guide. Then every issue in Linear that it's for. Only link them: no "Fixes" or "Closes" in front of one, because Linear would then move the issue by itself.
+1. **Spec and issues.** The section of a spec in `docs/specs` that the change makes true. If the spec doesn't say it yet, change the spec in the same pull request: see [above](#specs-stay-true). For work on the repo itself, a section of this guide. Then every issue in Linear that it's for. Only link them: no "Fixes" or "Closes" in front of one, because Linear would then move the issue by itself.
 2. **Pictures, before and after.** Each page that looks different, on a desktop and on a phone. And what the CLI prints, if that changed.
 3. **What changes,** as somebody notices it. A few plain sentences.
 4. **Test coverage, before and after.** First how much of the changed code runs in a test. That says more than the number for all code.

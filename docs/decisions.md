@@ -19,11 +19,12 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 - **The queue is ours, and T3 Code only runs the workers.** "I don't want to use a system like T3 to manage my workflow. … T3 should be a system that is loosely coupled and just is kind of like our orchestration layer. If down the line I decide that T3 isn't the approach I want to use and I want to use a different system, I'd like to be able to replace it. So I'm wary about using it for too many things." So nothing about the workflow lives there: not the queue, its order, schedules, tries, approvals or questions. This replaced Claude's idea from an hour before, to use T3 Code's own workflows as the engine.
 - **The line to T3 Code is four calls:** start a worker, look at it, write to it, stop it. Claude's pick. The question to ask each time: if T3 Code were gone tomorrow, would only its adapter have to be written again?
-- **The queue gives out the work, and stays thin.** Agents don't take tasks themselves. Which one is ready stays in Linear. Claude's pick, and it replaced claims, the match by needs, 30 minutes of silence, 24 hours of waiting for another agent, and the stop when a plan had grown by half.
+- **The queue gives out the work, and stays thin.** Agents don't take tasks themselves, so Muse and ChatGPT get none. They write plans and tasks with him instead. Which one is ready stays in Linear. Claude's pick, and it replaced claims, the match by needs, 30 minutes of silence, 24 hours of waiting for another agent, and the stop when a plan had grown by half.
 - **A run gets one more try by itself, then it's his.** Silence only sends him a notification, and nothing gets stopped. Claude's pick.
 - **One number for how many workers run at once,** which he sets: "a parallelism cap is all we need". It starts at 2. That number is Claude's pick, and it was 5 for a few hours. At the cap, work waits in line.
 - **A worker that waits for him frees its place.** Claude's pick.
 - **The queue only takes tasks from the Linear projects that he picks.**
+- **Inside a plan that he approved, a task that a worker of the same plan adds may start.** Anything else that an agent adds waits for his yes. Claude's pick, so that there's no third exception to the rule below about getting more through another.
 - **When a model is out of usage, the next one in his order takes over.** When all are out, the queue goes on at the first reset. This replaced "Agent Tools never switches by itself". Never several accounts of one provider.
 - **He hears about it when the queue runs low.** Claude's pick.
 - **When T3 Code was off, a schedule's missed times become one run.** Claude's pick.
@@ -77,7 +78,8 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **Secrets of the site are set for all environments.** "all secrets should be for all environments tho". Clerk's keys are the exception, because the production ones only work there.
 - **A new version of the CLI only when the CLI changes.**
 - **Each pull request shows coverage before and after, pictures, its spec and its Linear issue.**
-- **He gets told when there's something to test,** and otherwise only when something breaks.
+- **He's reached through Agent Tools' own notifications,** for four things and nothing else: "use the actual notification system we just built to notify me anytime you hit a point where you need to ask me a question. Need my approval, or need me to test something or make a change that requires more access than you have." They come from one place, Claude. That part is Claude's pick. This replaced telling him in a chat.
+- **Specs are kept true:** "You're keeping track of specs and any spec drift." How is in [CONTRIBUTING.md](../CONTRIBUTING.md#specs-stay-true).
 
 ## December 23, 2026
 
