@@ -24,6 +24,7 @@ import {
 } from "../apps/mcp/access/permissions";
 import { startInProcess } from "./app-in-process";
 import { ASKED_ON_ALLOW } from "./asked-on-allow";
+import { OWN_PARTS } from "./every-part";
 import { OWNER } from "./fake-clerk";
 
 // Every tool has a setting of its own now. The version before had one level for
@@ -268,7 +269,8 @@ test.each([...LEVELS])("a preset that had %p has the same", async (level) => {
   const preset = await app.findPreset(OWNER, id);
   if (!preset) throw new Error("No such preset.");
   expectSame(preset.permissions, level);
-  expect(preset.newer).toEqual([]);
+  // Tasks came after it, and is off in it.
+  expect(preset.newer).toEqual(OWN_PARTS);
 });
 
 test("what always asked is set to Ask by itself where the rest is on Allow, and nowhere else", async () => {
@@ -328,7 +330,7 @@ test("a preset that the owner never changed becomes the new one", async () => {
       permissions: app.fillIn(preset.permissions),
     })),
   );
-  for (const { newer } of presets) expect(newer).toEqual([]);
+  for (const { newer } of presets) expect(newer).toEqual(OWN_PARTS);
   // A rollback brings back the one from before, and no more than this one gives.
   for (const [index, { permissions }] of presets.entries()) {
     const { levels = {} } = GIVEN[index] ?? {};

@@ -191,6 +191,13 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
       variables,
     ),
   }),
+  ReadyIssues: (variables) => ({
+    issues: page(
+      issues.filter(({ archivedAt, trashed }) => !trashed && !archivedAt),
+      variables,
+    ),
+  }),
+  TaskIssue: ({ id }) => ({ issue: find("Issue", issues, id) }),
   MyIssues: (variables) => ({
     viewer: { assignedIssues: page(mine(), variables) },
   }),

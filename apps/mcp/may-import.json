@@ -100,5 +100,13 @@
     "texts/paragraphs"
   ],
   "texts": ["server"],
-  "toolboxes": ["packages/catalog"]
+  "toolboxes": ["packages/catalog", "work/tools"],
+  "work": [
+    "access/permissions",
+    "calls/tool-context",
+    "db/agents",
+    "db/work",
+    "packages/linear",
+    "toolboxes"
+  ]
 }

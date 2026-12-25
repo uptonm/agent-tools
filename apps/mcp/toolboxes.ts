@@ -1,5 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
+import { taskTools } from "./work/tools";
 
 /**
  * A part of Agent Tools itself with tools for agents, such as its tasks. It's
@@ -21,6 +22,11 @@ export interface OwnToolbox {
   /** One of the kit's icons, by its name. It stands where a service has its logo. */
   readonly icon: string;
   /**
+   * What its Reads let an agent see that the owner might not expect, for its
+   * row: after "Reads show". Left out when its name says it all.
+   */
+  readonly readsShow?: string;
+  /**
    * Off in every preset that comes with Agent Tools, and for every agent
    * that's already in, until the owner decides what each preset gives for it.
    */
@@ -41,8 +47,39 @@ export type Toolbox = Pick<
 export const isOwn = (toolbox: AnyToolbox): toolbox is OwnToolbox =>
   !("runsOn" in toolbox);
 
+/** What a part gives for its place in the list. Everything else is the same for all of them. */
+interface OwnEntry extends Omit<OwnToolbox, "access" | "tools"> {
+  /**
+   * Its tools, behind a function. A part's tools may import what imports this
+   * list, such as `db/agents.ts`, and then they aren't there yet while this
+   * file loads. So nothing here reads them before somebody asks.
+   */
+  readonly tools: () => readonly Tool[];
+}
+
+/** Makes a toolbox of an entry. Its tools are looked up each time they're asked for. */
+const ownToolbox = ({ tools, ...entry }: OwnEntry): OwnToolbox => ({
+  ...entry,
+  access: "off",
+  get tools() {
+    return tools();
+  },
+});
+
 /** The parts of Agent Tools itself that have tools. A new one goes here, and nowhere else. */
-export const ownToolboxes: readonly OwnToolbox[] = [];
+const entries: readonly OwnEntry[] = [
+  {
+    service: "tasks",
+    label: "Tasks",
+    about:
+      "work that is ready for an agent to take, kept in the owner's Linear",
+    icon: "checklist",
+    readsShow: "what's ready in your Linear, also while Linear is off",
+    tools: () => taskTools,
+  },
+];
+
+export const ownToolboxes: readonly OwnToolbox[] = entries.map(ownToolbox);
 
 /** Everything that an agent can be allowed to use. Whatever isn't in this list, none can. */
 export const toolboxes: readonly AnyToolbox[] = [
