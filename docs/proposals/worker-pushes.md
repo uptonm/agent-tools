@@ -1,55 +1,59 @@
 # How a worker pushes without Mike's GitHub sign-in
 
-**Not built, and nothing here was tried.** A proposal for step 5 (UPT-253), from public docs and our code. The aim: a worker reads its repo, pushes only to its branch `tasks/…` and opens a pull request, with no sign-in of Mike's.
+**Not built, and I tried nothing.** For step 5 (UPT-253), from public docs and our code. The aim: a worker reads its repo, pushes only to its branch `tasks/…` and opens a pull request, with no sign-in of Mike's.
 
-## 1. Can a GitHub token be limited to some branches?
+**New:** Mike has GitHub Pro, and `uptonm/agent-tools` has a ruleset. `main` only takes pull requests, and only our app goes around that.
 
-No. None of them knows branches.
+## 1. What GitHub can limit
 
-- **Fine-grained token:** repos and permissions. Only a personal repo's owner can make one ([docs](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations)).
-- **Token of a GitHub App:** repos and permissions, for one hour ([docs](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)).
-- **Deploy key:** one repo, to read or to write ([docs](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)).
-- **A second account:** on a personal repo it always reads and writes ([docs](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-user-account-settings/permission-levels-for-a-personal-account-repository)).
-- **Only a ruleset knows branch names.** It can leave every branch but `tasks/**` to admins ([rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)). For a private repo it needs GitHub Pro, like branch protection ([docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)).
+**No token knows branches.** A fine-grained token, an app's token, a deploy key and a second account get whole repos ([tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations), [apps](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app), [keys](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys), [accounts](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-user-account-settings/permission-levels-for-a-personal-account-repository)). **Only a ruleset knows branch names** ([rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)).
 
-**One more hole, in every way below:** a branch can carry a workflow file. Actions runs it on the push, with the repo's secrets and a token that the file can ask write access for ([docs](https://docs.github.com/en/actions/tutorials/authenticate-with-github_token#modifying-the-permissions-for-the-github_token)). GitHub refuses such files to an app's token made without the Workflows permission ([docs](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app)). The docs name no such limit for a deploy key.
+**A token that can push can do more.** A push needs "Contents" on write, which also lets a token ([list](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#repository-permissions-for-contents)):
 
-## 2. Three ways
+- **Merge its own pull request,** while the rule wants no approval.
+- **Publish, change or delete a release.** `agent-tools upgrade` installs the newest one. No rule covers a release's files.
+- **Push a workflow file,** which Actions runs with the repo's secrets ([docs](https://docs.github.com/en/actions/tutorials/authenticate-with-github_token#modifying-the-permissions-for-the-github_token)). GitHub refuses that to an app's token without the Workflows permission ([docs](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app)).
 
-**A. The push goes through Agent Tools.**
+## 2. The ways
 
-- **Key:** the GitHub App's, which the site has. For each push it makes a one-hour token for that repo, without Workflows. No GitHub key is on the worker's machine.
-- **The worker calls** plain `git push`, with a remote on our site. `git` itself can do it: a push over HTTPS names the branches it changes before the files ([git](https://git-scm.com/docs/http-protocol)). The site refuses all but `tasks/…`. Our CLI only gives git the worker's Agent Tools sign-in as the password. The pull request is `agent-tools github create-pr`, which exists.
-- **Size:** Vercel takes 4.5 MB, or 20 MiB with a setting in beta ([docs](https://vercel.com/docs/functions/limitations), [beta](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib)). A push carries only what's new.
+**A. The push goes through Agent Tools.** No GitHub token reaches the worker. Its `git push` goes to our site, which reads the branch names in the push ([git](https://git-scm.com/docs/http-protocol)) and passes on only its run's `tasks/…`. Vercel takes 4.5 MB, or 20 MiB in beta ([docs](https://vercel.com/docs/functions/limitations), [beta](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib)).
 
-**B. A second repo for tasks, and a copier.**
+**B. A second repo and a copier.** Out: two keys and a repo for each repo.
 
-- **Key:** a deploy key on the worker's machine that writes only `<repo>-tasks`. The copier holds one that writes the real repo.
-- **The worker calls** plain `git push`. The copier needs real `git`, so it can't be the site. It runs on Boris itself, copies `tasks/…` over and drops what touches workflows.
+**C. GitHub's own rules, and a one-hour token.**
 
-**C. GitHub's own rule.**
+- **Who gives the token:** the site, in a new tool. One repo, one hour, only Contents on write ([docs](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)). Only for an agent with a run in that repo, only when the repo has the rules below, and with a line in Activity.
+- **How `git` gets it:** as its password ([docs](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation)), from a helper that git asks by itself ([git](https://git-scm.com/docs/gitcredentials)): `agent-tools github credential`. A worker needs no `gh`: the pull request stays `agent-tools github create-pr`.
+- **The bypass counts for the app, not for a token.** The list names an app ([docs](https://docs.github.com/en/rest/repos/rules)), and nothing narrows that. So a worker's token from our app goes around the rule. Two ways out:
+  - **A second app for workers** (my pick), with Contents only and on no bypass list. GitHub then holds a worker's token, whatever our code does. Mike registers it and puts **one new key** into Vercel ([docs](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)). About 30 lines.
+  - **No bypass, and Specs opens pull requests.** No new key, about 100 lines. Worker and site stay one app, kept apart by one line of our code.
+- **So that no worker merges,** one of:
+  - **"Restrict updates" on `main`** (my pick): only the bypass list changes `main`, so only `merge-pr` and Specs. One tick, no code. The docs say "push" ([docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#restrict-updates)), so a merge has to be tried.
+  - **A required check that only our first app sets** ([docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging)). About 40 lines, and a permission that Mike accepts. Next if the first fails.
+  - **One approval by another app.** No: the docs don't say that an app's approval counts ([docs](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews)).
+- **Other branches and tags:** a second ruleset leaves all but `tasks/**`, and every tag, to the bypass list.
+- **Releases:** the site hands out a release's files only if Mike or CI uploaded them. About 10 lines.
 
-- **Key:** the site hands the worker a one-hour app token for its repo, without Workflows. A ruleset in each repo leaves all but `tasks/**` to admins.
-- **The worker calls** plain `git` and `gh`. That the rule also refuses a merge into `main` has to be tried once.
+**Whoever controls the machine can,** in A, push to its run's branch and open a pull request. In C, also push to or delete any `tasks/…` branch, and delete a release. In neither: `main`, a merge, a workflow file.
 
-**Whoever controls the machine can,** in all three, push anything to any `tasks/…` branch and open pull requests. Not `main`, no merge, no workflow file. In C, also change or close any pull request.
+## 3. The same machine
 
-## 3. `gh` on the same machine
+**Only another user account, a sandbox the worker can't leave, or another machine keeps a worker from a sign-in.**
 
-Whatever runs as the same user reads `gh`'s token, git's saved password and the SSH keys. A git hook only stops mistakes. **Only another user account, a sandbox that the worker can't leave, or another machine keeps a worker from a sign-in.** In T3 Code, the lead, the reviewers and the workers are one user on one machine today.
-
-- **Mike's `gh` and git sign-in leave T3 Code's machine.** He keeps them on Boris itself and on his laptop.
-- **The lead and the second reader use Agent Tools instead,** such as `agent-tools github merge-pr`, with their own sign-ins from step 5. Merging is on for them and off for workers. `bun run pull-request` has to learn the new way.
-- **That's still no wall between a worker and the lead** while both are one user: each can read the other's Agent Tools sign-in, as [the spec](../specs/cli-identities.md) says. A wall needs a user or a machine of their own for the workers. Whether T3 Code can start a worker as another user isn't known.
+- **Can't wait:** Mike's `gh` and git sign-in leave T3 Code's machine. No way here holds without that.
+- **Can wait for step 5's check:** a user of their own for the workers. Until then, a worker that reads the lead's Agent Tools sign-in can do what the lead may, such as merge, and Activity shows it under the lead's name.
 
 ## 4. Cost, and my pick
 
-| | Code | Money | New keys | Mike does himself |
-| --- | --- | --- | --- | --- |
-| **A** | About 500 lines | None | None | Signs `gh` out there |
-| **B** | About 400 lines, a job on Boris | None | **Two for each repo** | **A repo and two keys for each repo** |
-| **C** | About 150 lines | **GitHub Pro, about 4 dollars a month ([price](https://github.com/pricing))** | None | **Buys Pro, sets the rules in each repo** |
+| | Code | Money | New keys | Mike does himself | To try |
+| --- | --- | --- | --- | --- | --- |
+| **A** | About 500 lines | None | None | Signs `gh` out there | A push through Vercel |
+| **C** | About 250 lines | Pro, which he has | **One, for the workers' app** | **Registers the app, sets two rulesets in each repo,** signs `gh` out there | Four things |
 
-None uses build minutes. **My pick is A:** no money, no new key, and GitHub's key never reaches the workers' machine. The limit is ours, with a row for each agent and a line in Activity. Nobody has pushed through Vercel yet, so that try comes first, on a preview. If it fails, C is next.
+**The four:** `main` refuses the second app. "Restrict updates" refuses a merge. The tag rule refuses a new release. A workflow file is refused.
 
-**For Mike to decide:** that his GitHub sign-in leaves T3 Code's machine, and whether GitHub Pro is worth it if A fails.
+**My pick is now C with a second app.** Half the code, every part is in GitHub's docs, and GitHub holds `main` even when our code is wrong. Mike's settings and the four tries come first, with no code. If one fails, A.
+
+**A stays the tighter one:** a worker gets nothing of GitHub's, and only its own branch. If step 5's check wants that, A's gate goes in front, and the app and the rules stay.
+
+**For Mike to decide:** that his GitHub sign-in leaves T3 Code's machine, the second app with its key, and the rules in each repo.
