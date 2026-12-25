@@ -70,6 +70,8 @@ interface StackOptions
   repo?: string;
   /** For the app and its database. */
   clock?: Clock;
+  /** `next dev` of that folder, instead of a production build. */
+  live?: boolean;
 }
 
 export type LocalStack = Awaited<ReturnType<typeof startLocalStack>>;
@@ -81,7 +83,7 @@ export type LocalStack = Awaited<ReturnType<typeof startLocalStack>>;
  */
 export async function startLocalStack(
   apps: ServiceApps = {},
-  { repo = REPO, clock, ...options }: StackOptions = {},
+  { repo = REPO, clock, live, ...options }: StackOptions = {},
 ) {
   const hostedApp = join(repo, "apps/mcp");
   const runInApp = (command: string[], env: Record<string, string>) =>
@@ -115,7 +117,7 @@ export async function startLocalStack(
     VERCEL_PROJECT_PRODUCTION_URL: APP_HOST,
   };
   await runInApp(["bun", "run", "db:migrate"], env);
-  await runInApp(["bun", "run", "build"], env);
+  if (!live) await runInApp(["bun", "run", "build"], env);
   const fakes = {
     FAKE_GITHUB_URL: github.url,
     FAKE_CLOUDFLARE_URL: cloudflare.url,
@@ -139,7 +141,13 @@ export async function startLocalStack(
   async function startServer(settings: Record<string, string | undefined>) {
     inUse = settings;
     const child = Bun.spawn(
-      ["node", "node_modules/next/dist/bin/next", "start", "-H", "localhost"],
+      [
+        "node",
+        "node_modules/next/dist/bin/next",
+        live ? "dev" : "start",
+        "-H",
+        "localhost",
+      ],
       {
         cwd: hostedApp,
         env: {

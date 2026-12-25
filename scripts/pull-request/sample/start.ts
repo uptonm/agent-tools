@@ -50,13 +50,13 @@ const labelOf = (service: string) =>
 
 export type Sample = Awaited<ReturnType<typeof startSample>>;
 
-export async function startSample(repo: string) {
+export async function startSample(repo: string, live = false) {
   /** The compiled CLI is Bun, which takes its flags from here. */
   const env = {
     BUN_OPTIONS: `--preload=${FAKE_CLOCK}`,
     ...clockSettings(CLOCK),
   };
-  const stack = await startLocalStack({}, { repo, clock: CLOCK });
+  const stack = await startLocalStack({}, { repo, clock: CLOCK, live });
   const { app: github, pem } = stack.github.register({
     permissions: PERMISSIONS,
   });

@@ -53,7 +53,10 @@ export function findQueue(work: string, chosen?: string): string[] {
  * into a page. Only its own addresses exist, so nothing can reach an account or
  * a device. Its name is made up too, because the site shows it.
  */
-export async function sandbox(work: string): Promise<string[]> {
+export async function sandbox(
+  work: string,
+  writes: readonly string[] = [],
+): Promise<string[]> {
   const [home, tmp] = [join(work, "home"), join(work, "tmp")];
   for (const folder of [home, tmp]) await mkdir(folder, { recursive: true });
   // In a new copy of the repo nobody has made them yet, and in there nobody can.
@@ -64,6 +67,7 @@ export async function sandbox(work: string): Promise<string[]> {
     ...["LANG=C.UTF-8", "TZ=UTC", `HOME=${home}`, `TMPDIR=${tmp}`],
     ...["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"],
     ...["--tmpfs", "/tmp", "--bind", work, work],
+    ...writes.flatMap((path) => ["--bind", path, path]),
     ...["--die-with-parent", "--unshare-pid", "--unshare-net"],
     ...["--unshare-uts", "--hostname", "little-server"],
   ];

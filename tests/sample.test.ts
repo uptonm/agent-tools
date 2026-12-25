@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { exists, mkdtemp } from "node:fs/promises";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDoor } from "../scripts/pull-request/sample/door";
@@ -10,13 +11,21 @@ test("the sample signs a browser in, and never leads out of itself", async () =>
   /** Stands in for the site: it answers with the redirect that a test asks for. */
   const site = Bun.serve({
     port: 0,
-    fetch(request) {
+    fetch(request, server) {
+      if (request.headers.get("upgrade") === "websocket") {
+        if (server.upgrade(request)) return;
+      }
       const { searchParams } = new URL(request.url);
       const to = searchParams.get("to");
       if (!to) return new Response(request.headers.get("cookie"));
       return searchParams.has("action")
         ? new Response(null, { headers: { "x-action-redirect": `${to};push` } })
         : new Response(null, { status: 307, headers: { location: to } });
+    },
+    websocket: {
+      message(ws, message) {
+        ws.send(message);
+      },
     },
   });
   const unix = join(await mkdtemp(join(tmpdir(), "sample-")), "door");
@@ -70,6 +79,34 @@ test("the sample signs a browser in, and never leads out of itself", async () =>
     const other = await fetch(`http://a.example${path}`, { unix });
     expect([other.status, other.headers.getSetCookie()]).toEqual([403, []]);
   }
+
+  // A browser on another port still gets the hot reload socket, as on a Mac.
+  const proxy = createServer((browser) => {
+    const inner = connect(unix);
+    browser.on("error", () => inner.destroy());
+    inner.on("error", () => browser.destroy());
+    browser.pipe(inner).pipe(browser);
+  });
+  proxy.listen(0, "127.0.0.1");
+  await new Promise((resolve) => proxy.once("listening", resolve));
+  const opened = proxy.address();
+  if (opened === null || typeof opened === "string") throw new Error("port");
+  const hot = await new Promise<string>((resolve, reject) => {
+    const ws = new WebSocket(`ws://localhost:${opened.port}/_next/webpack-hmr`);
+    ws.addEventListener("open", () => ws.send("reload"));
+    ws.addEventListener("message", ({ data }) => {
+      ws.close();
+      resolve(String(data));
+    });
+    ws.addEventListener("error", () => reject(new Error("hot")));
+  });
+  expect(hot).toBe("reload");
+  proxy.close();
+  const stranger = await fetch("http://a.example/_next/webpack-hmr", {
+    unix,
+    headers: { upgrade: "websocket", connection: "Upgrade" },
+  });
+  expect(stranger.status).toBe(403);
 
   const outside = "/sample/outside?to=https%3A%2F%2Flinear.app";
   const linear = "https://linear.app/oauth/authorize?client_id=made-up";

@@ -49,10 +49,42 @@ const page = (words: string) =>
 /** Next.js names the place after an action in a header of its own, with how to go there. */
 const ACTION = "x-action-redirect";
 
+interface Hot {
+  url: string;
+  target?: WebSocket;
+  waiting: (string | BufferSource)[];
+}
+
+/** Next's own socket, for a page that reloads when a file is saved. */
+function passHot(site: Site, hot: Hot) {
+  const to = new URL(pathOf(new URL(hot.url)), site.app);
+  to.protocol = to.protocol === "https:" ? "wss:" : "ws:";
+  const target = new WebSocket(to);
+  hot.target = target;
+  target.addEventListener("open", () => {
+    for (const message of hot.waiting) target.send(message);
+    hot.waiting = [];
+  });
+  return target;
+}
+
 /** Passes everything on to the site, for whoever comes to this socket. */
 export function openDoor(site: Site, socket: string) {
-  async function pass(request: Request): Promise<Response> {
+  async function pass(
+    request: Request,
+    server: Bun.Server<Hot>,
+  ): Promise<Response | undefined> {
     if (!isHere(request)) return new Response("Not here", { status: 403 });
+    if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+      if (
+        server.upgrade(request, {
+          data: { url: request.url, waiting: [] },
+        })
+      ) {
+        return;
+      }
+      return new Response("Not here", { status: 400 });
+    }
     const url = new URL(request.url);
     const answer = await fetch(site.app + pathOf(url), {
       method: request.method,
@@ -75,8 +107,8 @@ export function openDoor(site: Site, socket: string) {
     // The first look at a page can take a while on a busy machine.
     idleTimeout: 120,
     routes: {
-      [SIGN_IN]: (request) => {
-        if (!isHere(request)) return pass(request);
+      [SIGN_IN]: (request, server) => {
+        if (!isHere(request)) return pass(request, server);
         const { host, searchParams } = new URL(request.url);
         const to = searchParams.get("to") ?? "/";
         const headers = new Headers({ location: placeIn(site, to, host) });
@@ -91,5 +123,21 @@ export function openDoor(site: Site, socket: string) {
         ),
     },
     fetch: pass,
+    websocket: {
+      open(ws) {
+        const target = passHot(site, ws.data);
+        target.addEventListener("message", (event) => ws.send(event.data));
+        target.addEventListener("close", () => ws.close());
+        target.addEventListener("error", () => ws.close());
+      },
+      message(ws, message) {
+        if (ws.data.target?.readyState === WebSocket.OPEN) {
+          ws.data.target.send(message);
+        } else ws.data.waiting.push(message as string | BufferSource);
+      },
+      close(ws) {
+        ws.data.target?.close();
+      },
+    },
   });
 }
