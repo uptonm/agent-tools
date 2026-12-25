@@ -28,7 +28,7 @@ Whatever can do these five things. Only one part of the code knows T3 Code, and 
 ## How T3 Code does it
 
 - **You sign in there every 30 days,** and pick how much every worker may do without asking: see [setup](../setup.md#t3-code). When the sign-in ends, work waits for the next one.
-- **You pick Auto.** A worker can then change files, run tests and open pull requests by itself. A check that comes with its model stops most of what looks dangerous, but not everything. On a lower level it would stop and ask you before commands, and Full access has no such check.
+- **You pick Auto.** A worker can then change files, run commands, push code and open pull requests without asking you. A check that comes with its model stops most of what looks dangerous, but not everything. On a lower level it would stop and ask you before commands, and Full access has no such check.
 - **A model without a check of its own asks at every step,** also on Auto. Claude and Codex have one.
 - **That sign-in can also read every thread and merge pull requests.** T3 Code has no smaller one. It's kept encrypted, in one place, and no agent gets it.
 - **A worker is a thread,** named after the first line of its text, with a short mark to find it again.
