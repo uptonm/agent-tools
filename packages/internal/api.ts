@@ -30,6 +30,10 @@ export interface ApiRoute {
   readonly path: string;
 }
 
+export interface ApiNamedRoute extends ApiRoute {
+  readonly reason: string;
+}
+
 export interface ApiRead {
   readonly inputs: readonly ApiInput[];
   readonly leavesOut: readonly string[];
@@ -48,6 +52,7 @@ export interface ApiCall extends ApiRoute, ApiRead {
   readonly showsNow: boolean;
   readonly old: boolean;
   readonly media?: ApiMedia;
+  readonly headers?: Readonly<Record<string, string>>;
   readonly before?: ApiRead;
 }
 
@@ -55,6 +60,7 @@ export interface ApiRequest extends ApiRoute {
   readonly query: URLSearchParams;
   readonly body?: string;
   readonly media?: ApiMedia;
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface ApiReply {
@@ -68,22 +74,28 @@ export interface ApiGroup {
   readonly label: string;
   readonly careful?: string;
   readonly note?: string;
+  /** Allow is read as Ask: the row has Off and Ask, and says why. */
+  readonly mostIs?: "ask";
 }
 
 export interface ApiConfig {
   readonly url: string;
+  /** More than one official description, such as Google's five. */
+  readonly urls?: readonly string[];
   readonly groups: readonly ApiGroup[];
   group(route: ApiRoute, tags: readonly string[]): string;
   never(route: ApiRoute): string | undefined;
   readonly ours: readonly (ApiRoute & { readonly tools: readonly string[] })[];
   /** A GET that names a key, kept because it does not give one out. */
-  readonly safe?: readonly (ApiRoute & { readonly reason: string })[];
+  readonly safe?: readonly ApiNamedRoute[];
+  /** A POST that only looks, named by the connector with a reason. */
+  readonly readPosts?: readonly ApiNamedRoute[];
 }
 
 export interface ApiConnector {
   readonly calls: readonly ApiCall[];
   /** Method and path of each call the generator left out. */
-  readonly leftOut?: readonly ApiRoute[];
+  readonly leftOut: readonly ApiRoute[];
   readonly config: ApiConfig;
   readonly update: number;
   readonly scopes?: readonly string[];

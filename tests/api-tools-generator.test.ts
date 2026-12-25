@@ -10,21 +10,63 @@ test("one line per call, with the documented inputs, classifications, rights and
   const withName = (name: string) =>
     calls.find((call) => call.name === `test_api_${name}`);
   expect(omitted).toEqual([
+    "POST /files/upload — the body cannot be read",
+    "GET /reports/open — required header X-Need",
     "POST /login — sign-in",
     "GET /ours — already made by test_get_ours",
     "GET /items/token — gives out a key",
+    "GET /docs/{id}:token — gives out a key",
     "GET /token — gives out a key",
   ]);
   expect(keyReads).toEqual([
     "GET /items/token — gives out a key",
+    "GET /docs/{id}:token — gives out a key",
     "GET /token — gives out a key",
   ]);
   expect(generate("test", config, source, date).leftOut).toEqual([
+    { method: "GET", path: "/docs/{id}:token" },
     { method: "GET", path: "/items/token" },
     { method: "GET", path: "/ours" },
+    { method: "GET", path: "/reports/open" },
     { method: "GET", path: "/token" },
+    { method: "POST", path: "/files/upload" },
     { method: "POST", path: "/login" },
   ]);
+  expect(
+    generate("test", config, source, date).calls.find(
+      ({ path }) => path === "/jobs/{job_id}",
+    )?.inputs[0],
+  ).toMatchObject({ name: "job_id", at: "path", type: "string" });
+  expect(
+    generate("test", config, source, date).calls.find(
+      ({ path }) => path === "/search/run",
+    )?.effect,
+  ).toBe("read");
+  expect(
+    generate("test", config, source, date).calls.find(
+      ({ path }) => path === "/reports/fixed",
+    )?.headers,
+  ).toEqual({ "X-Api-Version": "1" });
+  expect(
+    generate(
+      "test",
+      config,
+      [
+        source,
+        `openapi: 3.0.3
+info: { title: Extra, version: "1" }
+paths:
+  /extra:
+    get:
+      operationId: getExtra
+      summary: Get extra
+      responses:
+        "200": { description: Extra }
+`,
+      ],
+      date,
+    ).calls.some(({ path }) => path === "/extra"),
+  ).toBe(true);
   expect(
     generate(
       "test",
@@ -36,7 +78,7 @@ test("one line per call, with the documented inputs, classifications, rights and
       date,
     ).calls.some(({ path }) => path === "/token"),
   ).toBe(true);
-  expect(readPosts).toEqual(["POST /events/query"]);
+  expect(readPosts).toEqual(["POST /events/query", "POST /search/run"]);
   expect(writeGets).toEqual(["GET /invoices"]);
   expect(makesKeys).toEqual(["POST /sessions/token"]);
   expect(calls.find(({ old }) => old)?.name.length).toBe(100);

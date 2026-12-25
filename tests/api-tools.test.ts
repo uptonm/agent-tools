@@ -147,7 +147,7 @@ test("every generated call sends the declared method and inputs, and filters its
         expect([
           "GET",
           "HEAD",
-          ...(call.path.endsWith("/query") ? ["POST"] : []),
+          ...(call.method === "POST" ? ["POST"] : []),
         ]).toContain(call.method);
       }
       const input = { ...values, confirm: true };
@@ -231,6 +231,74 @@ test("a variable cannot reach a call the generator left out", async () => {
   await expect(tool.run({ part: "token" }, ctx)).rejects.toMatchObject({
     code: "invalid_input",
   });
+});
+
+test("a path input that the description leaves open is a string, and cannot reach a left-out call", async () => {
+  const call = fixture.calls.find(
+    ({ method, path }) => method === "GET" && path === "/jobs/{job_id}",
+  );
+  if (!call) throw new Error("Missing job call.");
+  expect(call.inputs[0]).toMatchObject({ at: "path", type: "string" });
+  const tool = apiTool(fixture, "Test", call);
+  await expect(
+    tool.run({ job_id: { id: "token" } }, ctx),
+  ).rejects.toMatchObject({ code: "invalid_input" });
+});
+
+test("a named POST that only reads cannot reach a left-out call", async () => {
+  const call = fixture.calls.find(
+    ({ method, path }) => method === "POST" && path === "/search/run",
+  );
+  if (!call) throw new Error("Missing search call.");
+  expect(call.effect).toBe("read");
+  let sent = false;
+  const tool = apiTool(
+    {
+      ...fixture,
+      async send() {
+        sent = true;
+        return { response: Response.json({ ok: true }) };
+      },
+      async own() {
+        return true;
+      },
+    },
+    "Test",
+    call,
+  );
+  await expect(tool.run({}, ctx)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  expect(sent).toBe(false);
+});
+
+test("a colon verb cannot reach a left-out call", async () => {
+  const call = fixture.calls.find(
+    ({ method, path }) => method === "GET" && path === "/docs/{id}:read",
+  );
+  if (!call) throw new Error("Missing doc call.");
+  expect(fixture.leftOut).toContainEqual({
+    method: "GET",
+    path: "/docs/{id}:token",
+  });
+  let sent: ApiRequest | undefined;
+  const tool = apiTool(
+    {
+      ...fixture,
+      async send(request) {
+        sent = request;
+        return { response: Response.json({ ok: true }) };
+      },
+    },
+    "Test",
+    call,
+  );
+  await expect(tool.run({ id: "one:token" }, ctx)).rejects.toMatchObject({
+    code: "invalid_input",
+  });
+  expect(sent).toBeUndefined();
+  await tool.run({ id: "one" }, ctx);
+  expect(sent?.path).toBe("/docs/one:read");
 });
 
 test("an encoded or differently cased value cannot reach another call", async () => {

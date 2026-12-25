@@ -89,6 +89,21 @@ function typeOf(schema: Node): ApiInputType {
   );
 }
 
+function pathType(schema: Node): ApiInputType {
+  const type = typeOf(schema);
+  return type === "integer" || type === "number" ? type : "string";
+}
+
+function fixedHeader(schema: Node): string | undefined {
+  if (typeof schema.const === "string" || typeof schema.const === "number")
+    return String(schema.const);
+  const choices = strings(schema.enum);
+  if (choices.length === 1) return choices[0];
+  if (typeof schema.default === "string" || typeof schema.default === "number")
+    return String(schema.default);
+  return undefined;
+}
+
 function inputOf(
   resolve: Resolve,
   name: string,
@@ -98,7 +113,7 @@ function inputOf(
   description?: string,
 ): ApiInput {
   const schema = resolve(raw);
-  const type = typeOf(schema);
+  const type = at === "path" ? pathType(schema) : typeOf(schema);
   const choices = strings(schema.enum);
   const minimum = number(schema.minimum);
   const maximum = number(schema.maximum);
@@ -125,7 +140,7 @@ function bodyOf(resolve: Resolve, op: Node) {
   const media = MEDIA.find((each) => each in content);
   if (!media) {
     if (Object.keys(content).length > 0)
-      throw new Error("Unsupported OpenAPI request body.");
+      return { inputs: [], skip: "the body cannot be read" };
     return { inputs: [] };
   }
   const schema = resolve(object(content[media]).schema);
@@ -159,16 +174,25 @@ function bodyOf(resolve: Resolve, op: Node) {
   };
 }
 
-function parametersOf(resolve: Resolve, ...parameters: unknown[]): ApiInput[] {
+function parametersOf(resolve: Resolve, ...parameters: unknown[]) {
   const picked = new Map<string, ApiInput>();
+  const headers: Record<string, string> = {};
   for (const raw of parameters.flatMap(list)) {
     const param = resolve(raw);
     const { name, in: at } = param;
     if (typeof name !== "string")
       throw new Error("An OpenAPI parameter has no name.");
+    if (at === "header") {
+      if (!param.required) continue;
+      const value = fixedHeader(resolve(param.schema));
+      if (value === undefined)
+        return { inputs: [], headers, skip: `required header ${name}` };
+      headers[name] = value;
+      continue;
+    }
     if (at !== "path" && at !== "query") {
       if (param.required)
-        throw new Error(`Unsupported required parameter ${name}.`);
+        return { inputs: [], headers, skip: `required ${String(at)} ${name}` };
       continue;
     }
     picked.set(
@@ -183,7 +207,7 @@ function parametersOf(resolve: Resolve, ...parameters: unknown[]): ApiInput[] {
       ),
     );
   }
-  return [...picked.values()];
+  return { inputs: [...picked.values()], headers };
 }
 
 function answerFields(resolve: Resolve, op: Node) {
@@ -245,6 +269,8 @@ export interface Operation extends ApiRoute, ApiRead {
   readonly old: boolean;
   readonly hasSecret: boolean;
   readonly media?: ApiMedia;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly skip?: string;
 }
 
 export function readOpenApi(source: string): {
@@ -263,6 +289,8 @@ export function readOpenApi(source: string): {
         if (!node) return [];
         const op = resolve(node);
         const body = bodyOf(resolve, op);
+        const params = parametersOf(resolve, item.parameters, op.parameters);
+        const skip = body.skip ?? params.skip;
         const security = list(op.security ?? doc.security).map((each) =>
           Object.values(object(each)).flatMap(strings).sort(),
         );
@@ -275,14 +303,15 @@ export function readOpenApi(source: string): {
             description: text(op.description),
             tags: strings(op.tags),
             ...body,
-            inputs: separateInputs([
-              ...parametersOf(resolve, item.parameters, op.parameters),
-              ...body.inputs,
-            ]),
+            inputs: separateInputs([...params.inputs, ...body.inputs]),
             ...answerFields(resolve, op),
             old: op.deprecated === true,
             needs: [...new Set(security.flat())].sort(),
             ...(security.length > 1 && { alternatives: security }),
+            ...(Object.keys(params.headers).length > 0 && {
+              headers: params.headers,
+            }),
+            ...(skip && { skip }),
           },
         ];
       });

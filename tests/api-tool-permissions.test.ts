@@ -44,6 +44,27 @@ const api: Tool = {
   name: "spotify_api_new_write",
   fromApi: { group: "spotify/test", since: 1 },
 };
+const capped: Tool = {
+  ...write,
+  startsOff: undefined,
+  name: "spotify_api_change_rules",
+  fromApi: { group: "spotify/rules", since: 1, mostIs: "ask" },
+};
+const cappedRead: Tool = {
+  ...read,
+  startsOff: undefined,
+  careful: undefined,
+  name: "spotify_api_read_rules",
+  effect: "read",
+  fromApi: { group: "spotify/rules", since: 1, mostIs: "ask" },
+};
+const testBox = {
+  service: "spotify",
+  label: "Test",
+  access: "allow",
+  tools: [read],
+  apiTools: [capped, cappedRead],
+} as const;
 const box = {
   service: "spotify",
   label: "Spotify",
@@ -227,6 +248,26 @@ test("an invalid version or another connector's group cannot give access", () =>
     });
     expect(mayCall(agent(bad), box, api)).toBe("refuse");
   }
+});
+
+test("a group without Allow reads a saved Allow as Ask", () => {
+  const groupAllow = change(NOTHING, {
+    group: "spotify/rules",
+    setting: { reads: "allow", writes: "allow", upTo: 1 },
+  });
+  expect(mayCall(agent(groupAllow), testBox, capped)).toBe("ask");
+  const ownAllow = change(NOTHING, {
+    tool: capped.name,
+    setting: "allow",
+    since: 1,
+  });
+  expect(mayCall(agent(ownAllow), testBox, capped)).toBe("ask");
+  const preset = change(NOTHING, {
+    group: "spotify/rules",
+    setting: { reads: "allow", writes: "allow", upTo: 1 },
+  });
+  expect(mayCall(agent(preset), testBox, cappedRead)).toBe("ask");
+  expect(mayHear(agent(groupAllow), testBox, capped)).toBe(false);
 });
 
 test("the Standard preset cannot turn on a startOnAsk tool that starts Off", () => {

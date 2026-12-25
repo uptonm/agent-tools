@@ -24,6 +24,7 @@ export async function sendApiRequest(
     method: request.method,
     headers: {
       authorization: `Bearer ${token}`,
+      ...request.headers,
       ...(request.media &&
         request.body !== undefined && { "content-type": request.media }),
     },

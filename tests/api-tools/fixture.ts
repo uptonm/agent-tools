@@ -12,4 +12,7 @@ export const config: ApiConfig = {
   group: () => "test/things",
   never: ({ path }) => (path === "/login" ? "sign-in" : undefined),
   ours: [{ method: "GET", path: "/ours", tools: ["test_get_ours"] }],
+  readPosts: [
+    { method: "POST", path: "/search/run", reason: "only looks up matches" },
+  ],
 };

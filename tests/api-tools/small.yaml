@@ -137,6 +137,85 @@ paths:
           content:
             application/json:
               schema: { type: object, properties: { result: { type: string } } }
+  /jobs/{job_id}:
+    parameters:
+      - in: path
+        name: job_id
+        required: true
+        schema:
+          oneOf:
+            - type: string
+            - type: integer
+    get:
+      operationId: getJob
+      summary: Get a job
+      responses:
+        "200": { description: A job }
+  /search/run:
+    post:
+      operationId: runSearch
+      summary: Run a search
+      responses:
+        "200": { description: Found }
+  /files/upload:
+    post:
+      operationId: uploadFile
+      summary: Upload a file
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object }
+      responses:
+        "200": { description: Saved }
+  /reports/fixed:
+    get:
+      operationId: getFixedReport
+      summary: Get a fixed report
+      parameters:
+        - in: header
+          name: X-Api-Version
+          required: true
+          schema: { type: string, enum: ["1"] }
+      responses:
+        "200": { description: A report }
+  /reports/open:
+    get:
+      operationId: getOpenReport
+      summary: Get an open report
+      parameters:
+        - in: header
+          name: X-Need
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: A report }
+  /docs/{id}:read:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: readDoc
+      summary: Read a doc
+      responses:
+        "200": { description: A doc }
+  /docs/{id}:token:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getDocToken
+      summary: Get a doc token
+      responses:
+        "200":
+          description: A key
+          content:
+            application/json:
+              schema: { type: object, properties: { result: { type: string } } }
   /token:
     get:
       operationId: getToken

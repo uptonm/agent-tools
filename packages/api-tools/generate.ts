@@ -84,7 +84,7 @@ function previewOf(op: Operation): ApiRead {
 export function generate(
   service: string,
   config: ApiConfig,
-  source: string,
+  source: string | readonly string[],
   date: string,
   {
     previous,
@@ -96,13 +96,16 @@ export function generate(
     handmade?: readonly Tool[];
   } = {},
 ) {
-  const hash = hashOf(source);
+  const sources = typeof source === "string" ? [source] : [...source];
+  const hash = hashOf(sources.join("\n"));
   if (previous && !update && previous.description.hash !== hash) {
     throw new Error("The description changed. Run with --update.");
   }
   const revision = (previous?.description.update ?? 0) + 1;
 
-  const { version, operations } = readOpenApi(source);
+  const parsed = sources.map(readOpenApi);
+  const version = parsed[0]?.version ?? "";
+  const operations = parsed.flatMap(({ operations }) => operations);
   const history = new Map(
     previous?.calls.map((call) => [routeShape(call), call]),
   );
@@ -114,17 +117,30 @@ export function generate(
   );
   const safe = new Set((config.safe ?? []).map(routeShape));
   const ownTools = new Map(handmade.map((tool) => [tool.name, tool]));
-  const cases = operations.map((op) => {
+  const skipped: string[] = [];
+  const cases = operations.flatMap((op) => {
+    if (op.skip) {
+      skipped.push(`${routeKey(op)} — ${op.skip}`);
+      return [];
+    }
     const group = config.group(op, op.tags);
     const words = groups.get(group);
     if (!words || !group.startsWith(`${service}/`))
       throw new Error(`No group for ${routeKey(op)}.`);
-    return {
-      op,
-      group,
-      ...classify(op, words.careful),
-      never: config.never(op),
-    };
+    return [
+      {
+        op,
+        group,
+        ...classify(
+          op,
+          words.careful,
+          config.readPosts?.some(
+            (route) => routeShape(route) === routeShape(op),
+          ),
+        ),
+        never: config.never(op),
+      },
+    ];
   });
   const reads = new Map(
     cases
@@ -134,9 +150,11 @@ export function generate(
       )
       .map(({ op }) => [op.path, op]),
   );
-  const omitted: string[] = [];
+  const omitted: string[] = [...skipped];
   const keyReads: string[] = [];
-  const leftOut: ApiRoute[] = [];
+  const leftOut: ApiRoute[] = operations.flatMap((op) =>
+    op.skip ? [{ method: op.method, path: op.path }] : [],
+  );
   const calls = cases.flatMap(
     ({ op, group, title, effect, careful, never }): ApiCall[] => {
       const key = routeKey(op);
@@ -191,6 +209,7 @@ export function generate(
         needs,
         alternatives,
         media,
+        headers,
       } = op;
       const call: ApiCall = {
         name,
@@ -201,6 +220,7 @@ export function generate(
         effect,
         careful,
         group,
+        ...(headers && { headers }),
         since: revision,
         inputs,
         leavesOut,

@@ -42,7 +42,9 @@ export const routeShape = ({ method, path }: ApiRoute) =>
   `${method} ${path
     .split("/")
     .map((part) =>
-      /^\{[a-zA-Z0-9_.-]+\}$/.test(part) ? "{}" : part.toLowerCase(),
+      /^\{[a-zA-Z0-9_.-]+\}(?::[A-Za-z0-9._-]+)?$/.test(part)
+        ? part.replace(/^\{[a-zA-Z0-9_.-]+\}/, "{}")
+        : part.toLowerCase(),
     )
     .join("/")}`;
 
@@ -83,12 +85,16 @@ function titleOf({ summary, id }: Operation): string {
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
-export function classify(op: Operation, groupWords: string | undefined) {
+export function classify(
+  op: Operation,
+  groupWords: string | undefined,
+  namedRead = false,
+) {
   const title = titleOf(op);
   const verb = wordsOf(title)[0] ?? "";
   const looks = safeRead(op);
   const mayChange = looks && changes.has(verb);
-  const read = (looks && !mayChange) || postRead(op, title);
+  const read = (looks && !mayChange) || postRead(op, title) || namedRead;
   const effect: ToolEffect = read
     ? "read"
     : ["DELETE", "PUT", "PATCH"].includes(op.method) || destructive.has(verb)

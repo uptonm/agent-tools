@@ -17,6 +17,7 @@ export const startAndAlwaysAllow = (
     const { userId, agentId, tool } = request;
     const now = await holdPermissions(transaction, userId, agentId);
     if (!now) return undefined;
+    if (approved.fromApi?.mostIs === "ask") return undefined;
     const startedAt = await startRequest(request, transaction);
     if (startedAt) {
       const next = change(now, {
