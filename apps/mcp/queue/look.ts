@@ -179,7 +179,7 @@ async function begin(
   const before = await endedRuns(userId, issue.id);
   const failed = before.filter(
     ({ state, endedAt }) =>
-      state === "failed" && endedAt !== null && endedAt > yes.approvedAt,
+      state === "failed" && endedAt !== null && endedAt >= yes.approvedAt,
   );
   if (failed.length >= MOST_TRIES) {
     if (!(await isUnfinished(userId, FAILED_TWICE, issue.id))) {

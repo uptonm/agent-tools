@@ -1,4 +1,5 @@
 import {
+  approvals,
   changeRun,
   findRun,
   type Run,
@@ -42,7 +43,8 @@ export const OPEN: readonly RunState[] = [
  * that isn't over. Linear hears of it first: a look that breaks off after that
  * does it again, and an issue that's already where it goes stays there.
  * `stopped` is no failed try. A reader's end changes nothing in Linear, and
- * no yes: the task is its author's.
+ * no yes: the task is its author's. A run never ends before its task's yes:
+ * a look that began before the yes ends it too, and that try has to count.
  */
 export async function end(
   run: Pick<Run, "userId" | "id" | "issueId" | "state">,
@@ -56,7 +58,9 @@ export async function end(
   if (!still || !from.includes(still.state)) return;
   const move = state === "done" ? complete : putBack;
   if (!still.reads) await move(userId, issueId);
-  const ended = await changeRun(run, from, { ...more, state, endedAt: now });
+  const yes = (await approvals(userId)).get(issueId)?.approvedAt;
+  const endedAt = yes && yes > now ? yes : now;
+  const ended = await changeRun(run, from, { ...more, state, endedAt });
   // A task that's done needs no yes any more.
   if (ended && state === "done" && !still.reads) {
     await takeBack(userId, issueId);

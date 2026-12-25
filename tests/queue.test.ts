@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  mock,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -1439,6 +1447,51 @@ test("a start that's refused for good is a failed try, and after the second the 
   refusal = undefined;
   await look();
   expect((await runOf(gate)).state).toBe("works");
+});
+
+test('a try that ends in the same moment as the yes counts, and "Try again" in that moment is two new tries', async () => {
+  const gate = issue("Fix the gate");
+  pretend.workers.start = async () => {
+    throw new ToolError("not_found", "No project.");
+  };
+  // The clock stands still: the yes and every try have the same time.
+  setSystemTime(new Date());
+  try {
+    expect(await startPlan()).toBe("done");
+    await look();
+    await look();
+    expect(await statesOf()).toEqual(["failed", "failed"]);
+    expect((await app.failedTries(OWNER)).get(gate.id)).toBe(2);
+    const [asked, ...more] = await waiting(FAILED_TWICE);
+    expect(more).toEqual([]);
+    expect(await say(asked?.id, "yes")).toBe("done");
+    await look();
+    await look();
+    expect(await statesOf()).toEqual(["failed", "failed", "failed", "failed"]);
+    expect(await waiting(FAILED_TWICE)).toHaveLength(1);
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("a look that began before the yes ends a try of that yes, and it counts", async () => {
+  const gate = issue("Fix the gate");
+  pretend.workers.start = async () => {
+    throw new ToolError("not_found", "No project.");
+  };
+  expect(await startPlan()).toBe("done");
+  await app.look(OWNER, new Date(Date.now() - 60_000));
+  await settle();
+  expect(await statesOf()).toEqual(["failed", "failed"]);
+  const yes = (await app.approvals(OWNER)).get(gate.id);
+  for (const { endedAt } of await runs()) {
+    expect(endedAt?.getTime()).toBeGreaterThanOrEqual(
+      yes?.approvedAt.getTime() ?? Number.NaN,
+    );
+  }
+  await look();
+  expect(await statesOf()).toEqual(["failed", "failed"]);
+  expect(await waiting(FAILED_TWICE)).toHaveLength(1);
 });
 
 test("a run that waits for its reader can be stopped, and its reader goes with it", async () => {

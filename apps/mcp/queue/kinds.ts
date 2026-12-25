@@ -181,7 +181,7 @@ async function failedOf({ userId, about }: Pick<Asked, "userId" | "about">) {
   const tries = (await endedRuns(userId, about))
     .filter(
       ({ state, endedAt }) =>
-        state === "failed" && endedAt !== null && endedAt > yes.approvedAt,
+        state === "failed" && endedAt !== null && endedAt >= yes.approvedAt,
     )
     .toReversed();
   if (tries.length < MOST_TRIES) return undefined;
@@ -221,7 +221,10 @@ export const failedTwice: DecisionKind<RunWords> = {
     if (now.version !== asked.version) throw changedSince("The task");
     const { version, plan, addedByRunId } = now.yes;
     const text = { issueId: asked.about, version, plan };
-    await approve(asked.userId, [text], new Date(), addedByRunId);
+    // After every try so far, also in the same millisecond: none of them counts for the new ones.
+    const last = now.tries.at(-1)?.endedAt?.getTime() ?? 0;
+    const at = new Date(Math.max(Date.now(), last + 1));
+    await approve(asked.userId, [text], at, addedByRunId);
     lookSoon(asked.userId);
     return undefined;
   },

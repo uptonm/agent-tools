@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -112,7 +113,8 @@ export async function failedTries(
         eq(runs.userId, userId),
         eq(runs.state, "failed"),
         isNull(runs.reads),
-        gt(runs.endedAt, tasks.approvedAt),
+        // Also one that ended in the same millisecond as the yes.
+        gte(runs.endedAt, tasks.approvedAt),
       ),
     )
     .groupBy(runs.issueId);
