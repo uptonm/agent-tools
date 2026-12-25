@@ -79,6 +79,7 @@
         "@agent-tools/protect": "workspace:*",
         "@agent-tools/sonos": "workspace:*",
         "@agent-tools/spotify": "workspace:*",
+        "@agent-tools/t3-code": "workspace:*",
         "@agent-tools/tts": "workspace:*",
         "@agent-tools/unifi": "workspace:*",
         "@agent-tools/uptime-kuma": "workspace:*",

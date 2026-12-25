@@ -7,8 +7,7 @@ import { readModels } from "./operations/models";
 
 /**
  * It has no tools. What runs workers is behind `workers.ts`, and tools for that
- * are named for what they do, so another one can take its place. It isn't in
- * the catalog until something uses it.
+ * are named for what they do, so another one can take its place.
  */
 export const t3Code: Connector = {
   service: "t3-code",

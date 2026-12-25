@@ -34,9 +34,9 @@ test("a connector's page names every value that there is", () => {
 });
 
 test.each(connectors.map(({ label, ...rest }) => ({ label, ...rest })))(
-  "$label's page says that it changes something exactly when a tool does",
+  "$label's page says what agents can do exactly when a tool does it",
   ({ abilities, tools }) => {
-    expect(abilities.look).not.toBeEmpty();
+    expect(abilities.look.length > 0).toBe(tools.length > 0);
     expect(abilities.change.length > 0).toBe(
       tools.some(({ effect }) => effect !== "read"),
     );

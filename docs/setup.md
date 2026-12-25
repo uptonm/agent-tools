@@ -463,7 +463,7 @@ For the first two, the server has to know its own address. In the Vercel project
 
 ## T3 Code
 
-T3 Code runs your coding agents on a machine of yours. With this, the queue can start workers there. It isn't on the Connectors page yet: it comes once the first real try has worked.
+T3 Code runs your coding agents on a machine of yours. With this, the queue can start workers there.
 
 **Where its address is:**
 

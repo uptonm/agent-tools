@@ -27,6 +27,7 @@ import { startInProcess } from "./app-in-process";
 import { ASKED_ON_ALLOW } from "./asked-on-allow";
 import { OWN_PARTS } from "./every-part";
 import { OWNER } from "./fake-clerk";
+import { forAgents } from "./for-agents";
 
 // Every tool has a setting of its own now. The version before had one level for
 // each connector, with three for Google, and the first ones had one for each
@@ -69,7 +70,7 @@ function lastRule(level: Level | undefined, tool: Tool): Setting {
 const isMore = (one: Setting, other: Setting) =>
   SETTINGS.indexOf(one) > SETTINGS.indexOf(other);
 
-const parts = connectors.flatMap((connector) =>
+const parts = forAgents.flatMap((connector) =>
   partsOf(connector).map((part) => ({ connector, part })),
 );
 const everyTool = parts.flatMap(({ connector, part }) =>

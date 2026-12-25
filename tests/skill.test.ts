@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connectors } from "@agent-tools/catalog";
+import { forAgents } from "./for-agents";
 
 const CLI = join(import.meta.dir, "../apps/cli/index.ts");
 const CLAUDE = ".claude/skills/agent-tools/SKILL.md";
@@ -67,7 +67,7 @@ test("its description names every service, because that's all an agent reads at 
   await mkdir(join(home, ".claude"));
   run("skill");
   const description = (await read(CLAUDE))?.match(/^description: (.*)$/m)?.[1];
-  for (const { label } of connectors) expect(description).toContain(label);
+  for (const { label } of forAgents) expect(description).toContain(label);
   // Claude Code cuts it off here.
   expect(description?.length).toBeLessThan(1024);
 });

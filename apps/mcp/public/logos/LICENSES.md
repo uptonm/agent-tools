@@ -6,6 +6,7 @@ One file for each connector, named after its service. It's a black shape, which 
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | Home Assistant, Cloudflare, Discord, GitHub, Google, Linear, Sonos, Spotify, Uptime Kuma, Vercel | [Simple Icons](https://github.com/simple-icons/simple-icons)                                      | CC0 1.0, in `simple-icons-LICENSE.md` |
 | Beszel                                                                                           | [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons), without its colors | Apache 2.0, in `beszel-LICENSE.txt`   |
+| T3 Code                                                                                          | Its own mark, from [pingdotgg/t3code](https://github.com/pingdotgg/t3code)                        | MIT, in `t3-code-LICENSE.txt`         |
 | UniFi, UniFi Protect                                                                             | Traced from the icons of Ubiquiti's own apps, which have no license                               | None: only a trademark                |
 
 The logos are trademarks of their owners. They're here to say which service is meant.
