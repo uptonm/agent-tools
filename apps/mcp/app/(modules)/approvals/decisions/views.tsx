@@ -133,10 +133,16 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
     words: {
       heading: "What it asks",
       yes: "Done",
+      no: "Not doing it",
       saidYes: "You marked it as done",
+      saidNo: "You said that you won't do it",
+      why: {
+        title: "Not doing it?",
+        about: "You can say why. The agent reads it.",
+      },
     },
     onlyTells:
-      "Done only tells this agent that you pressed it. It approves nothing.",
+      "Both buttons only tell this agent what you pressed. They approve nothing.",
   },
   [START_PLAN]: view<PlanToStart>({
     group: "Plans",

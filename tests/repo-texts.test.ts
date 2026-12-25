@@ -691,8 +691,14 @@ test("a repo that's gone is only for the owner, and is deleted after 30 days", a
   await goneFor(31);
   await app.lookAtAll();
   expect(await listed()).toEqual(["docs/specs/a.md"]);
-  // Back after all that time, the owner still sees what changed since they approved it.
+  const { rows: picks } = await database.query(
+    "select item_id from connection_picks where item_id = $1",
+    [String(repo.id)],
+  );
+  expect(picks).toEqual([]);
+  // Back after all that time, it's off until it's switched on, and then what they approved still counts.
   repo.isListed = true;
+  await switchReposOn(database, OWNER, repo);
   await lookAgain();
   expect((await listed()).toSorted()).toEqual([
     "docs/specs/a.md",

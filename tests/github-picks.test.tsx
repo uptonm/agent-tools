@@ -205,6 +205,8 @@ test("switching a repo off ends the requests that would put a project into the q
     // A plan that's in the queue already, and a repo whose name only ends like that one.
     app.aboutPlan("c"),
     app.aboutPlan("d", `github.com/x${REPO}`),
+    // GitHub's names aren't case-sensitive.
+    app.aboutPlan("e", `github.com/${REPO.toUpperCase()}`),
   ];
   for (const about of abouts) {
     const notice = { title: "Plan to start", text: "One press starts it." };
@@ -218,10 +220,10 @@ test("switching a repo off ends the requests that would put a project into the q
   };
   expect(await waiting()).toEqual(abouts);
   await flip(String(widgets.id), false);
-  expect(await waiting()).toEqual(abouts.slice(1));
+  expect(await waiting()).toEqual(abouts.slice(1, 4));
   // Nor do they come back with the repo.
   await flip(String(widgets.id), true);
-  expect(await waiting()).toEqual(abouts.slice(1));
+  expect(await waiting()).toEqual(abouts.slice(1, 4));
 });
 
 test("only the owner's own sign-in switches something", async () => {
@@ -299,6 +301,22 @@ test("one that GitHub doesn't show any more can still be switched off", async ()
   );
   expect(await flip("9999", false)).toEqual({});
   expect((await see()).text).toContain("|1 of 35 on|");
+});
+
+test("a repo that's gone stays on Connectors, and a pick with no copy yet still counts", async () => {
+  expect(await flip(String(widgets.id), true)).toEqual({});
+  expect(await app.listReposOn(OWNER)).toMatchObject([
+    { name: REPO, isGone: false },
+  ]);
+  await database.query(
+    "insert into repo_folders (user_id, folder, repo_id, name, branch, is_archived, gone_since) values ($1, 'docs/specs', $2, $3, 'main', false, now())",
+    [OWNER, widgets.id, REPO],
+  );
+  expect(await app.listReposOn(OWNER)).toMatchObject([
+    { name: REPO, isGone: true },
+  ]);
+  expect((await see()).text).toContain(`|${REPO}|`);
+  expect(await flip(String(widgets.id), false)).toEqual({});
 });
 
 test("when GitHub's list can't be read, what's on is still there to switch off", async () => {
@@ -430,16 +448,22 @@ test("the repos with an approved spec or a project in the queue stay on, and all
             [5, "octo/twice"],
             [6, "octo/twice"],
             [7, "octo/queued.old"],
+            [9, "octo/gone-approved"],
+            [10, "octo/gone-queued"],
           ]) {
             await old.query(
               "insert into repo_folders (user_id, folder, repo_id, name, branch, is_archived) values ($1, 'docs/specs', $2, $3, 'main', false)",
               [user, repo, name],
             );
           }
+          await old.query(
+            "update repo_folders set gone_since = now() where repo_id in (9, 10)",
+          );
           for (const [repo, path, approved] of [
             [1, "docs/specs/a.md", "a"],
             [1, "docs/specs/b.md", "b"],
             [2, "docs/specs/a.md", null],
+            [9, "docs/specs/a.md", "a"],
           ]) {
             await old.query(
               "insert into repo_texts (user_id, folder, repo_id, path, blob, approved_blob, encrypted_about) values ($1, 'docs/specs', $2, $3, 'x', $4, 'x')",
@@ -449,7 +473,7 @@ test("the repos with an approved spec or a project in the queue stay on, and all
           // Two projects in one repo, one in a repo with an approved spec, and three that nobody can be sure of.
           const picked = [
             ...["Octo/queued", "OCTO/queued", "octo/approved", "octo/twice"],
-            ...["octo/never-read", "octo/not-mine"],
+            ...["octo/never-read", "octo/not-mine", "octo/gone-queued"],
           ].map((repo) => ({
             id: repo,
             name: repo,

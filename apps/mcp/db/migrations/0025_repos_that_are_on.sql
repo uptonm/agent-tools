@@ -20,6 +20,7 @@ WHERE EXISTS (
 		AND "texts"."repo_id" = "folders"."repo_id"
 		AND "texts"."approved_blob" IS NOT NULL
 )
+	AND "folders"."gone_since" IS NULL
 ON CONFLICT DO NOTHING;
 --> statement-breakpoint
 -- The repos of the projects in the queue stay on too: the owner picked those, and workers write there. The queue only has their names. So one that Specs never read stays off, and so does one whose name fits several.
@@ -29,6 +30,7 @@ FROM "queue_settings" AS "queue"
 CROSS JOIN LATERAL json_array_elements("queue"."projects") AS "picked"
 JOIN "repo_folders" AS "folders" ON "folders"."user_id" = "queue"."user_id"
 	AND lower('github.com/' || "folders"."name") = lower("picked" ->> 'repo')
+	AND "folders"."gone_since" IS NULL
 JOIN "connections" ON "connections"."user_id" = "folders"."user_id" AND "connections"."service" = 'github'
 GROUP BY "folders"."user_id", lower("folders"."name")
 HAVING count(DISTINCT "folders"."repo_id") = 1

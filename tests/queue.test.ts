@@ -4344,6 +4344,57 @@ test("a request for a new project is over when its repo is switched off, and doe
   expect((await settings()).projects).toHaveLength(2);
 });
 
+test("a repo that's gone doesn't count as on, also when a new one has its name", async () => {
+  issue("Fix the gate");
+  issue("Paint the fence");
+  const yard = issue("Sweep the yard");
+  expect(await startPlan()).toBe("done");
+  expect(jobs()).toHaveLength(2);
+  expect(await firstOf(yard)).toBeUndefined();
+  // The copy is there, then GitHub doesn't list the repo. A new one with the same name isn't switched on.
+  await database.query(
+    "insert into repo_folders (user_id, folder, repo_id, name, branch, is_archived) values ($1, 'docs/specs', $2, $3, 'main', false)",
+    [OWNER, widgets.id, REPO],
+  );
+  await database.query(
+    "update repo_folders set gone_since = now() where repo_id = $1",
+    [widgets.id],
+  );
+  try {
+    // A free place, which would start the third if the name still counted as on.
+    await app.saveSettings(OWNER, {
+      ...{ workers: 3, models: ["big", "small"], projects: [PICKED] },
+    });
+    await look();
+    expect(await firstOf(yard)).toBeUndefined();
+    expect(await app.plansOf(OWNER)).toMatchObject([{ isRepoOff: true }]);
+    const { listReposOn } = await import("../apps/mcp/db/repos-on");
+    const offered = (await listReposOn(OWNER))
+      ?.filter(({ isArchived, isGone }) => !isArchived && !isGone)
+      .map(({ name }) => name);
+    expect(offered).not.toContain(REPO);
+    // After 30 days the copy and the pick go, and the name still isn't on.
+    await database.query(
+      "update repo_folders set gone_since = now() - interval '31 days' where gone_since is not null",
+    );
+    const { tidyRepoTexts } = await import("../apps/mcp/db/repo-texts");
+    await tidyRepoTexts();
+    await look();
+    expect(await firstOf(yard)).toBeUndefined();
+    expect(await app.plansOf(OWNER)).toMatchObject([{ isRepoOff: true }]);
+    const { rows } = await database.query(
+      "select item_id from connection_picks where item_id = $1",
+      [String(widgets.id)],
+    );
+    expect(rows).toEqual([]);
+  } finally {
+    await database.query("delete from repo_folders where repo_id = $1", [
+      widgets.id,
+    ]);
+    await switchReposOn(database, OWNER, widgets);
+  }
+});
+
 test("a plan in the queue keeps its request while its repo is off, which says so, and a yes counts once it's on", async () => {
   const task = issue("Fix the gate");
   ok(await asMuse(ASK, { plan: "Launch" }));
