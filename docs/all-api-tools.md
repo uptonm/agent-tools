@@ -89,7 +89,7 @@ So half it is. The plain phrases are such as "list open issues", "create a dns r
 | --- | --- |
 | `name` | `<service>_api_<the operation's name in small letters>`, such as `spotify_api_get_users_top_artists`. At most 100 characters: a longer one is cut at 91, and gets 8 characters worked out from its method and path |
 | `method`, `path` | What it sends. Together they say which call it is, whatever its name |
-| `title` | The service's own summary. "Gets …" becomes "Get …". Where the service has none, it's made of the operation's name: `issueBatchCreate` is "Create issue batch". Two with the same title get the part of the path that tells them apart |
+| `title` | The service's own summary, up to its first full stop and never cut at a comma: Gmail's "Sends the specified, existing draft to the recipients …" stays whole. "Gets …" becomes "Get …", and "Sends …" becomes "Send …". Where the service has none, it's made of the operation's name: `issueBatchCreate` is "Create issue batch". Two with the same title get the part of the path that tells them apart |
 | `description` | The first 300 characters of the service's text. Agents find the tool by it |
 | `effect` | `read`, `write` or `destructive`: see [the rules](#reads-writes-and-careful-words) |
 | `careful` | The careful words, or nothing |
@@ -185,8 +185,8 @@ Nobody reads 7,476 calls. The rules are short, everything unsure is a Write, and
 3. **Changes who gets in**
 4. **Changes protection:** firewalls, rulesets, the rules of a branch.
 5. **Deletes:** every DELETE.
-6. **Sends to other people**
-7. **May go live:** also when the title starts with "Merge", "Rerun", "Start", "Trigger", "Promote", "Roll back" or "Unpause".
+6. **Sends to other people:** also when the title starts with "Send".
+7. **May go live:** also when the title starts with "Merge", "Rerun", "Start", "Trigger", "Promote", "Roll back" or "Unpause", or the path ends in `dispatches`.
 8. **Stops or turns off:** the title starts with "Cancel", "Stop", "Pause", "Disable", "Restart", "Purge" or "Disarm".
 9. **Its group's words,** when `groups.ts` gives the group some: see below.
 10. **Not checked by hand,** for every other one.
@@ -201,7 +201,7 @@ Nobody reads 7,476 calls. The rules are short, everything unsure is a Write, and
 1. **Our own tools are the answer key.** A script recorded which calls our 511 tools make, and each of those has an effect and careful words that a person chose. It's `ours` in `docs/research/connectors/all-tools.json`, on the branch `connector-coverage`. Two things must hold for each of those calls, and the loop fails otherwise:
    - **The column is never weaker.** A call that our tool makes as a change is never a Read.
    - **Where our tool has careful words, the rule has some of its own,** and not "Not checked by hand".
-2. **What that key showed on its first run:** for 97 calls the rule's words differed from ours. For 41 it had other words, such as "Deletes" where we say "Can't be undone", and that's fine. For 56 it had none: merging a pull request, pausing a project, restarting a device, arming the alarm, changing an event that others are invited to. That's why rules 7 to 10 are there. Each connector's commit brings its own misses to none, mostly with words on a group, and lists any that it leaves, with the reason.
+2. **What that key showed on its first run:** for 97 calls the rule's words differed from ours. For 41 it had other words, such as "Deletes" where we say "Can't be undone", and that's fine. For 56 it had none: merging a pull request, pausing a project, restarting a device, arming the alarm, changing an event that others are invited to. That's why rules 7 to 10 are there. With those rules, 47 are left, and all of them need words from their group: Google 12, UniFi Protect 7, Cloudflare 5, UniFi 5, Vercel 4, Discord 4, GitHub 3, Beszel 3, Spotify 2 and Linear 2. Each connector's commit brings its own to none, and lists any that it leaves, with the reason. Arming the alarm is one for the group: its title starts with "Arm", and no kind of words fits that.
 3. **The runner holds the column.** A tool that's a Read is sent as GET or HEAD, or it's on the printed list of POSTs. Anything else is refused before it's sent.
 4. **The commit's text has the short lists:** every GET that became a Write, every POST that became a Read, every "Makes a key", every call that was left out and why, and how many tools got each of the careful words. For Cloudflare, the longest, the first three are about 23, 104 and 26 lines.
 5. **`calls.json` is in the diff,** one line for each call. A later update shows which calls came, went or changed.
@@ -247,7 +247,7 @@ What Mike sees for an API tool, top to bottom. Nothing is cut: a request over th
 
 **Always allow** sets this one tool on Allow for this agent, as today.
 
-**What the agent hears:** a Write tells it nothing that it can't read. For an API tool, that means every Read of the same group is on Allow for it.
+**What the agent hears:** a Write tells it nothing that it can't read. For an API tool, that means every Read of the same group is on Allow for it, and so is every Read of that connector that's made by hand. The group alone isn't enough: it often has no Read of its own, because a tool of ours makes that call already. Changing a repo's settings answers with the whole repo, and the tool that reads a repo is one of ours.
 
 ## What must not exist
 
