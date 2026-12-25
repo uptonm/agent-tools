@@ -1995,6 +1995,26 @@ test.each([
   },
 );
 
+test("a plan that's taken out ends a run that goes on to its merge in that very moment", async () => {
+  const { task, author, reader } = await reported();
+  // A look carries out what the reader found while Linear hears of the end.
+  const merging = { state: "merging", commit: HEAD } as const;
+  during = {
+    UpdateIssue: async () => {
+      const run = { userId: OWNER, id: author.id };
+      await app.changeRun(run, ["read"], merging);
+    },
+  };
+  await app.set.unpick(OWNER, launch.id);
+  during = {};
+  commits[HEAD] = PASSED;
+  await look();
+  expect([(await runOf(task)).state, merges()]).toEqual(["stopped", []]);
+  expect(await app.findRun(OWNER, reader.id)).toMatchObject({
+    state: "stopped",
+  });
+});
+
 test("a merge whose answer got lost is read from GitHub by the next look: one that's still open waits again, and one that was made goes on", async () => {
   const { task, report, reader } = await reported();
   commits[HEAD] = PASSED;

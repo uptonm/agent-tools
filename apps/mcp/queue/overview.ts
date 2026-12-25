@@ -7,6 +7,7 @@ import {
   listRuns,
   type Picked,
   type Run,
+  type RunState,
   readSettings,
   saveSettings,
   takeBack,
@@ -23,8 +24,9 @@ import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
  * and no worker yet, `asks` waits for the owner's answer, `read` for a second
  * reader, `merging` for its pull request's checks, and `merged` for the main
  * branch's. `your merge` waits for the owner to merge its pull request
- * themselves, because it touches `.github`. `no yes` could start, and waits for the owner's yes to the
- * text that it has now. `failed twice` waits for them too: try again, or
+ * themselves, because it touches `.github` or a worker added the task.
+ * `no yes` could start, and waits for the owner's yes to the text that it has
+ * now. `failed twice` waits for them too: try again, or
  * leave it. `too long` can't get a yes: its text is longer than the owner's
  * page shows. `not ready` isn't the queue's: it's an idea, somebody has it,
  * or Linear doesn't have it as ready.
@@ -159,6 +161,9 @@ export async function overview(userId: string) {
 
 export type Overview = Awaited<ReturnType<typeof overview>>;
 
+/** What taking a plan out ends. */
+const NO_WORKER: readonly RunState[] = ["waits", "read", "merging"];
+
 /** What Stop ends. A merge that's noted or made is the queue's to finish. */
 const STOPPABLE = OPEN.filter((state) => !SETTLING.includes(state));
 
@@ -222,9 +227,9 @@ export const set = {
     await takeBackPlan(userId, id);
     const now = new Date();
     for (const run of await listRuns(userId, now)) {
-      const hasNoWorker = ["waits", "read", "merging"].includes(run.state);
-      if (run.plan === id && hasNoWorker) {
-        await end(run, "stopped", now);
+      if (run.plan === id && NO_WORKER.includes(run.state)) {
+        // From any of them: a look can move it from one to the next meanwhile.
+        await end(run, "stopped", now, {}, NO_WORKER);
       }
     }
   },
