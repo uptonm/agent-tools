@@ -12,8 +12,8 @@ import { toolboxes } from "../apps/mcp/toolboxes";
 import { columnsOf } from "./columns-of";
 
 const read: Tool = {
-  startsOff: true,
   ...defineTool({
+    startsOff: true,
     name: "spotify_new_read",
     description: "An invented read.",
     input: z.object({}),
@@ -24,8 +24,8 @@ const read: Tool = {
   }),
 };
 const write: Tool = {
-  startsOff: true,
   ...defineTool({
+    startsOff: true,
     name: "spotify_new_write",
     description: "An invented write.",
     input: z.object({}),
@@ -138,7 +138,7 @@ test("new hand-made tools must start Off", async () => {
 
 test("an API Write needs the connector's hand-made Reads as well as its group's Reads", () => {
   const knownRead = { ...read, startsOff: undefined };
-  const toolbox = { ...box, tools: [knownRead, api] };
+  const toolbox = { ...box, tools: [knownRead], apiTools: [api] };
   const writeOnly = change(NOTHING, {
     tool: api.name,
     setting: "allow",
@@ -147,4 +147,74 @@ test("an API Write needs the connector's hand-made Reads as well as its group's 
   expect(mayCall(agent(writeOnly), toolbox, api)).toBe("run");
   expect(mayHear(agent(writeOnly), toolbox, api)).toBe(false);
   expect(mayHear(agent(withColumns), toolbox, api)).toBe(true);
+});
+
+test("a new Read still counts when its column is Off", () => {
+  expect(mayHear(agent(NOTHING), box, write)).toBe(false);
+});
+
+test("an Off override survives a new version and a refreshed group", () => {
+  const granted = change(
+    withColumns,
+    { tool: api.name, since: 1, setting: "off" },
+    {
+      group: "spotify/test",
+      setting: { reads: "allow", writes: "allow", upTo: 2 },
+    },
+  );
+  expect(
+    mayCall(agent(granted), box, {
+      ...api,
+      fromApi: { group: "spotify/test", since: 2 },
+    }),
+  ).toBe("refuse");
+});
+
+test("an invalid version or another connector's group cannot give access", () => {
+  const granted = change(
+    withColumns,
+    { tool: api.name, setting: "allow" },
+    {
+      group: "spotify/test",
+      setting: { reads: "allow", writes: "allow", upTo: 2 },
+    },
+    {
+      group: "unifi/test",
+      setting: { reads: "allow", writes: "allow", upTo: 2 },
+    },
+  );
+  for (const since of [
+    0,
+    1.5,
+    NaN,
+    undefined as unknown as number,
+    "1" as unknown as number,
+  ]) {
+    expect(
+      mayCall(agent(granted), box, {
+        ...api,
+        fromApi: { group: "spotify/test", since },
+      }),
+    ).toBe("refuse");
+  }
+  expect(
+    mayCall(agent(granted), box, {
+      ...api,
+      fromApi: { group: "unifi/test", since: 1 },
+    }),
+  ).toBe("refuse");
+});
+
+test("the Standard preset cannot turn on a startOnAsk tool that starts Off", () => {
+  const spotify = toolboxes.find(({ service }) => service === "spotify");
+  if (!spotify) throw new Error("No Spotify connector.");
+  const { tools, startOnAsk } = spotify;
+  Reflect.set(spotify, "tools", [...tools, write]);
+  Reflect.set(spotify, "startOnAsk", [write.name]);
+  try {
+    expect(mayCall(agent(standard()), box, write)).toBe("refuse");
+  } finally {
+    Reflect.set(spotify, "tools", tools);
+    Reflect.set(spotify, "startOnAsk", startOnAsk);
+  }
 });

@@ -80,21 +80,6 @@ export const agentTools = pgTable(
   (table) => [primaryKey({ columns: [table.agentId, table.tool] })],
 );
 
-/** What the owner chose for API calls that existed at this version or earlier. */
-export const agentApiGroups = pgTable(
-  "agent_api_groups",
-  {
-    agentId: uuid("agent_id")
-      .notNull()
-      .references(() => agents.id),
-    group: text("group").notNull(),
-    reads: text("reads").$type<Setting>().notNull(),
-    writes: text("writes").$type<Setting>().notNull(),
-    upTo: integer("up_to").notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.agentId, table.group] })],
-);
-
 /**
  * Replaced by agent_columns and agent_tools. Still written, because a rollback
  * brings back a version that reads it: see `levelOfPart`.

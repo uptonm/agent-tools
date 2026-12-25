@@ -7,6 +7,11 @@ import type {
   Tool,
 } from "@agent-tools/internal";
 
+import { apiServiceOf } from "./machine-tools";
+
+export const validVersion = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+
 export type Columns = Readonly<Record<Column, Setting>>;
 
 export interface ApiGroupSetting extends Columns {
@@ -40,9 +45,15 @@ export function settingOf(
   const own = tools.get(tool.name);
   if (tool.fromApi) {
     const { group, since } = tool.fromApi;
+    const service = apiServiceOf(tool.name);
+    if (!validVersion(since) || !service || !group.startsWith(`${service}/`))
+      return "off";
+    if (own === "off") return "off";
     if (own && toolVersions?.get(tool.name) === since) return own;
     const saved = groups?.get(group);
-    return saved && since <= saved.upTo ? saved[column] : "off";
+    return saved && validVersion(saved.upTo) && since <= saved.upTo
+      ? saved[column]
+      : "off";
   }
   return (
     own ??
@@ -104,13 +115,13 @@ export function onlyFor(
   const names = new Set(
     parts.flatMap(({ tools }) => tools.map(({ name }) => name)),
   );
-  const apiTools = [...(toolVersions ?? [])].filter(([name]) =>
-    apiServices.some((service) => name.startsWith(`${service}_api_`)),
-  );
+  const offered = (name: string) =>
+    apiServices.includes(apiServiceOf(name) ?? "");
+  const apiTools = [...(toolVersions ?? [])].filter(([name]) => offered(name));
   const apiGroups = [...(groups ?? [])].filter(([group]) =>
     apiServices.some((service) => group.startsWith(`${service}/`)),
   );
-  for (const [name] of apiTools) names.add(name);
+  for (const name of tools.keys()) if (offered(name)) names.add(name);
   return {
     columns: new Map([...columns].filter(([id]) => ids.has(id))),
     tools: new Map([...tools].filter(([name]) => names.has(name))),

@@ -18,6 +18,7 @@ import { pauseAgents, resumeAgents } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
 import { lookSoon } from "../../../queue/look";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
+import { isOwn } from "../../../toolboxes";
 import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
 
@@ -60,8 +61,12 @@ export async function startOver(form: FormData): Promise<boolean> {
   const preset = await findPreset(userId, z.uuid().parse(form.get("presetId")));
   if (preset) {
     // What the page doesn't show stays off, as when an agent is let in.
-    const shown = (await offeredToolboxes(userId)).flatMap(partsOf);
-    const permissions = onlyFor(shown, preset.permissions);
+    const shown = await offeredToolboxes(userId);
+    const permissions = onlyFor(
+      shown.flatMap(partsOf),
+      preset.permissions,
+      shown.filter((box) => !isOwn(box)).map(({ service }) => service),
+    );
     await withdrawEmpty(await resetPermissions(userId, agentId, permissions));
   }
   show();

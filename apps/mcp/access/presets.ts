@@ -22,9 +22,22 @@ export const fillIn = (permissions: Permissions): Permissions => ({
 
 /** What it names has its Reads on Allow, and these Writes. Everything else is off. */
 function withWrites(writes: Partial<Record<PartId, Setting>>): Permissions {
-  const parts = allParts().flatMap(({ id, startOnAsk = [] }) => {
+  const parts = allParts().flatMap(({ id, tools, startOnAsk = [] }) => {
     const setting = writes[id];
-    return setting ? [{ id, writes: setting, startOnAsk }] : [];
+    return setting
+      ? [
+          {
+            id,
+            writes: setting,
+            startOnAsk: startOnAsk.filter((name) =>
+              tools.some(
+                (tool) =>
+                  tool.name === name && !tool.startsOff && !tool.fromApi,
+              ),
+            ),
+          },
+        ]
+      : [];
   });
   const onAllow = parts.filter(({ writes }) => writes === "allow");
   return {

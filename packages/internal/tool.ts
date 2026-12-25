@@ -39,6 +39,7 @@ export interface ToolContext {
 
 interface ToolBasics<Input extends z.ZodObject, Context> {
   readonly name: `${Service | OwnPart}_${string}`;
+  readonly startsOff?: true;
   /** What a person calls it, where its name in plain words would be wrong or say too little: "Reply to a mail". */
   readonly title?: string;
   readonly description: string;
@@ -245,6 +246,7 @@ export function defineTool<Input extends z.ZodObject>(
 
   return {
     name,
+    ...(definition.startsOff && { startsOff: definition.startsOff }),
     title: definition.title,
     description,
     effect,

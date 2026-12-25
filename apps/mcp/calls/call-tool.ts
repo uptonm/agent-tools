@@ -41,7 +41,12 @@ export async function callTool(
     caller.kind === "machine" &&
     (!mayMachineCall({ name }) || !mayMachineCall(listedTool(name) ?? { name }))
   ) {
-    return { ok: false, error: { code: "not_allowed", message: AGENTS_ONLY } };
+    const result = {
+      ok: false,
+      error: { code: "not_allowed", message: AGENTS_ONLY },
+    } as const;
+    // Record the refusal without looking up a connector or keeping the supplied input.
+    return logged(caller, via, name, undefined, async () => ({ result }));
   }
   /** From here on, an agent only hears what it may read. The log has all of it. */
   let hear = (result: ToolResult) => result;

@@ -7,6 +7,7 @@ import {
   type Tool,
 } from "@agent-tools/internal";
 import { type Toolbox, toolboxes } from "../toolboxes";
+import { apiServiceOf } from "./machine-tools";
 import { type Columns, OFF, type Permissions, settingOf } from "./permissions";
 
 /**
@@ -104,7 +105,7 @@ export function lowerTo(
   permissions: Permissions,
 ): Permissions {
   if (levels.size === 0) return permissions;
-  const { columns, tools, toolVersions } = permissions;
+  const { columns, tools } = permissions;
   const most = (part: PartId) => GAVE[levels.get(part) ?? "allow"];
   const places = new Map(
     toolboxes
@@ -127,7 +128,7 @@ export function lowerTo(
     tools: new Map(
       [...tools].map(([name, setting]) => [
         name,
-        toolVersions?.has(name)
+        apiServiceOf(name)
           ? setting
           : lower(setting, places.get(name) ?? "off"),
       ]),

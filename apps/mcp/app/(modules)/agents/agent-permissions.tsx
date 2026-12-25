@@ -41,7 +41,9 @@ const controlsOf = (agentId: string): Controls => ({
         />
       ))}
       <SubmitButton size="sm" variant="secondary">
-        Turn on these {tools.length}
+        {tools.every(({ setting }) => setting === "off")
+          ? "Keep these " + tools.length + " off"
+          : "Turn on these " + tools.length}
       </SubmitButton>
     </form>
   ),

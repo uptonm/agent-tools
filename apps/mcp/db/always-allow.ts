@@ -1,3 +1,4 @@
+import type { Tool } from "@agent-tools/internal";
 import { change } from "../access/permissions";
 import { holdPermissions, replacePermissions } from "./agents";
 import { type SavedRequest, startRequest } from "./approvals";
@@ -10,6 +11,7 @@ import { db } from "./client";
  */
 export const startAndAlwaysAllow = (
   request: SavedRequest,
+  approved: Pick<Tool, "fromApi">,
 ): Promise<string | undefined> =>
   db().transaction(async (transaction) => {
     const { userId, agentId, tool } = request;
@@ -17,7 +19,11 @@ export const startAndAlwaysAllow = (
     if (!now) return undefined;
     const startedAt = await startRequest(request, transaction);
     if (startedAt) {
-      const next = change(now, { tool, setting: "allow" });
+      const next = change(now, {
+        tool,
+        setting: "allow",
+        ...(approved.fromApi && { since: approved.fromApi.since }),
+      });
       await replacePermissions(transaction, agentId, next);
     }
     return startedAt;

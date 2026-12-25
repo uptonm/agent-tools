@@ -42,7 +42,11 @@ export function mayCall(
   tool: Pick<Tool, "name" | "effect" | "fromApi" | "startsOff">,
 ): (typeof VERDICTS)[Setting] {
   if (caller.kind === "machine") return mayMachineCall(tool) ? "run" : "refuse";
-  if (caller.isWaiting) return "refuse";
+  if (
+    caller.isWaiting ||
+    (tool.fromApi && !tool.fromApi.group.startsWith(`${toolbox.service}/`))
+  )
+    return "refuse";
   const part = tool.fromApi ? undefined : partWith(toolbox, tool.name);
   if (!tool.fromApi && !part) return "refuse";
   return VERDICTS[
@@ -61,21 +65,30 @@ export function mayHear(
   { name, effect, fromApi }: Pick<Tool, "name" | "effect" | "fromApi">,
 ): boolean {
   if (effect === "read") return true;
-  const tools = fromApi
-    ? toolbox.tools.filter(
-        (tool) => !tool.fromApi || tool.fromApi.group === fromApi.group,
-      )
-    : (partWith(toolbox, name)?.tools ?? []);
-  return tools
-    .filter(
-      (tool) =>
-        tool.effect === "read" &&
-        (!tool.startsOff ||
-          tool.fromApi ||
-          caller.kind === "machine" ||
-          caller.permissions.tools.has(tool.name)),
-    )
-    .every((read) => mayCall(caller, toolbox, read) === "run");
+  const reads = (
+    fromApi ? toolbox.tools : (partWith(toolbox, name)?.tools ?? [])
+  ).filter((tool) => !tool.fromApi && tool.effect === "read");
+  const apiReads =
+    fromApi &&
+    toolbox.apiTools?.filter(
+      (tool) => tool.effect === "read" && tool.fromApi?.group === fromApi.group,
+    );
+  if (fromApi && (!apiReads || reads.length + apiReads.length === 0))
+    return false;
+  return (
+    reads.every((read) => {
+      const part = partWith(toolbox, read.name);
+      const newWithColumnOn =
+        caller.kind === "agent" &&
+        read.startsOff &&
+        !caller.permissions.tools.has(read.name) &&
+        part &&
+        caller.permissions.columns.get(part.id)?.reads === "allow";
+      return newWithColumnOn || mayCall(caller, toolbox, read) === "run";
+    }) &&
+    (!apiReads ||
+      apiReads.every((read) => mayCall(caller, toolbox, read) === "run"))
+  );
 }
 
 /** What every agent hears while the owner has paused them. */
