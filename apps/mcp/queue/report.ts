@@ -14,10 +14,10 @@ import { ask } from "../decisions/ask";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
 import { hubOf, isIn, isSamePull, repoPath } from "./github";
-import { aboutPlan, waitingIn } from "./kinds";
+import { waitingIn } from "./kinds";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
-import { end, needsOwner, START_PLAN } from "./runs";
+import { aboutPlan, end, needsOwner, START_PLAN } from "./runs";
 import { versionOf } from "./text";
 
 /**

@@ -19,10 +19,16 @@ import {
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { repoPath } from "./github";
-import { endRequests } from "./kinds";
 import { listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, OPEN, ownersMerge, SETTLING } from "./runs";
+import {
+  end,
+  endRequests,
+  MOST_TRIES,
+  OPEN,
+  ownersMerge,
+  SETTLING,
+} from "./runs";
 import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
 
 /**

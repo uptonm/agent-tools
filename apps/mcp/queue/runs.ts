@@ -9,7 +9,7 @@ import {
   stopping,
   takeBack,
 } from "../db/queue";
-import { ask } from "../decisions/ask";
+import { ask, withdraw, withdrawFrom } from "../decisions/ask";
 import { complete, putBack } from "./linear";
 import { stamp } from "./text";
 
@@ -20,6 +20,25 @@ export const FAILED_TWICE = "task-failed-twice";
 export const READ_TWICE = "read-twice";
 export const PLAN_PAUSED = "plan-paused";
 export const MERGE_YOURSELF = "merge-yourself";
+
+/**
+ * What a request to start is about: the project by Linear's ID. For one that
+ * isn't in the queue, the repo that the agent named comes after a space, as
+ * our App has it. Nothing of that is in the owner's settings before their yes.
+ */
+export const aboutPlan = (id: string, repo?: string) =>
+  repo === undefined ? id : `${id} ${repo}`;
+
+/**
+ * Ends what waits in Approvals about starting this project, with a repo and
+ * without. The owner picked it or took it out themselves, or it left the
+ * queue because it's finished, so none of those is the question any more. An
+ * answer that's being carried out goes on.
+ */
+export async function endRequests(userId: string, id: string) {
+  await withdraw(userId, START_PLAN, id);
+  await withdrawFrom(userId, START_PLAN, aboutPlan(id, ""));
+}
 
 /** What a run that waits for the owner's own merge has in `lastWords`: for that commit, and for no other. */
 export const ownersMerge = (commit: string | null) =>

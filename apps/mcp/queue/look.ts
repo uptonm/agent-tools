@@ -10,8 +10,10 @@ import {
   addRun,
   approvals,
   changeRun,
+  doneByPlan,
   endedRuns,
   findRun,
+  leavePlan,
   listRuns,
   modelsOut,
   ownersWithAYes,
@@ -29,10 +31,11 @@ import {
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
+import { quoted } from "../notify/quoted";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
-import { listIssues, type PlanIssue, putBack, start } from "./linear";
+import { type PlanIssue, putBack, readIssues, start } from "./linear";
 import {
   askToGoOn,
   lookAtLanding,
@@ -44,6 +47,7 @@ import {
 import {
   CLEAR_NO,
   end,
+  endRequests,
   FAILED_TWICE,
   isHeld,
   LOOK_MS,
@@ -227,6 +231,45 @@ async function begin(
   return true;
 }
 
+/** Longer than most names. */
+const NAME_CHARACTERS = 60;
+
+/**
+ * A plan that's finished leaves the queue by itself, so that the owner never
+ * has to clean up: the queue did at least one task of it, Linear has no open
+ * issue of it, no run of it is still open, and it isn't paused. A project
+ * that never had a task done stays: it may be one that's still being filled.
+ * It leaves as when the owner takes it out, so nothing of it starts again
+ * without a new yes, and the owner is told once.
+ */
+async function letGo(
+  userId: string,
+  projects: readonly Picked[],
+  now: {
+    readonly issues: readonly PlanIssue[];
+    readonly open: readonly Run[];
+    readonly paused: ReadonlySet<string>;
+  },
+  since: Date,
+): Promise<void> {
+  const done = await doneByPlan(userId);
+  for (const { id, name } of projects) {
+    const tasks = done.get(id) ?? 0;
+    const isFinished =
+      tasks > 0 &&
+      !now.paused.has(id) &&
+      !now.issues.some(({ plan }) => plan === id) &&
+      !now.open.some(({ plan }) => plan === id);
+    if (!isFinished || !(await leavePlan(userId, id, since))) continue;
+    await endRequests(userId, id);
+    notify(userId, async () => ({
+      title: "Tasks",
+      text: `${quoted(name, NAME_CHARACTERS)} is finished, so it left your queue. The queue did ${tasks === 1 ? "1 task" : `${tasks} tasks`} of it.`,
+      path: TASKS,
+    }));
+  }
+}
+
 /** Starts what's ready where a place is free, in Linear's order. Then notes whether anything more can start by itself. */
 async function fill(userId: string, now: Date): Promise<void> {
   const paused = await pausedPlans(userId);
@@ -238,7 +281,10 @@ async function fill(userId: string, now: Date): Promise<void> {
   const busy = new Set(open.map(({ issueId }) => issueId));
   const yeses = await approvals(userId);
   const ids = projects.map(({ id }) => id);
-  const issues = ids.length > 0 ? await listIssues(userId, ids) : [];
+  const { issues, hasMore } =
+    ids.length > 0
+      ? await readIssues(userId, ids)
+      : { issues: [], hasMore: false };
   // The owner's yes stands for the text that the issue has now, and this read is the one that a worker gets.
   let line = issues.filter(
     (issue) =>
@@ -276,6 +322,8 @@ async function fill(userId: string, now: Date): Promise<void> {
     ...(tells && { toldLowAt: now }),
   };
   if (Object.keys(change).length > 0) await saveSettings(userId, change);
+  // Only by a list that's all of Linear's: otherwise a project without an issue here may still have some.
+  if (!hasMore) await letGo(userId, projects, { issues, open, paused }, now);
   if (!tells) return;
   notify(userId, async () => ({
     title: "Tasks",

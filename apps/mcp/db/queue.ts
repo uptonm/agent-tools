@@ -168,6 +168,41 @@ export async function takeBackPlan(userId: string, plan: string) {
     .where(and(eq(tasks.userId, userId), eq(tasks.plan, plan)));
 }
 
+/**
+ * Takes a plan out of the queue because it's finished, with every yes that's
+ * left of it, as when the owner takes it out. False, and nothing changed, when
+ * it isn't in the queue any more, or a yes for it came since `since`: then
+ * there's something new to do. The settings' row is held, as a yes that
+ * starts a plan holds it, so one of the two sees what the other did.
+ */
+export async function leavePlan(
+  userId: string,
+  plan: string,
+  since: Date,
+): Promise<boolean> {
+  return db().transaction(async (transaction) => {
+    const [saved] = await transaction
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    if (!saved?.projects.some(({ id }) => id === plan)) return false;
+    const ofPlan = and(eq(tasks.userId, userId), eq(tasks.plan, plan));
+    const [fresh] = await transaction
+      .select({ issueId: tasks.issueId })
+      .from(tasks)
+      .where(and(ofPlan, gte(tasks.approvedAt, since)))
+      .limit(1);
+    if (fresh) return false;
+    await transaction
+      .update(queueSettings)
+      .set({ projects: saved.projects.filter(({ id }) => id !== plan) })
+      .where(eq(queueSettings.userId, userId));
+    await transaction.delete(tasks).where(ofPlan);
+    return true;
+  });
+}
+
 /** How many tries of each task failed since its yes, by Linear's ID of the issue. */
 export async function failedTries(
   userId: string,

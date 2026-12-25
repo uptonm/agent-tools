@@ -24,7 +24,11 @@ const connection = (userId: string) => toolContext(userId, linear);
  * that's never the same as no tasks.
  */
 export const listIssues = async (userId: string, projects: readonly string[]) =>
-  (await planIssues(connection(userId), projects)).issues;
+  (await readIssues(userId, projects)).issues;
+
+/** The same, with `hasMore` when Linear has more of them than it gives at once. Then a project without one here may still have some. */
+export const readIssues = (userId: string, projects: readonly string[]) =>
+  planIssues(connection(userId), projects);
 
 /** The projects that the owner can pick from. */
 export const listProjects = (userId: string) =>
