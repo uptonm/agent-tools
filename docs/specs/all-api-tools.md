@@ -1,0 +1,86 @@
+# A tool for every call of every API
+
+**Being built.** You said on December 25, 2026: "go through every connector and list every potential tool we could add, and ship PRs to add them defaulting them to never. Every connector". Details and numbers: [the notes for builders](../all-api-tools.md).
+
+Today there are 511 tools, made by hand. Your services' APIs have about 8,100 calls. So each connector gets a tool for every call that none of ours makes yet. A program makes them from the service's own description of its API.
+
+| | Made by hand | From the API |
+| --- | --- | --- |
+| How many | 511 | About 7,500, from ten services |
+| For an agent | The 511 follow their column. A new one is off, too | **Off, until you turn it on** |
+| On the CLI | Yes | **No,** until the CLI can tell an agent from you |
+| Its answer | Checked by us | Passed on, without any secret |
+
+Agents still find a tool made by hand first.
+
+## Off until you turn one on
+
+- **Off for every agent:** the ones you have, new ones, and all four presets. A column on Allow changes nothing for them.
+- **Still off after an update.** A call that a service adds or changes is off, also in a group that you turned on. The row says "3 new, off", and one press turns them on.
+- **You never see a list of thousands.** An open connector on the Agents page says "From the API: 1,261 more in 36 groups".
+- **A group has Reads and Writes,** like a connector. You can set several at once, set a single tool, or search.
+- **Groups are cut by what you'd trust somebody with,** such as "DNS" or "A repo's rules". So a narrow worker can get just one.
+
+## Reads or Writes
+
+A short rule sorts them, and what's unsure is a Write.
+
+| The call | Is under |
+| --- | --- |
+| Only asks for something | Reads |
+| Asks, but its title starts with "Run", "Send" or the like | Writes, with "May change something" |
+| Everything else | Writes |
+
+A Write gets the first careful words that fit: **Makes a key, Can cost money, Changes who gets in, Changes protection, Deletes, Sends to other people, May go live.**
+
+**How it's checked:**
+
+- Our own 511 tools are the answer key: for a call that one of them makes, the rule may never say less than we chose by hand.
+- Each pull request lists what the rule decided against the plain reading, and a person reads that: about 150 lines for Cloudflare, the longest.
+- A tool under Reads can't send anything but a question.
+
+## What you see in Approvals
+
+1. What it does, in our words: "Change · Spotify · Playlists"
+2. The service's own title, its careful words, and "Nobody made this tool by hand"
+3. The request itself, and every value, whole. A secret is only its length
+4. What's there now, for three of four calls that replace or delete
+5. A right that's missing
+
+Nothing is cut. A request that's too long to read doesn't run.
+
+## Secrets
+
+**Nobody is shown a password, a key or the value of a variable.** One place takes them out of every answer: by the field's name, by the service's own marks, and by what a value looks like.
+
+**78 calls hand out a key.** They're in, off, with "Makes a key". For now nobody would see that key, and the row says so.
+
+## What doesn't exist
+
+| What | Why |
+| --- | --- |
+| Signing in as somebody, or changing how somebody signs in | An agent could be you, and approve its own requests |
+| A key to your whole account at a service | It can do more than the agent that made it |
+| What Agent Tools itself signs in with or runs on | Every other key is behind it |
+
+Everything else is in, also what costs money or deletes: off, with careful words.
+
+## Rights
+
+A tool whose right you haven't given is in, and says which one is missing when it's called. Nobody asks you for one now.
+
+Today GitHub takes 271 of the 959 calls open to an App, Cloudflare 1,292 of 3,662, and Spotify 51 of 55.
+
+## In which order
+
+1. **The ground, with Spotify.** It's the smallest, and its Writes are on Allow in Standard, so it proves that a new tool stays off there.
+2. **Discord, Linear and Google,** then **Vercel and GitHub.**
+3. **The ones at home:** UniFi, Protect, Sonos, Beszel, Home Assistant and Uptime Kuma. The last four publish no description, so we write one from what's known.
+4. **Cloudflare last, alone.** It has 4,159 calls. The site stays fast: nothing loads until it's asked for, and a page shows groups, not calls.
+
+**These wait:** Clerk, for its own spec. T3 Code, because on Allow there an agent can do what you can. Graphite and text to speech, because they run inside the CLI.
+
+## Not decided yet
+
+1. **Should a key that a call makes be kept for you?** Saved encrypted, shown to you once on the request, and never to an agent. Later, another tool could use it unseen. Such a tool would never be on Allow. Claude's pick: yes, after the connectors.
+2. **May an agent get "A repo's rules" on Allow?** That group can turn off what protects `main`, where the queue merges. Claude's pick: yes, if you set it. It's off, no preset has it, and its row says what Allow means, as the row for Specs does. The other way is to leave it out for everybody.
