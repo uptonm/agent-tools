@@ -4,6 +4,7 @@ import {
   approvals,
   changeSettings,
   doneByPlan,
+  endPauses,
   failedTries,
   findRun,
   listRuns,
@@ -242,6 +243,8 @@ export const set = {
     }));
     await takeBackPlan(userId, id);
     const now = new Date();
+    // Its request in Approvals shows nothing after this, and ends.
+    await endPauses(userId, id, now);
     for (const run of await listRuns(userId, now)) {
       if (run.plan === id && NO_WORKER.includes(run.state)) {
         // From any of them: a look can move it from one to the next meanwhile.

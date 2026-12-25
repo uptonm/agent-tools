@@ -2565,6 +2565,34 @@ test.each([
   expect(await waiting(PLAN_PAUSED)).toHaveLength(1);
 });
 
+test("taking a project out ends the pause of its plan, and its request leaves Approvals", async () => {
+  const { task } = await merged();
+  breakMain(2);
+  await look();
+  expect(await firstOf(task)).toMatchObject({
+    ...{ stops: "taken back", wentOnAt: null },
+  });
+  const [paused] = await waiting(PLAN_PAUSED);
+  expect((await decisionOf(paused?.id)).can.yes).toBe(true);
+  await app.set.unpick(OWNER, launch.id);
+  // "Go on" would start nothing, because the yeses are gone. So nothing is left to decide, and the page ends it.
+  expect(await app.findDecision(OWNER, paused?.id ?? "")).toMatchObject({
+    ...{ status: "gone", shown: undefined },
+  });
+  // No look asks again, and what became of the merge stays in the row.
+  await look();
+  expect(await waiting(PLAN_PAUSED)).toEqual([]);
+  expect(await firstOf(task)).toMatchObject({ stops: "taken back" });
+  // Picked again, the plan isn't paused, and nothing starts without a new yes.
+  await app.saveSettings(OWNER, { projects: [PICKED] });
+  await look();
+  expect(await statesOf()).toEqual(["failed"]);
+  expect(await startPlan()).toBe("done");
+  await look();
+  expect(await statesOf()).toEqual(["failed", "works"]);
+  expect(await waiting(PLAN_PAUSED)).toEqual([]);
+});
+
 test("while the commit before the merge still runs its checks, nothing is decided", async () => {
   const { task } = await merged();
   breakMain(2);

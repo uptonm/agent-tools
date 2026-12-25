@@ -317,6 +317,24 @@ export async function stopping(userId: string): Promise<Run[]> {
 }
 
 /**
+ * Ends the pause that a plan's merges keep, without the owner's "Go on": the
+ * plan left the queue, so that press would start nothing.
+ */
+export async function endPauses(userId: string, plan: string, now: Date) {
+  await db()
+    .update(runs)
+    .set({ wentOnAt: now })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.plan, plan),
+        isNotNull(runs.stops),
+        isNull(runs.wentOnAt),
+      ),
+    );
+}
+
+/**
  * Which place a run has among those that have or wait for a worker, from 1.
  * Asked right before each start: with more workers than the owner set, it waits.
  */

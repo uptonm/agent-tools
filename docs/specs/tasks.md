@@ -42,7 +42,7 @@ A text that's longer than your page shows, 20,000 characters, can't get a yes: y
 - When a text changes while the plan waits, your press doesn't count for the new one. You see it again.
 - No agent can answer it. An agent that asks twice for the same plan makes one request.
 - What comes later waits for a new yes, unless a worker of that plan added it. Such a task starts by itself, and you read it before anything of it is merged: see [the merge](#from-a-pull-request-to-the-main-branch).
-- **Taking a project out takes its yeses back.** Its runs that have no worker end, also those that wait for a reader or for their merge: the queue merges nothing for a plan that's gone. Those that work go on. A merge that the queue has noted or made is left alone, and the main branch is watched to the end. Their workers can't add tasks to it any more. Picked again, nothing of it starts without a new yes.
+- **Taking a project out takes its yeses back.** Its runs that have no worker end, also those that wait for a reader or for their merge: the queue merges nothing for a plan that's gone. Those that work go on. A merge that the queue has noted or made is left alone, and the main branch is watched to the end. Their workers can't add tasks to it any more. A pause of that plan ends with it, and its request leaves Approvals: "Go on" would start nothing there. Picked again, nothing of it starts without a new yes.
 - **Only your own yes passes on.** What a worker adds while it's on a task that a worker added waits for your yes, and the worker hears that. "Try again" is no yes to a text, so it changes nothing here.
 
 What this costs: each of your own edits in Linear needs a new yes, and the page can't say who wrote a text.
