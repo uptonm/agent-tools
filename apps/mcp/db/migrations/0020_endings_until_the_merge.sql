@@ -1,1 +1,0 @@
-ALTER TABLE "decisions" ADD COLUMN "encrypted_ending" text;

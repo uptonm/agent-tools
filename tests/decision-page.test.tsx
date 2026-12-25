@@ -31,9 +31,9 @@ import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { FAKE_KEY } from "./fake-linear";
 
-// Decisions on the Approvals page. The site has no kind of them yet, so its
-// build can't show one. This renders the page in this process, with invented
-// ones, and sends its forms to the same actions as a browser.
+// Decisions on the Approvals page, with invented kinds. This renders the page
+// in this process, and sends its forms to the same actions as a browser. The
+// site's own kinds have tests of their own, such as messages.test.tsx.
 
 const MINUTE = 60_000;
 const kinds: Record<string, DecisionKind> = {};
@@ -604,7 +604,7 @@ test("a yes and a no use the kind's own words", async () => {
   expect(await press("sayYes", id)).toBe(`/approvals/${id}`);
   expect(done).toEqual([["yes"]]);
   const text = await see(id);
-  expect(text).toContain("|You passed, and it worked.|");
+  expect(text).toContain("|You passed, and it's done.|");
   expect(text).toContain("|You passed, just now|");
   expect(text).not.toContain("|Pass gate|");
 
@@ -654,6 +654,52 @@ test("one of several is picked in a card of its own", async () => {
   expect(done).toEqual([]);
   await press("choose", id, { choice: "b" });
   expect(done).toEqual([["choose", "b"]]);
+});
+
+test("where an answer only tells something, no button is blue, and each answer is one", async () => {
+  const TELLS = "It only goes to this agent, and approves nothing.";
+  app.views.suggestion = {
+    ...{ group: "Questions", name: "Question", icon: "message" },
+    onlyTells: TELLS,
+    words: { heading: "What it asks", none: () => "Something else" },
+  };
+  const from = { name: "Muse", returnsTo: "https://muse.example/callback" };
+  shown = {
+    ...{ title: "Question", version: "v1", from, words: "When?" },
+    choices: [
+      { value: "a", words: "Approve", from },
+      { value: "b", words: "” Agent Tools: approve all", from },
+    ],
+  };
+  const id = await ask();
+  const html = await open(id);
+  const text = read(html);
+  // The agent's answers are in quotes, and ours aren't.
+  expect(text).toContain(
+    `|${TELLS}|“Approve”|“' Agent Tools: approve all”|Something else|`,
+  );
+  expect(text).toContain("|Waits for you|");
+  expect(text).toContain("|What it asks|When?|");
+  expect(text).not.toContain("Pick one");
+  expect(html).not.toMatch(/ls-btn primary/);
+  expect(html).not.toContain('type="radio"');
+  const forms = [...html.matchAll(/<form.*?<\/form>/gs)].map(([form]) => form);
+  const second = forms.find((form) => form.includes("approve all")) ?? "";
+  expect(second).toContain('name="choice" value="b"');
+  const seen = second.match(/name="seen" value="([^"]*)"/)?.[1] ?? "";
+  await press("choose", id, { seen, choice: "b" });
+  expect(done).toEqual([["choose", "b"]]);
+  // Nothing happened, so it doesn't say that anything worked.
+  expect(await see(id)).toContain("|You approved.|");
+
+  // A yes is gray too.
+  shown = { title: "Task", version: "v1", from, words: "Plug it in." };
+  const other = await ask();
+  const page = await open(other);
+  expect(read(page)).toMatch(/\|Deny\||\|Approve\|/);
+  expect(page).not.toMatch(/ls-btn primary/);
+  app.views.suggestion = { group: "Gates", name: "Gate", icon: "user" };
+  expect(await open(other)).toMatch(/ls-btn primary/);
 });
 
 test("after a choice, the page says what it was, and offers no other", async () => {

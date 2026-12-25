@@ -1,9 +1,15 @@
 name: CI
 
 on:
+  # Only those for main, so a pass always means: together with what main has.
   pull_request:
+    branches: [main]
   push:
     branches: [main]
+    # The site itself commits a spec when the owner says yes to a change, or
+    # when an agent may. That needs no tests and no deploy, and each run costs
+    # minutes. The next pull request checks it with everything else.
+    paths-ignore: ["docs/specs/**"]
 
 # One run at a time on main, so deploys and release numbers stay in order.
 concurrency:
@@ -13,9 +19,48 @@ concurrency:
 permissions: {}
 
 jobs:
+  # The tests take most of the minutes, and a merge changes no file that its
+  # pull request wasn't tested with, unless main has moved since. So this asks
+  # GitHub: does this commit have exactly the files of that pull request's last
+  # one, and did this workflow pass there? With the same files, it was also the
+  # same workflow. Any other answer, or none, runs the tests again.
+  tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      already: ${{ steps.look.outputs.already }}
+    steps:
+      - id: look
+        # When GitHub can't be asked, the tests run and nothing looks broken.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          files() { gh api "$repo/git/commits/$1" --jq .tree.sha; }
+          head=$(gh api "$repo/commits/$GITHUB_SHA/pulls" \
+            --jq "[.[] | select(.merge_commit_sha == \"$GITHUB_SHA\")][0].head.sha // empty")
+          test -n "$head" || { echo "No pull request belongs to this commit."; exit 0; }
+          here=$(files "$GITHUB_SHA")
+          there=$(files "$head")
+          test -n "$here" && test "$here" = "$there" || { echo "Main has other files than $head."; exit 0; }
+          ended=$(gh api "$repo/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$head" \
+            --jq '.workflow_runs[0].conclusion // empty')
+          test "$ended" = success || { echo "The tests of $head didn't pass: '$ended'."; exit 0; }
+          echo "Tested already, as $head."
+          echo "already=true" >> "$GITHUB_OUTPUT"
+
   # One after the other, the tests take ten minutes. Each file builds the hosted
   # app into the same folder, so the parts need a machine each.
   check:
+    needs: tested
+    # Also when `tested` was skipped or broke: only its clear yes leaves this out.
+    if: ${{ !cancelled() && needs.tested.outputs.already != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -102,8 +147,12 @@ jobs:
 
   # Vercel's build runs the migrations: see apps/mcp/vercel.json.
   deploy:
-    needs: check
-    if: github.event_name == 'push'
+    needs: [tested, check]
+    # A job that was left out counts as "skipped", and so does everything after
+    # it, unless it says itself when it runs.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && (needs.check.result == 'success'
+      || (needs.check.result == 'skipped' && needs.tested.outputs.already == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -129,7 +178,9 @@ jobs:
   # After the deploy, so a new CLI never meets an older hosted app.
   release:
     needs: [build-cli, deploy]
-    if: needs.build-cli.outputs.changed == 'true'
+    if: >-
+      ${{ !cancelled() && needs.build-cli.result == 'success' && needs.deploy.result == 'success'
+      && needs.build-cli.outputs.changed == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

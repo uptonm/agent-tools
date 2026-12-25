@@ -22,6 +22,7 @@ import {
   type Permissions,
   settingOf,
 } from "../apps/mcp/access/permissions";
+import { ownToolboxes } from "../apps/mcp/toolboxes";
 import { startInProcess } from "./app-in-process";
 import { ASKED_ON_ALLOW } from "./asked-on-allow";
 import { OWN_PARTS } from "./every-part";
@@ -258,6 +259,12 @@ function expectSame(permissions: Permissions, level: Level) {
       : lastRule(level, tool);
     expect([tool.name, setting]).toEqual([tool.name, expected]);
   }
+  for (const { service, tools } of ownToolboxes) {
+    for (const tool of tools) {
+      const setting = now(permissions, service, tool);
+      expect([tool.name, setting]).toEqual([tool.name, "off"]);
+    }
+  }
 }
 
 test.each([...LEVELS])("an agent that had %p has the same", async (level) => {
@@ -269,7 +276,7 @@ test.each([...LEVELS])("a preset that had %p has the same", async (level) => {
   const preset = await app.findPreset(OWNER, id);
   if (!preset) throw new Error("No such preset.");
   expectSame(preset.permissions, level);
-  // Tasks came after it, and is off in it.
+  // Messages and Tasks came after it, and are off in it.
   expect(preset.newer).toEqual(OWN_PARTS);
 });
 

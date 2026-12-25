@@ -123,6 +123,8 @@ export const itemsOf = (entries: readonly Entry[]): PermissionItem[] => [
   ...Object.keys(GROUPS).flatMap((group) =>
     entries
       .filter(({ connector }) => connector.group === group)
+      // One that's only for the site itself has nothing to set.
+      .filter(({ connector }) => connector.tools.length > 0)
       .flatMap(itemsFor),
   ),
 ];

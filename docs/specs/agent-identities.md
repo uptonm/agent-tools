@@ -85,6 +85,7 @@ Four come with it. In all of them, a connector that isn't off has its Reads on A
 ## Rules that always hold
 
 - An agent can't change permissions, its own or another's, and can't approve anything. That means there is no tool for it, and nothing more: **an agent that may merge on GitHub can merge a change to Agent Tools itself.** Mike accepted that on December 24, 2026.
+- **No agent gets more through another than it has itself.** What another agent can have written waits for your yes in Agent Tools, or the agent that reads it asks you. Only you can make an exception, on Allow, and the row says what it means. There are two: on Allow for Writes in Specs, an agent's change counts as approved, and every agent builds by it. On Allow for Writes in T3 Code, an agent can start others there, and those can do what you can on that machine. No preset comes with either.
 - A change counts from the agent's next call. Requests it may no longer make are cancelled.
 - A new connector is off for every agent that's already in, until you turn it on.
 - When a connector gets a new tool, that follows its column: Reads or Writes, as you set it.

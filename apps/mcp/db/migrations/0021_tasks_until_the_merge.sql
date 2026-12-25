@@ -8,6 +8,11 @@ CREATE TABLE "made" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "task_counts" (
+	"user_id" text PRIMARY KEY NOT NULL,
+	"cant_move" integer NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "tasks" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"user_id" text NOT NULL,
@@ -15,8 +20,12 @@ CREATE TABLE "tasks" (
 	"needs" json NOT NULL,
 	"for_agent_id" uuid,
 	"added_by_agent_id" uuid,
+	"changed_by_agent_id" uuid,
+	"changed_at" timestamp with time zone,
+	"allowed_at" timestamp with time zone,
 	"tries_from" timestamp with time zone,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "tasks_changed_whole" CHECK (("tasks"."changed_by_agent_id" is null) = ("tasks"."changed_at" is null))
 );
 --> statement-breakpoint
 CREATE TABLE "tries" (
@@ -32,14 +41,17 @@ CREATE TABLE "tries" (
 	"settled_at" timestamp with time zone,
 	"encrypted_where" text,
 	"encrypted_report" text,
+	"missing" json,
 	CONSTRAINT "tries_one_taker" CHECK (("tries"."agent_id" is null) <> ("tries"."machine_id" is null)),
 	CONSTRAINT "tries_ended_whole" CHECK (("tries"."ended_at" is null) = ("tries"."ending" is null))
 );
 --> statement-breakpoint
+ALTER TABLE "decisions" ADD COLUMN "encrypted_ending" text;--> statement-breakpoint
 ALTER TABLE "made" ADD CONSTRAINT "made_task_id_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "made" ADD CONSTRAINT "made_try_id_tries_id_fk" FOREIGN KEY ("try_id") REFERENCES "public"."tries"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_for_agent_id_agents_id_fk" FOREIGN KEY ("for_agent_id") REFERENCES "public"."agents"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_added_by_agent_id_agents_id_fk" FOREIGN KEY ("added_by_agent_id") REFERENCES "public"."agents"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "tasks" ADD CONSTRAINT "tasks_changed_by_agent_id_agents_id_fk" FOREIGN KEY ("changed_by_agent_id") REFERENCES "public"."agents"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tries" ADD CONSTRAINT "tries_task_id_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tries" ADD CONSTRAINT "tries_agent_id_agents_id_fk" FOREIGN KEY ("agent_id") REFERENCES "public"."agents"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tries" ADD CONSTRAINT "tries_machine_id_machines_id_fk" FOREIGN KEY ("machine_id") REFERENCES "public"."machines"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

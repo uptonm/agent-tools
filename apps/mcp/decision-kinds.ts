@@ -1,4 +1,5 @@
 import type { DecisionKind } from "./decisions/kind";
+import { QUESTION, questionKind, TASK, taskKind } from "./messages/kinds";
 import { FAILED_TWICE, failedTwice } from "./work/failed-twice";
 
 /**
@@ -9,5 +10,7 @@ import { FAILED_TWICE, failedTwice } from "./work/failed-twice";
  * first, then questions, then what failed twice.
  */
 export const decisionKinds: Readonly<Record<string, DecisionKind>> = {
+  [QUESTION]: questionKind,
+  [TASK]: taskKind,
   [FAILED_TWICE]: failedTwice as DecisionKind,
 };

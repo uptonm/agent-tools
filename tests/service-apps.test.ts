@@ -143,7 +143,8 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
       .filter((each) => !onlyWithApp.includes(each))
       .map(({ label }) => label),
   );
-  // And the parts of Agent Tools itself, which have nothing to connect.
+  // And the parts of Agent Tools itself, which need no app.
+  for (const part of OWN_PARTS) expect(offered).toContain(part);
   expect(offered.size).toBe(
     connectors.length - onlyWithApp.length + OWN_PARTS.length,
   );

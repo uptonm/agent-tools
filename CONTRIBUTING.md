@@ -13,14 +13,34 @@ Whoever does one of these says so to the thread that keeps Linear, in the same m
 - **Finds something,** such as a bug, or a thing that nobody has tried: also when it's fixed right away.
 - **Postpones or drops something:** why, and until when. A list in a thread or in a file is no place for it.
 
+**A decision by Mike goes into [docs/decisions.md](docs/decisions.md) the same day,** also when he made it in a chat or on a call. Whoever hears it adds the line, changes the spec that it touches, and puts it on its issue. A chat is never the only place that has it.
+
 The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
+
+**Before each go-live,** that thread compares the list with [docs/roadmap.md](docs/roadmap.md) and with what's merged. It reads lists for that, not single issues.
+
+## When something needs Mike
+
+He gets a notification from Agent Tools itself, for four things and nothing else: a question for him, his approval, something to test, or a change that needs more access than we have. Never that something is done.
+
+- **It comes from one place, Claude,** so that he doesn't hear the same from several threads. A thread that needs him tells the lead, and the lead passes it on in one block that starts with "**Needs Mike:**".
+- **The block says** what he should do, why only he can do it, and what waits for it. Everything else goes on meanwhile.
+- **It gets an issue in Todo,** with him as the assignee, until he has answered.
+
+## Specs stay true
+
+A spec says how something is, and the code does it. When they differ, one of them is wrong.
+
+- **The spec changes together with the code,** in the same pull request. The part "What changes" says in one line "The spec says the same", or what's different and which issue closes that gap.
+- **Before each go-live,** somebody who didn't write that part reads its spec next to the code and lists what differs. Only for the parts in it, and it's no long round. Each difference is fixed in the code or in the spec, or it gets an issue.
+- **A spec for something that isn't built says so at the top.** Then nobody takes a plan for what's live.
 
 ## What every pull request has
 
 Mike reviews by these texts, often several in a row and weeks later. So half a minute has to be enough to see what changed, what it looks like and how well it's tested. Each text has these parts, in this order. [The template](.github/pull_request_template.md) has them too, and says what goes in each.
 
-1. **Spec and issues.** The section of a spec in `docs/specs` that the change makes true. If the spec doesn't say it yet, change the spec in the same pull request. For work on the repo itself, a section of this guide. Then every issue in Linear that it's for. Only link them: no "Fixes" or "Closes" in front of one, because Linear would then move the issue by itself.
-2. **Pictures, before and after.** Each page that looks different, on a desktop and on a phone. And what the CLI prints, if that changed.
+1. **Spec and issues.** The section of a spec in `docs/specs` that the change makes true. If the spec doesn't say it yet, change the spec in the same pull request: see [above](#specs-stay-true). For work on the repo itself, a section of this guide. Then every issue in Linear that it's for. Only link them: no "Fixes" or "Closes" in front of one, because Linear would then move the issue by itself.
+2. **Pictures, before and after.** The pages that the change is about, on a desktop and on a phone, and the names of the others that look different. And what the CLI prints, if that changed.
 3. **What changes,** as somebody notices it. A few plain sentences.
 4. **Test coverage, before and after.** First how much of the changed code runs in a test. That says more than the number for all code.
 
@@ -39,8 +59,9 @@ bun run pull-request --title "Let an agent in with a preset" --what what.md \
 
 `--base` is the branch that the pull request goes into, and the text compares with that one and names it. Once it's open, the command reads it from there. It pushes only the commit that it's about, and never to `main` or `next`.
 
-- **Look at it first** with `--try <folder>`. It then only writes the text and its files there. The same command without it is quick after that, because the pictures and the coverage of a commit are kept.
-- **After a new commit,** run `bun run pull-request` again, without the rest. Only pictures of your own have to be named again. It replaces only what it made itself. What somebody wrote there stays, also while it ran. This also works after the merge, for a proof that wasn't ready in time.
+- **Look at it first** with `--try <folder>`. It then only writes the text there, with the pictures of all pages that look different. The same command without it is quick after that, because the pictures and the coverage of a commit are kept.
+- **After a new commit,** run `bun run pull-request` again, without the rest. Only `--pictures` and `--show` have to be there again. It replaces only what it made itself. What somebody wrote there stays, also while it ran. This also works after the merge, for a proof that wasn't ready in time.
+- **Name the pages that the change is about** with `--show "Agents"`, and again for more. Without it, the text shows the new pages and those that differ most, up to twelve. It only names the others. More than 100 pictures are never in a text, because nobody looks at that many.
 - **On a machine that others use too,** the heavy work waits for its turn by itself. `--queue <command>` names another way to wait.
 - **Stop it** whenever you like. Everything that it started ends with it.
 - **To leave something out,** say why: `--skip coverage="Only a text changed"`. The reason is then in the pull request. `--skip pictures="..."` works too, and so do both.
@@ -73,4 +94,10 @@ What only runs in a browser counts as not tested, because no test has one. The i
 
 ## Where the pictures are kept
 
-In this repo on GitHub, but not in a branch: under `refs/pictures/<branch>`. They're as private as the code, and `git clone` doesn't fetch them. A branch only keeps its newest ones. For the largest change so far, on 36 pages, they take 9 MB. The command removes those of pull requests that were closed more than 90 days ago.
+On GitHub, as attachments of the pull request, as if you had dropped them into its text. In a private repo, only those who can open the repo see them. Any other address, such as one of a file in the repo, only works in a browser that's signed in to github.com. In an app or a mail, the picture is then missing. So CI refuses a text with such a picture.
+
+- **You can't remove an attachment again.** So look with `--try` first. The command sends each picture only once: it keeps the address in `~/.cache/agent-tools-pull-requests/attachments`, by what's in the picture.
+- **Don't use `<picture>`,** or an address that ends in `#gh-dark-mode-only`. GitHub gives those no address that works without a sign-in. A picture has to be readable on a light and on a dark page.
+- **If GitHub stops taking them,** the command stops with what GitHub said, and leaves the pull request as it was. It sends the same request as `gh pr edit --attach`, and GitHub only describes that one, not the request. So first compare [`attachments.ts`](scripts/pull-request/attachments.ts) with [what `gh` does now](https://github.com/cli/cli/blob/trunk/internal/attachments/client.go). Until it's fixed, make the text with `--try` and drop its pictures into it on GitHub.
+
+The pictures of 75, 76 and 77 are attachments too. But those three texts also link to longer lists in `refs/pictures/` of this repo, so leave that there. Nothing new goes there.

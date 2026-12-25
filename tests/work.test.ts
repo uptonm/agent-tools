@@ -240,8 +240,7 @@ const describe = (
 // The list, and how it loads.
 
 test("Tasks is in the list, off to start with, and its tools are there when somebody asks", () => {
-  const [toolbox] = app.ownToolboxes;
-  expect(app.ownToolboxes).toHaveLength(1);
+  const toolbox = app.ownToolboxes.find(({ service }) => service === "tasks");
   expect(toolbox).toMatchObject({
     service: "tasks",
     label: "Tasks",
@@ -357,7 +356,9 @@ test("whatever runs tools gets one file of Tasks, and nothing but the owner's pa
     "work/overview.ts",
   ]);
   expect(
-    app.ownToolboxes.flatMap(({ tools }) => tools.map(({ name }) => name)),
+    app.ownToolboxes
+      .filter(({ service }) => service === "tasks")
+      .flatMap(({ tools }) => tools.map(({ name }) => name)),
   ).toEqual(EVERY_TOOL);
 });
 

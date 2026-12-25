@@ -1,5 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
+import { messageTools } from "./messages/tools";
 import { taskTools } from "./work/tools";
 
 /**
@@ -74,6 +75,13 @@ const ownToolbox = ({ tools, ...entry }: OwnEntry): OwnToolbox => ({
 /** The parts of Agent Tools itself that have tools. A new one goes here, and nowhere else. */
 const entries: readonly OwnEntry[] = [
   {
+    service: "messages",
+    label: "Messages",
+    about: "Ask the owner to do something or to answer a question",
+    icon: "message",
+    tools: () => messageTools,
+  },
+  {
     service: "tasks",
     label: "Tasks",
     about:
@@ -90,6 +98,7 @@ export const ownToolboxes: readonly OwnToolbox[] = entries.map(ownToolbox);
 
 /** Everything that an agent can be allowed to use. Whatever isn't in this list, none can. */
 export const toolboxes: readonly AnyToolbox[] = [
-  ...connectors,
+  // Those without a tool are only for the site itself: see `onlyFor`.
+  ...connectors.filter(({ tools }) => tools.length > 0),
   ...ownToolboxes,
 ];

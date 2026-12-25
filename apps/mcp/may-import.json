@@ -42,7 +42,7 @@
     "server",
     "toolboxes"
   ],
-  "decision-kinds": ["decisions/kind", "work/failed-twice"],
+  "decision-kinds": ["decisions/kind", "messages/kinds", "work/failed-twice"],
   "decisions": [
     "clock/tell",
     "db/decisions",
@@ -80,6 +80,12 @@
     "decisions/carry-out",
     "work/quiet"
   ],
+  "messages": [
+    "db/messages",
+    "decisions/ask",
+    "decisions/kind",
+    "notify/quoted"
+  ],
   "next.config": [],
   "notify": ["db", "server"],
   "proxy": ["auth/clerk"],
@@ -94,7 +100,7 @@
     "texts/paragraphs"
   ],
   "texts": ["server"],
-  "toolboxes": ["packages/catalog", "work/tools"],
+  "toolboxes": ["messages/tools", "packages/catalog", "work/tools"],
   "work": [
     "access/permissions",
     "approvals/asked-by",
@@ -107,5 +113,6 @@
     "decisions/kind",
     "packages/linear",
     "toolboxes"
-  ]
+  ],
+  "workers": ["calls/tool-context", "packages/t3-code"]
 }

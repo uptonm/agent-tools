@@ -22,6 +22,15 @@ const request = (status: string) => async (database: Pool) => {
   return rows[0] && `/approvals/${rows[0].id}`;
 };
 
+/** What an agent asks the owner, of this kind. A version without messages has none. */
+const decision = (kind: string) => async (database: Pool) => {
+  const { rows } = await database.query(
+    "select id from decisions where kind = $1 order by created_at desc limit 1",
+    [kind],
+  );
+  return rows[0] && `/approvals/${rows[0].id}`;
+};
+
 /** The first preset that comes with the app. A version without presets fails to read it. */
 async function preset(database: Pool) {
   const { rows } = await database.query(
@@ -132,6 +141,16 @@ export const PAGES: readonly PagePlan[] = [
   { name: "A request that waits", path: request("waiting"), state: "in use" },
   { name: "A request that's done", path: request("done"), state: "in use" },
   { name: "Tasks", path: "/tasks", state: "in use" },
+  {
+    name: "A task that waits",
+    path: decision("message-task"),
+    state: "in use",
+  },
+  {
+    name: "A question that waits",
+    path: decision("message-question"),
+    state: "in use",
+  },
   { name: "Activity", path: "/activity", state: "in use" },
   {
     name: "Activity, only agents",

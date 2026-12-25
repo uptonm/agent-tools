@@ -295,6 +295,11 @@ const DEVICES = [
   { name: "iPad", added_at: ago("6 days"), is_on: false },
 ].map((each) => ({ ...each, user_id: OWNER, id: each.name }));
 
+const tokenOf = ({ stack }: Pick<Place, "stack">, agent: string) =>
+  stack.clerk.issueToken(`client-${agent}`, OWNER, {
+    audience: "https://tools.example.com/api/mcp",
+  });
+
 /** Calls a tool as one of the agents does, and returns what it hears, and whether that's an error. */
 export async function callAs(
   { clients, stack }: Pick<Place, "clients" | "stack">,
@@ -302,9 +307,7 @@ export async function callAs(
   tool: string,
   input: Record<string, unknown>,
 ) {
-  const token = stack.clerk.issueToken(`client-${agent}`, OWNER, {
-    audience: "https://tools.example.com/api/mcp",
-  });
+  const token = tokenOf({ stack }, agent);
   const { text, isError } = await clients.callMcp(token, tool, input);
   return { text, isFailure: isError === true };
 }
@@ -341,6 +344,57 @@ async function askForChanges(place: Place) {
   }
 }
 
+/** What only the owner can do or answer. */
+const MESSAGES = [
+  {
+    text: "Plug the backup disk back in",
+    steps:
+      "It's the small black one next to the router.\n\n1. Plug it into the free port at the back\n2. Wait until its light stays on",
+    asked: "40 minutes 20 seconds",
+  },
+  {
+    text: "When may I restart the build server?",
+    answers: "Now\nTonight after 10\nOn Sunday",
+    asked: "12 minutes 20 seconds",
+  },
+];
+
+/** The coding agent sends them, once this version has messages. */
+async function askTheOwner(place: Place) {
+  const { database, clients, unfit } = place;
+  const { rows } = await database.query(
+    "select to_regclass('messages_to_owner') as messages",
+  );
+  if (!rows[0].messages) {
+    unfit.add("messages_to_owner");
+    return;
+  }
+  const [own, level] = [{ agent_id: CODER }, "allow"];
+  const part = { ...own, part: "messages", level };
+  await insert(place, "agent_levels", [{ ...own, service: "messages", level }]);
+  await insert(place, "agent_part_levels", [{ ...part, service_level: level }]);
+  await insert(place, "agent_columns", [{ ...part, ...COLUMNS.allow }]);
+  for (const { asked, ...input } of MESSAGES) {
+    const { text } = await clients.callMcp(
+      tokenOf(place, CODER),
+      "messages_ask_owner",
+      { ...input, confirm: true },
+    );
+    const [message] = text.match(/[0-9a-f-]{36}/) ?? [];
+    if (!message) throw new Error(`The message wasn't sent: ${text}`);
+    for (const table of ["messages_to_owner", "decisions"]) {
+      await database.query(
+        `update ${table} set created_at = now() - $1::interval where id = $2`,
+        [asked, message],
+      );
+    }
+    await database.query(
+      "update activity set created_at = now() - $1::interval, duration_ms = 40 where tool = 'messages_ask_owner' and created_at > now() - interval '2 minutes'",
+      [asked],
+    );
+  }
+}
+
 /** Fills the site as if the owner, a few agents and machines had used it for some weeks. */
 export async function fillWithData(place: Place) {
   const { database } = place;
@@ -357,5 +411,6 @@ export async function fillWithData(place: Place) {
   await insert(place, "activity", CALLS);
   await insert(place, "devices", DEVICES);
   await askForChanges(place);
+  await askTheOwner(place);
   await seenAsBefore(place);
 }
