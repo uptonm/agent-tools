@@ -35,7 +35,7 @@ interface Routing {
   isCordoned(machine: WorkerMachine): Promise<boolean>;
   admit(request: string, machine: WorkerMachine): Promise<boolean>;
   releaseRefused(request: string, machine: WorkerMachine): Promise<boolean>;
-  eligible?(machine: WorkerMachine): Promise<boolean>;
+  eligible?(machine: WorkerMachine, primary: boolean): Promise<boolean>;
 }
 
 /** The host refused the launch, and no other attempt may have arrived. */
@@ -116,7 +116,10 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
           async beforePrepare() {
             if (await routing.isCordoned(machine))
               throw new MachineCordoned([machine.name]);
-            if (routing.eligible && !(await routing.eligible(machine)))
+            if (
+              routing.eligible &&
+              !(await routing.eligible(machine, machine.id === primary.id))
+            )
               throw new StartDeferred(
                 "This worker waits for its eligible machine.",
               );
@@ -210,7 +213,8 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         return [];
       });
       for (const peer of peers) {
-        if (routing.eligible && !(await routing.eligible(peer))) continue;
+        if (routing.eligible && !(await routing.eligible(peer, false)))
+          continue;
         if (peer.canLaunchWhenReachable && (await routing.isCordoned(peer))) {
           cordoned.add(peer.name);
           continue;

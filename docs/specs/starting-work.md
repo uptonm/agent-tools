@@ -41,6 +41,8 @@ Build now, Spike now and Research now are planned controls. They must check the 
 
 The connected T3 Code environment is the primary machine. Set its capacity in **Tasks → Queue**. Open a linked destination in **Machines** and select **Register for queue work** to give it its own capacity. The form starts at 3. In a registered fleet, queue launches use those destinations by environment ID. The Machines and Tasks pages show the occupied places and capacity for each machine. A reachability check through T3 Code supplies online status; an unacknowledged start still occupies a place on its original machine.
 
+A linked Mac takes queue work only after you register it. Verify its worker access boundary before linking or registering it for queue work. That boundary can allow file access while keeping personal sign-ins, the keychain, browser sessions and devices at home out of reach.
+
 | Work | Eligible machine |
 | --- | --- |
 | Ordinary builds and second reads | Primary first, then a reachable registered destination with the repo, model, access and a free place |

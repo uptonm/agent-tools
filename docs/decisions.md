@@ -6,6 +6,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ## December 26, 2026
 
+- **Workers on the second machine may reach personal files after their other access is separated and checked.** Mike approved the power and sleep helper in the same answer. Personal sign-ins, the keychain, browser sessions and devices at home stay out of reach. Linking and registration wait for the access check. The helper has its own issue, UPT-416, and Mike approves its sign-in separately.
 - **Implementation agents merge their own pull requests once the current checks pass.** Mike removed the lead and second-reader gates for now. He set GitHub to accept merge commits only. Update a branch by merging `origin/main` into it, resolving conflicts and pushing normally. Verify the deploy and close out the issue once the change is live. The standing approval boundaries are still in effect. Mike will revisit a connected reviewer after the queue is empty.
 - **A second queue machine uses the native T3 Code desktop app.** Mike waived the separate VM in UPT-408. Workers still use their own provider entries with personal connectors off. The primary and the second machine each start with three places. The primary takes long suites, schedules and work that needs local data. The laptop takes overflow when available. See [queue machines](specs/starting-work.md#queue-machines-and-capacity) and [drain](specs/starting-work.md#drain-a-machine). Mike asked for the work to start by direct dispatch.
 

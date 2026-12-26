@@ -2990,6 +2990,49 @@ const t3Projects = (repo?: string) =>
     nextCursor: null,
   });
 
+test.each(["darwin", undefined])(
+  "a linked machine cannot take work before registration when it reports %s",
+  async (system) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { server, peer } = await connectWorkerMachines();
+    const original = server.state.instead;
+    server.state.instead = async (path, request) => {
+      if (request.headers.get("mcp-name") === "t3_environment_read") {
+        const { params } = await request.clone().json();
+        if (params.arguments.environmentId === peer.environmentId) {
+          return t3Result({
+            environmentId: peer.environmentId,
+            label: peer.label,
+            serverVersion: "0.1.18",
+            ...(system && { platform: { os: system } }),
+          });
+        }
+      }
+      return original?.(path, request);
+    };
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: ["claudeAgent/claude-haiku-5-5"],
+    });
+    const primary = { environment: ENVIRONMENT, name: "workshop" };
+    await saveCordon(OWNER, primary, true);
+    const task = issue("Repair latch");
+    expect(await startPlan()).toBe("done");
+    expect(
+      server.state.used.some(({ tool }) => tool === "t3_thread_launch"),
+    ).toBe(false);
+    const waiting = (await app.overview(OWNER)).plans?.flatMap(
+      ({ tasks }) => tasks,
+    );
+    expect(
+      waiting?.find(({ task: name }) => name === task.identifier)?.is,
+    ).toMatch(/cordoned|in line/);
+    await saveCordon(OWNER, primary, false);
+    await look();
+    expect((await runOf(task)).startEnvironment).toBe(ENVIRONMENT);
+  },
+);
+
 async function testFleet() {
   const { registerOverflow } = await import("../apps/mcp/db/cordons");
   const { server, peer } = await connectWorkerMachines();

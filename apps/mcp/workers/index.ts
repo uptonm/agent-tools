@@ -18,11 +18,19 @@ const runner = (userId: string) =>
     admit: (request, machine) => admitStart(userId, request, machine),
     releaseRefused: (request, machine) =>
       releaseRefusedLaunch(userId, request, machine),
-    async eligible(machine) {
+    async eligible(machine, primary) {
       const machines = await fleet(userId);
+      if (machines.length > 0) {
+        return machines.some(({ environment }) => environment === machine.id);
+      }
+      // Preserve existing Linux and Windows destinations. A Mac link takes
+      // queue work only after the owner registers it. A link listing has no
+      // OS, so decide again on the destination's own reply before launch.
       return (
-        machines.length === 0 ||
-        machines.some(({ environment }) => environment === machine.id)
+        primary ||
+        machine.system === undefined ||
+        machine.system === "linux" ||
+        machine.system === "win32"
       );
     },
   });
