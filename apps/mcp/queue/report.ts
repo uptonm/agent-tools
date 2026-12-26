@@ -148,10 +148,8 @@ async function waits(
 }
 
 /**
- * What a reader says about the pull request that it was started on: fine, or
- * what's wrong. It only ends the reader's own run, which no other run can
- * do. The next look carries it out, for the commit that the queue noted for
- * this reader, and while its author's run still waits for it.
+ * Records a final report from a reader that was already running.
+ * Its report changes only that reader's run.
  */
 async function verdict(reader: Run, said: Report & { words: string }) {
   const { is, words } = said;
@@ -211,7 +209,7 @@ export async function report(
       `The pull request has to be one in the plan's repo: https://${repo ?? "github.com/owner/name"}/pull/ and its number.`,
     );
   }
-  // One that the queue merged for this task before, and took back: merged as it is, it would count as done.
+  // A pull request that was taken back cannot be reported as done.
   const before =
     is === "done" && candidate ? await endedRuns(userId, issueId) : [];
   const wasMerged = before.some(
@@ -223,7 +221,7 @@ export async function report(
   if (wasMerged) {
     throw new ToolError(
       "invalid_input",
-      "The queue merged that pull request before, so it can't be reported again. Open a new one.",
+      "That pull request was already taken back or its revert was unconfirmed. Open a new one.",
     );
   }
   const hub =

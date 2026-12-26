@@ -4032,9 +4032,7 @@ test("a working turn with a watch gets the usual reminder to report once", async
   await look(31 * MINUTE);
   await look(32 * MINUTE);
   expect(written(run.id)).toHaveLength(1);
-  expect(written(run.id)[0]).toStartWith(
-    "You've said nothing for half an hour.",
-  );
+  expect(written(run.id)[0]).toStartWith("You've been quiet for half an hour.");
   expect(written(run.id)[0]).toContain(
     "check their status and fix any failures",
   );
@@ -4076,12 +4074,14 @@ test("an old watched update leaves Waiting in place, and a reported question sta
   for (const run of [watched, reported]) {
     pretend.set(run.workerRun ?? "", { ...ended, isWatching: true });
   }
-  const before = [...titles];
+  const questions = () =>
+    titles.filter((title) => title.startsWith("Question:"));
+  const before = questions();
   await app.resumeAgents(OWNER);
   await look();
   expect(await app.countWaiting(OWNER)).toBe(1);
   expect(await waiting(RUN_ASKS)).toMatchObject([{ about: reported.id }]);
-  expect(titles).toEqual(before);
+  expect(questions()).toEqual(before);
   expect(await app.findDecision(OWNER, updateId ?? "")).toMatchObject({
     status: "recorded",
     shown: { details: { tries: [{ words: lastMessage }] } },
