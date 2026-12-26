@@ -88,7 +88,11 @@ export const TEXTS: Record<string, string> = {
 Sign each release in the workflow that publishes it, with GitHub's own attestations and no key of ours.
 
 - "agent-tools upgrade" checks the signature before it replaces itself, and refuses a file without one.
-- docs/setup.md says how to check a download by hand.
+- docs/setup.md says how to check a download by hand:
+
+\`\`\`
+gh attestation verify agent-tools-linux-x64 --repo acme/agent-tools --signer-workflow acme/agent-tools/.github/workflows/release.yml
+\`\`\`
 
 Done when a release has an attestation, and upgrade refuses a file that somebody changed.`,
   "UPT-305": `Drive has tools for files and folders. Add what people do next to those: read and write comments, list a file's versions and bring one back, and list what's in a shared drive.

@@ -1907,108 +1907,6 @@
   padding: var(--space-8);
 }
 
-.is-phone .q-bar > .ls-grow {
-  display: none;
-}
-
-.is-phone .q-bar > * {
-  width: 100%;
-}
-
-.is-phone .q-bar .ls-tabs {
-  gap: var(--space-4);
-}
-
-.is-phone .q-bar .ls-tabs button {
-  flex: 1 0 auto;
-  justify-content: center;
-  padding-inline: var(--space-8);
-}
-
-.is-phone .q-bar .ls-field-box {
-  width: 100%;
-}
-
-.is-phone .q-bar .ls-kbd {
-  display: none;
-}
-
-/* A task: chip, status, number and where it stands; its title below. */
-.is-phone .q-b .q-line.tree {
-  display: grid;
-  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "chip mark id state act"
-    "title title title title title";
-  align-items: center;
-  gap: 0 var(--space-8);
-  padding: var(--space-4) var(--space-4) var(--space-8)
-    calc(var(--space-12) + (var(--level) - 1) * 20px);
-}
-
-.is-phone .q-b .q-line > .q-chip {
-  grid-area: chip;
-}
-
-.is-phone .q-b .q-line > .q-mark {
-  grid-area: mark;
-}
-
-.is-phone .q-b .q-line > .q-id {
-  grid-area: id;
-}
-
-.is-phone .q-b .q-line > .q-title {
-  grid-area: title;
-}
-
-.is-phone .q-b .q-line.tree > .q-state {
-  display: block;
-  grid-area: state;
-}
-
-.is-phone .q-b .q-line > .q-act {
-  grid-area: act;
-  align-self: center;
-  min-width: 0;
-}
-
-/* An epic: the same, with its automatic switch and its press below. */
-.is-phone .q-b .q-line.epic.tree {
-  grid-template-columns: auto auto auto auto minmax(0, 1fr);
-  grid-template-areas:
-    "caret ring chip id state"
-    "title title title title title"
-    "all all all all all";
-  gap: 0 var(--space-8);
-  padding: var(--space-4) var(--space-12) var(--space-8);
-}
-
-.is-phone .q-b .q-line.epic > .q-caret {
-  grid-area: caret;
-}
-
-.is-phone .q-b .q-line.epic > .q-ring {
-  grid-area: ring;
-}
-
-.is-phone .q-b .q-line.epic.tree > .q-state {
-  justify-self: end;
-  margin: 0;
-}
-
-.is-phone .q-b .q-line.epic > .ls-btn {
-  grid-area: all;
-  justify-content: center;
-  width: 100%;
-  margin-top: var(--space-4);
-}
-
-.is-phone .q-b .q-title .sk-auto {
-  display: flex;
-  margin: var(--space-4) 0 0;
-}
-
 .is-phone .q-b .q-note {
   padding: 0 var(--space-12) var(--space-8);
 }
@@ -2063,7 +1961,7 @@
   min-height: var(--touch);
 }
 
-.is-phone .q-id {
+.is-phone a.q-id {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2110,27 +2008,205 @@
   min-height: var(--touch);
 }
 
-/* A number's link is 44 to a finger, without making its line that tall. */
-.is-phone .q-b .q-line .q-id {
-  margin-block: -6px;
-}
-
-.is-phone .q-b .q-line .q-title {
-  position: relative;
-}
-
 .is-phone .q-needs .q-id,
 .is-phone .q-places .q-id,
 .is-phone .q-b .q-short .q-id {
   margin-block: -12px;
 }
 
-.sk-shell.is-phone .q-switch {
-  padding-block: var(--space-4);
+/*
+ * A phone's frame: one bar on top, and rows of two short lines with their press
+ * at the side. Nothing pulls or bounces past its end, and nothing scrolls
+ * sideways.
+ */
+html:has(.sk-shell[class*="is-"]),
+html:has(.sk-shell[class*="is-"]) body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
-/* Where a row's words and its press meet, the words wrap. */
-.is-phone .q-b .q-line.tree > .q-state {
+.sk-shell[class*="is-"] *,
+.sk-shell[class*="is-"] ~ .ls-overlay,
+.sk-shell[class*="is-"] ~ .ls-overlay *,
+.sk-shell[class*="is-"] .ls-overlay {
+  overscroll-behavior: none;
+}
+
+.sk-shell.is-phone .ls-pagehead {
+  display: none;
+}
+
+.sk-shell.is-phone .sk-corner {
+  top: var(--space-4);
+  height: var(--touch);
+}
+
+.q-top {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 52px;
+  padding: 0 52px 0 var(--space-8);
+  border-bottom: var(--hairline) solid var(--border);
+  background: var(--bg-base);
+}
+
+/* While searching, the field takes what the close button leaves. */
+.q-top > :first-child:not(.ls-segment) {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+
+.q-top .ls-field-box {
+  width: 100%;
+}
+
+.q-top .ls-segment button {
+  padding: 0 var(--space-12);
+  white-space: nowrap;
+}
+
+.is-phone .q-b .q-list,
+.is-phone .q-b .q-now {
+  gap: var(--space-8);
+}
+
+.is-phone .q-group > header {
+  gap: 2px var(--space-8);
+  padding: var(--space-8) var(--space-12);
+}
+
+.is-phone .q-group > header .q-chip {
+  width: 22px;
+}
+
+.is-phone .q-group > header .q-chip .word {
+  display: none;
+}
+
+.q-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title side"
+    "meta meta"
+    "sub sub";
+  align-content: center;
+  align-items: center;
+  column-gap: var(--space-8);
+  padding: var(--space-4) var(--space-8) 6px
+    calc(var(--space-12) + (var(--level, 1) - 1) * 10px);
+  border-top: var(--hairline) solid var(--border);
+  font: var(--text-ui);
+  line-height: 18px;
+}
+
+.q-row.picked {
+  background: var(--bg-selected);
+}
+
+.q-row.you {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.q-row .main {
+  display: contents;
+}
+
+.q-row .main > .own-name {
+  grid-area: title;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.q-row .main > .q-sub {
+  grid-area: sub;
+}
+
+.q-row .meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-6);
+  margin-top: 2px;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-row .meta .q-chip,
+.q-row .meta .q-labels {
+  height: 18px;
+}
+
+.q-row .meta .q-chip {
+  width: 18px;
+}
+
+.q-row .meta .q-state {
+  margin-left: auto;
+}
+
+.q-row .side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+}
+
+.sk-shell.is-phone .q-row .side .ls-btn {
+  justify-content: center;
+  padding: 0 var(--space-12);
+}
+
+/* An epic: its caret, then the same. */
+.q-row.epic {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "caret title side"
+    "caret meta meta";
+  padding-left: var(--space-8);
+  font: var(--text-ui-strong);
+  line-height: 18px;
+}
+
+.q-row.epic > .q-caret {
+  grid-area: caret;
+}
+
+.q-row.epic .sk-auto {
+  display: flex;
+  margin: 0;
+}
+
+.q-linear {
+  margin: 0;
+  padding: 0 var(--space-12) var(--space-4);
+}
+
+/* A block of code in a task's text: wrapped, unless the owner says not to. */
+.q-code {
   min-width: 0;
   white-space: normal;
+}
+
+.q-code .ls-code,
+.q-code pre {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.q-code.wrapped pre,
+.q-code.wrapped pre * {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.untrusted.sk-text {
+  min-width: 0;
+  max-width: 100%;
 }

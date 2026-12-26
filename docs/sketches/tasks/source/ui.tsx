@@ -284,6 +284,63 @@ export function Line({
   // In the tree the chip comes first, and the status stands by the number.
   const isTree = level > 0;
   const isPhone = useSize() === "phone" && isTree;
+  const open = (event: { target: EventTarget }) => {
+    if (!(event.target as Element).closest("button, a, .ls-pop, .ls-overlay")) {
+      onPick(task.id);
+    }
+  };
+  if (isPhone) {
+    return (
+      <>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: a sketch. */}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
+        <div
+          className={`q-row ${standing.is}${picked === task.id ? " picked" : ""}`}
+          style={{ "--level": level } as CSSProperties}
+          onClick={open}
+        >
+          <div className="main">
+            <Name text={task.title} />
+            <div className="meta">
+              <Chip kind={kindOf(task)} isSmall />
+              <Mark task={task} />
+              <span className="q-id">{task.id}</span>
+              <Labels id={task.id} />
+              {!blocked && (
+                <span className={isYou ? "q-state you" : "q-state"}>
+                  {stateOf(all, task)}
+                </span>
+              )}
+            </div>
+            {blocked && <span className="q-sub">{blocked}</span>}
+          </div>
+          {!blocked && (
+            <div className="side">
+              {isYou ? (
+                <Button size="sm">{standing.press}</Button>
+              ) : (
+                // In words, because it says yes to the text.
+                <Now
+                  all={all}
+                  task={task}
+                  isPlain
+                  onPress={() => onNow(task.id)}
+                />
+              )}
+            </div>
+          )}
+        </div>
+        {picked === task.id && (
+          <>
+            <Below all={all} task={task} onNow={() => onNow(task.id)} />
+            <p className="q-linear">
+              <IdLink id={task.id} />
+            </p>
+          </>
+        )}
+      </>
+    );
+  }
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a sketch. */}
@@ -291,11 +348,7 @@ export function Line({
       <div
         className={`q-line ${standing.is}${picked === task.id ? " picked" : ""}${isTree ? " tree" : ""}`}
         style={{ "--level": level } as CSSProperties}
-        onClick={(event) => {
-          if (!(event.target as Element).closest("button, a, .ls-pop, .ls-overlay")) {
-            onPick(task.id);
-          }
-        }}
+        onClick={open}
       >
         {!isTree && <span className="q-caret" />}
         {!isTree && <Mark task={task} />}
@@ -316,9 +369,6 @@ export function Line({
         <span className="q-act">
           {isYou ? (
             <Button size="sm">{standing.press}</Button>
-          ) : isPhone ? (
-            // In words, because it says yes to the text.
-            <Now all={all} task={task} isPlain onPress={() => onNow(task.id)} />
           ) : (
             <>
               <span className="q-wide">

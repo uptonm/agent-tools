@@ -17,6 +17,7 @@ To click through them: `bun source/serve.ts`, then open the address that it prin
 
 - **1200 and wider:** the list and Now side by side, the queue settings under the card.
 - **769 to 1199:** a switch between Tasks and Now, the queue settings in a side panel.
-- **768 and narrower:** the site's tabs at the bottom, the same switch, each row's title below its number, and every menu and setting in a sheet.
+- **768 and narrower:** the site's tabs at the bottom and one bar on top (Tasks or Now, which tasks, search, settings). A row is its title and its press, with type, status, number, labels and state in a line under them. Every menu and setting is a sheet.
+- **Everywhere:** nothing scrolls sideways except a block of code that the owner set not to wrap, and nothing pulls past its end.
 
 New parts, built from the kit's tokens: the chip for what a thing is, the progress ring, the one-line task row, the worker place, the box for what waits for you, the settings under the main card and the scrollbars.

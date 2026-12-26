@@ -1,7 +1,9 @@
 import {
+  BottomSheet,
   Button,
   EmptyState,
   Icon,
+  IconButton,
   SearchField,
   SegmentedControl,
   Tabs,
@@ -74,26 +76,67 @@ function Group({
   const moreDone = done - listedDone;
   const open = total - done - ideas;
 
+  const isPhone = useSize() === "phone";
   const epic = (item: Epic) => {
     const tasks = item.tasks.filter((task) => shows(which, task));
     if (tasks.length === 0) return null;
     const isOpen = !shutEpics.includes(item.id);
     const toStart = openOf(item.tasks);
+    const toggle = (event: { target: EventTarget }) => {
+      const target = event.target as Element;
+      if (target.closest("button, a, .ls-pop, .ls-overlay")) return;
+      setShutEpics((before) =>
+        isOpen
+          ? [...before, item.id]
+          : before.filter((id) => id !== item.id),
+      );
+    };
+    const startAllOfIt = toStart.length > 0 && (
+      <Button
+        size="sm"
+        icon="play"
+        onClick={() => press.onStart(toStart.map(({ id }) => id))}
+      >
+        {`Build all ${toStart.length}`}
+      </Button>
+    );
     return (
       <div key={item.id}>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: a sketch. */}
-        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
-        <div
+        {isPhone ? (
+          // biome-ignore lint/a11y/noStaticElementInteractions: a sketch.
+          // biome-ignore lint/a11y/useKeyWithClickEvents: the same.
+          <div className="q-row epic" onClick={toggle}>
+            <span className="q-caret">
+              <Icon
+                name={isOpen ? "chevron-down" : "chevron-right"}
+                size={14}
+              />
+            </span>
+            <div className="main">
+              <Name text={item.title} />
+              <div className="meta">
+                <Chip kind="Epic" isSmall />
+                <Ring done={doneOf(item.tasks)} total={item.tasks.length} />
+                <span className="q-id">{item.id}</span>
+                <span>
+                  {doneOf(item.tasks)} of {item.tasks.length} done
+                </span>
+              </div>
+            </div>
+            <div className="side">
+              {item.automatic && (
+                <AutomaticPopover isOpen={scene === "automatic"} />
+              )}
+              {startAllOfIt}
+            </div>
+          </div>
+        ) : (
+          // biome-ignore lint/a11y/noStaticElementInteractions: a sketch.
+          // biome-ignore lint/a11y/useKeyWithClickEvents: the same.
+          <div
           className="q-line epic tree"
           style={{ "--level": 1 } as CSSProperties}
-          onClick={(event) => {
-            if ((event.target as Element).closest("button, a, .ls-pop, .ls-overlay")) return;
-            setShutEpics((before) =>
-              isOpen
-                ? [...before, item.id]
-                : before.filter((id) => id !== item.id),
-            );
-          }}
+          onClick={toggle}
         >
           <span className="q-caret">
             <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} />
@@ -110,16 +153,9 @@ function Group({
           <span className="q-state">
             {doneOf(item.tasks)} of {item.tasks.length} done
           </span>
-          {toStart.length > 0 && (
-            <Button
-              size="sm"
-              icon="play"
-              onClick={() => press.onStart(toStart.map(({ id }) => id))}
-            >
-              {`Build all ${toStart.length}`}
-            </Button>
-          )}
+          {startAllOfIt}
         </div>
+        )}
         {isOpen && toStart.length > 0 && (
           <p className="q-note">
             Build all {toStart.length} is your yes to each task's text as it is
@@ -202,43 +238,95 @@ export function DirectionB({ scene }: { scene: Scene }) {
     },
   };
   // Side by side only where both have room. Otherwise it's one or the other.
-  const isWide = useSize() === "wide";
+  const size = useSize();
+  const isWide = size === "wide";
+  const isPhone = size === "phone";
+  const [sheet, setSheet] = useState(false);
+  const [isSeeking, setSeeking] = useState(false);
   const [view, setView] = useState("list");
   const waiting = needsYou(all).length;
+  const filters = (["open", "ideas", "done", "all"] as const).map((id) => ({
+    id,
+    label: `${id[0]?.toUpperCase()}${id.slice(1)}`,
+    count: scene === "empty" ? 0 : COUNTS[id],
+  }));
+  const views = (now: string) => (
+    <SegmentedControl
+      label="What to show"
+      value={view}
+      onChange={setView}
+      options={[
+        { value: "list", label: "Tasks" },
+        { value: "now", label: now },
+      ]}
+    />
+  );
   return (
     <Page all={all} isOpen={scene === "settings"} adapts>
       <div className={isWide ? "q-b" : "q-b one"}>
-        {!isWide && (
+        {size === "middle" && (
           <div className="q-switch">
-            <SegmentedControl
-              label="What to show"
-              value={view}
-              onChange={setView}
-              options={[
-                { value: "list", label: "Tasks" },
-                {
-                  value: "now",
-                  label: waiting > 0 ? `Now · ${waiting} for you` : "Now",
+            {views(waiting > 0 ? `Now · ${waiting} for you` : "Now")}
+          </div>
+        )}
+        {isPhone && (
+          <div className="q-top">
+            {isSeeking ? (
+              <>
+                <SearchField placeholder="Find a task" autoFocus />
+                <IconButton
+                  icon="x"
+                  label="Close search"
+                  onClick={() => setSeeking(false)}
+                />
+              </>
+            ) : (
+              <>
+                {views(waiting > 0 ? `Now · ${waiting}` : "Now")}
+                <span className="ls-grow" />
+                {view === "list" && (
+                  <>
+                    <Button size="sm" icon="filter" onClick={() => setSheet(true)}>
+                      {filters.find(({ id }) => id === which)?.label}
+                    </Button>
+                    <IconButton
+                      icon="search"
+                      label="Find a task"
+                      onClick={() => setSeeking(true)}
+                    />
+                  </>
+                )}
+              </>
+            )}
+            <BottomSheet
+              open={sheet}
+              onClose={() => setSheet(false)}
+              title="Which tasks"
+              items={filters.map(({ id, label, count }) => ({
+                label,
+                description: `${count} of them`,
+                checked: which === id,
+                onSelect: () => {
+                  setWhich(id);
+                  setSheet(false);
                 },
-              ]}
+              }))}
             />
           </div>
         )}
         <div className="q-list" hidden={!isWide && view !== "list"}>
-          <div className="q-bar">
-            <Tabs
-              label="Which tasks"
-              value={which}
-              onChange={(id: string) => setWhich(id as Which)}
-              items={(["open", "ideas", "done", "all"] as const).map((id) => ({
-                id,
-                label: `${id[0]?.toUpperCase()}${id.slice(1)}`,
-                count: scene === "empty" ? 0 : COUNTS[id],
-              }))}
-            />
-            <span className="ls-grow" />
-            <SearchField placeholder="Find a task" kbd="/" />
-          </div>
+          {!isPhone && (
+            <div className="q-bar">
+              <Tabs
+                label="Which tasks"
+                value={which}
+                onChange={(id: string) => setWhich(id as Which)}
+                items={filters}
+              />
+              <span className="ls-grow" />
+              <SearchField placeholder="Find a task" kbd="/" />
+            </div>
+          )}
           {scene === "empty" ? (
             <EmptyState
               icon="checklist"

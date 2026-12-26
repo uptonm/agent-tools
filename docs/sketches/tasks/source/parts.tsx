@@ -1,6 +1,7 @@
 import {
   Button,
   ButtonGroup,
+  CodeBlock,
   DropdownMenu,
   Icon,
   IconButton,
@@ -9,7 +10,7 @@ import {
   StatusIcon,
   Tag,
 } from "@agent-tools/design-kit";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import {
   afterWords,
   DEFAULT_MODEL,
@@ -36,9 +37,35 @@ export const Address = ({ text }: { text: string }) => (
 /** A task's own text, in the box for what somebody else wrote. */
 export const TaskText = ({ text }: { text: string }) => (
   <div className="untrusted sk-text" dir="auto">
-    {text}
+    {/* Every other part is between two fences. */}
+    {text.split(/^```\w*\n?/m).map((part, index) =>
+      index % 2 ? (
+        // biome-ignore lint/suspicious/noArrayIndexKey: parts have no name.
+        <Code key={index} code={part.replace(/\n$/, "")} />
+      ) : (
+        part
+      ),
+    )}
   </div>
 );
+
+/** New: the kit's code block, with a switch for wrapping its lines. */
+function Code({ code }: { code: string }) {
+  const [isWrapped, setWrapped] = useState(true);
+  return (
+    <div className={isWrapped ? "q-code wrapped" : "q-code"}>
+      <CodeBlock plain lineNumbers={false} code={code} />
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-pressed={isWrapped}
+        onClick={() => setWrapped(!isWrapped)}
+      >
+        {isWrapped ? "Don't wrap lines" : "Wrap lines"}
+      </Button>
+    </div>
+  );
+}
 
 /**
  * New: where a task that's under way is, as four marks. Builds, is reviewed,
