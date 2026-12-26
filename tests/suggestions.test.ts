@@ -337,7 +337,7 @@ test("a yes that doesn't work is tried again, and can be dropped", async () => {
     id: third.id,
     status: "saving",
     message:
-      "The owner said yes. As far as Agent Tools knows, it isn't in the text yet, so check again later.",
+      "It was approved. As far as Agent Tools knows, it isn't in the text yet, so check again later.",
   });
   const fourth = await suggest(muse, NIGHTLY, LONGER);
   expect(await app.drop(OWNER, id)).toBe("dropped");
@@ -515,7 +515,7 @@ test("no goes to all that the owner saw, with their sentence", async () => {
     expect(await fake.outcome(agent.agentId, suggestion.id)).toEqual({
       id: suggestion.id,
       status: "denied",
-      message: "The owner said no.",
+      message: "It was denied.",
       answer: "Keep it at 2.",
     });
   }
@@ -2383,7 +2383,7 @@ test("a new text is in there with all of its sections, and is all that was appro
 
 test.each([
   ["reworded", "merged with other words"],
-  ["closed", "closed and not merged"],
+  ["closed", "closed without merging"],
 ] as const)(
   "one that the owner's repo has %s is over, and its agent hears it",
   async (ended, words) => {

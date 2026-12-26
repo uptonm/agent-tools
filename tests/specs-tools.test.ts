@@ -386,7 +386,7 @@ test("a changed spec is what the owner approved, until they accept the change", 
     ...{ status: "changed", title: "Backups", approvedText: FIRST },
   });
   expect(note).toBe(
-    "The repo has something else by now, and the owner hasn't approved that. Build by approvedText, also when your checkout has the other one.",
+    "The repo has something else by now, and that version hasn't been approved. Build by approvedText, also when your checkout has the other one.",
   );
   // What isn't as they approved it is on top.
   expect(inShort(await listSpecs())).toEqual([
@@ -416,8 +416,7 @@ test("a new spec is only counted, until the owner accepts it", async () => {
   const alerts = "docs/specs/alerts.md";
   repo.push({ [alerts]: "# Alerts\n\nAll of them.\n" });
   await later();
-  const one =
-    "1 spec is new in its repo, and the owner hasn't approved it yet.";
+  const one = "1 spec is new in its repo and has yet to be approved.";
   const listed = await listSpecs();
   expect(inShort(listed).toSorted()).toEqual([
     `${BACKUPS} approved`,
@@ -444,7 +443,7 @@ test("a new spec is only counted, until the owner accepts it", async () => {
   recipes.push({ "docs/specs/cake.md": "It rises once." });
   await later();
   expect((await listSpecs()).note).toBe(
-    "2 specs are new in their repos, and the owner hasn't approved them yet.",
+    "2 specs are new in their repos and have yet to be approved.",
   );
   expect((await listSpecs({ repo: "octo/recipes" })).note).toBe(one);
 
@@ -459,7 +458,7 @@ test("a new spec is only counted, until the owner accepts it", async () => {
 test("a text that can't be shown is never just missing", async () => {
   const long = "docs/specs/long.md";
   repo.push({ [long]: "a".repeat(200_001) });
-  const why = "What the owner approved can't be read here";
+  const why = "The approved text can't be read here";
   await begin();
   const before = await getSpec(long);
   expect(before.spec).toMatchObject({ status: "approved" });
@@ -497,7 +496,7 @@ test("a spec that somebody deleted still counts, until the owner accepts that", 
   const { spec, note } = await getSpec(BACKUPS);
   expect(spec).toMatchObject({ status: "deleted", approvedText: FIRST });
   expect(note).toBe(
-    "The file is gone from the repo, and the owner hasn't accepted that. Build by approvedText until they do.",
+    "The file is gone from the repo, and the deletion hasn't been accepted. Build by approvedText until it is.",
   );
   const found = [{ heading: "How long copies are kept" }];
   expect(await search({ query: "kept" })).toMatchObject({
@@ -539,7 +538,7 @@ test("a deleted spec that can't be shown says both", async () => {
   const { spec, note } = await getSpec(BACKUPS);
   expect(spec.status).toBe("deleted");
   expect(note).toStartWith("The file is gone from the repo");
-  expect(note).toContain("What the owner approved can't be read here");
+  expect(note).toContain("The approved text can't be read here");
 });
 
 test("what isn't a spec, and what's in a repo that's gone, sound the same", async () => {
@@ -555,7 +554,7 @@ test("what isn't a spec, and what's in a repo that's gone, sound the same", asyn
     error: {
       code: "not_found",
       message:
-        "There's no such spec, or the owner hasn't approved it. specs_list_specs says what each one is called.",
+        "There's no such spec, or it hasn't been approved. specs_list_specs says what each one is called.",
     },
   });
   for (const spec of [

@@ -120,6 +120,7 @@
     "repo-texts/leftovers"
   ],
   "messages": [
+    "db/approval-answers",
     "db/messages",
     "decisions/ask",
     "decisions/kind",

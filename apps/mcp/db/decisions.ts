@@ -363,6 +363,27 @@ export async function readIfPossible(
   return row && tryRow(row);
 }
 
+/** The decision for a saved request of a part that uses its own request ID. */
+export async function decisionIdAbout(
+  userId: string,
+  kind: string,
+  about: string,
+) {
+  const [row] = await db()
+    .select({ id: decisions.id })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        eq(decisions.kind, kind),
+        eq(decisions.about, about),
+      ),
+    )
+    .orderBy(desc(decisions.createdAt))
+    .limit(1);
+  return row?.id;
+}
+
 /** With these statuses and of these kinds, newest first. */
 export async function listDecisions(
   userId: string,

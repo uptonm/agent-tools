@@ -46,7 +46,7 @@ function toAnswer({ id, status }: SavedCall): SavedAnswer {
     message:
       status === "waiting"
         ? `The owner has to approve this first, so it didn't run yet. To get the answer, ${getAnswer}. They have ${HOURS_TO_DECIDE} hours and may take a while, so tell them it's waiting, and check again later. Don't send this call again.`
-        : `You sent this same call before, and the owner has decided. To get the answer, ${getAnswer}. Don't send this call again.`,
+        : `You sent this same call before, and it has been decided. To get the answer, ${getAnswer}. Don't send this call again.`,
   };
 }
 

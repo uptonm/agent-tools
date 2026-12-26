@@ -1702,7 +1702,7 @@ test("a worker and a reader hear which specs aren't as the owner approved them, 
   expect(await startPlan()).toBe("done");
   const author = await runOf(task);
   const told = textOf(author);
-  expect(told).toContain("Build by what they approved, and not by what the");
+  expect(told).toContain("Build by the approved text.");
   expect(told).toContain(command(lamp));
   // It's ours, so it's no part of the task that the owner approved, and no reader gets it as that.
   expect(taskOf(author)).toBe(
@@ -1731,7 +1731,7 @@ test("what's said about the specs: which text counts, and a file's own name only
   expect(note({})).toBe("");
   const list = "agent-tools specs list-specs --repo acme/web";
   expect(note({ unapproved: 7 })).toBe(
-    `Files in docs/specs that the owner never approved: 7. Go by one of those only where the task itself names it.\n\nThis lists the specs that the owner approved, and which of them the repo has differently:\n${list}`,
+    `Files in docs/specs that have never been approved: 7. Go by one of those only where the task itself names it.\n\nThis lists the approved specs and which ones differ in the repo:\n${list}`,
   );
   // Nobody knows, and a worker can look for itself.
   const unsure = note({ isSure: false });
@@ -3099,6 +3099,7 @@ test("a second reader reads the pull request, and then the queue merges exactly 
     "A change to a spec is right when it only says what this pull request makes true",
     "Any other change to a spec that the task doesn't ask for is wrong",
     `${task.identifier} Fix the gate\n\nHow to: Fix the gate`,
+    "as the owner approved it.",
   ]) {
     expect(text).toContain(part);
   }
@@ -3152,6 +3153,21 @@ test("a second reader reads the pull request, and then the queue merges exactly 
   expect((await runOf(task)).state).toBe("done");
   expect(stateOf(task)).toBe("completed");
   expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+});
+
+test("a reader gives no personal credit to an approval for a different task version", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const author = await runOf(task);
+  await database.query(
+    "update tasks set version = 'new version' where issue_id = $1",
+    [task.id],
+  );
+  const report = await machine();
+  ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+  const reader = await readerOf(task);
+  expect(reader.text).toContain("as it was approved.");
+  expect(reader.text).not.toContain("as the owner approved it.");
 });
 
 test("checks that are listed as passed aren't all of them while a workflow run of that commit goes on", async () => {
@@ -5497,6 +5513,28 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({
     details: { tasks: [expect.objectContaining({ text: gate.description })] },
   });
+  const worker = await machine();
+  ok(
+    await worker(REPORT, {
+      run: run.id,
+      is: "question",
+      words: "Which bolts?",
+    }),
+  );
+  const [question] = await waiting(RUN_ASKS);
+  if (!question) throw new Error("No question from the worker.");
+  expect(
+    (await delegateDecision(question.id, "answer", "Use the longer bolts."))
+      .isError,
+  ).toBeFalsy();
+  ok(await worker(REPORT, { ...fine(run.id), pullRequest: pull(3) }));
+  const reader = await readerOf(gate);
+  expect(reader.text).toContain("as “Akira” for the owner approved it.");
+  expect(reader.text).toContain(
+    "“Muse” for the owner answered:\nUse the longer bolts.",
+  );
+  expect(reader.text).toContain("Which bolts?");
+  expect(reader.text).not.toContain("as the owner approved it");
 });
 
 test("Activity identifies and links two different delegated plans with the same answer", async () => {

@@ -90,7 +90,7 @@ export interface NewText {
 
 /** A yes is for one commit. Whatever somebody adds to that branch later, this stays true. */
 const aboutPull = (commit: string) =>
-  `The owner said yes to commit ${commit} in Agent Tools, and to nothing after it. It's here because GitHub took no commit on the main branch.`;
+  `Commit ${commit} was approved in Agent Tools, and nothing after it. It's here because GitHub took no commit on the main branch.`;
 
 /**
  * One commit on the main branch of a repo, and the copy has it right after.

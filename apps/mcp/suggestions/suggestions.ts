@@ -29,6 +29,7 @@ import {
   takeLook,
 } from "../db/suggestions";
 import { ask } from "../decisions/ask";
+import { delegationAbout } from "../decisions/delegation";
 import {
   type Answered,
   type Asked,
@@ -84,19 +85,18 @@ const OUTCOMES = {
     "The owner hasn't decided yet. They can take as long as they like, so check again later, and don't suggest it again.",
   // Also once all tries have failed, until the owner has another go or drops it.
   saving:
-    "The owner said yes. As far as Agent Tools knows, it isn't in the text yet, so check again later.",
-  saved: "The owner said yes, and it's in the text.",
+    "It was approved. As far as Agent Tools knows, it isn't in the text yet, so check again later.",
+  saved: "It was approved, and it's in the text.",
   proposed:
-    "The owner said yes, and it waits in a pull request, because it couldn't be saved right away. It's in the text once that's merged. Don't suggest it again.",
+    "It was approved and waits in a pull request because it couldn't be saved right away. It's in the text once that's merged. Don't suggest it again.",
   reworded:
-    "The owner said yes, and its pull request was merged with other words. Read the text to see what it says now.",
+    "It was approved, and its pull request was merged with other words. Read the text to see what it says now.",
   closed:
-    "The owner said yes, but its pull request was closed and not merged, so it isn't in the text. Don't suggest it again unless they ask for it.",
-  failed:
-    "The owner said yes, but it couldn't be saved. They know that, and can try again.",
+    "It was approved, but its pull request was closed without merging, so it isn't in the text. Suggest it again only if asked.",
+  failed: "It was approved, but it couldn't be saved. The owner can try again.",
   dropped:
-    "The owner said yes, but it couldn't be saved, and then they dropped it. The last try may still have worked, so read the text to be sure.",
-  denied: "The owner said no.",
+    "It was approved, but it couldn't be saved and was dropped. The last try may still have worked, so read the text to be sure.",
+  denied: "It was denied.",
   outdated:
     "The text has changed since, so this no longer fits. Read it again, and suggest it again if it's still needed.",
   replaced: "You suggested something else for the same paragraph since.",
@@ -108,8 +108,9 @@ export interface Outcome {
   readonly id: string;
   readonly status: keyof typeof OUTCOMES;
   readonly message: string;
-  /** What the owner wrote with a no. */
+  /** The reason supplied with a no. */
   readonly answer?: string;
+  readonly answeredForOwner?: { readonly by: string; readonly at: string };
   /** Of the pull request, when it's in one. */
   readonly link?: string;
 }
@@ -348,7 +349,23 @@ export function suggestionsFor(home: Home) {
     else await withdrawEmpty(await endUnreadable({ agentId }));
     const found = await fetchOutcome(kind, agentId, id);
     if (!found) throw missing;
-    return outcomeOf({ id, ...found });
+    const { userId, request, result } = found;
+    const answeredForOwner = [
+      "saving",
+      "saved",
+      "proposed",
+      "reworded",
+      "closed",
+      "failed",
+      "dropped",
+      "denied",
+    ].includes(result.status)
+      ? await delegationAbout(userId, kind, request)
+      : undefined;
+    return {
+      ...outcomeOf({ id, ...result }),
+      ...(answeredForOwner && { answeredForOwner }),
+    };
   }
 
   /**

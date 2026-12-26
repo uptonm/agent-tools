@@ -266,6 +266,21 @@ test("newer delegated spec acceptances do not displace a plan's attribution", as
   expect(page).toMatch(/\|Decided\|.*\|Answered by\|Akira\|for you\|/s);
   expect(page).toContain("|Specs accepted for you|");
   expect(page).not.toContain("You started it");
+  const { default: Detail } = await import(
+    "../apps/mcp/app/(modules)/approvals/[id]/page"
+  );
+  const mixed = id.replace(/[a-f]/, (letter) => letter.toUpperCase());
+  expect(mixed).not.toBe(id);
+  const stream = await renderToReadableStream(
+    await Detail({
+      params: Promise.resolve({ id: mixed }),
+      searchParams: Promise.resolve({}),
+    }),
+  );
+  await stream.allReady;
+  const detail = read(await new Response(stream).text());
+  expect(detail).toMatch(/\|Answered by\|Akira\|for you\|/);
+  expect(detail).not.toContain("You started it");
   delete kinds["start-plan"];
 });
 

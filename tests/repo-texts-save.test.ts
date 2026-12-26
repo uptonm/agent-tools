@@ -734,7 +734,7 @@ function expectApproved(text = SECOND) {
   expect(textOn(pull?.head)).toBe(text);
   expect(pull).toMatchObject({
     title: "Change Backups",
-    body: `The owner said yes to commit ${last?.sha} in Agent Tools, and to nothing after it. It's here because GitHub took no commit on the main branch.`,
+    body: `Commit ${last?.sha} was approved in Agent Tools, and nothing after it. It's here because GitHub took no commit on the main branch.`,
   });
 }
 
@@ -963,7 +963,7 @@ test("each part of a pull request that isn't as approved is put right", async ()
     expect(last?.files.has("docs/more.md")).toBe(false);
     expect(pull.title).toBe("Put back Backups");
     expect(pull.body).toStartWith(
-      `The owner said yes to commit ${last?.sha} in Agent Tools, and to nothing after it. `,
+      `Commit ${last?.sha} was approved in Agent Tools, and nothing after it. `,
     );
     expect(pull.body).toEndWith("main branch.");
     expect(repo.pulls).toHaveLength(1);
@@ -1032,7 +1032,9 @@ test("what an agent adds to the pull request isn't what the owner approved", asy
   // Its text still says which commit that was.
   const approved = repo.branches.get(ownBranch() ?? "")?.at(-1)?.sha ?? "";
   pushTo(ownBranch());
-  expect(repo.pulls[0]?.body).toContain(`${approved} in Agent Tools, and to`);
+  expect(repo.pulls[0]?.body).toContain(
+    `Commit ${approved} was approved in Agent Tools, and nothing after it.`,
+  );
   repo.merge();
   expect(repo.last?.message).toMatch(/^Approval: /m);
   await lookAgain();
@@ -1253,7 +1255,7 @@ test("a pull request that the owner closes ends it, and the daily look finds tha
   expect(await suggest(NIGHTLY, LONGER)).toMatchObject({ status: "closed" });
   expect(await app.specs.outcome(atlas.agentId, suggested.id)).toMatchObject({
     ...{ status: "closed", link: repo.pulls[0]?.html_url },
-    message: expect.stringContaining("closed and not merged"),
+    message: expect.stringContaining("closed without merging"),
   });
   expect(await suggest(NIGHTLY, LONGER)).toMatchObject({ status: "waiting" });
   // The owner's yes to that one is a new one.

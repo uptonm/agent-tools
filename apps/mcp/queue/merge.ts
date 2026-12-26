@@ -251,11 +251,22 @@ async function newReader(
   if (model === undefined || repo === undefined) return undefined;
   const id = randomUUID();
   const specs = await noteOnSpecs(userId, repo);
+  const yes = (await approvals(userId)).get(run.issueId);
   const reader = {
     ...{ id, issueId: run.issueId, task: run.task, plan: run.plan, model },
     ...{ attempt, version: run.version, startedAt: now },
     ...{ reads: run.id, commit, pullRequest },
-    text: textForReader(run, repo, id, commit, specs),
+    text: textForReader(
+      run,
+      repo,
+      id,
+      commit,
+      specs,
+      yes?.version === run.version &&
+        (!run.startedAt || yes.approvedAt <= run.startedAt)
+        ? yes
+        : undefined,
+    ),
   };
   return (await addRun(userId, reader))
     ? { ...reader, toldAt: null }
