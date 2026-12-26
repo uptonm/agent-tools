@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { NotSure, ToolError } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
-import { changeObservedRun, type Run, reportedQuestion } from "../db/queue";
+import {
+  changeObservedRun,
+  type Run,
+  reportedQuestion,
+  withWorkingRun,
+} from "../db/queue";
 import { isUnfinished, lastAnswerAt, record } from "../decisions/ask";
 import { isOwnerUpdate } from "../texts/owner-update";
 import { workersOf } from "../workers";
@@ -33,11 +38,13 @@ export const sendingAnswer = () =>
 /** An answer never accounts for any text the worker wrote while it waited. */
 export async function deliverAnswer(
   run: Run,
-  workerRun: string,
   approvalId: string,
   text: string,
 ): Promise<void> {
-  const turn = await workersOf(run.userId).write(workerRun, text);
+  const turn = await withWorkingRun(run, (worker) =>
+    workersOf(run.userId).write(worker, text),
+  );
+  if (turn === undefined) return;
   try {
     await changeObservedRun(run, {
       workerTurn: { kind: "answer", id: turn, approvalId },
@@ -169,9 +176,14 @@ async function remind(
   const claimed = { ...run, workerTurn: claim, heardAt: now };
   const never = run.reads ? NEVER : NEVER_MAIN;
   const text = `This reminder comes from the queue. The owner has not seen what you wrote, and nobody has answered or approved anything. If you need the owner's answer, send your whole question using the question report. Otherwise go on with your task or report with the command you started with. ${never}`;
-  let retryTurn: string;
+  let retryTurn: string | undefined;
   try {
-    retryTurn = await workersOf(run.userId).write(run.workerRun, text);
+    retryTurn = await withWorkingRun(
+      claimed,
+      (thread) => workersOf(run.userId).write(thread, text),
+      run.state === "asks" ? "asks" : "works",
+    );
+    if (retryTurn === undefined) return;
   } catch (error) {
     if (error instanceof NotSure) return;
     const refused = error instanceof ToolError && CLEAR_NO.includes(error.code);

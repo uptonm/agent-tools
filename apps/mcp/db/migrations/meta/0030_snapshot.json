@@ -1,5 +1,5 @@
 {
-  "id": "4be8dd74-ebee-4c9f-a66a-de615c129946",
+  "id": "bcd0e2b4-6af6-485a-bff8-b0cea23b6056",
   "prevId": "ed8508ac-e978-4031-853e-0d3143ee32a0",
   "version": "7",
   "dialect": "postgresql",
@@ -963,12 +963,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "encrypted_context": {
-          "name": "encrypted_context",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "asked_by": {
           "name": "asked_by",
           "type": "json",
@@ -1913,6 +1907,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "routing": {
+          "name": "routing",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
+        },
         "worker_run": {
           "name": "worker_run",
           "type": "text",
@@ -2000,12 +2000,6 @@
         "last_words": {
           "name": "last_words",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "worker_turn": {
-          "name": "worker_turn",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -2127,6 +2121,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "labels": {
+          "name": "labels",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
         },
         "plan": {
           "name": "plan",

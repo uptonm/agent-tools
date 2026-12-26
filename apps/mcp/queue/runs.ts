@@ -1,8 +1,7 @@
 import { readPause } from "../db/pause";
 import {
-  approvals,
-  changeRun,
   changeRunWith,
+  endRun,
   findRun,
   type Run,
   type RunChange,
@@ -10,12 +9,19 @@ import {
   type RunState,
   stopping,
   type Transaction,
-  takeBack,
+  withWorkingRun,
 } from "../db/queue";
 import { askIn, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
 import { notify } from "../notify/notify";
+import { workersOf } from "../workers";
 import { complete, putBack } from "./linear";
 import { stamp, withWords } from "./text";
+
+/** Deliver only while this worker can still go on. */
+export const writeWorker = (
+  run: Pick<Run, "userId" | "id" | "workerRun">,
+  text: string,
+) => withWorkingRun(run, (worker) => workersOf(run.userId).write(worker, text));
 
 /** Their entries in `decision-kinds.ts`. */
 export const START_PLAN = "start-plan";
@@ -77,6 +83,7 @@ export async function putToOwner(
   kind: Asks,
   words: string,
   notice: { readonly title: string; readonly text: string },
+  also?: (transaction: Transaction) => Promise<void>,
   asRead?: RunRead,
 ): Promise<boolean> {
   const { userId, id } = run;
@@ -94,6 +101,7 @@ export async function putToOwner(
     asks,
     async (transaction) => {
       await endQuestions(run, transaction);
+      await also?.(transaction);
       tell = await askIn(transaction, userId, { kind, about: id, notice });
     },
     asRead,
@@ -137,7 +145,7 @@ export const LOOK_MS = 300_000;
 
 /** With these, a run isn't over. Only `waits` and `works` take a worker's place. */
 export const OPEN: readonly RunState[] = [
-  ...(["waits", "works", "asks"] as const),
+  ...(["waits", "works", "asks", "handoff", "reported"] as const),
   ...(["read", "merging", "landing", "merged", "reverting"] as const),
 ];
 
@@ -160,8 +168,8 @@ export const isHeld = async (userId: string, plan: string) =>
 /**
  * Ends a run, and only from the state that it was read in: a report that came
  * in since then counts, and this doesn't. Only the owner's stop ends any run
- * that isn't over. Linear hears of it first: a look that breaks off after that
- * does it again, and an issue that's already where it goes stays there.
+ * that isn't over. The run keeps its place until Linear heard of its end.
+ * A look that breaks off tries again, and an issue that's already there stays there.
  * `stopped` is no failed try. A reader's end changes nothing in Linear, and
  * no yes: the task is its author's. A run never ends before its task's yes:
  * a look that began before the yes ends it too, and that try has to count.
@@ -175,17 +183,20 @@ export async function end(
 ): Promise<void> {
   const { userId, id, issueId } = run;
   const still = await findRun(userId, id);
-  if (!still || !from.includes(still.state)) return;
+  if (!still) return;
   const move = state === "done" ? complete : putBack;
-  if (!still.reads) await move(userId, issueId);
-  const yes = (await approvals(userId)).get(issueId)?.approvedAt;
-  const endedAt = yes && yes > now ? yes : now;
-  const ended = await changeRun(run, from, { ...more, state, endedAt });
-  // A task that's done needs no yes any more.
-  if (ended && state === "done" && !still.reads) {
-    await takeBack(userId, issueId);
-  }
+  await endRun(still, from, { state, now, more }, () => move(userId, issueId));
 }
+
+/** A terminal builder report reserves the run before anything changes in Linear. */
+export const REPORTED_FAILED = "reported failed";
+
+export const unreviewedReportOf = (run: Run) =>
+  run.state === "reported"
+    ? run.lastWords === REPORTED_FAILED
+      ? "failed"
+      : "done"
+    : undefined;
 
 /**
  * A worker waits for the owner: it asked, or it ended without a report. Its
@@ -208,6 +219,7 @@ export async function needsOwner(
     RUN_ASKS,
     words,
     notice,
+    undefined,
     observed ? run : undefined,
   );
 }

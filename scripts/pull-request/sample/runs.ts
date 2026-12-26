@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { seal } from "@agent-tools/internal";
+import { REVIEW_SENT_BACK } from "../../../apps/mcp/queue/routing";
 import {
   MERGE_YOURSELF,
   PLAN_PAUSED,
@@ -7,7 +8,7 @@ import {
   RUN_ASKS,
   WORKER_UPDATE,
 } from "../../../apps/mcp/queue/runs";
-import { stamp } from "../../../apps/mcp/queue/text";
+import { foundByEach, stamp } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
 import { ago, insert, type Place } from "./data";
 
@@ -110,14 +111,42 @@ export async function addRuns(
   ];
   await add({
     ...{ ...read, state: "asks", asked: "3 hours", pull_request: pull(41) },
-    question: wrongs.join("\n\n"),
+    model: "claudeAgent/claude-sonnet-5-6",
+    routing: {
+      difficulty: "Standard",
+      risk: "Routine",
+      raisedByScan: false,
+      choice: {
+        pool: "Standard",
+        model: "claudeAgent/claude-sonnet-5-6",
+        effort: "medium",
+        family: "claude",
+        reason: "order",
+      },
+    },
+    last_words: READ_TWICE,
+    question: foundByEach(wrongs.map((report) => ({ report }))),
   });
   for (const [index, report] of wrongs.entries()) {
     await add({
       ...{ ...about(pictures), state: "failed", reads: read.id, report },
-      ...{ model: "sonnet", commit: COMMIT, pull_request: pull(41) },
+      ...{ model: "codex/gpt-6.2-sol", commit: COMMIT, pull_request: pull(41) },
+      routing: {
+        difficulty: "Standard",
+        risk: "Routine",
+        raisedByScan: false,
+        choice: {
+          pool: "Routine",
+          model: "codex/gpt-6.2-sol",
+          effort: "medium",
+          family: "codex",
+          reason: "headroom",
+        },
+      },
       asked: `${2 - index} hours`,
       ended_at: ago(`${110 - index * 60} minutes`),
+      told_at: ago(`${110 - index * 60} minutes`),
+      last_words: REVIEW_SENT_BACK,
     });
   }
   await ask(READ_TWICE, read.id, `${read.task} was read twice`);

@@ -198,6 +198,7 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
     limit = 10,
     maxCharsPerItem = 500,
     beforePosition,
+    afterPosition,
     itemId,
     textOffset = 0,
   } = input;
@@ -231,9 +232,14 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
   const matching = all.filter((item) =>
     itemId !== undefined
       ? item.itemId === itemId
-      : beforePosition === undefined || item.position < Number(beforePosition),
+      : (beforePosition === undefined ||
+          item.position < Number(beforePosition)) &&
+        (afterPosition === undefined || item.position > Number(afterPosition)),
   );
-  const page = matching.slice(-Number(limit));
+  const page =
+    afterPosition === undefined
+      ? matching.slice(-Number(limit))
+      : matching.slice(0, Number(limit));
   const hasMore = matching.length > page.length;
   const run = found.status === "idle" ? null : (found.runs.at(-1) ?? null);
   return {

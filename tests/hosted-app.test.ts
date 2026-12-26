@@ -17,7 +17,7 @@ import {
   waysOn,
 } from "./clients";
 import { appsOfCases, CONNECTOR_CASES } from "./connector-cases";
-import { EVERY_TOOL } from "./every-part";
+import { EVERY_MACHINE_TOOL } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -102,7 +102,7 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   // Every tool but those of the services that this server has no app for,
   // and then those of Agent Tools itself.
   expect(mcp.tools.map(({ name }) => name)).toEqual(
-    EVERY_TOOL.map(({ name }) => name).filter(
+    EVERY_MACHINE_TOOL.map(({ name }) => name).filter(
       (name) => !/^(google|github|cloudflare)_/.test(name),
     ),
   );
