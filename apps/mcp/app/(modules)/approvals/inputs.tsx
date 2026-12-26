@@ -49,7 +49,7 @@ export function readInputs(
     const name = wordsOf(key);
     const secret = secretInputs?.includes(key);
     const text = textOf(
-      !secret && inputForApproval ? inputForApproval(key, value) : value,
+      !secret && inputForApproval ? inputForApproval(key, value, given) : value,
     );
     if (secret) {
       inputs.short.push({

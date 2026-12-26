@@ -5,24 +5,29 @@ function visit(
   value: unknown,
   isSecret: (name: string) => boolean,
   mask: (value: unknown) => unknown,
-  secret = false,
   clean: (value: unknown) => unknown = (value) => value,
 ): unknown {
   if (Array.isArray(value))
-    return value.map((item) => visit(item, isSecret, mask, secret, clean));
+    return value.map((item) => visit(item, isSecret, mask, clean));
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value).map(([name, inner]) => [
         clean(name),
-        visit(inner, isSecret, mask, secret || isSecret(name), clean),
+        isSecret(name) ? mask(inner) : visit(inner, isSecret, mask, clean),
       ]),
     );
   }
-  return secret ? mask(value) : clean(value);
+  return clean(value);
 }
 
 const secretName = (config: ApiConfig, call: ApiCall) => (name: string) =>
   isSecretName(name) || config.bodySecret?.(call, name) === true;
+
+export function secretLength(value: unknown): string {
+  const text =
+    typeof value === "string" ? value : (JSON.stringify(value) ?? "");
+  return `[hidden, ${text.length} ${text.length === 1 ? "character" : "characters"}]`;
+}
 
 export function withBodySecretLengths(
   config: ApiConfig,
@@ -30,16 +35,14 @@ export function withBodySecretLengths(
   value: unknown,
   clean: (value: unknown) => unknown,
 ): unknown {
-  return visit(
-    value,
-    secretName(config, call),
-    (value) => {
-      const length = String(value ?? "").length;
-      return `[hidden, ${length} ${length === 1 ? "character" : "characters"}]`;
-    },
-    false,
-    clean,
-  );
+  return visit(value, secretName(config, call), secretLength, clean);
+}
+
+/** A service can echo the branches of an object in a different order. */
+export function secretValues(value: unknown): string[] {
+  if (value === null || value === undefined) return [];
+  if (typeof value !== "object") return [String(value)];
+  return [JSON.stringify(value), ...Object.values(value).flatMap(secretValues)];
 }
 
 export function bodySecretValues(
@@ -49,7 +52,7 @@ export function bodySecretValues(
 ): string[] {
   const secrets: string[] = [];
   visit(value, secretName(config, call), (value) => {
-    if (value !== null && value !== undefined) secrets.push(String(value));
+    secrets.push(...secretValues(value));
     return undefined;
   });
   return secrets;

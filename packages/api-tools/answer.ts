@@ -67,6 +67,7 @@ export function hideApiText(text: string, redactions: Redactions): string {
     .reduce(
       (rest, value) =>
         rest
+          .replaceAll(JSON.stringify(value).slice(1, -1), HIDDEN)
           .replaceAll(value, HIDDEN)
           .replaceAll(encoded(value), HIDDEN)
           .replaceAll(
