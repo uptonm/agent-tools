@@ -90,8 +90,7 @@ export function SettingsBody() {
       <section>
         <h3>Models, in order</h3>
         <p className="ls-help">
-          The first one builds. The next takes over when it's out of usage. A
-          pull request is reviewed by the first one from another provider.
+          The first one builds. The next takes over when it's out of usage. Each pull request is reviewed by a model from a different provider.
         </p>
         {order.map((choice, index) => (
           <div key={choice.key} className="q-pick">

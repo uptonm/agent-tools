@@ -854,10 +854,28 @@
   grid-column: 1 / -1;
 }
 
-/* Scrollbars in the kit's colors, everywhere. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+/* Scrollbars in the kit's colors, drawn whenever a region scrolls. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  background-clip: padding-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
 }
 
 /* What a thing is: a chip tinted whole, in its own color. */
@@ -1598,4 +1616,100 @@
   .q-line.epic .q-state {
     margin-left: auto;
   }
+}
+
+/*
+ * Direction B: the column is as wide open as closed, scrollbar or not, and the
+ * list takes all of the narrowing.
+ */
+.q-b {
+  grid-template-columns: minmax(0, 1fr) 364px;
+}
+
+.q-b .q-now {
+  box-sizing: border-box;
+  width: 364px;
+  scrollbar-gutter: stable;
+}
+
+/* Project, epic, task: each a step further in. */
+.q-line.tree {
+  padding-left: calc(58px + var(--level) * 24px);
+}
+
+.q-line.epic.tree {
+  padding-left: calc(12px + var(--level) * 24px);
+}
+
+.q-note {
+  margin: 0;
+  padding: var(--space-4) var(--space-12) var(--space-8) 106px;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+/* Review and checks: one line each. */
+.q-b .q-short.whole {
+  gap: 6px;
+  font: var(--text-caption);
+}
+
+.q-b .q-short.whole .step {
+  display: none;
+}
+
+/* Next: whole titles. */
+.q-b .q-short .t,
+.q-b .q-short .own-name {
+  overflow: visible;
+  white-space: normal;
+}
+
+.q-b .q-short {
+  align-items: flex-start;
+  padding-block: var(--space-4);
+  line-height: 18px;
+}
+
+@container (width < 620px) {
+  .q-line.tree {
+    padding-left: calc(52px + var(--level) * 18px);
+  }
+
+  .q-line.epic.tree {
+    padding-left: calc(12px + var(--level) * 12px);
+  }
+
+  .q-note {
+    padding-left: 89px;
+  }
+}
+
+/* A row with nothing to press gives that room to its title. */
+.q-line.tree .q-act {
+  min-width: 0;
+}
+
+.q-b .q-short.whole {
+  align-items: center;
+}
+
+/* In a narrow list an epic's count and press go under a title that needs the room. */
+@container (width < 620px) {
+  .q-line.epic.tree {
+    flex-wrap: wrap;
+  }
+
+  .q-line.epic.tree .q-title {
+    flex: 1 1 190px;
+  }
+
+  .q-line.epic.tree .q-state {
+    margin-left: auto;
+  }
+}
+
+/* A keeps its rows as they were. */
+.q-line:not(.tree) {
+  padding-left: var(--space-12);
 }

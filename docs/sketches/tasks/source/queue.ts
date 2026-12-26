@@ -167,3 +167,35 @@ export const next = (all: Project[]) =>
         Number(kindOf(one) === "Spike") - Number(kindOf(other) === "Spike") ||
         (one.priority || 5) - (other.priority || 5),
     );
+
+/** For direction B: an epic that nobody has approved yet. */
+export function withNewEpic(all: Project[]): Project[] {
+  const task = (id: string, title: string) => ({
+    id,
+    title,
+    standing: { is: "open" } as const,
+  });
+  all[0]?.items.push({
+    id: "UPT-382",
+    title: "Ask again before what can't be undone",
+    standing: { is: "open" },
+    tasks: [
+      task("UPT-383", "List every tool that deletes for good"),
+      task("UPT-384", "Say in the question what will be gone"),
+      task("UPT-385", "Keep that question out of the activity log"),
+    ],
+  });
+  return all;
+}
+
+/** Every task of an epic approved at once. What's blocked waits its turn. */
+export function startAll(before: Project[], ids: string[]): Project[] {
+  return ids.reduce((all, id) => {
+    const task = findTask(all, id);
+    if (!task || !blockedBy(all, task)) return jump(all, id);
+    const next = structuredClone(all);
+    const same = findTask(next, id);
+    if (same) same.standing = { is: "waits" };
+    return next;
+  }, before);
+}

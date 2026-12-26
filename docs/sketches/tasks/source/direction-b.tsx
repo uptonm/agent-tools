@@ -5,10 +5,10 @@ import {
   SearchField,
   Tabs,
 } from "@agent-tools/design-kit";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { COUNTS, type Epic, isEpic, type Project, type Task } from "./data";
-import { doneOf, Name } from "./parts";
-import { board, jump, kindOf } from "./queue";
+import { doneOf, Name, openOf } from "./parts";
+import { board, jump, kindOf, startAll, withNewEpic } from "./queue";
 import {
   AutomaticPopover,
   Checks,
@@ -49,6 +49,8 @@ function Group({
   scene,
   ...press
 }: Press & {
+  /** The press that approves and starts every task of an epic. */
+  onStart: (ids: string[]) => void;
   all: Project[];
   project: Project;
   which: Which;
@@ -67,13 +69,14 @@ function Group({
     const tasks = item.tasks.filter((task) => shows(which, task));
     if (tasks.length === 0) return null;
     const isOpen = !shutEpics.includes(item.id);
+    const toStart = openOf(item.tasks);
     return (
       <div key={item.id}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a sketch. */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
         <div
-          className="q-line epic"
-          style={{ paddingLeft: 12 }}
+          className="q-line epic tree"
+          style={{ "--level": 1 } as CSSProperties}
           onClick={(event) => {
             if ((event.target as Element).closest("button, a, .ls-pop")) return;
             setShutEpics((before) =>
@@ -98,10 +101,25 @@ function Group({
           <span className="q-state">
             {doneOf(item.tasks)} of {item.tasks.length} done
           </span>
+          {toStart.length > 0 && (
+            <Button
+              size="sm"
+              icon="play"
+              onClick={() => press.onStart(toStart.map(({ id }) => id))}
+            >
+              {`Build all ${toStart.length}`}
+            </Button>
+          )}
         </div>
+        {isOpen && toStart.length > 0 && (
+          <p className="q-note">
+            Build all {toStart.length} is your yes to each task's text as it is
+            now. Press a task to read it.
+          </p>
+        )}
         {isOpen &&
           tasks.map((task) => (
-            <Line key={task.id} all={all} task={task} level={1} {...press} />
+            <Line key={task.id} all={all} task={task} level={2} {...press} />
           ))}
       </div>
     );
@@ -111,7 +129,7 @@ function Group({
     isEpic(item) ? (
       epic(item)
     ) : shows(which, item) ? (
-      <Line key={item.id} all={all} task={item} {...press} />
+      <Line key={item.id} all={all} task={item} level={1} {...press} />
     ) : null,
   );
   if (which === "ideas" && ideas === 0) return null;
@@ -160,7 +178,7 @@ function Group({
  */
 export function DirectionB({ scene }: { scene: Scene }) {
   const [all, setAll] = useState(() =>
-    scene === "empty" ? [] : board("running"),
+    scene === "empty" ? [] : withNewEpic(board("running")),
   );
   const [picked, setPicked] = useState<string | undefined>(
     { task: "UPT-344", menu: "UPT-344" }[scene as string],
@@ -214,6 +232,7 @@ export function DirectionB({ scene }: { scene: Scene }) {
                 which={which}
                 scene={scene}
                 {...press}
+                onStart={(ids) => setAll((before) => startAll(before, ids))}
               />
             ))
           )}

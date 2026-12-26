@@ -11,7 +11,7 @@ import {
   StatusIcon,
   Switch,
 } from "@agent-tools/design-kit";
-import { type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { DEFAULT_MODEL, MODELS, needsYou, type Project, type Task, TEXTS } from "./data";
 import { Name, TaskText } from "./parts";
 import {
@@ -222,22 +222,25 @@ export function Line({
   const { standing } = task;
   const blocked = blockedBy(all, task);
   const isYou = standing.is === "you";
+  // In the tree the chip comes first, and the status stands by the number.
+  const isTree = level > 0;
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a sketch. */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
       <div
-        className={`q-line ${standing.is}${picked === task.id ? " picked" : ""}`}
-        style={{ paddingLeft: 12 + level * 28 }}
+        className={`q-line ${standing.is}${picked === task.id ? " picked" : ""}${isTree ? " tree" : ""}`}
+        style={{ "--level": level } as CSSProperties}
         onClick={(event) => {
           if (!(event.target as Element).closest("button, a, .ls-pop")) {
             onPick(task.id);
           }
         }}
       >
-        <span className="q-caret" />
-        <Mark task={task} />
+        {!isTree && <span className="q-caret" />}
+        {!isTree && <Mark task={task} />}
         <Chip kind={kindOf(task)} />
+        {isTree && <Mark task={task} />}
         <IdLink id={task.id} />
         <span className="q-title">
           <Name text={task.title} />
@@ -392,8 +395,14 @@ export function Checks({ all }: { all: Project[] }) {
             <Name text={task.title} />
           </span>
           <span className="end">
-            {task.standing.is === "works" &&
-              `${task.standing.step === 1 ? "review" : "checks"}, ${task.standing.since}`}
+            {task.standing.is === "works" && (
+              <>
+                <span className="step">
+                  {task.standing.step === 1 ? "review, " : "checks, "}
+                </span>
+                {task.standing.since}
+              </>
+            )}
           </span>
         </div>
       ))}
