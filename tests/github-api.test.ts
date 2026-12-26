@@ -4,13 +4,14 @@ import type { ApiCall } from "@agent-tools/internal/api";
 import { loadApi } from "../apps/mcp/access/api-catalog";
 import { change } from "../apps/mcp/access/permissions";
 import { standard } from "../apps/mcp/access/presets";
-import { limitsOf } from "../packages/github/api/send";
+import { permissionsOf } from "../packages/github/api/send";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
-import { REPO } from "./fake-github-data";
+import { installedRepos, REPO } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { callAs } from "./mcp-caller";
+import { switchReposOn } from "./switch-repos-on";
 
 const github = connectors.find(({ service }) => service === "github");
 if (!github) throw new Error("GitHub is missing.");
@@ -27,9 +28,8 @@ function callFor(path: string, method: ApiCall["method"] = "GET") {
 
 test("a Pages health check gets only its Pages right and temporary addresses stay out", () => {
   expect(callFor("/repos/{owner}/{repo}/pages/health").effect).toBe("write");
-  expect(limitsOf("GET", "/repos/octo/widgets/pages/health")).toEqual({
-    permissions: { pages: "write" },
-    repositories: ["widgets"],
+  expect(permissionsOf("GET", "/repos/octo/widgets/pages/health")).toEqual({
+    pages: "write",
   });
   expect(
     callFor("/repos/{owner}/{repo}/dependency-graph/sbom/generate-report")
@@ -93,7 +93,7 @@ test("GitHub API access, one right on the key, secrets and a missing group throu
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
       if (
-        url.pathname === `/repos/${REPO}/languages` &&
+        /^\/repos\/[^/]+\/[^/]+\/languages$/.test(url.pathname) &&
         (input instanceof Request ? input.method : init?.method) !== "POST"
       ) {
         expect(init?.redirect).toBe("manual");
@@ -165,6 +165,19 @@ test("GitHub API access, one right on the key, secrets and a missing group throu
     );
     await app.resetPermissions(OWNER, id, allowed);
 
+    const noRepos = await callAs(await caller(), "call_tool", {
+      name: languages.name,
+      input,
+    });
+    expect(noRepos.isError).toBe(true);
+    expect(noRepos.text).toContain("No repo is switched on");
+    const widgets = installedRepos.find(({ full_name }) => full_name === REPO);
+    const another = installedRepos.find(
+      ({ full_name }) => full_name === "octo/repo-1",
+    );
+    if (!widgets || !another) throw new Error("Missing fake repos.");
+    await switchReposOn(stack.database, OWNER, widgets, another);
+
     const before = fake.given.length;
     const foreign = await callAs(await caller(), "call_tool", {
       name: languages.name,
@@ -190,9 +203,20 @@ test("GitHub API access, one right on the key, secrets and a missing group throu
     expect(success.text).toContain("TypeScript");
     expect(success.text).not.toContain("fixture-only-private");
     expect(success.text).not.toContain("ghs_fixture_only_token_value");
-    const granted = fake.given[before];
+    expect(fake.given[before]).toEqual({ metadata: "read" });
+    expect(fake.givenTo.at(-2)).toEqual([widgets.id, another.id]);
+    const granted = fake.given[before + 1];
     expect(granted).toEqual({ metadata: "read" });
-    expect(fake.givenFor.at(-1)).toEqual(["widgets"]);
+    expect(fake.givenTo.at(-1)).toEqual([widgets.id]);
+
+    const afterSuccess = sends;
+    const publicButOff = await callAs(await caller(), "call_tool", {
+      name: languages.name,
+      input: { ...input, repo: "repo-0" },
+    });
+    expect(publicButOff.isError).toBe(true);
+    expect(publicButOff.text).toContain("isn't switched on");
+    expect(sends).toBe(afterSuccess);
 
     await app.changePermissions(OWNER, id, {
       tool: languages.name,

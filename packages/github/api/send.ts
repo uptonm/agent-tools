@@ -1,7 +1,16 @@
 import { readFields, ToolError } from "@agent-tools/internal";
 import type { ApiCall, ApiConnector } from "@agent-tools/internal/api";
-import { createAppClient } from "../client";
+import { z } from "zod";
+import { type AppClient, createAppClient } from "../client";
 import { appFields, fields } from "../connect";
+import { nameOf, parseRepo, pathOf, type Repo } from "../refs";
+import {
+  isOff,
+  isSome,
+  nothingIsOn,
+  readReposOn,
+  type Some,
+} from "../repos-on";
 import saved from "./calls.json";
 import { never } from "./never";
 import rights from "./rights.json";
@@ -13,6 +22,12 @@ const connectionFields = {
     kind: "setting",
     required: true,
     help: "Press Connect.",
+  },
+  reposOn: {
+    label: "repos",
+    kind: "setting",
+    required: false,
+    help: "Switch them on.",
   },
 } as const;
 
@@ -48,7 +63,7 @@ const templateOf = (method: string, path: string) => {
 };
 
 /** Only this call's right, from the list behind GitHub's docs, through createToken. */
-export function limitsOf(method: string, path: string) {
+export function permissionsOf(method: string, path: string) {
   const call = templateOf(method, path);
   const listed = call ? table[`${call.method} ${call.path}`] : undefined;
   const read = call?.effect === "read" || !call;
@@ -57,17 +72,51 @@ export function limitsOf(method: string, path: string) {
       ? listed.needs.slice(0, 1)
       : listed.needs
     : [{ permission: "metadata", access: "read" }];
-  const permissions = Object.fromEntries(
+  return Object.fromEntries(
     chosen.map(({ permission, access }) => [
       permission,
       read ? "read" : access,
     ]),
   );
-  const repo = scopeOf(path)?.repository;
-  return {
-    permissions,
-    ...(repo && { repositories: [repo] }),
-  };
+}
+
+const jsonHeaders = {
+  accept: "application/vnd.github+json",
+  "user-agent": "agent-tools",
+  "x-github-api-version": "2022-11-28",
+};
+const repoIdentity = z.object({ id: z.int(), full_name: z.string() });
+
+/** Resolves a repo name with a metadata key restricted to the enabled IDs. */
+async function enabledRepo(
+  app: AppClient,
+  installationId: string,
+  enabled: Some<number>,
+  repo: Repo,
+): Promise<number> {
+  const lookup = await app.createToken(installationId, {
+    repository_ids: enabled,
+    permissions: { metadata: "read" },
+  });
+  const wanted = nameOf(repo).toLowerCase();
+  if (lookup.repositories) {
+    const found = lookup.repositories.find(
+      ({ full_name }) => full_name.toLowerCase() === wanted,
+    );
+    if (found && enabled.includes(found.id)) return found.id;
+    throw isOff(repo);
+  }
+  const response = await fetch(`https://api.github.com${pathOf(repo)}`, {
+    headers: { ...jsonHeaders, authorization: `Bearer ${lookup.token}` },
+    redirect: "manual",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (response.ok) {
+    const { data } = repoIdentity.safeParse(await response.json());
+    if (data?.full_name.toLowerCase() === wanted && enabled.includes(data.id))
+      return data.id;
+  }
+  throw isOff(repo);
 }
 
 export const send: ApiConnector["send"] = async (request, context) => {
@@ -81,7 +130,7 @@ export const send: ApiConnector["send"] = async (request, context) => {
       "This GitHub target is not available to API tools.",
     );
   }
-  const { installationId, ...credential } = await readFields(
+  const { installationId, reposOn, ...credential } = await readFields(
     "github",
     { ...fields, ...appFields, ...connectionFields },
     context,
@@ -100,20 +149,30 @@ export const send: ApiConnector["send"] = async (request, context) => {
       "The GitHub target belongs to a different account.",
     );
   }
-  const { token } = await app.createToken(
-    installationId,
-    limitsOf(request.method, request.path),
-  );
+  const enabled = readReposOn(reposOn);
+  if (!isSome(enabled)) throw nothingIsOn();
+  const repository_ids: Some<number> = scope.repository
+    ? [
+        await enabledRepo(
+          app,
+          installationId,
+          enabled,
+          parseRepo(`${scope.repoOwner ?? scope.account}/${scope.repository}`),
+        ),
+      ]
+    : enabled;
+  const { token } = await app.createToken(installationId, {
+    repository_ids,
+    permissions: permissionsOf(request.method, request.path),
+  });
   const address = new URL(request.path, "https://api.github.com");
   address.search = request.query.toString();
   const response = await fetch(address, {
     method: request.method,
     headers: {
       ...request.headers,
-      accept: "application/vnd.github+json",
+      ...jsonHeaders,
       authorization: `Bearer ${token}`,
-      "user-agent": "agent-tools",
-      "x-github-api-version": "2022-11-28",
       ...(request.media &&
         request.body !== undefined && { "content-type": request.media }),
     },
