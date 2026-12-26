@@ -27,13 +27,11 @@ import type {
   Standing,
   TaskLine,
 } from "../../../queue/overview";
-import { DEFAULT_POOLS, SEED_MODELS } from "../../../queue/pools";
-import { providerOf, usageKey } from "../../../queue/selection";
 import { ago, agoAfter } from "../../../server/time";
 import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
-import { QueueCard, type QueuePresses, RemoveProject } from "./queue-card";
+import { RemoveProject } from "./remove-project";
 import {
   CordonedDestinations,
   LinearNumber,
@@ -46,7 +44,7 @@ import type { Filter } from "./task-tree";
 type Press = (form: FormData) => Promise<void>;
 
 /** What the buttons do. Only the page has them, with the owner's own sign-in. */
-export interface Presses extends QueuePresses {
+export interface Presses {
   readonly lookAtPlan: Press;
   readonly stop: Press;
   readonly unpickProject: Press;
@@ -332,48 +330,6 @@ function planNotice(plan: PlanLine, done: number, press: Presses | undefined) {
         </div>
       )}
     </>
-  );
-}
-
-/** Names and usage for the pool rows, including configured models that are offline. */
-function Settings({ overview, press }: { overview: Overview; press: Presses }) {
-  const { settings, models, out, remaining } = overview;
-  const pools = settings.pools ?? DEFAULT_POOLS;
-  const ids = new Set([
-    ...Object.values(pools).flatMap((pool) => pool.map(({ model }) => model)),
-    ...models.map(({ id }) => id),
-  ]);
-  const rows = [...ids].map((id) => {
-    const offered = models.find((model) => model.id === id);
-    const seed = SEED_MODELS.find((model) => model.id === id);
-    const name = offered?.name ?? seed?.name ?? id;
-    const provider = offered?.provider ?? seed?.provider ?? providerOf(id);
-    const left = remaining.get(usageKey(providerOf(id)));
-    return {
-      id,
-      name,
-      provider,
-      shown: <Name text={name} isWhole />,
-      subtitle: (
-        <>
-          <Name text={provider} />
-          {left !== undefined && ` · ${left}% left`}
-        </>
-      ),
-      efforts: offered?.efforts ?? [],
-      available: offered !== undefined,
-      ...(out.has(id) && { backAt: out.get(id)?.toISOString() }),
-    };
-  });
-  return (
-    <QueueCard
-      workers={settings.workers}
-      usesFleet={overview.capacityByMachine.some((machine) => !machine.primary)}
-      pools={pools}
-      models={rows}
-      usingPools={Boolean(settings.pools)}
-      press={press}
-    />
   );
 }
 
@@ -726,11 +682,6 @@ export function TasksView({
           </aside>
         </div>
       </OneOf>
-      {press && (
-        <div className={styles.queue} id="queue-settings" tabIndex={-1}>
-          <Settings overview={overview} press={press} />
-        </div>
-      )}
     </Page>
   );
 }

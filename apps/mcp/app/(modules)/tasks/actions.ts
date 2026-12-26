@@ -6,7 +6,6 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
 import { set, stopRun } from "../../../queue/overview";
-import { POOL_NAMES } from "../../../queue/pools";
 import { askToStart } from "../../../queue/report";
 import { attempt } from "../../../server/attempt";
 
@@ -33,7 +32,7 @@ async function press(act: () => Promise<unknown>): Promise<never> {
 }
 
 /**
- * Does what the owner set on the card "Queue". The page then shows what's
+ * Does what the owner set for a project. The page then shows what's
  * saved, where it is: a row that moved keeps the focus, which a new page would
  * take away. Only a page that says "that didn't work" is opened anew.
  */
@@ -62,48 +61,8 @@ export async function stop(form: FormData) {
   await press(() => stopRun(userId, run));
 }
 
-export async function setWorkers(form: FormData) {
-  const userId = await requireOwner();
-  const workers = read(form, "workers", z.coerce.number().int().min(1).max(8));
-  await save(() => set.workers(userId, workers));
-}
-
 export async function unpickProject(form: FormData) {
   const userId = await requireOwner();
   const project = read(form, "project", id);
   await save(() => set.unpick(userId, project));
-}
-
-export async function activatePools() {
-  const userId = await requireOwner();
-  await save(() => set.activatePools(userId));
-}
-
-const effort = z.string().max(50);
-const poolChange = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("add"), model: id, effort }),
-  z.object({ kind: z.literal("effort"), model: id, effort }),
-  z.object({ kind: z.literal("move"), model: id, to: z.enum(["up", "down"]) }),
-  z.object({ kind: z.literal("remove"), model: id }),
-]);
-
-export async function editPool(
-  pool: unknown,
-  change: unknown,
-): Promise<string | null> {
-  const userId = await requireOwner();
-  const name = z.enum(POOL_NAMES).safeParse(pool);
-  const edit = poolChange.safeParse(change);
-  if (!name.success || !edit.success) notFound();
-  const result = await attempt(
-    () => set.pool(userId, name.data, edit.data),
-    "A change to a model pool",
-  );
-  if (!result.ok) {
-    return result.error.code === "invalid_input"
-      ? result.error.message
-      : "That pool couldn't be saved. Try again.";
-  }
-  revalidatePath("/tasks");
-  return null;
 }

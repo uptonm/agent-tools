@@ -37,6 +37,7 @@ const aliases = new Map([
   ["claudeagent", "claude"],
   ["claudecode", "claude"],
   ["grokbuild", "grok"],
+  ["xai", "grok"],
 ]);
 
 export function providerOf(driver: string): Provider {

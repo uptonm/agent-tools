@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { type TaskListIssue, taskIssues } from "@agent-tools/linear/tasks";
 import type { ComponentProps } from "react";
 import { renderToReadableStream } from "react-dom/server";
+import { QueueSettings } from "../apps/mcp/app/(modules)/tasks/settings/settings";
 import {
   shortcutsOf,
   taskCursors,
@@ -57,6 +58,7 @@ const EMPTY: Overview = {
   capacityByMachine: [],
   plans: [],
   models: [],
+  selection: { available: [], out: new Map(), usage: [], now: new Date() },
   runs: [],
   out: new Map(),
   remaining: new Map(),
@@ -114,10 +116,9 @@ const IN_USE: Overview = {
 
 const press = async () => {};
 const PRESSES: Presses = {
-  ...{ lookAtPlan: press, stop: press, setWorkers: press },
+  lookAtPlan: press,
+  stop: press,
   unpickProject: press,
-  activatePools: press,
-  editPool: async () => null,
 };
 
 async function see(
@@ -157,7 +158,7 @@ test("an empty queue says what to do first and the Now switch has no waiting cou
   expect(text).toContain("No plan yet");
   expect(html).toMatch(/href="\/tasks\?view=now"[^>]*>Now\s*<\/a>/);
   expect(text).toContain("Ask an agent to start a plan.");
-  expect(text).toContain("Queue settings");
+  expect(text).not.toContain("At once");
 });
 
 test("Tasks names the cordoned worker machines when work has to wait", async () => {
@@ -310,73 +311,69 @@ test("Now routes a plan-only wait to the same plan review form from every filter
   );
 });
 
-test("Queue settings shows all five seeded orders, providers and efforts without live data", async () => {
-  const { text, html } = await see(EMPTY);
-  expect(html).toMatch(/<h2>Queue settings<\/h2>/);
-  expect(text).toContain("Use these pools");
-  expect(
-    [...html.matchAll(/<h[34][^>]*>([^<]*)<\/h[34]>/g)].map(
-      ([, title]) => title,
-    ),
-  ).toEqual([
-    "At once",
-    "Builders",
-    "Light",
-    "Standard",
-    "Hard",
-    "Reviewers",
-    "Routine",
-    "Sensitive",
-  ]);
-  expect(text).toContain("|1|Haiku|Claude|Low|");
-  expect(text).toContain("|2|Grok 4.7|xAI|Low|");
-  expect(text).toContain("|3|Gemini Neon|Antigravity|Low|");
-  expect(text).toContain("|2|GPT-6.2 Sol|Codex|Medium|");
-  expect(text).toContain("|4|Gemini Neon|Antigravity|High|");
-  expect(text).toContain("|3|Fable 5.2|Claude|High|");
-  expect(text).not.toContain("% left");
-  expect(text).not.toContain("|Projects|");
-  expect(text).not.toContain("|Add a project|");
+async function seeSettings(overview: Overview) {
+  const change = async () => null;
+  const stream = await renderToReadableStream(
+    <QueueSettings
+      overview={overview}
+      press={{ setWorkers: change, activatePools: change, editPool: change }}
+    />,
+  );
+  await stream.allReady;
+  return visible(await new Response(stream).text());
+}
+
+test("Queue settings shows five tiers and opens only the Standard order by default", async () => {
+  const html = await seeSettings(EMPTY);
+  for (const tier of ["Light", "Standard", "Hard", "Routine", "Sensitive"]) {
+    expect(html).toContain(`data-tier="${tier}"`);
+  }
+  expect(html).toContain('aria-label="Standard builders"');
+  expect(html).not.toContain('aria-label="Light builders"');
+  expect(html).toContain("Use these pools");
+  expect(html).toContain("GPT-6.2 Sol");
+  expect(html).toContain("Codex · Medium");
+  expect(html).toContain("Grok Build · Medium");
+  expect(html).toContain("/logos/providers/grok.svg");
+  expect(html).toContain('href="/usage"');
 });
 
-test("saved orders and efforts appear with live headroom and exhausted models", async () => {
+test("Queue settings shows the live next model and marks exhausted choices", async () => {
+  const now = new Date();
+  const available = [
+    {
+      id: SONNET,
+      name: "Sonnet 5.6",
+      provider: "Claude",
+      efforts: ["medium", "xhigh"],
+    },
+    {
+      id: "codex/gpt-6.2-sol",
+      name: "GPT-6.2 Sol",
+      provider: "Codex",
+      efforts: ["medium"],
+    },
+  ];
   const standard = DEFAULT_POOLS.Standard.toReversed().map((entry) =>
     entry.model === SONNET ? { ...entry, effort: "xhigh" } : entry,
   );
-  const { text, html } = await see({
+  const out = new Map([[SONNET, new Date(now.getTime() + 1e7)]]);
+  const html = await seeSettings({
     ...EMPTY,
     settings: {
       ...EMPTY.settings,
       pools: { ...DEFAULT_POOLS, Standard: standard },
     },
-    models: [
-      {
-        id: SONNET,
-        name: "Sonnet 5.6",
-        provider: "Claude",
-        efforts: ["medium", "xhigh"],
-      },
-    ],
-    remaining: new Map([
-      ["claude", 32],
-      ["codex", 0],
-    ]),
-    out: new Map([[SONNET, new Date(Date.now() + 1e7)]]),
+    models: available,
+    selection: { available, out, now, usage: [] },
+    remaining: new Map([["claude", 32]]),
   });
-  expect(text).not.toContain("Use these pools");
-  expect(text).toContain("|1|Gemini Neon|Antigravity|Medium|");
-  expect(text).toContain(
-    "|4|Sonnet 5.6|Claude|· 32% left|Out of usage|Extra high|",
-  );
-  expect(text).toContain("|GPT-6.2 Sol|Codex|· 0% left|");
-  expect(html).toMatch(
-    /aria-label="Move Gemini Neon \(Antigravity\) up"[^>]*disabled/,
-  );
-  expect(html).toMatch(
-    /aria-label="Move Sonnet 5\.6 \(Claude\) down"[^>]*disabled/,
-  );
-  expect(html).toContain(`data-model="${SONNET}"`);
-  expect(html).toContain('aria-label="Remove Sonnet 5.6 (Claude)"');
+  expect(html).not.toContain("Use these pools");
+  expect(html).toMatch(/data-tier="Standard"[^>]*data-goes-to="codex"/);
+  expect(html).toMatch(/GPT-6.2 Sol<\/span><span[^>]*>Next<\/span>/);
+  expect(html).toMatch(/Sonnet 5.6<\/span><span[^>]*>Waits<\/span>/);
+  expect(html).toContain("Claude Code · Extra high");
+  expect(html).toContain("32% left");
 });
 
 test("a finished plan appears in Done with how many tasks were done and a link to Linear", async () => {
