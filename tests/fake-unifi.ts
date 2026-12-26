@@ -471,7 +471,11 @@ const OFFICIAL_LISTS: Record<string, Data[]> = {
         `10.0.1.${n + 2}`,
       ),
     ),
-    officialClient("client-phone", PHONE_MAC, OWN_IP),
+    officialClient(
+      "client-phone",
+      PHONE_MAC.replaceAll(":", "").toUpperCase(),
+      OWN_IP,
+    ),
   ],
   "wifi/broadcasts": [WIFI, OPEN_WIFI],
   "dns/policies": [

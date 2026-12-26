@@ -4,7 +4,7 @@ import { ToolError } from "@agent-tools/internal";
 export type Match<Item> = (item: Item, ref: string) => boolean;
 
 /** Twelve lowercase digits, or null when it isn't a MAC address. */
-function normalizeMac(text: string): string | null {
+export function normalizeMac(text: string): string | null {
   const digits = text.toLowerCase().replace(/[:.\s-]/g, "");
   return /^[0-9a-f]{12}$/.test(digits) ? digits : null;
 }
