@@ -19,7 +19,7 @@ Whoever does one of these says so to the thread that keeps Linear, in the same m
 
 The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
 
-**Linear's free plan has room for 250 issues,** and archived ones don't count. When fewer than 30 places are left, that thread archives our own closed issues that are older than two weeks and in no plan that runs. Each can be brought back. It never touches another project's.
+**Linear's free plan has room for 250 issues,** and archived ones don't count. When fewer than 30 places are left, that thread archives our own oldest closed issues. The newest 25 closed ones always stay, and so does everything in a plan that runs. Linear archives what's below an issue with it, so one with an open issue below it stays too. Each can be brought back. It never touches another project's.
 
 **Before each go-live,** that thread compares the list with [docs/roadmap.md](docs/roadmap.md) and with what's merged. It reads lists for that, not single issues.
 
@@ -39,6 +39,16 @@ A spec says how something is, and the code does it. When they differ, one of the
 - **The spec changes together with the code,** in the same pull request. The part "What changes" says in one line "The spec says the same", or what's different and which issue closes that gap.
 - **Before each go-live,** somebody who didn't write that part reads its spec next to the code and lists what differs. Only for the parts in it, and it's no long round. Each difference is fixed in the code or in the spec, or it gets an issue.
 - **A spec for something that isn't built says so at the top.** Then nobody takes a plan for what's live.
+
+## Test it without waiting twice
+
+All tests take 15 minutes on T3 Code's machine and 6 at GitHub, which runs them on every pull request anyway. A small task should take under 40 minutes from its start to the merge. So nothing big runs twice:
+
+1. **Before the pull request,** run `bun run check:quick`: types, lint, and the test files that your change can reach, without those that take over half a minute. That's a few minutes. When one of the long ones is about what you changed, run it too: `bun test --isolate tests/install.test.ts`.
+2. **Run all of them first,** with `bun run check`, only when half the tests depend on what you changed: the database's tables, signing in, or the local stack in `tests`.
+3. **Open the pull request with its pictures,** and leave the coverage for later: `--skip coverage="It follows"`.
+4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn: it wakes you. A task is only done when they passed, so a worker reports it after that. When they aren't over after half an hour, it reports anyway and says so, because it holds a place meanwhile, and the queue only merges once they passed. Look at why something failed before you run it again: each full run takes about 30 of the 3,000 minutes that we have in a month.
+5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
 ## What every pull request has
 
@@ -65,7 +75,7 @@ bun run pull-request --title "Let an agent in with a preset" --what what.md \
 `--base` is the branch that the pull request goes into, and the text compares with that one and names it. Once it's open, the command reads it from there. It pushes only the commit that it's about, and never to `main` or `next`.
 
 - **Look at it first** with `--try <folder>`. It then only writes the text there, with the pictures of all pages that look different. The same command without it is quick after that, because the pictures and the coverage of a commit are kept.
-- **After a new commit,** run `bun run pull-request` again, without the rest. Only `--pictures` and `--show` have to be there again. It replaces only what it made itself. What somebody wrote there stays, also while it ran. This also works after the merge, for a proof that wasn't ready in time.
+- **After a new commit,** run `bun run pull-request` again, without the rest. Let it push that commit: when you do, CI finds the text for the one before, and stops. The command starts it again then, but only once it's through. Only `--pictures` and `--show` have to be there again. It replaces only what it made itself. What somebody wrote there stays, also while it ran. This also works after the merge, for a proof that wasn't ready in time.
 - **Name the pages that the change is about** with `--show "Agents"`, and again for more. Without it, the text shows the new pages and those that differ most, up to twelve. It only names the others. More than 100 pictures are never in a text, because nobody looks at that many.
 - **On a machine that others use too,** the heavy work waits for its turn by itself. `--queue <command>` names another way to wait.
 - **Stop it** whenever you like. Everything that it started ends with it.
@@ -95,7 +105,7 @@ Run the same command. It then says that all pages are the same, and that's worth
 
 ## How the coverage is measured
 
-Every test runs, on a copy of the code that counts which lines run. It counts in every process that a test starts: the compiled CLI, `serve` and the site's server too. It takes about ten minutes, and about twice that the first time, because the version before has to be measured once too. A measurement is only kept for the next time if no test failed in it.
+Every test runs, on a copy of the code that counts which lines run. It counts in every process that a test starts: the compiled CLI, `serve` and the site's server too. It takes about 20 minutes on T3 Code's machine, and twice that the first time, because the version before has to be measured once too. A measurement is only kept for the next time if no test failed in it.
 
 What only runs in a browser counts as not tested, because no test has one. The installer for the machine at home doesn't count either: `tests/home-connection/vm` tests it, on a virtual machine.
 

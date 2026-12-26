@@ -7,19 +7,21 @@ import {
   InlineAlert,
   ListRow,
   StatusIcon,
+  TextLink,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { effortOf } from "../../../queue/effort";
 import type {
+  FinishedPlan,
   Overview,
   PlanLine,
   RunLine,
   Standing,
   TaskLine,
 } from "../../../queue/overview";
-import { ago } from "../../../server/time";
+import { ago, agoAfter } from "../../../server/time";
 import { Address, Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
@@ -35,7 +37,7 @@ export interface Presses extends QueuePresses {
 
 interface Props {
   readonly overview: Overview;
-  /** The repos that our App sees, as owner/name, for a project that's added. Undefined when nobody knows. */
+  /** The repos that are on, as owner/name, for a project that's added. Undefined when nobody knows. */
   readonly repos?: readonly string[];
   readonly press?: Presses;
   /** It's in the page's address, and anybody can send the owner a link with that. So it's true too when they pressed nothing. */
@@ -174,20 +176,37 @@ function FirstLine({ overview }: { overview: Overview }) {
 
 /** A plan's tasks in the queue's order. What waits for a yes goes to Approvals, where every text is. */
 function planGroup(plan: PlanLine, press: Presses | undefined) {
-  const { id, name, tasks } = plan;
+  const { id, name, tasks, repo, isRepoOff } = plan;
   const waiting = tasks.filter(({ is }) => is === "no yes").length;
   return {
     title: name,
     count: tasks.length,
     children: (
       <>
+        {isRepoOff && (
+          <div className={styles.off}>
+            <InlineAlert
+              tone="warning"
+              title="Its repo is off"
+              actions={
+                <Button size="sm" href="/connectors/github">
+                  Open GitHub's page
+                </Button>
+              }
+            >
+              The queue starts and merges nothing in <Address text={repo} />{" "}
+              until you turn that repo on. A worker that's on a task goes on,
+              and its pull request waits.
+            </InlineAlert>
+          </div>
+        )}
         {tasks.map((line) => (
           <TaskRow key={line.task} line={line} />
         ))}
         {tasks.length === 0 && (
           <p className={`ls-help ${styles.note}`}>It has no open tasks.</p>
         )}
-        {waiting > 0 && press && (
+        {waiting > 0 && press && !isRepoOff && (
           <form action={press.lookAtPlan} className={styles.start}>
             <input type="hidden" name="plan" value={id} />
             <SubmitButton variant="primary" working="Opening">
@@ -262,9 +281,41 @@ function Settings({
   );
 }
 
+/**
+ * The plans that are finished and have left the queue: one quiet line each,
+ * for a week, so that none of them vanishes without a word. The name leads to
+ * the project in Linear, where its tasks are.
+ */
+function Finished({ plans }: { plans: readonly FinishedPlan[] }) {
+  if (plans.length === 0) return null;
+  return (
+    <ul className={styles.finished} aria-label="Finished plans">
+      {plans.map(({ id, name, url, tasks, doneAt }) => {
+        const href = linkToLinear(url);
+        const shown = <Name text={name} />;
+        return (
+          <li key={id}>
+            {href ? (
+              <TextLink href={href} external>
+                {shown}
+              </TextLink>
+            ) : (
+              shown
+            )}
+            <span>
+              <span className="ls-sr">. </span>
+              {count(tasks, "task")} done, {agoAfter(doneAt)}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** The whole page below its header. */
 export function TasksView({ overview, repos, press, notSaved }: Props) {
-  const { settings, plans, runs } = overview;
+  const { settings, plans, runs, finished } = overview;
   const groups: GroupedListProps["groups"] = [];
   if (runs.length > 0) {
     groups.push({
@@ -304,6 +355,7 @@ export function TasksView({ overview, repos, press, notSaved }: Props) {
           Add a project below. Its tasks start once you said yes to them.
         </EmptyState>
       )}
+      <Finished plans={finished} />
       {press && (
         <div className={styles.queue}>
           <Settings overview={overview} repos={repos} press={press} />

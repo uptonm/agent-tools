@@ -325,6 +325,9 @@ test("a plan shows every task's exact text before it starts", async () => {
     "yes",
   );
   expect(text).toContain("|Plans|");
+  // Its row in the list says which plan it is, so two that wait are told apart.
+  expect(text).toContain("|Its title|3 tasks of|Launch|");
+  expect(text).not.toContain("|Its title|Task|");
   expect(words).toContain("3 tasks of Launch , in github.com/acme/web");
   // What the press does, where, and what happens by itself after it.
   expect(words).toContain(
@@ -399,6 +402,17 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
   expect(none.words).toContain(
     "No model is set, so nothing starts yet. Add one on the Tasks page.",
   );
+  expect(none.words).not.toContain("That repo is off");
+  // One that's in the queue, and whose repo was switched off while this waited.
+  const off = await seeQueue(
+    "start-plan",
+    { ...plan, adds: false, isRepoOff: true, models: MODELS, tasks: [task] },
+    "yes",
+  );
+  expect(off.words).toContain(
+    "That repo is off, so nothing starts there until you turn it on, on GitHub's page . Your yes counts from then on.",
+  );
+  expect(off.html).toContain('href="/connectors/github"');
 });
 
 test("a run that needs the owner shows what each worker said, in boxes", async () => {

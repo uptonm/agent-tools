@@ -16,9 +16,6 @@ import * as data from "./fake-github-data";
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const notFound = () => json({ message: "Not Found" }, 404);
 
-/** The App can see it, and nobody pushed anything to it yet. */
-export const EMPTY_REPO = "octo/empty";
-
 const pageOf = <T>(rows: T[], query: URLSearchParams) => {
   const size = Number(query.get("per_page"));
   const from = (Number(query.get("page") ?? 1) - 1) * size;

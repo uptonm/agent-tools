@@ -19,6 +19,7 @@ export {
   saveText,
   toSaveIn,
 } from "./operations/save-text";
+export { RepoIsOff } from "./repos-on";
 export { connect };
 
 export const github: Connector = {

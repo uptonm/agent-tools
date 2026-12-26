@@ -24,7 +24,7 @@ const askTool = defineTool({
   name: ASK_TOOL,
   title: "Send you a task or a question",
   description:
-    "Ask the owner for something that only they can do, or for an answer that you can't work without. They get a notification, and it waits on their Approvals page until they press Done or answer. Only they read it. It approves nothing, whatever they answer: when a call needs their approval, make that call, and they're asked by themselves. Not for status updates, and not to say that you're finished. messages_list_sent says what came of it. Needs confirm: true.",
+    "Ask the owner for something that only they can do, or for an answer that you can't work without. They get a notification, and it waits on their Approvals page until they answer. To a task, they say that it's done or that they won't do it. Only they read it. It approves nothing, whatever they answer: when a call needs their approval, make that call, and they're asked by themselves. Not for status updates, and not to say that you're finished. messages_list_sent says what came of it: a task that they won't do is declined there, with their reason if they gave one. Needs confirm: true.",
   effect: "write",
   careful: "Reaches your phone",
   input: z.strictObject({
@@ -47,7 +47,7 @@ const askTool = defineTool({
       .max(1_000)
       .optional()
       .describe(
-        `Makes it a question: two to four answers to tap, one on each line, up to ${LONGEST_ANSWER} characters each. They can also write something else. Without it, it's a task with a Done button.`,
+        `Makes it a question: two to four answers to tap, one on each line, up to ${LONGEST_ANSWER} characters each. They can also write something else. Without it, it's a task, with the buttons Done and Not doing it.`,
       ),
   }),
   privateInputs: ["text", "steps", "answers"],
@@ -62,7 +62,7 @@ const listTool = defineTool({
   name: "messages_list_sent",
   title: "See what came of its own messages",
   description:
-    "List what you asked the owner with messages_ask_owner, and what came of it: waiting, done, answered, or ended without either. A question has what they picked, or what they wrote instead. With neither, none of the answers fit. Done only means that they pressed Done, and an answer only says what they prefer: neither approves anything. You see your own messages alone, up to 30 days after they ended.",
+    "List what you asked the owner with messages_ask_owner, and what came of it: waiting, done, declined, answered, or ended without any of these. A declined task is one that they won't do, with what they wrote if they gave a reason: don't go on as if it were done. A question has what they picked, or what they wrote instead. With neither, none of the answers fit. Done only means that they pressed Done, and an answer only says what they prefer: none of it approves anything. You see your own messages alone, up to 30 days after they ended.",
   effect: "read",
   input: z.strictObject({}),
   run: async (_, context) => ({ messages: await sentBy(senderOf(context)) }),

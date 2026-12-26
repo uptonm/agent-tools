@@ -53,7 +53,7 @@ const STARTED = [
 
 /**
  * A project that's in the fake Linear and not in the queue. An agent asks to
- * start it with a repo that the fake GitHub App sees, so one press adds it.
+ * start it with a repo that's on, so one press adds it.
  */
 const NEW_PLAN = "Home Backups: First tasks from the queue";
 const NEW_REPO = "example/basement";
@@ -73,6 +73,9 @@ const NEW_ISSUES = [
     description: "In the morning's report, next to when it was made.",
   },
 ];
+
+/** A project whose tasks are all done. It left the queue by itself, and Tasks still shows it in one line. */
+const FINISHED_PLAN = "Faster start page";
 
 /** Adds the plan, as if the owner had picked it and an agent had cut its issues. */
 export async function addTasks(place: Place) {
@@ -150,7 +153,12 @@ export async function addTasks(place: Place) {
     const version = versionOf({ id: issue, title, description, plan: LAUNCH });
     started.push({ id: issue, name, version });
   }
-  await addRuns(place, LAUNCH, started);
+  const made = await call("linear_create_project", {
+    ...{ name: FINISHED_PLAN, team: "ENG" },
+  });
+  const [, finished] = made.match(/"id": ?"([^"]+)"/) ?? [];
+  if (!finished) throw new Error(`${FINISHED_PLAN} wasn't made: ${made}`);
+  await addRuns(place, LAUNCH, started, finished);
   // The agent asks the owner to start the plan. That waits in Approvals.
   await call("tasks_ask_to_start", { plan: "Launch" });
   // And to start one that isn't in the queue, with its repo. That waits there too.

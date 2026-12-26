@@ -22,7 +22,7 @@ flowchart LR
   T3 -- "ended or stuck" --> Events
   Events -- "a time or an alert starts a run, which can open tasks" --> Queue
   Identity -- "signs in as itself" --> T3
-  Memory -- "what to recall" --> T3
+  Memory -- "looked up when needed" --> T3
   Skills["Rules and skills"] -- "added to each run" --> T3
   T3 -- "hands over files" --> Artifacts
   T3 -- "pull request" --> Review[Review Gate]
@@ -47,8 +47,10 @@ The queue builds most of this. So the question for each part is: does the queue 
 | 3   | A real try with T3 Code: **worked**            | Connects T3 Code on the site                                                                                  | [starting work](specs/starting-work.md)                        |
 | 4   | The first full loop: **worked** in a test repo | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
 | 4b  | **Which repos** Agent Tools may reach          | Switches each repo on or off on GitHub's page. What's off can't be reached                                    | [the decision](decisions.md#december-25-2026)                  |
-| 5   | **Identity,** and a security check             | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
+| 5   | **Identity,** and a security check             | Agents on his machines stop counting as him, so Off holds there too, and T3 Code's machine is locked down     | [CLI identities](specs/cli-identities.md)                      |
 | 6   | The queue runs without him watching            | Says yes to a plan, and only hears when something needs him. There's nothing to build for it: it takes 5      | [tasks](specs/tasks.md)                                        |
+
+**In between: a tool for everything that a service's API can do,** for every connector. All of the new ones start Off for every agent, and they're only there through MCP, because Off doesn't hold on the CLI before 5. So Graphite and text to speech, which run only there, get theirs after 5. First comes the ground that all of them share. The connectors are built on it in parallel, and each one rebases onto the ground when that lands. [A list for each connector](research/README.md) says what's there and what's missing.
 
 After 4, Mike says what's off. That may change everything below it. After 6, nobody builds by hand any more.
 
@@ -58,7 +60,7 @@ Linear has the list and the order. First these four, one after the other, each o
 
 1. **[Rules and skills](specs/rules-and-skills.md),** which are added to the text of every run.
 2. **[Runs](specs/events.md)** on a schedule or an event. A run can open tasks. Security triage is the first one.
-3. **[Memory](specs/memory.md),** which agents store and recall.
+3. **[Memory](specs/memory.md),** which agents look up when they need it, and never get handed.
 4. **[Artifacts](specs/specs-and-artifacts.md):** HTML and Markdown files that agents make, in the repo. Drawing Mermaid in Specs comes first.
 
 [The decisions](decisions.md#december-25-2026) say what each of them is. In between comes what's clear without a design, or what has a date:
@@ -83,7 +85,7 @@ Not ready to be built, and the queue never starts one. An idea becomes work when
   - The agent gets the token's name, its ID and the day it ends. The secret is saved encrypted. If that fails, the new token is deleted again.
   - Mike sees the secret once, on the approval's page. After that, or after 24 hours, it's deleted. It takes a new table and a change to that page.
 - **[A connector for Clerk](specs/clerk.md),** in two steps: Development first, and Production only once Agent Tools refuses a sign-in that somebody else made in his name, and the CLI has identities. Clerk's key can sign in as any user, and Mike's sign-in there is what protects all approvals. The draft waits for his yes.
-- **More tools for the connectors we have.** Mike gets [a list for each one](research/README.md): the tools that we have or plan, and all that the service's API could do. What he picks becomes work.
+- **Workers in several tiers.** Everyday workers do everyday things, and what's as strong as root is split over several identities, each strong in one narrow thing. Access follows the task: it says what it needs, Mike sees that with its text, and it ends with the run. That's a direction for later. Workers' own sign-ins, in step 5, must not be in its way.
 - **A design tool on Boris,** so that agents design with our own kit: [OpenDesign](research/open-design.md), as it is and without a fork.
 - **A computer of their own for workers,** for what has no API: [computer use](research/computer-use.md), after the security check of T3 Code's machine.
 

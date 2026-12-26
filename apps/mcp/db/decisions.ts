@@ -277,6 +277,25 @@ export async function withdrawDecisionsFrom(
     );
 }
 
+/** The same for every one whose `about` ends like this, such as a space and an address. */
+export async function withdrawDecisionsTo(
+  userId: string,
+  kind: string,
+  ends: string,
+): Promise<void> {
+  await db()
+    .update(decisions)
+    .set({ status: "gone", ...OVER, changedAt: sql`now()` })
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        eq(decisions.kind, kind),
+        sql`lower(right(${decisions.about}, ${ends.length})) = ${ends.toLowerCase()}`,
+        inArray(decisions.status, ["waiting", "stuck"]),
+      ),
+    );
+}
+
 async function readRow(userId: string, id: string): Promise<Row | undefined> {
   // It can come from a page or an address. The database only takes a real ID.
   if (!z.uuid().safeParse(id).success) return undefined;

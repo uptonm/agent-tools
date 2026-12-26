@@ -62,9 +62,20 @@ function Models({ models }: { models: PlanToStart["models"] }) {
   );
 }
 
+/** Which plan it is, for its row in the list: two that wait there are told apart by this. */
+export const PlanLine = ({
+  details: { plan, tasks },
+}: {
+  details: PlanToStart;
+}) => (
+  <>
+    {count(tasks.length, "task")} of <Name text={plan} />
+  </>
+);
+
 /** A plan before it starts: what the one press does, and every task with its exact text, because the yes is for these words. */
 export function PlanDetails({ details }: { details: PlanToStart }) {
-  const { plan, repo, adds, workers, models, tasks } = details;
+  const { plan, repo, adds, isRepoOff, workers, models, tasks } = details;
   return (
     <>
       <div className={request.action}>
@@ -77,6 +88,13 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
             ? "This project isn't in your queue yet. “Start it” adds it with this repo, which an agent picked. Workers write there, and the queue merges each pull request by itself, once a second reader found it fine and its checks passed."
             : "Workers write in this repo. The queue merges each pull request there by itself, once a second reader found it fine and its checks passed."}
         </p>
+        {isRepoOff && (
+          <p className={request.note}>
+            That repo is off, so nothing starts there until you turn it on, on{" "}
+            <TextLink href="/connectors/github">GitHub's page</TextLink>. Your
+            yes counts from then on.
+          </p>
+        )}
         <p className={request.note}>
           {workers === 1
             ? "1 worker runs at a time."

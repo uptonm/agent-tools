@@ -168,6 +168,41 @@ export async function takeBackPlan(userId: string, plan: string) {
     .where(and(eq(tasks.userId, userId), eq(tasks.plan, plan)));
 }
 
+/**
+ * Takes a plan out of the queue because it's finished, with every yes that's
+ * left of it, as when the owner takes it out. False, and nothing changed, when
+ * it isn't in the queue any more, or a yes for it came since `since`: then
+ * there's something new to do. The settings' row is held, as a yes that
+ * starts a plan holds it, so one of the two sees what the other did.
+ */
+export async function leavePlan(
+  userId: string,
+  plan: string,
+  since: Date,
+): Promise<boolean> {
+  return db().transaction(async (transaction) => {
+    const [saved] = await transaction
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    if (!saved?.projects.some(({ id }) => id === plan)) return false;
+    const ofPlan = and(eq(tasks.userId, userId), eq(tasks.plan, plan));
+    const [fresh] = await transaction
+      .select({ issueId: tasks.issueId })
+      .from(tasks)
+      .where(and(ofPlan, gte(tasks.approvedAt, since)))
+      .limit(1);
+    if (fresh) return false;
+    await transaction
+      .update(queueSettings)
+      .set({ projects: saved.projects.filter(({ id }) => id !== plan) })
+      .where(eq(queueSettings.userId, userId));
+    await transaction.delete(tasks).where(ofPlan);
+    return true;
+  });
+}
+
 /** How many tries of each task failed since its yes, by Linear's ID of the issue. */
 export async function failedTries(
   userId: string,
@@ -376,8 +411,10 @@ export async function endPauses(userId: string, plan: string, now: Date) {
 }
 
 /**
- * Which place a run has among those that have or wait for a worker, from 1.
- * Asked right before each start: with more workers than the owner set, it waits.
+ * Which place a run that waits for a worker has, from 1: after all that have
+ * one, and in line with those that wait. A reader goes before a task there,
+ * because what it reads is finished otherwise. Asked right before each start:
+ * with more workers than the owner set, it waits.
  */
 export async function placeOf({
   userId,
@@ -389,8 +426,13 @@ export async function placeOf({
     .where(
       and(
         eq(runs.userId, userId),
-        inArray(runs.state, ["waits", "works"]),
-        sql`(${runs.createdAt}, ${runs.id}) <= (select created_at, id from runs where id = ${id})`,
+        or(
+          eq(runs.state, "works"),
+          and(
+            eq(runs.state, "waits"),
+            sql`(${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <= (select reads is null, created_at, id from runs where id = ${id})`,
+          ),
+        ),
       ),
     );
   return row?.count ?? 0;
@@ -409,19 +451,31 @@ export async function modelsOut(
   return new Map(rows.map(({ model, backAt }) => [model, new Date(backAt)]));
 }
 
-/** How many tasks of each plan are done, by Linear's ID of the project. */
-export async function doneByPlan(userId: string): Promise<Map<string, number>> {
+/** How many tasks of a plan the queue did, and when the last one was done. */
+export interface Done {
+  readonly tasks: number;
+  readonly lastAt: Date;
+}
+
+/** What's done of each plan, by Linear's ID of the project. A plan without a task that's done isn't in it. */
+export async function doneByPlan(userId: string): Promise<Map<string, Done>> {
   const rows = await db()
     .select({
       plan: runs.plan,
-      count: sql<number>`count(distinct ${runs.issueId})::int`,
+      tasks: sql<number>`count(distinct ${runs.issueId})::int`,
+      lastAt: sql<string>`max(${runs.endedAt})`,
     })
     .from(runs)
     .where(
       and(eq(runs.userId, userId), eq(runs.state, "done"), isNull(runs.reads)),
     )
     .groupBy(runs.plan);
-  return new Map(rows.map(({ plan, count }) => [plan, count]));
+  return new Map(
+    rows.map(({ plan, tasks, lastAt }) => [
+      plan,
+      { tasks, lastAt: new Date(lastAt) },
+    ]),
+  );
 }
 
 /** What changes in a run. Its words are sealed here, and null empties them. */

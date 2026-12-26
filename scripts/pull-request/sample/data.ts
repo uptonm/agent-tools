@@ -396,6 +396,11 @@ async function askTheOwner(place: Place) {
   }
 }
 
+/** The owner has more repos than Agent Tools may get to. These are off. */
+const MORE_REPOS = ["dotfiles", "photo-frame", "tax-tables"].map(
+  (name) => `example/${name}`,
+);
+
 /** The site copies the specs from the fake repos itself, and the owner has seen all but the last pushes. */
 async function copySpecs({ database, clients, stack, unfit }: Place) {
   const { rows } = await database.query(
@@ -423,13 +428,28 @@ async function copySpecs({ database, clients, stack, unfit }: Place) {
     await page.text();
     await database.query(`update repo_looks set looked_at = ${lookedAt}`);
   };
+  /** The owner switches on the ones with specs, and later one more. */
+  const isOn = new Set<number>();
+  const switchOn = async (...some: readonly { id: number; name: string }[]) => {
+    const rows = some
+      .filter(({ id }) => !isOn.has(id))
+      .map(({ id, name }) => ({
+        ...{ user_id: OWNER, service: "github" },
+        ...{ item_id: String(id), name },
+      }));
+    for (const { id } of some) isOn.add(id);
+    await insert({ database, unfit }, "connection_picks", rows);
+  };
   push(false);
+  // The queue works on the last one.
+  await switchOn(...added.values(), repos.add("acme/web"));
   await look("now() - interval '1 hour'");
   await database.query("update repo_texts set approved_blob = blob");
   push(true);
-  // No page looks again, because GitHub has other repos on the other pages.
+  await switchOn(...added.values());
   await look("now() + interval '1 year'");
-  repos.clear();
+  for (const name of MORE_REPOS) repos.add(name);
+  repos.add("example/first-website").isArchived = true;
 }
 
 /** Fills the site as if the owner, a few agents and machines had used it for some weeks. */

@@ -39,7 +39,7 @@ All in `apps/mcp`, except where it says `packages`.
 | `messages`   | Holds what an agent asks Mike to do or to answer, and what he said                       | Approvals         | `decisions`, `notify`                                        |
 | `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress       | Messages          | `queue`, `workers`, `decisions`                              |
 | `rules`      | Adds Mike's rules and the names of his skills to the text of every run                   | Rules and skills  | `repo-texts`                                                 |
-| `memories`   | Stores facts, and finds them for agents that may read them                               | Memory            | nothing                                                      |
+| `memories`   | Stores, changes and deletes memories with evidence, and finds them when an agent asks    | Memory            | nothing                                                      |
 | `files`      | Saves an agent's Markdown and HTML into one folder of a repo, and shows them             | Artifacts         | `packages/github`, `texts`                                   |
 | `sign-ins`   | Says which sign-in on a machine is which agent, and what kind of machine it is           | Machines, Agents  | nothing                                                      |
 
@@ -78,8 +78,8 @@ One thread builds these first, on the branch `pull-request-proof`, because every
 
 - **Permissions.** A connector is one kind of toolbox, and Tasks, Memory, Specs and Artifacts are the other. Both have a name and tools, and each tool is under Reads or Writes. So the rows, presets, Approvals for a tool call, Activity, MCP and the CLI work for them without new code. The CLI gets their tools from the site, so it needs no release for them.
 - **The phone's bar** becomes Approvals, Tasks, Agents, Activity and More, as the six designs agreed. Connectors moves under More in step 2, together with Tasks.
-- **Artifacts need no storage of their own.** They're in `docs/artifacts/` of a private repo, on the branch `artifacts`, which shares no commit with `main`. So `files` has no table, and one file of 1 MB at most fits into a tool call. The branch has no workflows, and GitHub only runs those that are in the pushed commit. In a repo that Vercel builds from GitHub by itself, it also needs a `vercel.json` that turns that off, which nobody has tried. On `main`, each saved file would make the next merge run all tests again, and would need the App's way past [the rule for `main`](setup.md#the-rule-for-main), which only Specs uses.
-- **`files` makes the path and the words of the commit itself.** An agent only gives the repo, a name of small letters, digits and dashes that ends in `.md` or `.html`, and the text. The branch and the folder are fixed in the code, and right before each save GitHub is asked whether the repo is private.
+- **Artifacts need no storage of their own.** They're in `docs/artifacts/` of a repo, private or public, on the branch `artifacts`, which shares no commit with `main`. So `files` has no table, and one file of 1 MB at most fits into a tool call. The branch has no workflows, and GitHub only runs those that are in the pushed commit. Before the first save in a repo, Agent Tools checks that a push to `artifacts` starts no tests and no deploy: see [the spec](specs/specs-and-artifacts.md#where-they-are). On `main`, each saved file would make the next merge run all tests again, and would need the App's way past [the rule for `main`](setup.md#the-rule-for-main), which only Specs uses.
+- **`files` makes the path and the words of the commit itself.** An agent only gives the repo, a name of small letters, digits and dashes that ends in `.md` or `.html`, and the text. The branch and the folder are fixed in the code. Right before each save GitHub is asked whether the repo is public, so the tool can tell the agent, and the list and the page can say "Public".
 - **The closed box is an answer of the site with rules of its own,** at an address that has nothing else. It has a `sandbox` that allows scripts and nothing more, and lets nothing in or out. So it's closed too when somebody opens that address without the page around it. A sandbox alone doesn't stop a page from going to another address with something in it. So a test in real browsers tries each way out, and a server that listens must hear nothing.
 - **Mermaid draws in such a box too,** on its strict level. The strict level alone isn't enough: holes that let foreign HTML in were found in it in 2025 and 2026.
 - **A note about a person needs nothing new either.** It's a tool of its own that starts on Ask, with today's 24 hours.
@@ -142,17 +142,18 @@ The queue isn't in this yet: see above.
 
 All of them only add. One for each step that needs one, made by the lead after the branches are together, so two threads never make the same number. From 0021 on, the number is whatever comes next on the day.
 
-| Number       | Adds                                                                                     | After a rollback                                                         |
-| ------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live                   | As told with each                                                        |
-| 0018         | What each agent may do with each tool: Reads, Writes, and the custom tools               | No agent may do more than before the update                              |
-| 0019         | `decisions`, `suggestions`, `devices`, `jobs`. Live                                      | What waits stays saved. Nobody can answer it until we're back            |
-| 0020, step 1 | `messages`, for what an agent sends to Mike                                              | Messages stay saved. Nobody can send or answer one until we're back      |
-| Step 2       | `repo_texts`, `kept_approvals`, one table for runs and one row of settings for the queue | The tasks are in Linear and the specs in their repos, so nothing is lost |
-| Step 5       | `agent_sign_ins`, and the kind of a machine                                              | An agent with such a sign-in is signed out. It never becomes Mike        |
-| Later        | `talks`, `message_reads`                                                                 | Agents can't write to each other. What they wrote stays saved            |
-| Later        | `schedules`                                                                              | Nothing starts by itself                                                 |
-| Later        | `memories`                                                                               | Agents can't store or recall                                             |
+| Number       | Adds                                                                                     | After a rollback                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live                   | As told with each                                                                                      |
+| 0018         | What each agent may do with each tool: Reads, Writes, and the custom tools               | No agent may do more than before the update                                                            |
+| 0019         | `decisions`, `suggestions`, `devices`, `jobs`. Live                                      | What waits stays saved. Nobody can answer it until we're back                                          |
+| 0020, step 1 | `messages`, for what an agent sends to Mike                                              | Messages stay saved. Nobody can send or answer one until we're back                                    |
+| Step 2       | `repo_texts`, `kept_approvals`, one table for runs and one row of settings for the queue | The tasks are in Linear and the specs in their repos, so nothing is lost                               |
+| 0025         | `connection_picks`, which repos are switched on                                          | The tools reach every repo again that the App sees. The switches stay saved, and count once we're back |
+| Step 5       | `agent_sign_ins`, and the kind of a machine                                              | An agent with such a sign-in is signed out. It never becomes Mike                                      |
+| Later        | `talks`, `message_reads`                                                                 | Agents can't write to each other. What they wrote stays saved                                          |
+| Later        | `schedules`                                                                              | Nothing starts by itself                                                                               |
+| Later        | `memories`                                                                               | Agents can't store or recall                                                                           |
 
 The settings of a new part need no migration: they have a name of their own in the tables we have, and an older version treats one it doesn't know as Off.
 

@@ -22,7 +22,7 @@ Agents that work on the same task write to each other, and to you. Only what nee
 | A question | Who waits for an agent that isn't awake | Finished conversations |
 | A conversation that stopped | | |
 
-- **A task has one short line, steps if it needs them, and Done.** Done only tells the agent that you pressed it.
+- **A task has one short line, steps if it needs them, and two buttons: Done and Not doing it.** Both only tell the agent what you pressed. With Not doing it, you can say why, and the agent reads that the task is declined, with your sentence. Only your first press counts.
 - **A question has two to four answers to tap,** and you can always write something else.
 - **Both wait until you answer.** They don't run out, and no agent goes on without you. They end when you turn Messages off for the agent, or disconnect it.
 - **When 10 of one agent's wait for you, it can't send another yet,** and it's told that this one wasn't sent. Later, the next ones wait in line.
@@ -35,7 +35,7 @@ Agents that work on the same task write to each other, and to you. Only what nee
 | Looks like | An agent's words and gray buttons | A blue button, and mostly a connector's logo and the time left |
 | Your tap | Tells the agent | Makes it happen |
 
-- **Blue means that something happens.** Answers and Done are never blue.
+- **Blue means that something happens.** Answers, Done and Not doing it are never blue.
 - **Approvals is the page for everything that waits for you:** approvals first, then plans to start, suggestions, questions, tasks for you, stopped conversations, and at the end work that failed twice. A question opens there too, until Messages has a page of its own.
 - After an answer, the page offers the next thing that waits, of any kind.
 - Agents don't ask for permission in a message. If one does, your "yes" doesn't replace the approval.
@@ -51,7 +51,7 @@ Agents that work on the same task write to each other, and to you. Only what nee
 - **A tap shows where it goes:** the host on a line of its own, and below it the whole address, never cut. Letters from other alphabets stand in their plain form, `xn--…`, so one that only looks like a host you know can't pass for it. Then **Open** and **Cancel**.
 - **Nothing opens or loads by itself:** no preview, no picture and no icon from there. The agent doesn't hear that you tapped.
 - **The page that opens can't reach back,** and it isn't told where you came from.
-- **Opening it answers nothing.** The task still waits for Done.
+- **Opening it answers nothing.** The task still waits for Done or Not doing it.
 - An address of Agent Tools itself gets no other way. Answers on buttons and the lock screen stay plain text.
 
 ## How an agent notices

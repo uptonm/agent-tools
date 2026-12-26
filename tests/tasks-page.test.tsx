@@ -14,6 +14,8 @@ const line = (number: number, title: string, is: TaskLine["is"]): TaskLine => ({
 });
 
 const LAUNCH = { id: "p1", name: "Launch", repo: "github.com/acme/web" };
+/** Its repo is on, as it is unless the owner switched it off. */
+const isRepoOff = false;
 
 const EMPTY: Overview = {
   settings: {
@@ -35,6 +37,7 @@ const EMPTY: Overview = {
   runs: [],
   out: new Map(),
   done: new Map(),
+  finished: [],
 };
 
 const IN_USE: Overview = {
@@ -42,7 +45,7 @@ const IN_USE: Overview = {
   settings: { ...EMPTY.settings, models: ["big"], projects: [LAUNCH] },
   plans: [
     {
-      ...LAUNCH,
+      ...{ ...LAUNCH, isRepoOff },
       tasks: [
         line(1, "Fix the gate", "works"),
         line(2, "Paint the fence", "asks"),
@@ -260,7 +263,7 @@ test("a project says its repo and how far it is", async () => {
   const shown = async (open: readonly TaskLine[], done: number) => {
     const { text } = await see({
       ...IN_USE,
-      plans: [{ ...LAUNCH, tasks: open }],
+      plans: [{ ...LAUNCH, isRepoOff, tasks: open }],
       done: new Map([[LAUNCH.id, done]]),
     });
     return text.match(/Launch\|github\.com\/acme\/web\|([^|]*)\|/)?.[1];
@@ -272,6 +275,46 @@ test("a project says its repo and how far it is", async () => {
   // While Linear can't be read, nobody knows.
   const { text } = await see({ ...IN_USE, plans: undefined });
   expect(text.endsWith("|Launch|github.com/acme/web|")).toBe(true);
+});
+
+test("a finished plan stays below the plans in one quiet line, with how many tasks were done and a link to Linear", async () => {
+  const HOUR = 3_600_000;
+  const finished = [
+    {
+      ...{ id: "p2", name: "<b>First tasks</b>", tasks: 3 },
+      url: "https://linear.app/example/project/2",
+      doneAt: new Date(Date.now() - 3 * HOUR),
+    },
+    {
+      // An address from a service could lead anywhere. Then it's the name alone.
+      ...{
+        id: "p3",
+        name: "One more",
+        url: "https://linear.app.evil.example/",
+      },
+      ...{ tasks: 1, doneAt: new Date(Date.now() - 50 * HOUR) },
+    },
+  ];
+  const { text, html } = await see({ ...IN_USE, finished });
+  expect(text).toContain(
+    "|&lt;b&gt;First tasks&lt;/b&gt;|.|3 tasks done, 3h ago|",
+  );
+  expect(text).toContain("|One more|.|1 task done, 2d ago|");
+  expect(html).toContain('href="https://linear.app/example/project/2"');
+  expect(html).not.toContain("evil.example");
+  expect(html).not.toContain("<b>First tasks</b>");
+  // Below the plans, and above what the owner sets.
+  const places = [
+    "Look at 2 tasks and start",
+    "First tasks",
+    "Workers at once",
+  ];
+  expect(places.map((words) => text.indexOf(words))).toEqual(
+    places.map((words) => text.indexOf(words)).toSorted((a, b) => a - b),
+  );
+  // Without one, there's no such list. An empty queue still has the line of a plan that's finished.
+  expect((await see(IN_USE)).html).not.toContain("Finished plans");
+  expect((await see({ ...EMPTY, finished })).text).toContain("3 tasks done");
 });
 
 test("the repo that a project most likely belongs to is picked already", () => {
@@ -299,4 +342,21 @@ test("paused, unreadable and not saved each say so", async () => {
   const { text } = await see(unread, true);
   expect(text).toContain("Linear can't be read right now");
   expect(text).toContain("If you just pressed something, that didn't work");
+});
+
+test("a plan whose repo is off says what that means, and where to turn it on", async () => {
+  const [plan] = IN_USE.plans ?? [];
+  if (!plan) throw new Error("It has one.");
+  const off = await see({ ...IN_USE, plans: [{ ...plan, isRepoOff: true }] });
+  expect(off.text).toContain("|Its repo is off|");
+  expect(off.text.replaceAll("|", " ")).toContain(
+    "The queue starts and merges nothing in github.com/acme/web until you turn that repo on. A worker that's on a task goes on, and its pull request waits.",
+  );
+  expect(off.html).toContain('href="/connectors/github"');
+  // The tasks are still there, and there's nothing to start.
+  expect(off.text).toContain("|Fix the gate|");
+  expect(off.text).not.toContain("and start");
+  const { text } = await see(IN_USE);
+  expect(text).toContain("and start");
+  expect(text).not.toContain("repo is off");
 });

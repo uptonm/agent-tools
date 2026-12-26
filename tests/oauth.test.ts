@@ -102,7 +102,9 @@ beforeEach(async () => {
   cookies.clear();
   setCloudApp({ clientId: "", clientSecret: "" });
   host = "tools.example.com";
-  await database.query("truncate connections, connector_fields");
+  await database.query(
+    "truncate connections, connection_picks, connector_fields",
+  );
   service?.stop();
   service = startFakeOAuth();
   cloud = createCloudConnector(service.url);

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
 import { daily } from "../clock/daily";
@@ -10,8 +11,10 @@ import {
   addRun,
   approvals,
   changeRun,
+  doneByPlan,
   endedRuns,
   findRun,
+  leavePlan,
   listRuns,
   modelsOut,
   ownersWithAYes,
@@ -32,7 +35,8 @@ import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
-import { listIssues, type PlanIssue, putBack, start } from "./linear";
+import { repoOf, reposOff } from "./github";
+import { type PlanIssue, putBack, readIssues, start } from "./linear";
 import {
   askToGoOn,
   lookAtLanding,
@@ -41,9 +45,11 @@ import {
   lookAtRead,
   lookAtRevert,
 } from "./merge";
+import { patience } from "./patience";
 import {
   CLEAR_NO,
   end,
+  endRequests,
   FAILED_TWICE,
   isHeld,
   LOOK_MS,
@@ -54,9 +60,19 @@ import {
   TASKS,
 } from "./runs";
 import { noteOnSpecs } from "./specs";
-import { couldStart, isBlocked, stamp, textFor, versionOf } from "./text";
+import {
+  couldStart,
+  isBlocked,
+  NEVER_MAIN,
+  stamp,
+  textFor,
+  versionOf,
+  withWords,
+} from "./text";
 
 const HOUR_MS = 3_600_000;
+/** After this much silence a worker is asked not to wait any longer. Longer than any of its own steps should take. */
+const WAIT_MS = 1_800_000;
 
 // The queue gives out the work: it looks how each run is doing, and starts
 // the next task where a worker's place is free. It looks whenever a worker
@@ -115,13 +131,29 @@ async function send(
   }
 }
 
+/**
+ * A worker that waits for GitHub holds its place. So after half an hour of
+ * silence it's told to report instead, once for each thing that it said last:
+ * from then on it's the queue that waits. Noted before it's written, so a
+ * worker is rather not told than told at every look.
+ */
+async function urge(run: Run, lastWords: string): Promise<void> {
+  if (!run.workerRun || (await readPause(run.userId))) return;
+  if (!(await changeRun(run, ["works"], { lastWords }))) return;
+  const text = `You've said nothing for half an hour. If you're waiting for GitHub's checks on your pull request, stop waiting and report it now, and say that they weren't over: the queue only merges it once they passed. If you're working on something else, go on. ${NEVER_MAIN}`;
+  await workersOf(run.userId).write(run.workerRun, text);
+}
+
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
 async function hear(run: Run, words: string, asks: boolean, now: Date) {
-  const lastWords = stamp(asks, words);
-  const isNew = lastWords !== run.lastWords;
-  const isQuiet =
-    run.toldAt === null &&
-    now.getTime() - (run.heardAt ?? now).getTime() >= HOUR_MS;
+  const lastWords = withWords(run, stamp(asks, words));
+  // What it said last, and that it was asked to go on since.
+  const urged = withWords(run, stamp(asks, words, "urged"));
+  const isNew = ![lastWords, urged].includes(run.lastWords ?? "");
+  const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
+  const isQuiet = run.toldAt === null && quietFor >= HOUR_MS;
+  const waits = !asks && !run.reads && !isNew && run.lastWords !== urged;
+  if (waits && quietFor >= WAIT_MS) await urge(run, urged);
   const tells = asks ? isNew : !isNew && isQuiet;
   if (isNew) {
     const toldAt = tells ? now : null;
@@ -227,18 +259,54 @@ async function begin(
   return true;
 }
 
-/** Starts what's ready where a place is free, in Linear's order. Then notes whether anything more can start by itself. */
+/**
+ * A plan that's finished leaves the queue by itself, so that the owner never
+ * has to clean up: the queue did at least one task of it, Linear has no open
+ * issue of it, no run of it is still open, and it isn't paused. A project
+ * that never had a task done stays: it may be one that's still being filled.
+ * It leaves as when the owner takes it out, so nothing of it starts again
+ * without a new yes. Nobody is told: the Tasks page shows it for a week,
+ * which `finishedPlans` works out from what's done.
+ */
+async function letGo(
+  userId: string,
+  projects: readonly Picked[],
+  now: {
+    readonly issues: readonly PlanIssue[];
+    readonly open: readonly Run[];
+    readonly paused: ReadonlySet<string>;
+  },
+  since: Date,
+): Promise<void> {
+  const done = await doneByPlan(userId);
+  for (const { id } of projects) {
+    const isFinished =
+      done.has(id) &&
+      !now.paused.has(id) &&
+      !now.issues.some(({ plan }) => plan === id) &&
+      !now.open.some(({ plan }) => plan === id);
+    if (!isFinished || !(await leavePlan(userId, id, since))) continue;
+    await endRequests(userId, id);
+  }
+}
+
+/** Starts what's ready where a place is free, in Linear's order, and nothing in a repo that's off. Then notes whether anything more can start by itself. */
 async function fill(userId: string, now: Date): Promise<void> {
   const paused = await pausedPlans(userId);
   const settings = await readSettings(userId);
-  const { workers, models, projects, toldLowAt, restsSince } = settings;
+  const { workers, models, toldLowAt, restsSince } = settings;
+  const isOff = await reposOff(userId);
+  const projects = settings.projects.filter(({ repo }) => !isOff(repo));
   const day = new Date(now.getTime() - 24 * HOUR_MS);
   const runs = await listRuns(userId, day);
   const open = runs.filter(({ endedAt }) => endedAt === null);
   const busy = new Set(open.map(({ issueId }) => issueId));
   const yeses = await approvals(userId);
   const ids = projects.map(({ id }) => id);
-  const issues = ids.length > 0 ? await listIssues(userId, ids) : [];
+  const { issues, hasMore } =
+    ids.length > 0
+      ? await readIssues(userId, ids)
+      : { issues: [], hasMore: false };
   // The owner's yes stands for the text that the issue has now, and this read is the one that a worker gets.
   let line = issues.filter(
     (issue) =>
@@ -269,13 +337,18 @@ async function fill(userId: string, now: Date): Promise<void> {
   // nothing to look for then.
   const isLow = free > 0 && line.every(isBlocked);
   const rests = isLow || models.length === 0;
-  const tells = isLow && !toldLowAt && runs.length > 0;
+  // They know why nothing starts where they switched all of the repos off.
+  const isAllOff = projects.length === 0 && settings.projects.length > 0;
+  const tells = isLow && !toldLowAt && runs.length > 0 && !isAllOff;
   const change = {
     ...(rests !== (restsSince !== null) && { restsSince: rests ? now : null }),
     ...(toldLowAt && !isLow && { toldLowAt: null }),
     ...(tells && { toldLowAt: now }),
   };
   if (Object.keys(change).length > 0) await saveSettings(userId, change);
+  // Only by a list that's all of Linear's: otherwise a project without an issue here may still have some.
+  // One whose repo is off isn't in `projects`, because nothing of it was read. It stays in the queue.
+  if (!hasMore) await letGo(userId, projects, { issues, open, paused }, now);
   if (!tells) return;
   notify(userId, async () => ({
     title: "Tasks",
@@ -292,6 +365,7 @@ export async function look(userId: string, now: Date): Promise<void> {
   const { projects } = await readSettings(userId);
   // Asked again here when the request got lost: a plan is never paused in silence.
   for (const run of await stopping(userId)) await askToGoOn(run);
+  const isOff = await reposOff(userId);
   for (const listed of await listRuns(userId, now)) {
     try {
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
@@ -304,10 +378,14 @@ export async function look(userId: string, now: Date): Promise<void> {
         await end(listed, "stopped", now, {}, OPEN);
         continue;
       }
+      if (repo !== undefined && isOff(repo)) {
+        // A worker that's there goes on. All else waits, and is no failed try.
+        if (listed.state === "works") await lookAtWorker(listed, now);
+        continue;
+      }
       const reader = listed.state === "read" && (await lookAtRead(listed, now));
       if (reader) {
-        const waits = { state: "waits", startedAt: now, toldAt: null } as const;
-        await send({ ...reader, ...waits, userId }, repo, now);
+        await send({ ...reader, state: "waits", userId }, repo, now);
       }
       // What a reader found is carried out by now, so a merge doesn't wait for the next look.
       const read =
@@ -320,7 +398,8 @@ export async function look(userId: string, now: Date): Promise<void> {
       if (run.state === "merging" && !(await isHeld(userId, run.plan))) {
         await lookAtMerge(run, now);
       }
-      if (run.state !== "waits") continue;
+      // A reader only starts once its author's pull request has been checked.
+      if (run.state !== "waits" || run.reads) continue;
       if (run.startedAt) {
         await send(run, repo, now);
       } else if (now.getTime() - run.createdAt.getTime() > LOOK_MS) {
@@ -344,10 +423,36 @@ async function ownersDue(): Promise<string[]> {
   return [...new Set([...(await ownersWithRuns()), ...going])];
 }
 
+/**
+ * After a merge, the main branch's checks mostly take two minutes: the same
+ * files were tested in the pull request already. So the look stays for them,
+ * and what the task blocked starts right after, and not with the net. Checks
+ * that take longer are the net's, and so is a merge in a repo that's off now.
+ */
+async function stayForMain(userId: string, until: number): Promise<void> {
+  const listMerged = async () => {
+    const isOff = await reposOff(userId);
+    return (await listRuns(userId, new Date())).filter(
+      ({ state, pullRequest }) =>
+        state === "merged" && !isOff(repoOf(pullRequest) ?? ""),
+    );
+  };
+  let merged = await listMerged();
+  if (merged.length === 0) return;
+  while (Date.now() + patience.everyMs < until) {
+    await sleep(patience.everyMs);
+    for (const run of merged) await lookAtMain(run, new Date());
+    merged = await listMerged();
+    if (merged.length === 0) return look(userId, new Date());
+  }
+}
+
 async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
+  const until = Date.now() + patience.stayMs;
   for (const userId of owners) {
     try {
       await look(userId, now);
+      await stayForMain(userId, until);
     } catch (error) {
       console.error(`The queue couldn't look: ${codeOf(error)}`);
     }

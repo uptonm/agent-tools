@@ -77,6 +77,10 @@
   white-space: normal;
 }
 
+.off {
+  padding: var(--space-8) var(--space-12);
+}
+
 .note {
   margin: var(--space-12) 0 0;
 }
@@ -84,6 +88,30 @@
 /* The button under a plan's tasks. */
 .start {
   padding: var(--space-12) var(--space-16);
+}
+
+/* Plans that are finished: quiet, below the ones that still have work. */
+.finished {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: var(--space-16) 0 0;
+  padding: 0 var(--space-16);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  list-style: none;
+}
+
+/* One line: a long name gives way with "…", and what stands after it stays. */
+.finished > li {
+  display: flex;
+  gap: var(--space-8);
+  white-space: nowrap;
+}
+
+.finished :global(.ls-link) {
+  min-width: 0;
 }
 
 .queue {

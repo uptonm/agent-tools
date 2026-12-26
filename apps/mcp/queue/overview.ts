@@ -3,6 +3,7 @@ import { readPause } from "../db/pause";
 import {
   approvals,
   changeSettings,
+  type Done,
   doneByPlan,
   endPauses,
   failedTries,
@@ -18,11 +19,17 @@ import {
   takeBackPlan,
 } from "../db/queue";
 import { workersOf } from "../workers";
-import { repoPath } from "./github";
-import { endRequests } from "./kinds";
-import { listIssues, listProjects } from "./linear";
+import { refuseOff, repoPath, reposOff } from "./github";
+import { findProjects, listIssues, listProjects, readIssues } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, OPEN, ownersMerge, SETTLING } from "./runs";
+import {
+  end,
+  endRequests,
+  MOST_TRIES,
+  OPEN,
+  ownersMerge,
+  SETTLING,
+} from "./runs";
 import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
 
 /**
@@ -63,6 +70,8 @@ export interface TaskLine {
 }
 
 export interface PlanLine extends Picked {
+  /** Whether the owner switched its repo off. Then the queue starts and merges nothing of it. */
+  readonly isRepoOff: boolean;
   readonly tasks: readonly TaskLine[];
 }
 
@@ -70,7 +79,8 @@ export interface PlanLine extends Picked {
 export async function plansOf(userId: string): Promise<PlanLine[]> {
   const { projects } = await readSettings(userId);
   const ids = projects.map(({ id }) => id);
-  const [issues, yeses, runs, failed] = await Promise.all([
+  const [isOff, issues, yeses, runs, failed] = await Promise.all([
+    reposOff(userId),
     listIssues(userId, ids),
     approvals(userId),
     listRuns(userId, new Date()),
@@ -89,7 +99,7 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     return isBlocked(issue) ? "blocked" : "in line";
   };
   return projects.map((picked) => ({
-    ...picked,
+    ...{ ...picked, isRepoOff: isOff(picked.repo) },
     tasks: issues
       .filter(({ plan }) => plan === picked.id)
       .map((issue) => {
@@ -132,15 +142,69 @@ export interface RunLine {
 
 /** Where a run stands that isn't over, as the page says it. */
 function standOf(run: Run): RunLine["state"] | undefined {
-  const { state, lastWords, commit } = run;
+  const { state, lastWords } = run;
   if (state === "waits") return "starts";
   // It's on the main branch, or about to be, until the revert is.
   if (state === "landing" || state === "reverting") return "merged";
-  const isTheirs = state === "merging" && lastWords === ownersMerge(commit);
+  const isTheirs = state === "merging" && lastWords === ownersMerge(run);
   if (isTheirs) return "your merge";
   return state === "done" || state === "failed" || state === "stopped"
     ? undefined
     : state;
+}
+
+/** A plan that's finished and has left the queue, as the Tasks page still shows it for a while. */
+export interface FinishedPlan {
+  readonly id: string;
+  /** Linear's name for the project now, which anybody there may have written. */
+  readonly name: string;
+  /** Its page in Linear. */
+  readonly url: string;
+  /** How many tasks the queue did of it. */
+  readonly tasks: number;
+  /** When the last one was done. */
+  readonly doneAt: Date;
+}
+
+/** A finished plan is shown for this long. */
+const SHOWN_MS = 7 * 24 * 3_600_000;
+
+/**
+ * The plans that are finished and not in the queue, the last one first: the
+ * queue did a task of each in the last seven days, and Linear has no open
+ * issue of it now. Nothing is saved for this. So one that the owner took out
+ * when all of it was done is here too, and one that got new tasks since is
+ * not. Throws when Linear can't be read, and says nothing when it has more
+ * issues than it gives at once.
+ */
+export async function finishedPlans(
+  userId: string,
+  picked: readonly Picked[],
+  done: ReadonlyMap<string, Done>,
+  now: Date,
+): Promise<FinishedPlan[]> {
+  const ids = [...done]
+    .filter(
+      ([id, { lastAt }]) =>
+        now.getTime() - lastAt.getTime() < SHOWN_MS &&
+        !picked.some((one) => one.id === id),
+    )
+    .map(([id]) => id);
+  if (ids.length === 0) return [];
+  const [projects, { issues, hasMore }] = await Promise.all([
+    findProjects(userId, ids),
+    readIssues(userId, ids),
+  ]);
+  if (hasMore) return [];
+  return projects
+    .filter(({ id }) => !issues.some(({ plan }) => plan === id))
+    .flatMap(({ id, name, url }) => {
+      const its = done.get(id);
+      return its
+        ? [{ id, name, url, tasks: its.tasks, doneAt: its.lastAt }]
+        : [];
+    })
+    .toSorted((one, other) => other.doneAt.getTime() - one.doneAt.getTime());
 }
 
 /** What the Tasks page shows. Each part that couldn't be read is left out, and the rest stands. */
@@ -149,7 +213,8 @@ export async function overview(userId: string) {
   const now = new Date();
   const orNothing = <Value>(read: Promise<Value>) =>
     read.catch(() => undefined);
-  const [isPaused, plans, models, projects, runs, out, done] =
+  const done = await doneByPlan(userId);
+  const [isPaused, plans, models, projects, runs, out, finished] =
     await Promise.all([
       readPause(userId).then((since) => since !== undefined),
       orNothing(plansOf(userId)),
@@ -157,7 +222,7 @@ export async function overview(userId: string) {
       orNothing(listProjects(userId)),
       listRuns(userId, now),
       modelsOut(userId, now),
-      doneByPlan(userId),
+      orNothing(finishedPlans(userId, settings.projects, done, now)),
     ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
@@ -171,7 +236,11 @@ export async function overview(userId: string) {
     /** The models that are out of usage, each with when it has some again. */
     out: out as ReadonlyMap<string, Date>,
     /** How many tasks of each picked project are done. */
-    done: done as ReadonlyMap<string, number>,
+    done: new Map(
+      [...done].map(([plan, { tasks }]) => [plan, tasks]),
+    ) as ReadonlyMap<string, number>,
+    /** The plans that are finished and left the queue in the last days. */
+    finished: finished ?? [],
   };
 }
 
@@ -225,6 +294,7 @@ export const set = {
       );
     }
     const picked = { id, name, repo: `github.com/${path}` };
+    await refuseOff(userId, picked.repo);
     await changeSettings(userId, ({ projects }) => ({
       projects: [...projects.filter((other) => other.id !== id), picked],
     }));
