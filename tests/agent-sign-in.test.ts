@@ -223,7 +223,7 @@ test.each(["registers", "describes itself in a document"])(
     expect(refused.text).toStartWith("not_allowed: The owner doesn't let");
 
     const origin = isMuse ? "https://agent.meta.ai" : "https://claude.ai";
-    const asText = `<span class="own-address" dir="ltr">${origin}</span>`;
+    const asText = `<span class="own-address whole" dir="ltr">${origin}</span>`;
     expect(await readPage("/agents")).toContain(
       `<span>Returns to</span> ${asText}`,
     );
