@@ -131,7 +131,9 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
   };
   const lines = issues.map((issue) => ({ issue, is: standingOf(issue) }));
   const canWait = lines.some(({ is }) => is === "in line" || is === "read");
-  const inputs = canWait ? await routingInputs(userId, now) : undefined;
+  const inputs = canWait
+    ? await routingInputs(userId, now, settings)
+    : undefined;
   return projects.map((picked) => ({
     ...{ ...picked, isRepoOff: isOff(picked.repo) },
     tasks: lines
