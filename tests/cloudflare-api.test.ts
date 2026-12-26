@@ -137,7 +137,15 @@ test("own hosts are refused in one DNS record, a batch, a query and a tunnel add
   ).toBe(true);
   expect(
     await own(
-      request(`/zones/${idOf("example.com")}/dns_records/rec1`, {
+      request(
+        `/accounts/${ACCOUNT.id}/zerotrust/routes/hostname/resolve/tools%2Eexample.com`,
+      ),
+      ctx,
+    ),
+  ).toBe(true);
+  expect(
+    await own(
+      request(`/zones/${idOf("example.com")}/dns_records`, {
         name: "www.example.com",
         content: "192.0.2.1",
         type: "A",
@@ -206,6 +214,133 @@ test("an API DNS write of an own host is refused before it is sent", async () =>
   }
 });
 
+test("a DNS replacement and batch deletion check the original record by ID", async () => {
+  const put = generated.tools.find(
+    (tool) =>
+      tool.name ===
+      callFor("/zones/{zone_id}/dns_records/{dns_record_id}", "PUT").name,
+  );
+  const batch = generated.tools.find(
+    (tool) =>
+      tool.name === callFor("/zones/{zone_id}/dns_records/batch", "POST").name,
+  );
+  if (!put || !batch) throw new Error("Missing DNS API tools.");
+  const original = globalThis.fetch;
+  const seen: string[] = [];
+  const zone = idOf("example.com");
+  const path = `/client/v4/zones/${zone}/dns_records/rec1`;
+  globalThis.fetch = Object.assign(
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      seen.push(`${init?.method ?? "GET"} ${url.pathname}`);
+      return Response.json({
+        success: true,
+        result: { id: "rec1", name: OWN, content: "192.0.2.1" },
+      });
+    },
+    original,
+  );
+  try {
+    await expect(
+      put.run(
+        {
+          zone_id: zone,
+          dns_record_id: "rec1",
+          body: JSON.stringify({
+            name: "www.example.com",
+            type: "A",
+            content: "192.0.2.8",
+          }),
+          confirm: true,
+        },
+        context([OWN]),
+      ),
+    ).rejects.toMatchObject({ code: "not_allowed" });
+    await expect(
+      batch.run(
+        {
+          zone_id: zone,
+          deletes: JSON.stringify([{ id: "rec1" }]),
+          confirm: true,
+        },
+        context([OWN]),
+      ),
+    ).rejects.toMatchObject({ code: "not_allowed" });
+    expect(seen).toEqual([`GET ${path}`, `GET ${path}`]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("free-text execution is a write and structured vector search is a read", () => {
+  for (const path of [
+    "/accounts/{account_id}/d1/database/{database_id}/query",
+    "/accounts/{account_id}/d1/database/{database_id}/raw",
+    "/accounts/{account_id}/analytics_engine/sql",
+    "/accounts/{account_id}/analytics/sql",
+  ]) {
+    expect(callFor(path, "POST").effect).toBe("write");
+  }
+  expect(callFor("/accounts/{account_id}/analytics_engine/sql").effect).toBe(
+    "write",
+  );
+  expect(
+    callFor(
+      "/accounts/{account_id}/vectorize/v2/indexes/{index_name}/query",
+      "POST",
+    ).effect,
+  ).toBe("read");
+});
+
+test("Cloudflare leaves out POSTs that the generator would mistake for reads", () => {
+  for (const path of [
+    "/accounts/{account_id}/d1/database/{database_id}/export",
+    "/accounts/{account_id}/addressing/prefixes/{prefix_id}/validate",
+    "/accounts/{account_id}/load_balancers/monitors/{monitor_id}/preview",
+    "/accounts/{account_id}/load_balancers/pools/{pool_id}/preview",
+    "/user/load_balancers/monitors/{monitor_id}/preview",
+    "/user/load_balancers/pools/{pool_id}/preview",
+  ]) {
+    expect(generated.api.leftOut).toContainEqual({ method: "POST", path });
+  }
+});
+
+test("Cloudflare keeps the fixed account and zone SQL routes", () => {
+  expect(generated.api.leftOut).toContainEqual({
+    method: "GET",
+    path: "/{account_or_zone}/{account_or_zone_id}/logs/explorer/query/sql",
+  });
+  expect(callFor("/accounts/{account_id}/logs/explorer/query/sql").effect).toBe(
+    "write",
+  );
+  expect(callFor("/zones/{zone_id}/logs/explorer/query/sql").effect).toBe(
+    "write",
+  );
+});
+
+test("Cloudflare sends a changing GET only once when the service fails", async () => {
+  const sql = callFor("/accounts/{account_id}/analytics_engine/sql");
+  const tool = generated.tools.find(({ name }) => name === sql.name);
+  if (!tool) throw new Error("Missing the Analytics Engine API tool.");
+  let sends = 0;
+  const original = globalThis.fetch;
+  globalThis.fetch = Object.assign(async () => {
+    sends++;
+    return new Response(null, { status: 503 });
+  }, original);
+  try {
+    await expect(
+      tool.run(
+        { account_id: ACCOUNT.id, query: "SELECT 1", confirm: true },
+        context(),
+      ),
+    ).rejects.toMatchObject({ code: "upstream" });
+    expect(sends).toBe(1);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("Cloudflare API access, settings, search and a filtered answer through MCP", async () => {
   const stack = await startInProcess();
   const original = globalThis.fetch;
@@ -225,6 +360,7 @@ test("Cloudflare API access, settings, search and a filtered answer through MCP"
           result: {
             ipv4_cidrs: ["192.0.2.0/24"],
             privateKey: "fixture-only-private",
+            signed_url: "https://download.example.test/fixture-only-signed",
             note: TOKEN,
           },
         });
@@ -307,6 +443,7 @@ test("Cloudflare API access, settings, search and a filtered answer through MCP"
     expect(success.isError).not.toBe(true);
     expect(success.text).toContain("192.0.2.0/24");
     expect(success.text).not.toContain("fixture-only-private");
+    expect(success.text).not.toContain("fixture-only-signed");
     expect(success.text).not.toContain(TOKEN);
     expect((await callTool(await caller(), "mcp", ips.name, {})).ok).toBe(true);
   } finally {

@@ -13,6 +13,11 @@ export const config: ApiConfig = {
   writeGets: [
     {
       method: "GET",
+      path: "/accounts/{account_id}/analytics_engine/sql",
+      reason: "Runs a SQL query supplied as text.",
+    },
+    {
+      method: "GET",
       path: "/analytics/sql",
       reason: "Runs any SQL the caller sends.",
     },
@@ -20,6 +25,16 @@ export const config: ApiConfig = {
       method: "GET",
       path: "/accounts/{account_id}/analytics/sql",
       reason: "Runs any SQL the caller sends.",
+    },
+    {
+      method: "GET",
+      path: "/accounts/{account_id}/logs/explorer/query/sql",
+      reason: "Runs a SQL query supplied as text.",
+    },
+    {
+      method: "GET",
+      path: "/zones/{zone_id}/logs/explorer/query/sql",
+      reason: "Runs a SQL query supplied as text.",
     },
   ],
   safe: [
@@ -97,16 +112,6 @@ export const config: ApiConfig = {
     },
     {
       method: "POST",
-      path: "/accounts/{account_id}/load_balancers/monitors/{monitor_id}/preview",
-      reason: "Shows a monitor result without saving it.",
-    },
-    {
-      method: "POST",
-      path: "/accounts/{account_id}/load_balancers/pools/{pool_id}/preview",
-      reason: "Shows a pool result without saving it.",
-    },
-    {
-      method: "POST",
       path: "/accounts/{account_id}/browser-extension/config/logs/extension-events/search",
       reason: "Searches logs.",
     },
@@ -132,11 +137,6 @@ export const config: ApiConfig = {
     },
     {
       method: "POST",
-      path: "/accounts/{account_id}/d1/database/{database_id}/export",
-      reason: "Exports SQL without changing the database.",
-    },
-    {
-      method: "POST",
       path: "/accounts/{account_id}/dlp/patterns/validate",
       reason: "Checks a pattern and changes nothing.",
     },
@@ -149,26 +149,6 @@ export const config: ApiConfig = {
       method: "POST",
       path: "/accounts/{account_id}/flagship/apps/{app_id}/evaluate",
       reason: "Evaluates a flag without changing it.",
-    },
-    {
-      method: "POST",
-      path: "/{account_or_zone}/{account_or_zone_id}/logpush/ownership/validate",
-      reason: "Checks ownership and changes nothing.",
-    },
-    {
-      method: "POST",
-      path: "/accounts/{account_id}/addressing/prefixes/{prefix_id}/validate",
-      reason: "Checks a prefix and changes nothing.",
-    },
-    {
-      method: "POST",
-      path: "/user/load_balancers/monitors/{monitor_id}/preview",
-      reason: "Shows a monitor result without saving it.",
-    },
-    {
-      method: "POST",
-      path: "/user/load_balancers/pools/{pool_id}/preview",
-      reason: "Shows a pool result without saving it.",
     },
     {
       method: "POST",

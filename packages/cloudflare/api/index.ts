@@ -5,7 +5,7 @@ import { config } from "./config";
 import description from "./description.json";
 import { own } from "./own";
 import { secretField } from "./secrets";
-import { send } from "./send";
+import { sendFor } from "./send";
 
 const file = saved as {
   calls: ApiConnector["calls"];
@@ -18,7 +18,7 @@ export const api: ApiConnector = {
   config,
   update: description.update,
   scopes: [...Object.keys(TOOL_SCOPES), ...Object.keys(OPTIONAL_SCOPES)],
-  send,
+  send: sendFor(file.calls),
   own,
   secretField,
 };
