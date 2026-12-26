@@ -64,6 +64,9 @@ export const foundByEach = (readers: readonly Pick<Run, "report">[]) =>
 const WAITING =
   "If a call of yours has to be approved by the owner first and you can't go on without it, report that you wait, with the request's ID from that call's answer. Then stop: you're told here once they have answered.";
 
+export const retrySpecWithRun = (run: string) =>
+  `Your spec request doesn't name this run. If you still need the spec, repeat the same CLI command with --run ${run}. If it asks for approval, report that you wait for the new request.`;
+
 /**
  * What a worker reads once the owner has answered a request of its own, or
  * once that ended without them. Undefined while the answer is still to come.

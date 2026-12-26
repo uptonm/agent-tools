@@ -3058,7 +3058,7 @@ test("an unrelated paused CLI sign-in cannot infer worker access from an unclaim
   });
 });
 
-test("a rejected waiting report leaves another run available to its own worker", async () => {
+test("a rejected report leaves another run available to its own worker", async () => {
   const first = issue("Fix the gate");
   const next = issue("Oil the hinge");
   expect(await startPlan()).toBe("done");
@@ -3088,6 +3088,28 @@ test("a rejected waiting report leaves another run available to its own worker",
   expect(errorOf(await worker.call(REPORT, { ...fine(b.id), request }))).toBe(
     "invalid_input",
   );
+  expect(
+    await worker.call(REPORT, {
+      ...fine(b.id),
+      pullRequest: "https://github.com/octo/elsewhere/pull/3",
+    }),
+  ).toMatchObject({
+    ok: false,
+    error: {
+      code: "invalid_input",
+      message: expect.stringContaining("the plan's repo"),
+    },
+  });
+  pr(3).baseRefName = "release";
+  expect(
+    await worker.call(REPORT, { ...fine(b.id), pullRequest: pull(3) }),
+  ).toMatchObject({
+    ok: false,
+    error: {
+      code: "invalid_input",
+      message: expect.stringContaining("main branch"),
+    },
+  });
   expect(await app.findRun(OWNER, b.id)).toMatchObject({
     agentId: null,
     state: "works",
@@ -3098,6 +3120,169 @@ test("a rejected waiting report leaves another run available to its own worker",
     agentId: other.agentId,
     state: "done",
   });
+});
+
+test("a refused reader report or add leaves the reader available to its own sign-in", async () => {
+  const { reader } = await reported();
+  const worker = await unnamed();
+  await app.setAgentPaused(OWNER, worker.agentId, true);
+  expect(
+    errorOf(
+      await worker.call(REPORT, { ...wrong(reader.id), pullRequest: pull(3) }),
+    ),
+  ).toBe("invalid_input");
+  expect(
+    errorOf(
+      await worker.call(ADD, {
+        run: reader.id,
+        title: "Check the hinge",
+        description: "It squeaks.",
+      }),
+    ),
+  ).toBe("not_allowed");
+  expect(await app.findRun(OWNER, reader.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  const other = await unnamed();
+  ok(await other.call(REPORT, wrong(reader.id)));
+  expect(await app.findRun(OWNER, reader.id)).toMatchObject({
+    agentId: other.agentId,
+    state: "failed",
+  });
+});
+
+test("a report of a previously merged PR leaves the new run available to its own worker", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const first = await runOf(task);
+  const owner = await machine();
+  ok(await owner(REPORT, { ...fine(first.id), is: "failed" }));
+  const next = await runOf(task);
+  expect(next.id).not.toBe(first.id);
+  expect(
+    await app.changeRun(first, ["failed"], {
+      pullRequest: pull(3),
+      stops: "taken back",
+      wentOnAt: new Date(),
+    }),
+  ).toBe(true);
+  const worker = await unnamed();
+  await app.setAgentPaused(OWNER, worker.agentId, true);
+  expect(
+    await worker.call(REPORT, { ...fine(next.id), pullRequest: pull(3) }),
+  ).toMatchObject({
+    ok: false,
+    error: {
+      code: "invalid_input",
+      message: expect.stringContaining("merged that pull request before"),
+    },
+  });
+  expect(await app.findRun(OWNER, next.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  const other = await unnamed();
+  ok(await other.call(REPORT, fine(next.id)));
+  expect(await app.findRun(OWNER, next.id)).toMatchObject({
+    agentId: other.agentId,
+    state: "done",
+  });
+});
+
+test("an add for a removed plan leaves the run available to its own worker", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  await app.saveSettings(OWNER, { projects: [] });
+  const worker = await unnamed();
+  await app.setAgentPaused(OWNER, worker.agentId, true);
+  expect(
+    errorOf(
+      await worker.call(ADD, {
+        run,
+        title: "Check the hinge",
+        description: "It squeaks.",
+      }),
+    ),
+  ).toBe("not_found");
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  const other = await unnamed();
+  ok(await other.call(REPORT, fine(run)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: other.agentId,
+    state: "done",
+  });
+});
+
+test("a worker already waiting for an old spec request can ask with its run while paused", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "ask",
+  });
+  const old = await call("specs_list_specs", {});
+  if (old.ok || !old.error.request) throw new Error("It didn't ask.");
+  const request = old.error.request;
+  // The worker reported its wait and stopped before the queue could ask it to retry.
+  await database.query(
+    "update runs set state = 'asks', last_words = $1, agent_id = $2 where id = $3",
+    [`request ${request}`, agentId, run],
+  );
+  await app.setAgentPaused(OWNER, agentId, true);
+  await app.pauseAgents(OWNER);
+  await look();
+  expect(written(run)).toEqual([]);
+  await app.resumeAgents(OWNER);
+
+  await Promise.all([look(), look()]);
+  expect(written(run)).toHaveLength(1);
+  expect(written(run)[0]).toContain(
+    `repeat the same CLI command with --run ${run}`,
+  );
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    state: "works",
+    agentId,
+  });
+  expect(await app.readRequest(OWNER, request)).toMatchObject({
+    workerRunId: null,
+    status: "waiting",
+  });
+  expect(await approveIt(request)).toBe("paused");
+  expect(errorOf(await call(ANSWER_TOOL.name, { request, run }))).toBe(
+    "not_allowed",
+  );
+
+  const next = await call("specs_list_specs", { run });
+  if (next.ok || !next.error.request) throw new Error("It didn't ask again.");
+  expect(next.error.request).not.toBe(request);
+  ok(await call(REPORT, waitsFor(run, next.error.request)));
+  await look();
+  expect(written(run)).toHaveLength(1);
+  expect(await approveIt(next.error.request)).toBe("done");
+  await look();
+  expect(written(run)).toHaveLength(2);
+  expect(written(run)[1]).toContain(
+    `agent-tools answer ${next.error.request} --run ${run}`,
+  );
+  expect(
+    ok(await call(ANSWER_TOOL.name, { request: next.error.request, run })),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  ok(await call(REPORT, fine(run)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    state: "done",
+    agentId,
+  });
+  expect((await app.findAgent(OWNER, agentId))?.isIndividuallyPaused).toBe(
+    true,
+  );
 });
 
 test.each([false, true])(

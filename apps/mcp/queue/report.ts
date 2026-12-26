@@ -39,7 +39,6 @@ const NO_WORKER = "The queue has no worker on that run.";
 async function runOf(
   { userId, calledBy }: ToolContext,
   id: string,
-  claim = true,
 ): Promise<Run> {
   if (!calledBy || ("agentId" in calledBy && !calledBy.onMachine)) {
     throw new ToolError(
@@ -48,9 +47,7 @@ async function runOf(
     );
   }
   const agentId = "agentId" in calledBy ? calledBy.agentId : undefined;
-  const run =
-    (claim && agentId && (await claimRun(userId, id, agentId))) ||
-    (await findRun(userId, id));
+  const run = await findRun(userId, id);
   if (agentId && run?.agentId && run.agentId !== agentId) {
     throw new ToolError("not_found", NO_WORKER);
   }
@@ -66,6 +63,14 @@ async function runOf(
 
 /** A worker is heard while its run works, or waits for the owner's answer. */
 const HEARD = ["works", "asks"] as const;
+
+/** Validating a call can take time. Claim only a run that's still available. */
+async function claimActiveRun(run: Run, calledBy: ToolContext["calledBy"]) {
+  if (!calledBy || !("agentId" in calledBy)) return run;
+  const claimed = await claimRun(run.userId, run.id, calledBy.agentId, true);
+  if (!claimed) throw new ToolError("not_found", NO_WORKER);
+  return claimed;
+}
 
 export interface Report {
   readonly run: string;
@@ -91,7 +96,7 @@ const STOP =
  * otherwise the run would wait for what has happened.
  */
 async function waits(context: ToolContext, said: Report): Promise<string> {
-  const run = await runOf(context, said.run, false);
+  const run = await runOf(context, said.run);
   const { userId, calledBy } = context;
   const agentId =
     calledBy && "agentId" in calledBy ? calledBy.agentId : undefined;
@@ -112,9 +117,7 @@ async function waits(context: ToolContext, said: Report): Promise<string> {
   }
   const told = answered(asked, request);
   if (told) {
-    if (agentId && !(await claimRun(userId, run.id, agentId, true))) {
-      throw new ToolError("not_found", NO_WORKER);
-    }
+    await claimActiveRun(run, calledBy);
     return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
   }
   const waiting = {
@@ -138,15 +141,20 @@ async function waits(context: ToolContext, said: Report): Promise<string> {
  * do. The next look carries it out, for the commit that the queue noted for
  * this reader, and while its author's run still waits for it.
  */
-async function verdict(reader: Run, said: Report & { words: string }) {
+async function verdict(
+  reader: Run,
+  said: Report & { words: string },
+  calledBy: ToolContext["calledBy"],
+) {
   const { is, words } = said;
   if (said.pullRequest !== undefined) {
     throw new ToolError("invalid_input", "A reader names no pull request.");
   }
-  if (is === "question") return needsOwner(reader, words).then(() => STOP);
+  const run = await claimActiveRun(reader, calledBy);
+  if (is === "question") return needsOwner(run, words).then(() => STOP);
   const found = { report: words, toldAt: null };
-  await end(reader, is === "done" ? "done" : "failed", new Date(), found);
-  lookSoon(reader.userId);
+  await end(run, is === "done" ? "done" : "failed", new Date(), found);
+  lookSoon(run.userId);
   return "Noted. You can stop now.";
 }
 
@@ -163,8 +171,8 @@ export async function report(
       "Say it in words, and name a request only when you wait for one.",
     );
   }
-  const run = await runOf(context, id);
-  if (run.reads) return verdict(run, { ...said, words });
+  let run = await runOf(context, id);
+  if (run.reads) return verdict(run, { ...said, words }, context.calledBy);
   const { userId, issueId } = run;
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
@@ -204,6 +212,7 @@ export async function report(
       "The pull request has to go into the repo's main branch, from a branch of the repo itself.",
     );
   }
+  run = await claimActiveRun(run, context.calledBy);
   if (is === "question") {
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
@@ -269,6 +278,7 @@ export async function addTask(
   const { title, description } = task;
   const { teamId } = own;
   const wanted = { title, description, teamId, projectId: plan };
+  await claimActiveRun(run, context.calledBy);
   const issue = await addIssue(userId, wanted).catch(leftToDo);
   const yes = (await approvals(userId)).get(run.issueId);
   const starts = yes?.addedByRunId === null && issue.plan === plan;

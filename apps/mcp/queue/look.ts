@@ -69,11 +69,13 @@ import {
   isBlocked,
   NEVER,
   NEVER_MAIN,
+  retrySpecWithRun,
   stamp,
   textFor,
   versionOf,
   withWords,
 } from "./text";
+import { WORKER_SPEC_TOOLS } from "./tool-names";
 
 const HOUR_MS = 3_600_000;
 /** After this much silence a worker is asked not to wait any longer. Longer than any of its own steps should take. */
@@ -221,10 +223,15 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   if (!workerRun) return;
   const asked = await askedOf(userId, request);
   if (asked?.workerRunId && asked.workerRunId !== run.id) return;
-  if (asked?.status === "waiting" && asked.workerRunId === null) {
+  const retry =
+    asked?.status === "waiting" &&
+    asked.workerRunId === null &&
+    asked.agentId === run.agentId &&
+    WORKER_SPEC_TOOLS.includes(asked.tool);
+  if (!retry && asked?.status === "waiting" && asked.workerRunId === null) {
     await recoverWaitingWorkerRun(run, request);
   }
-  const text = answered(asked, request);
+  const text = retry ? retrySpecWithRun(run.id) : answered(asked, request);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
   const going = { state: "works", heardAt: now, toldAt: null } as const;
