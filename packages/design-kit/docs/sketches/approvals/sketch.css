@@ -508,6 +508,7 @@ body,
 
   .answer-option .ls-btn {
     width: 100%;
+    min-height: max(var(--touch), calc(2lh + var(--space-8)));
     padding-inline: var(--space-8);
     font-size: 13px;
   }
@@ -525,4 +526,23 @@ body,
   .answer-options {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.answer-next {
+  margin-top: var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.answer-record {
+  padding: var(--space-12) var(--space-16);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-10);
+  background: var(--bg-panel);
+}
+
+.answer-record blockquote {
+  margin: var(--space-8) 0 0;
+  color: var(--text-strong);
+  white-space: pre-wrap;
 }

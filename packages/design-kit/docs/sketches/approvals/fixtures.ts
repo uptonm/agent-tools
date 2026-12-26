@@ -1,9 +1,12 @@
 type Choice = { label: string; effect: string; answer: string };
 
+export type Receipt = "Answered" | "Approved" | "Declined";
+export type AnsweredBy = "Mike" | "Akira";
+
 export type Request = {
   id: string;
   title: string;
-  kind: "Review" | "Tool call" | "Question" | "Plan";
+  kind: "Review" | "Tool call" | "Question" | "Plan" | "Update";
   from: string;
   address: string;
   asked: string;
@@ -11,12 +14,14 @@ export type Request = {
   effect: string;
   risk: string;
   recommendation?: string;
+  update?: string;
+  previousAnswer?: { answer: string; answeredBy: AnsweredBy; receipt: Receipt };
   choices?: readonly [Choice, Choice];
   task?: { id: string; title: string; scope: string };
   original?: string;
   tool?: { name: string; via: string; input: string };
   timeLeft?: string;
-  state?: "Running" | "Check result" | "Approved" | "Declined";
+  state?: "Running" | "Check result";
 };
 
 export const requests: readonly Request[] = [
@@ -35,13 +40,13 @@ export const requests: readonly Request[] = [
       "Hide the full address. The name can reveal the device’s location.",
     choices: [
       {
-        label: "Hide the device name",
+        label: "Hide device name",
         effect: "Future errors show only “Connection failed.”",
         answer:
           "Remove the entire address, including the device name, from agent-facing connection errors.",
       },
       {
-        label: "Keep the device name",
+        label: "Keep device name",
         effect: "Future errors can show the device name.",
         answer:
           "Keep the device name in the error. Remove the rest of the address.",
@@ -55,6 +60,19 @@ export const requests: readonly Request[] = [
     },
     original:
       "When a home device connection fails, should the agent-facing error hide the full address, or may it keep the device name for troubleshooting?",
+  },
+  {
+    id: "checks-passed",
+    title: "Connection error checks passed",
+    kind: "Update",
+    from: "Security worker",
+    address: "security@workers.example",
+    asked: "9 min ago",
+    why: "The worker ran the new tests against the proposed error text.",
+    effect: "The test results are attached to the pull request for review.",
+    risk: "This update records the result of the checks.",
+    update:
+      "The connection error tests passed. The pull request is ready for its next review.",
   },
   {
     id: "sign-check",
@@ -177,7 +195,14 @@ export const requests: readonly Request[] = [
     why: "The release command changed.",
     effect: "Accept the install instructions as shown in the spec.",
     risk: "A later revision can replace them.",
-    state: "Approved",
+    previousAnswer: {
+      receipt: "Approved",
+      answeredBy: "Mike",
+      answer:
+        "Accept the install instructions as shown, including the new verification command.",
+    },
+    original:
+      "Should the accepted CLI spec use the new signature verification command?",
   },
   {
     id: "invite",
@@ -189,6 +214,12 @@ export const requests: readonly Request[] = [
     why: "The reviewers were due to review the release.",
     effect: "Invite two reviewers to the release project.",
     risk: "Invitees could see the project once they joined.",
-    state: "Declined",
+    previousAnswer: {
+      receipt: "Declined",
+      answeredBy: "Akira",
+      answer: "Keep the project private until the release is announced.",
+    },
+    original:
+      "Should the release agent invite Alex and Sam to the project now?",
   },
 ];
