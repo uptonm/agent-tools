@@ -12,7 +12,7 @@ export const PROVIDERS: Record<string, Record<string, string[]>> = {
     "Claude Fable 5.2": CLAUDE,
   },
   Codex: { "GPT-6.2 Sol": CODEX, "GPT-6.3 Astra": CODEX },
-  xAI: {
+  "Grok Build": {
     "Grok 4.7": ["low", "medium", "high", "xhigh"],
     "Claude Opus 5.6": ["low", "medium", "high", "xhigh", "max"],
   },
@@ -45,7 +45,7 @@ export const USAGE: Record<string, { credits?: string; windows: Window[] }> = {
       { label: "Week", used: 44, passed: 41, resets: "Thu 4 PM" },
     ],
   },
-  xAI: {
+  "Grok Build": {
     windows: [{ label: "Month", used: 16, passed: 81, resets: "Jan 1" }],
   },
   Antigravity: {
@@ -75,14 +75,14 @@ const fable = "Claude Fable 5.2";
 export const BUILDERS = {
   Light: [
     pick("Claude", haiku, "low"),
-    pick("xAI", "Grok 4.7", "low"),
+    pick("Grok Build", "Grok 4.7", "low"),
     pick("Antigravity", "Gemini Neon", "low"),
     pick("Claude", sonnet, "low"),
   ],
   Standard: [
     pick("Claude", sonnet, "medium"),
     pick("Codex", "GPT-6.2 Sol", "medium"),
-    pick("xAI", "Grok 4.7", "medium"),
+    pick("Grok Build", "Grok 4.7", "medium"),
     pick("Antigravity", "Gemini Neon", "medium"),
   ],
   Hard: [
@@ -98,7 +98,7 @@ export const REVIEWERS = {
     pick("Claude", sonnet, "medium"),
     pick("Codex", "GPT-6.2 Sol", "medium"),
     pick("Antigravity", "Gemini Neon", "medium"),
-    pick("xAI", "Grok 4.7", "medium"),
+    pick("Grok Build", "Grok 4.7", "medium"),
   ],
   Sensitive: [
     pick("Claude", opus, "high"),

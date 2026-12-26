@@ -1,13 +1,14 @@
 /**
- * B's queue settings: how many work at once, how much room each provider has,
- * and one ranked pool at a time, with who would get the next task.
+ * B's queue settings: how many work at once, a picture of which provider each
+ * tier's next task goes to, and the picked tier's ranked pool. How much is used
+ * is the Usage page's to show.
  */
 
+import { Logo, Model } from "./marks";
 import {
   Button,
   Icon,
   IconButton,
-  ProgressBar,
 } from "@agent-tools/design-kit";
 import { type PointerEvent, useEffect, useState } from "react";
 import { PLACES } from "./data";
@@ -49,44 +50,108 @@ const nextOf = (pool: Choice[]) =>
     (a, b) => left(b.provider, b.model) - left(a.provider, a.model),
   )[0];
 
-function Headroom() {
+const PROVIDER_NAMES = Object.keys(USAGE);
+const TIERS = GROUPS.flatMap(({ names }) => names);
+
+// Where each box's middle is, in the diagram's own height of 300.
+const TIER_AT = [42, 94, 146, 222, 274];
+const PROVIDER_AT = [36, 112, 188, 264];
+
+/**
+ * New: the tiers on the left, the providers on the right, and a line from each
+ * tier to where its next task goes. A press on a tier shows its pool.
+ */
+function Balance({
+  pools,
+  shown,
+  onShow,
+}: {
+  pools: Record<string, Choice[]>;
+  shown: string;
+  onShow: (name: string) => void;
+}) {
+  const next = TIERS.map((name) => nextOf(pools[name] ?? []));
+  const goes = next.map((one) => PROVIDER_NAMES.indexOf(one?.provider ?? ""));
   return (
-    <ul className="q-room" aria-label="Usage">
-      {Object.entries(USAGE).map(([provider, { credits, windows }]) => {
-        const first = tightest(provider);
-        const isFast = windows.some((one) => one.used > one.passed);
-        return (
-          <li key={provider} className={isFast ? "fast" : undefined}>
-            <div className="head">
-              <strong>{provider}</strong>
-              {credits && <span>{credits}</span>}
-            </div>
-            <p className={isFast ? "big fast" : "big"}>
-              <b className="ls-num">{left(provider)}%</b> left
-              <span>{isFast ? "ahead of pace" : first?.label}</span>
-            </p>
-            <div className="meter" aria-hidden="true">
-              <i style={{ width: `${left(provider)}%` }} />
-            </div>
-            {windows.map(({ label, used, passed, resets }) => (
-              <div
-                key={label}
-                className={used > passed ? "window fast" : "window"}
-                title={`${used}% used, ${passed}% of the window passed`}
-              >
-                <span>{label}</span>
-                <span className="gauge">
-                  <ProgressBar value={used} />
-                  <i style={{ left: `${passed}%` }} />
-                </span>
-                <span className="ls-num">{used}%</span>
-                <span className="resets">{resets}</span>
+    <div className="q-balance">
+      <div className="tiers">
+        {GROUPS.map(({ title, names }) => (
+          <div key={title}>
+            <h4>{title}</h4>
+            {names.map((name) => {
+              const list = pools[name] ?? [];
+              const one = nextOf(list);
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={shown === name}
+                  className={lacks(list) ? "wrong" : undefined}
+                  onClick={() => onShow(name)}
+                >
+                  <strong>{name}</strong>
+                  <span>
+                    {one ? (
+                      <Model model={one.model} provider={one.provider} />
+                    ) : (
+                      "Empty"
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <svg viewBox="0 0 100 300" preserveAspectRatio="none" aria-hidden="true">
+        {/* The picked tier's line is drawn last, on top. */}
+        {TIERS.map((name, index) => ({ name, index }))
+          .sort((a) => (a.name === shown ? 1 : -1))
+          .map(({ name, index }) => {
+            const to = goes[index] ?? -1;
+            if (to < 0) return null;
+            const from = TIER_AT[index] ?? 0;
+            const at = PROVIDER_AT[to] ?? 0;
+            return (
+              <path
+                key={name}
+                className={name === shown ? `p${to} picked` : `p${to}`}
+                d={`M0 ${from} C55 ${from} 45 ${at} 100 ${at}`}
+              />
+            );
+          })}
+      </svg>
+      <ul className="providers" aria-label="Providers">
+        {PROVIDER_NAMES.map((provider, index) => {
+          const takes = goes.filter((one) => one === index).length;
+          const isWaiting = isAhead({ provider, model: "" } as Choice);
+          return (
+            <li
+              key={provider}
+              className={`p${index}${takes === 0 ? " idle" : ""}`}
+            >
+              <div>
+                <strong>
+                  <Logo provider={provider} />
+                  <b>{provider}</b>
+                </strong>
+                <span className="ls-num">{left(provider)}%</span>
               </div>
-            ))}
-          </li>
-        );
-      })}
-    </ul>
+              <span className="meter">
+                <i style={{ width: `${left(provider)}%` }} />
+              </span>
+              <small>
+                {takes > 0
+                  ? `Takes ${takes} of ${TIERS.length}`
+                  : isWaiting
+                    ? "Waits, ahead of pace"
+                    : "Nothing next"}
+              </small>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -166,7 +231,7 @@ function Ranked({
                 }
               >
                 <span className="model">
-                  {short(choice)}
+                  <Model model={choice.model} provider={choice.provider} />
                   {choice === next && <em>Next</em>}
                   {choice !== next && isAhead(choice) && (
                     <em className="waits">Waits</em>
@@ -259,13 +324,23 @@ export function QueueSettings() {
     saved = { atOnce, pools };
   }, [atOnce, pools]);
   const pool = pools[shown] ?? [];
-  const group = GROUPS.find(({ names }) => names.includes(shown));
+  const isBuild = GROUPS[0]?.names.includes(shown);
   return (
     <div className="q-queue">
-      <section className="q-capacity">
+      <section className="q-spread">
         <div className="atonce">
           <div>
             <h3>At once</h3>
+            <div className="slots" aria-hidden="true">
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((slot) => (
+                <i
+                  key={slot}
+                  className={
+                    slot > atOnce ? "" : slot > PLACES ? "free" : "busy"
+                  }
+                />
+              ))}
+            </div>
             <p>{PLACES} working now</p>
           </div>
           <fieldset className="stepper" aria-label="How many work at once">
@@ -288,67 +363,29 @@ export function QueueSettings() {
             </button>
           </fieldset>
         </div>
-        <Headroom />
-        <p className="ls-help">
-          Bars show what's used. The mark is where even spending would be.
+        <h3>Where the next task goes</h3>
+        <Balance pools={pools} shown={shown} onShow={setShown} />
+        <p className="ls-help usage">
+          Percent is room left. <a href="/usage">See Usage</a>
         </p>
       </section>
-      <section className="q-pools">
-        <nav aria-label="Pools">
-          {GROUPS.map(({ title, by, names }) => (
-            <div key={title}>
-              <h3>
-                {title} <span>by {by}</span>
-              </h3>
-              <div className="picks">
-                {names.map((name) => {
-                  const list = pools[name] ?? [];
-                  const next = nextOf(list);
-                  return (
-                    <button
-                      key={name}
-                      type="button"
-                      aria-pressed={shown === name}
-                      className={lacks(list) ? "wrong" : undefined}
-                      onClick={() => setShown(name)}
-                    >
-                      <strong>{name}</strong>
-                      <span>{next ? short(next) : "Empty"}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
-        <div className="list">
-          <h3>
-            {shown} {group?.title === "Builds" ? "builders" : "reviewers"}
-          </h3>
-          {nextOf(pool) && (
-            <p className="upnext">
-              <span>Next task goes to</span>
-              <strong>{short(nextOf(pool) as Choice)}</strong>
-              <span>
-                {nextOf(pool)?.provider}, {nextOf(pool)?.effort} ·{" "}
-                {left(nextOf(pool)?.provider ?? "", nextOf(pool)?.model)}% left
-              </span>
-            </p>
-          )}
-          <p className="ls-help">
-            The first in your order that isn't ahead of pace. If all are, the one
-            with the most room
-            {group?.title === "Reviews"
-              ? ", and another provider than the builder's if it can."
-              : "."}
-          </p>
-          <Ranked
-            key={shown}
-            name={shown}
-            pool={pool}
-            onChange={(to) => setPools({ ...pools, [shown]: to })}
-          />
-        </div>
+      <section className="q-pool-list">
+        <h3>
+          {shown} {isBuild ? "builders" : "reviewers"}
+        </h3>
+        <p className="ls-help">
+          The first in your order that isn't ahead of pace. If all are, the one
+          with the most room
+          {isBuild
+            ? "."
+            : ", and another provider than the builder's if it can."}
+        </p>
+        <Ranked
+          key={shown}
+          name={shown}
+          pool={pool}
+          onChange={(to) => setPools({ ...pools, [shown]: to })}
+        />
       </section>
     </div>
   );

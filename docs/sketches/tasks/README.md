@@ -23,20 +23,25 @@ A project's header is raised, and on a phone it stays in sight while its tasks s
 
 ## Queue settings
 
-On a desktop they're a dialog over Tasks, so the list keeps its whole width. On a phone they're a page of their own at `/b/settings`, left with its back button or the browser's. From the top:
+On a desktop they're a dialog over Tasks, so the list keeps its whole width. On a phone they're a page of their own at `/b/settings`, left with its back button or the browser's. They hold three things:
 
-1. How many work at once.
-2. How much room each provider has, as the headline, with each window's use, reset and the mark for even spending under it.
-3. One ranked pool at a time, picked by difficulty (who builds) or risk (who reviews), with who gets the next task. Drag the handle or use the arrow keys to reorder. A press on an entry changes it in place. A changed pool can go back to its default.
+1. How many work at once, with a mark for each place.
+2. Where the next task goes: the five tiers on the left, the providers on the right with the room each has left, and a flat line from each tier to who takes its next task. A provider that's ahead of even spending gets none, and says so.
+3. The ranked pool of the tier that's picked in the picture. Drag the handle or use the arrow keys to reorder. A press on an entry changes it in place. A changed pool can go back to its default.
+
+Usage itself is not here. It gets its own item in the sidebar, drawn separately: this sketch only adds the item and a link to it.
 
 The rule that picks "Next" in the sketch is the first in your order that isn't ahead of even spending, or else the one with the most room. That's a proposal, not something the queue does today.
 
 Tried and left out:
 
-- All five pools open at once: nineteen lines that look alike, far from the usage that decides between them.
-- A grid of pools against providers: it can't show order or effort, and it doesn't fit a phone.
-- A step-by-step wizard: the owner changes one thing at a time and sets nothing up.
-- Tabs for usage, builders and reviewers: they hide the room left while you rank who uses it.
+- A card for each provider with all its windows: that's the Usage page.
+- One bar of how the next tasks would split: it can't say which tier goes where.
+- All five pools open at once: nineteen lines that look alike.
+
+## A model's logo
+
+A model always stands after the logo of the provider that serves it, not of the lab that made it: Opus through Grok Build has Grok Build's logo. The logos are T3 Code's, in `source/harnesses` with its license.
 
 ## Widths
 
@@ -49,6 +54,6 @@ The sidebar is 200 (the kit's is 244) and Now is 300, which leaves the list 930 
 - **768 and narrower:** the site's tabs at the bottom and one bar on top (Tasks or Now, which tasks, search, settings). A row is its title, then one line with type, status, number, label, state and its press. A button is as big as its words, and takes a press 44 high (a few pixels less where a row meets an epic's). Menus are sheets.
 - **Everywhere:** nothing scrolls sideways except a block of code that the owner set not to wrap, and nothing pulls past its end.
 
-New parts, built from the kit's tokens: the chip for what a thing is, the progress ring, the one-line task row, the phone's two-line row, the lines of the tree, the task's page with its four steps and history, the worker place, the box for what waits for you, the usage bars with the mark for even spending, the stepper, the room per provider and the ranked pool in the kit's dialog and the scrollbars.
+New parts, built from the kit's tokens: the chip for what a thing is, the progress ring, the one-line task row, the phone's two-line row, the lines of the tree, the task's page with its four steps and history, the worker place, the box for what waits for you, the stepper with its marks for places, the picture of tiers and providers, the ranked pool, the provider logos and the scrollbars. Usage's sidebar item has the kit's clock, because the kit draws nothing for its `usage` name.
 
 All data is made up, usage and history included.

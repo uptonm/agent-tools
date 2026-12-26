@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 /**
  * New: a task, or an epic, on a page of its own. Its text and its press on the
  * left; where it stands, what it is and what happened to it on the right.
@@ -11,6 +12,7 @@ import {
   Switch,
 } from "@agent-tools/design-kit";
 import { type Epic, isEpic, type Project, type Task, TEXTS } from "./data";
+import { Model } from "./marks";
 import { BUILDERS, REVIEWERS } from "./models";
 import { doneOf, Name, openOf, TaskText } from "./parts";
 import { blockedBy, kindOf, labelsOf, nowOf, stateOf } from "./queue";
@@ -87,7 +89,9 @@ function Steps({ task }: { task: Task }) {
               size={14}
             />
             <span className="step">{name}</span>
-            <span className="who">{who}</span>
+            <span className="who">
+              <Model model={who ?? ""} />
+            </span>
           </li>
         ))}
       </ol>
@@ -99,11 +103,16 @@ function Steps({ task }: { task: Task }) {
 function History({ task, epic }: { task: Task; epic?: Epic }) {
   const whole = isEpic(task);
   const { standing } = task;
-  const events: [string, string][] = [];
+  const events: [ReactNode, string][] = [];
   if (!whole && standing.is === "works") {
     if (standing.step >= 2) events.push(["Review passed", "4 min ago"]);
     if (standing.step >= 1) events.push(["Built, pull request up", "9 min ago"]);
-    events.push([`Started on ${standing.model}`, `${standing.since} ago`]);
+    events.push([
+      <>
+        Started on <Model model={standing.model} />
+      </>,
+      `${standing.since} ago`,
+    ]);
   }
   if (!whole && standing.is === "you") events.push(["Stopped to wait for you", "1 h ago"]);
   if (epic?.automatic && standing.is !== "idea") {
@@ -125,7 +134,7 @@ function History({ task, epic }: { task: Task; epic?: Epic }) {
       <h2>History</h2>
       <ul className="q-history">
         {events.map(([what, when]) => (
-          <li key={what}>
+          <li key={String(when) + events.findIndex(([one]) => one === what)}>
             <span>{what}</span>
             <time>{when}</time>
           </li>

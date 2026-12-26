@@ -10,6 +10,8 @@ import type { ReactNode } from "react";
 import { SECTIONS, TABS } from "../../../../apps/mcp/frame/modules";
 import type { Size } from "./responsive";
 
+const USAGE_PAGE = { path: "/usage", icon: "clock", label: "Usage" };
+
 /** The site's own mark, as the account menu has it. */
 const Mark = () => (
   <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true">
@@ -103,7 +105,8 @@ export function Shell({
             active="/tasks"
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
-              items: modules.map(({ path, icon, label }) => ({
+              // Usage is new: its page is being drawn elsewhere.
+              items: [...modules, ...(title ? [] : [USAGE_PAGE])].map(({ path, icon, label }) => ({
                 id: path,
                 icon,
                 label,

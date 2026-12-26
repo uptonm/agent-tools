@@ -7,6 +7,7 @@ import {
 } from "@agent-tools/design-kit";
 import { useState } from "react";
 import { PLACES } from "./data";
+import { bare, Logo } from "./marks";
 import {
   BUILDERS,
   type Choice,
@@ -48,12 +49,20 @@ export function Edit({
   return (
     <div className="selects">
       <Select
-        options={Object.keys(PROVIDERS)}
+        options={Object.keys(PROVIDERS).map((name) => ({
+          value: name,
+          label: name,
+          lead: <Logo provider={name} />,
+        }))}
         value={choice.provider}
         onChange={(provider: string) => fit(provider, choice.model)}
       />
       <Select
-        options={Object.keys(models)}
+        options={Object.keys(models).map((name) => ({
+          value: name,
+          label: bare(name),
+          lead: <Logo provider={choice.provider} />,
+        }))}
         value={choice.model}
         onChange={(model: string) => fit(choice.provider, model)}
       />
@@ -67,8 +76,7 @@ export function Edit({
 }
 
 /** A model's name without its provider's, which stands next to it. */
-export const short = ({ provider, model }: Choice) =>
-  model.startsWith(`${provider} `) ? model.slice(provider.length + 1) : model;
+export const short = ({ model }: Choice) => bare(model);
 
 /**
  * New: one ordered pool, one line an entry. A press on a line opens what can be

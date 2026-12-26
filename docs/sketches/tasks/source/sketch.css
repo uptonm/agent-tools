@@ -2838,7 +2838,7 @@ html:has(.sk-shell[class*="is-"]) body {
 }
 
 .ls-dialog.lg:has(.q-queue) {
-  max-width: 1000px;
+  max-width: 960px;
 }
 
 .ls-dialog:has(.q-queue) .bd {
@@ -2896,25 +2896,13 @@ html:has(.sk-shell[class*="is-"]) body {
 
 .q-queue h3 span,
 .q-queue .ls-help,
-.q-capacity .atonce p {
+.q-spread .atonce p {
   margin: 0;
   color: var(--text-muted);
   font: var(--text-caption);
 }
 
-.q-capacity {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-
-.q-capacity .atonce {
-  display: flex;
-  align-items: center;
-  gap: var(--space-16);
-}
-
-.q-capacity .stepper {
+.q-spread .stepper {
   display: flex;
   align-items: center;
   margin: 0;
@@ -2923,7 +2911,7 @@ html:has(.sk-shell[class*="is-"]) body {
   border-radius: var(--radius-full);
 }
 
-.q-capacity .stepper button {
+.q-spread .stepper button {
   width: 28px;
   height: 28px;
   border: 0;
@@ -2934,165 +2922,19 @@ html:has(.sk-shell[class*="is-"]) body {
   line-height: 1;
 }
 
-.q-capacity .stepper button:hover {
+.q-spread .stepper button:hover {
   background: var(--bg-hover);
 }
 
-.q-capacity .stepper button:disabled {
+.q-spread .stepper button:disabled {
   opacity: 0.35;
 }
 
-.q-capacity .stepper output {
+.q-spread .stepper output {
   min-width: 28px;
   color: var(--text-strong);
   font: var(--text-heading);
   text-align: center;
-}
-
-.q-room {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-8);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.q-room li {
-  padding: var(--space-8) var(--space-12) var(--space-12);
-  border-radius: var(--radius-12);
-  background: var(--bg-base);
-  font: var(--text-caption);
-}
-
-.q-room .head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-8);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.q-room .head strong {
-  color: var(--text-strong);
-}
-
-.q-room .big {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-4);
-  margin: var(--space-4) 0 var(--space-8);
-  color: var(--text-muted);
-}
-
-.q-room .big b {
-  color: var(--text-strong);
-  font-size: 24px;
-  line-height: 28px;
-}
-
-.q-room .big span {
-  margin-left: auto;
-}
-
-.q-room .big.fast span {
-  color: var(--warning);
-}
-
-.q-room .window {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--space-6);
-  margin-top: var(--space-4);
-}
-
-.q-room .window .ls-num {
-  text-align: right;
-}
-
-.q-room .window .resets {
-  grid-column: 2 / -1;
-  color: var(--text-muted);
-  font: var(--text-micro);
-}
-
-.q-room .gauge {
-  position: relative;
-}
-
-.q-room .gauge i {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--text-strong);
-}
-
-.q-room .window.fast .ls-progress .bar {
-  background: var(--warning);
-}
-
-.q-pools {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: var(--space-16);
-  align-items: start;
-}
-
-.q-pools nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
-
-.q-pools nav h3 {
-  margin-bottom: var(--space-4);
-}
-
-.q-pools .picks {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.q-pools .picks button {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-8);
-  min-height: 34px;
-  padding: 0 var(--space-12);
-  border: 0;
-  border-radius: var(--radius-10);
-  background: none;
-  color: var(--text-muted);
-  font: var(--text-caption);
-  text-align: left;
-}
-
-.q-pools .picks strong {
-  color: var(--text-strong);
-  font: var(--text-ui);
-}
-
-.q-pools .picks button:hover {
-  background: var(--bg-hover);
-}
-
-.q-pools .picks button[aria-pressed="true"] {
-  background: var(--bg-selected);
-}
-
-.q-pools .picks button.wrong strong {
-  color: var(--warning);
-}
-
-.q-pools .list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
 }
 
 .q-ranked {
@@ -3211,69 +3053,7 @@ html:has(.sk-shell[class*="is-"]) body {
   gap: var(--space-8);
 }
 
-@container (width < 720px) {
-  .q-room {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .q-pools {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .q-pools nav {
-    gap: var(--space-8);
-  }
-
-  .q-pools .picks {
-    flex-direction: row;
-  }
-
-  .q-pools .picks button {
-    flex: 1;
-    justify-content: center;
-    min-width: 0;
-    padding: 0 var(--space-6);
-    background: var(--bg-panel);
-  }
-
-  .q-pools .picks span {
-    display: none;
-  }
-}
-
 @container (width < 500px) {
-  .q-capacity .atonce {
-    justify-content: space-between;
-  }
-
-  .q-room {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .q-room .big b {
-    font-size: 20px;
-    line-height: 24px;
-  }
-
-  .q-room .big {
-    margin-block: 0 var(--space-4);
-  }
-
-  .q-room li {
-    padding-block: var(--space-6) var(--space-8);
-  }
-
-  .q-room .window {
-    grid-template-columns: 40px minmax(0, 1fr) 32px 66px;
-    margin-top: 2px;
-  }
-
-  .q-room .window .resets {
-    grid-column: auto;
-    text-align: right;
-    font: var(--text-caption);
-  }
-
   .q-ranked .editor {
     padding-left: var(--space-8);
   }
@@ -3289,96 +3069,13 @@ html:has(.sk-shell[class*="is-"]) body {
   }
 }
 
-.is-phone .q-capacity .stepper button {
+.is-phone .q-spread .stepper button {
   width: 44px;
   height: 36px;
 }
 
-.is-phone .q-pools .picks button {
-  min-height: var(--touch);
-}
-
 .is-phone .q-ranked .what {
   min-height: var(--touch);
-}
-
-/* The room each provider has is the headline. */
-.q-room li {
-  padding: var(--space-12);
-}
-
-.q-room .big {
-  margin: var(--space-6) 0 var(--space-4);
-}
-
-.q-room .big b {
-  font-size: 40px;
-  line-height: 44px;
-  letter-spacing: -1px;
-}
-
-.q-room .meter {
-  height: 10px;
-  margin-bottom: var(--space-12);
-  overflow: hidden;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--text-strong) 9%, transparent);
-}
-
-.q-room .meter i {
-  display: block;
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-}
-
-.q-room li.fast .meter i {
-  background: var(--warning);
-}
-
-.q-pools .upnext {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-4) var(--space-8);
-  padding: var(--space-12) var(--space-16);
-  border: var(--hairline) solid color-mix(in srgb, var(--accent) 45%, transparent);
-  border-radius: var(--radius-12);
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
-}
-
-.q-pools .upnext span {
-  color: var(--text-muted);
-  font: var(--text-caption);
-}
-
-.q-pools .upnext strong {
-  color: var(--text-strong);
-  font: var(--text-heading);
-}
-
-@container (width < 500px) {
-  .q-room li {
-    padding: var(--space-8) var(--space-12);
-  }
-
-  .q-room .big {
-    margin: 0 0 var(--space-4);
-  }
-
-  .q-room .big b {
-    font-size: 28px;
-    line-height: 32px;
-  }
-
-  .q-room .meter {
-    margin-bottom: var(--space-6);
-  }
-}
-
-/* Over the rows that follow, which are positioned for their lines. */
-.sk-shell.is-phone .q-row .ls-btn::after {
-  z-index: 1;
 }
 
 .q-ranked .model em.waits {
@@ -3386,46 +3083,305 @@ html:has(.sk-shell[class*="is-"]) body {
   color: var(--warning);
 }
 
-/* A phone: the name and its room on one line, then the windows. */
-@container (width < 500px) {
-  .q-room {
-    gap: var(--space-6);
-  }
+/* Queue settings: the spread on the left, the picked pool on the right. */
+.q-queue {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--space-24);
+  align-items: start;
+}
 
-  .q-room li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    padding: var(--space-6) var(--space-12) var(--space-8);
-  }
+.q-spread,
+.q-pool-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
 
-  .q-room li > * {
+.q-spread .atonce {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-16);
+  margin-bottom: var(--space-8);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-12);
+  background: var(--bg-base);
+}
+
+.q-spread .slots {
+  display: flex;
+  gap: 4px;
+  margin-block: var(--space-8) var(--space-4);
+}
+
+.q-spread .atonce > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.q-spread .stepper {
+  flex: none;
+}
+
+.q-spread .slots i {
+  flex: 0 1 22px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text-strong) 10%, transparent);
+}
+
+.q-spread .slots i.busy {
+  background: var(--accent);
+}
+
+.q-spread .slots i.free {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.q-spread .stepper output {
+  min-width: 48px;
+  font-size: 34px;
+  line-height: 40px;
+}
+
+.q-spread .stepper button {
+  width: 36px;
+  height: 36px;
+}
+
+.q-balance {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(32px, 0.7fr) minmax(0, 1fr);
+  height: 300px;
+}
+
+.q-balance .p0 {
+  --c: var(--orange);
+}
+
+.q-balance .p1 {
+  --c: var(--teal);
+}
+
+.q-balance .p2 {
+  --c: var(--violet);
+}
+
+.q-balance .p3 {
+  --c: var(--info);
+}
+
+.q-balance h4 {
+  height: 16px;
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-micro);
+}
+
+/* The boxes' middles are where the lines end: keep these sizes with them. */
+.q-balance .tiers button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  margin-bottom: 4px;
+  padding: 0 var(--space-12);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-10);
+  background: var(--bg-base);
+  color: var(--text-muted);
+  font: var(--text-caption);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.q-balance .tiers > div + div {
+  margin-top: 8px;
+}
+
+.q-balance .tiers button:hover {
+  background: var(--bg-hover);
+}
+
+.q-balance .tiers button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-base));
+}
+
+.q-balance .tiers button.wrong {
+  border-color: var(--warning);
+}
+
+.q-balance .tiers strong {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.q-balance svg {
+  width: 100%;
+  height: 300px;
+}
+
+.q-balance path {
+  fill: none;
+  stroke: var(--c);
+  stroke-linecap: round;
+  stroke-width: 3;
+  opacity: 0.45;
+  vector-effect: non-scaling-stroke;
+}
+
+.q-balance path.picked {
+  stroke-width: 6;
+  opacity: 1;
+}
+
+.q-balance .providers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-balance .providers li {
+  box-sizing: border-box;
+  height: 68px;
+  padding: var(--space-6) var(--space-12);
+  border-left: 3px solid var(--c);
+  border-radius: var(--radius-10);
+  background: var(--bg-base);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.q-balance .providers li.idle {
+  border-left-color: var(--border-strong);
+  opacity: 0.6;
+}
+
+.q-balance .providers div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+
+.q-balance .providers strong,
+.q-balance .providers div span {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.q-balance .meter {
+  display: block;
+  height: 8px;
+  margin-block: 5px 3px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text-strong) 9%, transparent);
+}
+
+.q-balance .meter i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--c);
+}
+
+.q-balance small {
+  display: block;
+  color: var(--text-muted);
+  font: var(--text-micro);
+}
+
+.q-spread .usage a {
+  color: var(--link);
+}
+
+@container (width < 720px) {
+  .q-queue > section {
     grid-column: 1 / -1;
   }
+}
 
-  .q-room li > .head {
-    grid-column: 1;
-    grid-row: 1;
-    justify-content: flex-start;
+@container (width < 500px) {
+  .q-balance {
+    grid-template-columns: minmax(0, 1fr) minmax(28px, 0.45fr) minmax(0, 1.1fr);
   }
 
-  .q-room li > .big {
-    grid-column: 2;
-    grid-row: 1;
-    margin: 0;
+  .q-balance .providers li {
+    padding-inline: var(--space-8);
   }
+}
 
-  .q-room .big b {
-    font-size: 22px;
-    line-height: 26px;
-  }
+/* A model's provider, before its name. */
+.q-logo {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  vertical-align: -2px;
+}
 
-  .q-room .big span,
-  .q-room .meter {
-    display: none;
-  }
+.q-made {
+  white-space: nowrap;
+}
 
-  .q-room li.fast .big b {
-    color: var(--warning);
-  }
+.q-made .q-logo {
+  margin-right: 5px;
+}
+
+.q-balance .providers strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.q-balance .providers strong b {
+  overflow: hidden;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+/* Over the rows that follow, which are positioned for their lines. */
+.sk-shell.is-phone .q-row .ls-btn::after {
+  z-index: 1;
+}
+
+.is-phone .q-ranked .what {
+  min-height: var(--touch);
+}
+
+.q-ranked .model em.waits {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
+}
+
+/* The three picks fit beside a logo, in the dialog's narrower column. */
+.q-ranked .editor {
+  padding-right: var(--space-12);
+}
+
+.q-ranked .editor .selects {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.q-ranked .editor .selects > * {
+  min-width: 0;
+}
+
+/* The model on its own line, so no name is cut. */
+.q-ranked .editor .selects {
+  grid-template-columns: 1fr 1fr;
+}
+
+.q-ranked .editor .selects > :nth-child(2) {
+  order: -1;
+  grid-column: 1 / -1;
 }

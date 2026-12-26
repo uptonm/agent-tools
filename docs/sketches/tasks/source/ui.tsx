@@ -21,6 +21,7 @@ import {
   useState,
 } from "react";
 import { needsYou, type Project, type Task, TEXTS } from "./data";
+import { bare, Logo, Model } from "./marks";
 import { BUILDERS } from "./models";
 import { Name, TaskText } from "./parts";
 import {
@@ -190,7 +191,8 @@ export function Now({
     },
     ...BUILDERS[labelsOf(task.id).difficulty].map(
       ({ model, provider, effort }) => ({
-        label: model,
+        label: bare(model),
+        lead: <Logo provider={provider} />,
         description: `${provider} · ${effort}`,
       }),
     ),
@@ -513,7 +515,9 @@ export function Places({ all }: { all: Project[] }) {
               </div>
               <div className="who">
                 <Labels id={task.id} />
-                <span className="model">{task.standing.model}</span>
+                <span className="model">
+                  <Model model={task.standing.model} />
+                </span>
                 <span>
                   {task.standing.since}
                   {isSpike ? ", idle" : ""}

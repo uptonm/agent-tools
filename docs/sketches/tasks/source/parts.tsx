@@ -20,6 +20,7 @@ import {
   STEPS,
   type Task,
 } from "./data";
+import { Logo, Model } from "./marks";
 
 /** What somebody else called a thing, as the site shows it: plain, on one line. */
 export const Name = ({ text }: { text: string }) => (
@@ -154,6 +155,7 @@ export function Delegate({
           items={[
             { heading: "This one time, on" },
             ...MODELS.map(({ name, by }) => ({
+              lead: <Logo provider={by} />,
               label: name,
               description: name === DEFAULT_MODEL ? `${by}. Your default` : by,
               checked: name === DEFAULT_MODEL,
@@ -242,7 +244,7 @@ export function Stands({
           {isWide && (
             <span className="sk-quiet">
               {standing.step === 1 ? "by " : "on "}
-              {standing.model}, {standing.since}
+              <Model model={standing.model} />, {standing.since}
             </span>
           )}
         </span>
