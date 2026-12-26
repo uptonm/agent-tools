@@ -61,6 +61,8 @@ async function runGt(args: string[], timeoutSeconds?: number) {
       install:
         "Get it from https://graphite.com/docs/install-the-cli, then run `gt auth`.",
       timeoutSeconds,
+      // Graphite 1.8.7 drops output on the pipes Bun creates on Linux.
+      captureInFiles: process.platform === "linux",
     },
   );
   // A conflict and what to do about it are on stdout.
@@ -83,7 +85,7 @@ export async function gitChange(args: string[]) {
 }
 
 /** Commands that operate on the Graphite CLI installation rather than a stack. */
-export async function graphCli(args: string[]) {
-  const { output } = await runGt(args);
+export async function graphCli(args: string[], timeoutSeconds?: number) {
+  const { output } = await runGt(args, timeoutSeconds);
   return { output };
 }

@@ -370,7 +370,12 @@ test("new machine tools require an agent grant, including for CLI search, and As
         OWNER,
         asked.id,
         null,
-        change(NOTHING, { tool: voices, setting }, { tool: checkout, setting }),
+        change(
+          NOTHING,
+          { tool: voices, setting },
+          { tool: checkout, setting },
+          { part: "graphite", column: "reads", setting: "allow" },
+        ),
       );
       await Bun.write(
         join(agents, `${name}.json`),
@@ -392,7 +397,9 @@ test("new machine tools require an agent grant, including for CLI search, and As
 
     const allowedToken = await add("allow");
     const allowed = await as("allow", "tts", "list-voices");
-    expect(JSON.parse(allowed.stdout)).toEqual({ voices: "Fixture Voice" });
+    expect(JSON.parse(allowed.stdout)).toMatchObject({
+      voices: "Fixture Voice",
+    });
     expect(allowed.calls).toEqual([
       [speaker, ...(speaker === "say" ? ["-v", "?"] : ["--voices"])],
     ]);
@@ -474,7 +481,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
     if (!shown) throw new Error("The request can't be approved.");
     expect(shown.preview).toContain(repo);
     expect((await approve(OWNER, waiting.id, shown.seen)).status).toBe("done");
-    expect(JSON.parse((await action).stdout)).toEqual({
+    expect(JSON.parse((await action).stdout)).toMatchObject({
       voices: "Fixture Voice",
     });
   } finally {
