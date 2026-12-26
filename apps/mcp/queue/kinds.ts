@@ -32,6 +32,7 @@ import {
   couldStart,
   NEVER,
   NEVER_MAIN,
+  readersWords,
   stamp,
   taskOf,
   versionOf,
@@ -226,6 +227,53 @@ async function asking(userId: string, about: string) {
 }
 
 /**
+ * Writes the owner's answer to the worker that waits for it. After two
+ * readers, it didn't ask anything itself: then what the last one found goes
+ * along, or it wouldn't know what the answer is about.
+ */
+async function sendAnswer(
+  { userId, about, version }: Asked,
+  wrote: string | undefined,
+  isReaders: boolean,
+) {
+  const run = await asking(userId, about);
+  // Answered before, or over.
+  if (!run?.workerRun) return undefined;
+  if (version !== stamp(run.id, run.question ?? ""))
+    throw changedSince("What it asks");
+  if (await readPause(userId)) {
+    throw new NotNow(
+      "Your agents are paused. The worker gets your answer once they go on.",
+    );
+  }
+  const now = new Date();
+  const going = { state: "works", heardAt: now, toldAt: null } as const;
+  const answer = wrote?.trim() ?? "";
+  if (!(await changeRun(run, ["asks"], { ...going, answer }))) {
+    return undefined;
+  }
+  const said = answer
+    ? `The owner answered:\n\n${answer}`
+    : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
+  try {
+    const never = run.reads ? NEVER : NEVER_MAIN;
+    const text = isReaders
+      ? `A second reader found something wrong with your pull request again. What it found is at the end.\n\n${said}\n\n${never} ${readersWords(run.question ?? "")}`
+      : `${said}\n\n${never}`;
+    await workersOf(userId).write(run.workerRun, text);
+  } catch (error) {
+    // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
+    if (!(error instanceof NotSure)) {
+      await changeRun(run, ["works"], { state: "asks" });
+      throw error;
+    }
+  }
+  // It has a worker again, so the net looks at it.
+  lookSoon(userId);
+  return undefined;
+}
+
+/**
  * A worker that waits for the owner: it asked, or it ended without a report.
  * The answer is the owner's own sentence, and it only goes to the run that's
  * named here, by the ID in our own row.
@@ -245,40 +293,7 @@ export const runAsks: DecisionKind<RunWords> = {
     };
   },
 
-  async no({ userId, about, version }, wrote) {
-    const run = await asking(userId, about);
-    // Answered before, or over.
-    if (!run?.workerRun) return undefined;
-    if (version !== stamp(run.id, run.question ?? ""))
-      throw changedSince("What it asks");
-    if (await readPause(userId)) {
-      throw new NotNow(
-        "Your agents are paused. The worker gets your answer once they go on.",
-      );
-    }
-    const now = new Date();
-    const going = { state: "works", heardAt: now, toldAt: null } as const;
-    const answer = wrote?.trim() ?? "";
-    if (!(await changeRun(run, ["asks"], { ...going, answer }))) {
-      return undefined;
-    }
-    const text = answer
-      ? `The owner answered:\n\n${answer}`
-      : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
-    try {
-      const never = run.reads ? NEVER : NEVER_MAIN;
-      await workersOf(userId).write(run.workerRun, `${text}\n\n${never}`);
-    } catch (error) {
-      // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
-      if (!(error instanceof NotSure)) {
-        await changeRun(run, ["works"], { state: "asks" });
-        throw error;
-      }
-    }
-    // It has a worker again, so the net looks at it.
-    lookSoon(userId);
-    return undefined;
-  },
+  no: (asked, wrote) => sendAnswer(asked, wrote, false),
 };
 
 /** The tries that failed since the owner's last yes, the first one first. Undefined when they're fewer than two. */
@@ -363,7 +378,7 @@ export const readTwice: DecisionKind<RunWords> = {
     };
   },
 
-  no: runAsks.no,
+  no: (asked, wrote) => sendAnswer(asked, wrote, true),
 };
 
 /** What the owner sees of a merge that keeps its plan paused: which one, and what became of it. */
