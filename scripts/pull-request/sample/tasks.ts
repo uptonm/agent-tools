@@ -1,3 +1,5 @@
+import { DEFAULT_POOLS, SEED_MODELS } from "../../../apps/mcp/queue/pools";
+import { providerOf } from "../../../apps/mcp/queue/selection";
 import { versionOf } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
 import { ENVIRONMENT } from "../../../tests/fake-t3-code-data";
@@ -186,8 +188,41 @@ export async function addTasks(place: Place) {
   const { providers } = stack.t3Code.state;
   const models = providers[0]?.models.slice(0, 1) ?? [];
   const other = { displayName: "Grok Build", models, constraints: [] };
+  const poolProviders = Array.from(
+    new Set(SEED_MODELS.map(({ id }) => providerOf(id))),
+  );
+  const inPools = poolProviders.flatMap((providerInstanceId) => {
+    const offered = SEED_MODELS.flatMap(({ id, name }) =>
+      id.startsWith(`${providerInstanceId}/`)
+        ? [
+            {
+              id: id.slice(id.indexOf("/") + 1),
+              label: name,
+              options: [
+                { id: "effort", values: ["low", "medium", "high", "xhigh"] },
+              ],
+            },
+          ]
+        : [],
+    );
+    const own = {
+      providerInstanceId,
+      models: offered,
+      constraints: [],
+    };
+    return [
+      own,
+      { ...own, providerInstanceId: `${providerInstanceId}-workers` },
+    ];
+  });
   stack.t3Code.state.providers = [
-    ...providers,
+    ...providers.filter(
+      ({ providerInstanceId }) =>
+        !inPools.some(
+          (entry) => entry.providerInstanceId === providerInstanceId,
+        ),
+    ),
+    ...inPools,
     { ...other, providerInstanceId: "cursor" },
     { ...other, providerInstanceId: "cursor-workers" },
   ];
@@ -199,6 +234,7 @@ export async function addTasks(place: Place) {
         ...["claudeAgent", "cursor"].map((id) => `${id}/claude-opus-5-6`),
         "claudeAgent/claude-haiku-5-5",
       ]),
+      pools: JSON.stringify(DEFAULT_POOLS),
       projects: JSON.stringify([
         { id: LAUNCH, name: "Launch", repo: "github.com/acme/web" },
       ]),

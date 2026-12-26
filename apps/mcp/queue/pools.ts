@@ -62,7 +62,9 @@ export function modelPools(
 export type PoolChange =
   | { kind: "add"; model: string; effort: string }
   | { kind: "effort"; model: string; effort: string }
+  | { kind: "replace"; model: string; withModel: string; effort: string }
   | { kind: "move"; model: string; to: "up" | "down" }
+  | { kind: "reorder"; model: string; beside: string; side: "before" | "after" }
   | { kind: "remove"; model: string };
 
 /** Change a model by its ID in the order as it stands. */
@@ -82,6 +84,21 @@ export function changePool(
     return members.map((entry, at) =>
       at === from ? { ...entry, effort: change.effort } : entry,
     );
+  }
+  if (change.kind === "replace") {
+    if (members.some(({ model }) => model === change.withModel)) return members;
+    return members.map((entry, at) =>
+      at === from ? { model: change.withModel, effort: change.effort } : entry,
+    );
+  }
+  if (change.kind === "reorder") {
+    const entry = members[from];
+    if (!entry || change.beside === change.model) return members;
+    const others = members.filter(({ model }) => model !== change.model);
+    const beside = others.findIndex(({ model }) => model === change.beside);
+    if (beside < 0) return members;
+    others.splice(beside + Number(change.side === "after"), 0, entry);
+    return others;
   }
   const to = from + (change.to === "up" ? -1 : 1);
   const one = members[from];
@@ -108,7 +125,10 @@ export function poolProblem(pool: PoolName, members: readonly PoolMember[]) {
   }
 }
 
-export function startingEffort(pool: PoolName, { id, efforts }: WorkerModel) {
+export function startingEffort(
+  pool: PoolName,
+  { id, efforts }: Pick<WorkerModel, "id" | "efforts">,
+) {
   const defaults = DEFAULT_POOLS[pool];
   const effort =
     defaults.find(({ model }) => model === id)?.effort ?? defaults[0]?.effort;

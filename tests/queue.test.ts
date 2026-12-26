@@ -3640,6 +3640,34 @@ test("when a model is out of usage, the next one in the owner's order takes over
   expect(await runOf(gate)).toMatchObject({ state: "works", model: SOL });
 });
 
+test("changing the worker limit applies on pickup and leaves running workers alone", async () => {
+  const [first, second, third] = [
+    issue("First"),
+    issue("Second"),
+    issue("Third"),
+  ];
+  expect(await startPlan()).toBe("done");
+  const running = await Promise.all([runOf(first), runOf(second)]);
+  expect(await firstOf(third)).toBeUndefined();
+
+  await app.set.workers(OWNER, 1);
+  await settle();
+  expect(await statesOf()).toEqual(["works", "works"]);
+  for (const run of running) {
+    expect(pretend.state.runs.get(run.workerRun ?? "")?.state).toBe("works");
+  }
+  const report = await machine();
+  ok(await report(REPORT, { run: running[0]?.id, is: "done", words: "Done." }));
+  expect(await firstOf(third)).toBeUndefined();
+
+  await app.set.workers(OWNER, 2);
+  await settle();
+  expect(await runOf(third)).toMatchObject({ state: "works" });
+  expect(await runOf(second)).toMatchObject({
+    workerRun: running[1]?.workerRun,
+  });
+});
+
 test("the model controls set pool order and effort for new starts", async () => {
   await app.saveSettings(OWNER, { models: [SONNET, SOL] });
   const { task, author } = await submitted();
@@ -4315,10 +4343,7 @@ test("the owner's Tasks page finds plan reviews beyond the combined 250-issue cu
   const press: Presses = {
     lookAtPlan: stub,
     stop: stub,
-    setWorkers: stub,
     unpickProject: stub,
-    activatePools: stub,
-    editPool: async () => null,
   };
   const html = renderToStaticMarkup(
     createElement(TasksView, { overview, press }),
@@ -11605,7 +11630,7 @@ test.each([
   },
 );
 
-test("A marked Clerk session cannot press Build now even with the valid form", async () => {
+test("A marked Clerk session cannot press Build now or change queue settings", async () => {
   const task = issue("Only the owner presses this");
   const action = await offeredNow(task);
   const form = new FormData();
@@ -11636,13 +11661,23 @@ test("A marked Clerk session cannot press Build now even with the valid form", a
     const { pressNow } = await import(
       "../apps/mcp/app/(modules)/tasks/[id]/actions"
     );
+    const { setWorkers, editPool, activatePools } = await import(
+      "../apps/mcp/app/(modules)/tasks/settings/actions"
+    );
+    const saved = await settings();
     for (const marked of [
       { act: { sub: "helper" } },
       { agt: { id: "worker" } },
     ]) {
       claims = marked;
       await expect(pressNow(form)).rejects.toThrow("redirect /not-allowed");
+      await expect(setWorkers(8)).rejects.toThrow("redirect /not-allowed");
+      await expect(activatePools()).rejects.toThrow("redirect /not-allowed");
+      await expect(editPool("Standard", { kind: "reset" })).rejects.toThrow(
+        "redirect /not-allowed",
+      );
     }
+    expect(await settings()).toEqual(saved);
     expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
     expect(
       errorOf(
