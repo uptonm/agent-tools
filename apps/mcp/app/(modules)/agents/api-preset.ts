@@ -73,7 +73,8 @@ export async function apiPresetOf(
         const chosen = {
           reads: withinMost(group.reads, mostIs),
           writes: withinMost(group.writes, mostIs),
-          upTo: group.upTo,
+          // After a rollback, the preset can know more than this server shows.
+          upTo: Math.min(group.upTo, api.update),
         };
         groups.set(name, chosen);
         lines.push({

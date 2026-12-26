@@ -15,14 +15,13 @@ import type { AgentCaller } from "../auth/caller";
 import { logged } from "../calls/log-call";
 import { type FoundTool, findTool, runTool } from "../calls/run-tool";
 import { findAgentToCarryOut } from "../db/agents";
-import { startAndAlwaysAllow } from "../db/always-allow";
+import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
 import {
   endRequest,
   finishRequest,
   listRequests,
   readRequest,
   type SavedRequest,
-  startRequest,
   tidyRequests,
 } from "../db/approvals";
 import { readPause } from "../db/pause";
@@ -183,7 +182,7 @@ async function decide(
   start: (
     request: SavedRequest,
     found: FoundTool,
-  ) => Promise<string | undefined> = (request) => startRequest(request),
+  ) => Promise<string | undefined> = startIfAllowed,
 ): Promise<Decision> {
   await tidyRequests();
   const request = await readRequest(userId, id);

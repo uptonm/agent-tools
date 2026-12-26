@@ -112,32 +112,71 @@ test("nothing is set by a request that was already denied, ran out or was cancel
   expect(countMessages()).toBe(before);
 });
 
-test("a permission removed after describing the call stops Always allow", async () => {
-  const before = countMessages();
-  const { id, press } = await ask("Off while looking");
-  const { findTool } = await import("../apps/mcp/calls/run-tool");
-  const found = await findTool(OWNER, SEND);
-  if (!found?.tool.describe) throw new Error("Missing the send tool.");
-  const describe = found.tool.describe.bind(found.tool);
-  const mock = spyOn(found.tool, "describe").mockImplementation(
-    async (...args) => {
-      const shown = await describe(...args);
-      // A saved permission can change without ending the request, as from an older app.
-      await agent.database.query(
-        "update agent_columns set writes = 'off' where agent_id = $1 and part = 'discord'",
-        [agent.agentId],
-      );
-      return shown;
-    },
-  );
+test.each(["Always allow", "Approve"])(
+  "a permission removed after describing the call stops %s",
+  async (button) => {
+    const before = countMessages();
+    const { id, press: always } = await ask("Off while looking");
+    const seen = await agent.seen(id);
+    const press = () =>
+      button === "Approve" ? agent.app.approve(OWNER, id, seen) : always();
+    const { findTool } = await import("../apps/mcp/calls/run-tool");
+    const found = await findTool(OWNER, SEND);
+    if (!found?.tool.describe) throw new Error("Missing the send tool.");
+    const describe = found.tool.describe.bind(found.tool);
+    const mock = spyOn(found.tool, "describe").mockImplementation(
+      async (...args) => {
+        const shown = await describe(...args);
+        // A saved permission can change without ending the request, as from an older app.
+        await agent.database.query(
+          "update agent_columns set writes = 'off' where agent_id = $1 and part = 'discord'",
+          [agent.agentId],
+        );
+        return shown;
+      },
+    );
+    try {
+      expect(await press()).toEqual({ status: "changed" });
+      expect(await permissions()).toEqual({ discord: "allow/off" });
+      expect((await agent.read(id)).status).toBe("waiting");
+      expect(countMessages()).toBe(before);
+    } finally {
+      mock.mockRestore();
+    }
+  },
+);
+
+test("what an agent may do is read at one moment, also while the owner replaces it", async () => {
+  const { database, agentId } = agent;
+  const set = (reads: string, writes: string) =>
+    `update agent_columns set reads = '${reads}', writes = '${writes}' where agent_id = '${agentId}' and part = 'discord'`;
+  await agent.set("allow", "allow");
+  await agent.app.changePermissions(OWNER, agentId, {
+    tool: SEND,
+    setting: "off",
+  });
+  const owner = await database.connect();
   try {
-    expect(await press()).toEqual({ status: "changed" });
-    expect(await permissions()).toEqual({ discord: "allow/off" });
-    expect((await agent.read(id)).status).toBe("waiting");
-    expect(countMessages()).toBe(before);
+    // From "Writes on Allow, sending Off" to "Writes Off". The agent's look at its tools waits until that's saved.
+    await owner.query("begin");
+    await owner.query("lock table agent_tools in access exclusive mode");
+    await owner.query(set("allow", "off"));
+    await owner.query("delete from agent_tools where agent_id = $1", [agentId]);
+    const looked = permissions();
+    const isStuck = async () => {
+      const { rows } = await database.query(
+        "select 1 from pg_locks where not granted and relation = 'agent_tools'::regclass",
+      );
+      return rows.length > 0;
+    };
+    while (!(await isStuck())) await Bun.sleep(10);
+    await owner.query("commit");
+    expect(await looked).toEqual({ discord: "allow/allow", [SEND]: "off" });
   } finally {
-    mock.mockRestore();
+    await owner.query("rollback");
+    owner.release();
   }
+  expect(await permissions()).toEqual({ discord: "allow/off" });
 });
 
 test("nothing is set or runs while agents are paused, and the request goes on waiting", async () => {

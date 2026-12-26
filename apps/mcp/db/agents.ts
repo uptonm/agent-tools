@@ -174,6 +174,17 @@ async function readPermissions(
 }
 
 /**
+ * As it was at one moment. The owner can replace all of it between the two
+ * looks, and then an agent would have the old columns with the new tools. From
+ * "Writes Allow, but this tool Off" to "Writes Off", that tool would run.
+ */
+const readPermissionsNow = (agentIds: string[]) =>
+  db().transaction((transaction) => readPermissions(transaction, agentIds), {
+    isolationLevel: "repeatable read",
+    accessMode: "read only",
+  });
+
+/**
  * Saves all that an agent may do, and ends what it asked for and may no longer
  * do. Returns its messages that ended with it, for `withdrawEmpty`.
  */
@@ -274,7 +285,7 @@ export async function findAgent(
   const isWaiting = agent.allowedAt === null;
   const permissions = isWaiting
     ? undefined
-    : (await readPermissions(db(), [agentId])).get(agentId);
+    : (await readPermissionsNow([agentId])).get(agentId);
   return {
     kind: "agent",
     userId,
@@ -676,10 +687,7 @@ export async function listAgents(userId: string) {
     .from(agents)
     .where(eq(agents.userId, userId))
     .orderBy(desc(agents.allowedAt), desc(agents.approvedAt));
-  const permissions = await readPermissions(
-    db(),
-    rows.map(({ id }) => id),
-  );
+  const permissions = await readPermissionsNow(rows.map(({ id }) => id));
   return rows.map((agent) => ({
     ...agent,
     permissions: permissions.get(agent.id) ?? NOTHING,
