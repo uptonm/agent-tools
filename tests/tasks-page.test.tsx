@@ -8,7 +8,13 @@ import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
 import type { Overview, TaskLine } from "../apps/mcp/queue/overview";
 import { visible } from "./clients";
 import { FAKE_KEY } from "./fake-linear";
-import { issues, makeIssue, projects, states } from "./fake-linear-data";
+import {
+  issues,
+  labels,
+  makeIssue,
+  projects,
+  states,
+} from "./fake-linear-data";
 
 // The words of the Tasks page, for a queue that's invented here. What the
 // overview finds in Linear and the database is in `queue.test.ts`.
@@ -585,10 +591,10 @@ test("Open keeps older plan issues and their start button when the workspace lis
     labels: [],
   };
   const { text } = await see(overview, false, {
-    list: { hasMore: true, issues: [recent] },
+    list: { hasMore: true, next: { open: "1000" }, issues: [recent] },
   });
-  expect(text).toContain("|Open|1|");
-  expect(text).toContain("|Launch|1 of 2 done|");
+  expect(text).toContain("|Open|1 shown|");
+  expect(text).toContain("|Launch|1 of 2 shown done|");
   expect(text).toContain("|ENG-500|An older task still waiting|");
   expect(text).toContain("|Look at 1 task and start|");
   expect(text).not.toContain("A completed sibling");
@@ -596,6 +602,7 @@ test("Open keeps older plan issues and their start button when the workspace lis
   const { text: overlap } = await see(overview, false, {
     list: {
       hasMore: true,
+      next: { open: "1000" },
       issues: [
         recent,
         {
@@ -610,12 +617,21 @@ test("Open keeps older plan issues and their start button when the workspace lis
       ],
     },
   });
-  expect(overlap).toContain("|Open|1|");
+  expect(overlap).toContain("|Open|1 shown|");
   expect(overlap).toContain("|ENG-500|The latest title from Linear|");
   expect(overlap).not.toContain("An older task still waiting");
 });
 
-test("epic progress includes closed children beyond the first 250 closed issues", async () => {
+const readTaskPage = (after?: Parameters<typeof taskIssues>[1]["after"]) =>
+  taskIssues(
+    {
+      userId: "user_owner",
+      keys: { read: async () => ({ apiKey: FAKE_KEY }) },
+    },
+    { find: "", queuedIds: [], after },
+  );
+
+test("epic progress is marked as partial on both pages past the 1,000-issue cutoff", async () => {
   const [project] = projects;
   const done = states.find(({ type }) => type === "completed");
   if (!project || !done) throw new Error("Missing Linear test data");
@@ -629,31 +645,110 @@ test("epic progress includes closed children beyond the first 250 closed issues"
   });
   open.parent = epic;
   closed.parent = epic;
-  const newer = Array.from({ length: 251 }, (_, index) =>
+  const newerClosed = Array.from({ length: 251 }, (_, index) =>
     makeIssue({
       number: 9500 + index,
       state: done,
       title: "Unrelated closed issue",
     }),
   );
-  issues.unshift(epic, open, ...newer, closed);
+  const newerOpen = Array.from({ length: 1000 }, (_, index) =>
+    makeIssue({ number: 10000 + index, title: "Unrelated open issue" }),
+  );
+  const fixtures = [epic, ...newerOpen, open, ...newerClosed, closed];
+  issues.unshift(...fixtures);
+  let inserted = fixtures.length;
   try {
-    const list = await taskIssues(
-      {
-        userId: "user_owner",
-        keys: { read: async () => ({ apiKey: FAKE_KEY }) },
-      },
-      { find: "", queuedIds: Promise.resolve([]) },
-    );
-    const view = await see(EMPTY, false, { list, find: "Release epic" });
+    const firstList = await readTaskPage();
+    expect(firstList.next?.open).toBe("1000");
+    const first = await see(EMPTY, false, {
+      list: firstList,
+      find: "Release epic",
+    });
+    expect(first.text).toContain("|Release epic|1 of 1 shown done|");
+    expect(first.text).toContain("|Open|1000 shown|");
+    expect(first.text).not.toContain("|Open child|");
+    expect(first.html).not.toContain("--done:");
+
+    const after = firstList.next;
+    const olderList = await readTaskPage(after);
+    expect(olderList.hasMore).toBe(false);
+    const older = await see(EMPTY, false, {
+      list: olderList,
+      after,
+      find: "Release epic",
+    });
+    expect(older.text).toContain("|Release epic|1 of 2 shown done|");
+    expect(older.text).toMatch(/\|Open\|\d+ shown\|/);
+    expect(older.text).toContain("|Open child|");
+    expect(older.html).not.toContain("--done:");
+
+    issues.splice(1, newerOpen.length);
+    inserted -= newerOpen.length;
+    const complete = await readTaskPage();
+    const view = await see(EMPTY, false, {
+      list: complete,
+      find: "Release epic",
+    });
     expect(view.text).toContain("|Release epic|1 of 2 done|");
-    expect(view.text).toContain("|Open child|");
-    expect(view.text).not.toContain("|Older closed child|");
+    expect(view.text).not.toContain(" shown");
+    expect(view.html).toContain("--done:50%");
+    const search = await see(EMPTY, false, {
+      list: { ...complete, hasMore: true, next: { search: "250" } },
+      find: "Release epic",
+    });
+    expect(search.text).toContain("|Release epic|1 of 2 done|");
+    expect(search.html).toContain("--done:50%");
   } finally {
-    issues.splice(0, newer.length + 3);
+    issues.splice(0, inserted);
   }
 });
 
+test("Ideas can browse a completed idea beyond the recent closed-issue page", async () => {
+  const [label] = labels;
+  const done = states.find(({ type }) => type === "completed");
+  if (!label || !done) throw new Error("Missing Linear test data");
+  const idea = makeIssue({
+    number: 12000,
+    title: "Start a rooftop garden",
+    state: done,
+  });
+  idea.labels.nodes = [{ ...label, name: "Idea" }];
+  const newer = Array.from({ length: 1000 }, (_, index) =>
+    makeIssue({
+      number: 12100 + index,
+      title: "Unrelated completed work",
+      state: done,
+    }),
+  );
+  issues.unshift(...newer, idea);
+  try {
+    const first = await readTaskPage();
+    expect(first.next?.closed).toBe("1000");
+    const initial = await see(EMPTY, false, { list: first, filter: "ideas" });
+    expect(initial.html).toMatch(
+      /href="\/tasks\?show=ideas&closedAfter=1000"[^>]*>Older closed tasks<\/a>/,
+    );
+    expect(initial.text).not.toContain(idea.title);
+    const filtered = await see(EMPTY, false, {
+      list: first,
+      filter: "ideas",
+      find: "rooftop garden",
+    });
+    expect(filtered.html).toMatch(
+      /href="\/tasks\?show=ideas&find=rooftop\+garden&closedAfter=1000"[^>]*>Older closed tasks<\/a>/,
+    );
+    const after = first.next;
+    const older = await see(EMPTY, false, {
+      list: await readTaskPage(after),
+      filter: "ideas",
+      after,
+    });
+    expect(older.text).toContain(idea.title);
+  } finally {
+    issues.splice(0, newer.length + 1);
+  }
+});
 test("Next follows the global queue order when the workspace list omits an older urgent issue", async () => {
   const other = { ...LAUNCH, id: "p2", name: "First listed project" };
   const recentLow = {

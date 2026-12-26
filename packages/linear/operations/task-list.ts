@@ -159,6 +159,7 @@ export async function listTaskIssues(
       if (view) {
         hasMore ||= page.hasMore;
         if (page.nextPageToken) next[view] = page.nextPageToken;
+        else if (page.hasMore) incomplete = true;
       }
       for (const node of page.nodes) {
         found.add(node.id);

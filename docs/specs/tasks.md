@@ -8,7 +8,7 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 ## What you open it for
 
-**Tasks shows your Linear issues, including projects outside the queue.** Projects and epics fold up, and a task number opens its issue in Linear. Open is the first view. Ideas, Done and All have their own views, and you can search by words or issue number. Older issues are on further pages. The project and epic rings count completed issues. A task that's done can still show as the parent of an open task.
+**Tasks shows your Linear issues, including projects outside the queue.** Projects and epics fold up, and their headings stay in view while you scroll through their tasks on a phone. A task number opens its issue in Linear. Open is the first view. Ideas, Done and All have their own views, and you can search by words or issue number. Older issues are on further pages. When a page shows only part of the list, its counts say what is shown and the progress rings are hidden. A task that's done can still show as the parent of an open task.
 
 - **Now answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge. It lists builders and reviewers by their roles, also when one asks a question. Next follows the queue's order across projects. It's beside the list on a wide screen and a separate view on a phone.
 - **Workers, readers, and runs that wait for a reader, for their checks or for the main branch's,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.

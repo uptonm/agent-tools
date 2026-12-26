@@ -24,6 +24,7 @@ import type {
 } from "../../../queue/overview";
 import { Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
+import { TaskHeaders } from "./task-headers";
 import styles from "./task-list.module.css";
 import {
   type Branch,
@@ -102,6 +103,9 @@ function Ring({ done, total }: Progress) {
   );
 }
 
+const progressText = ({ done, total }: Progress, partial: boolean) =>
+  `${done} of ${total}${partial ? " shown" : ""} done`;
+
 export function LinearNumber({ task, url }: { task: string; url: string }) {
   const href = linkToLinear(url);
   return (
@@ -128,7 +132,15 @@ function difficultyOf(labels: TaskListIssue["labels"]) {
 
 type RowStatus = Pick<TaskLine, "is" | "after">;
 
-function Row({ branch, line }: { branch: Branch; line?: RowStatus }) {
+function Row({
+  branch,
+  line,
+  partial,
+}: {
+  branch: Branch;
+  line?: RowStatus;
+  partial: boolean;
+}) {
   const { issue, kind, progress } = branch;
   const state = line?.is;
   const status = state
@@ -169,7 +181,7 @@ function Row({ branch, line }: { branch: Branch; line?: RowStatus }) {
   return (
     <>
       <span className={styles.identity}>
-        {kind === "Epic" && <Ring {...progress} />}
+        {kind === "Epic" && !partial && <Ring {...progress} />}
         <TypeChip kind={kind} />
         {kind !== "Epic" && (
           <StatusIcon size={14} status={status} label={standing} />
@@ -198,9 +210,7 @@ function Row({ branch, line }: { branch: Branch; line?: RowStatus }) {
       <span
         className={`${styles.standing}${approval ? ` ${styles.approval}` : ""}`}
       >
-        {kind === "Epic"
-          ? `${progress.done} of ${progress.total} done`
-          : standing}
+        {kind === "Epic" ? progressText(progress, partial) : standing}
         {approval && (
           <Button
             href="/approvals"
@@ -220,10 +230,12 @@ function Branches({
   branches,
   queued,
   depth,
+  partial,
 }: {
   branches: readonly Branch[];
   queued: ReadonlyMap<string, RowStatus>;
   depth: number;
+  partial: boolean;
 }) {
   return (
     <ul
@@ -236,16 +248,20 @@ function Branches({
           <li key={issue.id}>
             {children.length ? (
               <details open>
-                <summary className={`${styles.row} ${styles.epic}`}>
+                <summary
+                  className={`${styles.row} ${styles.epic}`}
+                  data-epic-header={depth === 1 ? true : undefined}
+                >
                   <span className={styles.caret}>
                     <Icon name="chevron-right" size={12} />
                   </span>
-                  <Row branch={branch} line={line} />
+                  <Row branch={branch} line={line} partial={partial} />
                 </summary>
                 <Branches
                   branches={children}
                   queued={queued}
                   depth={depth + 1}
+                  partial={partial}
                 />
               </details>
             ) : (
@@ -257,7 +273,7 @@ function Branches({
                   line?.is === "failed twice"
                 }
               >
-                <Row branch={branch} line={line} />
+                <Row branch={branch} line={line} partial={partial} />
               </div>
             )}
           </li>
@@ -364,11 +380,14 @@ export function TaskList({
   const countOf = (value: Filter) =>
     issues.filter((issue) => shows(issue, value)).length;
   const next = list?.next;
+  const laterPage = Object.values(after).some(Boolean);
+  const partial =
+    !list || !!(list.incomplete || next?.open || next?.closed || laterPage);
   const pages = [
     ...(filter !== "done" && next?.open
       ? [{ kind: "open", token: next.open, label: "Older open tasks" } as const]
       : []),
-    ...((filter === "all" || filter === "done") && next?.closed
+    ...(filter !== "open" && next?.closed
       ? [
           {
             kind: "closed",
@@ -387,7 +406,6 @@ export function TaskList({
         ]
       : []),
   ];
-  const laterPage = Object.values(after).some(Boolean);
   return (
     <>
       <div className={styles.tools}>
@@ -400,7 +418,11 @@ export function TaskList({
               href={tasksAddress(key as Filter, find)}
               aria-current={key === filter ? "page" : undefined}
             >
-              {label} <span>{countOf(key as Filter)}</span>
+              {label}{" "}
+              <span>
+                {countOf(key as Filter)}
+                {partial && " shown"}
+              </span>
             </Button>
           ))}
         </nav>
@@ -454,31 +476,38 @@ export function TaskList({
         </InlineAlert>
       )}
       {shown.length ? (
-        shown.map(({ name, plan, key, branches, progress }) => (
-          <Card key={key ?? "unprojected"} flush className={styles.project}>
-            <details open>
-              <summary className={styles.projectHeader}>
-                <span className={styles.caret}>
-                  <Icon name="chevron-right" size={14} />
-                </span>
-                {key !== null && (
-                  <>
-                    <Ring {...progress} />
-                    <TypeChip kind="Project" />
-                  </>
-                )}
-                <span className={styles.projectName}>
-                  <Name text={name} isWhole />
-                </span>
-                <span className={styles.standing}>
-                  {progress.done} of {progress.total} done
-                </span>
-              </summary>
-              <Branches branches={branches} queued={queued} depth={1} />
-              {plan && filter === "open" && !find && planNotice(plan)}
-            </details>
-          </Card>
-        ))
+        <TaskHeaders>
+          {shown.map(({ name, plan, key, branches, progress }) => (
+            <Card key={key ?? "unprojected"} flush className={styles.project}>
+              <details open>
+                <summary className={styles.projectHeader} data-project-header>
+                  <span className={styles.caret}>
+                    <Icon name="chevron-right" size={14} />
+                  </span>
+                  {key !== null && (
+                    <>
+                      {!partial && <Ring {...progress} />}
+                      <TypeChip kind="Project" />
+                    </>
+                  )}
+                  <span className={styles.projectName}>
+                    <Name text={name} isWhole />
+                  </span>
+                  <span className={styles.standing}>
+                    {progressText(progress, partial)}
+                  </span>
+                </summary>
+                <Branches
+                  branches={branches}
+                  queued={queued}
+                  depth={1}
+                  partial={partial}
+                />
+                {plan && filter === "open" && !find && planNotice(plan)}
+              </details>
+            </Card>
+          ))}
+        </TaskHeaders>
       ) : (
         <EmptyState
           icon="checklist"

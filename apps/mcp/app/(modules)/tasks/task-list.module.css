@@ -251,9 +251,38 @@ details[open] > summary > .caret {
     min-height: var(--touch);
   }
 
-  .projectHeader,
-  .epic {
-    position: relative;
+  .project {
+    --tasks-bar: calc(var(--bar) + env(safe-area-inset-top));
+    isolation: isolate;
+  }
+
+  .projectHeader {
+    position: sticky;
+    top: var(--tasks-bar);
+    z-index: 2;
+    scroll-margin-top: env(safe-area-inset-top);
+  }
+
+  .epic[data-epic-header] {
+    position: sticky;
+    top: calc(var(--tasks-bar) + var(--tasks-project-header, var(--touch)));
+    z-index: 1;
+  }
+
+  .project :is(.row, .row a, .row button) {
+    scroll-margin-top: calc(
+      env(safe-area-inset-top) +
+      var(--tasks-project-header, var(--touch)) +
+      var(--tasks-epic-header, 0px)
+    );
+  }
+
+  .project .epic[data-epic-header],
+  .project .epic[data-epic-header] a {
+    scroll-margin-top: calc(
+      env(safe-area-inset-top) +
+      var(--tasks-project-header, var(--touch))
+    );
   }
 
   .projectHeader .standing {
