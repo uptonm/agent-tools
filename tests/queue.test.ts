@@ -1104,7 +1104,7 @@ test("pickup records the two pool keys, the defaults and the scan", async () => 
   expect(labelled.labels.nodes).toHaveLength(3);
 });
 
-test("a press approves the labels shown, and only a new owner yes can remove Sensitive", async () => {
+test("only the owner can lower labels, and both choices hold through edits and retries", async () => {
   const task = issue("Fix permissions on the gate");
   task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
   await app.saveSettings(OWNER, { models: [] });
@@ -1139,7 +1139,12 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
     risk: "Routine",
     builderPool: "Light",
   });
+  await app.saveSettings(OWNER, { models: [] });
+  // The model settings are part of what the owner approves.
   expect(await say(lower, "yes")).toBe("done");
+  task.labels = { nodes: [taskLabels.standard, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { models: ["big", "small"] });
+  await look();
   const run = await runOf(task);
   expect(run.text).toContain("Builder pool: Light.");
 
@@ -1148,14 +1153,17 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
     tool: RAISE,
     setting: "allow",
   });
-  const route = { difficulty: "Hard", risk: "Routine" };
+  const route = { difficulty: "Light", risk: "Routine", raisedByScan: false };
+  expect(run.routing).toMatchObject(route);
   expect(
     ok(await call(RAISE, { run: run.id, difficulty: "Hard", sensitive: true })),
   ).toMatchObject(route);
   expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
+    ownerDifficulty: "Light",
     ownerRoutine: true,
     routing: route,
   });
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
   ok(await call(REPORT, { run: run.id, is: "failed", words: "Try again." }));
   const retry = await runOf(task);
   expect(retry).toMatchObject({ attempt: 2, routing: route });
@@ -1169,8 +1177,23 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
   );
   const reader = await readerOf(task);
   expect(poolsOf(reader.routing)).toEqual({
-    builderPool: "Hard",
+    builderPool: "Light",
     reviewerPool: "Routine",
+  });
+});
+
+test("Linear edits can still raise both labels when the owner has not overridden them", async () => {
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  await app.saveSettings(OWNER, { models: [] });
+  expect(await startPlan()).toBe("done");
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { models: ["big", "small"] });
+  await look();
+  expect((await runOf(task)).routing).toMatchObject({
+    difficulty: "Hard",
+    risk: "Sensitive",
+    raisedByScan: false,
   });
 });
 

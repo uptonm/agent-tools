@@ -38,14 +38,14 @@ export function raiseRouting(
     difficulty?: Difficulty | undefined;
     sensitive?: boolean | undefined;
   },
+  owner?: Pick<TaskLabelState, "ownerDifficulty" | "ownerRoutine">,
 ): TaskRouting {
   return {
     ...current,
-    difficulty: harder(
-      current.difficulty,
-      raise.difficulty ?? current.difficulty,
-    ),
-    risk: raise.sensitive ? "Sensitive" : current.risk,
+    difficulty:
+      owner?.ownerDifficulty ??
+      harder(current.difficulty, raise.difficulty ?? current.difficulty),
+    risk: raise.sensitive && !owner?.ownerRoutine ? "Sensitive" : current.risk,
   };
 }
 
@@ -68,9 +68,10 @@ export function lowersLabels(
 ) {
   if (!saved) return false;
   return (
-    rank(incoming.difficulty ?? STANDARD) <
-      rank(saved.linear.difficulty ?? STANDARD) ||
-    (saved.linear.sensitive && !incoming.sensitive)
+    (!saved.ownerDifficulty &&
+      rank(incoming.difficulty ?? STANDARD) <
+        rank(saved.linear.difficulty ?? STANDARD)) ||
+    (!saved.ownerRoutine && saved.linear.sensitive && !incoming.sensitive)
   );
 }
 
@@ -82,6 +83,13 @@ export function reviewedLabels(
   previous?: TaskLabelState | null,
 ): TaskLabelState {
   const linear = linearLabelsOf(issue);
+  const difficulty = linear.difficulty ?? STANDARD;
+  const ownerDifficulty =
+    previous &&
+    (previous.ownerDifficulty ||
+      rank(difficulty) < rank(previous.routing.difficulty))
+      ? difficulty
+      : undefined;
   const ownerRoutine =
     !linear.sensitive &&
     (previous?.linear.sensitive === true || previous?.ownerRoutine === true);
@@ -91,9 +99,10 @@ export function reviewedLabels(
     sensitiveWords.test(`${issue.title}\n${issue.description}`);
   return {
     linear,
+    ownerDifficulty,
     ownerRoutine,
     routing: {
-      difficulty: linear.difficulty ?? STANDARD,
+      difficulty,
       risk: linear.sensitive || raisedByScan ? "Sensitive" : "Routine",
       raisedByScan,
     },
@@ -106,27 +115,34 @@ export function pickupLabels(
   saved?: TaskLabelState | null,
 ): TaskLabelState {
   // A disappearance in Linear is never evidence that the owner wanted a downgrade.
-  const incoming = reviewedLabels(issue, saved?.ownerRoutine ? saved : null);
+  const incoming = reviewedLabels(issue);
   if (!saved) return incoming;
   const { difficulty, sensitive } = incoming.linear;
-  const routing = raiseRouting(saved.routing, {
-    difficulty: incoming.routing.difficulty,
-    sensitive: incoming.routing.risk === "Sensitive",
-  });
+  const routing = raiseRouting(
+    saved.routing,
+    {
+      difficulty: incoming.routing.difficulty,
+      sensitive: incoming.routing.risk === "Sensitive",
+    },
+    saved,
+  );
   return {
+    ...saved,
     linear: {
       difficulty:
+        !saved.ownerDifficulty &&
         rank(difficulty) > rank(saved.linear.difficulty)
           ? difficulty
           : saved.linear.difficulty,
-      sensitive: sensitive || saved.linear.sensitive,
+      sensitive: (!saved.ownerRoutine && sensitive) || saved.linear.sensitive,
     },
-    ownerRoutine: incoming.ownerRoutine,
     routing: {
       ...routing,
       raisedByScan:
         saved.routing.raisedByScan ||
-        (saved.routing.risk === "Routine" && incoming.routing.raisedByScan),
+        (saved.routing.risk === "Routine" &&
+          routing.risk === "Sensitive" &&
+          incoming.routing.raisedByScan),
     },
   };
 }

@@ -35,6 +35,8 @@ export interface TaskLabelState {
     readonly sensitive: boolean;
   };
   readonly routing: TaskRouting;
+  /** The difficulty the owner approved in place of a higher one for this text. */
+  readonly ownerDifficulty?: Difficulty | undefined;
   /** The owner approved removing Sensitive from this exact task text. */
   readonly ownerRoutine: boolean;
 }
