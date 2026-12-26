@@ -66,7 +66,6 @@ body,
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  padding-inline: var(--space-8);
   color: var(--text-strong);
   font: var(--text-ui-strong);
 }
@@ -74,8 +73,6 @@ body,
 .connection-content {
   display: grid;
   gap: var(--space-12);
-  max-width: 1180px;
-  margin-inline: auto;
   padding: var(--space-12);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -91,12 +88,33 @@ body,
   gap: var(--space-8);
 }
 
-.connection-shell .ls-btn {
-  border-radius: var(--radius-8);
+.connection-shell .ls-badge {
+  --chip: var(--text-muted);
+  border: var(--hairline) solid color-mix(in srgb, var(--chip) 35%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--chip) 8%, var(--bg-base));
+  color: var(--chip);
+  font: var(--text-micro);
 }
 
-.connection-shell .ls-badge {
-  border-radius: var(--radius-full);
+.connection-shell .ls-badge.success {
+  --chip: color-mix(in srgb, var(--success) 48%, var(--text-muted));
+}
+
+.connection-shell .ls-badge.warning {
+  --chip: var(--warning);
+}
+
+.connection-shell .ls-badge.danger {
+  --chip: var(--danger);
+}
+
+.connection-shell .ls-badge.info {
+  --chip: var(--info);
+}
+
+.connection-shell .ls-badge .ls-icon {
+  color: inherit;
 }
 
 .connection-stack {
@@ -113,7 +131,7 @@ body,
   overflow: hidden;
   background: var(--bg-panel);
   border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-8);
+  border-radius: var(--radius-12);
 }
 
 .flat-groups > .ls-card {
@@ -126,23 +144,22 @@ body,
 }
 
 .connection-content .ls-card > .hd {
-  min-height: 34px;
+  min-height: 32px;
   padding-inline: var(--space-12);
   border-bottom: var(--hairline) solid var(--border-panel);
-  background: color-mix(in srgb, var(--text-strong) 5%, var(--bg-panel));
+  background: transparent;
 }
 
 .connection-content .ls-card > .hd + .bd:not(.flush > .bd) {
-  padding-top: var(--space-8);
-  padding-bottom: var(--space-8);
+  padding-block: var(--space-4);
 }
 
 .health-panel {
-  --link-state: var(--success);
+  --link-state: color-mix(in srgb, var(--success) 40%, var(--border-strong));
   min-width: 0;
   overflow: hidden;
   background: var(--bg-panel);
-  border: var(--hairline) solid var(--border-strong);
+  border: var(--hairline) solid var(--border-panel);
   border-radius: var(--radius-12);
 }
 
@@ -152,15 +169,14 @@ body,
 
 .health-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
   gap: var(--space-12);
   align-items: center;
-  padding: var(--space-16);
+  padding: var(--space-8) var(--space-12);
   border-bottom: var(--hairline) solid var(--border-panel);
   background: color-mix(in srgb, var(--text-strong) 5%, var(--bg-panel));
 }
 
-.health-label,
 .health-stats dt,
 .topology-node span,
 .topology-device > span,
@@ -170,21 +186,16 @@ body,
   font: var(--text-caption);
 }
 
-.health-lead h2 {
+.health-lead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
-  padding-top: var(--space-4);
-  color: var(--text-strong);
-  font-size: 26px;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.025em;
 }
 
-.health-lead h2 svg {
-  flex: none;
-  color: var(--link-state);
+.health-lead h2 {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
 }
 
 .health-stats {
@@ -199,16 +210,10 @@ body,
 }
 
 .health-stats dd {
-  margin: var(--space-4) 0 0;
+  margin: 0;
   color: var(--text-strong);
-  font-size: 19px;
-  font-weight: 600;
+  font: var(--text-ui-strong);
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.health-stats small {
-  font-size: 0.7em;
 }
 
 .topology {
@@ -218,7 +223,7 @@ body,
       1.65fr
     );
   align-items: center;
-  padding: var(--space-16);
+  padding: var(--space-8) var(--space-12);
 }
 
 .topology-node,
@@ -228,10 +233,7 @@ body,
   align-items: center;
   gap: var(--space-8);
   min-width: 0;
-  padding: var(--space-8);
-  border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-8);
-  background: var(--bg-base);
+  padding: var(--space-4) var(--space-8);
 }
 
 .topology-node strong,
@@ -239,8 +241,15 @@ body,
   display: block;
 }
 
+.topology strong {
+  font: var(--text-ui-strong);
+}
+
 .topology .ls-apptile {
   flex: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .tunnel-hop {
@@ -253,7 +262,7 @@ body,
 .tunnel-hop::after {
   content: "";
   flex: 1;
-  border-top: 2px solid var(--link-state);
+  border-top: 1px solid var(--link-state);
 }
 
 .is-offline .tunnel-hop::before,
@@ -264,7 +273,6 @@ body,
 .topology-branches {
   position: relative;
   display: grid;
-  gap: var(--space-4);
   padding-left: var(--space-24);
 }
 
@@ -285,8 +293,8 @@ body,
 
 .topology-branches::after {
   left: var(--space-12);
-  top: 19px;
-  bottom: 19px;
+  top: 16px;
+  bottom: 16px;
   border-left: 1px solid var(--border-strong);
 }
 
@@ -294,6 +302,10 @@ body,
   padding: var(--space-4) var(--space-8);
   color: var(--text);
   text-decoration: none;
+}
+
+.topology-device + .topology-device {
+  border-top: var(--hairline) solid var(--border-panel);
 }
 
 .topology-device::before {
@@ -312,19 +324,15 @@ body,
   text-align: right;
 }
 
-.topology-device .device-good {
-  color: var(--success);
-}
-
 .topology-device .device-warn {
   color: var(--warning);
 }
 
 .health-timeline {
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-4);
   margin: 0;
-  padding: var(--space-12) var(--space-16);
+  padding: var(--space-8) var(--space-12);
   border-top: var(--hairline) solid var(--border-panel);
 }
 
@@ -335,6 +343,10 @@ body,
   gap: var(--space-4);
 }
 
+.health-timeline :where(figcaption) strong {
+  font: var(--text-ui-strong);
+}
+
 .health-timeline > :where(figcaption) > span {
   color: var(--text-muted);
   font: var(--text-caption);
@@ -342,8 +354,8 @@ body,
 
 .uptime-track {
   position: relative;
-  height: 12px;
-  background: color-mix(in srgb, var(--success) 42%, var(--bg-base));
+  height: 6px;
+  background: color-mix(in srgb, var(--success) 30%, var(--bg-base));
   box-shadow: inset 0 0 0 1px
     color-mix(in srgb, var(--success) 54%, var(--bg-base));
 }
@@ -391,10 +403,10 @@ body,
 
 .connection-events li {
   display: grid;
-  grid-template-columns: 46px 10px minmax(0, 1fr);
+  grid-template-columns: 14px minmax(0, 1fr) auto;
   align-items: baseline;
   gap: var(--space-8);
-  padding: var(--space-8);
+  padding: var(--space-4) var(--space-8);
 }
 
 .connection-events li + li {
@@ -411,15 +423,8 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-.connection-events i {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-full);
-  background: var(--success);
-}
-
-.connection-events i.down {
-  background: var(--danger);
+.connection-events strong {
+  font: var(--text-ui-strong);
 }
 
 .discovery-note,
@@ -470,8 +475,7 @@ body,
 }
 
 .connection-rows .needs-attention {
-  border-radius: var(--radius-8);
-  background: var(--warning-tint);
+  background: color-mix(in srgb, var(--warning) 6%, var(--bg-panel));
 }
 
 .key-name {
@@ -522,7 +526,7 @@ body,
   }
 
   .connection-content {
-    padding: var(--space-8) var(--space-12) var(--space-16);
+    padding: var(--space-8) var(--space-8) var(--space-16);
     gap: var(--space-8);
   }
 
@@ -541,7 +545,8 @@ body,
 
   .health-summary {
     grid-template-columns: minmax(0, 1fr);
-    padding: var(--space-12);
+    padding: var(--space-8) var(--space-12);
+    gap: var(--space-4);
   }
 
   .health-stats > div {
@@ -553,13 +558,9 @@ body,
     border-left: 0;
   }
 
-  .health-stats dd {
-    font-size: 16px;
-  }
-
   .topology {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    padding: var(--space-12);
+    padding: var(--space-4) var(--space-12) var(--space-8);
   }
 
   .topology-node {
@@ -583,21 +584,21 @@ body,
   .topology-branches {
     grid-column: 1 / -1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4);
-    padding: var(--space-16) 0 0;
+    column-gap: var(--space-4);
+    padding: var(--space-12) 0 0;
   }
 
   .topology-branches::before {
     top: 0;
     left: 75%;
     width: 0;
-    height: var(--space-16);
+    height: var(--space-12);
     border: 0;
     border-left: 1px solid var(--border-strong);
   }
 
   .topology-branches::after {
-    inset: var(--space-8) 25% auto;
+    inset: var(--space-4) 25% auto;
     height: var(--space-8);
     border-top: 1px solid var(--border-strong);
   }
@@ -608,6 +609,10 @@ body,
     column-gap: var(--space-4);
     row-gap: 0;
     padding: var(--space-4);
+  }
+
+  .topology-device:nth-child(2) {
+    border-top: 0;
   }
 
   .topology-device::before {

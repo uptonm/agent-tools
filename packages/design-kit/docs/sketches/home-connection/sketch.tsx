@@ -180,19 +180,18 @@ function ConnectionHealth() {
     >
       <header className="health-summary">
         <div className="health-lead">
-          <span className="health-label">Connection health</span>
-          <h2>
-            <Icon name={offline ? "alert" : "check"} size={24} />
+          <h2>Connection health</h2>
+          <Badge
+            tone={offline ? "danger" : "success"}
+            icon={offline ? "alert" : "check"}
+          >
             {offline ? "Tunnel offline" : "Tunnel online"}
-          </h2>
+          </Badge>
         </div>
         <dl className="health-stats">
           <div>
             <dt>24h uptime</dt>
-            <dd>
-              {uptime}
-              <small>%</small>
-            </dd>
+            <dd>{uptime}%</dd>
           </div>
           <div>
             <dt>Last handshake</dt>
@@ -200,21 +199,13 @@ function ConnectionHealth() {
           </div>
           <div>
             <dt>Tunnel round trip</dt>
-            <dd>
-              {offline ? (
-                "Unavailable"
-              ) : (
-                <>
-                  32<small> ms</small>
-                </>
-              )}
-            </dd>
+            <dd>{offline ? "Unavailable" : "32 ms"}</dd>
           </div>
         </dl>
       </header>
       <section className="topology" aria-label="Connection path">
         <div className="topology-node">
-          <AppIconTile name="Agent Tools" icon="cloud" size={30} />
+          <AppIconTile name="Agent Tools" icon="cloud" size={20} />
           <div>
             <strong>Agent Tools</strong>
             <span>Cloud · reachable</span>
@@ -229,7 +220,7 @@ function ConnectionHealth() {
           </Badge>
         </div>
         <div className="topology-node server-node">
-          <AppIconTile name={machine} icon="server" size={30} />
+          <AppIconTile name={machine} icon="server" size={20} />
           <div>
             <strong>{machine}</strong>
             <span>{offline ? "Last seen 09:12" : "Machine reachable"}</span>
@@ -298,12 +289,16 @@ function ConnectionEvents() {
       <ol className="connection-events">
         {events.map(({ time, tone, name, detail }) => (
           <li key={time}>
-            <time>{time}</time>
-            <i className={tone} aria-hidden="true" />
+            <Icon
+              name={tone === "up" ? "check" : "x"}
+              size={14}
+              color={tone === "up" ? "success" : "danger"}
+            />
             <div>
               <strong>{name}</strong>
               <p>{detail}</p>
             </div>
+            <time>{time}</time>
           </li>
         ))}
       </ol>
@@ -510,6 +505,7 @@ function Details({ confirm }: { confirm: (change: Change) => void }) {
           <div className="connection-rows connection-key-rows">
             <div>
               <ListRow
+                lead={<Icon name="key" size={14} color="text-muted" />}
                 title={
                   <span className="key-name">
                     Cloudflare{" "}
@@ -528,6 +524,7 @@ function Details({ confirm }: { confirm: (change: Change) => void }) {
             </div>
             <div>
               <ListRow
+                lead={<Icon name="key" size={14} color="text-muted" />}
                 title={
                   <span className="key-name">
                     Agent Tools <InlineCode>••••9c4e</InlineCode>
@@ -627,7 +624,7 @@ export function Sketch() {
           <Sidebar
             active={pageId}
             account={
-              <div className="connection-account">
+              <div className="ls-ws connection-account">
                 <img src="/mark.svg" width={20} height={20} alt="" />
                 <span>Agent Tools</span>
                 <Icon name="chevron-down" size={12} color="text-muted" />
