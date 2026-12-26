@@ -21,6 +21,8 @@ import { useEffect, useState } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 import { systemName } from "../../../../../apps/mcp/server/system-name";
 
+const usagePage = { path: "/usage", icon: "clock", label: "Usage" };
+
 type WorkerState = "available" | "cordoned" | "draining" | "stuck" | "drained";
 
 type Workers = {
@@ -553,6 +555,7 @@ export function Machines({ mark }: { mark: string }) {
   const signedIn = machines.filter((machine) => !machine.revoked);
   const revoked = machines.filter((machine) => machine.revoked);
   const hosts = signedIn.filter((machine) => machine.workers);
+  const otherMachines = signedIn.filter((machine) => !machine.workers);
   const allCordoned =
     hosts.length > 0 &&
     hosts.every((machine) => machine.workers?.state !== "available");
@@ -634,15 +637,17 @@ export function Machines({ mark }: { mark: string }) {
             active="/machines"
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
-              items: modules.map(({ path, icon, label }) => ({
-                id: path,
-                icon,
-                label,
-                trail:
-                  path === "/approvals" ? (
-                    <CountBadge count={2} label="waiting" />
-                  ) : undefined,
-              })),
+              items: [...modules, ...(title ? [] : [usagePage])].map(
+                ({ path, icon, label }) => ({
+                  id: path,
+                  icon,
+                  label,
+                  trail:
+                    path === "/approvals" ? (
+                      <CountBadge count={2} label="waiting" />
+                    ) : undefined,
+                }),
+              ),
             }))}
           />
         }
@@ -676,19 +681,47 @@ export function Machines({ mark }: { mark: string }) {
                 )}
                 {signedIn.length > 0 && (
                   <Card flush>
-                    {signedIn
-                      .slice()
-                      .sort(
-                        (a, b) =>
-                          Number(Boolean(b.workers)) -
-                          Number(Boolean(a.workers)),
-                      )
-                      .map((machine) => (
-                        <MachineRow
-                          key={machine.name}
-                          machine={machine}
-                          change={(state) => changeWorkerState(machine, state)}
-                        />
+                    {[
+                      {
+                        title: "T3 worker machines",
+                        machines: hosts,
+                        workers: true,
+                      },
+                      {
+                        title: "Other machines",
+                        machines: otherMachines,
+                        workers: false,
+                      },
+                    ]
+                      .filter((group) => group.machines.length > 0)
+                      .map((group) => (
+                        <section
+                          className="machine-group"
+                          key={group.title}
+                          aria-label={group.title}
+                        >
+                          <div className="machine-group-head">
+                            <h3>{group.title}</h3>
+                            {group.workers && (
+                              <>
+                                <span className="group-state">State</span>
+                                <span className="group-places">Places</span>
+                                <span className="group-checkpoints">
+                                  Checkpoints
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          {group.machines.map((machine) => (
+                            <MachineRow
+                              key={machine.name}
+                              machine={machine}
+                              change={(state) =>
+                                changeWorkerState(machine, state)
+                              }
+                            />
+                          ))}
+                        </section>
                       ))}
                   </Card>
                 )}

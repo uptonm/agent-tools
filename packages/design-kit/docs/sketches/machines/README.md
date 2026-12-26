@@ -2,7 +2,7 @@
 
 [UPT-357](https://linear.app/uptonm/issue/UPT-357) · [Tasks B reference](https://github.com/uptonm/agent-tools/tree/tasks-redesign/docs/sketches/tasks)
 
-The sample includes ten signed-in machines and two revoked machines. T3 worker machines show their state, worker places and any checkpoint progress beside the maintenance buttons. Cordon lets current work continue. Drain asks workers to save checkpoints and keeps the machine cordoned until Undrain. Open a machine to see its workers, drain history, skipped scheduled runs and access controls. Skipped runs stay skipped after Undrain. Revoke access has a separate destructive confirmation.
+The sample includes ten signed-in machines and two revoked machines. The sidebar matches Tasks B, including Usage. The signed-in list groups T3 worker machines above other machines. T3 worker machines show their state, worker places and any checkpoint progress beside the maintenance buttons. Cordon lets current work continue. Drain asks workers to save checkpoints and keeps the machine cordoned until Undrain. Open a machine to see its workers, drain history, skipped scheduled runs and access controls. Skipped runs stay skipped after Undrain. Revoke access has a separate destructive confirmation.
 
 | View           | Desktop · 1440 × 900                  | Phone · 390 × 844                         |
 | -------------- | ------------------------------------- | ----------------------------------------- |
