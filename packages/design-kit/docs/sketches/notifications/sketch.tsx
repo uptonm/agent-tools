@@ -31,21 +31,21 @@ const devices = [
     name: "Chrome",
     full: "Chrome on a Mac",
     isOn: true,
-    since: "Today, 18:35",
+    since: "Today, 00:32",
     icon: "laptop",
   },
   {
     name: "iPad",
     full: "iPad",
     isOn: true,
-    since: "Today, 18:35",
+    since: "Today, 00:32",
     icon: "phone",
   },
   {
     name: "iPhone",
     full: "iPhone",
     isOn: true,
-    since: "Last failed Dec 26, 18:35",
+    since: "Last failed Dec 26, 00:32",
     icon: "phone",
   },
   {
@@ -87,6 +87,7 @@ function PopupSettings({
     sessionStorage.getItem("log-sketch-repaired") === "yes",
   );
   const [tested, setTested] = useState(test);
+  const [repairOpen, setRepairOpen] = useState(repair);
   const [muted, setMuted] = useState<Reason[]>(() =>
     JSON.parse(localStorage.getItem("log-sketch-sound") ?? "[]"),
   );
@@ -101,7 +102,7 @@ function PopupSettings({
 
   return (
     <div className="settings">
-      {repair && (
+      {repairOpen && (
         <section className="repair-note">
           <h2>Register iPhone again</h2>
           <p>
@@ -131,6 +132,11 @@ function PopupSettings({
               <div>
                 <strong>{device.full}</strong>
                 {index === 0 && <Badge tone="info">This device</Badge>}
+                {index === 2 && !repaired && on[index] && !repairOpen && (
+                  <Button size="sm" onClick={() => setRepairOpen(true)}>
+                    Repair
+                  </Button>
+                )}
                 <p
                   className={
                     index === 2 && !repaired && on[index] ? "failed" : ""
@@ -223,12 +229,12 @@ function PopupSettings({
   );
 }
 
-function SenderMark({ sender }: { sender: Sender }) {
+function SenderMark({ sender, task }: { sender: Sender; task: string }) {
   const { mark, provider } = senders[sender];
   return (
     <span className="sender">
       <img src={`/providers/${mark}`} alt={provider} width="13" height="13" />
-      <span>{sender}</span>
+      <span>{sender === "Worker" ? `Worker · ${task}` : sender}</span>
     </span>
   );
 }
@@ -258,6 +264,24 @@ function DeviceMarks({ event }: { event: Event }) {
   );
 }
 
+const requestContext: Record<string, string> = {
+  "UPT-347": "CLI release",
+  "UPT-344": "CLI release",
+  "UPT-265": "Device sign-in",
+  "UPT-343": "Device sign-in",
+  "UPT-341": "Security plan",
+  "UPT-361": "Cloudflare",
+  "UPT-358": "Notifications",
+  "UPT-305": "Google Drive",
+  "UPT-369": "Activity export",
+  "UPT-340": "GitHub",
+  "UPT-356": "Google Calendar",
+  "UPT-352": "Deploy access",
+  "UPT-350": "Home Connection",
+  "UPT-357": "Approvals",
+  "UPT-308": "Spotify",
+};
+
 function EventRow({ event }: { event: Event }) {
   const failed = event.status === "Failed" || event.status === "Partial";
   return (
@@ -276,8 +300,11 @@ function EventRow({ event }: { event: Event }) {
         <time>{event.minute}</time>
         <ReasonChip reason={event.reason} />
         <strong className="event-title">{event.title}</strong>
+        <span className="request-context" title={event.ref}>
+          {requestContext[event.ref] ?? event.ref}
+        </span>
         <span className="agent">
-          <SenderMark sender={event.agent} />
+          <SenderMark sender={event.agent} task={event.ref} />
         </span>
         <DeviceMarks event={event} />
         <span className="sound">
@@ -308,6 +335,11 @@ function EventLog({
   const [outcome, setOutcome] = useState(outcomes[0] ?? "");
   const [search, setSearch] = useState("");
   const [queryOpen, setQueryOpen] = useState(false);
+  const activeFilters = [
+    reason !== "All" ? reason : "",
+    outcome !== "All outcomes" ? outcome : "",
+    search.trim() ? `Search: ${search.trim()}` : "",
+  ].filter(Boolean);
   const source = empty ? [] : events;
   const filtered = source.filter(
     (event) =>
@@ -315,7 +347,7 @@ function EventLog({
       (outcome === "All outcomes" ||
         event.status === outcome ||
         (outcome === "Any failure" && deliveryCount(event) < 3)) &&
-      `${event.title} ${event.agent} ${event.reason}`
+      `${event.title} ${event.agent} ${event.reason} ${event.ref} ${requestContext[event.ref] ?? ""}`
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
@@ -416,10 +448,11 @@ function EventLog({
           <span>Time</span>
           <span>Reason</span>
           <span>Notification</span>
-          <span>From</span>
-          <span>Device delivery</span>
-          <span>Sound</span>
-          <span>Outcome</span>
+          <span className="request-context">Request</span>
+          <span className="agent">From</span>
+          <span className="delivery-column">Device delivery</span>
+          <span className="sound">Sound</span>
+          <span className="outcome-header">Outcome</span>
         </div>
         {filtered.length ? (
           [...new Set(filtered.map((event) => event.date))].map((date) => (
@@ -462,6 +495,24 @@ function EventLog({
               </Button>
             )}
           </div>
+        )}
+        {activeFilters.length > 0 && (
+          <footer className="log-summary">
+            <span>
+              {filtered.length} of {source.length} · {activeFilters.join(" · ")}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setReason("All");
+                setOutcome("All outcomes");
+                setSearch("");
+              }}
+            >
+              Clear filters
+            </Button>
+          </footer>
         )}
       </section>
     </main>
@@ -543,11 +594,30 @@ function EventDetail({
         </div>
         <h2>{event.title}</h2>
         <div>
-          <SenderMark sender={event.agent} />
+          <SenderMark sender={event.agent} task={event.ref} />
           <span className={deliveryCount(event) < 3 ? "failed" : ""}>
             {event.status} · {deliveryCount(event)} of 3 delivered
           </span>
         </div>
+        {!source && (
+          <div className="sound-decision">
+            <Icon name="bell" size={15} />
+            <strong>
+              {event.sounded
+                ? "Sounded"
+                : event.status === "Failed"
+                  ? "Not sent"
+                  : "Silent"}
+            </strong>
+            <span>
+              {event.sounded
+                ? "First notification since the sound timer reset."
+                : event.status === "Failed"
+                  ? "No device received this notification."
+                  : "A previous notification is still in its four-hour window."}
+            </span>
+          </div>
+        )}
       </div>
       {source ? (
         <section className="message">
@@ -563,29 +633,15 @@ function EventDetail({
                 <h2>Message sent</h2>
                 <p>
                   <strong>
-                    {event.agent} · {event.title}
+                    {event.agent === "Worker"
+                      ? `Worker · ${event.ref}`
+                      : event.agent}{" "}
+                    · {event.title}
                   </strong>
                 </p>
                 <p>{reasons[event.reason].body}</p>
               </section>
               <DeliveryTrace event={event} />
-              <div className="sound-decision">
-                <Icon name="bell" size={15} />
-                <strong>
-                  {event.sounded
-                    ? "Sounded"
-                    : event.status === "Failed"
-                      ? "Not sent"
-                      : "Silent"}
-                </strong>
-                <span>
-                  {event.sounded
-                    ? "First notification since the sound timer reset."
-                    : event.status === "Failed"
-                      ? "No device received this notification."
-                      : "A previous notification is still in its four-hour window."}
-                </span>
-              </div>
             </div>
             <aside
               className="entry-context"

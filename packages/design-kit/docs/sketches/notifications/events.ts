@@ -24,9 +24,7 @@ export const reasons = {
 export const senders = {
   Akira: { provider: "Muse Code", mark: "muse.png" },
   Claude: { provider: "Claude Code", mark: "claudeAgent.svg" },
-  Rowan: { provider: "Codex", mark: "codex.png" },
-  Kit: { provider: "Codex", mark: "codex.png" },
-  Sasha: { provider: "Codex", mark: "codex.png" },
+  Worker: { provider: "Codex", mark: "codex.png" },
 } as const;
 
 export type Reason = keyof typeof reasons;
@@ -44,60 +42,12 @@ const days: { date: string; entries: Entry[] }[] = [
     date: "Dec 26",
     entries: [
       [
-        "18:35",
+        "00:32",
         "Question",
         "Which builds still need the unsigned CLI?",
-        "Rowan",
+        "Worker",
         "Partial",
-        "UPT-344",
-      ],
-      [
-        "16:47",
-        "Approval",
-        "Deploy the device sign-in fix",
-        "Claude",
-        "Partial",
-        "UPT-265",
-      ],
-      [
-        "15:19",
-        "Test",
-        "Try the Tasks queue on your phone",
-        "Akira",
-        "Opened",
-        "UPT-341",
-      ],
-      [
-        "13:51",
-        "Access",
-        "Allow Cloudflare token creation",
-        "Kit",
-        "Delivered",
-        "UPT-361",
-      ],
-      [
-        "12:16",
-        "Approval",
-        "Start the weekly security plan",
-        "Claude",
-        "Opened",
-        "UPT-341",
-      ],
-      [
-        "10:52",
-        "Question",
-        "Which repositories go in the security plan?",
-        "Sasha",
-        "Answered",
-        "UPT-341",
-      ],
-      [
-        "09:18",
-        "Test",
-        "Send a test from Notifications",
-        "Akira",
-        "Delivered",
-        "UPT-358",
+        "UPT-347",
       ],
     ],
   },
@@ -105,15 +55,63 @@ const days: { date: string; entries: Entry[] }[] = [
     date: "Dec 25",
     entries: [
       [
-        "21:36",
+        "23:46",
+        "Approval",
+        "Deploy the device sign-in fix",
+        "Claude",
+        "Partial",
+        "UPT-265",
+      ],
+      [
+        "22:54",
+        "Test",
+        "Open the security plan on your phone",
+        "Akira",
+        "Opened",
+        "UPT-341",
+      ],
+      [
+        "22:10",
+        "Access",
+        "Allow Cloudflare token creation",
+        "Worker",
+        "Delivered",
+        "UPT-361",
+      ],
+      [
+        "21:23",
+        "Approval",
+        "Start the weekly security plan",
+        "Claude",
+        "Opened",
+        "UPT-341",
+      ],
+      [
+        "20:29",
+        "Question",
+        "Which repositories go in the security plan?",
+        "Worker",
+        "Answered",
+        "UPT-341",
+      ],
+      [
+        "19:33",
+        "Test",
+        "Send a test from Notifications",
+        "Akira",
+        "Delivered",
+        "UPT-358",
+      ],
+      [
+        "18:26",
         "Approval",
         "Merge the signed release workflow",
-        "Rowan",
+        "Worker",
         "Opened",
         "UPT-344",
       ],
       [
-        "19:11",
+        "17:18",
         "Access",
         "Connect the shared Google Drive folder",
         "Claude",
@@ -121,23 +119,23 @@ const days: { date: string; entries: Entry[] }[] = [
         "UPT-305",
       ],
       [
-        "17:38",
+        "16:04",
         "Question",
         "Keep the last export or replace it?",
-        "Kit",
+        "Worker",
         "Answered",
         "UPT-369",
       ],
       [
-        "15:42",
+        "14:41",
         "Test",
         "Open a sign-in link on the spare laptop",
-        "Sasha",
+        "Worker",
         "Opened",
         "UPT-343",
       ],
       [
-        "14:06",
+        "13:17",
         "Approval",
         "Enable the GitHub connector",
         "Claude",
@@ -145,7 +143,7 @@ const days: { date: string; entries: Entry[] }[] = [
         "UPT-340",
       ],
       [
-        "12:28",
+        "11:52",
         "Access",
         "Allow access to the team calendar",
         "Claude",
@@ -156,7 +154,7 @@ const days: { date: string; entries: Entry[] }[] = [
         "10:46",
         "Question",
         "Who can approve the new deployment?",
-        "Rowan",
+        "Worker",
         "Answered",
         "UPT-352",
       ],
@@ -164,7 +162,7 @@ const days: { date: string; entries: Entry[] }[] = [
         "09:13",
         "Test",
         "Try reconnecting the machine at home",
-        "Kit",
+        "Worker",
         "Delivered",
         "UPT-350",
       ],
@@ -184,8 +182,8 @@ const days: { date: string; entries: Entry[] }[] = [
       [
         "18:36",
         "Question",
-        "Which playlist should the speaker start with?",
-        "Kit",
+        "Should Spotify reconnect when its token expires?",
+        "Worker",
         "Answered",
         "UPT-308",
       ],
@@ -193,14 +191,14 @@ const days: { date: string; entries: Entry[] }[] = [
         "16:50",
         "Test",
         "Check the new sign-in on Safari",
-        "Sasha",
+        "Worker",
         "Opened",
         "UPT-343",
       ],
       [
         "15:13",
         "Access",
-        "Allow reads of the shared release calendar",
+        "Let the Google connector read the team calendar",
         "Claude",
         "Delivered",
         "UPT-356",
@@ -233,7 +231,7 @@ const days: { date: string; entries: Entry[] }[] = [
         "08:54",
         "Test",
         "Check the Home Connection status",
-        "Kit",
+        "Worker",
         "Delivered",
         "UPT-350",
       ],
@@ -241,30 +239,32 @@ const days: { date: string; entries: Entry[] }[] = [
   },
 ];
 
-export const events = days.flatMap(({ date, entries }) => {
-  let lastSound = -Infinity;
-  return entries
-    .map(([minute, reason, title, agent, status, ref]) => ({
-      id: `${date.slice(-2)}-${minute.replace(":", "")}`,
-      date,
-      minute,
-      reason,
-      title,
-      agent,
-      status,
-      ref,
-    }))
-    .reverse()
-    .map((event) => {
-      const [hours = 0, minutes = 0] = event.minute.split(":").map(Number);
-      const at = hours * 60 + minutes;
-      const sounded = event.status !== "Failed" && at - lastSound >= 240;
-      if (sounded) lastSound = at;
-      if (event.status === "Opened" || event.status === "Answered")
-        lastSound = -Infinity;
-      return { ...event, sounded };
-    })
-    .reverse();
-});
+let lastSound = -Infinity;
+export const events = [...days]
+  .reverse()
+  .flatMap(({ date, entries }) => {
+    return entries
+      .map(([minute, reason, title, agent, status, ref]) => ({
+        id: `${date.slice(-2)}-${minute.replace(":", "")}`,
+        date,
+        minute,
+        reason,
+        title,
+        agent,
+        status,
+        ref,
+      }))
+      .reverse()
+      .map((event) => {
+        const [hours = 0, minutes = 0] = event.minute.split(":").map(Number);
+        const at = Number(date.slice(-2)) * 1440 + hours * 60 + minutes;
+        const sounded = event.status !== "Failed" && at - lastSound >= 240;
+        if (sounded) lastSound = at;
+        if (event.status === "Opened" || event.status === "Answered")
+          lastSound = -Infinity;
+        return { ...event, sounded };
+      });
+  })
+  .reverse();
 
 export type Event = (typeof events)[number];

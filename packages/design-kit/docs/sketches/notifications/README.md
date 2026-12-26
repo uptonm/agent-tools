@@ -2,9 +2,9 @@
 
 [UPT-358](https://linear.app/uptonm/issue/UPT-358/notifications-page-looks-as-good-as-tasks)
 
-| View                | Desktop, 1440 × 900           | Phone, 390 × 844          |
-| ------------------- | ----------------------------- | ------------------------- |
-| Notification log    | [Desktop](desktop.png)        | [Phone](phone.png)        |
+| View                    | Desktop, 1440 × 900           | Phone, 390 × 844          |
+| ----------------------- | ----------------------------- | ------------------------- |
+| Notification log        | [Desktop](desktop.png)        | [Phone](phone.png)        |
 | Partial-delivery detail | [Desktop](desktop-detail.png) | [Phone](phone-detail.png) |
 
 From the repository root, run `bun packages/design-kit/docs/sketches/notifications/serve.ts` and open http://127.0.0.1:4358/.
@@ -13,7 +13,7 @@ The log contains 23 fictional events over three days, including two partial deli
 
 **Devices & sound** opens a dialog on desktop and a page on phone. **Send a test** shows a simulated result for each enabled device. **Repair** demonstrates re-registering a device. Visit `/empty` to try the first-device flow. All data and actions are local to the sketch.
 
-## Round 2 captures
+## Settings and filtered captures
 
 | View                                 | Desktop                              | Phone                      |
 | ------------------------------------ | ------------------------------------ | -------------------------- |

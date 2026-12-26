@@ -8,7 +8,8 @@ body,
 .shell {
   --sidebar-width: 192px;
   --rule: var(--hairline) solid var(--border-panel);
-  --log-columns: 54px 80px minmax(0, 1fr) 92px 168px 68px 67px;
+  --log-columns: 54px 80px minmax(0, 1fr) minmax(96px, 0.33fr) 132px 162px 68px
+    67px;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -392,17 +393,20 @@ body,
 
 @media (width <= 1150px) {
   .shell {
-    --log-columns: 48px 68px minmax(0, 1fr) 80px 165px 68px 60px;
+    --log-columns: 48px 68px minmax(0, 1fr) 132px 162px 68px 60px;
+  }
+  .request-context {
+    display: none;
   }
 }
 
 @media (width <= 920px) {
   .shell {
-    --log-columns: 46px 68px minmax(0, 1fr) 70px 60px;
+    --log-columns: 46px 68px minmax(0, 1fr) 132px 60px;
   }
 
-  .log-columns > :nth-child(5),
-  .log-columns > :nth-child(6),
+  .log-columns .delivery-column,
+  .log-columns .sound,
   .log-row .marks,
   .log-row .sound {
     display: none;
@@ -457,8 +461,8 @@ body,
     min-height: 37px;
   }
 
-  .log-columns > :nth-child(4),
-  .log-columns > :last-child,
+  .log-columns .agent,
+  .log-columns .outcome-header,
   .log-row .agent {
     display: none;
   }
@@ -577,7 +581,7 @@ body,
 
 .sound-decision {
   flex-wrap: wrap;
-  padding-block: var(--space-4);
+  padding-block: 0;
 }
 
 .entry-nav {
@@ -618,7 +622,13 @@ body,
     overflow-wrap: anywhere;
   }
 
+  .stream {
+    padding-block-end: var(--space-12);
+    scroll-padding-block-end: var(--space-12);
+  }
+
   .log-row {
+    min-height: 44px;
     padding-block: 4px;
   }
 
@@ -650,4 +660,22 @@ body,
 
 .settings-list p.failed {
   color: var(--warning);
+}
+
+.log-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 34px;
+  padding: var(--space-4) var(--space-12);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+
+.sender img[alt="Codex"] {
+  width: 15px;
+  height: 15px;
+  object-view-box: inset(19%);
 }
