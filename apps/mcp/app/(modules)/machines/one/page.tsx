@@ -18,6 +18,7 @@ import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
+import { LONGEST_MACHINE_NAME } from "../../../../machines/cordon";
 import { systemName } from "../../../../server/system-name";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { AgentPlace } from "../../../agent-place";
@@ -35,7 +36,6 @@ import { badgeOf } from "../kind-words";
 import {
   type AgentOn,
   guardPageOf,
-  LONGEST_NAME,
   listOnMachines,
   type OnMachine,
   type OwnSignIn,
@@ -91,7 +91,7 @@ export default async function Machine({
   const { name, after } = await searchParams;
   // Any name that a machine could have has a page. One that only agents named is unknown again once the last of them is out, and the owner lands here then.
   if (typeof name !== "string" || name === "") notFound();
-  if (name.length > LONGEST_NAME) notFound();
+  if (name.length > LONGEST_MACHINE_NAME) notFound();
   const { machines } = await listOnMachines(userId);
   const machine = machines.find((each) => each.name === name);
   const parents = [{ label: "Machines", href: "/machines", icon: "laptop" }];

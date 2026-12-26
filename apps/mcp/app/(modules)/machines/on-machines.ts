@@ -3,7 +3,6 @@ import { blockedBy, listCordons } from "../../../db/cordons";
 import { listMachines } from "../../../db/machines";
 import { listSaidSeparate } from "../../../db/separate";
 import { listSignIns } from "../../../db/sign-ins";
-import { LONGEST_MACHINE_NAME } from "../../../machines/cordon";
 import { workerMachines } from "../../../machines/worker-machines";
 import {
   kindOf,
@@ -217,8 +216,8 @@ export const pageOf = (name: string, more: Record<string, string> = {}) =>
 export const guardPageOf = (name: string, more: Record<string, string> = {}) =>
   `/machines/one/guard?${new URLSearchParams({ name, ...more })}`;
 
-/** CLI names are limited to 100 characters. T3 Code's displayed names can be longer. */
-export const LONGEST_NAME = LONGEST_MACHINE_NAME;
+/** A machine's name is what a CLI said, and no longer than this. A longer one is no machine's. */
+export const LONGEST_NAME = 100;
 
 /** Pairs of agents that both say they're in a container, as the same user. Each pair once. */
 export const pairsInContainers = (agents: readonly AgentOn[]) =>
