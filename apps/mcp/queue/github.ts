@@ -21,13 +21,13 @@ export const isIn = (repo: string, url: string): boolean =>
 export async function earlierPullOf(
   userId: string,
   issueId: string,
-  repo: string,
+  repo?: string,
 ) {
   const earlier = await latestTaskPull(userId, issueId);
   const url = earlier?.pullRequest;
   return url &&
     !earlier.stops &&
-    isIn(repo, url) &&
+    (repo === undefined || isIn(repo, url)) &&
     (earlier.state === "stopped" || earlier.state === "failed")
     ? url
     : undefined;

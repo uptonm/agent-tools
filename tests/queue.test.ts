@@ -2118,8 +2118,9 @@ test.each([
   "on the first try",
   "after a failed replacement",
   "after a failed replacement names a newer PR",
+  "after its plan is removed",
 ] as const)(
-  "a Sensitive replacement sends the inherited PR and owner's answer for review %s",
+  "a Sensitive replacement keeps the inherited PR and owner's answer %s",
   async (when) => {
     const offered = await pretend.workers.models();
     pretend.workers.models = async () => [
@@ -2167,8 +2168,9 @@ test.each([
     expect(replacement.model).toBe(SOL);
     expect(replacement.text).toContain(`Its pull request: ${pull(3)}`);
     const superseded = when.endsWith("a newer PR");
+    const retried = when.startsWith("after a failed");
     const url = superseded ? pull(4) : pull(3);
-    if (when.startsWith("after")) {
+    if (retried) {
       ok(
         await report(REPORT, {
           run: replacement.id,
@@ -2180,9 +2182,22 @@ test.each([
     }
     const builder = await runOf(task);
     expect(builder.text).toContain(`Its pull request: ${url}`);
-    if (when.startsWith("after")) expect(builder.id).not.toBe(replacement.id);
+    if (retried) expect(builder.id).not.toBe(replacement.id);
+    const removed = when === "after its plan is removed";
+    if (removed) await app.set.unpick(OWNER, PICKED.id);
     commits[superseded ? FOURTH : HEAD] = PASSED;
     ok(await report(REPORT, { run: builder.id, is: "done", words: "Fixed." }));
+    if (removed) {
+      expect(await runOf(task)).toMatchObject({
+        state: "stopped",
+        pullRequest: url,
+      });
+      expect(stateOf(task)).toBe("unstarted");
+      expect(await app.readersOf(builder)).toEqual([]);
+      expect(await merges()).toEqual([]);
+      expect(pr(3).state).toBe("OPEN");
+      return;
+    }
     expect(stateOf(task)).toBe("started");
     expect((await app.approvals(OWNER)).has(task.id)).toBe(true);
     const nextReader = await readerOf(task);
@@ -3505,6 +3520,75 @@ test("a run only gets a worker once Linear knows that it started", async () => {
   expect((await runOf(fence)).state).toBe("stopped");
   expect(jobs()).toEqual([gate.identifier]);
   expect(stateOf(fence)).toBe("unstarted");
+});
+
+test("Stop keeps a reservation until its first move in Linear has finished", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  await app.saveSettings(OWNER, { models: [] });
+  expect(await startPlan()).toBe("done");
+  await app.saveSettings(OWNER, { models: [HAIKU, SOL] });
+  const moving = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<void>();
+  during.UpdateIssue = async () => {
+    delete during.UpdateIssue;
+    moving.resolve();
+    await reply.promise;
+  };
+  const first = app.look(OWNER, new Date());
+  try {
+    await moving.promise;
+    const old = await runOf(task);
+    expect(old).toMatchObject({
+      model: HAIKU,
+      state: "waits",
+      startedAt: null,
+    });
+    await app.stopRun(OWNER, old.id);
+    task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+    await look();
+    expect(await statesOf()).toEqual(["handoff"]);
+    expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+    await expect(app.askToStart(OWNER, OWNERS, PICKED.id)).rejects.toThrow(
+      "No task of that plan waits",
+    );
+    expect(jobs()).toEqual([]);
+  } finally {
+    reply.resolve();
+    await first;
+  }
+  expect(stateOf(task)).toBe("unstarted");
+  expect(await startPlan()).toBe("done");
+  const replacement = await runOf(task);
+  expect(replacement).toMatchObject({ state: "works", model: SOL });
+  expect(stateOf(task)).toBe("started");
+  expect(jobs()).toHaveLength(1);
+  const report = await machine();
+  ok(await report(REPORT, { run: replacement.id, is: "done", words: "Done." }));
+  expect(stateOf(task)).toBe("completed");
+});
+
+test("Stop cleans up a reservation whose first Linear reply never arrived", async () => {
+  const task = issue("Paint the gate");
+  during.UpdateIssue = () => new Response("", { status: 500 });
+  expect(await startPlan()).toBe("done");
+  delete during.UpdateIssue;
+  const pending = await runOf(task);
+  expect(pending.startedAt).toBeNull();
+  // The Linear write may have worked even though its reply was lost.
+  task.state = states[2] ?? todo;
+  await app.stopRun(OWNER, pending.id);
+  await look();
+  expect(await statesOf()).toEqual(["handoff"]);
+  await look(6 * MINUTE);
+  expect(await statesOf()).toEqual(["stopped"]);
+  expect(stateOf(task)).toBe("unstarted");
+  expect(jobs()).toEqual([]);
 });
 
 test("a stop while a worker is being started stops that worker too, and a faster look doesn't", async () => {
@@ -6450,6 +6534,85 @@ test("a pending PR from an older builder gets a Sensitive review after the upgra
   ok(await report(REPORT, fine(replacement.id)));
   expect((await runOf(task)).state).toBe("merged");
 });
+
+test.each([false, true])(
+  "an older Light reservation is replaced from the current pool (old thread exists: %s)",
+  async (launched) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Fix permissions on the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    const yes = (await app.approvals(OWNER)).get(task.id);
+    if (!yes) throw new Error("The task has no approval.");
+    await database.query("update tasks set labels = null where issue_id = $1", [
+      task.id,
+    ]);
+    const id = randomUUID();
+    const job = {
+      requestId: id,
+      model: HAIKU,
+      text: "The previous queue's launch.",
+    };
+    expect(
+      await app.addRun(OWNER, {
+        id,
+        issueId: task.id,
+        task: task.identifier,
+        plan: PICKED.id,
+        attempt: 1,
+        model: job.model,
+        text: job.text,
+        version: yes.version,
+        startedAt: new Date(Date.now() - 6 * MINUTE),
+      }),
+    ).toBe(true);
+    task.state = states[2] ?? todo;
+    await app.saveSettings(OWNER, { models: [HAIKU, SOL, OPUS] });
+    if (launched) {
+      await pretend.workers.start(job);
+      const stop = pretend.workers.stop;
+      pretend.workers.stop = async () => {
+        throw new ToolError("upstream", "Still running.");
+      };
+      await look();
+      expect(await statesOf()).toEqual(["handoff"]);
+      expect(jobs()).toHaveLength(1);
+      pretend.workers.stop = stop;
+    }
+    await look();
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+    const builder = await runOf(task);
+    expect(builder.routing).toMatchObject({
+      difficulty: "Light",
+      risk: "Sensitive",
+      raisedByScan: true,
+      choice: { pool: "Standard", model: SOL },
+    });
+    expect(
+      [...pretend.state.runs.values()]
+        .filter(({ job }) => job.model === HAIKU)
+        .map(({ state }) => state),
+    ).toEqual(launched ? ["stopped"] : []);
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: builder.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    expect((await readerOf(task)).routing?.choice).toMatchObject({
+      pool: "Sensitive",
+      model: OPUS,
+    });
+  },
+);
 
 test("after the owner's own merge the run goes on like any other merged one, and after a no nothing starts by itself", async () => {
   const fence = issue("Paint the fence");

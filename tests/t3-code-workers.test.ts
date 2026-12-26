@@ -334,6 +334,46 @@ test("dispatch can refuse a prepared T3 launch before it creates a thread", asyn
   expect(usedFor("t3_thread_launch")).toEqual([]);
 });
 
+test("two prepared sends on different sign-ins recover one launch after a lost reply", async () => {
+  const firstClient = signedIn();
+  const secondClient = signedIn();
+  const prepare = () => ({
+    ready: Promise.withResolvers<void>(),
+    go: Promise.withResolvers<void>(),
+  });
+  const first = prepare();
+  const second = prepare();
+  const dispatch =
+    ({ ready, go }: ReturnType<typeof prepare>) =>
+    async (launch: () => Promise<string>) => {
+      ready.resolve();
+      await go.promise;
+      return launch();
+    };
+  const initial = errorOf(firstClient.start(JOB, dispatch(first)));
+  const waiting = errorOf(secondClient.start(JOB, dispatch(second)));
+  try {
+    await Promise.all([first.ready.promise, second.ready.promise]);
+    expect(started()).toEqual([]);
+    expect(usedFor("t3_thread_list")).toHaveLength(2);
+    fake.state.losesAnswers = true;
+    first.go.resolve();
+    expect(await initial).toBe(NOT_SURE);
+    fake.state.losesAnswers = false;
+    second.go.resolve();
+    expect(await waiting).toStartWith("upstream: A thread may already exist");
+  } finally {
+    first.go.resolve();
+    second.go.resolve();
+    await Promise.allSettled([initial, waiting]);
+  }
+  const [thread] = started();
+  expect(await secondClient.start(JOB)).toBe(on(thread?.id ?? ""));
+  expect(started()).toHaveLength(1);
+  expect(thread?.status).toBe("running");
+  expect(usedFor("t3_thread_launch")).toHaveLength(1);
+});
+
 test("recovery refuses duplicate titles and the wrong model or launch message", async () => {
   const workers = signedIn();
   await workers.start(JOB);

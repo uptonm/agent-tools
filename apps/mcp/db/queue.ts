@@ -751,7 +751,8 @@ export async function stopTaskRun(
     if (run.reads && !reader) return false;
     const handoff =
       author.state === "handoff" ||
-      (author.state === "waits" && author.heardAt !== null);
+      (author.state === "waits" &&
+        (author.startedAt === null || author.heardAt !== null));
     await release(author, reader, handoff);
     await transaction.delete(tasks).where(approval);
     const endedAt = yes && yes.at > now ? yes.at : now;

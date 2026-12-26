@@ -43,7 +43,7 @@ import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
 import { earlierPullOf, repoOf, reposOff } from "./github";
-import { pickupLabels } from "./labels";
+import { pickupLabels, poolsOf } from "./labels";
 import { type PlanIssue, putBack, readIssues, start } from "./linear";
 import {
   askToGoOn,
@@ -55,7 +55,12 @@ import {
 } from "./merge";
 import { patience } from "./patience";
 import { modelPools } from "./pools";
-import { builderNeedsHandoff, pickBuilder, routingInputs } from "./routing";
+import {
+  builderNeedsHandoff,
+  pickBuilder,
+  routingInputs,
+  routingOfRun,
+} from "./routing";
 import {
   CLEAR_NO,
   end,
@@ -72,7 +77,7 @@ import {
   unreviewedReportOf,
   writeWorker,
 } from "./runs";
-import type { SelectionInputs } from "./selection";
+import { eligibleInPool, type SelectionInputs } from "./selection";
 import { noteOnSpecs } from "./specs";
 import {
   answered,
@@ -658,7 +663,21 @@ export async function look(userId: string, now: Date): Promise<void> {
       // A reader only starts once its author's pull request has been checked.
       if (run.state !== "waits" || run.reads) continue;
       if (run.startedAt) {
-        await send(run, repo, now);
+        const { builderPool } = poolsOf(routingOfRun(run));
+        if (!run.routing && !eligibleInPool(run.model, builderPool)) {
+          // An older reservation may have launched before its reply was lost.
+          // Recover it only for cleanup, then let pickup read the current labels.
+          if (
+            await changeRun(run, ["waits"], {
+              state: "handoff",
+              heardAt: run.heardAt ?? run.startedAt,
+              toldAt: null,
+            })
+          )
+            await releaseHandoff(run, now);
+        } else {
+          await send(run, repo, now);
+        }
       } else if (now.getTime() - run.createdAt.getTime() > LOOK_MS) {
         // Linear never said that it started, and no look is at it any more.
         // Undone, so the task is compared anew.

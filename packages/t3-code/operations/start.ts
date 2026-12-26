@@ -96,17 +96,20 @@ const differentLaunch = () =>
     "The matching T3 Code thread doesn't identify this worker's launch.",
   );
 
+const launchesWithMark = (client: T3CodeClient, mark: string) =>
+  client.look(
+    "t3_thread_list",
+    { allProjects: true, titleContains: mark, limit: 2 },
+    listSchema,
+  );
+
 /** Looks up a launch by its request without starting anything. */
 export async function findStartedThread(
   client: T3CodeClient,
   job: Pick<NewThread, "requestId" | "text" | "model">,
 ) {
   const mark = markOf(job.requestId);
-  const { threads, nextCursor } = await client.look(
-    "t3_thread_list",
-    { allProjects: true, titleContains: mark, limit: 2 },
-    listSchema,
-  );
+  const { threads, nextCursor } = await launchesWithMark(client, mark);
   if (threads.length > 1 || nextCursor != null) {
     throw new ToolError(
       "upstream",
@@ -191,6 +194,15 @@ export async function startThread(
       }
     : { scratch: true };
   return launch(async () => {
+    // Another look may have launched this request while we prepared. Its
+    // sign-in can differ, so the runner's request deduplication isn't enough.
+    const { threads, nextCursor } = await launchesWithMark(client, mark);
+    if (threads.length > 0 || nextCursor != null) {
+      throw new ToolError(
+        "upstream",
+        "A thread may already exist for this launch. The next look will verify it.",
+      );
+    }
     const { threadId } = await client.change(
       "t3_thread_launch",
       {

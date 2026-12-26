@@ -185,7 +185,7 @@ export async function report(
   // or failed builder left. Check whether that earlier PR is still open now.
   const named = pullRequest ?? run.pullRequest ?? undefined;
   const earlier =
-    is === "done" && named === undefined && repo !== undefined
+    is === "done" && named === undefined
       ? await earlierPullOf(userId, issueId, repo)
       : undefined;
   const candidate = named ?? earlier;
@@ -208,7 +208,11 @@ export async function report(
   // While the repo is off, that can't be looked up. The queue looks before it merges in any case, and no report gets lost.
   const isOff = repo !== undefined && (await reposOff(userId))(repo);
   const hub =
-    is === "done" && candidate && !isOff && (await hubOf(userId, candidate));
+    is === "done" &&
+    candidate &&
+    repo !== undefined &&
+    !isOff &&
+    (await hubOf(userId, candidate));
   const pull = hub && (await readPull(hub.client, hub));
   const merges =
     earlier && pull && pull.state !== "OPEN" ? undefined : candidate;
