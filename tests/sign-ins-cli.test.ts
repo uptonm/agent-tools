@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { constants } from "node:fs";
 import {
+  access,
   chmod,
   mkdir,
   mkdtemp,
@@ -30,8 +32,24 @@ import { type LocalStack, startLocalStack } from "./local-stack";
 
 // An agent on a machine, from its side: the compiled CLI in a home folder of
 // its own, the production build of the site, and the owner in a browser. For
-// sudo, Docker and other users there are stand-ins. Nothing here looks at this
+// sudo and other users there are stand-ins. Nothing here looks at this
 // machine's own sign-in, or at anything else outside the test's folder.
+
+const mayUseDocker = await access(
+  "/var/run/docker.sock",
+  constants.R_OK | constants.W_OK,
+).then(
+  () => true,
+  () => false,
+);
+
+/**
+ * For what the CLI says where it finds no way to become root, or only sudo.
+ * Docker is one, and nothing hides it from the compiled CLI. So on somebody's
+ * own machine with Docker these are left out. GitHub's workflow closes Docker
+ * first, and there they always run.
+ */
+const testWithoutDocker = test.skipIf(mayUseDocker && !process.env.CI);
 
 let stack: LocalStack;
 let database: Pool;
@@ -188,35 +206,38 @@ const whoIs = async (token: string) => {
   return response.ok ? response.json() : response.status;
 };
 
-test("an agent on a machine of its own asks, the owner picks what it may do, and it's in with a sign-in of its own", async () => {
-  // As it is before its app names it: the command itself says whom it's for.
-  const machine = await user();
-  const named = await user("claude", {
-    on: machine.machineFolder,
-    agent: "claude-code",
-  });
-  const settings = join(machine.home, ".claude/settings.json");
-  let [page, outcome, savedWhileItWaits] = ["", "", [""]];
-  let rowsBeforeAllow = -1;
-  let whoWhileItWaits = { exitCode: 0, stdout: "", stderr: "" };
-  const added = await add(machine, "claude-code", async (code) => {
-    ({ page } = await pageFor(code));
-    rowsBeforeAllow = (await count("agents")) + (await count("agent_sign_ins"));
-    savedWhileItWaits = await readdir(dirname(named.signInFile));
-    whoWhileItWaits = await named.run("who");
-    outcome = await allow(code, {
-      "reads:linear": "allow",
-      "writes:linear": "ask",
+testWithoutDocker(
+  "an agent on a machine of its own asks, the owner picks what it may do, and it's in with a sign-in of its own",
+  async () => {
+    // As it is before its app names it: the command itself says whom it's for.
+    const machine = await user();
+    const named = await user("claude", {
+      on: machine.machineFolder,
+      agent: "claude-code",
     });
-  });
+    const settings = join(machine.home, ".claude/settings.json");
+    let [page, outcome, savedWhileItWaits] = ["", "", [""]];
+    let rowsBeforeAllow = -1;
+    let whoWhileItWaits = { exitCode: 0, stdout: "", stderr: "" };
+    const added = await add(machine, "claude-code", async (code) => {
+      ({ page } = await pageFor(code));
+      rowsBeforeAllow =
+        (await count("agents")) + (await count("agent_sign_ins"));
+      savedWhileItWaits = await readdir(dirname(named.signInFile));
+      whoWhileItWaits = await named.run("who");
+      outcome = await allow(code, {
+        "reads:linear": "allow",
+        "writes:linear": "ask",
+      });
+    });
 
-  expect(added.stderr).toBe("");
-  expect(added.exitCode).toBe(0);
-  const { code } = added;
-  const line = literal('"env": { "AGENT_TOOLS_AGENT": "claude-code" }');
-  expect(added.stdout).toMatch(
-    new RegExp(
-      `^Looking at this machine\\. Nothing is changed yet\\.
+    expect(added.stderr).toBe("");
+    expect(added.exitCode).toBe(0);
+    const { code } = added;
+    const line = literal('"env": { "AGENT_TOOLS_AGENT": "claude-code" }');
+    expect(added.stdout).toMatch(
+      new RegExp(
+        `^Looking at this machine\\. Nothing is changed yet\\.
   note  It asks sudo whether it would run a command without a password
         \\("sudo -n true"\\)\\. Some machines write that down as an attempt\\.
   Agent    claude-code
@@ -238,114 +259,117 @@ A call that names nobody has no sign-in here\\.
 Set AGENT_TOOLS_AGENT=claude-code once where claude-code runs, and every call from there is claude-code's\\.
 To see whether it works, run this from inside the agent: agent-tools who
 $`,
-    ),
-  );
-  // Claude Code isn't set up in this home, so nothing was made for it.
-  expect(await readdir(machine.home)).not.toContain(".claude");
-
-  // The page says what the agent says of itself, as a claim, and by whom it was checked.
-  const words = wordsOf(page);
-  for (const shown of [
-    "Add an agent",
-    "claude-code",
-    `Says it's the CLI on boris, as ${ME}`,
-    "Did you just start this? If someone sent you the code, don't allow it.",
-    "All of this is what its own CLI says",
-    "It calls itself claude-code",
-    "Machine boris",
-    `Runs as ${ME}`,
-    `Code ${code}`,
-    "Its CLI found no way, less than a minute ago",
-  ]) {
-    expect(words).toContain(shown);
-  }
-  for (const never of ["can't", "cannot", "There is one with this name"]) {
-    expect(words).not.toContain(never);
-  }
-  // Nothing was saved about it before the owner's Allow, there or here. What
-  // waits here is a draft, which no call takes for a sign-in.
-  expect(rowsBeforeAllow).toBe(0);
-  expect(savedWhileItWaits).toEqual([
-    expect.stringMatching(/^claude-code\.json\.[0-9a-f-]{36}$/),
-  ]);
-  expect(whoWhileItWaits).toEqual({
-    exitCode: 1,
-    stdout: "",
-    stderr: NO_SIGN_IN("claude-code"),
-  });
-  expect(outcome).toContain("It's in");
-
-  // Its sign-in is in a file of its own, which only this user reads. The machine has none of its own.
-  const saved = JSON.parse(await savedBy(named));
-  expect(saved).toEqual({
-    app: stack.app,
-    token: expect.stringMatching(/^ata_[\w-]{43}$/),
-    agent: "claude-code",
-  });
-  expect(await readdir(dirname(machine.loginFile))).toEqual(["agents"]);
-  expect(await readdir(dirname(named.signInFile))).toEqual([
-    "claude-code.json",
-  ]);
-  expect((await stat(named.signInFile)).mode & 0o777).toBe(0o600);
-  const everything = JSON.stringify(
-    await Promise.all(
-      ["machine_requests", "agent_sign_ins", "agents", "machines"].map(
-        async (table) => (await database.query(`select * from ${table}`)).rows,
       ),
-    ),
-  );
-  expect(everything).toContain(hashOf(saved.token));
-  for (const place of [everything, stack.log(), page, added.stdout]) {
-    expect(place).not.toContain(saved.token);
-  }
-  expect(await count("machines")).toBe(0);
+    );
+    // Claude Code isn't set up in this home, so nothing was made for it.
+    expect(await readdir(machine.home)).not.toContain(".claude");
 
-  // From here on, a call that names it is that agent, with what the owner
-  // picked: by the setting of its app, or by the flag.
-  const who = {
-    exitCode: 0,
-    stderr: "",
-    stdout: `This call is from claude-code on boris, as ${ME}.\n`,
-  };
-  expect(await named.run("who")).toEqual(who);
-  expect(await machine.run("--as", "claude-code", "who")).toEqual(who);
-  // A call that names nobody gets nothing of the agent's. It hears how to name
-  // itself, before it hears of `login`.
-  expect(await machine.run("who")).toEqual({
-    exitCode: 0,
-    stderr: "",
-    stdout: `This call names no agent, and this machine has no sign-in of its own.
+    // The page says what the agent says of itself, as a claim, and by whom it was checked.
+    const words = wordsOf(page);
+    for (const shown of [
+      "Add an agent",
+      "claude-code",
+      `Says it's the CLI on boris, as ${ME}`,
+      "Did you just start this? If someone sent you the code, don't allow it.",
+      "All of this is what its own CLI says",
+      "It calls itself claude-code",
+      "Machine boris",
+      `Runs as ${ME}`,
+      `Code ${code}`,
+      "Its CLI found no way, less than a minute ago",
+    ]) {
+      expect(words).toContain(shown);
+    }
+    for (const never of ["can't", "cannot", "There is one with this name"]) {
+      expect(words).not.toContain(never);
+    }
+    // Nothing was saved about it before the owner's Allow, there or here. What
+    // waits here is a draft, which no call takes for a sign-in.
+    expect(rowsBeforeAllow).toBe(0);
+    expect(savedWhileItWaits).toEqual([
+      expect.stringMatching(/^claude-code\.json\.[0-9a-f-]{36}$/),
+    ]);
+    expect(whoWhileItWaits).toEqual({
+      exitCode: 1,
+      stdout: "",
+      stderr: NO_SIGN_IN("claude-code"),
+    });
+    expect(outcome).toContain("It's in");
+
+    // Its sign-in is in a file of its own, which only this user reads. The machine has none of its own.
+    const saved = JSON.parse(await savedBy(named));
+    expect(saved).toEqual({
+      app: stack.app,
+      token: expect.stringMatching(/^ata_[\w-]{43}$/),
+      agent: "claude-code",
+    });
+    expect(await readdir(dirname(machine.loginFile))).toEqual(["agents"]);
+    expect(await readdir(dirname(named.signInFile))).toEqual([
+      "claude-code.json",
+    ]);
+    expect((await stat(named.signInFile)).mode & 0o777).toBe(0o600);
+    const everything = JSON.stringify(
+      await Promise.all(
+        ["machine_requests", "agent_sign_ins", "agents", "machines"].map(
+          async (table) =>
+            (await database.query(`select * from ${table}`)).rows,
+        ),
+      ),
+    );
+    expect(everything).toContain(hashOf(saved.token));
+    for (const place of [everything, stack.log(), page, added.stdout]) {
+      expect(place).not.toContain(saved.token);
+    }
+    expect(await count("machines")).toBe(0);
+
+    // From here on, a call that names it is that agent, with what the owner
+    // picked: by the setting of its app, or by the flag.
+    const who = {
+      exitCode: 0,
+      stderr: "",
+      stdout: `This call is from claude-code on boris, as ${ME}.\n`,
+    };
+    expect(await named.run("who")).toEqual(who);
+    expect(await machine.run("--as", "claude-code", "who")).toEqual(who);
+    // A call that names nobody gets nothing of the agent's. It hears how to name
+    // itself, before it hears of `login`.
+    expect(await machine.run("who")).toEqual({
+      exitCode: 0,
+      stderr: "",
+      stdout: `This call names no agent, and this machine has no sign-in of its own.
   As claude-code   agent-tools --as claude-code who
   For an agent     agent-tools agent add <name>
   For yourself     agent-tools login
 `,
-  });
-  expect(await machine.run("linear", "list-my-issues")).toEqual({
-    exitCode: 1,
-    stdout: "",
-    stderr: NAMES_NOBODY("claude-code"),
-  });
-  const read = await named.run("linear", "list-my-issues", "--limit", "1");
-  expect(read.exitCode).toBe(0);
-  const { rows } = await database.query(
-    "select via, machine_id, agent_id is not null as is_agent from activity",
-  );
-  expect(rows).toEqual([{ via: "cli", machine_id: null, is_agent: true }]);
-  // Linear only: nothing else is in its list.
-  const help = await named.run("--help");
-  expect(help.stdout).toContain("linear (");
-  expect(help.stdout).not.toContain("vercel (");
-  // It's an agent like any other on the owner's pages, and what's next to its name is what it says.
-  const list = wordsOf(await see("/agents"));
-  expect(list).toContain(`Says it's the CLI on boris, as ${ME}`);
-  expect(list).toContain("What's next to it is what it says about itself.");
-  // Without a network name of its own, the hostname. It says how to change that.
-  const other = await user("codex");
-  const asked = await add(other, "codex", deny, ["--app", stack.app]);
-  expect(asked.stdout).toContain(
-    `  Machine  ${hostname()}   (to call it something else: --machine <name>)\n`,
-  );
-}, 60_000);
+    });
+    expect(await machine.run("linear", "list-my-issues")).toEqual({
+      exitCode: 1,
+      stdout: "",
+      stderr: NAMES_NOBODY("claude-code"),
+    });
+    const read = await named.run("linear", "list-my-issues", "--limit", "1");
+    expect(read.exitCode).toBe(0);
+    const { rows } = await database.query(
+      "select via, machine_id, agent_id is not null as is_agent from activity",
+    );
+    expect(rows).toEqual([{ via: "cli", machine_id: null, is_agent: true }]);
+    // Linear only: nothing else is in its list.
+    const help = await named.run("--help");
+    expect(help.stdout).toContain("linear (");
+    expect(help.stdout).not.toContain("vercel (");
+    // It's an agent like any other on the owner's pages, and what's next to its name is what it says.
+    const list = wordsOf(await see("/agents"));
+    expect(list).toContain(`Says it's the CLI on boris, as ${ME}`);
+    expect(list).toContain("What's next to it is what it says about itself.");
+    // Without a network name of its own, the hostname. It says how to change that.
+    const other = await user("codex");
+    const asked = await add(other, "codex", deny, ["--app", stack.app]);
+    expect(asked.stdout).toContain(
+      `  Machine  ${hostname()}   (to call it something else: --machine <name>)\n`,
+    );
+  },
+  60_000,
+);
 
 test("the owner's no leaves everything as it was, and the command says so", async () => {
   const machine = await user();
@@ -1021,49 +1045,53 @@ test("Ctrl-C while it waits loses nothing: the request stays, and the answer is 
   });
 }, 90_000);
 
-test("what the CLI finds on the machine is shown to the owner as what it found, with stand-ins for sudo and for another user", async () => {
-  // The owner is a user on Boris, and their sign-in can be read by the others there.
-  const mike = await user("mike");
-  await mike.login();
-  await chmod(mike.loginFile, 0o644);
-  // The agent's user is next to it, and `sudo` asks it for no password.
-  const claude = await user("claude", {
-    on: mike.machineFolder,
-    sudo: standIns.asksNothing,
-  });
-  let words = "";
-  const added = await add(claude, "claude", async (code) => {
-    words = wordsOf((await pageFor(code)).page);
-    await allow(code);
-  });
-  expect(added.exitCode).toBe(0);
-  expect(added.stdout).toContain(
-    `  note  claude can become root here: sudo asks it for no password.
+testWithoutDocker(
+  "what the CLI finds on the machine is shown to the owner as what it found, with stand-ins for sudo and for another user",
+  async () => {
+    // The owner is a user on Boris, and their sign-in can be read by the others there.
+    const mike = await user("mike");
+    await mike.login();
+    await chmod(mike.loginFile, 0o644);
+    // The agent's user is next to it, and `sudo` asks it for no password.
+    const claude = await user("claude", {
+      on: mike.machineFolder,
+      sudo: standIns.asksNothing,
+    });
+    let words = "";
+    const added = await add(claude, "claude", async (code) => {
+      words = wordsOf((await pageFor(code)).page);
+      await allow(code);
+    });
+    expect(added.exitCode).toBe(0);
+    expect(added.stdout).toContain(
+      `  note  claude can become root here: sudo asks it for no password.
         Root can read every sign-in on this machine. The owner sees this.
 `,
-  );
-  // It asked sudo for nothing but that.
-  expect(await readFile(join(standIns.asksNothing, "asked"), "utf8")).toBe(
-    "-n true\n",
-  );
-  for (const shown of [
-    "Its CLI found a way, less than a minute ago: sudo asked it for no password",
-    "It can become root there",
-    "Root reads every sign-in on that machine. So it can use each of them, and what you pick here only stops mistakes.",
-    "If one of them counts as you, so does this agent.",
-    "It can read a sign-in of yours there",
-    `The one called ${hostname()} .`,
-  ]) {
-    expect(words).toContain(shown);
-  }
-  // Its own home has no sign-in of the machine's, so nothing is said about one.
-  expect(added.stdout).not.toContain("sign-in is saved in");
-  expect(JSON.parse(await savedBy(mike)).token).toStartWith("atm_");
-  const { rows } = await database.query(
-    "select root_by, cardinality(read_machine_ids) as reads from agent_sign_ins",
-  );
-  expect(rows).toEqual([{ root_by: "sudo", reads: 1 }]);
-}, 60_000);
+    );
+    // It asked sudo for nothing but that.
+    expect(await readFile(join(standIns.asksNothing, "asked"), "utf8")).toBe(
+      "-n true\n",
+    );
+    for (const shown of [
+      "Its CLI found a way, less than a minute ago: sudo asked it for no password",
+      "It can become root there",
+      "Root reads every sign-in on that machine. So it can use each of them, and what you pick here only stops mistakes.",
+      "If one of them counts as you, so does this agent.",
+      "It can read a sign-in of yours there",
+      `The one called ${hostname()} .`,
+    ]) {
+      expect(words).toContain(shown);
+    }
+    // Its own home has no sign-in of the machine's, so nothing is said about one.
+    expect(added.stdout).not.toContain("sign-in is saved in");
+    expect(JSON.parse(await savedBy(mike)).token).toStartWith("atm_");
+    const { rows } = await database.query(
+      "select root_by, cardinality(read_machine_ids) as reads from agent_sign_ins",
+    );
+    expect(rows).toEqual([{ root_by: "sudo", reads: 1 }]);
+  },
+  60_000,
+);
 
 /** Places that are all in a folder of the test. Never this machine's own. */
 async function standInPlaces(more: Partial<Places> = {}): Promise<Places> {
@@ -1409,149 +1437,157 @@ test("a machine has a page whatever it's called, and an agent there ends with it
   expect(await count("agent_sign_ins")).toBe(0);
 }, 120_000);
 
-test("a machine is Open while a sign-in there counts as you, Separate only by your word, and Guarded once none does", async () => {
-  const here = machinePage();
-  const badge = async () =>
-    (await see(here)).match(/>(Open|Separate|Guarded)</)?.[1] ?? "none";
-  /** The word next to the machine in the list. */
-  const listed = async () =>
-    (await see("/machines")).match(
-      /class="trail">.*?ls-badge \w+">(\w+)</s,
-    )?.[1] ?? "none";
-  /** The badge's color in the list. */
-  const tone = async () =>
-    (await see("/machines")).match(/class="trail">.*?ls-badge (\w+)">/s)?.[1];
-  const SEPARATE = ">Call it Separate<";
-  const asOwner = `This call is from the owner, on ${hostname()}.\n`;
-  const mike = await user("mike");
-  expect((await mike.login()).exitCode).toBe(0);
-  let page = await see(here);
-  let words = wordsOf(page);
-  expect(await listed()).toBe("Open");
-  for (const said of [
-    `Everything on ${hostname()} counts as you.`,
-    "Everything, without asking.",
-    "Guard this machine",
-  ]) {
-    expect(words).toContain(said);
-  }
-  expect(await badge()).toBe("Open");
-  // Only the owner is there, so the word is no warning, and nobody says that nobody looked.
-  expect(await tone()).toBe("neutral");
-  expect(page).toMatch(/ls-badge neutral">Open</);
-  for (const never of ["Never checked", "Nobody has looked", "Checked "]) {
-    expect([never, words.includes(never)]).toEqual([never, false]);
-  }
-  // One sign-in has its own button, and needs no second one.
-  expect(words).not.toContain("Sign out everything");
-  // Without an agent there's nothing to call Separate.
-  expect(page).not.toContain(SEPARATE);
+testWithoutDocker(
+  "a machine is Open while a sign-in there counts as you, Separate only by your word, and Guarded once none does",
+  async () => {
+    const here = machinePage();
+    const badge = async () =>
+      (await see(here)).match(/>(Open|Separate|Guarded)</)?.[1] ?? "none";
+    /** The word next to the machine in the list. */
+    const listed = async () =>
+      (await see("/machines")).match(
+        /class="trail">.*?ls-badge \w+">(\w+)</s,
+      )?.[1] ?? "none";
+    /** The badge's color in the list. */
+    const tone = async () =>
+      (await see("/machines")).match(/class="trail">.*?ls-badge (\w+)">/s)?.[1];
+    const SEPARATE = ">Call it Separate<";
+    const asOwner = `This call is from the owner, on ${hostname()}.\n`;
+    const mike = await user("mike");
+    expect((await mike.login()).exitCode).toBe(0);
+    let page = await see(here);
+    let words = wordsOf(page);
+    expect(await listed()).toBe("Open");
+    for (const said of [
+      `Everything on ${hostname()} counts as you.`,
+      "Everything, without asking.",
+      "Guard this machine",
+    ]) {
+      expect(words).toContain(said);
+    }
+    expect(await badge()).toBe("Open");
+    // Only the owner is there, so the word is no warning, and nobody says that nobody looked.
+    expect(await tone()).toBe("neutral");
+    expect(page).toMatch(/ls-badge neutral">Open</);
+    for (const never of ["Never checked", "Nobody has looked", "Checked "]) {
+      expect([never, words.includes(never)]).toEqual([never, false]);
+    }
+    // One sign-in has its own button, and needs no second one.
+    expect(words).not.toContain("Sign out everything");
+    // Without an agent there's nothing to call Separate.
+    expect(page).not.toContain(SEPARATE);
 
-  // An agent on a machine of its own that says it's this one. It found nothing.
-  const claude = await user("claude", { agent: "claude-code" });
-  await addOn(claude, "claude-code", hostname());
-  page = await see(here);
-  words = wordsOf(page);
-  // What an agent says never makes a machine Separate. The page says that
-  // nothing speaks against it, and leaves the word to the owner.
-  expect(await badge()).toBe("Open");
-  const NOTHING_AGAINST = "So nothing that was found speaks against Separate.";
-  const NOT_APART = "The agents here aren't kept apart.";
-  expect(words).not.toContain(NOT_APART);
-  for (const said of [
-    "Each agent here says it has a user or a container of its own.",
-    NOTHING_AGAINST,
-    "It still counts as Open. An agent's word isn't enough for more: only you can call a machine Separate.",
-    "Each agent's own CLI looked when it asked to get in, and nobody else checked.",
-    "If you revoke your own, the 1 agent here stays in, with what you picked.",
-    "An agent says itself which machine it's on.",
-  ]) {
-    expect(words).toContain(said);
-  }
-  expect(page).toContain(SEPARATE);
-  expect(await listed()).toBe("Open");
-  // With the first agent there, Open is a warning.
-  expect(await tone()).toBe("warning");
-  expect(page).toMatch(/ls-badge warning">Open</);
-  expect(words).toContain("Checked ");
-  // Nothing here is put off any more.
-  for (const never of ["can't yet", "built yet", "Open for now"]) {
-    expect([never, words.includes(never)]).toEqual([never, false]);
-    expect([never, wordsOf(await see("/machines")).includes(never)]).toEqual([
-      never,
-      false,
-    ]);
-  }
+    // An agent on a machine of its own that says it's this one. It found nothing.
+    const claude = await user("claude", { agent: "claude-code" });
+    await addOn(claude, "claude-code", hostname());
+    page = await see(here);
+    words = wordsOf(page);
+    // What an agent says never makes a machine Separate. The page says that
+    // nothing speaks against it, and leaves the word to the owner.
+    expect(await badge()).toBe("Open");
+    const NOTHING_AGAINST =
+      "So nothing that was found speaks against Separate.";
+    const NOT_APART = "The agents here aren't kept apart.";
+    expect(words).not.toContain(NOT_APART);
+    for (const said of [
+      "Each agent here says it has a user or a container of its own.",
+      NOTHING_AGAINST,
+      "It still counts as Open. An agent's word isn't enough for more: only you can call a machine Separate.",
+      "Each agent's own CLI looked when it asked to get in, and nobody else checked.",
+      "If you revoke your own, the 1 agent here stays in, with what you picked.",
+      "An agent says itself which machine it's on.",
+    ]) {
+      expect(words).toContain(said);
+    }
+    expect(page).toContain(SEPARATE);
+    expect(await listed()).toBe("Open");
+    // With the first agent there, Open is a warning.
+    expect(await tone()).toBe("warning");
+    expect(page).toMatch(/ls-badge warning">Open</);
+    expect(words).toContain("Checked ");
+    // Nothing here is put off any more.
+    for (const never of ["can't yet", "built yet", "Open for now"]) {
+      expect([never, words.includes(never)]).toEqual([never, false]);
+      expect([never, wordsOf(await see("/machines")).includes(never)]).toEqual([
+        never,
+        false,
+      ]);
+    }
 
-  // The owner's own word makes it Separate. Their sign-in there still counts as them.
-  await owner().submit(here, SEPARATE);
-  expect(await badge()).toBe("Separate");
-  expect(await listed()).toBe("Separate");
-  page = await see(here);
-  words = wordsOf(page);
-  expect(words).toContain("You called this machine Separate");
-  expect(words).toContain("Your sign-in here still counts as you.");
-  expect(page).toContain(">Call it Open again<");
-  expect((await mike.run("who")).stdout).toBe(asOwner);
+    // The owner's own word makes it Separate. Their sign-in there still counts as them.
+    await owner().submit(here, SEPARATE);
+    expect(await badge()).toBe("Separate");
+    expect(await listed()).toBe("Separate");
+    page = await see(here);
+    words = wordsOf(page);
+    expect(words).toContain("You called this machine Separate");
+    expect(words).toContain("Your sign-in here still counts as you.");
+    expect(page).toContain(">Call it Open again<");
+    expect((await mike.run("who")).stdout).toBe(asOwner);
 
-  // One next to the owner's user finds their sign-in. That makes the machine
-  // Open again by itself, and the owner's word is gone with it.
-  const codex = await user("codex", { on: mike.machineFolder, agent: "codex" });
-  const codexId = await addOn(codex, "codex", hostname());
-  page = await see(here);
-  words = wordsOf(page);
-  expect(await badge()).toBe("Open");
-  expect(words).toContain(NOT_APART);
-  expect(words).not.toContain(NOTHING_AGAINST);
-  expect(words).toContain("The CLI of codex could read a sign-in of yours,");
-  expect(words).toContain("the 2 agents here stay in");
-  expect(page).not.toContain(SEPARATE);
-  expect(await count("said_separate")).toBe(0);
-  expect(await listed()).toBe("Open");
+    // One next to the owner's user finds their sign-in. That makes the machine
+    // Open again by itself, and the owner's word is gone with it.
+    const codex = await user("codex", {
+      on: mike.machineFolder,
+      agent: "codex",
+    });
+    const codexId = await addOn(codex, "codex", hostname());
+    page = await see(here);
+    words = wordsOf(page);
+    expect(await badge()).toBe("Open");
+    expect(words).toContain(NOT_APART);
+    expect(words).not.toContain(NOTHING_AGAINST);
+    expect(words).toContain("The CLI of codex could read a sign-in of yours,");
+    expect(words).toContain("the 2 agents here stay in");
+    expect(page).not.toContain(SEPARATE);
+    expect(await count("said_separate")).toBe(0);
+    expect(await listed()).toBe("Open");
 
-  // Their own button ends their own sign-in, and nothing else. Then no sign-in
-  // there counts as them, so it's Guarded, whatever its agents can do.
-  await owner().submit(here, ">Revoke<");
-  expect((await mike.run("linear", "list-my-issues")).stderr).toBe(
-    "signed_out: This machine is signed out. Run: agent-tools login\n",
-  );
-  expect([await isOut(claude), await isOut(codex)]).toEqual([false, false]);
-  page = await see(here);
-  words = wordsOf(page);
-  expect(await badge()).toBe("Guarded");
-  expect(await listed()).toBe("Guarded");
-  for (const said of [
-    `No sign-in on ${hostname()} counts as you.`,
-    "A call from there without an agent's name has no sign-in, so it gets nothing.",
-  ]) {
-    expect(words).toContain(said);
-  }
-  for (const gone of [
-    "Everything, without asking.",
-    "could read a sign-in of yours",
-    "Guard this machine",
-    NOT_APART,
-  ]) {
-    expect([gone, words.includes(gone)]).toEqual([gone, false]);
-  }
-  expect(page).not.toContain(SEPARATE);
-  // Both agents run as this test's user. What that means depends on where the test runs.
-  const { inContainer } = await look(await standInPlaces());
-  const WITHIN =
-    "It stays Guarded, because none of this makes anything count as you. But the agents here aren't kept apart from each other.";
-  expect(words).toContain(
-    inContainer
-      ? "Nobody can tell from here whether that's one container."
-      : `both say they run as the user ${ME} .`,
-  );
-  expect(words.includes(WITHIN)).toBe(!inContainer);
+    // Their own button ends their own sign-in, and nothing else. Then no sign-in
+    // there counts as them, so it's Guarded, whatever its agents can do.
+    await owner().submit(here, ">Revoke<");
+    expect((await mike.run("linear", "list-my-issues")).stderr).toBe(
+      "signed_out: This machine is signed out. Run: agent-tools login\n",
+    );
+    expect([await isOut(claude), await isOut(codex)]).toEqual([false, false]);
+    page = await see(here);
+    words = wordsOf(page);
+    expect(await badge()).toBe("Guarded");
+    expect(await listed()).toBe("Guarded");
+    for (const said of [
+      `No sign-in on ${hostname()} counts as you.`,
+      "A call from there without an agent's name has no sign-in, so it gets nothing.",
+    ]) {
+      expect(words).toContain(said);
+    }
+    for (const gone of [
+      "Everything, without asking.",
+      "could read a sign-in of yours",
+      "Guard this machine",
+      NOT_APART,
+    ]) {
+      expect([gone, words.includes(gone)]).toEqual([gone, false]);
+    }
+    expect(page).not.toContain(SEPARATE);
+    // Both agents run as this test's user. What that means depends on where the test runs.
+    const { inContainer } = await look(await standInPlaces());
+    const WITHIN =
+      "It stays Guarded, because none of this makes anything count as you. But the agents here aren't kept apart from each other.";
+    expect(words).toContain(
+      inContainer
+        ? "Nobody can tell from here whether that's one container."
+        : `both say they run as the user ${ME} .`,
+    );
+    expect(words.includes(WITHIN)).toBe(!inContainer);
 
-  await owner().submit(here, [`value="${codexId}"`, ">Disconnect<"]);
-  expect([await isOut(claude), await isOut(codex)]).toEqual([false, true]);
-  expect(wordsOf(await see(here))).not.toContain(WITHIN);
-  expect(await badge()).toBe("Guarded");
-  expect(await listed()).toBe("Guarded");
-}, 120_000);
+    await owner().submit(here, [`value="${codexId}"`, ">Disconnect<"]);
+    expect([await isOut(claude), await isOut(codex)]).toEqual([false, true]);
+    expect(wordsOf(await see(here))).not.toContain(WITHIN);
+    expect(await badge()).toBe("Guarded");
+    expect(await listed()).toBe("Guarded");
+  },
+  120_000,
+);
 
 test("'Sign out everything' ends what the page listed and nothing else, and says what came in since", async () => {
   const here = machinePage();
