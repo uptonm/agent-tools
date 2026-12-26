@@ -4666,6 +4666,115 @@ test.each(["running", "completed"] as const)(
 );
 
 test.each([
+  ["conflict", "lost request"],
+  ["moved head", "lost request"],
+  ["conflict", "legacy reader"],
+  ["moved head", "legacy reader"],
+] as const)(
+  "an obsolete reader with no thread gives up its place after five minutes: %s, %s",
+  async (change, origin) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { server, peer } = await connectWorkerMachines();
+    const { LOOK_MS } = await import("../apps/mcp/queue/runs");
+    const laptop = { environment: ENVIRONMENT, name: "workshop" };
+    const boris = { environment: peer.environmentId, name: peer.label };
+    const legacy = origin === "legacy reader";
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: ["claudeAgent/claude-haiku-5-5"],
+    });
+    await saveCordon(OWNER, laptop, true);
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const author = await runOf(task);
+    expect(author.startEnvironment).toBe(boris.environment);
+    await saveCordon(OWNER, laptop, false);
+    const report = await machine();
+    const before = server.state.threads.length;
+    const responds = server.state.instead;
+    let lost = 0;
+    if (legacy) await app.pauseAgents(OWNER);
+    else {
+      server.state.instead = (path, request) => {
+        if (request.headers.get("mcp-name") === "t3_thread_launch") {
+          lost++;
+          return new Response(null, { status: 503 });
+        }
+        return responds?.(path, request);
+      };
+    }
+    ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+    server.state.instead = responds;
+    const reader = await readerOf(task);
+    if (legacy) {
+      await database.query(
+        "update runs set pending_launches = null where id = $1",
+        [reader.id],
+      );
+    }
+    expect(lost).toBe(legacy ? 0 : 1);
+    expect(await readerOf(task)).toMatchObject({
+      state: "waits",
+      startEnvironment: legacy ? null : laptop.environment,
+      pendingLaunches: legacy ? null : 1,
+      workerRun: null,
+    });
+    expect(server.state.threads).toHaveLength(before);
+
+    await saveCordon(OWNER, boris, true);
+    if (change === "conflict") pr(3).mergeable = "CONFLICTING";
+    else pr(3).headRefOid = MOVED;
+    if (legacy) await app.resumeAgents(OWNER);
+    const next = change === "conflict" ? issue("Fix the latch") : undefined;
+    if (next) expect(await startPlan()).toBe("done");
+    const boundary = reader.createdAt.getTime() + LOOK_MS;
+    await app.look(OWNER, new Date(boundary));
+    expect(await readerOf(task)).toMatchObject({
+      id: reader.id,
+      state: "waits",
+    });
+    if (next) expect(await firstOf(next)).toBeUndefined();
+
+    if (next && !legacy) {
+      server.state.instead = (path, request) =>
+        request.headers.get("mcp-name") === "t3_thread_list"
+          ? t3Result({})
+          : responds?.(path, request);
+      await app.look(OWNER, new Date(boundary + 1));
+      expect(await readerOf(task)).toMatchObject({
+        id: reader.id,
+        state: "waits",
+      });
+      expect(await firstOf(next)).toBeUndefined();
+      server.state.instead = responds;
+    }
+    await app.look(OWNER, new Date(boundary + 2));
+    expect((await readers()).find(({ id }) => id === reader.id)).toMatchObject({
+      state: "stopped",
+      pendingLaunches: 0,
+      workerRun: null,
+    });
+    expect(await runOf(task)).toMatchObject({ id: author.id, state: "read" });
+    if (next) {
+      expect(await readers()).toHaveLength(1);
+      expect(await runOf(next)).toMatchObject({
+        state: "works",
+        startEnvironment: laptop.environment,
+      });
+    } else {
+      expect(await readers()).toHaveLength(2);
+      expect(await readerOf(task)).toMatchObject({
+        state: "works",
+        commit: MOVED,
+        startEnvironment: laptop.environment,
+      });
+    }
+    expect(server.state.threads).toHaveLength(before + 1);
+    expect(await app.failedTries(OWNER)).toEqual(new Map());
+  },
+);
+
+test.each([
   "approval",
   "conflict with a paused reader",
   "reader feedback",

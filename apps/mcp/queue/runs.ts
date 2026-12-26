@@ -196,9 +196,13 @@ export async function retireWaitingReader(
     requestId: id,
     ...(saved.startEnvironment && { environment: saved.startEnvironment }),
   });
-  if (!found) return false;
-  const { state } = await workers.look(found);
-  if (state === "works" || state === "asks") await workers.stop(found);
+  if (found) {
+    const { state } = await workers.look(found);
+    if (state === "works" || state === "asks") await workers.stop(found);
+  } else if (now.getTime() - saved.createdAt.getTime() <= LOOK_MS) {
+    // A launch can still be arriving. Give its thread time to appear.
+    return false;
+  }
   return changeRun(run, ["waits"], {
     state: "stopped",
     endedAt: now,
