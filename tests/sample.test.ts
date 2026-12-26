@@ -3,7 +3,7 @@ import { exists, mkdtemp } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDoor } from "../scripts/pull-request/sample/door";
+import { idleAfter, openDoor } from "../scripts/pull-request/sample/door";
 
 /** Only what `bun run sample` adds. The pictures of each pull request show that the site in it runs. */
 
@@ -29,6 +29,7 @@ test("the sample signs a browser in, and never leads out of itself", async () =>
     },
   });
   const unix = join(await mkdtemp(join(tmpdir(), "sample-")), "door");
+  let visits = 0;
   const door = openDoor(
     {
       app: site.url.origin,
@@ -36,6 +37,7 @@ test("the sample signs a browser in, and never leads out of itself", async () =>
       signInPage: "https://localhost:1/sign-in",
     },
     unix,
+    () => visits++,
   );
   const open = (path: string, headers = {}) =>
     fetch(`http://localhost:4321${path}`, {
@@ -54,6 +56,7 @@ test("the sample signs a browser in, and never leads out of itself", async () =>
     .map((cookie) => cookie.split(";")[0]);
   const page = await open("/agents", { cookie: cookies.join("; ") });
   expect(await page.text()).toBe("__session=made-up; __client_uat=1");
+  expect(visits).toBe(2);
 
   // The site knows itself by three addresses.
   for (const own of [
@@ -91,8 +94,11 @@ test("the sample signs a browser in, and never leads out of itself", async () =>
   await new Promise((resolve) => proxy.once("listening", resolve));
   const opened = proxy.address();
   if (opened === null || typeof opened === "string") throw new Error("port");
+  const beforeHot = visits;
   const hot = await new Promise<string>((resolve, reject) => {
-    const ws = new WebSocket(`ws://localhost:${opened.port}/_next/webpack-hmr`);
+    const ws = new WebSocket(
+      `ws://localhost:${opened.port}/_next/hmr?id=sample`,
+    );
     ws.addEventListener("open", () => ws.send("reload"));
     ws.addEventListener("message", ({ data }) => {
       ws.close();
@@ -102,11 +108,12 @@ test("the sample signs a browser in, and never leads out of itself", async () =>
   });
   expect(hot).toBe("reload");
   proxy.close();
-  const stranger = await fetch("http://a.example/_next/webpack-hmr", {
+  const stranger = await fetch("http://a.example/_next/hmr", {
     unix,
     headers: { upgrade: "websocket", connection: "Upgrade" },
   });
   expect(stranger.status).toBe(403);
+  expect(visits).toBe(beforeHot);
 
   const outside = "/sample/outside?to=https%3A%2F%2Flinear.app";
   const linear = "https://linear.app/oauth/authorize?client_id=made-up";
@@ -114,6 +121,22 @@ test("the sample signs a browser in, and never leads out of itself", async () =>
   expect(await leadsTo(linear, { action: "" })).toBe(`${outside};push`);
   expect(await (await open(outside)).text()).toContain("https://linear.app.");
   await Promise.all([door.stop(true), site.stop(true)]);
+});
+
+test("the live sample ends when visits stop", async () => {
+  const ended = Promise.withResolvers<void>();
+  const visit = idleAfter(400, ended.resolve);
+  let open = true;
+  void ended.promise.then(() => {
+    open = false;
+  });
+  for (let i = 0; i < 5; i++) {
+    await Bun.sleep(100);
+    expect(open).toBe(true);
+    visit();
+  }
+  await ended.promise;
+  expect(open).toBe(false);
 });
 
 test("the sample ends with all that it started, however often it's told to", async () => {

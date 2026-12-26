@@ -4,17 +4,20 @@ import { parseArgs } from "node:util";
 import { failedWith } from "../processes";
 import { git, REPO } from "../repo";
 import { findQueue, sandbox } from "../runs";
-import { checkOut, newWork, skipTypes } from "../versions";
+import { CACHE, checkOut, newWork, skipTypes } from "../versions";
 import { count } from "../words";
-import { SIGN_IN } from "./door";
+import { IDLE_EXIT, IDLE_MINUTES, SIGN_IN } from "./door";
 import { endAsOne } from "./ending";
+import { previewMemory } from "./memory";
+import { takePlace } from "./places";
 import { STATES } from "./states";
 
 const HELP = `bun run sample: runs the site of this commit with made-up data, to click through it.
 
   --state <state>     ${STATES.join(", ")}. Without it: in use.
   --minutes <number>  When it stops by itself, 120 at most. Without it: 30.
-  --live              The working folder, with next dev. It stays until it's stopped.
+  --live              The working folder, with next dev. Two live previews per machine.
+                      Stops after ${IDLE_MINUTES} minutes without a visit or with Ctrl+C.
 
 It's the site of the pictures in a pull request, with the same data and the same date.
 It has no network, so it reaches no real service, and only this machine can open it.`;
@@ -69,9 +72,14 @@ async function firstLine(output: ReadableStream<Uint8Array>) {
 }
 
 /** Builds this commit, and keeps its site open for so many minutes. */
-const show = (work: string, commit: string, minutes: number) =>
+const show = (
+  work: string,
+  commit: string,
+  minutes: number,
+  place?: ReturnType<typeof takePlace>,
+) =>
   endAsOne(work, async ({ end, follow }) => {
-    const live = flags.live;
+    const live = place !== undefined;
     const folder = live ? REPO : join(work, "version");
     if (!live) {
       await checkOut(commit, folder);
@@ -91,6 +99,7 @@ const show = (work: string, commit: string, minutes: number) =>
     const site = follow(
       Bun.spawn(
         [
+          ...(live ? await previewMemory() : []),
           ...(await sandbox(work, writes)),
           "bun",
           ...stay,
@@ -111,14 +120,16 @@ const show = (work: string, commit: string, minutes: number) =>
     }
 
     const port = await listen(socket, live ? LIVE_PORT : 0);
+    const address = `http://localhost:${port}${SIGN_IN}`;
     if (live) {
+      place.ready(address);
       console.log(`
 Open this, and you're signed in as the owner:
 
-  http://localhost:${port}${SIGN_IN}
+  ${address}
 
 Clerk's own files aren't in it. So "Sign out" does nothing, and the browser's console names two that don't load.
-It stops with Ctrl+C.`);
+It stops after ${IDLE_MINUTES} minutes without a visit or with Ctrl+C.`);
     } else {
       const time = count(minutes, "minute");
       const until = new Date(Date.now() + minutes * 60_000);
@@ -126,13 +137,17 @@ It stops with Ctrl+C.`);
       console.log(`
 Open this, and you're signed in as the owner:
 
-  http://localhost:${port}${SIGN_IN}
+  ${address}
 
 Clerk's own files aren't in it. So "Sign out" does nothing, and the browser's console names two that don't load.
 It stops after ${time}, at ${until.toTimeString().slice(0, 5)}, or with Ctrl+C.`);
     }
-    await site.exited;
-    await end("The site stopped by itself.");
+    const code = await site.exited;
+    await end(
+      live && code === IDLE_EXIT
+        ? `Stopped after ${IDLE_MINUTES} minutes without a visit.`
+        : "The site stopped by itself.",
+    );
   });
 
 async function run() {
@@ -145,10 +160,22 @@ async function run() {
     throw new Error(`--state is one of these: ${STATES.join(", ")}.`);
   }
   if (flags.live) {
-    console.log(
-      "Starting the site of this folder. The first look takes a moment, and longer while other heavy work runs.",
-    );
-    await show(await newWork(), "", minutes);
+    const branch =
+      (await git("branch", "--show-current")) ||
+      `detached at ${await git("rev-parse", "--short", "HEAD")}`;
+    const place = takePlace(join(CACHE, "live-preview"), {
+      folder: REPO,
+      branch,
+      state: flags.state,
+    });
+    try {
+      console.log(
+        `Starting the site of this folder. It stops after ${IDLE_MINUTES} minutes without a visit. The first look takes a moment, and longer while other heavy work runs.`,
+      );
+      await show(await newWork(), "", minutes, place);
+    } finally {
+      place.release();
+    }
     return;
   }
   const commit = await git("rev-parse", "HEAD");

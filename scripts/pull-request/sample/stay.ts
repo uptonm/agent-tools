@@ -1,7 +1,7 @@
 // First, because the tests' cases take the time when they're loaded.
 import "./clock";
 
-import { openDoor } from "./door";
+import { IDLE_EXIT, IDLE_MINUTES, idleAfter, openDoor } from "./door";
 import { startSample } from "./start";
 import { STATES } from "./states";
 
@@ -13,5 +13,9 @@ for (const state of STATES) {
   await sample.states[state]();
   if (state === wanted) break;
 }
-openDoor(sample, socket);
+const visit =
+  mode === "live"
+    ? idleAfter(IDLE_MINUTES * 60_000, () => process.exit(IDLE_EXIT))
+    : undefined;
+openDoor(sample, socket, visit);
 console.log(JSON.stringify(sample.problems));

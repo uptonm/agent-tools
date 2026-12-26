@@ -93,6 +93,8 @@ A page is only shown if somebody could see a difference. The text says how many 
 
 **To click through that site yourself,** commit and run `bun run sample`. It prints an address that signs you in, and it stops after 30 minutes or with Ctrl+C.
 
+Use `bun run sample --live` to preview the working folder as you save changes. Two live previews can run per machine, and each stops after 30 minutes without a visit or with Ctrl+C.
+
 **Add a page:** a new page needs a line in [`pages.ts`](scripts/pull-request/pictures/pages.ts), and a test fails without one. If it shows something new, add made-up data for it in [`data.ts`](scripts/pull-request/sample/data.ts). When that data doesn't fit a table any more, the text says so.
 
 **What the made-up data can't show,** you can photograph yourself. Put the pictures in a folder, as `Agents.before.png`, `Agents.after.png` and `Agents, phone.after.png`, and add `--pictures <folder>`. They come first, and the command leaves out its own picture of a page with the same name. Never sign in anywhere for that, and never show real data.

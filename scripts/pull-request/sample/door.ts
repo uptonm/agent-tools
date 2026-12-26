@@ -49,6 +49,14 @@ const page = (words: string) =>
 /** Next.js names the place after an action in a header of its own, with how to go there. */
 const ACTION = "x-action-redirect";
 
+export const IDLE_EXIT = 90;
+export const IDLE_MINUTES = 30;
+
+export function idleAfter(milliseconds: number, end: () => void) {
+  const timer = setTimeout(end, milliseconds);
+  return () => timer.refresh();
+}
+
 interface Hot {
   url: string;
   target?: WebSocket;
@@ -69,7 +77,7 @@ function passHot(site: Site, hot: Hot) {
 }
 
 /** Passes everything on to the site, for whoever comes to this socket. */
-export function openDoor(site: Site, socket: string) {
+export function openDoor(site: Site, socket: string, visit = () => {}) {
   async function pass(
     request: Request,
     server: Bun.Server<Hot>,
@@ -85,6 +93,8 @@ export function openDoor(site: Site, socket: string) {
       }
       return new Response("Not here", { status: 400 });
     }
+    // An idle tab can keep reconnecting to Next's hot reload socket.
+    visit();
     const url = new URL(request.url);
     const answer = await fetch(site.app + pathOf(url), {
       method: request.method,
@@ -109,6 +119,7 @@ export function openDoor(site: Site, socket: string) {
     routes: {
       [SIGN_IN]: (request, server) => {
         if (!isHere(request)) return pass(request, server);
+        visit();
         const { host, searchParams } = new URL(request.url);
         const to = searchParams.get("to") ?? "/";
         const headers = new Headers({ location: placeIn(site, to, host) });
@@ -117,10 +128,12 @@ export function openDoor(site: Site, socket: string) {
         }
         return new Response(null, { status: 302, headers });
       },
-      [OUTSIDE]: ({ url }) =>
-        page(
-          `Here, the real site leads to ${Bun.escapeHTML(new URL(url).searchParams.get("to") ?? "another site")}. The sample reaches no real service, so it ends here.`,
-        ),
+      [OUTSIDE]: (request) => {
+        if (isHere(request)) visit();
+        return page(
+          `Here, the real site leads to ${Bun.escapeHTML(new URL(request.url).searchParams.get("to") ?? "another site")}. The sample reaches no real service, so it ends here.`,
+        );
+      },
     },
     fetch: pass,
     websocket: {
