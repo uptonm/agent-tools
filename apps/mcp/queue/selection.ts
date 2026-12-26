@@ -54,7 +54,7 @@ const providerNames: Record<Family, string> = {
 
 const DAY_MS = 86_400_000;
 const CLAUDE_RESERVE = 20;
-const providerOf = (id: string) => id.split("/")[0] ?? id;
+export const providerOf = (id: string) => id.split("/")[0] ?? id;
 
 export interface SelectionInputs {
   readonly available: readonly WorkerModel[];
@@ -95,6 +95,11 @@ function permits(candidate: (typeof models)[number], pool: Pool) {
   return pools.includes(pool);
 }
 
+export function modelAllowed(pool: Pool, model: string) {
+  const candidate = profile(model);
+  return candidate !== undefined && permits(candidate, pool);
+}
+
 /** Usage keys are provider drivers. Worker model IDs use a provider instance. */
 function usageFamily(provider: string): Family | undefined {
   const key = provider.toLowerCase().replaceAll(/[^a-z]/g, "");
@@ -103,6 +108,33 @@ function usageFamily(provider: string): Family | undefined {
   if (key.startsWith("xai") || key.startsWith("grok")) return "xai";
   if (key.startsWith("antigravity") || key.startsWith("gemini"))
     return "gemini";
+}
+
+function* currentWindows(
+  family: Family,
+  { usage, now }: Pick<SelectionInputs, "usage" | "now">,
+) {
+  for (const provider of usage) {
+    if (usageFamily(provider.provider) !== family) continue;
+    for (const { remainingPercent, resetsAt } of provider.windows) {
+      const resetAt = resetsAt ? new Date(resetsAt) : undefined;
+      if (!resetAt || resetAt > now) yield { remainingPercent, resetAt };
+    }
+  }
+}
+
+/** The smallest percentage left across the provider's current usage windows. */
+export function remainingUsage({
+  usage,
+  now,
+}: Pick<SelectionInputs, "usage" | "now">) {
+  const remaining: Partial<Record<Family, number>> = {};
+  for (const family of ["claude", "codex", "xai", "gemini"] as const) {
+    for (const { remainingPercent } of currentWindows(family, { usage, now })) {
+      remaining[family] = Math.min(remaining[family] ?? 100, remainingPercent);
+    }
+  }
+  return remaining;
 }
 
 function blockedProviders(out: SelectionInputs["out"]) {
@@ -123,20 +155,18 @@ function headroom(family: Family, pool: Pool, { usage, now }: SelectionInputs) {
   let score: number | undefined;
   let blocked = false;
   let resets: Date | undefined;
-  for (const provider of usage) {
-    if (usageFamily(provider.provider) !== family) continue;
-    for (const window of provider.windows) {
-      const resetAt = window.resetsAt ? new Date(window.resetsAt) : undefined;
-      if (resetAt && resetAt <= now) continue;
-      if (window.remainingPercent === 0 || window.remainingPercent < reserve) {
-        blocked = true;
-        if (resetAt && (!resets || resetAt > resets)) resets = resetAt;
-      }
-      if (!resetAt) continue;
-      const days = (resetAt.getTime() - now.getTime()) / DAY_MS;
-      const remainingPerDay = window.remainingPercent / days;
-      score = Math.min(score ?? remainingPerDay, remainingPerDay);
+  for (const { remainingPercent, resetAt } of currentWindows(family, {
+    usage,
+    now,
+  })) {
+    if (remainingPercent === 0 || remainingPercent < reserve) {
+      blocked = true;
+      if (resetAt && (!resets || resetAt > resets)) resets = resetAt;
     }
+    if (!resetAt) continue;
+    const days = (resetAt.getTime() - now.getTime()) / DAY_MS;
+    const remainingPerDay = remainingPercent / days;
+    score = Math.min(score ?? remainingPerDay, remainingPerDay);
   }
   return { score, blocked, resets };
 }

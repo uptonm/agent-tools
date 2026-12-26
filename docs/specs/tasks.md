@@ -13,23 +13,19 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 - **The first line answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge.
 - **Workers, readers, and runs that wait for a reader, for their checks or for the main branch's,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.
 - **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line. So does one whose pull request only you can merge: the first line counts it, and its row leads to Approvals.
-- **What you set is one card, "Queue", in three parts:** how many workers run at once (2 to begin with), the models in the order in which they're tried with how hard each one thinks, and the projects with the repo of each. Every change saves itself, so there's no Save. When one couldn't be saved, the page says so and shows what's saved.
-- **Each model says whose it is,** below its name, such as "Claude" below "Claude Opus 5.6". Two providers can have a model with the same name, and they don't work the same. Its buttons name both.
-- **Tasks shows what each task runs on.** The queue uses five model pools. Their editing controls are tracked in UPT-346.
-- **Two buttons move a model one place up or down.** They work with a keyboard, a screen reader and a thumb alike, and the one you pressed keeps the focus. A model moves by what it is, in the order that's saved at that moment, and never by the place that the page showed. So a page that's older than what's saved, or two presses at once, can't mix up the order, and no press is lost. At an end of the order, nothing changes.
-- **A model that you add goes last.** One that's in the order already keeps its place.
-- **A project says how far it is,** such as "1 of 3 done": the tasks that the queue finished, of those and the ones that are still open in Linear.
+- **Queue settings** has how many workers run at once (2 to begin with) and five model pools. Builders have Light, Standard and Hard. Reviewers have Routine and Sensitive. Each row shows the model, its provider and how hard it thinks. When usage is known, the provider's tightest current limit appears as a percentage left.
+- **The order breaks ties when models have the same usage headroom.** Two buttons move a model up or down by its ID in the saved order. The button keeps the keyboard focus after a move. An added model goes last, and adding one that's already in the pool keeps its place.
+- **Every change saves itself.** A pool needs at least three models from two providers. A reviewer pool also needs at least two model families. A change that breaks one of these rules is refused, and the reason appears by the pool.
+- **A model can have a different effort in each pool.** Its choices come from T3 Code. One that offers no choice starts with its own default.
+- **A project's repo is picked when you approve starting the plan,** from the repos that are on under GitHub in Connectors. Once it's in the queue, you can remove the plan from its task list. The page asks first, because your yes to its tasks goes with it.
 - **A finished plan stays below your plans for seven days,** in one quiet line with how many tasks the queue did, and a link to its project in Linear. See [your yes](#your-yes).
-- **A project's repo is picked from the repos that are on,** on GitHub's page under Connectors. One that's off is refused, and so is one that GitHub doesn't show any more. The one whose name fits the project's is picked already. When none fits, none is, so no wrong one is picked for you. While nobody knows that list, you type the repo as owner/name.
-- **Taking a project out asks first,** because your yes to its tasks goes with it: see [Your yes](#your-yes).
-- **A model thinks on high until you pick something else,** also one that was in the order before you could. By itself, T3 Code starts Claude's models on medium and Codex' on low. It counts from the next start on, for workers and for readers. The list has what the model offers. One that offers no choice has no list and starts with its own default.
 - There's no number on Tasks in the menu, and no columns.
 
 ## What may start
 
 The queue may take an issue when all of this is true:
 
-1. It's in a project that's in your queue: you picked it on Tasks, or you started it with one press from a request that named it. No label replaces that.
+1. It's in a project you started from a request that named it. No label replaces that.
 2. Its state is of the kind "unstarted", nobody is assigned, and no open issue blocks it.
 3. It doesn't have the label `Idea`.
 4. Your yes stands for the text that it has now. An issue that the security check itself opened is the exception: see [A standing security plan](#a-standing-security-plan).

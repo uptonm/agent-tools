@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToReadableStream } from "react-dom/server";
-import { likelyRepo } from "../apps/mcp/app/(modules)/tasks/likely-repo";
 import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
 import type { Overview, TaskLine } from "../apps/mcp/queue/overview";
+import { DEFAULT_POOLS } from "../apps/mcp/queue/pools";
 import { visible } from "./clients";
+import { SONNET } from "./pretend-workers";
 
 // The words of the Tasks page, for a queue that's invented here. What the
 // overview finds in Linear and the database is in `queue.test.ts`.
@@ -33,18 +34,10 @@ const EMPTY: Overview = {
   },
   isPaused: false,
   plans: [],
-  models: [
-    {
-      ...{ id: "big", name: "The big one", provider: "Acme" },
-      efforts: ["low", "high", "xhigh"],
-    },
-    // The same name, from another one that runs it.
-    { id: "2/big", name: "The big one", provider: "Ajax", efforts: ["low"] },
-    { id: "small", name: "The small one", provider: "Acme", efforts: [] },
-  ],
-  projects: [{ id: "p1", name: "Launch" }],
+  models: [],
   runs: [],
   out: new Map(),
+  remaining: {},
   done: new Map(),
   finished: [],
 };
@@ -92,9 +85,8 @@ const IN_USE: Overview = {
 const press = async () => {};
 const PRESSES: Presses = {
   ...{ lookAtPlan: press, stop: press, setWorkers: press },
-  ...{ pickProject: press, unpickProject: press },
-  ...{ addModel: press, moveModel: press, setEffort: press },
-  removeModel: press,
+  unpickProject: press,
+  editPool: async () => null,
 };
 
 async function see(overview: Overview, notSaved = false) {
@@ -112,8 +104,8 @@ test("an empty queue says what to do first", async () => {
   const { text } = await see(EMPTY);
   expect(text).toContain("Nothing waits for you");
   expect(text).toContain("No plan yet");
-  expect(text).toContain("None yet. Nothing starts without one.");
-  expect(text).toContain("Add a project");
+  expect(text).toContain("Ask an agent to start a plan.");
+  expect(text).toContain("Queue settings");
 });
 
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
@@ -153,139 +145,68 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   expect(html).toContain('value="00000000-0000-4000-8000-000000000001"');
 });
 
-test("each model says whose it is, and how hard it thinks", async () => {
-  const models = ["big", "2/big", "small", "gone"];
-  const withEfforts = (efforts: Record<string, string>) =>
-    see({ ...EMPTY, settings: { ...EMPTY.settings, models, efforts } });
-  const { text } = await withEfforts({});
-  // Two of them have one name, so whose it is stands below it. High, until the owner picks something else.
-  expect(text).toContain("|1|The big one|Acme|Writes|High|");
-  // It has no "high", so it starts with its own default, and the list shows that.
-  expect(text).toContain("|2|The big one|Ajax|Reads|Its own default|");
-  // The third has no choice, and T3 Code doesn't have the last one any more.
-  expect(text).toContain("|3|The small one|Acme|Next in line|4|gone|Next");
-  const { text: later } = await withEfforts({ big: "xhigh", "2/big": "low" });
-  expect(later).toContain("|The big one|Acme|Writes|Extra high|");
-  expect(later).toContain("|The big one|Ajax|Reads|Low|");
+test("Queue settings shows all five seeded orders, providers and efforts without live data", async () => {
+  const { text, html } = await see(EMPTY);
+  expect(html).toMatch(/<h2>Queue settings<\/h2>/);
+  expect(
+    [...html.matchAll(/<h[34][^>]*>([^<]*)<\/h[34]>/g)].map(
+      ([, title]) => title,
+    ),
+  ).toEqual([
+    "At once",
+    "Builders",
+    "Light",
+    "Standard",
+    "Hard",
+    "Reviewers",
+    "Routine",
+    "Sensitive",
+  ]);
+  expect(text).toContain("|1|Haiku|Claude|Low|");
+  expect(text).toContain("|2|Grok 4.7|xAI|Low|");
+  expect(text).toContain("|3|Gemini Neon|Antigravity|Low|");
+  expect(text).toContain("|2|GPT-6.2 Sol|Codex|Medium|");
+  expect(text).toContain("|4|Gemini Neon|Antigravity|High|");
+  expect(text).toContain("|3|Fable 5.2|Claude|High|");
+  expect(text).not.toContain("% left");
+  expect(text).not.toContain("|Projects|");
+  expect(text).not.toContain("|Add a project|");
 });
 
-test("each model says what it does right now, as the queue picks them", async () => {
-  const marks = async (models: string[], out: string[] = []) => {
-    const { text } = await see({
-      ...EMPTY,
-      settings: { ...EMPTY.settings, models },
-      out: new Map(out.map((model) => [model, new Date(Date.now() + 1e7)])),
-    });
-    const all = "Writes and reads|Writes|Reads|Next in line|Out of usage";
-    return [...(text.match(new RegExp(all, "g")) ?? [])];
-  };
-  expect(await marks(["big", "2/big", "small"])).toEqual([
-    ...["Writes", "Reads", "Next in line"],
-  ]);
-  // The only one does both.
-  expect(await marks(["big"])).toEqual(["Writes and reads"]);
-  // One that's out of usage is passed over, and the next ones move up.
-  expect(await marks(["big", "2/big", "small"], ["big"])).toEqual([
-    ...["Out of usage", "Writes", "Reads"],
-  ]);
-  expect(await marks(["big", "2/big"], ["big"])).toEqual([
-    ...["Out of usage", "Writes and reads"],
-  ]);
-  expect(await marks(["big", "2/big"], ["big", "2/big"])).toEqual([
-    ...["Out of usage", "Out of usage"],
-  ]);
-});
-
-test("a model moves up and down by its ID, with buttons that say whose they are", async () => {
-  const models = ["big", "2/big", "small"];
-  const { html } = await see({
+test("saved orders and efforts appear with live headroom and exhausted models", async () => {
+  const standard = DEFAULT_POOLS.Standard.toReversed().map((entry) =>
+    entry.model === SONNET ? { ...entry, effort: "xhigh" } : entry,
+  );
+  const { text, html } = await see({
     ...EMPTY,
-    settings: { ...EMPTY.settings, models },
+    settings: {
+      ...EMPTY.settings,
+      pools: { ...DEFAULT_POOLS, Standard: standard },
+    },
+    models: [
+      {
+        id: SONNET,
+        name: "Sonnet 5.6",
+        provider: "Claude",
+        efforts: ["medium", "xhigh"],
+      },
+    ],
+    remaining: { claude: 32, codex: 0 },
+    out: new Map([[SONNET, new Date(Date.now() + 1e7)]]),
   });
-  const buttons = [...html.matchAll(/<button[^>]*aria-label="Move[^>]*>/g)];
-  const about = buttons.map(([button]) => ({
-    label: button.match(/aria-label="([^"]*)"/)?.[1],
-    model: button.match(/data-model="([^"]*)"/)?.[1],
-    to: button.match(/ value="([^"]*)"/)?.[1],
-    isOff: button.includes(' disabled=""'),
-  }));
-  expect(about).toEqual([
-    // The first one can't go up, and the last one can't go down.
-    {
-      label: "Move The big one (Acme) up",
-      model: "big",
-      to: "up",
-      isOff: true,
-    },
-    {
-      label: "Move The big one (Acme) down",
-      model: "big",
-      to: "down",
-      isOff: false,
-    },
-    {
-      label: "Move The big one (Ajax) up",
-      model: "2/big",
-      to: "up",
-      isOff: false,
-    },
-    ...[
-      { label: "Move The big one (Ajax) down", model: "2/big", to: "down" },
-    ].map((button) => ({ ...button, isOff: false })),
-    {
-      label: "Move The small one (Acme) up",
-      model: "small",
-      to: "up",
-      isOff: false,
-    },
-    ...[
-      { label: "Move The small one (Acme) down", model: "small", to: "down" },
-    ].map((button) => ({ ...button, isOff: true })),
-  ]);
-  // Two of them have one name, so a button says whose model it moves.
-  // The form sends the model's ID, and never its place.
-  for (const model of models) {
-    expect(html).toContain(`name="model" value="${model}"`);
-  }
-  expect(html).not.toMatch(/name="(place|index|position)"/);
-  // An ordered list, so a screen reader says how many there are.
-  expect(html).toMatch(/<ol[^>]*>\s*<li>/);
-  expect(html.match(/aria-label="Remove [^"]*"/g)).toEqual([
-    'aria-label="Remove The big one (Acme)"',
-    'aria-label="Remove The big one (Ajax)"',
-    'aria-label="Remove The small one (Acme)"',
-  ]);
-});
-
-test("every change saves itself, and the parts are below the card's title", async () => {
-  const { text, html } = await see(IN_USE);
-  expect(text).not.toContain("|Save|");
-  expect(html).toMatch(/<h2>Queue<\/h2>/);
-  const parts = [...html.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)];
-  expect(parts.map(([, title]) => title)).toEqual([
-    ...["Workers at once", "Models", "Projects"],
-  ]);
-  // What can be added stays closed until it's asked for.
-  expect(text).not.toContain("Its repo");
-});
-
-test("a project says its repo and how far it is", async () => {
-  const tasks = IN_USE.plans?.[0]?.tasks ?? [];
-  const shown = async (open: readonly TaskLine[], done: number) => {
-    const { text } = await see({
-      ...IN_USE,
-      plans: [{ ...LAUNCH, isRepoOff, tasks: open }],
-      done: new Map([[LAUNCH.id, done]]),
-    });
-    return text.match(/Launch\|github\.com\/acme\/web\|([^|]*)\|/)?.[1];
-  };
-  expect(await shown(tasks, 0)).toBe("0 of 9 done");
-  expect(await shown(tasks, 3)).toBe("3 of 12 done");
-  expect(await shown([], 3)).toBe("3 of 3 done");
-  expect(await shown([], 0)).toBe("No tasks yet");
-  // While Linear can't be read, nobody knows.
-  const { text } = await see({ ...IN_USE, plans: undefined });
-  expect(text.endsWith("|Launch|github.com/acme/web|")).toBe(true);
+  expect(text).toContain("|1|Gemini Neon|Antigravity|Medium|");
+  expect(text).toContain(
+    "|4|Sonnet 5.6|Claude|· 32% left|Out of usage|Extra high|",
+  );
+  expect(text).toContain("|GPT-6.2 Sol|Codex|· 0% left|");
+  expect(html).toMatch(
+    /aria-label="Move Gemini Neon \(Antigravity\) up"[^>]*disabled/,
+  );
+  expect(html).toMatch(
+    /aria-label="Move Sonnet 5\.6 \(Claude\) down"[^>]*disabled/,
+  );
+  expect(html).toContain(`data-model="${SONNET}"`);
+  expect(html).toContain('aria-label="Remove Sonnet 5.6 (Claude)"');
 });
 
 test("a finished plan stays below the plans in one quiet line, with how many tasks were done and a link to Linear", async () => {
@@ -315,11 +236,7 @@ test("a finished plan stays below the plans in one quiet line, with how many tas
   expect(html).not.toContain("evil.example");
   expect(html).not.toContain("<b>First tasks</b>");
   // Below the plans, and above what the owner sets.
-  const places = [
-    "Look at 2 tasks and start",
-    "First tasks",
-    "Workers at once",
-  ];
+  const places = ["Look at 2 tasks and start", "First tasks", "At once"];
   expect(places.map((words) => text.indexOf(words))).toEqual(
     places.map((words) => text.indexOf(words)).toSorted((a, b) => a - b),
   );
@@ -328,28 +245,12 @@ test("a finished plan stays below the plans in one quiet line, with how many tas
   expect((await see({ ...EMPTY, finished })).text).toContain("3 tasks done");
 });
 
-test("the repo that a project most likely belongs to is picked already", () => {
-  const repos = ["acme/api", "acme/web", "acme/web-site", "other/tools"];
-  expect(likelyRepo("Web", repos)).toBe("acme/web");
-  // The longest name that fits, whatever the letters and signs between its words.
-  expect(likelyRepo("Web Site: go live", repos)).toBe("acme/web-site");
-  expect(likelyRepo("Agent Tools", ["u/agent-tools", "u/home"])).toBe(
-    "u/agent-tools",
-  );
-  // None fits: the owner picks one, and no wrong one is picked for them.
-  expect(likelyRepo("Launch", repos)).toBeUndefined();
-  expect(likelyRepo("", repos)).toBeUndefined();
-  // The only one is always it.
-  expect(likelyRepo("Launch", ["acme/web"])).toBe("acme/web");
-  expect(likelyRepo("Launch", [])).toBeUndefined();
-});
-
 test("paused, unreadable and not saved each say so", async () => {
   const paused = await see({ ...IN_USE, isPaused: true });
   expect(paused.text).toContain(
     "Paused. Nothing starts until your agents go on",
   );
-  const unread = { ...IN_USE, plans: undefined, projects: undefined };
+  const unread = { ...IN_USE, plans: undefined };
   const { text } = await see(unread, true);
   expect(text).toContain("Linear can't be read right now");
   expect(text).toContain("If you just pressed something, that didn't work");

@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
 import { set, stopRun } from "../../../queue/overview";
+import { POOL_NAMES } from "../../../queue/pools";
 import { askToStart } from "../../../queue/report";
 import { attempt } from "../../../server/attempt";
 
@@ -67,42 +68,37 @@ export async function setWorkers(form: FormData) {
   await save(() => set.workers(userId, workers));
 }
 
-export async function pickProject(form: FormData) {
-  const userId = await requireOwner();
-  const project = read(form, "project", id);
-  const repo = read(form, "repo", z.string().max(200));
-  await save(() => set.pick(userId, project, repo));
-}
-
 export async function unpickProject(form: FormData) {
   const userId = await requireOwner();
   const project = read(form, "project", id);
   await save(() => set.unpick(userId, project));
 }
 
-export async function addModel(form: FormData) {
-  const userId = await requireOwner();
-  const model = read(form, "model", id);
-  await save(() => set.model(userId, model, true));
-}
+const effort = z.string().max(50);
+const poolChange = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("add"), model: id, effort }),
+  z.object({ kind: z.literal("effort"), model: id, effort }),
+  z.object({ kind: z.literal("move"), model: id, to: z.enum(["up", "down"]) }),
+  z.object({ kind: z.literal("remove"), model: id }),
+]);
 
-/** One place up or down. The model goes by its ID, so it moves in the order that's saved, whatever the page showed. */
-export async function moveModel(form: FormData) {
+export async function editPool(
+  pool: unknown,
+  change: unknown,
+): Promise<string | null> {
   const userId = await requireOwner();
-  const model = read(form, "model", id);
-  const to = read(form, "to", z.enum(["up", "down"]));
-  await save(() => set.move(userId, model, to));
-}
-
-export async function setEffort(form: FormData) {
-  const userId = await requireOwner();
-  const model = read(form, "model", id);
-  const effort = read(form, "effort", z.string().max(50));
-  await save(() => set.effort(userId, model, effort));
-}
-
-export async function removeModel(form: FormData) {
-  const userId = await requireOwner();
-  const model = read(form, "model", id);
-  await save(() => set.model(userId, model, false));
+  const name = z.enum(POOL_NAMES).safeParse(pool);
+  const edit = poolChange.safeParse(change);
+  if (!name.success || !edit.success) notFound();
+  const result = await attempt(
+    () => set.pool(userId, name.data, edit.data),
+    "A change to a model pool",
+  );
+  if (!result.ok) {
+    return result.error.code === "invalid_input"
+      ? result.error.message
+      : "That pool couldn't be saved. Try again.";
+  }
+  revalidatePath("/tasks");
+  return null;
 }
