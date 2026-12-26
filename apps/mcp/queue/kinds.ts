@@ -39,16 +39,21 @@ import {
   reviewedLabels,
   type TaskLabelChips,
 } from "./labels";
-import { listIssues, listProjects, type PlanIssue, putBack } from "./linear";
+import {
+  listIssues,
+  ownerPlanIssues,
+  ownerProjects,
+  type PlanIssue,
+  putBack,
+} from "./linear";
 import { lookSoon } from "./look";
 import { modelPools } from "./pools";
 import { sentBackWrongs } from "./routing";
 import { MOST_TRIES, ownersMerge, READ_TWICE, RUN_ASKS } from "./runs";
 import {
-  couldStart,
   foundByEach,
-  hasCurrentYes,
   NEVER,
+  needsApproval,
   primaryOnly,
   readersWords,
   stamp,
@@ -118,18 +123,16 @@ export interface PlanToStart {
 export async function waitingIn(
   userId: string,
   { id }: Pick<Picked, "id">,
+  complete = false,
   known?: ReadonlyMap<string, Approved>,
 ): Promise<PlanIssue[]> {
   const yeses = known ?? (await approvals(userId));
   const [issues, busy] = await Promise.all([
-    listIssues(userId, [id]),
+    (complete ? ownerPlanIssues : listIssues)(userId, [id]),
     openBuilders(userId),
   ]);
-  return issues.filter(
-    (issue) =>
-      !busy.has(issue.id) &&
-      couldStart(issue) &&
-      !hasCurrentYes(issue, yeses.get(issue.id)),
+  return issues.filter((issue) =>
+    needsApproval(issue, yeses.get(issue.id), busy),
   );
 }
 
@@ -144,7 +147,7 @@ async function offered(
   repo: string,
 ): Promise<Picked | undefined> {
   const [projects, name] = await Promise.all([
-    listProjects(userId),
+    ownerProjects(userId),
     knownRepo(userId, repo.slice(repo.indexOf("/") + 1)),
   ]);
   const project = projects.find((one) => one.id === id);
@@ -165,7 +168,7 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
     inQueue ?? (named ? await offered(userId, id, named) : undefined);
   if (!picked) return undefined;
   const yeses = await approvals(userId);
-  const issues = await waitingIn(userId, picked, yeses);
+  const issues = await waitingIn(userId, picked, true, yeses);
   if (issues.length === 0) return undefined;
   const waiting = issues.map((issue) => {
     const version = versionOf(issue);
