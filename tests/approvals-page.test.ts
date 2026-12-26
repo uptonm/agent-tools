@@ -166,14 +166,18 @@ test("the owner says no", async () => {
 test("a mixed-case approval address shows the delegate and exact answer", async () => {
   const owner = clients.createBrowser(OWNER);
   const agent = await addAgent(["linear"]);
-  const delegate = await approvalDelegate(stack, database, "Akira");
+  const delegate = await approvalDelegate(
+    stack,
+    database,
+    "Approvals URL reviewer",
+  );
   const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Please" });
   expect((await delegate(id, "no")).isError).toBeFalsy();
   const mixed = id.replace(/[a-f]/, (letter) => letter.toUpperCase());
   expect(mixed).not.toBe(id);
   const page = visible(await see(owner, `/approvals/${mixed}`));
   const words = page.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-  expect(words).toMatch(/Answered by Akira for you/);
+  expect(words).toMatch(/Answered by Approvals URL reviewer for you/);
   expect(words).toContain("The call was denied.");
   expect(page).toContain(">No<");
 });
