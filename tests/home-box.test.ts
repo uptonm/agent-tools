@@ -1047,6 +1047,13 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     for (const text of ACCOUNT_TEXT) expect(refused.text).not.toContain(text);
     await owner.submit(open, `name="tool:${name}"`, { [`tool:${name}`]: "" });
     expect((await call()).text).toStartWith("not_allowed:");
+    await owner.submit(open, `name="tool:${name}"`, {
+      [`tool:${name}`]: "allow",
+    });
+    await owner.submit(pageOf("T3 Code"), ">Disconnect T3 Code<");
+    expect((await call()).text).toStartWith(
+      "missing_key: T3 Code isn't connected",
+    );
     expect(reports).toBe(2);
   } finally {
     socket.close();

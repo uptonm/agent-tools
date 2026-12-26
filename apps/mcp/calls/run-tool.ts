@@ -1,8 +1,9 @@
-import type { Tool, ToolContext } from "@agent-tools/internal";
+import { type Tool, type ToolContext, ToolError } from "@agent-tools/internal";
 import { apiNamed } from "../access/api-catalog";
 import { callOnHomeBox } from "../home-box/call";
 import { titleOf } from "../services/words";
 import { type AnyToolbox, isOwn, ownToolboxes, toolboxes } from "../toolboxes";
+import { connectedConnectors } from "./connected";
 import { offeredConnectors } from "./offered";
 import { markOutside } from "./outside-text";
 import { type CalledBy, ownContext, toolContext } from "./tool-context";
@@ -80,6 +81,16 @@ export async function runTool(
   const { userId } = caller;
   if (isOwn(toolbox)) {
     return markOutside(await tool.run(input, ownContext(caller)));
+  }
+  if (tool.readsOnHomeConnection) {
+    tool.check(input);
+    const connected = await connectedConnectors(userId);
+    if (!connected.some(({ service }) => service === toolbox.service)) {
+      throw new ToolError(
+        "missing_key",
+        `${toolbox.label} isn't connected. Connect it on the Connectors page.`,
+      );
+    }
   }
   const output =
     toolbox.runsOn === "home-box" || tool.readsOnHomeConnection
