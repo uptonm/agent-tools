@@ -12,6 +12,7 @@ import {
   seeAgent,
   seeSignIn,
 } from "../db/agents";
+import { findPowerSignIn } from "../db/fleet";
 import { findMachine, isMachineToken } from "../db/machines";
 import { ownAddress } from "../server/own-address";
 import { settings } from "../server/settings";
@@ -84,6 +85,12 @@ type AgentState = "waiting" | "paused" | "allowed";
 type SignedIn =
   | (MachineCaller & { readonly signIn: "owner" })
   | {
+      readonly signIn: "workerPower";
+      readonly userId: string;
+      readonly environment: string;
+      readonly tokenHash: string;
+    }
+  | {
       readonly signIn: "homeConnection";
       readonly userId: string;
       readonly machineId: string;
@@ -112,6 +119,10 @@ const stateOf = ({ isWaiting, isPaused }: AgentCaller): AgentState =>
  * again, whatever `machines` says about it. A sign-in only ever loses rights.
  */
 async function findSignedIn(token: string): Promise<SignedIn | undefined> {
+  if (token.startsWith("atp_")) {
+    const power = await findPowerSignIn(token);
+    return power && { ...power, signIn: "workerPower" };
+  }
   const agent = await seeSignIn(
     token,
     isAgentToken(token) ? "agents" : "owners",
@@ -142,6 +153,7 @@ const refusedAsUnnamed = (address: OwnersOnly, machine: string) =>
 /** Not a 401: the sign-in works, for something else. */
 function refuse(address: Address, found: SignedIn): Response {
   const { signIn } = found;
+  if (signIn === "workerPower") return signedOut();
   const isOwnersOnly = (at: Address): at is OwnersOnly =>
     getsAt(at, "allowed") === "no";
   const why =
@@ -242,6 +254,7 @@ export async function resolveMcpCaller(
 ): Promise<Caller | Response> {
   const token = tokenOf(request);
   if (!token) return signInFirst("Sign in first.");
+  if (token.startsWith("atp_")) return signedOut();
   return isMachineToken(token) || isAgentToken(token)
     ? signedInAt(address, request)
     : resolveAgent(request, token);
