@@ -37,7 +37,6 @@ body,
   gap: var(--space-8);
 }
 
-.mode,
 .muted,
 .boundary,
 .repo-id,
@@ -162,14 +161,13 @@ body,
   text-decoration: underline;
 }
 
-.pending-label {
+.pending-label a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 32px;
   color: var(--warning-text);
   font: var(--text-caption);
-}
-
-.timeline .home-head {
-  border-bottom: 0;
-  padding-bottom: 0;
 }
 
 .timeline-layout,
@@ -195,9 +193,29 @@ body,
   background: var(--bg-panel);
 }
 
-.timeline-feed > :first-child {
+.feed-filters,
+.view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6) var(--space-12);
+}
+
+.feed-filters {
   padding: var(--space-8) var(--space-12);
   border-bottom: 1px solid var(--border);
+}
+
+.view-bar {
+  margin-top: calc(-1 * var(--space-4));
+  padding-bottom: var(--space-8);
+  border-bottom: 1px solid var(--border);
+}
+
+.view-bar button {
+  min-height: 34px;
+  border-radius: var(--radius-8);
 }
 
 .timeline-empty {
@@ -420,20 +438,6 @@ body,
   gap: var(--space-8);
 }
 
-.timeline .review-layout {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.timeline .review-context,
-.timeline .diff-paper {
-  grid-column: 1;
-  grid-row: auto;
-}
-
-.timeline .review-detail {
-  max-width: 850px;
-}
-
 .decision,
 .decision > div {
   display: flex;
@@ -505,7 +509,7 @@ body,
     gap: var(--space-8);
   }
 
-  .handbook .reading-rail > .ls-card:first-child {
+  .desktop-contents {
     display: none;
   }
 
@@ -515,7 +519,6 @@ body,
   }
 
   .mobile-browse {
-    justify-self: start;
     color: var(--link);
     font: var(--text-caption);
   }
@@ -588,8 +591,22 @@ body,
 }
 
 @media (width <= 768px) {
-  .topic-entry p {
+  .handbook-grid {
+    gap: var(--space-6);
+  }
+
+  .topic-entry p,
+  .topic-description {
     display: none;
+  }
+
+  .topic-icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .topic-links {
+    margin-top: var(--space-6);
   }
 
   .event {
@@ -615,27 +632,8 @@ body,
   font: var(--text-ui-strong);
 }
 
-.revision-trail,
-.revision-trail span {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6) var(--space-12);
-}
-
-.revision-trail {
-  padding-block: var(--space-6);
-  border-bottom: 1px solid var(--border);
-  color: var(--text-muted);
-  font: var(--text-caption);
-}
-
 @media (width <= 768px) {
   .document-context {
     display: none;
-  }
-
-  .timeline .reading-rail {
-    grid-row: 1;
   }
 }
