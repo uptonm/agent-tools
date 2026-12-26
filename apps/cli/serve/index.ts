@@ -36,6 +36,7 @@ function nameOf(ask: HomeBoxAsk): string {
     case "log-in":
     case "find":
     case "look":
+    case "api":
       return `${ask.kind} ${ask.service}`;
   }
 }

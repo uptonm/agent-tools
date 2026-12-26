@@ -30,6 +30,7 @@ const SITE_ONLY = [
   "packages/catalog/index.ts",
   "packages/catalog/home-box.ts",
   "packages/internal/access.ts",
+  "packages/internal/home-api-sender.ts",
   ...connectors.flatMap(({ service, runsOn }) =>
     runsOn === "hosted"
       ? [`packages/${service}/`]

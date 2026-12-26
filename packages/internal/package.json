@@ -5,6 +5,7 @@
   "exports": {
     ".": "./index.ts",
     "./api": "./api.ts",
+    "./home-api-sender": "./home-api-sender.ts",
     "./program": "./program.ts"
   },
   "dependencies": {

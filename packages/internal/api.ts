@@ -1,4 +1,4 @@
-import type { ToolContext, ToolEffect } from "./tool";
+import type { Tool, ToolContext, ToolEffect } from "./tool";
 
 export type ApiMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type ApiInputType =
@@ -101,7 +101,7 @@ export interface ApiConfig {
   })[];
   /** Connector knowledge about inputs and the effect of an API call. */
   input?(route: ApiRoute, input: ApiInput): ApiInput | undefined;
-  careful?(route: ApiRoute): string | undefined;
+  careful?(route: ApiRoute, tags: readonly string[]): string | undefined;
   /** Additional secret names inside this call’s body. */
   bodySecret?(route: ApiRoute, name: string): boolean;
   /** Header names from the description that this connector may send. */
@@ -116,7 +116,13 @@ export interface ApiConnector {
   readonly update: number;
   readonly scopes?: readonly string[];
   send(request: ApiRequest, context: ToolContext): Promise<ApiReply>;
-  own?(request: ApiRequest, context: ToolContext): Promise<boolean>;
+  /** Presents connector-specific input formats while preserving the generated call. */
+  present?(call: ApiCall, tool: Tool): Tool;
+  own?(
+    request: ApiRequest,
+    context: ToolContext,
+    effect: ToolEffect,
+  ): Promise<boolean>;
   secretField?(path: string, name: string, call?: ApiCall): boolean;
   answerField?(
     call: ApiCall,

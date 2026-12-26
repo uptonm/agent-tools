@@ -1,0 +1,12 @@
+{
+  "DELETE /api/states/{entity_id}": "assistant_api_delete_state",
+  "GET /api": "assistant_api_get_api_status",
+  "GET /api/components": "assistant_api_list_components",
+  "GET /api/core/state": "assistant_api_get_core_state",
+  "GET /api/history/period": "assistant_api_get_history_default",
+  "GET /api/logbook": "assistant_api_get_logbook_default",
+  "POST /api/config/core/check_config": "assistant_api_check_config",
+  "POST /api/conversation/process": "assistant_api_process_sentence",
+  "POST /api/events/{event_type}": "assistant_api_fire_event",
+  "POST /api/intent/handle": "assistant_api_handle_intent"
+}

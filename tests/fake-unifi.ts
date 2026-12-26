@@ -394,16 +394,88 @@ const zone = (name: string, ...networkIds: string[]) => ({
   name,
   networkIds,
 });
+const officialDevice = (
+  id: string,
+  macAddress: string,
+  name: string,
+  ipAddress: string,
+) => ({
+  id,
+  macAddress,
+  name,
+  ipAddress,
+  model: "Test Model",
+  firmwareUpdatable: false,
+  supported: true,
+  state: "ONLINE",
+});
+const officialDevices = [
+  officialDevice("dev-ap", AP_MAC.toUpperCase(), "Hall AP", "10.0.20.2"),
+  officialDevice("dev-switch", SWITCH_MAC, "Rack Switch", "10.0.20.3"),
+  officialDevice("dev-gateway", GATEWAY_MAC, "Console", "10.0.20.1"),
+];
+const uplinks: Record<string, string> = {
+  "dev-ap": "dev-switch",
+  "dev-switch": "dev-gateway",
+};
+const officialClient = (id: string, macAddress: string, ipAddress: string) => ({
+  id,
+  name: id,
+  type: "WIRELESS",
+  macAddress,
+  ipAddress,
+  uplinkDeviceId: "dev-ap",
+  access: { type: "DEFAULT" },
+});
+const officialNetwork = (
+  id: string,
+  name: string,
+  vlanId: number,
+  hostIpAddress: string,
+) => ({
+  id,
+  name,
+  vlanId,
+  default: vlanId === 1,
+  enabled: true,
+  management: "GATEWAY",
+  metadata: { origin: "USER_DEFINED" },
+  details: {
+    ipv4Configuration: {
+      hostIpAddress,
+      prefixLength: 24,
+      autoScaleEnabled: false,
+    },
+    cellularBackupEnabled: false,
+    internetAccessEnabled: true,
+    isolationEnabled: false,
+    mdnsForwardingEnabled: false,
+  },
+});
+const officialNetworks = [
+  officialNetwork("net-default", "Default", 1, "10.0.1.1"),
+  officialNetwork("net-iot", "IoT", 20, "10.0.20.1"),
+];
 const OFFICIAL_LISTS: Record<string, Data[]> = {
-  devices: [
-    { id: "dev-ap", macAddress: AP_MAC.toUpperCase(), name: "Hall AP" },
-    { id: "dev-switch", macAddress: SWITCH_MAC, name: "Rack Switch" },
-    { id: "dev-gateway", macAddress: GATEWAY_MAC, name: "Console" },
-  ],
+  devices: officialDevices.map((device) => ({
+    ...device,
+    features: [],
+    interfaces: [],
+  })),
   clients: [
     // More than one page, with the one that counts at the end.
-    ...Array.from({ length: 120 }, (_, n) => ({ id: `other-${n}` })),
-    { id: "client-phone", macAddress: PHONE_MAC },
+    ...Array.from({ length: 120 }, (_, n) =>
+      officialClient(
+        `other-${n}`,
+        `aa:bb:cc:01:00:${n.toString(16).padStart(2, "0")}`,
+        `10.0.1.${n + 2}`,
+      ),
+    ),
+    officialClient(
+      "client-phone",
+      PHONE_MAC.replaceAll(":", "").toUpperCase(),
+      OWN_IP,
+    ),
   ],
   "wifi/broadcasts": [WIFI, OPEN_WIFI],
   "dns/policies": [
@@ -416,10 +488,7 @@ const OFFICIAL_LISTS: Record<string, Data[]> = {
       ...{ enabled: true, ipAddress: "10.0.20.4" },
     },
   ],
-  networks: [
-    { id: "net-default", name: "Default", vlanId: 1 },
-    { id: "net-iot", name: "IoT", vlanId: 20 },
-  ],
+  networks: officialNetworks.map(({ details, ...network }) => network),
   "firewall/zones": [
     zone("Internal", "net-default"),
     zone("Devices", "net-iot"),
@@ -490,6 +559,9 @@ export function startFakeUnifi(
     hidePasswords: false,
     /** In place of what's usually there. */
     lists: {} as Record<string, Data[]>,
+    officialAnswer: undefined as
+      | ((path: string) => Response | undefined)
+      | undefined,
   };
   const controls = { ...usual };
 
@@ -501,13 +573,23 @@ export function startFakeUnifi(
     }
     const within = path.split(`sites/${OFFICIAL_SITE}/`)[1];
     if (within === undefined) return json({ statusCode: 404 }, 404);
+    const overridden =
+      change.method === "GET" && controls.officialAnswer?.(within);
+    if (overridden) return overridden;
 
     const items =
       within === "hotspot/vouchers" ? vouchers : OFFICIAL_LISTS[within];
     if (change.method === "GET" && items) {
       const offset = Number(query.get("offset"));
-      const data = items.slice(offset, offset + Number(query.get("limit")));
-      return json({ data, totalCount: items.length });
+      const limit = Number(query.get("limit") ?? 25);
+      const data = items.slice(offset, offset + limit);
+      return json({
+        data,
+        offset,
+        limit,
+        count: data.length,
+        totalCount: items.length,
+      });
     }
     if (/^devices\/dev-\w+\/statistics\/latest$/.test(within)) {
       return json({ uptimeSec: 600, cpuUtilizationPct: 3 });
@@ -524,6 +606,23 @@ export function startFakeUnifi(
     const one = OFFICIAL_LISTS[list]?.find((each) => each.id === id);
     if (one && change.method !== "POST") {
       if (change.method === "GET") {
+        if (list === "devices") {
+          const details = officialDevices.find((device) => device.id === id);
+          return json({
+            ...details,
+            configurationId: "config",
+            features: {},
+            interfaces: {},
+            ...(uplinks[id] && { uplink: { deviceId: uplinks[id] } }),
+          });
+        }
+        if (list === "networks") {
+          const found = officialNetworks.find((network) => network.id === id);
+          if (found) {
+            const { details, ...network } = found;
+            return json({ ...network, ...details });
+          }
+        }
         return json(
           controls.hidePasswords
             ? JSON.parse(JSON.stringify(one).replaceAll(HIDE_ME, "********"))

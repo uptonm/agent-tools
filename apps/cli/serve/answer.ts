@@ -1,11 +1,14 @@
 import { servedConnectors } from "@agent-tools/catalog/serve";
 import {
   attempt,
+  checkApiTarget,
   type HomeBoxAsk,
+  homeApiDeadline,
   type KeyStore,
   type OAuthClient,
   type SignInStep,
   type SignInSteps,
+  sendApiAtHome,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
@@ -89,6 +92,41 @@ export async function answer(
     const run = () =>
       ask.kind === "find" ? search(find) : lookAt(ask.address, find);
     return { known: true, result: await attempt(run, logUnexpected) };
+  }
+  if (ask.kind === "api") {
+    const api = connector?.homeApi;
+    if (!api) return { known: false, result: UNKNOWN };
+    const run = async () => {
+      checkApiTarget(ask.path, ask.query);
+      // Leave time to send the result before the hosted app stops waiting.
+      const deadline = homeApiDeadline(ask);
+      const isChange = ask.method !== "GET" || ask.effect === "write";
+      if (isChange && (await api.own?.(ask, ask.saved, ownAddresses))) {
+        throw new ToolError(
+          "not_allowed",
+          "This call would reach something Agent Tools itself uses.",
+        );
+      }
+      const path = api.pathOf(ask.path);
+      checkApiTarget(path, ask.query);
+      const device = await api.device(ask.saved, ask, deadline);
+      return sendApiAtHome(
+        device,
+        api.isAt,
+        ask,
+        path,
+        () => api.headers?.(ask.saved, device, deadline) ?? {},
+        deadline,
+        api.filter,
+      );
+    };
+    return {
+      known: true,
+      result: await attempt(run, () => "The machine at home failed."),
+    };
+  }
+  if (ask.kind !== "call" && ask.kind !== "check") {
+    return { known: false, result: UNKNOWN };
   }
   const context = { userId: ask.userId, keys: keysIn(ask) };
   if (ask.kind === "check") {

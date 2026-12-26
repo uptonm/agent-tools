@@ -1,7 +1,7 @@
-import type { ServedConnector } from "@agent-tools/internal";
+import { type ServedConnector, ToolError } from "@agent-tools/internal";
 import { connect } from "./connect";
 import { checkStatus } from "./operations/status";
-import { isBeszel } from "./session";
+import { isBeszel, logIn, renew } from "./session";
 import { signIn } from "./sign-in";
 import { addSystemTool } from "./tools/add-system";
 import { createAlertTool } from "./tools/create-alert";
@@ -29,6 +29,30 @@ import { updateAlertTool } from "./tools/update-alert";
 export const served: ServedConnector = {
   service: "beszel",
   find: { addressOn: (host) => `http://${host}:8090`, isAt: isBeszel },
+  homeApi: {
+    device: ({ address = "", acceptSelfSigned }) => ({
+      label: "Beszel",
+      address,
+      acceptSelfSigned,
+    }),
+    isAt: isBeszel,
+    pathOf: (path) => path,
+    async headers({ accessToken, email, password }, device, signal) {
+      if (accessToken) {
+        const renewed = await renew(device, accessToken, signal);
+        return { authorization: renewed.accessToken };
+      }
+      if (email && password) {
+        return {
+          authorization: await logIn(device, { email, password }, signal),
+        };
+      }
+      throw new ToolError(
+        "missing_key",
+        "Beszel isn't connected. Sign in on the Connectors page.",
+      );
+    },
+  },
   tools: [
     getOverviewTool,
     listSystemsTool,
