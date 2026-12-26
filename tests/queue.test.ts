@@ -1284,6 +1284,49 @@ test("Linear edits can still raise both labels when the owner has not overridden
   });
 });
 
+test.each([
+  ["Sensitive", [taskLabels.light, taskLabels.sensitive], "Standard"],
+  ["Hard", [taskLabels.hard], "Hard"],
+] as const)(
+  "pickup remembers a Linear raise to %s while waiting for a builder",
+  async (_, raised, pool) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    task.labels = { nodes: [...raised] };
+    await app.set.model(OWNER, HAIKU, true);
+    await settle();
+    const row = async () =>
+      (await app.plansOf(OWNER))[0]?.tasks.find(
+        ({ task: id }) => id === task.identifier,
+      );
+    expect(await row()).toMatchObject({
+      is: "waiting for model",
+      waitingForModel: { pool },
+    });
+    expect(await runs()).toEqual([]);
+
+    task.labels = { nodes: [taskLabels.light] };
+    await look();
+    expect(await runs()).toEqual([]);
+    expect(await row()).toMatchObject({
+      is: "no yes",
+      labels: { builderPool: pool },
+    });
+    expect(await startPlan()).toBe("done");
+    expect((await runOf(task)).routing?.choice).toMatchObject({
+      pool: "Light",
+      model: HAIKU,
+    });
+  },
+);
+
 test("the owner can lower difficulty again and risk can still rise on its own", async () => {
   const task = issue("Paint the gate");
   task.labels = { nodes: [taskLabels.hard] };
@@ -1590,6 +1633,53 @@ test("Light tasks start builders and readers from the pools their risk allows", 
     });
   }
 });
+
+test.each([
+  ["model", SOL],
+  ["effort", SONNET],
+] as const)(
+  "changing to the Standard pool hands off an eligible builder with the wrong %s",
+  async (_, target) => {
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, {
+      pools: {
+        ...NO_MODELS,
+        Light: [{ model: SONNET, effort: "low" }],
+        Standard: [{ model: target, effort: "medium" }],
+      },
+    });
+    expect(await startPlan()).toBe("done");
+    const initial = await runOf(task);
+    expect(initial.routing?.choice).toMatchObject({
+      model: SONNET,
+      pool: "Light",
+      effort: "low",
+    });
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      tool: RAISE,
+      setting: "allow",
+    });
+    expect(
+      ok(await call(RAISE, { run: initial.id, difficulty: "Standard" })),
+    ).toMatchObject({
+      builderPool: "Standard",
+      next: expect.stringContaining("Stop now"),
+    });
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+    const replacement = await runOf(task);
+    expect(replacement.routing?.choice).toMatchObject({
+      model: target,
+      pool: "Standard",
+      effort: "medium",
+    });
+    expect(pretend.state.runs.get(`run-${replacement.id}`)?.job).toMatchObject({
+      model: target,
+      effort: "medium",
+    });
+  },
+);
 
 test("what's ready: unstarted, nobody's, not blocked, and no idea", async () => {
   const idea = issue("An idea");
@@ -4879,43 +4969,15 @@ test("a reader's fine counts only while its author's run waits for it", async ()
   expect(merges()).toEqual([]);
 });
 
-test("a reader never falls back to its builder's family", async () => {
-  await app.saveSettings(OWNER, {
-    workers: 1,
-    pools: {
-      ...NO_MODELS,
-      Standard: [{ model: SONNET, effort: "medium" }],
-      Routine: [{ model: SONNET, effort: "medium" }],
-    },
-  });
-  const { task, report, author } = await submitted();
+test("a single configured model can build and review a Routine task", async () => {
+  await app.saveSettings(OWNER, { workers: 1, models: [SONNET] });
+  const { task, report, author, reader } = await reported();
   expect(author.model).toBe(SONNET);
-  expect(await readers()).toEqual([]);
-  expect((await app.plansOf(OWNER))[0]?.tasks).toContainEqual(
-    expect.objectContaining({
-      task: task.identifier,
-      is: "waiting for model",
-      waitingForModel: { pool: "Routine" },
-    }),
-  );
-  const fence = issue("Paint the fence");
-  expect(await startPlan()).toBe("done");
-  expect(jobs()).toEqual([task.identifier, fence.identifier]);
-  await app.saveSettings(OWNER, {
-    pools: {
-      ...NO_MODELS,
-      Routine: [{ model: SOL, effort: "medium" }],
-    },
-  });
-  ok(
-    await report(REPORT, {
-      run: (await runOf(fence)).id,
-      is: "done",
-      words: "Painted it.",
-    }),
-  );
-  const reader = await readerOf(task);
-  expect(reader).toMatchObject({ model: SOL, state: "works" });
+  expect(reader).toMatchObject({ model: SONNET, state: "works" });
+  expect(reader.routing?.choice?.pool).toBe("Routine");
+  commits[HEAD] = PASSED;
+  ok(await report(REPORT, fine(reader.id)));
+  expect((await runOf(task)).state).toBe("merged");
 });
 
 test("a reader goes before a task that waited for a place longer, and what runs already keeps its own", async () => {
@@ -5098,6 +5160,49 @@ test("old merging rows need an eligible review and still honor the worker-added 
   expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
     added: expect.stringContaining(task.title),
   });
+});
+
+test("a pending PR from an older builder gets a Sensitive review after the upgrade", async () => {
+  const { task, report, author, reader } = await reported();
+  await app.changeRun(author, ["read"], {
+    state: "merging",
+    commit: HEAD,
+    model: "codex/gpt-5.5",
+    routing: null,
+  });
+  await app.changeRun(reader, ["works"], {
+    state: "done",
+    endedAt: new Date(),
+    routing: null,
+  });
+  await app.saveSettings(OWNER, { models: ["codex/gpt-5.5", ASTRA] });
+  commits[HEAD] = PASSED;
+  expect(
+    (await app.plansOf(OWNER))[0]?.tasks.find(
+      ({ task: id }) => id === task.identifier,
+    )?.labels,
+  ).toMatchObject({
+    risk: "Sensitive",
+    reviewerPool: "Sensitive",
+    raisedByScan: false,
+  });
+
+  await look();
+  expect(await merges()).toEqual([]);
+  expect((await runOf(task)).state).toBe("read");
+  await look();
+  expect(await app.readersOf(author)).toHaveLength(1);
+  await app.set.model(OWNER, OPUS, true);
+  await settle();
+  const replacement = await readerOf(task);
+  expect(replacement.id).not.toBe(reader.id);
+  expect(replacement.routing?.choice).toMatchObject({
+    pool: "Sensitive",
+    model: OPUS,
+  });
+  expect(pretend.state.runs.get(`run-${replacement.id}`)?.job.model).toBe(OPUS);
+  ok(await report(REPORT, fine(replacement.id)));
+  expect((await runOf(task)).state).toBe("merged");
 });
 
 test("after the owner's own merge the run goes on like any other merged one, and after a no nothing starts by itself", async () => {

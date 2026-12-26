@@ -43,8 +43,6 @@ function profile(id: string) {
   return models.find(({ match }) => match.test(model));
 }
 
-export const familyOf = (model: string) => profile(model)?.family;
-
 const providerNames: Record<Family, string> = {
   claude: "Claude",
   codex: "Codex",
@@ -74,20 +72,13 @@ interface PickModel {
 }
 
 export function eligibleReader(pool: Pool, author: string, reader: string) {
-  const builderFamily = familyOf(author);
   const candidate = profile(reader);
-  return (
-    builderFamily !== undefined &&
-    candidate !== undefined &&
-    candidate.family !== builderFamily &&
-    permits(candidate, pool) &&
-    // Sol's routine reviews go to Sonnet or Gemini.
-    !(
-      pool === "Routine" &&
-      builderFamily === "codex" &&
-      candidate.family === "xai"
-    )
-  );
+  if (!candidate || !permits(candidate, pool)) return false;
+  if (pool === "Routine") return true;
+  const builderFamily = authorFamily(author);
+  return builderFamily
+    ? candidate.family !== builderFamily
+    : providerOf(reader) !== providerOf(author);
 }
 
 function permits(candidate: (typeof models)[number], pool: Pool) {
@@ -108,6 +99,11 @@ function usageFamily(provider: string): Family | undefined {
   if (key.startsWith("xai") || key.startsWith("grok")) return "xai";
   if (key.startsWith("antigravity") || key.startsWith("gemini"))
     return "gemini";
+}
+
+/** Older runs can have a recognized provider and a model outside the current pools. */
+function authorFamily(model: string) {
+  return profile(model)?.family ?? usageFamily(providerOf(model));
 }
 
 function blockedProviders(out: SelectionInputs["out"]) {
@@ -221,7 +217,22 @@ export function pickModel({
   const different = ready.filter(
     ({ provider }) => provider !== previousProvider,
   );
-  const ranked = retry && different.length > 0 ? different : ready;
+  const builderFamily = author === undefined ? undefined : authorFamily(author);
+  const readers =
+    pool === "Routine" && builderFamily
+      ? ready.filter(
+          ({ family }) =>
+            family !== builderFamily &&
+            // Prefer Sonnet or Gemini for an author on Sol.
+            !(builderFamily === "codex" && family === "xai"),
+        )
+      : [];
+  const ranked =
+    retry && different.length > 0
+      ? different
+      : readers.length > 0
+        ? readers
+        : ready;
   const winner = ranked.toSorted(
     (a, b) => (b.score ?? -1) - (a.score ?? -1) || a.position - b.position,
   )[0];

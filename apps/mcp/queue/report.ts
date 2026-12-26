@@ -31,6 +31,7 @@ import { waitingIn } from "./kinds";
 import { poolsOf, raiseRouting, reviewedLabels } from "./labels";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
+import { modelPools } from "./pools";
 import {
   aboutPlan,
   end,
@@ -40,7 +41,6 @@ import {
   RUN_ASKS,
   START_PLAN,
 } from "./runs";
-import { eligibleInPool } from "./selection";
 import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
 
 const NO_WORKER = "The queue has no worker on that run.";
@@ -321,6 +321,7 @@ export async function raiseLabels(
     throw new ToolError("not_allowed", "A reader may only report.");
   if (!difficulty && !sensitive)
     throw new ToolError("invalid_input", "Say which difficulty or Sensitive.");
+  const pools = modelPools(await readSettings(run.userId));
   const raised = await raiseRunLabels(
     run,
     (saved, approved) =>
@@ -330,7 +331,10 @@ export async function raiseLabels(
       return (
         (routing.risk === "Sensitive" && current.choice?.pool === "Light") ||
         (builderPool !== poolsOf(current).builderPool &&
-          !eligibleInPool(model, builderPool))
+          !pools[builderPool].some(
+            ({ model: member, effort }) =>
+              member === model && effort === current.choice?.effort,
+          ))
       );
     },
   );

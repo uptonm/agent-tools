@@ -1,12 +1,24 @@
-import { modelsOut, type Run, type Settings } from "../db/queue";
+import {
+  modelsOut,
+  type Run,
+  type Settings,
+  type TaskRouting,
+} from "../db/queue";
 import { workersOf } from "../workers";
 import { poolsOf } from "./labels";
 import { modelPools } from "./pools";
 import { pickModel, type SelectionInputs } from "./selection";
 
 /** A run from before labels needs at least the Sensitive reviewer floor. */
+export const routingOfRun = (run: Pick<Run, "routing">): TaskRouting =>
+  run.routing ?? {
+    difficulty: "Standard",
+    risk: "Sensitive",
+    raisedByScan: false,
+  };
+
 export const reviewPoolOf = (run: Pick<Run, "routing">) =>
-  run.routing?.risk ?? "Sensitive";
+  routingOfRun(run).risk;
 
 export async function routingInputs(
   userId: string,

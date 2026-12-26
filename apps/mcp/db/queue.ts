@@ -340,6 +340,30 @@ export async function addRun(
   return added.length > 0;
 }
 
+/** Keep what pickup observed only while the same approval and labels still stand. */
+export async function savePickupLabels(
+  userId: string,
+  yes: Approved,
+  labels: TaskLabelState,
+  within: Pick<ReturnType<typeof db>, "update"> = db(),
+): Promise<boolean> {
+  const currentLabels = sql`case when ${tasks.labels}->>'version' = ${tasks.version} then (${tasks.labels}->'state')::jsonb end`;
+  const saved = await within
+    .update(tasks)
+    .set({ labels: { version: yes.version, state: labels } })
+    .where(
+      and(
+        eq(tasks.userId, userId),
+        eq(tasks.issueId, yes.issueId),
+        eq(tasks.version, yes.version),
+        eq(tasks.approvedAt, yes.approvedAt),
+        sql`${currentLabels} is not distinct from ${yes.labels === null ? null : JSON.stringify(yes.labels)}::jsonb`,
+      ),
+    )
+    .returning({ id: tasks.id });
+  return saved.length > 0;
+}
+
 /** Keep the pickup's classification and reserve the run under the same yes. */
 export async function addTaskRun(
   userId: string,
@@ -348,25 +372,16 @@ export async function addTaskRun(
   run: NewRun,
 ): Promise<boolean> {
   return db().transaction(async (transaction) => {
-    const currentLabels = sql`case when ${tasks.labels}->>'version' = ${tasks.version} then (${tasks.labels}->'state')::jsonb end`;
-    const saved = await transaction
-      .update(tasks)
-      .set({ labels: { version: yes.version, state: labels } })
-      .where(
-        and(
-          eq(tasks.userId, userId),
-          eq(tasks.issueId, run.issueId),
-          eq(tasks.version, yes.version),
-          eq(tasks.approvedAt, yes.approvedAt),
-          sql`${currentLabels} is not distinct from ${yes.labels === null ? null : JSON.stringify(yes.labels)}::jsonb`,
-        ),
-      )
-      .returning({ id: tasks.id });
     return (
-      saved.length > 0 &&
+      (await savePickupLabels(userId, yes, labels, transaction)) &&
       (await addRun(
         userId,
-        { ...run, routing: { ...run.routing, ...labels.routing } },
+        {
+          ...run,
+          issueId: yes.issueId,
+          version: yes.version,
+          routing: { ...run.routing, ...labels.routing },
+        },
         transaction,
       ))
     );

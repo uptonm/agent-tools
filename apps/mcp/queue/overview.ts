@@ -29,7 +29,12 @@ import {
 } from "./labels";
 import { findProjects, listIssues, listProjects, readIssues } from "./linear";
 import { lookSoon } from "./look";
-import { pickBuilder, pickReader, routingInputs } from "./routing";
+import {
+  pickBuilder,
+  pickReader,
+  routingInputs,
+  routingOfRun,
+} from "./routing";
 import {
   end,
   endRequests,
@@ -146,9 +151,9 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
         const run = running.get(issue.id);
         const author = run ?? latestBuilders.get(issue.id);
         const reader = author && readers.get(author.id);
-        const routing =
-          run?.routing ??
-          pickupLabels(issue, sameText ? yes.labels : null).routing;
+        const routing = run
+          ? routingOfRun(run)
+          : pickupLabels(issue, sameText ? yes.labels : null).routing;
         const waitingForModel =
           inputs && !isOff(picked.repo)
             ? is === "in line"

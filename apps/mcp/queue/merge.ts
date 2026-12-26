@@ -28,7 +28,12 @@ import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
 import { workersOf } from "../workers";
 import { hubOf, repoOf, reposOff } from "./github";
-import { pickReader, reviewPoolOf, routingInputs } from "./routing";
+import {
+  pickReader,
+  reviewPoolOf,
+  routingInputs,
+  routingOfRun,
+} from "./routing";
 import {
   asksOwner,
   CLEAR_NO,
@@ -274,15 +279,8 @@ async function newReader(
     run,
   );
   if (!choice) return undefined;
-  const { model, pool } = choice;
-  const routing = {
-    ...(run.routing ?? {
-      difficulty: "Standard" as const,
-      raisedByScan: false,
-    }),
-    risk: pool === "Routine" ? ("Routine" as const) : ("Sensitive" as const),
-    choice,
-  };
+  const { model } = choice;
+  const routing = { ...routingOfRun(run), choice };
   const id = randomUUID();
   const specs = await noteOnSpecs(userId, repo);
   const reader = {

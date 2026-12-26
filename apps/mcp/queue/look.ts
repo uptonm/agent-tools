@@ -29,6 +29,7 @@ import {
   readSettings,
   removeRun,
   requestOf,
+  savePickupLabels,
   saveSettings,
   stopping,
   takeBack,
@@ -296,7 +297,9 @@ async function begin(
     labels.routing,
     failed[0],
   );
-  if (!choice) return "waiting";
+  if (!choice) {
+    return (await savePickupLabels(userId, yes, labels)) ? "waiting" : "passed";
+  }
   const id = randomUUID();
   const left = before.find(
     ({ pullRequest, report, question }) => pullRequest || report || question,
