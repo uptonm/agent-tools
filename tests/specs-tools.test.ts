@@ -187,7 +187,7 @@ test("Specs is in the list, off to start with, and only looks", async () => {
     toolbox?.tools.find(({ name }) => name === GET) ?? {};
   expect(description).toContain("Build by approvedText");
   expect(description).toContain("don't build by that");
-  expect(description).toContain("counts until they accept that");
+  expect(description).toContain("counts until a newer version is accepted");
 });
 
 test("whichever file of the specs loads first, in a process of its own, the list has its tools", async () => {
