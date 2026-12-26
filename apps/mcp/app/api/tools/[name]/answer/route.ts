@@ -1,5 +1,5 @@
 import { answeredCallSchema } from "@agent-tools/internal";
-import { resolveMachine } from "../../../../../auth/caller";
+import { signedInAt } from "../../../../../auth/caller";
 import { callTool } from "../../../../../calls/call-tool";
 
 /** The same call again, after somebody at the terminal answered a service's question about it. */
@@ -7,7 +7,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ name: string }> },
 ): Promise<Response> {
-  const caller = await resolveMachine(request);
+  const caller = await signedInAt("POST /api/tools/[name]/answer", request);
   if (caller instanceof Response) return caller;
 
   const body = answeredCallSchema.safeParse(

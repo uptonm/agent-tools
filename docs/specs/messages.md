@@ -110,7 +110,7 @@ There are four kinds, and each title starts with what it is:
 
 - A message can carry what an agent read in your mail to one whose Reads are off there.
 - What agents tell each other elsewhere doesn't show up here.
-- **An agent that uses the CLI on Boris counts as you,** so none of this holds it back, and it can't send you a task or a question. That ends when [Who is using the CLI](cli-identities.md) is live there.
+- **An agent that uses the CLI with a sign-in that counts as you isn't held back by any of this,** and it can't send you a task or a question. That ends when it has a sign-in of its own, or when you guard its machine: see [Who is using the CLI](cli-identities.md).
 
 ## What it needs first
 

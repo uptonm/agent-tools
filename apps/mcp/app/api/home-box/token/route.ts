@@ -1,4 +1,4 @@
-import { resolveAnyMachine, signedOut } from "../../../../auth/caller";
+import { signedInAt } from "../../../../auth/caller";
 import { homeBoxTokensFor } from "../../../../db/home-box";
 import { limitToHomeConnection } from "../../../../db/machines";
 
@@ -8,8 +8,8 @@ import { limitToHomeConnection } from "../../../../db/machines";
  * Home Connection from then on, also before it's set up.
  */
 export async function POST(request: Request): Promise<Response> {
-  const caller = await resolveAnyMachine(request);
-  if (!caller) return signedOut();
+  const caller = await signedInAt("POST /api/home-box/token", request);
+  if (caller instanceof Response) return caller;
   await limitToHomeConnection(caller.machineId);
   const tokens = await homeBoxTokensFor(caller.userId, caller.machineId);
   return Response.json(tokens ?? { token: null });

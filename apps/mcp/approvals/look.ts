@@ -3,7 +3,7 @@ import type { Tool } from "@agent-tools/internal";
 import { mayCall } from "../access/may-call";
 import type { AgentCaller } from "../auth/caller";
 import { type FoundTool, findTool } from "../calls/run-tool";
-import { findAgent } from "../db/agents";
+import { findAgentToCarryOut } from "../db/agents";
 import {
   endRequest,
   listRequests,
@@ -31,7 +31,7 @@ export async function findAllowed(
 ): Promise<Allowed | undefined> {
   const { userId, agentId, service, connection } = request;
   const found = await findTool(userId, request.tool);
-  const caller = await findAgent(userId, agentId);
+  const caller = await findAgentToCarryOut(userId, agentId);
   if (!found || !caller) return undefined;
   if (!isAsShown(found.tool, request.input)) return undefined;
   if (mayCall(caller, found.toolbox, found.tool) === "refuse") {

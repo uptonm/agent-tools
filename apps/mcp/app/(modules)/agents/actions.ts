@@ -9,7 +9,6 @@ import { offeredToolboxes } from "../../../calls/run-tool";
 import {
   allowAgent,
   changePermissions,
-  disconnectAgent,
   findAgent,
   resetPermissions,
   setToolList,
@@ -18,6 +17,7 @@ import { pauseAgents, resumeAgents } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
 import { lookSoon } from "../../../queue/look";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
+import { disconnect as disconnectFor } from "./disconnect";
 import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
 
@@ -98,6 +98,6 @@ export async function resume() {
 }
 
 export async function disconnect(form: FormData) {
-  await withdrawEmpty(await disconnectAgent(await requireOwner(), idIn(form)));
+  await disconnectFor(await requireOwner(), idIn(form));
   show();
 }

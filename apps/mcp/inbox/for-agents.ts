@@ -3,6 +3,7 @@ import { z } from "zod";
 import { exactCall, inputsOf } from "../approvals/exact-call";
 import { actionOf, findWaiting, isLate } from "../approvals/look";
 import { findToolIn } from "../calls/run-tool";
+import { isCliPlace } from "../db/sign-ins";
 import {
   askerOf,
   findDecision,
@@ -44,7 +45,15 @@ const LOOKS = { onlyLooks: true } as const;
 interface Asker {
   readonly name: string;
   readonly address?: string;
+  /** Instead of an address, for one that signed in from a machine: nobody proved it. */
+  readonly saysItIs?: string;
 }
+
+/** An agent as the owner's page shows it: by its address, or by what it says about itself. */
+const agentAt = (name: string, returnsTo: string): Asker =>
+  isCliPlace(returnsTo)
+    ? { name, saysItIs: returnsTo }
+    : { name, address: returnsTo };
 
 interface Item {
   readonly id: string;
@@ -70,7 +79,7 @@ function requestItem(request: Request, tool: Tool | undefined): Item {
   const title = titleOf(request.service, request.tool);
   const action = actionOf(request, tool) ?? (tool && inputsOf(request, tool));
   const call = action ? `${title}: ${quoted(action, MOST_ACTION)}` : title;
-  const agent = { name: agentName, address: agentReturnsTo };
+  const agent = agentAt(agentName, agentReturnsTo);
   // Then the owner decides about the service's question, and not only about the call.
   const { question, changedAt } = request;
   const asks =
@@ -98,7 +107,9 @@ async function decisionItem(decision: LookedUp | Unreadable): Promise<Item> {
     ...{ id, kind, state: status === "stuck" ? "stuck" : "waiting" },
     askedBy:
       askers.length > 0
-        ? askers.map(({ name, returnsTo }) => ({ name, address: returnsTo }))
+        ? askers.map(({ name, returnsTo }) =>
+            returnsTo === undefined ? { name } : agentAt(name, returnsTo),
+          )
         : [{ name: by }],
     summary,
     ...waitingSince(createdAt),
@@ -234,7 +245,7 @@ function decisionInFull(decision: LookedUp | Unreadable) {
     ...(choices && {
       choices: choices.map(({ value, label, words, from }) => ({
         ...{ id: value, label, words },
-        ...(from && { from: { name: from.name, address: from.returnsTo } }),
+        ...(from && { from: agentAt(from.name, from.returnsTo) }),
       })),
     }),
     ...(details !== undefined && { details }),

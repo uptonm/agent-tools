@@ -4,6 +4,7 @@ import {
   ToolError,
   type Values,
 } from "@agent-tools/internal";
+import type { AgentCaller, MachineCaller } from "../auth/caller";
 import { readSignIn } from "../connect/oauth-tokens";
 import { pick, serverAppOf, settingsOf } from "../connect/saved";
 import { readConnection } from "../db/connections";
@@ -100,16 +101,7 @@ export function toolContext(userId: string, connector: Connector): ToolContext {
 
 /** Whose call it is, and which agent or machine makes it. */
 export type CalledBy =
-  | {
-      readonly kind: "agent";
-      readonly userId: string;
-      readonly agentId: string;
-    }
-  | {
-      readonly kind: "machine";
-      readonly userId: string;
-      readonly machineId: string;
-    };
+  Pick<AgentCaller, "kind" | "userId" | "agentId" | "machine"> | MachineCaller;
 
 /**
  * What the tools of a part of Agent Tools itself get to work with: who calls
@@ -120,7 +112,10 @@ export function ownContext(caller: CalledBy): ToolContext {
     userId: caller.userId,
     calledBy:
       caller.kind === "agent"
-        ? { agentId: caller.agentId }
+        ? {
+            agentId: caller.agentId,
+            ...(caller.machine && { onMachine: true }),
+          }
         : { machineId: caller.machineId },
     keys: {
       async read() {

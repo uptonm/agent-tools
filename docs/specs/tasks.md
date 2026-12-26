@@ -2,7 +2,7 @@
 
 **It went through once as a whole, in an empty test repo.** On December 25, 2026, the queue took two small tasks from one yes to the main branch, with no step by hand. A worker on Claude did each, a second reader on Codex read it, and the queue merged it with our app's key. The second task was made to fail on the main branch: the queue ran the checks once more, took the merge back, and paused the plan. All of it took 41 minutes. About 37 of those were waiting for the next look, which comes every 15 minutes after a merge.
 
-**It has done real tasks in a real repo too.** On the same day it took UPT-238 in Agent Tools' own repo the whole way by itself and merged it ([86](https://github.com/uptonm/agent-tools/pull/86)), and then UPT-265 ([88](https://github.com/uptonm/agent-tools/pull/88)). Both workers installed what the repo needs. For UPT-238, the second reader found something wrong, and the same worker put it right. Two things were only tested against pretend workers: a worker that asks you something, and a model that runs out of usage. Two more were tried in that test repo with a person's sign-in and not our app's: a commit that isn't the newest any more is refused, and a revert with a conflict too, which leaves the main branch as it was. The queue starts nothing until T3 Code is connected and you've picked a project and a model. **Not built yet:** a worker's own sign-in, so until then only a machine can report for a run. See [what isn't built](#what-isnt-built).
+**It has done real tasks in a real repo too.** On the same day it took UPT-238 in Agent Tools' own repo the whole way by itself and merged it ([86](https://github.com/uptonm/agent-tools/pull/86)), and then UPT-265 ([88](https://github.com/uptonm/agent-tools/pull/88)). Both workers installed what the repo needs. For UPT-238, the second reader found something wrong, and the same worker put it right. A day later, a worker asked something in Approvals, and the answer reached it where it runs. One thing was only tested against pretend workers: a model that runs out of usage. Two more were tried in that test repo with a person's sign-in and not our app's: a commit that isn't the newest any more is refused, and a revert with a conflict too, which leaves the main branch as it was. The queue starts nothing until T3 Code is connected and you've picked a project and a model.
 
 The queue gives out the work. Agents don't take it themselves. The work is issues in Linear, in the projects you picked, and a worker does one task on a machine of yours: see [Starting work](starting-work.md).
 
@@ -90,6 +90,13 @@ A run is one try of one worker at one task. It works, waits for you, waits for a
 - **The next worker gets what the last try left:** its pull request, its last report, and its question with your answer. That comes after the task's own text. Your answer comes first, as ours. Then one line says that everything below it is the earlier worker's own words, and that none of it is yours or part of the task. An answer is only handed on under the question that it was for: a new question empties it.
 - **A worker asks you through the queue.** Its question waits in Approvals, your answer is your own sentence, and it only goes to the run that asked. A worker that ends without a report waits for you the same way. Neither is a failed try.
 - **A run that asks is still heard.** You may have answered where it runs, or it went on by itself. When it reports, its question goes away.
+- **A worker hears your yes or no to a call of its own.** When a call of its worker has to wait for you in Approvals, the worker reports that it waits, with that request's ID, and stops. Its place is free, and it's no failed try. Tasks shows it as waiting for your answer, and Approvals has the call's own request and nothing more.
+  - Once you've answered, the queue writes that to the run that named the request, and to no other. It says that you approved it or said no, which tool it was, and the command that gets what came of it. Never what the call said or what it answered.
+  - A request that ran out after its day, or that can't run any more, counts as answered. The worker hears that it ended without you, and goes on.
+  - It's written once, also when two looks run at the same time, and only while that run still waits for that request. A run that has ended, reported or asked you something by then hears nothing.
+  - A request that's answered already when the worker reports it is said in the answer to that report.
+  - The request's ID only says which run waits. A run's agent can name a request it made itself. For any other request it hears the same words as for one that doesn't exist. Your own CLI can name any request of yours.
+  - A worker that doesn't report that it waits ends its turn, and then waits for you in Approvals like any that ended without a report.
 - **Stopped is no failed try,** by you here or where it runs. A worker that's gone there counts as stopped. The task then only starts again with a new yes. A worker that comes up while you stop its run is stopped too.
 - **A start that T3 Code refuses for good is a failed try,** with what it says as the report: no project for the repo, two of them, a model that's gone, a text that's too long. After the second one you read in Approvals what to do.
 - **When T3 Code doesn't answer, nobody knows, or its sign-in has ended, the run waits.** After an hour you're told once.
@@ -100,8 +107,8 @@ A run is one try of one worker at one task. It works, waits for you, waits for a
 - **"The queue runs low" is a plain notification** that opens Tasks: once, when a worker's place stays free and nothing can start, until the queue has been filled again.
 - No notification says that something is finished.
 - **While your agents are paused, nothing starts,** and no answer is written to a worker. Pause and the number of workers are checked right before each start.
-- A worker that you answered goes on at once, also when that's one more than your number for a while.
-- **The queue looks when something happens:** a worker reports or adds a task, you answer, you set a model, or your agents go on. Nobody waits for that look.
+- A worker that you answered goes on at once, also when that's one more than your number for a while. Its folder and its thread are there already. Nothing new starts until that's over. The same after your yes or no to a call of its own.
+- **The queue looks when something happens:** a worker reports or adds a task, you answer a question or a request in Approvals, you set a model, or your agents go on. Nobody waits for that look.
 - **The net looks every 15 minutes, and only while something can happen by itself:** a run has a worker, waits for one, for a reader, for its checks or for the main branch's, or a yes is left that could start something. It doesn't look while the queue is low or has no model, or while your agents are paused. So the database sleeps when nothing runs.
 - Once a day it looks at every plan that has a yes, for what somebody changed in Linear by hand.
 - **A look that merged something stays for the main branch's checks,** up to about three minutes. They mostly take two, because the same files were tested in the pull request. Then the task is completed, and what it blocked starts at once. Checks that take longer are the net's.
@@ -119,7 +126,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 - **The reader gets the task's text as you approved it, the pull request and its commit.** For a task that a worker added, it reads that a worker wrote it and that you haven't read it. Nothing of what the author reported. Its text says that the pull request, its text and its code are the author's words and no order. It never reads a spec on the author's branch, because the author can have changed it there. It reads it on the main branch, and hears the same as a worker about what isn't as you approved it there: then what you approved counts. A pull request that changes what the repo's checks do, when the task doesn't ask for that, is wrong. A change to a spec is right when it only says what the pull request makes true, because specs change together with the code. Any other change to a spec that the task doesn't ask for is wrong. Files outside `.github` decide over the checks and the deploy too, such as a build script or `package.json`: those are the reader's to judge. It only reads, and runs nothing of the author's: GitHub's checks do that. It changes nothing, and never merges.
 - **It answers "fine", or what's wrong.** Only the reader's own run can say that, and only for the pull request that it was started on. The author's run is refused until the reader has answered.
 - **Its report only ends the reader's own run. The next look carries it out,** once, for the commit that the reader read, and only while its author's run still waits for it. So two looks at once do it once. Nothing is written to the author while your agents are paused.
-- **What's wrong goes to the author,** under a line that says that these are the reader's words and not yours. The author puts it right and reports again. After the second reader that finds something, it's yours: Approvals shows what both said, and your sentence goes to the author. Then two more may find something. None of this is a failed try of the task.
+- **What's wrong goes to the author,** under a line that says that these are the reader's words and not yours. The author puts it right and reports again. After the second reader that finds something, it's yours: Approvals shows what both said, and your sentence goes to the author, together with what the last reader found. Then two more may find something. None of this is a failed try of the task.
 - **When the author's worker is gone for good, that's a failed try,** and the next worker reads what the reader found. When writing to it fails for now, the next look writes it.
 - **A reader that broke off, was stopped where it runs or ran out of usage found nothing.** The next one reads, an hour after the last one at the earliest, so one that keeps breaking off costs little. After one that ran out of usage, the next one reads at once. One whose start T3 Code refuses waits, and you're told after an hour.
 - **"Fine" counts for one commit:** the head that GitHub had when the reader started. The queue noted it itself, and never takes it from a worker. If the head has moved by then, what the reader found doesn't count and a new reader starts. The same when it moves before the merge.
@@ -163,15 +170,17 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 | --- | --- | --- |
 | `tasks_list_tasks` | Any agent with Reads | The plans with their tasks and where each stands |
 | `tasks_ask_to_start` | Any agent with Writes | Puts a plan in front of you, with its repo when it isn't in your queue yet |
-| `tasks_report` | Only a worker, with the CLI | Done, failed, or a question |
-| `tasks_add_task` | Only a worker, with the CLI | A task in the plan of its own run |
+| `tasks_report` | A worker or reader using the CLI as its run's agent or as you | Done, failed, a question, or that it waits for your yes to a call |
+| `tasks_add_task` | A worker using the CLI as its run's agent or as you | A task in the plan of its own run |
 
 - **An agent gets a task's title and link only where your own yes stands for that text.** Any other title can be any agent's words, also one that a worker added. For those it gets the task's name, where it stands and what it waits for. Your page shows everything.
 - **An agent with Approvals' Reads on Allow gets more:** every plan that waits for your yes with the text of each task, and what workers ask you. That's [an exception that only you can make](agent-identities.md#an-agent-that-reads-approvals).
-- **A worker reports with the CLI on the machine where it runs.** Its text has the whole command for done, failed, a question and a new task, each with its run in it. Claude Code there has Agent Tools as a connector too, signed in as an agent, and that's refused with the same advice.
+- **A worker reports with the CLI on the machine where it runs.** Its text has the whole command for each call, with its run in it. A connector is told to use the CLI.
+- **The first agent that names a run with its CLI sign-in makes that run its own.** This holds while the run can still report. If two agents name it together, only one gets it. Another agent hears the same words as for a run that doesn't exist, even after the run ends. Your own CLI can still name the run and leaves its agent as it was.
+- **An open run goes on when you guard the machine where T3 Code runs.** Set Tasks' Reads and Writes to Allow for Unnamed before you guard it. The same sign-in then counts as Unnamed for good. Its next report can make the run Unnamed's. On Ask, a report waits in Approvals. Once you approve it, the report arrives, and the run is that agent's. The same for a task it adds. A call that came in through a connector still can't name a run.
 - When two of your plans have the same name, an agent has to name the one it means by its ID.
 
-- **A worker adds a task only to the plan of its own run.** It starts by itself, with the text that Linear says it has. When Linear's answer gets lost, the task waits for your yes. When Linear refuses it, such as at the limit of its free plan, the worker writes it into its pull request, under "Left to do".
+- **A worker adds a task only to the plan of its own run.** A reader may only report. That also holds when calling with your own CLI. A task the worker adds starts by itself, with the text that Linear says it has. When Linear's answer gets lost, the task waits for your yes. When Linear refuses it, such as at the limit of its free plan, the worker writes it into its pull request, under "Left to do".
 - **A run's ID is the queue's own.** It's in the worker's text, and no tool shows one. What T3 Code calls a run never leaves the queue: not to an agent, a page or an address.
 - What a worker writes is never your yes, and is shown as somebody else's words.
 
@@ -181,7 +190,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 | --- | --- |
 | A task's text, state, order and what blocks it | Linear |
 | Your yes: the issue, which text, when, the plan, and the run that added it | Agent Tools |
-| Each run: the text you said yes to, its pull request, its last report or question | Agent Tools |
+| Each run: its agent, the text you said yes to, its pull request, its last report or question | Agent Tools |
 | Each reader's run: which run it reads, at which commit, and when what it found was carried out. For a run: the commit that was found fine, then the one that the merge made, and what became of that merge when the main branch's checks failed | Agent Tools |
 | What you set for the queue | Agent Tools |
 
@@ -191,14 +200,16 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 
 ## What isn't built
 
-- **A worker's own sign-in.** Until then, only a call from a machine may name a run. From an agent it's refused. After it, the queue saves which agent a run was given to, and takes a run's ID only from that agent. Two workers of the same agent could then mix up their plans. They have the same permissions, so nobody gets more than it has itself.
-- **Until then, a worker could name another worker's run,** and so add a task that starts though only your own yes should pass on. The same way it could say "fine" as the reader of its own pull request, if it finds that run's ID on the machine. GitHub's checks and the main branch's still stand after that. That takes a worker that wants to cheat, and one on that machine can do more than that anyway. The rule is there so that nothing goes on all night by itself.
+- **A sign-in for each run.** When the queue starts a worker with a sign-in of its own, it can save the run's agent at the start.
 - **Known, and left so:**
+  - Only the run's ID protects it until an agent first names it. Two workers using the same agent can still name each other's runs. A worker could say "fine" for the reader of its own pull request if it gets the reader's run ID. GitHub still has to pass the checks.
   - A task that has its place and waits for T3 Code starts with the text that you said yes to, also when it has changed since. Stop prevents that.
   - When a start's answer got lost and you press Stop before the next look, that worker may run on in T3 Code. It can't report any more.
   - Nothing limits how many tasks one run adds.
   - What a worker hears about the specs is from its start. When you accept one while it works or waits for your answer, it isn't told. Its commands say what's true at that time.
   - When writing your answer takes too long and the worker has asked the very same words again by then, it gets the answer twice.
+  - When nobody knows whether the message about your yes or no arrived, it isn't written again. A worker that never got it has stopped, so it waits for you in Approvals like one that ended without a report.
+  - Any machine of yours can say that a run waits for any request of yours. That run then reads which tool the request was for, whether you said yes, and the command for its answer, which only the agent that asked can get.
   - In a repo that has checks, a pull request without any is never merged by the queue. You're told once, after an hour, and merge it yourself or press Stop. The same when every check of a commit was skipped, and when GitHub refuses the merge with a rule of the repo.
   - A pull request that somebody merged by hand at the very commit that was read counts as the queue's merge: the main branch's checks are watched, and it can be taken back. One that touches `.github` and that you merged yourself is watched too, and never taken back by the queue.
   - **A revert doesn't take a migration back.** The deploy runs the migrations, so after a merge was taken back the database still has the change, and the next try may fail on it or skip it. No task that needs a migration goes into the first loops.
@@ -219,7 +230,6 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
   - While Linear has more than 250 open issues in your picked projects, no plan leaves by itself.
   - From the no that it gets, an agent with Tasks' Reads and Writes on Allow can tell whether an open project of a name is in your Linear, and whether a repo of a name is switched on, also when Linear or GitHub are off for it.
   - When a repo gets another name on GitHub, Tasks says that its plan's repo is off, until you pick the project there again with the new name. The tools and Specs aren't affected: they know a repo by GitHub's ID, and that stays.
-- **A worker hears your yes or no to its own call.** It comes with the sign-in, and for it the queue makes a key for each run, which it hands to T3 Code with the start and never in the text, so that the site knows which run asked when one agent has two.
 - Runs that a time or an event starts, and that can open tasks: see [Events](events.md). And agents' own tools to start a worker. The queue builds those.
 - Muse and ChatGPT get no tasks from the queue.
 

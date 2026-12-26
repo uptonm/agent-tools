@@ -1,5 +1,5 @@
 {
-  "id": "19f1289d-8642-4ae6-9009-75f07eef7972",
+  "id": "cf537887-0774-4338-ba96-67409f491f57",
   "prevId": "d4ce21b0-fbc4-4ad6-bd25-d40e5c009e08",
   "version": "7",
   "dialect": "postgresql",
@@ -957,12 +957,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "asked_by": {
-          "name": "asked_by",
-          "type": "json",
-          "primaryKey": false,
-          "notNull": false
-        },
         "ends_at": {
           "name": "ends_at",
           "type": "timestamp with time zone",
@@ -1368,6 +1362,36 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "agent_name": {
+          "name": "agent_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "runs_as": {
+          "name": "runs_as",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "in_container": {
+          "name": "in_container",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "root_by": {
+          "name": "root_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reads_token_hashes": {
+          "name": "reads_token_hashes",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -2294,13 +2318,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "has_leftovers": {
-          "name": "has_leftovers",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {},
@@ -2411,6 +2428,222 @@
           "columns": ["user_id", "folder", "repo_id", "path"]
         }
       },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.agent_sign_ins": {
+      "name": "agent_sign_ins",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "machine_name": {
+          "name": "machine_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "system": {
+          "name": "system",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "runs_as": {
+          "name": "runs_as",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "in_container": {
+          "name": "in_container",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "root_by": {
+          "name": "root_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_machine_ids": {
+          "name": "read_machine_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::uuid[]"
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "from_machine_id": {
+          "name": "from_machine_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "agent_sign_ins_named": {
+          "name": "agent_sign_ins_named",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "machine_name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"agent_sign_ins\".\"from_machine_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_sign_ins_agent_id_index": {
+          "name": "agent_sign_ins_agent_id_index",
+          "columns": [
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "agent_sign_ins_agent_id_agents_id_fk": {
+          "name": "agent_sign_ins_agent_id_agents_id_fk",
+          "tableFrom": "agent_sign_ins",
+          "tableTo": "agents",
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "agent_sign_ins_from_machine_id_machines_id_fk": {
+          "name": "agent_sign_ins_from_machine_id_machines_id_fk",
+          "tableFrom": "agent_sign_ins",
+          "tableTo": "machines",
+          "columnsFrom": ["from_machine_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "agent_sign_ins_token_hash_unique": {
+          "name": "agent_sign_ins_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": ["token_hash"]
+        },
+        "agent_sign_ins_from_machine_id_unique": {
+          "name": "agent_sign_ins_from_machine_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["from_machine_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.said_separate": {
+      "name": "said_separate",
+      "schema": "",
+      "columns": {
+        "machine_id": {
+          "name": "machine_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "said_at": {
+          "name": "said_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "said_separate_machine_id_machines_id_fk": {
+          "name": "said_separate_machine_id_machines_id_fk",
+          "tableFrom": "said_separate",
+          "tableTo": "machines",
+          "columnsFrom": ["machine_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

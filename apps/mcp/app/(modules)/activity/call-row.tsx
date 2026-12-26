@@ -12,7 +12,8 @@ import { ago, durationOf } from "../../../server/time";
 import { ToolboxTile } from "../../../services/toolbox-tile";
 import { deedOf, wordsOf } from "../../../services/words";
 import { toolboxes } from "../../../toolboxes";
-import { Address, Name, Untrusted } from "../../untrusted";
+import { AgentPlace } from "../../agent-place";
+import { Name, Untrusted } from "../../untrusted";
 import styles from "./call-row.module.css";
 
 export type Call = Awaited<ReturnType<typeof listCalls>>[number];
@@ -79,7 +80,15 @@ export function CallRow({ call }: { call: Call }) {
       }
       title={
         <span className={styles.line}>
-          <Name text={call.machine ?? call.agent ?? ""} />{" "}
+          {/* The owner's own call says so. So every name that stands alone is an agent's, also one that's called like a machine. */}
+          {call.machine === null ? (
+            <Name text={call.agent ?? ""} />
+          ) : (
+            <>
+              <span className="own-says">You, on</span>{" "}
+              <Name text={call.machine} />
+            </>
+          )}{" "}
           <span className="ls-trunc">
             <span className="ls-muted">
               {asked
@@ -97,8 +106,7 @@ export function CallRow({ call }: { call: Call }) {
           <span className={styles.line}>
             {call.agentReturnsTo !== null && (
               <>
-                <span className="ls-sr">at</span>{" "}
-                <Address text={call.agentReturnsTo} />{" "}
+                <AgentPlace text={call.agentReturnsTo} />{" "}
               </>
             )}
             {via && <Badge icon={VIA[via].icon}>{VIA[via].label}</Badge>}

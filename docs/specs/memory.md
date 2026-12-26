@@ -59,7 +59,7 @@ A permission from you holds only for what you named, such as that one issue, and
 
 - **A memory can be wrong, or planted.** An agent that reads a bad page can store what it says, and a worker can recall it later. The evidence is shown. Nothing judges whether it's good.
 - **An agent can say the wrong thing about what a memory is about.** Then it also reaches agents that may not read that connector.
-- **Workers count as you** until they have [sign-ins of their own](cli-identities.md), so they get what's about every connector. The page still says which run wrote something.
+- **Workers count as you** until T3 Code's machine is [Guarded](cli-identities.md#three-kinds-of-machine), so they get what's about every connector. The page still says which run wrote something.
 - **Search looks for words.** An agent that never tries other words can miss a memory.
 
 ## Not for now

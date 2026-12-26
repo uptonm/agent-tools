@@ -5,7 +5,7 @@ import {
   type Tool,
 } from "@agent-tools/internal";
 import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
-import { agentsPage } from "../auth/mcp-address";
+import { agentPage, agentsPage } from "../auth/mcp-address";
 import type { Toolbox } from "../toolboxes";
 import { settingOf } from "./permissions";
 
@@ -70,10 +70,30 @@ export function mayHear(
 export const PAUSED =
   "The owner paused all agents, so you can't use any tool now. Nothing was changed. Don't try again until they tell you to go on.";
 
+/**
+ * The same for the sign-in that was the owner's own on a machine, and counts
+ * as "Unnamed". The owner may sit there themselves, so it says whose call this
+ * is and names the page where they change it. Nothing gets past what's off,
+ * and nothing that a call says makes it the owner's.
+ */
+function refusalForUnnamed(
+  caller: Caller & { kind: "agent" },
+  machine: string,
+  what: string,
+): string {
+  const whose = `The sign-in on ${machine} counts as Unnamed, not as its owner.`;
+  return isStopped(caller)
+    ? `${whose} All agents are paused, so it can't use any tool now. Nothing was changed. The owner resumes them at ${agentsPage()}.`
+    : `${whose} Unnamed may not use ${what} there. The owner can change that at ${agentPage(caller.agentId)}.`;
+}
+
 /** What to tell an agent that may not use `what`, and where its owner can change that. */
 export function refusalFor(caller: Caller, what: string): string {
   if (caller.kind === "agent" && caller.isWaiting) {
     return `The owner hasn't allowed this agent yet, so it can't use any tool. They can do that at ${agentsPage()}. Then try again.`;
+  }
+  if (caller.kind === "agent" && caller.machine?.isUnnamed) {
+    return refusalForUnnamed(caller, caller.machine.name, what);
   }
   return isStopped(caller)
     ? PAUSED

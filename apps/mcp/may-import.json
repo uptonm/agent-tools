@@ -11,7 +11,7 @@
     "services/words",
     "toolboxes"
   ],
-  "auth": ["access", "db/agents", "db/machines", "server"],
+  "auth": ["access", "db/agents", "db/machines", "server", "sign-ins"],
   "calls": [
     "access",
     "approvals",
@@ -80,6 +80,7 @@
     "approvals/exact-call",
     "approvals/look",
     "calls/run-tool",
+    "db/sign-ins",
     "decisions/look",
     "notify/quoted",
     "repo-texts/address",
@@ -111,6 +112,7 @@
   "proxy": ["auth/clerk"],
   "public": [],
   "queue": [
+    "approvals/asked",
     "calls/tool-context",
     "clock/daily",
     "clock/job",
@@ -141,6 +143,7 @@
   ],
   "server": [],
   "services": ["packages/design-kit", "toolboxes"],
+  "sign-ins": [],
   "suggestions": [
     "db/suggestions",
     "decisions",
