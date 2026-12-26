@@ -21,6 +21,13 @@ export function bodySecret({ path }: ApiRoute, name: string): boolean {
 /** Protect authored values when the service sends them back as well. */
 export function secretField(path: string, name: string): boolean {
   if (
+    /^(?:protectionBypass|aliasProtectionBypass|deployHooks|env|vsmValue|legacyValue|encryptedValue)$/i.test(
+      name,
+    )
+  )
+    return true;
+  if (path.startsWith("/v4/aliases/") && name === "microfrontends") return true;
+  if (
     /^(?:emailInviteCodes?|inviteCode|joinCode|inviteUrl|joinUrl)$/i.test(name)
   )
     return true;

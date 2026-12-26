@@ -170,12 +170,42 @@ test("Vercel approval input hides route and proxy authentication settings", () =
   expect(shown).not.toContain("opaque-query-fixture");
 });
 
+test("Vercel API tools keep team membership, sign-in and cross-project lists out", () => {
+  for (const [method, path] of [
+    ["PATCH", "/v1/teams/{teamId}/members/{uid}"],
+    ["POST", "/v2/teams/{teamId}/members"],
+    ["DELETE", "/v1/teams/{teamId}/members/{uid}"],
+    ["GET", "/v1/integrations/configuration/{id}"],
+    ["GET", "/v1/integrations/configurations"],
+    ["GET", "/v4/aliases"],
+    ["GET", "/v1/microfrontends/groups/{groupId}/projects"],
+    ["GET", "/v1/teams/{teamId}/feature-flags/settings"],
+    ["GET", "/v2/vercel-ci/invocations"],
+  ] as const) {
+    expect(generated.api.leftOut).toContainEqual({ method, path });
+    expect(generated.api.config.never({ method, path })).toBeDefined();
+  }
+});
+
 test("Vercel API access, the own project, secrets and a missing group through MCP", async () => {
   const stack = await startWithOwnHosts();
   const original = globalThis.fetch;
   let sends = 0;
   let recoveries = 0;
   let canFindOwnProject = true;
+  let movesAlias = false;
+  let readsOfMovingAlias = 0;
+  const deploymentAnswers = {
+    publicLabel: "Fixture alias",
+    deployHooks: [{ url: "https://hooks.example/fixture-hook" }],
+    protectionBypass: { "opaque-fixture-map-key": { note: "fixture" } },
+    environment: {
+      env: { NAME: "opaque-fixture-env" },
+      vsmValue: "opaque-fixture-vsm",
+      legacyValue: "opaque-fixture-legacy",
+      encryptedValue: "opaque-fixture-encrypted",
+    },
+  };
   globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
@@ -194,6 +224,12 @@ test("Vercel API access, the own project, secrets and a missing group through MC
         return Response.json({ id: "prj_agent-tools", name: "agent-tools" });
       if (url.pathname === "/v10/projects")
         return Response.json({ projects: [] });
+      if (url.pathname === "/v13/deployments/dpl_other")
+        return Response.json({ projectId: "prj_shop" });
+      if (url.pathname === "/v13/deployments/dpl_own")
+        return Response.json({ projectId: "prj_agent-tools" });
+      if (url.pathname === "/v13/deployments/dpl_unknown")
+        return Response.json({ projectId: null });
       expect(url.searchParams.get("teamId")).toBe("team_1");
       expect(init?.redirect).toBe("manual");
       sends++;
@@ -206,6 +242,25 @@ test("Vercel API access, the own project, secrets and a missing group through MC
         });
       if (url.pathname === "/v2/sandboxes/snapshots")
         return Response.json({ snapshots: [] });
+      if (url.pathname === "/v1/security/firewall/team-config/projects")
+        return Response.json({ projects: [{ projectId: "prj_shop" }] });
+      if (/^\/v2\/deployments\/[^/]+\/aliases$/.test(url.pathname))
+        return Response.json({ aliases: [deploymentAnswers] });
+      if (url.pathname === "/v4/aliases/alias_other") {
+        readsOfMovingAlias++;
+        return Response.json({
+          ...deploymentAnswers,
+          projectId:
+            movesAlias && readsOfMovingAlias === 2
+              ? "prj_agent-tools"
+              : "prj_shop",
+        });
+      }
+      if (url.pathname === "/v4/aliases/alias_own")
+        return Response.json({
+          ...deploymentAnswers,
+          projectId: "prj_agent-tools",
+        });
       if (url.pathname === "/v2/sandboxes") {
         recoveries++;
         return Response.json({ error: "busy" }, { status: 503 });
@@ -306,6 +361,59 @@ test("Vercel API access, the own project, secrets and a missing group through MC
     expect(hidden.isError).not.toBe(true);
     expect(hidden.text).not.toContain(FAKE_ENV_VALUE);
 
+    const alias = callFor("/v4/aliases/{idOrAlias}");
+    const deploymentAliases = callFor("/v2/deployments/{id}/aliases");
+    for (const shown of [
+      await callAs(await caller(), alias.name, { idOrAlias: "alias_other" }),
+      await callAs(await caller(), deploymentAliases.name, { id: "dpl_other" }),
+    ]) {
+      expect(shown.isError).not.toBe(true);
+      expect(shown.text).toContain("Fixture alias");
+      expect(shown.text).not.toContain("opaque-fixture-");
+      expect(shown.text).not.toContain("fixture-hook");
+    }
+    const beforeDeployments = sends;
+    for (const id of ["dpl_own", "dpl_unknown"]) {
+      expect(
+        (await callAs(await caller(), deploymentAliases.name, { id })).isError,
+      ).toBe(true);
+    }
+    expect(sends).toBe(beforeDeployments);
+    expect(
+      (await callAs(await caller(), alias.name, { idOrAlias: "alias_own" }))
+        .isError,
+    ).toBe(true);
+    movesAlias = true;
+    readsOfMovingAlias = 0;
+    expect(
+      (await callAs(await caller(), alias.name, { idOrAlias: "alias_other" }))
+        .isError,
+    ).toBe(true);
+
+    const projectConfigs = callFor(
+      "/v1/security/firewall/team-config/projects",
+    );
+    const beforeProjectConfigs = sends;
+    expect(
+      (await callAs(await caller(), projectConfigs.name, { projectIds: ", " }))
+        .isError,
+    ).toBe(true);
+    expect(
+      (
+        await callAs(await caller(), projectConfigs.name, {
+          projectIds: "prj_shop, prj_agent-tools",
+        })
+      ).isError,
+    ).toBe(true);
+    expect(sends).toBe(beforeProjectConfigs);
+    expect(
+      (
+        await callAs(await caller(), projectConfigs.name, {
+          projectIds: "prj_shop",
+        })
+      ).isError,
+    ).not.toBe(true);
+
     const ownByName = await callAs(await caller(), env.name, {
       idOrName: "agent-tools",
       id: "env_key",
@@ -324,10 +432,11 @@ test("Vercel API access, the own project, secrets and a missing group through MC
       slug: "agent-tools",
     });
     expect(ownByQuery.isError).toBe(true);
-    const teamFlags = callFor("/v1/teams/{teamId}/feature-flags/settings");
+    const accessRequest = callFor("/v1/teams/{teamId}/request/{userId}");
     const beforeForeign = sends;
-    const foreign = await callAs(await caller(), teamFlags.name, {
+    const foreign = await callAs(await caller(), accessRequest.name, {
       teamId: "other-team",
+      userId: "user_fixture",
     });
     expect(foreign.isError).toBe(true);
     expect(foreign.text).toContain("different team");

@@ -1,7 +1,7 @@
 import { pathPart, type ToolContext, ToolError } from "@agent-tools/internal";
 import type { ApiRequest } from "@agent-tools/internal/api";
 import { z } from "zod";
-import { vercelAccess, vercelUrl } from "./access";
+import { type VercelApiAccess, vercelUrl } from "./access";
 
 const project = z.object({ id: z.string().min(1), name: z.string().min(1) });
 const projectDomains = z.object({
@@ -18,7 +18,20 @@ const teamProjects = z.object({
 const domainsOfProject = z.object({
   domains: z.array(z.object({ name: z.string() })),
 });
+const projectOfTarget = z.object({ projectId: z.string().min(1) });
 type OwnProject = z.infer<typeof project>;
+const aliasPath = /^\/v4\/aliases\/[^/]+$/;
+
+const projectLists = new Map([
+  ["/v2/connect/connectors", "projectId"],
+  ["/v2/sandboxes", "project"],
+  ["/v2/sandboxes/drives", "projectId"],
+  ["/v2/sandboxes/sessions", "project"],
+  ["/v2/sandboxes/snapshots", "project"],
+  ["/v1/observability/metrics/attributes", "projectId"],
+  ["/v1/observability/metrics/schema", "projectId"],
+  ["/v1/security/firewall/team-config/projects", "projectIds"],
+]);
 
 const named = (value: string, own: OwnProject) => {
   const lower = value.toLowerCase();
@@ -68,7 +81,7 @@ function bodyMentions(
 async function readJson<Schema extends z.ZodType>(
   path: string,
   query: URLSearchParams,
-  access: Awaited<ReturnType<typeof vercelAccess>>,
+  access: VercelApiAccess,
   schema: Schema,
 ) {
   const response = await fetch(vercelUrl(path, query, access.team), {
@@ -76,15 +89,17 @@ async function readJson<Schema extends z.ZodType>(
     redirect: "manual",
     signal: AbortSignal.timeout(15_000),
   });
-  if (!response.ok) return undefined;
-  return schema.safeParse(await response.json()).data;
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    return undefined;
+  }
+  return schema.safeParse(await response.json().catch(() => undefined)).data;
 }
 
 async function ownProjects(
-  context: ToolContext,
+  access: VercelApiAccess,
   hosts: readonly string[],
 ): Promise<OwnProject[]> {
-  const access = await vercelAccess(context);
   const found = new Map<string, OwnProject>();
   for (const host of hosts) {
     const apex = host.split(".").slice(-2).join(".");
@@ -136,16 +151,66 @@ async function ownProjects(
   return [...found.values()];
 }
 
-/** Refuses the project Agent Tools runs in, by its ID and by its name. */
+function outsideOwn(
+  projectId: string | undefined,
+  projects: readonly OwnProject[],
+) {
+  if (!projectId)
+    throw new ToolError(
+      "not_allowed",
+      "Vercel could not confirm the target's project.",
+    );
+  if (projects.some((project) => named(projectId, project)))
+    throw new ToolError(
+      "not_allowed",
+      "This call would reach something Agent Tools itself uses.",
+    );
+}
+
+/** An alias can be reassigned, so also check the response that will be shown. */
+export async function checkAliasAnswer(
+  request: ApiRequest,
+  response: Response,
+  projects: readonly OwnProject[],
+) {
+  if (!aliasPath.test(request.path) || !response.ok) return;
+  const answer = await response
+    .clone()
+    .json()
+    .catch(() => undefined);
+  try {
+    outsideOwn(projectOfTarget.safeParse(answer).data?.projectId, projects);
+  } catch (error) {
+    await response.body?.cancel().catch(() => {});
+    throw error;
+  }
+}
+
+const deploymentField =
+  /^(?:deploymentId|canaryDeploymentId|rollbackDeploymentId)$/;
+
+function bodyDeployments(body: unknown): string[] {
+  if (Array.isArray(body)) return body.flatMap(bodyDeployments);
+  if (!body || typeof body !== "object") return [];
+  return Object.entries(body).flatMap(([key, value]) =>
+    deploymentField.test(key) && typeof value === "string"
+      ? [value]
+      : bodyDeployments(value),
+  );
+}
+
+/** Checks the team project by name, ID, or the project established by an indirect target. */
 export async function own(
   request: ApiRequest,
   context: ToolContext,
-): Promise<boolean> {
+  access: VercelApiAccess,
+  body: unknown,
+): Promise<readonly OwnProject[]> {
   const hosts =
     (await context.ownHosts?.())?.map((host) => host.toLowerCase()) ?? [];
   const [productionHost] = hosts;
   const projects = productionHost
-    ? await ownProjects(context, [productionHost])
+    ? await ownProjects(access, [productionHost])
     : [];
   if (projects.length === 0) {
     throw new ToolError(
@@ -153,10 +218,62 @@ export async function own(
       "Vercel could not identify the project that Agent Tools itself runs in.",
     );
   }
-  const parts = [request.path, ...[...request.query].flat()];
-  return projects.some(
-    (project) =>
-      parts.some((part) => bodyMentions(part, project, hosts)) ||
-      bodyMentions(request.body, project, hosts),
-  );
+  const parts = [
+    decodeURIComponent(request.path),
+    ...[...request.query].flatMap(([name, value]) => [
+      name,
+      value,
+      ...value.split(",").map((part) => part.trim()),
+    ]),
+  ];
+  if (
+    projects.some(
+      (project) =>
+        parts.some((part) => bodyMentions(part, project, hosts)) ||
+        bodyMentions(request.body, project, hosts),
+    )
+  )
+    throw new ToolError(
+      "not_allowed",
+      "This call would reach something Agent Tools itself uses.",
+    );
+
+  const listingProject = projectLists.get(request.path);
+  if (listingProject) {
+    const selected = request.query.get(listingProject)?.split(",") ?? [];
+    if (!selected.length || selected.some((part) => !part.trim())) {
+      throw new ToolError("invalid_input", "Choose a project for this list.");
+    }
+  }
+
+  if (aliasPath.test(request.path)) {
+    const alias = await readJson(
+      request.path,
+      new URLSearchParams(),
+      access,
+      projectOfTarget,
+    );
+    outsideOwn(alias?.projectId, projects);
+  }
+  const pathDeployment =
+    /\/(?:deployments|rollback)\/([^/]+)/.exec(request.path)?.[1] ??
+    /^\/v1\/microfrontends\/([^/]+)\/config$/.exec(request.path)?.[1];
+  const deployments = new Set([
+    ...(pathDeployment ? [decodeURIComponent(pathDeployment)] : []),
+    ...[...request.query].flatMap(([key, value]) =>
+      deploymentField.test(key) ? [value] : [],
+    ),
+    ...bodyDeployments(body),
+  ]);
+  for (const deployment of deployments) {
+    if (!deployment) outsideOwn(undefined, projects);
+    const found = await readJson(
+      `/v13/deployments/${pathPart(deployment)}`,
+      new URLSearchParams(),
+      access,
+      projectOfTarget,
+    );
+    outsideOwn(found?.projectId, projects);
+  }
+  return projects;
 }

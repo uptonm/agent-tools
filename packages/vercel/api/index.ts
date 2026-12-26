@@ -2,7 +2,6 @@ import type { ApiConnector } from "@agent-tools/internal/api";
 import saved from "./calls.json";
 import { config } from "./config";
 import description from "./description.json";
-import { own } from "./own";
 import { secretField } from "./secrets";
 import { send } from "./send";
 
@@ -17,6 +16,5 @@ export const api: ApiConnector = {
   config,
   update: description.update,
   send,
-  own,
   secretField,
 };

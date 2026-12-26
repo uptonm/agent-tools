@@ -2,6 +2,7 @@ import { ToolError } from "@agent-tools/internal";
 import type { ApiConnector } from "@agent-tools/internal/api";
 import { vercelAccess, vercelUrl } from "./access";
 import { never } from "./never";
+import { checkAliasAnswer, own } from "./own";
 
 const sandboxLists = new Set([
   "/v2/sandboxes/drives",
@@ -64,6 +65,7 @@ export const send: ApiConnector["send"] = async (request, context) => {
       "The Vercel target belongs to a different team.",
     );
   }
+  const protectedProjects = await own(request, context, access, body);
   const response = await fetch(
     vercelUrl(request.path, request.query, access.team),
     {
@@ -88,5 +90,6 @@ export const send: ApiConnector["send"] = async (request, context) => {
     await response.body?.cancel().catch(() => {});
     throw unconfirmedRecovery();
   }
+  await checkAliasAnswer(request, response, protectedProjects);
   return { response, secrets: access.secrets };
 };

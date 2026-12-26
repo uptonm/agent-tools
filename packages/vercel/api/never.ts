@@ -1,7 +1,31 @@
 import type { ApiConfig } from "@agent-tools/internal/api";
 
+const crossProjectLists = [
+  /^\/v4\/aliases$/,
+  /^\/v1\/microfrontends\/groups(?:\/|$)/,
+  /^\/v1\/domains\/[^/]+\/project-domains$/,
+  /^\/v[12]\/teams\/[^/]+\/feature-flags\/(?:settings|flags)$/,
+  /^\/v1\/access-groups(?:\/[^/]+(?:\/projects)?)?$/,
+  /^\/v1\/env(?:\/[^/]+)?$/,
+  /^\/v1\/observability\/manage\/configuration\/projects$/,
+  /^\/v1\/security\/firewall\/(?:config|team-config(?:\/(?!projects$)[^/]+)?)$/,
+  /^\/v2\/connect\/connectors\/[^/]+\/projects$/,
+  /^\/v1\/connect\/networks(?:\/|$)/,
+  /^\/storage\/stores\/[^/]+$/,
+  /^\/v2\/vercel-ci\/(?:branches|invocations)$|^\/v1\/vercel-ci\/log-search$/,
+];
+
 /** His own keys, the sign-in exchange, and deleting the account he signs in with. */
 export const never: ApiConfig["never"] = ({ method, path }) => {
+  if (method !== "GET" && /^\/v\d+\/teams\/[^/]+\/members(?:\/|$)/.test(path))
+    return "manages membership and roles of the connected team";
+  if (
+    method === "GET" &&
+    /^\/v1\/integrations\/configurations?(?:\/|$)/.test(path)
+  )
+    return "includes the installation Agent Tools uses to sign in";
+  if (method === "GET" && crossProjectLists.some((route) => route.test(path)))
+    return "can return data for projects across the team";
   if (
     path === "/v1/integrations/sso/token" ||
     path === "/v2/oauth/access_token"
