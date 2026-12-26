@@ -7,18 +7,17 @@ import {
 import { z } from "zod";
 import { answerChange, answerLook, type Change } from "./fake-github-changes";
 import * as data from "./fake-github-data";
-import {
-  answerLog,
-  EMPTY_REPO,
-  LOOK_QUERIES,
-  LOOKS_AROUND,
-} from "./fake-github-looks";
+import { answerLog, LOOK_QUERIES, LOOKS_AROUND } from "./fake-github-looks";
 import { KeptRepos } from "./fake-github-repos";
 
 /**
  * Stands in for GitHub, both the website and the API, from the App's point of
  * view. It checks the App's signature, gives out installation tokens, and
  * refuses a request whose permission the App doesn't have, as GitHub does.
+ *
+ * A token only gets to the repos that it was asked for, and to every public
+ * one. One without a list, or with an empty one, gets to all that the App can
+ * see. One unknown repo in a list, and there's no token at all.
  */
 
 type Permissions = Record<string, string>;
@@ -46,17 +45,29 @@ export const PERMISSIONS = {
   statuses: "read",
 };
 
-const OWNER = { id: 1, login: "octo" };
-
 /** The repo with the CLI's releases. */
 const CLI_REPO = "/repos/uptonm/agent-tools";
 
-const limitsSchema = z.strictObject({
-  repositories: z.array(z.string()).optional(),
-  repository_ids: z.array(z.int()).optional(),
-  permissions: z.record(z.string(), z.string()),
-});
-type TokenLimits = z.output<typeof limitsSchema>;
+/** As many as GitHub takes at once. */
+const MOST_IN_TOKEN = 500;
+
+const limitsSchema = z
+  .strictObject({
+    repositories: z.array(z.string()).optional(),
+    repository_ids: z.array(z.int()).optional(),
+    permissions: z.record(z.string(), z.string()).optional(),
+  })
+  // GitHub doesn't say what it makes of both, so nobody may ask for it.
+  .refine((each) => !(each.repositories && each.repository_ids));
+
+interface Token {
+  app: App;
+  permissions: Permissions;
+  /** The IDs of its repos. Undefined for all that the App can see. */
+  only?: readonly number[] | undefined;
+  /** For the CLI's releases, whose repo isn't one of the owner's here. */
+  isForCli: boolean;
+}
 
 interface CliRelease {
   tag: string;
@@ -202,25 +213,45 @@ const QUERIES: Record<
   ...LOOK_QUERIES,
 };
 
-function answerQuery(body: unknown, granted: Permissions): Response {
+/** The repo of that name, when a token gets to it. */
+function findRepo(name: string, { only }: Token) {
+  if (name === data.PUBLIC_REPO) return data.publicRepo;
+  const found = data.installedRepos.find((each) => each.full_name === name);
+  if (!found) return undefined;
+  const isSeen = !only || only.includes(found.id);
+  if (!isSeen && found.visibility !== "public") return undefined;
+  return name === data.REPO ? data.repo : found;
+}
+
+/** Whether it's one of the App's, and one that the token is for. Being public isn't enough to change it. */
+const mayChange = ({ id }: { id: number }, { only }: Token) =>
+  only ? only.includes(id) : id !== data.publicRepo.id;
+
+function answerQuery(body: unknown, token: Token): Response {
   const { query, variables } = querySchema.parse(body);
   const fail = (type: string) =>
     json({ data: null, errors: [{ type, message: "SECRET-DETAIL" }] });
   const found = QUERIES[query.match(/(?:query|mutation) (\w+)/)?.[1] ?? ""];
   if (!found) throw new Error("The fake doesn't know that query.");
   // A revert names its pull request by GitHub's own ID, and no repo.
-  const isElsewhere = `${variables.owner}/${variables.name}` !== data.REPO;
-  if ("owner" in variables && isElsewhere) return fail("NOT_FOUND");
-  if (found.needs.some((name) => !granted[name])) return fail("FORBIDDEN");
+  const repo =
+    "owner" in variables
+      ? findRepo(`${variables.owner}/${variables.name}`, token)
+      : mayChange(data.repo, token);
+  if (!repo) return fail("NOT_FOUND");
+  if (found.needs.some((name) => !token.permissions[name])) {
+    return fail("FORBIDDEN");
+  }
   const answer = found.answer(variables);
   return answer ? json({ data: answer }) : fail("NOT_FOUND");
 }
 
 function answerRest(
   request: Request,
-  granted: Permissions,
+  token: Token,
   made: Change[],
 ): Response | Promise<Response> {
+  const { permissions: granted, only } = token;
   const { pathname, searchParams } = new URL(request.url);
   const limit = Number(searchParams.get("per_page"));
   const pageNumber = Number(searchParams.get("page") ?? 1);
@@ -233,13 +264,19 @@ function answerRest(
 
   if (pathname === "/installation/repositories") {
     const from = (pageNumber - 1) * limit;
-    const repositories = data.installedRepos.slice(from, from + limit);
-    return json({ total_count: data.installedRepos.length, repositories });
+    const listed = data.installedRepos.filter(
+      ({ id }) => !only || only.includes(id),
+    );
+    const repositories = listed.slice(from, from + limit);
+    return json({ total_count: listed.length, repositories });
   }
   if (pathname === "/search/code") {
     return answers("contents", () => {
       const q = searchParams.get("q") ?? "";
-      if (q.includes("repo:") && !q.includes(`repo:${data.REPO}`)) {
+      const named = [...q.matchAll(/repo:(\S+)/g)].map(([, name = ""]) =>
+        findRepo(name, token),
+      );
+      if (!named.every((each) => each !== undefined)) {
         return json({ message: "SECRET-DETAIL" }, 422);
       }
       if (q.startsWith("slow down")) {
@@ -249,32 +286,40 @@ function answerRest(
         };
         return json({ message: "SECRET-DETAIL" }, 403, reset);
       }
-      const item = {
-        path: "src/a.ts",
-        html_url: `https://github.com/${data.REPO}/blob/main/src/a.ts`,
-        repository: { full_name: data.REPO },
-        // The query comes back, so tests can see what was asked.
-        text_matches: [q, "z".repeat(400), "third", "fourth"].map(
-          (fragment) => ({ fragment }),
-        ),
-      };
-      const items = [item, item].slice(0, limit);
-      return json({ total_count: 2, incomplete_results: false, items });
+      const everywhere = [data.REPO, data.OWN_PUBLIC_REPO, data.PUBLIC_REPO]
+        .map((name) => findRepo(name, token))
+        .filter((each) => each !== undefined);
+      const items = (named.length > 0 ? named : everywhere)
+        .flatMap((repository) => [repository, repository])
+        .map((repository) => ({
+          path: "src/a.ts",
+          html_url: `${repository.html_url}/blob/main/src/a.ts`,
+          repository,
+          // The query comes back, so tests can see what was asked.
+          text_matches: [q, "z".repeat(400), "third", "fourth"].map(
+            (fragment) => ({ fragment }),
+          ),
+        }));
+      return json({
+        total_count: items.length,
+        incomplete_results: false,
+        items: items.slice(0, limit),
+      });
     });
   }
 
-  if (pathname.startsWith(`/repos/${EMPTY_REPO}/commits`)) {
-    return json({ message: "SECRET-DETAIL" }, 409);
-  }
-  if (pathname === `/repos/${data.PUBLIC_REPO}/releases`) {
-    return json(data.releases.slice(0, limit));
-  }
-  const root = `/repos/${data.REPO}`;
-  if (pathname === root) return json(data.repo);
-  if (!pathname.startsWith(`${root}/`)) return notFound();
-  const rest = pathname.slice(root.length + 1);
+  // Everything that it can see has the same in it.
+  const [, name = "", rest] =
+    pathname.match(/^\/repos\/([^/]+\/[^/]+)(?:\/(.*))?$/) ?? [];
+  const repo = findRepo(name, token);
+  if (!repo) return notFound();
   if (request.method !== "GET") {
+    if (!rest || !mayChange(repo, token)) return notFound();
     return answerChange(request, rest, granted, made);
+  }
+  if (!rest) return json(repo);
+  if (name === data.EMPTY_REPO && rest.startsWith("commits")) {
+    return json({ message: "SECRET-DETAIL" }, 409);
   }
 
   if (rest === "actions/runs") {
@@ -298,7 +343,8 @@ function answerRest(
     });
   }
   if (rest === "releases") {
-    const drafts = granted.contents === "write" ? [data.draftRelease] : [];
+    const seesDrafts = granted.contents === "write" && mayChange(repo, token);
+    const drafts = seesDrafts ? [data.draftRelease] : [];
     return answers("contents", () =>
       json([...drafts, ...data.releases].slice(0, limit)),
     );
@@ -327,7 +373,7 @@ function answerRest(
 
 export function startFakeGithub() {
   const apps = new Map<number, App>();
-  const tokens = new Map<string, { app: App; limits?: TokenLimits }>();
+  const tokens = new Map<string, Token>();
   /** The newest release of the CLI. */
   let cliRelease: CliRelease | undefined;
   /** How many of the next requests to fail. */
@@ -341,6 +387,8 @@ export function startFakeGithub() {
   const givenFor: string[][] = [];
   /** The same for those that have the repo's ID. */
   const givenTo: number[][] = [];
+  /** What each token may do that gets to every repo there is. */
+  const givenForAll: Permissions[] = [];
   /** Whether to fail the next change, after it was sent. */
   let failsChange = false;
   /** Every change that was made in the repo. */
@@ -391,7 +439,7 @@ export function startFakeGithub() {
     permissions: app.permissions,
     id: app.id * 10,
     app_slug: app.slug,
-    account: OWNER,
+    account: data.OWNER,
     html_url: `https://github.com/settings/installations/${app.id * 10}`,
     suspended_at: app.isSuspended ? "2026-01-01T00:00:00Z" : null,
   });
@@ -424,7 +472,8 @@ export function startFakeGithub() {
       if (pathname === "/app" || pathname.startsWith("/app/")) {
         const app = appOf(request);
         if (!app) return json({ message: "SECRET-DETAIL" }, 401);
-        if (pathname === "/app") return json({ slug: app.slug, owner: OWNER });
+        if (pathname === "/app")
+          return json({ slug: app.slug, owner: data.OWNER });
         if (pathname === "/app/installations") {
           // A stranger's comes first, as it could if the App were public.
           const stranger = {
@@ -445,32 +494,40 @@ export function startFakeGithub() {
         if (!isToken) return notFound();
         if (app.isSuspended) return json({ message: "SECRET-DETAIL" }, 403);
         const text = await request.text();
-        const limits = text ? limitsSchema.parse(JSON.parse(text)) : undefined;
-        const wanted = limits?.permissions ?? app.permissions;
+        const limits = limitsSchema.parse(text ? JSON.parse(text) : {});
+        const { permissions: wanted = app.permissions } = limits;
+        const isForCli = limits.repositories?.join() === "agent-tools";
+        const wantedRepos: readonly unknown[] =
+          limits.repository_ids ?? limits.repositories ?? [];
+        const found = [...data.installedRepos, ...repos.list()].filter(
+          ({ id, name }) =>
+            wantedRepos.includes(id) || wantedRepos.includes(name),
+        );
+        const isUnknown =
+          !isForCli && found.length !== new Set(wantedRepos).size;
         const isMore = Object.entries(wanted).some(([name, level]) => {
           const has = app.permissions[name];
           return !has || (level === "write" && has === "read");
         });
-        const isElsewhere = limits?.repositories?.some(
-          (name) =>
-            !CLI_REPO.endsWith(`/${name}`) &&
-            !data.installedRepos.some((each) => each.name === name),
-        );
-        const isGone = limits?.repository_ids?.some((id) => !repos.has(id));
-        if (isMore || isElsewhere || isGone) {
+        if (isMore || isUnknown || found.length > MOST_IN_TOKEN) {
           return json({ message: "SECRET-DETAIL" }, 422);
         }
         const token = `ghs_${randomBytes(20).toString("hex")}`;
-        tokens.set(token, { app, ...(limits && { limits }) });
+        // An empty list is no list.
+        const only =
+          found.length > 0 ? found.map((repo) => repo.id) : undefined;
+        tokens.set(token, { app, permissions: wanted, only, isForCli });
         given.push(wanted);
-        if (limits?.repositories) givenFor.push(limits.repositories);
-        if (limits?.repository_ids) givenTo.push(limits.repository_ids);
-        return json({ token, permissions: wanted }, 201);
+        if (limits.repositories?.length) givenFor.push(limits.repositories);
+        if (limits.repository_ids?.length) givenTo.push(limits.repository_ids);
+        if (!only && !isForCli) givenForAll.push(wanted);
+        const repositories = only && found;
+        return json({ token, permissions: wanted, repositories }, 201);
       }
 
-      const token = request.headers.get("authorization")?.split("Bearer ")[1];
-      const { app, limits } = tokens.get(token ?? "") ?? {};
-      if (!app) return json({ message: "SECRET-DETAIL" }, 401);
+      const sent = request.headers.get("authorization")?.split("Bearer ")[1];
+      const token = tokens.get(sent ?? "");
+      if (!token) return json({ message: "SECRET-DETAIL" }, 401);
       if (failures > 0) {
         failures--;
         return new Response("Unicorn!", { status: 502 });
@@ -480,14 +537,10 @@ export function startFakeGithub() {
         failsChange = false;
         return new Response("Unicorn!", { status: 502 });
       }
-      if (
-        limits?.repositories &&
-        !limits.repositories.includes(data.repo.name)
-      ) {
+      if (token.isForCli) {
         // The app never needs more than this to hand out the CLI.
         const isLeast =
-          JSON.stringify(limits) ===
-          '{"repositories":["agent-tools"],"permissions":{"contents":"read"}}';
+          JSON.stringify(token.permissions) === '{"contents":"read"}';
         if (!isLeast || !cliRelease) return notFound();
         const { tag, files } = cliRelease;
         if (pathname === `${CLI_REPO}/releases/latest`) {
@@ -509,12 +562,11 @@ export function startFakeGithub() {
             })
           : notFound();
       }
-      const granted = limits?.permissions ?? app.permissions;
-      const kept = await repos.answer(request, granted, limits?.repository_ids);
+      const kept = await repos.answer(request, token.permissions, token.only);
       if (kept) return kept;
       return pathname === "/graphql"
-        ? answerQuery(await request.json(), granted)
-        : answerRest(request, granted, made);
+        ? answerQuery(await request.json(), token)
+        : answerRest(request, token, made);
     },
   });
 
@@ -524,6 +576,7 @@ export function startFakeGithub() {
     given,
     givenFor,
     givenTo,
+    givenForAll,
     made,
     /** Those that keep their files. */
     repos,

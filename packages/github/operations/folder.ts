@@ -2,6 +2,7 @@ import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GithubClient } from "../client";
 import { contentsPath, parseRepo, pathOf } from "../refs";
+import { NoneVisible } from "../repos-on";
 import { EmptyRepo } from "../responses";
 import { listCommits } from "./commits";
 import { findSha, foundSchema, readText } from "./file";
@@ -9,7 +10,7 @@ import { repoSchema } from "./get-repo";
 import { takeItems } from "./pages";
 
 /**
- * For a copy of one folder in every repo that the App can see. GitHub gives
+ * For a copy of one folder in every repo that is switched on. GitHub gives
  * each file and each folder an ID of what's in it, so whoever knows the IDs
  * from last time only reads what changed.
  */
@@ -36,7 +37,7 @@ const seenSchema = z.object({
   repositories: z.array(repoSchema.extend({ id: z.int() })),
 });
 
-/** All of them, or it throws: whatever is missing here counts as gone. */
+/** All that are on, or it throws: whatever is missing here counts as gone. */
 export async function listAllRepos(client: GithubClient): Promise<SeenRepo[]> {
   let total = 0;
   const { items } = await takeItems(MOST_REPOS, async (page) => {
@@ -47,6 +48,10 @@ export async function listAllRepos(client: GithubClient): Promise<SeenRepo[]> {
     });
     total = found.total_count;
     return found.repositories;
+  }).catch((error) => {
+    // Then all of them are gone, and that's an answer too.
+    if (error instanceof NoneVisible) return { items: [] };
+    throw error;
   });
   const repos = new Map(items.map((item) => [item.id, item]));
   if (repos.size !== total) {
@@ -57,7 +62,8 @@ export async function listAllRepos(client: GithubClient): Promise<SeenRepo[]> {
         : "GitHub's list of repos changed while it was read.",
     );
   }
-  return [...repos.values()].map((repo) => ({
+  const on = [...repos.values()].filter(({ id }) => client.isOn(id));
+  return on.map((repo) => ({
     id: repo.id,
     name: repo.full_name,
     branch: repo.default_branch,

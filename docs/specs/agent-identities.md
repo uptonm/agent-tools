@@ -33,6 +33,24 @@ Every connector can read and change things. Agent Tools stands between your agen
 - **Off has to feel like off.** Custom tools can still be on while their column is off, because "all off except this one" is useful. The row then isn't gray, and says "2 still on" in the color of a warning, also while it's closed. In the open row, one press turns them off too. They stay off if you turn the column on again.
 - **A new tool of a connector follows its column.**
 
+### Which repos they reach
+
+**You pick the GitHub repos that Agent Tools gets to,** with a switch for each on GitHub's page under Connectors. That counts for everybody alike: every agent, your machines, Specs and Tasks. What one agent may do in them is still its two columns.
+
+- **A repo is off until you turn it on,** also one that's new on GitHub. With none on, nothing on GitHub can be read or changed. No list never means all of them.
+- **Some were on from the start,** when these switches came: the repos where you had approved a spec, and those of the projects in your queue. Those were in use already. All others started off, and so did one that GitHub didn't show any more.
+- **Each key that we ask GitHub for only opens the repos that are on,** and one for a change only the repo that it's about. So GitHub itself refuses the others. A public repo of yours is the exception, because GitHub shows it to everybody: Agent Tools refuses it by itself while it's off.
+- **Public repos of other people can be read,** as on GitHub without a sign-in. They can't be changed.
+- **What's off is refused with the name of that page.** It sounds the same for a repo that isn't there, so nobody finds out by asking what else you have.
+- **It counts from the next call.** One that you approved earlier is looked at again when it runs.
+- **Only you change it, on that page.** No agent, no tool and no command can, and nobody can suggest it.
+- **GitHub's own list is the outer wall.** A repo that you didn't give the App isn't on the page, and a link there leads to where you add it.
+- **Specs of a repo that you turn off are gone from the list at once,** the approved ones too. Turn it on again, and they're back with what you had approved.
+- **In Tasks, nothing starts and nothing is merged in a repo that's off.** The page says so. It's no failed try, and it goes on by itself once the repo is on. A worker that's on a task there goes on to its end and can still report. Its pull request waits.
+- **A repo that GitHub doesn't show any more isn't on for Tasks,** even while its switch is still on. A new repo with the same name starts off. When the App sees the old one again, it's on as before. After 30 days the switch goes too. On Connectors it stays, so you can switch it off.
+- **A worker isn't held by this list yet.** It runs on T3 Code's machine and uses your own GitHub sign-in there, which gets to all of your repos. That ends when workers get [a sign-in of their own](tasks.md#what-isnt-built).
+- **Disconnecting GitHub, or connecting another account, empties the list.**
+
 ### Tools to be careful with
 
 Some tools send something to other people, delete, put something live, unlock, change who gets in, or can't be undone. In the open list, each of them has a few words that say so.

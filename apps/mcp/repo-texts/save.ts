@@ -40,7 +40,7 @@ export async function openRepo(shelf: Shelf, repoId: number): Promise<Folder> {
   if (!repo || repo.goneSince) {
     throw new ToolError(
       "not_found",
-      "There's no such repo, or the GitHub App can't see it any more.",
+      "There's no such repo, it isn't switched on for Agent Tools, or the GitHub App can't see it any more. The owner switches repos on on the Connectors page, under GitHub.",
     );
   }
   if (repo.isArchived) {

@@ -57,7 +57,9 @@ T3 Code's machine: 8 cores, 12 GB of memory, a disk of 96 GB that's 86% full. Ma
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `~/.t3/scratch/2026-12-23-repo-uptonm-agent-tools-context-fc43f8a4`                                  | My thread's own folder. It's linked to the Vercel project: run `vercel` there. Leave its branch as it is |
 | `~/.cache/att/press`                                                                                 | `next-up`, pull request 85, which is live. Free                                                          |
-| `~/.cache/att/next-words`                                                                            | `faster-tasks`, the next pull request                                                                    |
+| `~/.cache/att/repos`                                                                                 | `github-repos`, the next pull request                                                                    |
+| `~/.cache/att/sign-ins`                                                                              | `run-agent`, the one after it                                                                            |
+| `~/.cache/att/next-words`                                                                            | `faster-tasks`, which is live                                                                            |
 | `~/.cache/att/api-tools`                                                                             | `api-tools`, the notes and base for the generated tools                                                  |
 | `~/.cache/att/handoff`                                                                               | This text                                                                                                |
 | `~/.cache/att/light`, `~/.cache/att/versions`, `~/.t3/scratch/2026-12-24-collected-test/agent-tools` | Only for test runs by `light.sh`, `closed.sh` and `slow.sh`. Nobody edits there                          |
@@ -80,7 +82,7 @@ In `~/.cache/att/lead/scratchpad`. They're not in the repo. Read one before you 
 | `health/on-at-start.ts`                                                      | Which repos the migration of `github-repos` would switch on                                             |
 | `minutes.py`                                                                 | GitHub's minutes this month                                                                             |
 
-A script that asks the live database runs like this, from my thread's folder: `vercel env run -e production --scope mike-uptons-projects -- bun --cwd apps/mcp <script>`. **It gets every production secret in its environment.** So only read, print names and counts, and never a value.
+A script that asks the live database runs like this, from my thread's folder: `vercel env run -e production --scope mike-uptons-projects -- bun --cwd apps/mcp <script>`. It gets the database's address and every setting that Vercel lets out. The 21 secret ones, such as the apps' keys, stay on the site. Only read, print names and counts, and never a value.
 
 My notes are in `~/.cache/att/lead`: `STATE.md` (a diary, the end is the newest), `first-plan-report.md`, and a folder `pr-…` for each pull request with its text and the command that makes it.
 
@@ -99,43 +101,43 @@ Where secrets are: the site's own are settings of the Vercel project, and what u
 
 ## 3. What's in the air right now
 
-**Live:** `main` at `f855cf27` (pull request 85) since 5:23 PM ET, CLI v37. All live checks passed. The way back is the deployment `agent-tools-7zia11pn9-mike-uptons-projects.vercel.app`, from pull request 86.
+**Live:** `main` at `10e7ea3e` (pull request 88) since about 6:20 PM ET on December 25, CLI v37. All live checks passed. The way back is the deployment `agent-tools-6oxvnxef7-mike-uptons-projects.vercel.app`, from pull request 87. The switches for GitHub's repos (UPT-278) go out with the pull request that this text is in. After it, the way back is `agent-tools-a6wqh27ff-mike-uptons-projects.vercel.app`.
 
-### The first real plan
+### The queue's plans
 
-"Agent Tools: First tasks from the queue" has UPT-238, 265 and 264, in that order. Mike said yes at 3:16 PM ET. **Never do the queue's work by hand:** a merge by you would hide what's wrong with it. Watch it, and write down what happened in `first-plan-report.md`. UPT-238 is done: the queue merged pull request 86 by itself at 5:15 PM ET. UPT-265 is next. The queue looks every full quarter of an hour.
+**Never do the queue's work by hand:** a merge by you would hide what's wrong with it. Watch it, and write down what happened in `first-plan-report.md`. Your own pull requests go out between its merges, with `gap-merge.sh`.
+
+- **"Agent Tools: First tasks from the queue"** has UPT-238, 265 and 264. The first two are live. The reader of 264 found two real mistakes, and its worker fixed them in pull request 89.
+- **"Agent Tools: tools for Akira"** has UPT-340 to 344. Akira wrote it, and Mike said yes to each. 340 and 341 have the pull requests 90 and 91, and their readers sent both back with fair points. Two workers at once is Mike's setting.
 
 ### In the order they go live
 
-| #   | Branch                                    | What's in it                                                                                                                            | What it waits for                                                                                                                                    |
-| --- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `faster-tasks`                            | Small tasks in under 40 minutes, finished plans leave by themselves, and the texts of `four-features`                                   | Claude said yes already. Its pull request gets made now, with `~/.cache/att/lead/pr-faster/make.sh`. It brings this text to `main` too               |
-| 2   | `github-repos` `bdff3083`, UPT-278        | Mike switches on which repos Agent Tools may reach. Migration 0025                                                                      | The review said yes, with one gap in the queue, which Grok fixes now. Then Claude's read, `on-at-start.ts` again, and a full run                     |
-| 3   | `run-agent` `6490d11a`, UPT-118, 250, 241 | Agents on the command line sign in as themselves. What gives no name is "Unnamed". A run belongs to its agent. Migrations 0026 and 0027 | The review said yes. Grok makes four small fixes and takes in `github-repos`. Then a full run, pictures, Claude's read                               |
-| 4   | `api-tools-ground` `e2d6fd5`, UPT-302     | The ground for tools generated from a service's API, with Spotify. Its `since` column takes the next free migration number              | A security review of `c885a7d0` runs. The builder looks at its pages, and adds groups that have no Allow. Then the review's fixes, and Claude's read |
-| 5   | `platform-agent`                          | T3 Code as a normal connector, and Agent Tools as an agent with its own fixed access                                                    | Part 1 goes right after 4. Its thread says when it's ready, then a security review                                                                   |
-| 6   | Connectors in bundles                     | Discord, Linear and Google. Vercel and GitHub. UniFi, Protect, Sonos, Beszel, Home Assistant and Uptime Kuma. Cloudflare alone          | 4. Three or four connectors for each pull request, one commit for each connector                                                                     |
+| #   | Branch                                    | What's in it                                                                                                                                                                                                                                         | What it waits for                                                                                                                                                             |
+| --- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `run-agent` `652b12aa`, UPT-118, 250, 241 | Agents on the command line sign in as themselves. What gives no name is "Unnamed". A run belongs to its agent. Migrations 0026 and 0027                                                                                                              | The review and Claude said yes, and the full run is green. After UPT-278: merge `main`, one test for a run that had a conflict and then waits for a yes, a full run, pictures |
+| 2   | `api-tools-ground` `1ebf0ebd`, UPT-302    | The ground for tools generated from a service's API, with Spotify. Its `since` column takes the next free migration number                                                                                                                           | Two security reviews said yes. The builder does eleven small points and the pictures, and Claude reads it                                                                     |
+| 3   | `platform-agent`                          | T3 Code as a normal connector, and Agent Tools as an agent with its own fixed access                                                                                                                                                                 | Part 1 goes right after 2. Its thread says when it's ready, then a security review                                                                                            |
+| 4   | Connectors in bundles                     | Discord, Linear and Google (`api-tools-discord-linear-google`). Vercel and GitHub (`api-tools-vercel-github`). Cloudflare (`api-tools-cloudflare`). Later UniFi, Protect, Sonos, Beszel, Home Assistant and Uptime Kuma, with one release of the CLI | 2. The first three are generated again from `1ebf0ebd`, then a security review for each bundle. The six for home may start. One commit for each connector                     |
 
-Clerk's own connector (UPT-317) waits for Mike's yes to its spec and for a key. Graphite and text to speech wait for 3. `boris-runners` and `next-repo-texts-allow` are on hold: leave them.
+Clerk's own connector (UPT-317) waits for Mike's yes to its spec and for a key. Graphite and text to speech wait for 1. `boris-runners` and `next-repo-texts-allow` are on hold: leave them.
 
 ### What I promised
 
 **To Claude:**
 
-- 85 is live, and he makes a call with his own sign-in. If one of Mike's agents is refused with "Refused a session of" in the log, go back first.
-- What the queue does about a second reader for UPT-265 while Codex is out. When only one model is left, it builds and reads. That's meant, so change nothing.
+- He makes a call with his own sign-in, now that 85 is live. If one of Mike's agents is refused with "Refused a session of" in the log, go back first.
 - The report on the first plan: for each task when it started, its worker, reader, checks, merge and second tries. Put in that the second reader found in 56 seconds what Claude and I had both missed.
-- The commits of 2, 3 and 4 for his read, before they go live.
+- The commit of 2 for his read, before it goes live. He has read UPT-278 and 1.
 - Which places are free when the builders for the connectors start, and whether they need fewer minutes than thought.
 - For `github-repos`: only `agent-tools` and `agent-tools-test` should be on. If another one would be, tell Claude and not Mike.
 
-**Tries that can start now, one call each, and a refusal is the answer:** Vercel's live logs and its schema for metrics with our own integration, Discord's search in a server, and UniFi's last backup. And **one pull request in `uptonm/agent-tools-test`** (Mike's yes) with four calls by our App: draft and ready, update the branch, answer a comment on a line, resolve a thread. Close it without merging. The results go into `docs/research/connectors/next-tasks.md` on `connector-coverage`.
+**Each new tool's first call is its try.** They can't be tried from here before that, because our apps' keys are only on the site. A refusal is the answer, with no way around it. One more yes of Mike's: **one pull request in `uptonm/agent-tools-test`** for the four GitHub calls that need one, once those tools exist: draft and ready, update the branch, answer a comment on a line, resolve a thread. Close it without merging. The results go into `next-tasks.md`.
 
-**To the thread that keeps Linear:** what Mike decided on UPT-280, 117, 113, 276 and 116, once 1 is live.
+**To the thread that keeps Linear:** how long UPT-264 took from its start to the merge. UPT-299 closes when that's under 40 minutes.
 
 **Later:** the coverage of 84, 85 and `faster-tasks` (each folder `pr-…` has its command). The plan with the 15 tools that workers need most (UPT-319 to 333) starts on January 1 at the earliest, and Claude asks Mike. When the weekly security check is built, its standing plan must not leave the queue when it's empty.
 
-**The list for Mike,** which is only given to him through Claude: his yes to the drafts on Specs, and what may be deleted when he says so (five test threads and two folders in his T3 Code, and the copies `~/.t3/userdata/settings.json.before-workers.*.bak`). When 3 is live: he sets Tasks to Allow for Unnamed on T3 Code's machine, and then guards that machine.
+**The list for Mike,** which is only given to him through Claude: his yes to the drafts on Specs, and what may be deleted when he says so (five test threads and two folders in his T3 Code, and the copies `~/.t3/userdata/settings.json.before-workers.*.bak`). When 1 is live: he sets Tasks to Allow for Unnamed on T3 Code's machine, and then guards that machine.
 
 ### Rules that I set myself
 
