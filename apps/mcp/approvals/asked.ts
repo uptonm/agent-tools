@@ -3,6 +3,8 @@ import { findAsked, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { originalRequest } from "./delegation";
 
+export { keepWorkerReceipt } from "../db/approvals";
+
 /** What somebody else than the owner and the agent may know of a request. */
 export interface Asked {
   readonly status: ApprovalStatus;
@@ -11,6 +13,7 @@ export interface Asked {
   readonly agentId: string;
   readonly delegatedActivityId: string | null;
   readonly changedAt: Date;
+  readonly hasResult: boolean;
 }
 
 /**

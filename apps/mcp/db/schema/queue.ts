@@ -57,6 +57,8 @@ export const tasks = pgTable(
     approvedAt: time("approved_at").notNull(),
     /** The name of the agent that approved this task for the owner. */
     encryptedApprovedBy: text("encrypted_approved_by"),
+    /** Who granted extra tries, when this approval has been retried. */
+    encryptedRetryBy: text("encrypted_retry_by"),
     /** The run whose worker added it, inside its own plan. Null when the owner said yes themselves. */
     addedByRunId: uuid("added_by_run_id"),
   },

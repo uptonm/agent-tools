@@ -45,6 +45,8 @@ export const approvals = pgTable(
     changedAt: time("changed_at").notNull().defaultNow(),
     /** When the agent first got its final answer. */
     fetchedAt: time("fetched_at"),
+    /** A worker that just heard the outcome has this long to fetch the receipt. */
+    workerFetchUntil: time("worker_fetch_until"),
   },
   (table) => [index().on(table.userId, table.createdAt)],
 );

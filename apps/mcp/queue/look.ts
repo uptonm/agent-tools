@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NotSure, ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
-import { answerForWorker, askedOf } from "../approvals/asked";
+import {
+  answerForWorker,
+  askedOf,
+  keepWorkerReceipt,
+} from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
@@ -15,6 +19,7 @@ import {
   doneByPlan,
   endedRuns,
   findRun,
+  isSending,
   leavePlan,
   listRuns,
   modelsOut,
@@ -29,6 +34,7 @@ import {
   removeRun,
   requestOf,
   saveSettings,
+  sendingRequest,
   stopping,
   takeBack,
   waitingFor,
@@ -60,6 +66,7 @@ import {
   needsOwner,
   OPEN,
   pausedPlans,
+  RUN_STATES,
   TASKS,
 } from "./runs";
 import { noteOnSpecs } from "./specs";
@@ -144,11 +151,12 @@ async function send(
  * from then on it's the queue that waits. Noted before it's written, so a
  * worker is rather not told than told at every look.
  */
-async function urge(run: Run, lastWords: string): Promise<void> {
-  if (!run.workerRun || (await readPause(run.userId))) return;
-  if (!(await changeRun(run, ["works"], { lastWords }))) return;
+async function urge(run: Run, lastWords: string): Promise<boolean> {
+  if (!run.workerRun || (await readPause(run.userId))) return false;
+  if (!(await changeRun(run, ["works"], { lastWords }, run))) return false;
   const text = `You've said nothing for half an hour. If you're waiting for GitHub's checks on your pull request, stop waiting and report it now, and say that they weren't over: the queue only merges it once they passed. If you're working on something else, go on. ${NEVER_MAIN}`;
   await workersOf(run.userId).write(run.workerRun, text);
+  return true;
 }
 
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
@@ -160,13 +168,24 @@ async function hear(run: Run, words: string, asks: boolean, now: Date) {
   const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
   const isQuiet = run.toldAt === null && quietFor >= HOUR_MS;
   const waits = !asks && !run.reads && !isNew && run.lastWords !== urged;
-  if (waits && quietFor >= WAIT_MS) await urge(run, urged);
+  const before =
+    waits && quietFor >= WAIT_MS && (await urge(run, urged))
+      ? { ...run, lastWords: urged }
+      : run;
   const tells = asks ? isNew : !isNew && isQuiet;
   if (isNew) {
     const toldAt = tells ? now : null;
-    await changeRun(run, ["works"], { lastWords, heardAt: now, toldAt });
+    if (
+      !(await changeRun(
+        run,
+        ["works"],
+        { lastWords, heardAt: now, toldAt },
+        before,
+      ))
+    )
+      return;
   } else if (tells) {
-    await changeRun(run, ["works"], { toldAt: now });
+    if (!(await changeRun(run, ["works"], { toldAt: now }, before))) return;
   }
   if (!tells) return;
   notify(run.userId, async () => ({
@@ -226,12 +245,24 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   const text = answered(asked, request, delegated);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
-  const going = { state: "works", heardAt: now, toldAt: null } as const;
+  const sendingAt = new Date(Math.max(now.getTime(), Date.now()));
+  const going = {
+    state: "works",
+    heardAt: sendingAt,
+    toldAt: null,
+    lastWords: sendingRequest(request),
+  } as const;
   if (!(await changeRun(run, ["asks"], going, run))) {
     return;
   }
   const claimed = { ...run, ...going };
+  const claim = { workerRun, lastWords: going.lastWords, heardAt: sendingAt };
+  const release = async () => {
+    if (await changeRun(run, RUN_STATES, { lastWords: null }, claim))
+      lookSoon(userId);
+  };
   try {
+    if (asked) await keepWorkerReceipt(userId, request);
     const task = delegated
       ? await taskContext(run, (id) => findRun(userId, id))
       : "";
@@ -247,7 +278,11 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
     ) {
       // Its worker is gone for good. A failed try, and after a reader, the next one reads.
       const report = undeliveredApproval(asked, delegated);
-      await end(claimed, run.reads ? "stopped" : "failed", now, { report });
+      await end(claimed, run.reads ? "stopped" : "failed", now, {
+        report,
+        lastWords: null,
+      });
+      await release();
       return;
     } else if (!(error instanceof NotSure)) {
       // The next look writes it again. When nobody knows whether it arrived, twice would arrive twice.
@@ -266,7 +301,7 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
           heardAt,
           toldAt: tell ? now : run.toldAt,
         },
-        claimed,
+        claim,
       );
       if (restored && tell) {
         notify(userId, async () => ({
@@ -275,10 +310,15 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
           path: TASKS,
         }));
       }
+      if (!restored) await release();
       throw error;
     }
   }
-  await changeRun(claimed, ["works"], { lastWords: null }, claimed);
+  try {
+    if (asked) await keepWorkerReceipt(userId, request);
+  } finally {
+    await release();
+  }
 }
 
 /**
@@ -294,6 +334,7 @@ async function begin(
   now: Date,
 ): Promise<boolean> {
   const before = await endedRuns(userId, issue.id);
+  if (before.some((run) => isSending(run, now))) return false;
   const failed = before.filter(
     ({ state, endedAt }) =>
       state === "failed" && endedAt !== null && endedAt >= yes.approvedAt,
@@ -319,7 +360,7 @@ async function begin(
     ...{ userId, id, issueId: issue.id, task: issue.identifier },
     ...{ plan: picked.id, attempt: failed.length + 1, model },
     // The very text that the owner's yes was just compared with.
-    text: textFor(issue, picked, id, left, specs, yes.approvedBy),
+    text: textFor(issue, picked, id, left, specs, yes.approvedBy, yes.retryBy),
     ...{ version: yes.version, addedBy: yes.addedByRunId },
   };
   // The run is saved before anything starts, and Linear says no to a second taker.
@@ -450,6 +491,7 @@ export async function look(userId: string, now: Date): Promise<void> {
   const isOff = await reposOff(userId);
   for (const listed of await listRuns(userId, now)) {
     try {
+      if (isSending(listed, now)) continue;
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
       const author = listed.reads && (await findRun(userId, listed.reads));
       const isReading = WITH_A_READER.includes(listed.state);

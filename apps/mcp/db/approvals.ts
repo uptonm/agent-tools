@@ -19,6 +19,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  not,
   notExists,
   or,
   type SQL,
@@ -39,6 +40,7 @@ const MINUTES_TO_RUN = 10;
 const HOURS_KEPT = 24;
 /** After the agent got the answer, in case it got lost on the way. */
 const MINUTES_KEPT_ONCE_FETCHED = 60;
+const WORKER_FETCH_MINUTES = 60;
 /** The request itself, without its values. As long as the activity log. */
 const DAYS_LISTED = 30;
 /** For each agent. */
@@ -335,10 +337,30 @@ export async function findAsked(userId: string, id: string) {
   if (!UUID.test(id)) return undefined;
   const { status, tool, agentId, delegatedActivityId, changedAt } = approvals;
   const [row] = await db()
-    .select({ status, tool, agentId, delegatedActivityId, changedAt })
+    .select({
+      status,
+      tool,
+      agentId,
+      delegatedActivityId,
+      changedAt,
+      hasResult: sql<boolean>`${approvals.encryptedResult} is not null`,
+    })
     .from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
   return row;
+}
+
+/** Keeps the outcome available to its original requester after the worker is told. */
+export async function keepWorkerReceipt(
+  userId: string,
+  id: string,
+): Promise<void> {
+  await db()
+    .update(approvals)
+    .set({
+      workerFetchUntil: sql`greatest(${approvals.workerFetchUntil}, now() + ${`${WORKER_FETCH_MINUTES} minutes`}::interval)`,
+    })
+    .where(and(eq(approvals.userId, userId), eq(approvals.id, id)));
 }
 
 /** With these statuses, newest first, for as long as their values are kept. */
@@ -543,7 +565,10 @@ export async function cancelRequests(
 
 /** Ends what ran out, and deletes what nobody needs any more. */
 export async function tidyRequests(): Promise<void> {
-  const { status, createdAt, changedAt, fetchedAt } = approvals;
+  const { status, createdAt, changedAt, fetchedAt, workerFetchUntil } =
+    approvals;
+  const hasWorker = hasRunWaitingFor(approvals.userId, approvals.id);
+  const fetchWindow = sql<boolean>`coalesce(${workerFetchUntil} > now(), false)`;
   await db()
     .update(approvals)
     .set({ status: "expired", ...NOTHING_LEFT, changedAt: now })
@@ -572,6 +597,8 @@ export async function tidyRequests(): Promise<void> {
           sql`${fetchedAt} < ${ago(MINUTES_KEPT_ONCE_FETCHED, "minutes")} and ${status} = 'done'`,
           sql`${changedAt} < ${ago(HOURS_KEPT, "hours")}`,
         ),
+        not(fetchWindow),
+        or(not(eq(status, "done")), isNotNull(fetchedAt), notExists(hasWorker)),
       ),
     );
   await db()
@@ -579,7 +606,8 @@ export async function tidyRequests(): Promise<void> {
     .where(
       and(
         sql`${changedAt} < ${ago(DAYS_LISTED, "days")}`,
-        notExists(hasRunWaitingFor(approvals.userId, approvals.id)),
+        notExists(hasWorker),
+        not(fetchWindow),
       ),
     );
 }

@@ -3,14 +3,15 @@ import { delegatedAnswers } from "../db/approval-answers";
 import { readPause } from "../db/pause";
 import {
   approvals,
-  approve,
   changeRun,
   endedRuns,
   findRun,
+  grantTaskRetry,
   type Picked,
   type Run,
   readSettings,
   requestOf,
+  SENDING,
   type Settings,
   type Stops,
   startPlan as savePlan,
@@ -36,10 +37,10 @@ import { lookSoon } from "./look";
 import {
   end,
   MOST_TRIES,
-  OPEN,
   ownersMerge,
   READ_TWICE,
   RUN_ASKS,
+  RUN_STATES,
 } from "./runs";
 import {
   answerer,
@@ -328,7 +329,6 @@ async function sendAnswer(
       "Your agents are paused. The worker gets your answer once they go on.",
     );
   }
-  const now = new Date();
   const [delegated] = await delegatedAnswers(userId, id);
   // A CLI sign-in can claim an unanswered run after the approval was saved.
   if (delegated && delegated.agentId === run.agentId) {
@@ -356,11 +356,12 @@ async function sendAnswer(
     isReaders ? readersWords("") : "Original question from this run:\n",
     isReaders ? foundByEach(await lastWrongs(run)) : (run.question ?? ""),
   );
+  const now = new Date();
   const going = {
     state: "works",
     heardAt: now,
     toldAt: null,
-    lastWords: null,
+    lastWords: SENDING,
   } as const;
   if (!(await changeRun(run, ["asks"], going, run))) {
     const current = await findRun(userId, about);
@@ -374,6 +375,12 @@ async function sendAnswer(
     }
     throw new NoLongerWaiting();
   }
+  const claim = {
+    workerRun: run.workerRun,
+    lastWords: going.lastWords,
+    heardAt: now,
+    sealedQuestion: run.sealedQuestion,
+  };
   try {
     await workersOf(userId).write(run.workerRun, text);
   } catch (error) {
@@ -387,28 +394,27 @@ async function sendAnswer(
         heardAt,
         toldAt,
       } as const;
-      if (!(await changeRun(run, ["works"], before, { ...run, ...going }))) {
+      if (!(await changeRun(run, ["works"], before, claim))) {
+        if (await changeRun(run, RUN_STATES, { lastWords: null }, claim))
+          lookSoon(userId);
         throw new NoLongerWaiting();
       }
       throw error;
     }
   }
-  // A report can arrive while sending. Only a reply that made it this far
-  // belongs in the next brief. Keep its decision ID even if the next question
-  // is already waiting, without attaching the old reply to the new question.
-  const states = [...OPEN, "done", "failed", "stopped"] as const;
-  const sameWorker = {
-    workerRun: run.workerRun,
-    answerDecisionId: run.answerDecisionId,
-  };
-  const receipt = { answerDecisionId: id };
-  const saved = await changeRun(
+  // A PR report leaves this mark in place so the reader sees the reply.
+  // A new question replaces it and must never inherit the old reply.
+  await changeRun(
     run,
-    states,
-    { ...receipt, answer, answerAgent: answerAgent ?? null },
-    { ...sameWorker, sealedQuestion: run.sealedQuestion },
+    RUN_STATES,
+    {
+      lastWords: null,
+      answerDecisionId: id,
+      answer,
+      answerAgent: answerAgent ?? null,
+    },
+    claim,
   );
-  if (!saved) await changeRun(run, states, receipt, sameWorker);
   // It has a worker again, so the net looks at it.
   lookSoon(userId);
   return undefined;
@@ -496,18 +502,20 @@ export const failedTwice: DecisionKind<RunWords> = {
     // Nothing left to decide: it was answered before.
     if (!now) return undefined;
     if (now.version !== asked.version) throw changedSince("The task");
-    const { version, plan, addedByRunId } = now.yes;
     const [delegated] = await delegatedAnswers(asked.userId, asked.id);
-    const text = {
-      issueId: asked.about,
-      version,
-      plan,
-      approvedBy: delegated?.agentName,
-    };
     // After every try so far, also in the same millisecond: none of them counts for the new ones.
     const last = now.tries.at(-1)?.endedAt?.getTime() ?? 0;
     const at = new Date(Math.max(Date.now(), last + 1));
-    await approve(asked.userId, [text], at, addedByRunId);
+    if (
+      !(await grantTaskRetry(
+        asked.userId,
+        now.yes,
+        at,
+        delegated?.agentName ?? null,
+      ))
+    ) {
+      throw changedSince("The task");
+    }
     lookSoon(asked.userId);
     return undefined;
   },

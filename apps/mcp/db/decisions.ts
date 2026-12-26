@@ -21,6 +21,7 @@ import { db } from "./client";
 import { hasRunWaitingFor } from "./queue";
 import { agents } from "./schema/agents";
 import { approvalAnswers } from "./schema/approval-answers";
+import { approvals } from "./schema/approvals";
 import {
   type AnswerKind,
   type AskedBy,
@@ -739,12 +740,23 @@ export async function tidyApprovalAnswers(): Promise<void> {
         eq(sql`${decisions.id}::text`, approvalAnswers.itemId),
       ),
     );
+  const hasFetchWindow = database
+    .select({ id: approvals.id })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.userId, approvalAnswers.userId),
+        eq(approvals.delegatedActivityId, approvalAnswers.activityId),
+        sql`${approvals.workerFetchUntil} > now()`,
+      ),
+    );
   await database
     .delete(approvalAnswers)
     .where(
       and(
         sql`${approvalAnswers.answeredAt} <= now() - ${`${DAYS_LISTED} days`}::interval`,
         notExists(hasDecision),
+        notExists(hasFetchWindow),
         notExists(
           hasRunWaitingFor(approvalAnswers.userId, approvalAnswers.itemId),
         ),

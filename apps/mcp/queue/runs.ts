@@ -131,6 +131,8 @@ export const OPEN: readonly RunState[] = [
   ...(["read", "merging", "landing", "merged", "reverting"] as const),
 ];
 
+export const RUN_STATES = [...OPEN, "done", "failed", "stopped"] as const;
+
 /**
  * With these, a merge is noted or made, and the run is the queue's to finish:
  * the main branch's checks say what becomes of it. Stop and taking its plan

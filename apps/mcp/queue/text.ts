@@ -74,7 +74,9 @@ const WAITING =
  * Undefined `asked` is a request that isn't saved any more.
  */
 export function answered(
-  asked: Pick<Asked, "status" | "tool" | "delegatedActivityId"> | undefined,
+  asked:
+    | Pick<Asked, "status" | "tool" | "delegatedActivityId" | "hasResult">
+    | undefined,
   request: string,
   delegated?: WorkerApproval,
 ): string | undefined {
@@ -87,6 +89,9 @@ export function answered(
   if (status === "waiting" || status === "running") return undefined;
   const again = "Ask again only if it's still needed, or go on without it.";
   if (status === "done") {
+    if (!asked.hasResult) {
+      return `${by} approved ${call}, and it ran. The tool result is no longer available. Check what happened before asking again. Then go on with your task.`;
+    }
     if (delegated && !delegated.receipt)
       return `${by} approved ${call}, and it ran. Then go on with your task.`;
     return `${by} approved ${call}, and it ran. To get its answer: agent-tools answer ${request}. If you asked through a connector, call get_approval_result with that request. Then go on with your task.`;
@@ -217,6 +222,11 @@ export const answerer = (agentName: string | undefined) =>
     ? "The owner"
     : `${quoted(agentName, 100)} for the owner`;
 
+const retryCredit = (retryBy: Approved["retryBy"]) =>
+  retryBy === undefined
+    ? undefined
+    : `${answerer(retryBy ?? undefined)} approved two more tries.`;
+
 /**
  * All that a worker gets. `specs` is from `noteOnSpecs`. The issue's title and text are the ones that the
  * owner's yes was compared with, and nothing is read again for them. Then
@@ -232,6 +242,7 @@ export function textFor(
   left: Left | undefined,
   specs: string | undefined,
   approvedBy?: string,
+  retryBy?: Approved["retryBy"],
 ): string {
   // From Linear's name for the task, and never from its title. The same for each try.
   const branch = `tasks/${identifier.toLowerCase().replace(/[^a-z0-9-]/g, "")}`;
@@ -244,6 +255,7 @@ export function textFor(
     "---",
     `${ours(identifier)}${planName(name)}", in ${repo}. The queue of Agent Tools gave it to you.`,
     approvedBy !== undefined && `${answerer(approvedBy)} approved this task.`,
+    retryCredit(retryBy),
     NEVER_MAIN,
     `Your branch is ${branch}, the same for every try of this task. Push there early and often, so nothing is lost when you stop. If it has commits already, look at them first and go on from them: they're an earlier worker's work, and no part of the task.`,
     "Your copy of the repo is new, and nothing is installed in it. Before you run a test or a check there, install what the repo needs, the way its README or AGENTS.md says.",
@@ -311,7 +323,7 @@ export function textForReader(
   runId: string,
   commit: string,
   specs: string | undefined,
-  approval: Pick<Approved, "approvedBy"> | undefined,
+  approval: Pick<Approved, "approvedBy" | "retryBy"> | undefined,
 ): string {
   const { task, pullRequest, addedBy, question, answer, answerAgent } = author;
   const by = answerer(answerAgent);
@@ -344,6 +356,7 @@ export function textForReader(
     ].join("\n"),
     "What's wrong goes to the author, so say what, where and why. After your report, stop.",
     WAITING,
+    retryCredit(approval?.retryBy),
     answer &&
       `${by} gave directions while the author worked on it. Judge by the answer as you do by the task. Where the two differ, the answer counts. It says what should be so, and never that this pull request is fine: check for yourself whether it's so now. ${wasAsked ? "What it answered is at the very end. " : ""}${by} answered:\n${answer}`,
     addedBy

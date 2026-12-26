@@ -93,11 +93,17 @@ export async function changeSettings(
 /** The owner's yes for one task. */
 export type Approved = Omit<
   typeof tasks.$inferSelect,
-  "id" | "userId" | "encryptedApprovedBy"
-> & { readonly approvedBy?: string | undefined };
+  "id" | "userId" | "encryptedApprovedBy" | "encryptedRetryBy"
+> & {
+  readonly approvedBy?: string | undefined;
+  /** Null for the owner's retry. Undefined until the task gets extra tries. */
+  readonly retryBy?: string | null | undefined;
+};
 
 const taskApprover = (userId: string, issueId: string) =>
   JSON.stringify(["task-approver", userId, issueId]);
+const taskRetry = (userId: string, issueId: string) =>
+  JSON.stringify(["task-retry", userId, issueId]);
 
 /** Every yes of this owner, by Linear's ID of the issue. */
 export async function approvals(
@@ -105,7 +111,7 @@ export async function approvals(
 ): Promise<Map<string, Approved>> {
   const rows = await db().select().from(tasks).where(eq(tasks.userId, userId));
   return new Map(
-    rows.map(({ encryptedApprovedBy, ...row }) => [
+    rows.map(({ encryptedApprovedBy, encryptedRetryBy, ...row }) => [
       row.issueId,
       {
         ...row,
@@ -115,6 +121,11 @@ export async function approvals(
             taskApprover(userId, row.issueId),
             encryptedApprovedBy,
           ),
+        }),
+        ...(encryptedRetryBy !== null && {
+          retryBy: JSON.parse(
+            unseal(key(), taskRetry(userId, row.issueId), encryptedRetryBy),
+          ) as string | null,
         }),
       },
     ]),
@@ -154,8 +165,39 @@ export async function approve(
         version: sql`excluded.version`,
         plan: sql`excluded.plan`,
         encryptedApprovedBy: sql`excluded.encrypted_approved_by`,
+        encryptedRetryBy: null,
       },
     });
+}
+
+/** Gives the same approved task two more tries, without changing who approved its text. */
+export async function grantTaskRetry(
+  userId: string,
+  before: Approved,
+  approvedAt: Date,
+  retryBy: string | null,
+) {
+  const rows = await db()
+    .update(tasks)
+    .set({
+      approvedAt,
+      encryptedRetryBy: seal(
+        key(),
+        taskRetry(userId, before.issueId),
+        JSON.stringify(retryBy),
+      ),
+    })
+    .where(
+      and(
+        eq(tasks.userId, userId),
+        eq(tasks.issueId, before.issueId),
+        eq(tasks.version, before.version),
+        eq(tasks.plan, before.plan),
+        eq(tasks.approvedAt, before.approvedAt),
+      ),
+    )
+    .returning({ id: tasks.id });
+  return rows.length > 0;
 }
 
 /**
@@ -552,6 +594,9 @@ export async function doneByPlan(userId: string): Promise<Map<string, Done>> {
 }
 
 const REQUEST = "request ";
+export const SENDING = "sending";
+const SENDING_REQUEST = `${SENDING} `;
+const SEND_LIMIT_MS = 120_000;
 
 /**
  * What a run has in `lastWords` while its worker waits for the owner's answer
@@ -561,6 +606,18 @@ const REQUEST = "request ";
 export const waitingFor = (request: string) =>
   `${REQUEST}${request.toLowerCase()}`;
 
+export const sendingRequest = (request: string) =>
+  `${SENDING_REQUEST}${request.toLowerCase()}`;
+
+/** After the transport's deadline an abandoned send no longer holds the run. */
+export const isSending = (
+  { lastWords, heardAt }: Pick<Run, "lastWords" | "heardAt">,
+  now: Date,
+) =>
+  (lastWords === SENDING || lastWords?.startsWith(SENDING_REQUEST)) &&
+  heardAt !== null &&
+  now.getTime() - heardAt.getTime() < SEND_LIMIT_MS;
+
 /** A wait also keeps the outcome while a look is attempting delivery. */
 export const hasRunWaitingFor = (userId: SQLWrapper, request: SQLWrapper) =>
   db()
@@ -569,8 +626,13 @@ export const hasRunWaitingFor = (userId: SQLWrapper, request: SQLWrapper) =>
     .where(
       and(
         eq(runs.userId, userId),
-        inArray(runs.state, ["asks", "works"]),
-        sql`lower(${runs.lastWords}) = ${REQUEST} || ${request}::text`,
+        or(
+          and(
+            eq(runs.state, "asks"),
+            sql`lower(${runs.lastWords}) = ${REQUEST} || ${request}::text`,
+          ),
+          sql`lower(${runs.lastWords}) = ${SENDING_REQUEST} || ${request}::text and ${runs.heardAt} > now() - ${SEND_LIMIT_MS} * interval '1 millisecond'`,
+        ),
       ),
     );
 
