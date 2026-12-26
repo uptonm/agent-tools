@@ -15,6 +15,7 @@
 }
 
 :global(.ls-shell):has(.layout) > :global(.frame) > :global(.scroll) {
+  overflow-x: hidden;
   overscroll-behavior: none;
   scrollbar-color: var(--border-strong) var(--bg-base);
   scrollbar-width: thin;
@@ -72,6 +73,10 @@
 .taskText {
   margin-top: var(--space-12);
   min-width: 0;
+}
+
+.taskText > :global(.untrusted) {
+  padding: var(--space-12);
 }
 
 .taskText :global(pre) {
@@ -148,6 +153,14 @@
 }
 
 @media (width <= 768px) {
+  .action > .help {
+    flex-basis: 100%;
+  }
+
+  .settings {
+    min-width: var(--touch);
+  }
+
   .settings span:not(:global(.ls-icon)) {
     display: none;
   }

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
+import { stopRun } from "../../../../queue/overview";
 import { startNow } from "../../../../queue/task-detail";
 import { attempt } from "../../../../server/attempt";
 import { listAddress } from "../task-address";
@@ -26,5 +27,23 @@ export async function pressNow(form: FormData) {
   if (result.ok) revalidatePath("/tasks");
   const query = new URLSearchParams({ list: listAddress(list) });
   if (!result.ok) query.set("notSaved", "1");
+  redirect(`/tasks/${encodeURIComponent(id)}?${query}`);
+}
+
+export async function stopFromTask(form: FormData) {
+  const userId = await requireOwner();
+  const parsed = input
+    .omit({ snapshot: true })
+    .extend({ run: z.uuid() })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) notFound();
+  const { id, run, list } = parsed.data;
+  const result = await attempt(
+    () => stopRun(userId, run),
+    "Stopping a task from its page",
+  );
+  if (result.ok) revalidatePath("/tasks");
+  const query = new URLSearchParams({ list: listAddress(list) });
+  if (!result.ok) query.set("notSaved", "stop");
   redirect(`/tasks/${encodeURIComponent(id)}?${query}`);
 }

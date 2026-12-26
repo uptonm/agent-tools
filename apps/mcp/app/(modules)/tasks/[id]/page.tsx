@@ -22,7 +22,7 @@ import { TaskLabels } from "../../../task-labels";
 import { Name, UntrustedMarkdown } from "../../../untrusted";
 import { listAddress, taskAddress } from "../task-address";
 import { LinearNumber, statusText, TypeChip } from "../task-list";
-import { pressNow } from "./actions";
+import { pressNow, stopFromTask } from "./actions";
 import styles from "./page.module.css";
 import { TaskText } from "./task-text";
 
@@ -295,7 +295,9 @@ export default async function TaskPage({
           </div>
           {query.notSaved !== undefined && (
             <InlineAlert tone="warning">
-              The task couldn’t be started. Read the current text and try again.
+              {query.notSaved === "stop"
+                ? "The task couldn’t be stopped. Try again."
+                : "The task couldn’t be started. Read the current text and try again."}
             </InlineAlert>
           )}
           {action && (
@@ -316,6 +318,19 @@ export default async function TaskPage({
               </p>
             </form>
           )}
+          {open &&
+            standing &&
+            standing !== "merged" &&
+            standing !== "handoff" && (
+              <form action={stopFromTask} className={styles.action}>
+                <input type="hidden" name="id" value={task.id} />
+                <input type="hidden" name="list" value={back} />
+                <input type="hidden" name="run" value={open.id} />
+                <SubmitButton size="sm" working="Stopping…">
+                  Stop task
+                </SubmitButton>
+              </form>
+            )}
           {!plan && !task.isGone && task.state !== "completed" && (
             <p className={styles.help}>
               To start this work, first choose its project and repo in Queue
