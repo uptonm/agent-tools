@@ -155,6 +155,8 @@ test("only the answer to this browser's own question is accepted", async () => {
   await disconnect(browser);
   const EXPIRED =
     "This sign-in was not started here, or it took too long. Press Connect again.";
+  const STALE =
+    "This sign-in does not match the latest attempt. Use the latest sign-in page or press Connect again.";
   const answerWith = async (change: (url: URL) => void, from = browser) => {
     const url = new URL(approve(await pressConnect(browser)));
     change(url);
@@ -162,9 +164,9 @@ test("only the answer to this browser's own question is accepted", async () => {
   };
 
   const forged = await answerWith((url) => url.searchParams.set("state", "x"));
-  expect(await noticeAfter(browser, forged)).toBe(EXPIRED);
+  expect(await noticeAfter(browser, forged)).toBe(STALE);
   const missing = await answerWith((url) => url.searchParams.delete("state"));
-  expect(await noticeAfter(browser, missing)).toBe(EXPIRED);
+  expect(await noticeAfter(browser, missing)).toBe(STALE);
   // An attacker's link, opened in a browser that never pressed Connect.
   const other = clients.createBrowser(OWNER);
   const elsewhere = await answerWith(() => {}, other);

@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { open, seal } from "../server/sealed";
 
-/** What this browser is in the middle of connecting, in a cookie that only this app can read. */
+/** What this browser is connecting. The sealed cookie survives a deployment with the same key. */
 
 const pendingSchema = z.object({
   /** Must come back unchanged, or the answer isn't to our question. */
@@ -82,17 +82,24 @@ export async function keepPending(
   });
 }
 
-/** What this browser started, or undefined. */
-export async function readPending(
+async function readKept(
   userId: string,
   flow: string | Flow,
-): Promise<Pending | undefined> {
+): Promise<Kept | undefined> {
   const name = cookieOf(flowOf(flow));
   const text = open(userId, name, (await cookies()).get(name)?.value ?? "");
   if (text === undefined) return undefined;
   // One from before the app was updated may lack something.
-  const { data } = pendingSchema.safeParse(JSON.parse(text));
-  return data && Date.now() < data.until ? data : undefined;
+  return pendingSchema.safeParse(JSON.parse(text)).data;
+}
+
+/** What this browser started and can still finish. */
+export async function readPending(
+  userId: string,
+  flow: string | Flow,
+): Promise<Kept | undefined> {
+  const kept = await readKept(userId, flow);
+  return kept && Date.now() < kept.until ? kept : undefined;
 }
 
 export async function forgetPending(flow: string | Flow): Promise<void> {
@@ -111,15 +118,32 @@ export async function takePending(
   userId: string,
   flow: string | Flow,
   state: string,
+  options?: { keepOnMismatch: true },
 ): Promise<Pending> {
-  const pending = await takeWithoutState(userId, flow);
-  if (
-    pending.state.length === state.length &&
-    timingSafeEqual(Buffer.from(pending.state), Buffer.from(state))
-  ) {
-    return pending;
+  const pending = await readKept(userId, flow);
+  const expected = Buffer.from(pending?.state ?? "");
+  const given = Buffer.from(state);
+  const matches =
+    pending !== undefined &&
+    expected.length === given.length &&
+    timingSafeEqual(expected, given);
+  if (!options?.keepOnMismatch || matches) await forgetPending(flow);
+  if (!pending) throw notStartedHere();
+  if (!matches) {
+    if (!options?.keepOnMismatch) throw notStartedHere();
+    throw new ToolError(
+      "unauthorized",
+      "This sign-in does not match the latest attempt. Use the latest sign-in page or press Connect again.",
+    );
   }
-  throw notStartedHere();
+  if (Date.now() >= pending.until) {
+    if (!options?.keepOnMismatch) throw notStartedHere();
+    throw new ToolError(
+      "unauthorized",
+      "This sign-in expired before it finished. Press Connect again.",
+    );
+  }
+  return pending;
 }
 
 /**
