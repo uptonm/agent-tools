@@ -33,10 +33,11 @@ import { effortOf } from "./effort";
 import { reposOff } from "./github";
 import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, ownersMerge } from "./runs";
+import { end, MOST_TRIES, ownersMerge, READ_TWICE, RUN_ASKS } from "./runs";
 import {
   answerer,
   couldStart,
+  foundByEach,
   NEVER,
   NEVER_MAIN,
   readersWords,
@@ -266,30 +267,49 @@ async function askedByWorker({ userId, about }: Asked, agentId: string) {
   return (await findRun(userId, about))?.agentId === agentId;
 }
 
-const questionVersion = (run: Run) =>
-  stamp(run.id, run.questionRevision, run.agentId, run.workerRun);
-
 const contextOf = (run: Run) =>
   taskContext(run, (id) => findRun(run.userId, id));
 
+type Asks = typeof RUN_ASKS | typeof READ_TWICE;
+
+/**
+ * Whether the words that wait are of this kind: the run's own, or those of two
+ * readers. Only one of the two does, and an answer to the other one would be
+ * handed on under words that it was never for. Of a run that waited before this
+ * was noted, nobody knows it, and its entry in Approvals is taken at its word.
+ */
+const isOfKind = ({ lastWords }: Run, kind: Asks) =>
+  lastWords === null || lastWords === kind;
+
+/**
+ * Another one each time that something is asked, also when it's the same words
+ * again. A run that waited before it was noted whose words wait keeps the one
+ * that it had, or an answer from then would be to another question.
+ */
+const versionOfQuestion = (run: Run) =>
+  run.lastWords === null
+    ? stamp(run.id, run.question ?? "")
+    : stamp(run.id, run.sealedQuestion, run.agentId, run.workerRun);
+
+/** What the last two readers found, the one that's furthest back first. */
+const lastWrongs = async (run: Run) => (await wrongsOf(run)).slice(-MOST_TRIES);
+
 /**
  * Writes the owner's answer to the worker that waits for it. After two
- * readers, it didn't ask anything itself: then what the last one found goes
- * along, or it wouldn't know what the answer is about.
+ * readers, it didn't ask anything itself: then what they found goes along, or
+ * it wouldn't know what the answer is about. The answer is saved only while
+ * the run still waits for exactly this.
  */
 async function sendAnswer(
   { userId, id, about, version }: Asked,
   wrote: string | undefined,
-  isReaders: boolean,
+  kind: Asks,
 ) {
   const run = await findRun(userId, about);
   // Answered before, or over.
   if (run?.state !== "asks" || !run.workerRun) return undefined;
   if (requestOf(run) !== undefined) throw new NoLongerWaiting();
-  if (
-    version !== questionVersion(run) &&
-    version !== stamp(run.id, run.question ?? "")
-  )
+  if (version !== versionOfQuestion(run) || !isOfKind(run, kind))
     throw changedSince("What it asks");
   if (await readPause(userId)) {
     throw new NotNow(
@@ -297,18 +317,22 @@ async function sendAnswer(
     );
   }
   const now = new Date();
-  const going = { state: "works", heardAt: now, toldAt: null } as const;
-  const answer = wrote ?? "";
   const [delegated] = await delegatedAnswers(userId, id);
   const answerAgent = delegated?.agentName;
+  const answer = (delegated ? wrote : wrote?.trim()) ?? "";
   const context = await contextOf(run);
-  const change = { ...going, answer, answerAgent: answerAgent ?? null };
-  if (!(await changeRun(run, ["asks"], change, run.lastWords, run))) {
+  const works = { state: "works", heardAt: now, toldAt: null } as const;
+  const answered = {
+    ...works,
+    lastWords: null,
+    answer,
+    answerAgent: answerAgent ?? null,
+  };
+  if (!(await changeRun(run, ["asks"], answered, run))) {
     const current = await findRun(userId, about);
-    if (current?.state === "asks" && current.lastWords !== run.lastWords) {
+    if (current && requestOf(current) !== undefined)
       throw new NoLongerWaiting();
-    }
-    if (current && questionVersion(current) !== questionVersion(run)) {
+    if (current?.state === "asks") {
       throw changedSince("What it asks");
     }
     return undefined;
@@ -319,11 +343,16 @@ async function sendAnswer(
     : `${by} read this and wrote no answer. Go on as you think best, or report that it can't be done.`;
   try {
     const never = run.reads ? NEVER : NEVER_MAIN;
-    const question = run.question ?? "";
+    const isReaders = kind === READ_TWICE;
     const original = isReaders
-      ? `A second reader found something wrong with your pull request again.\n\n${readersWords(question)}`
-      : `Original question from this run:\n${question}`;
+      ? readersWords(foundByEach(await lastWrongs(run)))
+      : `Original question from this run:\n${run.question ?? ""}`;
     const text = [
+      ...(isReaders
+        ? [
+            "A second reader found something wrong with your pull request again. What both readers found is at the end.",
+          ]
+        : []),
       said,
       never,
       `Task context:\n${context}`,
@@ -334,7 +363,14 @@ async function sendAnswer(
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
-      await changeRun(run, ["works"], { state: "asks" }, run.lastWords, run);
+      // As it was, and the owner's page still has the same question. Unless it asked something else meanwhile: then that counts.
+      const { lastWords, sealedQuestion, agentId, workerRun } = run;
+      const before = { state: "asks", lastWords } as const;
+      await changeRun(run, ["works"], before, {
+        sealedQuestion,
+        agentId,
+        workerRun,
+      });
       throw error;
     }
   }
@@ -353,11 +389,11 @@ export const runAsks: DecisionKind<RunWords> = {
   noWords: "answer",
   async show({ userId, about }) {
     const run = await asking(userId, about);
-    if (!run) return undefined;
+    if (!run || !isOfKind(run, RUN_ASKS)) return undefined;
     return {
       title: `${run.task} waits for your answer`,
       line: "Task",
-      version: questionVersion(run),
+      version: versionOfQuestion(run),
       details: {
         task: run.task,
         taskText: await contextOf(run),
@@ -368,7 +404,7 @@ export const runAsks: DecisionKind<RunWords> = {
 
   told: (shown) => toldByWorker(shown, "worker"),
 
-  no: (asked, wrote) => sendAnswer(asked, wrote, false),
+  no: (asked, wrote) => sendAnswer(asked, wrote, RUN_ASKS),
 };
 
 /** The tries that failed since the owner's last yes, the first one first. Undefined when they're fewer than two. */
@@ -451,22 +487,22 @@ export const readTwice: DecisionKind<RunWords> = {
   noWords: "answer",
   async show({ userId, about }) {
     const run = await asking(userId, about);
-    if (!run) return undefined;
-    const wrongs = (await wrongsOf(run)).slice(-MOST_TRIES);
+    if (!run || !isOfKind(run, READ_TWICE)) return undefined;
+    const wrongs = await lastWrongs(run);
     const tries = wrongs.map(({ model, report: words = "" }) => ({
       ...{ model, words },
     }));
     return {
       title: `${run.task} was read twice and isn't right`,
       line: "Task",
-      version: questionVersion(run),
+      version: versionOfQuestion(run),
       details: { task: run.task, taskText: await contextOf(run), tries },
     };
   },
 
   told: (shown) => toldByWorker(shown, "reader"),
 
-  no: (asked, wrote) => sendAnswer(asked, wrote, true),
+  no: (asked, wrote) => sendAnswer(asked, wrote, READ_TWICE),
 };
 
 /** What the owner sees of a merge that keeps its plan paused: which one, and what became of it. */

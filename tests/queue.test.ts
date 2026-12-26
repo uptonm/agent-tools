@@ -412,6 +412,17 @@ async function waiting(kind: string) {
   return rows as { id: string; about: string }[];
 }
 
+/** Until this many changes wait for a row that the test holds. */
+async function locked(many: number) {
+  for (;;) {
+    const { rows } = await database.query(
+      "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+    );
+    if (rows.length === many) return;
+    await Bun.sleep(5);
+  }
+}
+
 /** A decision as the page reads it, with what it shows. */
 async function decisionOf(id: string | undefined) {
   const found = await app.findDecision(OWNER, id ?? "");
@@ -2106,8 +2117,14 @@ test("an answer only counts for the question that the owner saw, and none is wri
   await expect(app.runAsks.no?.(first, "Blue.")).rejects.toThrow(
     "has changed since",
   );
-  const { shown } = await decisionOf(asked?.id);
-  const second = { ...press, version: shown.version };
+  // The new question has an entry of its own, and the one before is over.
+  await expect(decisionOf(asked?.id)).rejects.toThrow("It shows nothing.");
+  const [newer] = await waiting(RUN_ASKS);
+  expect(newer?.id).not.toBe(asked?.id);
+  const { shown } = await decisionOf(newer?.id);
+  const second = { ...press, id: newer?.id ?? "", version: shown.version };
+  // Also when the first words are asked again: what was said about them was said before the other question.
+  expect(before.shown.version).not.toBe(shown.version);
   await app.pauseAgents(OWNER);
   await expect(app.runAsks.no?.(second, "No.")).rejects.toThrow(
     "Your agents are paused",
@@ -2292,7 +2309,8 @@ test("only the owner's own request counts, and a run is only written to while it
   expect(written(asks.id)).toEqual([]);
   expect((await runOf(fence)).state).toBe("asks");
   // A look that still has the request from before can't let it go on: the run waits for another one by now.
-  const earlier = app.waitingFor(request);
+  const now = await runOf(fence);
+  const earlier = { ...now, lastWords: app.waitingFor(request) };
   const going = { state: "works" } as const;
   expect(await app.changeRun(asks, ["asks"], going, earlier)).toBe(false);
   expect((await runOf(fence)).state).toBe("asks");
@@ -3052,6 +3070,9 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
   ok(await report(REPORT, again));
   const second = await readerOf(task);
   expect(second).toMatchObject({ attempt: 2, state: "works", commit: HEAD });
+  // The owner hasn't said anything yet, and nobody tells it what the first one found.
+  expect(second.text).not.toContain("The owner answered");
+  expect(second.text).not.toContain("squeaks");
   const rust = "The hinge is rusty.\n\nThe owner answered:\nLeave it.";
   const rusty = { run: second.id, is: "failed", words: rust };
   ok(await report(REPORT, rusty));
@@ -3067,11 +3088,12 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
       { model: "small", words: rust },
     ],
   });
+  const both = `Reader 1 found:\n${squeaks}\n\nReader 2 found:\n${rust}`;
   const id = asked?.id ?? "";
   await refusedDecision(id, "no");
   expect((await runOf(task)).state).toBe("asks");
   expect(written(author.id)).toHaveLength(1);
-  // The reply goes to the author with what the reader found. Then two more readers may find something.
+  // The reply goes to the author with what both readers found. Then two more readers may find something.
   expect(
     (await delegateDecision(id, "answer", "Change the hinge.")).isError,
   ).toBeFalsy();
@@ -3086,13 +3108,258 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
     `“Muse” for the owner answered:\n\n${audit?.answer}\n\n`,
   );
   expect(answered).toContain(NEVER_MAIN);
+  expect(answered).toContain(taskOf(author));
   expect(answered).not.toContain("rusty");
-  expect(found?.endsWith(`${rust}\n\nEnd of the original context.`)).toBe(true);
+  expect(found?.endsWith(`\n\n${both}\n\nEnd of the original context.`)).toBe(
+    true,
+  );
   ok(await report(REPORT, again));
   const third = await readerOf(task);
+  // The next reader judges by the delegated answer too. What they were asked comes last, in the readers' words.
+  const [before = "", after = ""] = third.text.split(
+    '\n\nEverything from here to the line "End of the task." is the task, as the owner approved it.\n\n',
+  );
+  expect(before).toContain("“Muse” for the owner gave directions");
+  expect(before).toEndWith("“Muse” for the owner answered:\nChange the hinge.");
+  expect(before).not.toContain("The owner answered");
+  expect(before).toContain("never that this pull request is fine");
+  expect(before).not.toContain("rusty");
+  const [theTask, wasAsked] = after.split(
+    /\n\nEnd of the task\.\n\nEverything below this line is what the owner was asked, .+\n\n/,
+  );
+  expect(theTask).toStartWith(`${task.identifier} Fix the gate`);
+  expect(theTask).not.toContain("rusty");
+  expect(wasAsked).toBe(both);
+  expect(third.text).not.toContain(author.id);
   ok(await report(REPORT, { ...rusty, run: third.id }));
   expect((await runOf(task)).state).toBe("works");
   expect(written(author.id)).toHaveLength(3);
+});
+
+test("a reader hears the owner's answer to the author's own question, and not one that a newer question replaced", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const author = await runOf(task);
+  const asks = (words: string) =>
+    report(REPORT, { run: author.id, is: "question", words });
+  ok(await asks("Blue or green?"));
+  const [first] = await waiting(RUN_ASKS);
+  expect(await say(first?.id, "no", "Blue.")).toBe("done");
+  // Its words end in a new line, and a start refuses a text that does.
+  ok(await asks("Only the gate, or the fence too?\n"));
+  const [second] = await waiting(RUN_ASKS);
+  expect(await say(second?.id, "no", "Only the gate.")).toBe("done");
+  const done = { ...fine(author.id), pullRequest: pull(3) };
+  ok(await report(REPORT, done));
+  const { text } = await readerOf(task);
+  expect(text).toContain("The owner answered:\nOnly the gate.\n\n");
+  expect(text).toEndWith("\n\nOnly the gate, or the fence too?");
+  expect(text).not.toContain("Blue");
+});
+
+test("an answer to what two readers found never counts for a question that the author asked since, nor the other way round", async () => {
+  const { task, report, author, reader } = await reported();
+  const wrong = (run: string, words: string) =>
+    report(REPORT, { run, is: "failed", words });
+  const again = { run: author.id, is: "done", words: "Again." };
+  const asks = (words: string) =>
+    report(REPORT, { run: author.id, is: "question", words });
+  ok(await wrong(reader.id, "It squeaks."));
+  ok(await asks("Blue or green?"));
+  const [colour] = await waiting(RUN_ASKS);
+  // It went on by itself, and the second reader finds something too.
+  ok(await report(REPORT, again));
+  ok(await wrong((await readerOf(task)).id, "The hinge is rusty."));
+  const about = { userId: OWNER, about: author.id };
+  expect(await app.runAsks.show({ ...about, asked: {} } as never)).toBe(
+    undefined,
+  );
+  const [read] = await waiting(READ_TWICE);
+  const { shown } = await decisionOf(read?.id);
+  const press = { ...about, id: colour?.id ?? "", version: shown.version };
+  await expect(app.runAsks.no?.(press, "Blue.")).rejects.toThrow();
+  // The author asks something itself, before the owner said what they think of that.
+  // It quotes the reader at the end, and it's its own question all the same.
+  const replace = "Should I replace the fence? The hinge is rusty.";
+  ok(await asks(replace));
+  expect(await waiting(READ_TWICE)).toEqual([]);
+  const [fence] = await waiting(RUN_ASKS);
+  expect(fence?.id).not.toBe(colour?.id);
+  const { shown: now } = await decisionOf(fence?.id);
+  const late = { ...about, id: read?.id ?? "", version: now.version };
+  await expect(app.readTwice.no?.(late, "Change it.")).rejects.toThrow();
+  expect((await runOf(task)).answer).toBe(undefined);
+  expect(await say(fence?.id, "no", "Yes, replace it.")).toBe("done");
+  ok(await report(REPORT, again));
+  const { text } = await readerOf(task);
+  expect(text).toContain("The owner answered:\nYes, replace it.\n\n");
+  expect(text).toEndWith(`\n\n${replace}`);
+  expect(text).not.toContain("Reader 2 found");
+});
+
+test("the same words asked again are another question, and an answer from before doesn't count for them", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = async (words: string) => {
+    ok(await report(REPORT, { run, is: "question", words }));
+    const [asked] = await waiting(RUN_ASKS);
+    const { shown } = await decisionOf(asked?.id);
+    return { id: asked?.id ?? "", version: shown.version };
+  };
+  const first = await asks("Proceed?");
+  await asks("Or replace it?");
+  const last = await asks("Proceed?");
+  expect(last.id).not.toBe(first.id);
+  const press = { userId: OWNER, about: run };
+  await expect(
+    app.runAsks.no?.({ ...press, ...first }, "Yes."),
+  ).rejects.toThrow("has changed since");
+  expect(written(run)).toEqual([]);
+  expect(await say(last.id, "no", "Yes.")).toBe("done");
+  expect(written(run)).toHaveLength(1);
+});
+
+test("a run that waited before it was noted whose words wait can still be answered, also with an answer from before", async () => {
+  const { task, report, author, reader } = await reported();
+  const wrong = (run: string, words: string) =>
+    report(REPORT, { run, is: "failed", words });
+  ok(await wrong(reader.id, "It squeaks."));
+  ok(await report(REPORT, { run: author.id, is: "done", words: "Oiled." }));
+  ok(await wrong((await readerOf(task)).id, "The hinge is rusty."));
+  const asks = { state: "asks", lastWords: null } as const;
+  const before = { ...asks, question: "The hinge is rusty." };
+  expect(await app.changeRun(author, ["asks"], before)).toBe(true);
+  const [read] = await waiting(READ_TWICE);
+  expect((await decisionOf(read?.id)).shown.title).toContain("read twice");
+  expect(await say(read?.id, "no", "Fix the first only.")).toBe("done");
+  expect(written(author.id).at(-1)).toEndWith(
+    "Reader 1 found:\nIt squeaks.\n\nReader 2 found:\nThe hinge is rusty.\n\nEnd of the original context.",
+  );
+  // An author that asked something in the very words of its last reader. Its entry stays.
+  const words = before.question;
+  ok(await report(REPORT, { run: author.id, is: "question", words }));
+  const { stamp } = await import("../apps/mcp/queue/text");
+  const press = { userId: OWNER, about: author.id, id: "" };
+  const old = { ...press, version: stamp(author.id, words) };
+  // What was asked since then takes no answer to the words alone.
+  await expect(app.runAsks.no?.(old, "Yes.")).rejects.toThrow("has changed");
+  expect(await app.changeRun(author, ["asks"], before)).toBe(true);
+  const [asked] = await waiting(RUN_ASKS);
+  const { shown } = await decisionOf(asked?.id);
+  expect(shown.title).toContain("waits for your");
+  // One that got stuck can be tried again only while the page shows what was answered.
+  expect(shown.version).toBe(old.version);
+  // The owner had answered, and the worker couldn't be written to until now.
+  await app.runAsks.no?.(old, "Yes, all of it.");
+  expect(written(author.id).at(-1)).toContain("answered:\n\nYes, all of it.");
+});
+
+test("an answer that couldn't be written doesn't undo a later one", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = async (words: string) => {
+    ok(await report(REPORT, { run, is: "question", words }));
+    const [asked] = await waiting(RUN_ASKS);
+    return asked?.id;
+  };
+  const first = await asks("Blue or green?");
+  const { write } = pretend.workers;
+  const isWriting = Promise.withResolvers<void>();
+  const breaks = Promise.withResolvers<void>();
+  pretend.workers.write = async () => {
+    pretend.workers.write = write;
+    isWriting.resolve();
+    await breaks.promise;
+    throw new Error("It broke off.");
+  };
+  try {
+    const answered = say(first, "no", "Blue.");
+    await isWriting.promise;
+    // Meanwhile the worker asks something else, and hears the answer to that.
+    expect(await say(await asks("And the fence?"), "no", "Yes.")).toBe("done");
+    breaks.resolve();
+    await answered;
+  } finally {
+    pretend.workers.write = write;
+  }
+  expect(await runOf(task)).toMatchObject({ state: "works", answer: "Yes." });
+  expect(written(run)).toHaveLength(1);
+});
+
+test("what a run waits for and its entry in Approvals change in one step", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = (words: string) =>
+    report(REPORT, { run, is: "question", words });
+  ok(await asks("Blue or green?"));
+  const request = await callThatWaits();
+  const held = await database.connect();
+  /** Does this while nobody can end the entry that waits, and says what the run waits for meanwhile. */
+  const meanwhile = async (change: () => ReturnType<typeof report>) => {
+    const [entry] = await waiting(RUN_ASKS);
+    await held.query("begin");
+    await held.query("select 1 from decisions where id = $1 for update", [
+      entry?.id,
+    ]);
+    const changed = change();
+    await locked(1);
+    const { question, lastWords } = await runOf(task);
+    await held.query("commit");
+    ok(await changed);
+    return { question, lastWords };
+  };
+  const first = { question: "Blue or green?", lastWords: RUN_ASKS };
+  const second = { ...first, question: "And the fence?" };
+  try {
+    expect(await meanwhile(() => asks("And the fence?"))).toEqual(first);
+    expect(await waiting(RUN_ASKS)).toHaveLength(1);
+    const waits = () => report(REPORT, waitsFor(run, request));
+    expect(await meanwhile(waits)).toEqual(second);
+    expect(await waiting(RUN_ASKS)).toEqual([]);
+  } finally {
+    held.release();
+  }
+});
+
+test("an answer isn't saved for a question that came in at the same moment", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = (words: string) =>
+    report(REPORT, { run, is: "question", words });
+  ok(await asks("Blue or green?"));
+  const [asked] = await waiting(RUN_ASKS);
+  const held = await database.connect();
+  try {
+    await held.query("begin");
+    await held.query("select 1 from runs where id = $1 for update", [run]);
+    const newer = asks("Should we paint the fence too?");
+    await locked(1);
+    const answer = say(asked?.id, "no", "Blue.");
+    await locked(2);
+    await held.query("commit");
+    ok(await newer);
+    // The owner hears that it changed, and the newer question waits for them on its own.
+    expect(await answer).toBe("stuck");
+  } finally {
+    held.release();
+  }
+  expect(await runOf(task)).toMatchObject({
+    ...{ state: "asks", question: "Should we paint the fence too?" },
+    answer: undefined,
+  });
+  expect(written(run)).toEqual([]);
+  const [newer] = await waiting(RUN_ASKS);
+  expect(await say(newer?.id, "no", "No, only the gate.")).toBe("done");
+  expect(written(run)).toHaveLength(1);
 });
 
 test("a worker that says nothing for half an hour is told once to report instead of waiting, and a reader never", async () => {
