@@ -2,14 +2,19 @@ import { API_MOST_BYTES } from "@agent-tools/internal";
 
 /** Stream addresses can be used to watch cameras or speak through them. */
 export const secretField = (path: string, name: string) =>
-  /^(?:rtsp(?:s)?(?:url|alias|stream)?|stream(?:url|uri|key)|talkback(?:stream)?url)$/i.test(
+  /^(?:rtsps?(?:url|alias|stream|streamurl)?|stream(?:url|uri|key)|talkback(?:stream)?url|webhook(?:url|uri|id)|(?:alarm)?pin(?:codes?)?)$/i.test(
     name.replace(/[_-]/g, ""),
   ) ||
   (path.endsWith("/rtsps-stream") &&
     /^(?:high|medium|low|package)$/i.test(name));
 
 const hideUrls = (text: string) =>
-  text.replace(/\b(?:rtsps?|rtp|srtp):(?:\\?\/){2}[^\s"'<>]+/gi, "[hidden]");
+  text
+    .replace(/\b(?:rtsps?|rtp|srtp):(?:\\?\/){2}[^\s"'<>]+/gi, "[hidden]")
+    .replace(
+      /(?:https?:\/\/[^\s/"'<>]+)?(?:\/proxy\/protect\/integration)?\/v1\/alarm-manager\/webhook\/[^\s"'<>]+/gi,
+      "[hidden]",
+    );
 
 function hideInText(text: string) {
   try {
