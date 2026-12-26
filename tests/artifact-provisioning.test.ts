@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { cloudflare } from "@agent-tools/cloudflare";
 import { ARTIFACT_VARIABLES } from "@agent-tools/vercel/artifact-variables";
 import { startInProcess } from "./app-in-process";
 import { addAgent, requestIn } from "./discord-agent";
@@ -279,6 +280,23 @@ async function ask() {
   return { id, ...description };
 }
 
+test("the artifact toolbox loads when any of its files is imported first", async () => {
+  const script = `
+    await import(process.argv[1]);
+    const { ownToolboxes } = await import("./apps/mcp/toolboxes.ts");
+    const artifacts = ownToolboxes.find(({ service }) => service === "artifacts");
+    console.log(artifacts.tools.map(({ name }) => name).join());
+  `;
+  for (const file of new Bun.Glob("apps/mcp/artifacts/*.ts").scanSync()) {
+    const child = Bun.spawnSync([process.execPath, "-e", script, `./${file}`]);
+    expect({
+      file,
+      exit: child.exitCode,
+      output: child.stdout.toString().trim(),
+    }).toEqual({ file, exit: 0, output: TOOL });
+  }
+});
+
 function noCredentials(value: unknown) {
   const text = JSON.stringify(value);
   for (const entry of LEAK.split(" ")) expect(text).not.toContain(entry);
@@ -447,6 +465,60 @@ test("missing Cloudflare consent names the grants and existing variables refuse 
   });
   noCredentials([refused, conflict]);
   expect(fake.state.creates).toHaveLength(0);
+});
+
+test("Cloudflare reconnect asks for token creation only when enabled and names a missing grant", async () => {
+  const connection = cloudflare.connection;
+  if (connection?.kind !== "oauth")
+    throw new Error("Cloudflare must use OAuth.");
+  const client = {
+    app: { clientId: "test" },
+    redirectUri: "https://tools.example.com/callback",
+    settings: {},
+  };
+  const ask = { state: "state", challenge: "challenge" };
+  const scopesOf = (address: string) =>
+    new URL(address).searchParams.get("scope")?.split(" ") ?? [];
+  expect(scopesOf(await connection.signInPage(client, ask))).not.toContain(
+    "account-api-tokens.write",
+  );
+  const provisioning = { ...client, settings: { provisionArtifacts: "yes" } };
+  const scopes = scopesOf(await connection.signInPage(provisioning, ask));
+  expect(scopes).toContain("account-api-tokens.write");
+  expect(scopes).toContain("workers-r2.write");
+  const revoked: string[] = [];
+  const exchange = async (
+    input: Parameters<typeof fetch>[0],
+    init?: RequestInit,
+  ) => {
+    const address = new URL(String(input));
+    if (address.href === "https://dash.cloudflare.com/oauth2/token")
+      return Response.json({
+        access_token: CF_CONNECTOR,
+        refresh_token: "refresh",
+        expires_in: 3600,
+        scope: scopes
+          .filter((scope) => scope !== "account-api-tokens.write")
+          .join(" "),
+      });
+    if (address.href !== "https://dash.cloudflare.com/oauth2/revoke")
+      throw new Error("Unexpected OAuth request");
+    revoked.push(
+      String(new URLSearchParams(init?.body as URLSearchParams).get("token")),
+    );
+    return Response.json({});
+  };
+  fetchMock.mockImplementation(
+    Object.assign(exchange, { preconnect: globalThis.fetch.preconnect }),
+  );
+  await expect(
+    connection.exchange(provisioning, {
+      code: "fake",
+      verifier: "verifier",
+      issuer: undefined,
+    }),
+  ).rejects.toThrow("Account API Tokens Write");
+  expect(revoked).toEqual(["refresh", CF_CONNECTOR]);
 });
 
 for (const fault of [
