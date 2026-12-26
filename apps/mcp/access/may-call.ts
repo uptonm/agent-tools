@@ -110,6 +110,9 @@ function refusalForUnnamed(
   what: string,
 ): string {
   const whose = `The sign-in on ${machine} counts as Unnamed, not as its owner.`;
+  if (caller.isIndividuallyPaused) {
+    return `${whose} The owner paused Unnamed on this machine, so it can't use any tool now. Nothing was changed. Don't retry until the owner resumes it at ${agentsPage()}.`;
+  }
   return isStopped(caller)
     ? `${whose} All agents are paused, so it can't use any tool now. Nothing was changed. The owner resumes them at ${agentsPage()}.`
     : `${whose} Unnamed may not use ${what} there. The owner can change that at ${agentPage(caller.agentId)}.`;
@@ -120,11 +123,11 @@ export function refusalFor(caller: Caller, what: string): string {
   if (caller.kind === "agent" && caller.isWaiting) {
     return `The owner hasn't allowed this agent yet, so it can't use any tool. They can do that at ${agentsPage()}. Then try again.`;
   }
-  if (caller.kind === "agent" && caller.isIndividuallyPaused) {
-    return INDIVIDUALLY_PAUSED;
-  }
   if (caller.kind === "agent" && caller.machine?.isUnnamed) {
     return refusalForUnnamed(caller, caller.machine.name, what);
+  }
+  if (caller.kind === "agent" && caller.isIndividuallyPaused) {
+    return INDIVIDUALLY_PAUSED;
   }
   return isStopped(caller)
     ? PAUSED
