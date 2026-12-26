@@ -6,10 +6,12 @@ import {
   approve,
   changeRun,
   claimRun,
+  type Difficulty,
   endedRuns,
   findRun,
   type Picked,
   type Run,
+  raiseRunLabels,
   readSettings,
   waitingFor,
 } from "../db/queue";
@@ -25,6 +27,7 @@ import {
   reposOff,
 } from "./github";
 import { waitingIn } from "./kinds";
+import { poolsOf, raiseRouting, reviewedLabels } from "./labels";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
 import {
@@ -272,7 +275,12 @@ export async function addTask(
   const yes = (await approvals(userId)).get(run.issueId);
   const starts = yes?.addedByRunId === null && issue.plan === plan;
   if (starts) {
-    const text = { issueId: issue.id, version: versionOf(issue), plan };
+    const text = {
+      issueId: issue.id,
+      version: versionOf(issue),
+      plan,
+      labels: reviewedLabels(issue),
+    };
     await approve(userId, [text], new Date(), run.id);
     // A place may be free, and a queue that rested has work again.
     lookSoon(userId);
@@ -283,6 +291,34 @@ export async function addTask(
   return { task: issue.identifier, url: issue.url, next };
 }
 
+/** Only an author can raise the classification of its own active task. */
+export async function raiseLabels(
+  context: ToolContext,
+  {
+    run: id,
+    difficulty,
+    sensitive,
+  }: {
+    run: string;
+    difficulty?: Difficulty | undefined;
+    sensitive?: boolean | undefined;
+  },
+) {
+  const run = await runOf(context, id);
+  if (run.reads)
+    throw new ToolError("not_allowed", "A reader may only report.");
+  if (!difficulty && !sensitive)
+    throw new ToolError("invalid_input", "Say which difficulty or Sensitive.");
+  const routing = await raiseRunLabels(run, (saved) =>
+    raiseRouting(saved, { difficulty, sensitive }),
+  );
+  if (!routing)
+    throw new ToolError(
+      "not_found",
+      "The queue has no labels to raise for this run.",
+    );
+  return { ...routing, ...poolsOf(routing) };
+}
 const refuse = (message: string) => new ToolError("invalid_input", message);
 
 /** The one project that's meant, by its ID or its exact name: among those in the queue and those that are open in Linear. */

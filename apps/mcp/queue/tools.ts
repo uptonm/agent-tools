@@ -1,7 +1,7 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { plansForAgents } from "./overview";
-import { addTask, askToStart, report } from "./report";
+import { addTask, askToStart, raiseLabels, report } from "./report";
 import { MOST_TEXT } from "./text";
 
 const text = () => z.string().trim().min(1);
@@ -25,7 +25,7 @@ const askToStartTool = defineTool({
   name: "tasks_ask_to_start",
   title: "Ask to start a plan",
   description:
-    "Ask the owner to start a plan: a project in their Linear. They see every task with its exact text and say yes once for all of them. For a project that isn't in their queue yet, name its repo too: their one yes then also puts it into the queue with that repo, so they set nothing up by hand. Asking again while that waits changes nothing. Cut the issues in Linear first. Needs confirm: true.",
+    "Ask the owner to start a plan: a project in their Linear. They see every task with its text and labels and say yes once for all of them. For a project that isn't in their queue yet, name its repo too: their one yes puts it in the queue with that repo. Asking again while that waits changes nothing. Cut the issues in Linear first with one Difficulty label and add Sensitive where needed. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
@@ -107,9 +107,29 @@ const addTaskTool = defineTool({
   run: (input, context) => addTask(context, input),
 });
 
+const raiseLabelsTool = defineTool({
+  name: "tasks_raise_labels",
+  title: "Raise the labels of your task",
+  description:
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Raise the difficulty or add Sensitive to your own task, then keep working. These raises count for reviews and retries. Needs confirm: true.",
+  effect: "write",
+  careful: false,
+  input: z.strictObject({
+    run,
+    difficulty: z
+      .enum(["Standard", "Hard"])
+      .optional()
+      .describe("The minimum difficulty."),
+    sensitive: z.boolean().optional().describe("Raise the risk to Sensitive."),
+  }),
+  action: () => "raise the labels of a task",
+  run: (input, context) => raiseLabels(context, input),
+});
+
 export const taskTools: readonly Tool[] = [
   listTasksTool,
   askToStartTool,
   reportTool,
   addTaskTool,
+  raiseLabelsTool,
 ];

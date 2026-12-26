@@ -20,6 +20,12 @@ import {
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { refuseOff, repoPath, reposOff } from "./github";
+import {
+  labelChips,
+  linearLabelsOf,
+  pickupLabels,
+  type TaskLabelChips,
+} from "./labels";
 import { findProjects, listIssues, listProjects, readIssues } from "./linear";
 import { lookSoon } from "./look";
 import {
@@ -30,7 +36,14 @@ import {
   ownersMerge,
   SETTLING,
 } from "./runs";
-import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
+import {
+  couldStart,
+  hasCurrentYes,
+  isBlocked,
+  isIdea,
+  isTooLong,
+  versionOf,
+} from "./text";
 
 /**
  * Where a task stands. The first six are of its run: `starts` has its place
@@ -67,6 +80,8 @@ export interface TaskLine {
   readonly is: Standing;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
+  readonly labels: TaskLabelChips;
+  readonly kind: "Task" | "Idea";
 }
 
 export interface PlanLine extends Picked {
@@ -94,7 +109,7 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     if (stands) return stands;
     if (isTooLong(issue)) return "too long";
     if (!couldStart(issue)) return "not ready";
-    if (yeses.get(issue.id)?.version !== versionOf(issue)) return "no yes";
+    if (!hasCurrentYes(issue, yeses.get(issue.id))) return "no yes";
     if ((failed.get(issue.id) ?? 0) >= MOST_TRIES) return "failed twice";
     return isBlocked(issue) ? "blocked" : "in line";
   };
@@ -106,9 +121,12 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
         const yes = yeses.get(issue.id);
         const isApproved =
           yes?.addedByRunId === null && yes.version === versionOf(issue);
+        const { routing } = pickupLabels(issue, yes?.labels);
         return {
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
           ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
+          labels: labelChips(linearLabelsOf(issue), routing),
+          kind: isIdea(issue) ? "Idea" : "Task",
         };
       }),
   }));
@@ -122,9 +140,12 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
 export const plansForAgents = async (userId: string) =>
   (await plansOf(userId)).map((plan) => ({
     ...plan,
-    tasks: plan.tasks.map(({ isApproved, title, url, ...rest }) =>
-      isApproved ? { ...rest, title, url } : rest,
-    ),
+    tasks: plan.tasks.map(({ isApproved, title, url, task, is, after }) => ({
+      task,
+      is,
+      after,
+      ...(isApproved && { title, url }),
+    })),
   }));
 
 /** A run on the page. Its ID is our own: what the runner calls it never leaves the queue. */

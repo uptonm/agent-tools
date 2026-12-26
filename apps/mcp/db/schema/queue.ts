@@ -20,6 +20,25 @@ export interface Picked {
   readonly repo: string;
 }
 
+export type Difficulty = "Light" | "Standard" | "Hard";
+
+export interface TaskRouting {
+  readonly difficulty: Difficulty;
+  readonly risk: "Routine" | "Sensitive";
+  readonly raisedByScan: boolean;
+}
+
+export interface TaskLabelState {
+  /** The highest Linear labels seen since the last owner approval. */
+  readonly linear: {
+    readonly difficulty: Difficulty | null;
+    readonly sensitive: boolean;
+  };
+  readonly routing: TaskRouting;
+  /** The owner approved removing Sensitive from this exact task text. */
+  readonly ownerRoutine: boolean;
+}
+
 /** What the owner set for the queue. One row each. */
 export const queueSettings = pgTable("queue_settings", {
   userId: text("user_id").primaryKey(),
@@ -52,6 +71,7 @@ export const tasks = pgTable(
     issueId: text("issue_id").notNull(),
     /** Says which text the yes is for. `queue/text.ts` makes it. */
     version: text("version").notNull(),
+    labels: json("labels").$type<TaskLabelState>(),
     /** Linear's ID of the project that it was in. In another one, the yes doesn't count. */
     plan: text("plan").notNull(),
     approvedAt: time("approved_at").notNull(),
@@ -103,6 +123,8 @@ export const runs = pgTable(
     /** Which try of the task this is, from 1. */
     attempt: integer("attempt").notNull(),
     model: text("model").notNull(),
+    /** Routing as picked for this run, including any raise from its worker. */
+    routing: json("routing").$type<TaskRouting>(),
     /** What the runner calls it. Only this table says it: never a caller, a page or an address. */
     workerRun: text("worker_run"),
     state: text("state").$type<RunState>().notNull(),

@@ -6,6 +6,7 @@ import type {
   RunWords,
   ToMerge,
 } from "../../../../queue/kinds";
+import { TaskLabels } from "../../../task-labels";
 import { Address, Name, Untrusted } from "../../../untrusted";
 import request from "../request.module.css";
 
@@ -104,13 +105,17 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
           with your answer.
         </p>
         <Models models={models} />
+        <p className={request.note}>
+          Starting this plan approves the text and labels shown for each task.
+        </p>
       </div>
-      {tasks.map(({ task, title, text, after }) => (
+      {tasks.map(({ task, title, text, after, labels }) => (
         <div key={task} className={request.action}>
           <span>
             {task}
             {after.length > 0 && `, after ${after.join(" and ")}`}
           </span>
+          <TaskLabels labels={labels} />
           <div className={request.text}>
             <Untrusted text={title} />
           </div>

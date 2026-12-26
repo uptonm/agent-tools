@@ -46,6 +46,7 @@ import {
   people,
   projects,
   states,
+  taskLabels,
 } from "./fake-linear-data";
 import { pretendWorkers } from "./pretend-workers";
 import { switchAllOn, switchReposOn } from "./switch-repos-on";
@@ -57,6 +58,7 @@ const LIST = "tasks_list_tasks";
 const ASK = "tasks_ask_to_start";
 const REPORT = "tasks_report";
 const ADD = "tasks_add_task";
+const RAISE = "tasks_raise_labels";
 const START_PLAN = "start-plan";
 const RUN_ASKS = "run-asks";
 const FAILED_TWICE = "task-failed-twice";
@@ -73,6 +75,14 @@ const MOVED = "e".repeat(40);
 const HOUR = 3_600_000;
 const YES = { confirm: true };
 const IN_REPO = `github.com/${REPO}`;
+const UNLABELED = {
+  difficulty: "Standard",
+  risk: "Routine",
+  builderPool: "Standard",
+  reviewerPool: "Routine",
+  raisedByScan: false,
+  unlabeled: true,
+} as const;
 const pull = (number: number) => `https://${IN_REPO}/pull/${number}`;
 
 const [backlog, todo, , done] = states;
@@ -457,11 +467,17 @@ async function look(after = 0) {
 const stateOf = ({ state }: { state?: { type: string } | undefined }) =>
   state?.type;
 
-test("the queue's tools are these four, and none of them answers anything", () => {
+test("the queue's tools never answer an owner decision", () => {
   const { tools } = app.ownToolboxes.find(
     ({ service }) => service === "tasks",
   ) ?? { tools: [] };
-  expect(tools.map(({ name }) => name)).toEqual([LIST, ASK, REPORT, ADD]);
+  expect(tools.map(({ name }) => name)).toEqual([
+    LIST,
+    ASK,
+    REPORT,
+    ADD,
+    RAISE,
+  ]);
 });
 
 test("whichever file of the queue loads first, in a process of its own, the lists have its tools and its kinds", async () => {
@@ -493,7 +509,7 @@ test("whichever file of the queue loads first, in a process of its own, the list
       return [file, (await child.exited) === 0 ? stdout.trim() : stderr.trim()];
     }),
   );
-  const all = [LIST, ASK, REPORT, ADD, true].join();
+  const all = [LIST, ASK, REPORT, ADD, RAISE, true].join();
   expect(loaded).toEqual(first.map((file) => [file, all]));
 }, 60_000);
 
@@ -530,10 +546,12 @@ test("an agent asks to start a plan, twice makes one request, and it shows every
       {
         ...{ task: gate.identifier, title: "Fix the gate" },
         ...{ text: "Oil it.\n\nThen close it.", after: [] },
+        labels: UNLABELED,
       },
       {
         ...{ task: fence.identifier, title: "Paint the fence" },
         ...{ text: "", after: [] },
+        labels: UNLABELED,
       },
     ],
   });
@@ -590,6 +608,7 @@ test("one press puts a project that isn't in the queue into it, with the repo th
       {
         ...{ task: task.identifier, title: "Fix the gate" },
         ...{ text: task.description ?? "", after: [] },
+        labels: UNLABELED,
       },
     ],
   });
@@ -1000,6 +1019,142 @@ test("a worker only starts with a text that the owner said yes to", async () => 
   const { job } =
     pretend.state.runs.get((await runOf(third)).workerRun ?? "") ?? {};
   expect(job?.text).toContain("Sweep the yard and the street");
+});
+
+test("pickup records the two pool keys, the defaults and the scan", async () => {
+  const plain = issue("Oil the hinge");
+  plain.labels = {
+    nodes: [
+      { ...taskLabels.light, parent: { name: "Area" } },
+      { ...taskLabels.sensitive, parent: { name: "Area" } },
+    ],
+  };
+  const scanned = issue("Explain how tokens expire");
+  const labelled = issue("Fix the gate");
+  labelled.labels = {
+    nodes: [taskLabels.light, taskLabels.sensitive, ...labels.slice(0, 1)],
+  };
+  await app.saveSettings(OWNER, { workers: 3 });
+
+  const request = await app.askToStart(OWNER, PICKED.id);
+  const { shown } = await decisionOf(request);
+  const expected: PlanToStart["tasks"][number]["labels"][] = [
+    UNLABELED,
+    {
+      ...UNLABELED,
+      risk: "Sensitive",
+      reviewerPool: "Sensitive",
+      raisedByScan: true,
+    },
+    {
+      ...UNLABELED,
+      difficulty: "Light",
+      risk: "Sensitive",
+      reviewerPool: "Sensitive",
+      unlabeled: false,
+    },
+  ];
+  expect(
+    (shown.details as PlanToStart).tasks.map(({ labels }) => labels),
+  ).toEqual(expected);
+  expect(await say(request, "yes")).toBe("done");
+  const [plan] = await app.plansOf(OWNER);
+  const identifiers = [
+    plain.identifier,
+    scanned.identifier,
+    labelled.identifier,
+  ];
+  expect(
+    plan?.tasks
+      .filter(({ task }) => identifiers.includes(task))
+      .map(({ labels, is }) => ({ labels, is })),
+  ).toEqual(expected.map((labels) => ({ labels, is: "works" })));
+  for (const [task, route] of [
+    [plain, expected[0]],
+    [scanned, expected[1]],
+    [labelled, expected[2]],
+  ] as const) {
+    const run = await runOf(task);
+    expect(run.routing).toMatchObject({
+      difficulty: route?.difficulty,
+      risk: route?.risk,
+    });
+    expect(run.text).toContain("Builder pool: Standard.");
+  }
+  expect(scanned.labels.nodes).toEqual([]);
+  expect(labelled.labels.nodes).toHaveLength(3);
+});
+
+test("a press approves the labels shown, and only a new owner yes can remove Sensitive", async () => {
+  const task = issue("Fix permissions on the gate");
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { models: [] });
+  const request = await app.askToStart(OWNER, PICKED.id);
+  const { seen } = await decisionOf(request);
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+  expect(await app.answer(OWNER, request, seen ?? "", { answer: "yes" })).toBe(
+    "changed",
+  );
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  expect(await say(request, "yes")).toBe("done");
+
+  task.labels = { nodes: [taskLabels.light] };
+  await app.saveSettings(OWNER, { models: ["big", "small"] });
+  await look();
+  expect(await runs()).toEqual([]);
+  const [plan] = await app.plansOf(OWNER);
+  expect(
+    plan?.tasks.find((line) => line.task === task.identifier),
+  ).toMatchObject({
+    is: "no yes",
+    labels: { risk: "Sensitive" },
+  });
+  const lower = await app.askToStart(OWNER, PICKED.id);
+  const { shown } = await decisionOf(lower);
+  expect((shown.details as PlanToStart).tasks[0]?.labels).toMatchObject({
+    difficulty: "Light",
+    risk: "Routine",
+    builderPool: "Light",
+  });
+  expect(await say(lower, "yes")).toBe("done");
+  expect((await runOf(task)).text).toContain("Builder pool: Light.");
+});
+
+test("a worker's raises survive lower requests, a retry and the handoff to a reader", async () => {
+  const task = issue("Make the hinge easier to see");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  const call = await machine();
+  const { id: run } = await runOf(task);
+  expect(errorOf(await asMuse(RAISE, { run, sensitive: true }))).toBe(
+    "not_allowed",
+  );
+  await Promise.all([
+    call(RAISE, { run, difficulty: "Hard" }).then(ok),
+    call(RAISE, { run, sensitive: true }).then(ok),
+  ]);
+  const route = { difficulty: "Hard", risk: "Sensitive" };
+  expect(
+    ok(await call(RAISE, { run, difficulty: "Standard", sensitive: false })),
+  ).toMatchObject(route);
+  expect((await runOf(task)).routing).toMatchObject(route);
+  expect(task.labels.nodes).toEqual([taskLabels.light]);
+
+  ok(await call(REPORT, { run, is: "failed", words: "Try again." }));
+  const retry = await runOf(task);
+  expect(retry).toMatchObject({ attempt: 2, routing: route });
+  expect(retry.text).toContain("Builder pool: Hard.");
+  ok(
+    await call(REPORT, {
+      run: retry.id,
+      is: "done",
+      words: "Ready.",
+      pullRequest: pull(3),
+    }),
+  );
+  const reader = await readerOf(task);
+  expect(reader.routing).toMatchObject(route);
+  expect(reader.text).toContain("Review pool: Sensitive.");
 });
 
 test("what's ready: unstarted, nobody's, not blocked, and no idea", async () => {

@@ -16,15 +16,25 @@ import {
 import { settings } from "../server/settings";
 import { db } from "./client";
 import {
+  type Difficulty,
   type Picked,
   queueSettings,
   type RunState,
   runs,
   type Stops,
+  type TaskLabelState,
+  type TaskRouting,
   tasks,
 } from "./schema/queue";
 
-export type { Picked, RunState, Stops };
+export type {
+  Difficulty,
+  Picked,
+  RunState,
+  Stops,
+  TaskLabelState,
+  TaskRouting,
+};
 
 export interface Settings {
   readonly workers: number;
@@ -100,7 +110,8 @@ export async function approvals(
 }
 
 /** The text that a yes is for. */
-type Text = Pick<Approved, "issueId" | "version" | "plan">;
+type Text = Pick<Approved, "issueId" | "version" | "plan"> &
+  Partial<Pick<Approved, "labels">>;
 
 /** Saves a yes for each of these texts, all or none. A newer one replaces the one before. */
 export async function approve(
@@ -121,6 +132,7 @@ export async function approve(
         ...said,
         version: sql`excluded.version`,
         plan: sql`excluded.plan`,
+        labels: sql`excluded.labels`,
       },
     });
 }
@@ -278,21 +290,94 @@ export type NewRun = Pick<
   "id" | "issueId" | "task" | "plan" | "attempt" | "model" | "text" | "version"
 > &
   Partial<
-    Pick<Run, "reads" | "commit" | "pullRequest" | "startedAt" | "addedBy">
+    Pick<
+      Run,
+      "reads" | "commit" | "pullRequest" | "startedAt" | "addedBy" | "routing"
+    >
   >;
 
 /** Saves a run before its worker starts. False, and nothing saved, when the task has a run that isn't over, or that run a reader. */
 export async function addRun(
   userId: string,
   { text, ...run }: NewRun,
+  within: Pick<ReturnType<typeof db>, "insert"> = db(),
 ): Promise<boolean> {
   const encryptedText = seal(key(), labelOf(userId, run.id, "text"), text);
-  const added = await db()
+  const added = await within
     .insert(runs)
     .values({ ...run, userId, state: "waits", encryptedText })
     .onConflictDoNothing()
     .returning({ id: runs.id });
   return added.length > 0;
+}
+
+/** Keep the pickup's classification and reserve the run under the same yes. */
+export async function addTaskRun(
+  userId: string,
+  yes: Approved,
+  labels: TaskLabelState,
+  run: NewRun,
+): Promise<boolean> {
+  return db().transaction(async (transaction) => {
+    const saved = await transaction
+      .update(tasks)
+      .set({ labels })
+      .where(
+        and(
+          eq(tasks.userId, userId),
+          eq(tasks.issueId, run.issueId),
+          eq(tasks.version, yes.version),
+          eq(tasks.approvedAt, yes.approvedAt),
+          sql`${tasks.labels}::jsonb is not distinct from ${yes.labels === null ? null : JSON.stringify(yes.labels)}::jsonb`,
+        ),
+      )
+      .returning({ id: tasks.id });
+    return (
+      saved.length > 0 &&
+      (await addRun(userId, { ...run, routing: labels.routing }, transaction))
+    );
+  });
+}
+
+/** A worker raises the labels of its own open task and of its current run together. */
+export async function raiseRunLabels(
+  { userId, issueId, id, version }: Run,
+  update: (saved: TaskRouting) => TaskRouting,
+): Promise<TaskRouting | undefined> {
+  return db().transaction(async (transaction) => {
+    const ofTask = and(
+      eq(tasks.userId, userId),
+      eq(tasks.issueId, issueId),
+      eq(tasks.version, version),
+    );
+    const [approved] = await transaction
+      .select({ labels: tasks.labels })
+      .from(tasks)
+      .where(ofTask)
+      .for("update");
+    if (!approved?.labels) return undefined;
+    const ofRun = and(
+      eq(runs.userId, userId),
+      eq(runs.id, id),
+      isNull(runs.reads),
+      isNull(runs.endedAt),
+      inArray(runs.state, ["works", "asks"]),
+    );
+    const [run] = await transaction
+      .select({ routing: runs.routing })
+      .from(runs)
+      .where(ofRun)
+      .for("update");
+    if (!run?.routing) return undefined;
+    const routing = update(run.routing);
+    await transaction.update(runs).set({ routing }).where(ofRun);
+    const labels = {
+      ...approved.labels,
+      routing: update(approved.labels.routing),
+    };
+    await transaction.update(tasks).set({ labels }).where(ofTask);
+    return routing;
+  });
 }
 
 /** Takes a run away that never had a worker, because Linear didn't let it start. */

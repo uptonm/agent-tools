@@ -9,7 +9,7 @@ import { jobIsDue } from "../clock/tell";
 import { readPause } from "../db/pause";
 import {
   type Approved,
-  addRun,
+  addTaskRun,
   approvals,
   changeRun,
   doneByPlan,
@@ -39,6 +39,7 @@ import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
 import { repoOf, reposOff } from "./github";
+import { pickupLabels } from "./labels";
 import { type PlanIssue, putBack, readIssues, start } from "./linear";
 import {
   askToGoOn,
@@ -66,12 +67,12 @@ import { noteOnSpecs } from "./specs";
 import {
   answered,
   couldStart,
+  hasCurrentYes,
   isBlocked,
   NEVER,
   NEVER_MAIN,
   stamp,
   textFor,
-  versionOf,
   withWords,
 } from "./text";
 
@@ -277,15 +278,16 @@ async function begin(
     ({ pullRequest, report, question }) => pullRequest || report || question,
   );
   const specs = await noteOnSpecs(userId, picked.repo);
+  const labels = pickupLabels(issue, yes.labels);
   const run = {
     ...{ userId, id, issueId: issue.id, task: issue.identifier },
     ...{ plan: picked.id, attempt: failed.length + 1, model },
     // The very text that the owner's yes was just compared with.
-    text: textFor(issue, picked, id, left, specs),
+    text: textFor(issue, picked, id, left, specs, labels.routing),
     ...{ version: yes.version, addedBy: yes.addedByRunId },
   };
   // The run is saved before anything starts, and Linear says no to a second taker.
-  if (!(await addRun(userId, run))) return false;
+  if (!(await addTaskRun(userId, yes, labels, run))) return false;
   if (!(await start(userId, issue.id))) {
     await removeRun(run);
     return false;
@@ -357,7 +359,7 @@ async function fill(userId: string, now: Date): Promise<void> {
       couldStart(issue) &&
       !busy.has(issue.id) &&
       !paused.has(issue.plan ?? "") &&
-      yeses.get(issue.id)?.version === versionOf(issue),
+      hasCurrentYes(issue, yeses.get(issue.id)),
   );
   const out = await modelsOut(userId, now);
   const model = models.find((id) => !out.has(id));

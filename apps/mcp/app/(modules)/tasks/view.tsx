@@ -22,6 +22,7 @@ import type {
   TaskLine,
 } from "../../../queue/overview";
 import { ago, agoAfter } from "../../../server/time";
+import { TaskLabels } from "../../task-labels";
 import { Address, Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
@@ -80,7 +81,7 @@ const ICONS: Record<Standing, ReactNode> = {
 };
 
 function TaskRow({ line }: { line: TaskLine }) {
-  const { task, title, url, is, after } = line;
+  const { task, title, url, is, after, labels, kind } = line;
   return (
     <ListRow
       href={linkToLinear(url)}
@@ -88,7 +89,12 @@ function TaskRow({ line }: { line: TaskLine }) {
       id={task}
       title={<Name text={title} />}
       subtitle={
-        is === "blocked" ? `${STANDS[is]} ${after.join(" and ")}` : STANDS[is]
+        <>
+          {is === "blocked"
+            ? `${STANDS[is]} ${after.join(" and ")}`
+            : STANDS[is]}
+          <TaskLabels labels={labels} kind={kind} />
+        </>
       }
     />
   );

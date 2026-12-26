@@ -34,7 +34,15 @@ The queue may take an issue when all of this is true:
 3. It doesn't have the label `Idea`.
 4. Your yes stands for the text that it has now. An issue that the security check itself opened is the exception: see [A standing security plan](#a-standing-security-plan).
 
-Priority first, then the number, smallest first. No other label counts.
+Priority first, then the number, smallest first. Difficulty and risk do not change the order.
+
+## Difficulty and risk
+
+- **Akira labels an issue when cutting the task.** In Linear, `Difficulty` is a single-select group with `Light`, `Standard`, and `Hard`. `Sensitive` is a label by itself. Its absence means Routine. Other labels stay as they are, including `Idea`.
+- **Tasks shows difficulty and risk next to the type.** Sensitive has a warning tint. An issue with neither routing label starts as Standard and Routine and shows Unlabeled.
+- **At pickup the queue reads the labels and scans the title and description.** It raises the risk to Sensitive on words such as may-call, permissions, approvals, keys, tokens, sessions, auth, DNS, or delete. The row shows Raised by scan. The queue leaves the Linear labels as the owner set them.
+- **Difficulty names the builder pool and risk names the reviewer pool.** A Light, Sensitive task has a Standard builder pool. The queue records its classification for the run. The current model order still chooses the models until the pool settings and selection are available.
+- **Workers can raise difficulty or add Sensitive** with `agent-tools tasks raise-labels`. Those raises go with the task into its review and retries. A worker or the scan cannot lower a classification. Lowering a Linear label that the queue has picked up or that you approved takes a fresh yes in Approvals. If you remove an explicit Sensitive label and approve that change, the scan respects Routine for the text you approved.
 
 A text that's longer than your page shows, 20,000 characters, can't get a yes: you can't have seen all of it. It isn't ready, and the page says why.
 
@@ -48,8 +56,8 @@ A text that's longer than your page shows, 20,000 characters, can't get a yes: y
   - **Not in it yet:** the request leaves Approvals at once, and it doesn't come back when you switch the repo on again. The repo's name counts in any spelling. An agent can ask again. If you still have its page open and press "Start it", nothing is saved, and you see that it's over.
   - **In it already:** the request stays and says that the repo is off. Your yes counts, and the tasks start once the repo is on. A page from before doesn't say that, so a press there doesn't count, and you see it again. When you switch the repo on before you answer, the request is as it was.
   - While it's off, no agent can ask you to start a plan there: it hears that the repo isn't switched on, and that only you do that. The button under the plan is gone too.
-- **It shows** the repo where its workers write and the queue merges, how many workers run at once, your models in their order with whose each is and how hard it thinks, and every task's exact text. One yes is for all of them.
-- **That yes counts for exactly what you saw:** the project's name, the repo, how many workers, the models with their efforts, and each text. When one of them changes while it waits, your press doesn't count, and you see it again. The same when the queue isn't as you saw it any more: the project came into it with another repo, or you took it out.
+- **It shows** the repo where its workers write and the queue merges, how many workers run at once, your models in their order with whose each is and how hard it thinks, and every task's exact text and labels. One yes approves the text and labels for all of them.
+- **That yes counts for exactly what you saw:** the project's name, the repo, how many workers, the models with their efforts, and each task's text and labels. When one of them changes while it waits, your press doesn't count, and you see it again. The same when the queue isn't as you saw it any more: the project came into it with another repo, or you took it out.
 - **Your yes counts for the exact text:** the issue's title, its text and its project. A task starts only while Linear still has exactly that. Anything else waits for a new yes, whoever changed it, you included.
 - **The worker gets the very text that was compared.** Nothing is read a second time.
 - **A project's name can't give a worker orders.** Where the queue's own words name the plan, they have one line of its name, at most 60 characters, in quotes that it can't end. That's so for a project that you picked yourself too. Nothing is refused because of a long or odd name.
@@ -172,6 +180,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 | `tasks_ask_to_start` | Any agent with Writes | Puts a plan in front of you, with its repo when it isn't in your queue yet |
 | `tasks_report` | A worker or reader using the CLI as its run's agent or as you | Done, failed, a question, or that it waits for your yes to a call |
 | `tasks_add_task` | A worker using the CLI as its run's agent or as you | A task in the plan of its own run |
+| `tasks_raise_labels` | A task's worker using the CLI as its run's agent or as you | Raises the difficulty or adds Sensitive for its own run and later tries |
 
 - **An agent gets a task's title and link only where your own yes stands for that text.** Any other title can be any agent's words, also one that a worker added. For those it gets the task's name, where it stands and what it waits for. Your page shows everything.
 - **A worker reports with the CLI on the machine where it runs.** Its text has the whole command for each call, with its run in it. A connector is told to use the CLI.
@@ -188,6 +197,8 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 | What | Kept in |
 | --- | --- |
 | A task's text, state, order and what blocks it | Linear |
+| A task's Difficulty and Sensitive labels | Linear |
+| The labels you approved and any raises the queue has recorded | Agent Tools |
 | Your yes: the issue, which text, when, the plan, and the run that added it | Agent Tools |
 | Each run: its agent, the text you said yes to, its pull request, its last report or question | Agent Tools |
 | Each reader's run: which run it reads, at which commit, and when what it found was carried out. For a run: the commit that was found fine, then the one that the merge made, and what became of that merge when the main branch's checks failed | Agent Tools |

@@ -250,6 +250,7 @@ async function newReader(
     ...{ id, issueId: run.issueId, task: run.task, plan: run.plan, model },
     ...{ attempt, version: run.version, startedAt: now },
     ...{ reads: run.id, commit, pullRequest },
+    routing: run.routing,
     text: textForReader(run, repo, id, commit, specs),
   };
   return (await addRun(userId, reader))

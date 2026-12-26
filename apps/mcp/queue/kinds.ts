@@ -1,6 +1,7 @@
 import { NotSure } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
 import {
+  type Approved,
   approvals,
   approve,
   changeRun,
@@ -25,11 +26,13 @@ import { knownRepo } from "../repo-texts/for-agents";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
 import { reposOff } from "./github";
+import { labelChips, reviewedLabels, type TaskLabelChips } from "./labels";
 import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
 import { end, MOST_TRIES, ownersMerge } from "./runs";
 import {
   couldStart,
+  hasCurrentYes,
   NEVER,
   NEVER_MAIN,
   readersWords,
@@ -76,13 +79,14 @@ export interface PlanToStart {
   readonly workers: number;
   /** In the owner's order: the first one with usage left writes, and the next one reads. */
   readonly models: readonly PlanModel[];
-  /** Each task with its exact text: the yes counts for these words, and for no others. */
+  /** Each task with its exact text and the labels the owner will approve. */
   readonly tasks: readonly {
     readonly task: string;
     readonly title: string;
     readonly text: string;
     /** The tasks that have to be done first. */
     readonly after: readonly string[];
+    readonly labels: TaskLabelChips;
   }[];
 }
 
@@ -90,11 +94,11 @@ export interface PlanToStart {
 export async function waitingIn(
   userId: string,
   { id }: Pick<Picked, "id">,
+  known?: ReadonlyMap<string, Approved>,
 ): Promise<PlanIssue[]> {
-  const yeses = await approvals(userId);
+  const yeses = known ?? (await approvals(userId));
   return (await listIssues(userId, [id])).filter(
-    (issue) =>
-      couldStart(issue) && yeses.get(issue.id)?.version !== versionOf(issue),
+    (issue) => couldStart(issue) && !hasCurrentYes(issue, yeses.get(issue.id)),
   );
 }
 
@@ -129,15 +133,33 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
   const picked =
     inQueue ?? (named ? await offered(userId, id, named) : undefined);
   if (!picked) return undefined;
-  const waiting = await waitingIn(userId, picked);
-  if (waiting.length === 0) return undefined;
+  const yeses = await approvals(userId);
+  const issues = await waitingIn(userId, picked, yeses);
+  if (issues.length === 0) return undefined;
+  const waiting = issues.map((issue) => {
+    const version = versionOf(issue);
+    const earlier = yeses.get(issue.id);
+    return {
+      issue,
+      version,
+      labels: reviewedLabels(
+        issue,
+        earlier?.version === version ? earlier.labels : null,
+      ),
+    };
+  });
   const adds = !inQueue;
   const { workers, models } = settings;
   const efforts = models.map((model) => effortOf(settings, model));
   // All that the page shows and that a yes depends on. What a model is called isn't part of it.
   const version = stamp(
     ...[about, picked.name, picked.repo, adds],
-    ...[workers, models, efforts, waiting.map(versionOf)],
+    ...[
+      workers,
+      models,
+      efforts,
+      waiting.map(({ version, labels }) => [version, labels]),
+    ],
   );
   return { picked, adds, settings, waiting, version };
 }
@@ -170,9 +192,10 @@ export const startPlan: DecisionKind<PlanToStart> = {
     const now = await planOf(asked);
     if (!now) return undefined;
     const { picked, adds, settings, waiting, version } = now;
-    const tasks = waiting.map((issue) => ({
+    const tasks = waiting.map(({ issue, labels }) => ({
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
+      labels: labelChips(labels.linear, labels.routing),
     }));
     const isOff = (await reposOff(asked.userId))(picked.repo);
     const details = {
@@ -191,8 +214,8 @@ export const startPlan: DecisionKind<PlanToStart> = {
     if (!now) return undefined;
     if (now.version !== asked.version) throw changedSince("This plan");
     const { picked, adds, waiting } = now;
-    const texts = waiting.map((issue) => ({
-      ...{ issueId: issue.id, version: versionOf(issue) },
+    const texts = waiting.map(({ issue, version, labels }) => ({
+      ...{ issueId: issue.id, version, labels },
       plan: picked.id,
     }));
     // In one step, and only while the queue is as they saw it.
@@ -341,8 +364,8 @@ export const failedTwice: DecisionKind<RunWords> = {
     // Nothing left to decide: it was answered before.
     if (!now) return undefined;
     if (now.version !== asked.version) throw changedSince("The task");
-    const { version, plan, addedByRunId } = now.yes;
-    const text = { issueId: asked.about, version, plan };
+    const { version, plan, addedByRunId, labels } = now.yes;
+    const text = { issueId: asked.about, version, plan, labels };
     // After every try so far, also in the same millisecond: none of them counts for the new ones.
     const last = now.tries.at(-1)?.endedAt?.getTime() ?? 0;
     const at = new Date(Math.max(Date.now(), last + 1));

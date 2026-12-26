@@ -11,6 +11,15 @@ import { visible } from "./clients";
 const line = (number: number, title: string, is: TaskLine["is"]): TaskLine => ({
   ...{ task: `ENG-${number}`, title, is, after: [], isApproved: true },
   url: `https://linear.app/example/issue/ENG-${number}`,
+  kind: "Task",
+  labels: {
+    difficulty: "Standard",
+    risk: "Sensitive",
+    builderPool: "Standard",
+    reviewerPool: "Sensitive",
+    unlabeled: true,
+    raisedByScan: true,
+  },
 });
 
 const LAUNCH = { id: "p1", name: "Launch", repo: "github.com/acme/web" };
@@ -109,6 +118,8 @@ test("an empty queue says what to do first", async () => {
 
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
   const { text, html } = await see(IN_USE);
+  expect(text).toContain("Task|Standard|Sensitive|Unlabeled|Raised by scan");
+  expect(html).toContain('<span class="ls-badge warning">Sensitive</span>');
   // A task that failed twice is the owner's too, and so is a merge that only they can make.
   // A run that waits for its merge takes no worker's place.
   expect(text).toContain("5 tasks wait for you");
