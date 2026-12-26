@@ -88,6 +88,7 @@ beforeAll(async () => {
   const box = await clients.createSignedInMachine();
   serve = await startServe(clients.cli, { home: box.home, port });
   const browser = owner();
+  await browser.submit(machinePage(), ">Cordon machine<");
   await clients.connectLinear(browser);
   await clients.saveSettings(browser, "vercel", {
     token: FAKE_VERCEL_TOKEN,
@@ -175,7 +176,9 @@ async function checkEverythingWorks() {
       service === "linear",
     );
   }
-  expect(await see(machinePage())).toContain(">Revoke<");
+  const machine = await see(machinePage());
+  expect(machine).toContain(">Revoke<");
+  expect(machine).toContain(">Uncordon machine<");
   expect(stateOn(await see("/home-connection"))).toStartWith("Online");
   expect(await see("/agents")).toContain("Muse");
 
@@ -192,7 +195,12 @@ async function checkEverythingWorks() {
   expect(names).toContain("agent_sign_ins");
   expect(names).toContain("said_separate");
   expect(names).toContain("connection_picks");
-  expect(tables).toHaveLength(28);
+  expect(names).toContain("machine_cordons");
+  expect(tables).toHaveLength(29);
+  const { rows: cordons } = await database.query(
+    "select user_id from machine_cordons",
+  );
+  expect(cordons).toEqual([{ user_id: OWNER }]);
   for (const { table_name } of tables) {
     const { rows } = await database.query(
       `select distinct user_id from ${table_name}`,
