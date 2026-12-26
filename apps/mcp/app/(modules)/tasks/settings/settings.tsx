@@ -3,6 +3,7 @@ import {
   providers as knownProviders,
   modelProvider,
 } from "../../../../design/worker-provider";
+import { poolsOf } from "../../../../queue/labels";
 import type { Overview } from "../../../../queue/overview";
 import {
   BUILDER_POOLS,
@@ -103,10 +104,16 @@ export function QueueSettings({
         .map(({ model }) => model),
     };
   }
-  const builders = BUILDER_POOLS.map((pool) => route(pool));
-  const reviews = builders.map(({ next }) =>
-    REVIEWER_POOLS.map((pool) => route(pool, next ?? null)),
-  );
+  const previews = BUILDER_POOLS.map((difficulty) => {
+    const build = route(difficulty);
+    const reviews = REVIEWER_POOLS.map((risk): PoolRoute => {
+      const { builderPool } = poolsOf({ difficulty, risk });
+      return builderPool === difficulty
+        ? route(risk, build.next ?? null)
+        : { pool: risk, note: `Needs a ${builderPool} build`, waiting: [] };
+    });
+    return { build, reviews };
+  });
   const usesFleet = capacityByMachine.some((machine) => !machine.primary);
   const busy =
     capacityByMachine.find(({ primary }) => primary)?.busy ??
@@ -122,8 +129,7 @@ export function QueueSettings({
         usesFleet={usesFleet}
         pools={pools}
         models={rows}
-        builders={builders}
-        reviews={reviews}
+        previews={previews}
         providers={providers
           .toSorted((a, b) => providerOrder(a.id) - providerOrder(b.id))
           .map((provider) => ({

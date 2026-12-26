@@ -526,8 +526,7 @@ export function QueueControls({
   usesFleet,
   pools,
   models,
-  builders,
-  reviews,
+  previews,
   providers,
   usingPools,
   press,
@@ -537,22 +536,23 @@ export function QueueControls({
   usesFleet: boolean;
   pools: ModelPools;
   models: readonly ModelRow[];
-  builders: readonly PoolRoute[];
-  reviews: readonly (readonly PoolRoute[])[];
+  previews: readonly { build: PoolRoute; reviews: readonly PoolRoute[] }[];
   providers: readonly ProviderRoom[];
   usingPools: boolean;
   press: SettingsPress;
 }) {
   const [pool, setPool] = useState<PoolName>("Standard");
-  const [builder, setBuilder] = useState(1);
+  const [builder, setBuilder] = useState<PoolName>("Standard");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const reviewFrom = builders[builder];
-  const routes = [...builders, ...(reviews[builder] ?? [])];
+  const preview = previews.find(({ build }) => build.pool === builder);
+  const routes = [
+    ...previews.map(({ build }) => build),
+    ...(preview?.reviews ?? []),
+  ];
   function select(name: PoolName) {
     setPool(name);
-    const index = builders.findIndex(({ pool }) => pool === name);
-    if (index >= 0) setBuilder(index);
+    if (previews.some(({ build }) => build.pool === name)) setBuilder(name);
   }
   return (
     <div className={styles.columns}>
@@ -592,7 +592,7 @@ export function QueueControls({
           models={models}
           routes={routes}
           providers={providers}
-          reviewFrom={reviewFrom?.next ? reviewFrom.pool : undefined}
+          reviewFrom={preview?.build.next ? builder : undefined}
           pool={pool}
           select={select}
         />
