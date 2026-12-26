@@ -52,11 +52,11 @@ import {
   foundByEach,
   hasCurrentYes,
   NEVER,
-  NEVER_MAIN,
   readersWords,
   stamp,
   taskOf,
   versionOf,
+  WORKER_RULES,
 } from "./text";
 
 // What the queue puts in front of the owner. No tool answers any of them: only
@@ -85,7 +85,7 @@ export interface PlanModel {
 export interface PlanToStart {
   /** The project's name: as the owner picked it, or as their Linear has it now when it isn't in the queue yet. */
   readonly plan: string;
-  /** Where its workers write and the queue merges, such as `github.com/acme/web`. */
+  /** Where its workers open and merge pull requests, such as `github.com/acme/web`. */
   readonly repo: string;
   /**
    * Whether the yes also puts the project into the queue, with this repo. An
@@ -374,9 +374,9 @@ async function sendAnswer(
     ? `The owner answered:\n\n${answer}`
     : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
   try {
-    const never = run.reads ? NEVER : NEVER_MAIN;
+    const rules = run.reads ? NEVER : WORKER_RULES;
     // Approvals showed what both found, so the answer can be about each.
-    let text = `${said}\n\n${never}`;
+    let text = `${said}\n\n${rules}`;
     if (kind === READ_TWICE) {
       const wrongs = await lastWrongs(run);
       const findings = wrongs.length
@@ -525,7 +525,7 @@ export type PausedPlan = { readonly why: Stops } & Readonly<
 >;
 
 /**
- * The main branch's checks failed after the queue's merge. Nothing of that
+ * The main branch's checks failed after a merge. Nothing of that
  * plan starts or is merged until the owner says to go on, whether the merge
  * was taken back or not.
  */
@@ -569,8 +569,7 @@ export type ToMerge = Readonly<Record<"task" | "pullRequest", string>> & {
 
 /**
  * A pull request that changes what decides over the repo's checks and its
- * deploy, or one for a task that a worker added. A reader found it fine and
- * its checks passed, and the queue never merges it. The owner's yes is their
+ * deploy, or one for a task that a worker added. The owner's yes is their
  * own merge on GitHub, which the next look finds. No ends the run: the task
  * only starts again with a new yes.
  */

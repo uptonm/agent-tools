@@ -53,8 +53,8 @@ const STANDS: Record<Standing, string> = {
   works: "A worker is on it",
   handoff: "Changing builder",
   asks: "Its worker waits for your answer",
-  read: "A second reader reads its pull request",
-  merging: "Waits for its checks. Then the queue merges it",
+  read: "Its pull request is going back to the worker",
+  merging: "Its pull request is waiting to merge",
   merged: "Merged. Waits for the checks on the main branch",
   "your merge": "Only you can merge it. Its link is in Approvals",
   "in line": "In line",
@@ -238,9 +238,9 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
                 </Button>
               }
             >
-              The queue starts and merges nothing in <Address text={repo} />{" "}
-              until you turn that repo on. A worker that's on a task goes on,
-              and its pull request waits.
+              The queue starts no work in <Address text={repo} /> until you turn
+              that repo on. A worker that's on a task goes on, and its pull
+              request waits.
             </InlineAlert>
           </div>
         )}

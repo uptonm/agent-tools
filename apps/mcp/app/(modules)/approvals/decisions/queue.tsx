@@ -83,8 +83,8 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
         </span>
         <p className={request.note}>
           {adds
-            ? "This project isn't in your queue yet. “Start it” adds it with this repo, which an agent picked. Workers write there, and the queue merges each pull request by itself, once a second reader found it fine and its checks passed."
-            : "Workers write in this repo. The queue merges each pull request there by itself, once a second reader found it fine and its checks passed."}
+            ? "This project isn't in your queue yet. “Start it” adds it with this repo, which an agent picked. Workers merge their pull requests after the required checks pass. Owner-only merges still come here."
+            : "Workers write in this repo. Workers merge their pull requests after the required checks pass. Owner-only merges still come here."}
         </p>
         {isRepoOff && (
           <p className={request.note}>
@@ -198,15 +198,15 @@ export function PausedDetails({ details }: { details: PausedPlan }) {
         {task}: <PullRequest url={pullRequest} />
       </span>
       <p className={request.note}>
-        The checks on the main branch failed after the queue merged this pull
-        request. {WHY[why]} Nothing of this plan starts or is merged until you
-        say to go on.
+        The checks on the main branch failed after this pull request merged.{" "}
+        {WHY[why]} Nothing of this plan starts or is merged until you say to go
+        on.
       </p>
     </div>
   );
 }
 
-/** A pull request that the queue never merges by itself: it changes the workflows or the rest of .github, or a worker added its task. */
+/** A pull request that only the owner can merge. */
 export function MergeDetails({ details }: { details: ToMerge }) {
   const { task, pullRequest, added } = details;
   return (
@@ -218,18 +218,15 @@ export function MergeDetails({ details }: { details: ToMerge }) {
         <p className={request.note}>
           This pull request changes files in .github, which decide what the
           repo's checks do and how it deploys, or GitHub doesn't list every file
-          that it changes. A second reader found it fine and its checks passed,
-          but the queue never merges that by itself. If it's right, merge it on
-          GitHub, and the task goes on from there.
+          that it changes. If it's right and the required checks pass, merge it
+          on GitHub.
         </p>
       ) : (
         <>
           <p className={request.note}>
             A worker added this task while it was on another one, and you
-            haven't read it yet. This is its text. A second reader found its
-            pull request fine and its checks passed, but the queue never merges
-            such a task by itself. If the task and the pull request are right,
-            merge it on GitHub, and the task goes on from there.
+            haven't read it yet. This is its text. If the task and pull request
+            are right and the required checks pass, merge it on GitHub.
           </p>
           <div className={request.text}>
             <Untrusted text={added} />
