@@ -195,22 +195,23 @@ body {
 .detail-meta {
   margin-bottom: var(--space-2);
 }
-.preset-picker {
+.detail-context {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-8) var(--space-16);
-  align-items: center;
   justify-content: space-between;
-  padding: var(--space-8) var(--space-12);
-  background: var(--bg-panel);
-  border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-10);
+  align-items: end;
+  gap: var(--space-8) var(--space-16);
 }
-.preset-picker h2 {
-  margin: 0;
+.detail-context > * {
+  min-width: 0;
 }
-.preset-picker > :last-child {
-  width: min(100%, 170px);
+.preset-picker {
+  display: grid;
+  grid-template-columns: auto minmax(112px, 1fr);
+  gap: var(--space-8);
+  align-items: center;
+  color: var(--text-muted);
+  font: var(--text-caption);
 }
 .permission-grid {
   display: grid;
@@ -343,13 +344,6 @@ body {
 }
 
 @media (width <= 768px) {
-  .preset-picker {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(104px, 0.6fr);
-  }
-  .preset-picker > :last-child {
-    width: 100%;
-  }
   .page .ls-select-btn {
     position: relative;
     min-height: var(--control-lg);
@@ -368,7 +362,7 @@ body {
 }
 
 .sketch {
-  --sidebar-width: 192px;
+  --sidebar-width: 200px;
 }
 
 .sketch :is(.ls-btn, .ls-segment) {
@@ -421,15 +415,6 @@ body {
 .mobile-label {
   display: none;
 }
-.preset-picker {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 125px;
-  padding: var(--space-4) var(--space-8);
-}
-.preset-picker > :last-child {
-  width: 100%;
-}
-
 @media (width > 768px) {
   .waiting {
     display: grid;
@@ -515,5 +500,22 @@ body {
     display: block;
     margin-bottom: var(--space-4);
     font: var(--text-caption);
+  }
+}
+
+.sketch .ls-sidebar {
+  padding-inline: var(--space-8);
+}
+.sketch .ls-pagehead .t {
+  font-weight: 600;
+}
+
+@media (width <= 768px) {
+  .compact-row.permission-row {
+    min-height: 46px;
+  }
+
+  .page .detail-context:not(:has(.preset-picker)) {
+    align-items: start;
   }
 }

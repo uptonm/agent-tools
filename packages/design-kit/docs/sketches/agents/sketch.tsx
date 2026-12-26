@@ -1,5 +1,6 @@
 import {
   AppShell,
+  BottomSheet,
   BottomTabBar,
   Breadcrumb,
   Button,
@@ -18,7 +19,9 @@ import {
   SkeletonRows,
 } from "@agent-tools/design-kit";
 import { type ReactNode, useEffect, useState } from "react";
-import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
+import { MORE, SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
+
+const usagePage = { path: "/usage", icon: "clock", label: "Usage" };
 
 const endpoint = "https://tools.example.com/mcp";
 
@@ -414,6 +417,7 @@ export function Sketch() {
   const [allPaused, setAllPaused] = useState(view === "paused");
   const [paused, setPaused] = useState(() => new Set(["muse"]));
   const [removed, setRemoved] = useState(() => new Set<string>());
+  const [showMore, setShowMore] = useState(false);
   const [confirmAgent, setConfirmAgent] = useState<Agent | null>(null);
   const [approvedWaiting, setApprovedWaiting] = useState(false);
   const waitingWithAccess = {
@@ -494,15 +498,17 @@ export function Sketch() {
             }
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
-              items: modules.map(({ path, icon, label }) => ({
-                id: path,
-                icon,
-                label,
-                trail:
-                  path === "/approvals" ? (
-                    <CountBadge count={2} label="waiting" />
-                  ) : undefined,
-              })),
+              items: [...modules, ...(title ? [] : [usagePage])].map(
+                ({ path, icon, label }) => ({
+                  id: path,
+                  icon,
+                  label,
+                  trail:
+                    path === "/approvals" ? (
+                      <CountBadge count={2} label="waiting" />
+                    ) : undefined,
+                }),
+              ),
             }))}
           />
         }
@@ -671,29 +677,32 @@ export function Sketch() {
                   )}
                 </span>
               </div>
-              <p className="subtle detail-meta">
-                {permitted
-                  ? stateFor(activeAgent)
-                  : removed.has(activeAgent.id)
-                    ? "Disconnected just now"
-                    : activeAgent.state}
-              </p>
-              <p className="own-address whole">
-                Returns to {activeAgent.returnsTo}
-              </p>
+              <div className="detail-context">
+                <div>
+                  <p className="subtle detail-meta">
+                    {permitted
+                      ? stateFor(activeAgent)
+                      : removed.has(activeAgent.id)
+                        ? "Disconnected just now"
+                        : activeAgent.state}
+                  </p>
+                  <p className="own-address whole">
+                    Returns to {activeAgent.returnsTo}
+                  </p>
+                </div>
+                {(permitted || pending) && (
+                  <div className="preset-picker">
+                    <span>Preset</span>
+                    <Select
+                      options={["Custom", ...presets.map(({ name }) => name)]}
+                      defaultValue={pending ? "Custom" : "Standard"}
+                    />
+                  </div>
+                )}
+              </div>
             </section>
             {(permitted || pending) && (
               <>
-                <section className="preset-picker">
-                  <div>
-                    <h2>Preset</h2>
-                    <p className="subtle">Copies its permissions.</p>
-                  </div>
-                  <Select
-                    options={["Custom", ...presets.map(({ name }) => name)]}
-                    defaultValue={pending ? "Custom" : "Standard"}
-                  />
-                </section>
                 <Permissions startOff={pending} />
                 {pending && (
                   <div className="detail-actions">
@@ -778,6 +787,10 @@ export function Sketch() {
       </AppShell>
       <BottomTabBar
         active="/agents"
+        onChange={(id) => {
+          if (id === "more") setShowMore(true);
+          if (id === "/agents") location.hash = "/";
+        }}
         items={[
           ...TABS.map(({ path, icon, label }) => ({
             id: path,
@@ -788,6 +801,17 @@ export function Sketch() {
           { id: "more", label: "More", icon: "menu" },
         ]}
       />
+      {showMore && (
+        <BottomSheet
+          open
+          title="More"
+          onClose={() => setShowMore(false)}
+          items={[usagePage, ...MORE].map(({ icon, label }) => ({
+            icon,
+            label,
+          }))}
+        />
+      )}
       {confirmAgent && (
         <ConfirmDialog
           title={
