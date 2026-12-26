@@ -1,4 +1,5 @@
 import { DEFAULT_POOLS, SEED_MODELS } from "../../../apps/mcp/queue/pools";
+import { providerOf } from "../../../apps/mcp/queue/selection";
 import { versionOf } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
 import { ENVIRONMENT } from "../../../tests/fake-t3-code-data";
@@ -144,7 +145,7 @@ export async function addTasks(place: Place) {
   const models = providers[0]?.models.slice(0, 1) ?? [];
   const other = { displayName: "Grok Build", models, constraints: [] };
   const poolProviders = Array.from(
-    new Set(SEED_MODELS.map(({ id }) => id.split("/")[0])),
+    new Set(SEED_MODELS.map(({ id }) => providerOf(id))),
   );
   const inPools = poolProviders.flatMap((providerInstanceId) => {
     const offered = SEED_MODELS.flatMap(({ id, name }) =>
