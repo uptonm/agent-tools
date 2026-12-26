@@ -7,6 +7,26 @@
   margin-top: calc(var(--space-16) * -1);
 }
 
+.scope {
+  color: var(--text-muted);
+  margin: var(--space-12) var(--space-8) 0;
+}
+
+.agentRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+
+.agentRow form {
+  padding-inline-end: var(--space-8);
+}
+
+.agentRow :global(.ls-trunc) {
+  white-space: normal;
+}
+
 .who {
   display: flex;
   align-items: flex-start;
@@ -83,6 +103,14 @@
 }
 
 @media (width <= 768px) {
+  .lastUsed {
+    display: none;
+  }
+
+  .agentRow form :global(.ls-btn) {
+    height: var(--touch);
+  }
+
   .buttons > * {
     flex: 1;
   }
