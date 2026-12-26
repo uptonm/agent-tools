@@ -207,9 +207,21 @@ export async function Inbox({
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, MOST_DECIDED);
-  const receipt = [...inProgress, ...decided].find(
-    (each) => each.id === justAnswered,
-  );
+  const receipt =
+    justAnswered &&
+    ([...unsure, ...ended].some(
+      (each) =>
+        each.id === justAnswered &&
+        ["done", "denied", "running", "unknown"].includes(each.status),
+    ) ||
+      [...answered, ...over].some(
+        (each) =>
+          each.id === justAnswered &&
+          !each.isUnreadable &&
+          ["yes", "no", "choice"].includes(each.saved?.answer ?? ""),
+      ))
+      ? justAnswered
+      : undefined;
   const isAlone = chosen !== undefined;
   return (
     <>
@@ -258,9 +270,9 @@ export async function Inbox({
           </div>
           {updates.length > 0 && (
             <div className={styles.updates}>
-              <p>No decision needed</p>
               <RailGroup
                 title="Updates"
+                note="No decision needed"
                 selected={id}
                 limit={2}
                 rows={updates.map((each) => ({
@@ -279,7 +291,7 @@ export async function Inbox({
               <InlineAlert
                 tone="success"
                 actions={
-                  <TextLink href={`/approvals/${receipt.id}`}>
+                  <TextLink href={`/approvals/${receipt}`}>
                     View answer
                   </TextLink>
                 }

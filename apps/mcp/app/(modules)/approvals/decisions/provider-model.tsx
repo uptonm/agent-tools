@@ -34,7 +34,7 @@ export function ProviderModel({
   provider?: string | undefined;
 }) {
   const [instance, model] = (modelId ?? name).split("/", 2);
-  const mark = markFor(model ? instance : undefined) ?? markFor(provider);
+  const mark = markFor(provider) ?? markFor(model ? instance : undefined);
   return (
     <span className={styles.model}>
       {mark ? (

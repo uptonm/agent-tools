@@ -30,7 +30,7 @@ async function press(
   await attempt(async () => {
     const outcome = await act(userId, id);
     notSaved = outcome === "changed" ? outcome : undefined;
-    saved = outcome === "answered" || outcome === "done" || outcome === "stuck";
+    saved = outcome === "answered" || outcome === "done";
   }, "An answer to a decision");
   // The frame counts what waits, and otherwise stays as it is.
   revalidatePath("/", "layout");

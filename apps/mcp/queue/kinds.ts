@@ -291,7 +291,7 @@ export const startPlan: DecisionKind<PlanToStart> = {
     );
     if (!isSaved) throw changedSince("This plan");
     lookSoon(asked.userId);
-    return undefined;
+    return { line: "The queue has the approved task texts and labels" };
   },
 
   // The tasks go on waiting, and anybody can ask again. Nothing was saved for a project that isn't in the queue.

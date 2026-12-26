@@ -1,5 +1,5 @@
-:global(html):has(.split),
-:global(body):has(.split),
+:global(html):has(.split, .nothing),
+:global(body):has(.split, .nothing),
 :global(.ls-shell):has(.split) :global(.scroll) {
   overscroll-behavior: none;
 }
@@ -16,8 +16,8 @@
   min-height: 0;
 }
 
-.list,
-.one {
+.one,
+.groups {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -28,6 +28,10 @@
 }
 
 .list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
   background: var(--bg-sidebar);
   border-inline-end: var(--hairline) solid var(--border-panel);
 }
@@ -42,12 +46,20 @@
   border-bottom: var(--hairline) solid var(--border-panel);
 }
 
+.groups {
+  flex: 1;
+}
+
+.updates {
+  border-top: var(--hairline) solid var(--border-panel);
+}
+
 .listHeader h2 {
   font: var(--text-ui-strong);
 }
 
 .listHeader span,
-.updates > p {
+.updates h3 span {
   color: var(--text-muted);
   font: var(--text-caption);
 }
@@ -62,6 +74,11 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.updates h3 span {
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .group .waiting {
@@ -117,8 +134,7 @@
   padding: var(--space-8) var(--space-16);
 }
 
-.none,
-.updates > p {
+.none {
   padding: var(--space-8) var(--space-16);
   color: var(--text-muted);
 }
@@ -147,7 +163,7 @@
     flex: 1 0 auto;
   }
 
-  .list,
+  .groups,
   .one {
     overflow: visible;
     scrollbar-gutter: auto;

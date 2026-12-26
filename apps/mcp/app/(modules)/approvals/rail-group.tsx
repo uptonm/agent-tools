@@ -10,12 +10,14 @@ export function RailGroup({
   selected,
   limit,
   waiting,
+  note,
 }: {
   title: string;
   rows: { id: string; content: ReactNode }[];
   selected?: string | undefined;
   limit: number;
   waiting?: boolean;
+  note?: string;
 }) {
   const id = useId();
   const [expanded, setExpanded] = useState(false);
@@ -25,7 +27,7 @@ export function RailGroup({
   return (
     <section aria-labelledby={id} className={styles.group}>
       <h3 id={id} className={waiting ? styles.waiting : undefined}>
-        {title} <span>{rows.length}</span>
+        {title} <span>{note ?? rows.length}</span>
       </h3>
       <div id={`${id}-rows`}>
         {rows.map((row) => (

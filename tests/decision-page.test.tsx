@@ -821,6 +821,17 @@ test("an agent's words stay words", async () => {
   expect(read(html)).toContain("[1 hidden character: U+202E]");
 });
 
+test("saving a decision opens the next waiting detail page", async () => {
+  const next = await ask();
+  const first = await ask("gate");
+  expect(await press("sayYes", first)).toBe(
+    `/approvals/${next}?answered=${first}`,
+  );
+  expect(await see(first)).toContain("Answered by you");
+  expect(await see(next)).toContain("|Deny|Approve|");
+  expect(done).toEqual([["yes"]]);
+});
+
 test("a yes and a no use the kind's own words", async () => {
   const id = await ask("gate");
   expect(await see(id)).toMatch(/\|Not yet\|Pass gate\|/);
