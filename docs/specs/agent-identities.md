@@ -4,6 +4,8 @@ Every connector can read and change things. Agent Tools stands between your agen
 
 ## Who is calling
 
+The site can show a page's title and loading state while the server gets its data. The server checks who can see each page before it reads the owner's data. The browser can prepare the route ahead of a visit. The page reads the current decisions and permissions when it opens.
+
 | Caller | How it's known | What it may do |
 | --- | --- | --- |
 | **An agent** | It signs in over MCP, and you allow it once | What its own permissions say |

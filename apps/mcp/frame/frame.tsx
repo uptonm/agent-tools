@@ -1,31 +1,23 @@
 import type { ReactNode } from "react";
-import { requireOwner } from "../auth/clerk";
 import { readPause } from "../db/pause";
 import { countWaiting } from "../inbox/count";
 import { Shell } from "./shell";
 
-/** How many things need the owner. */
-async function readWaiting(): Promise<number> {
-  return countWaiting(await requireOwner());
-}
-
-async function readIsPaused(): Promise<boolean> {
-  return (await readPause(await requireOwner())) !== undefined;
-}
-
 /** What stays around every page. The page doesn't wait for what it looks up. */
 export function Frame({
+  userId,
   hasNotifications,
   children,
 }: {
+  userId: string;
   /** Whether this site sends any. */
   hasNotifications: boolean;
   children: ReactNode;
 }) {
   return (
     <Shell
-      waiting={readWaiting()}
-      isPaused={readIsPaused()}
+      waiting={countWaiting(userId)}
+      isPaused={readPause(userId).then((since) => since !== undefined)}
       hasNotifications={hasNotifications}
     >
       {children}
