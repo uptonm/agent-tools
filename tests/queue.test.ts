@@ -18,7 +18,9 @@ import {
 import type { Pool } from "pg";
 import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
-import { NotAgain } from "../apps/mcp/decisions/kind";
+import { asLines } from "../apps/mcp/approvals/as-lines";
+import { originalRequest } from "../apps/mcp/approvals/delegation";
+import { LONGEST_SENTENCE, NotAgain } from "../apps/mcp/decisions/kind";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
 import {
@@ -29,7 +31,7 @@ import {
   taskOf,
 } from "../apps/mcp/queue/text";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
-import { checkText } from "../packages/t3-code/operations/start";
+import { checkText, MOST_LETTERS } from "../packages/t3-code/operations/start";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
@@ -169,6 +171,7 @@ async function watchedFetch(input: string | URL | Request, init?: RequestInit) {
 /** After the settings are in place. */
 async function loadApp() {
   await mock.module("../apps/mcp/workers", () => ({
+    MAX_WORKER_MESSAGE: MOST_LETTERS,
     workersOf: () => pretend.workers,
   }));
   // The site's own copy: the tests have none.
@@ -1270,12 +1273,12 @@ async function delegateDecision(id: string, decision: string, text?: string) {
     tool: "approvals_answer",
     setting: "allow",
   });
-  const { seen } = await toldOf(id);
+  const { seen, seenToDeny } = await toldOf(id);
   const actor = await app.findAgent(OWNER, muse);
   if (!actor) throw new Error("No delegated agent.");
   const result = await callAs(actor, "approvals_answer", {
     id,
-    seen,
+    seen: decision === "no" ? (seenToDeny ?? seen) : seen,
     decision,
     ...(text !== undefined && { text }),
     confirm: true,
@@ -5480,10 +5483,14 @@ test("a delegated agent resumes a worker with the original question, task, and e
   expect(retry.text).not.toContain("the owner answered:\n");
 });
 
-test.each([undefined, "What should I do?\n \t"])(
-  "T3 Code accepts a worker reply when its last message is %p",
-  async (lastMessage) => {
-    const gate = issue("Fix the gate");
+test.each([
+  ["is empty", undefined],
+  ["ends in whitespace", "What should I do?\n \t"],
+  ["fills the 20,000-character thread read", "?".repeat(20_000)],
+])(
+  "T3 Code accepts a worker reply when its last message %s",
+  async (_, lastMessage) => {
+    const gate = issue("Fix the gate", { description: "t".repeat(MOST_TEXT) });
     expect(await startPlan()).toBe("done");
     const run = await runOf(gate);
     const worker = run.workerRun ?? "";
@@ -5499,14 +5506,95 @@ test.each([undefined, "What should I do?\n \t"])(
       (id, text) => write(id, checkText(text)),
     );
     try {
-      const reply = "  Use the blue paint.\n ";
+      const reply = `  ${"r".repeat(LONGEST_SENTENCE - 4)}\n `;
       expect((await delegateDecision(id, "answer", reply)).isError).toBeFalsy();
       const [sent] = written(run.id);
       expect(sent).toContain(`answered:\n\n${reply}\n\n`);
+      expect(sent).toContain(`Task context:\n${taskOf(run)}\n\n`);
       expect(sent).toContain(
         `Original question from this run:\n${lastMessage ?? ""}\n\nEnd of the original context.`,
       );
       expect((await runOf(gate)).state).toBe("works");
+    } finally {
+      checked.mockRestore();
+    }
+  },
+);
+
+test.each(["yes", "no"] as const)(
+  "a delegated %s fits T3 Code's message limit for a 200,000-character file",
+  async (decision) => {
+    const gate = issue("Fix the gate", { description: "t".repeat(MOST_TEXT) });
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = await unnamed();
+    const tool = "github_write_file";
+    await app.changePermissions(
+      OWNER,
+      worker.agentId,
+      { part: "github", column: "reads", setting: "allow" },
+      { tool, setting: "ask" },
+    );
+    const content = `${`${"x".repeat(199)}\n`.repeat(999)}${"y".repeat(190)}EndOfFile.`;
+    const input = {
+      repo: REPO,
+      branch: "feature/x",
+      path: "notes/long.md",
+      message: "Add a long note",
+      content,
+      confirm: true,
+    };
+    const rejected = await worker.call(tool, input);
+    expect(errorOf(rejected)).toBe("invalid_input");
+    // Seed the pending row to exercise delivery beyond the normal Ask input cap.
+    const { saveRequest } = await import("../apps/mcp/db/approvals");
+    const { connectionVersion } = await import(
+      "../apps/mcp/approvals/connection-version"
+    );
+    const saved = await saveRequest({
+      userId: OWNER,
+      agentId: worker.agentId,
+      service: "github",
+      tool,
+      input,
+      connection: await connectionVersion(OWNER, "github"),
+    });
+    if (!saved) throw new Error("The fixture request was not saved.");
+    const { id } = saved;
+    ok(await worker.call(REPORT, waitsFor(run.id, id)));
+    const write = pretend.workers.write;
+    const checked = spyOn(pretend.workers, "write").mockImplementation(
+      (id, text) => write(id, checkText(text)),
+    );
+    try {
+      const result = await delegateDecision(id, decision);
+      expect(result.isError).toBeFalsy();
+      const approved = decision === "yes";
+      expect(JSON.parse(result.text)).toMatchObject({
+        status: approved ? "done" : "denied",
+      });
+      expect(fake.made).toHaveLength(approved ? 1 : 0);
+      await look();
+      expect((await runOf(gate)).state).toBe("works");
+      expect(checked).toHaveBeenCalledTimes(1);
+      const [sent] = written(run.id);
+      expect(sent).toContain(approved ? "and it ran" : "It didn't run");
+      expect(sent).toContain(`Exact answer:\n${approved ? "Yes" : "No"}\n\n`);
+      expect(sent).toContain(`Task context:\n${taskOf(run)}\n\n`);
+      expect(sent).toContain(`tool: ${tool}`);
+      expect(sent).toContain("| xxxxxxxx");
+      const { delegatedAnswers } = await import(
+        "../apps/mcp/db/approval-answers"
+      );
+      const [audit] = await delegatedAnswers(OWNER, id);
+      if (!audit) throw new Error("The delegated answer is missing.");
+      const original = asLines(originalRequest(audit.context));
+      expect(sent).toContain(
+        `The original context was shortened. It was ${original.length} characters.`,
+      );
+      expect(original).toContain("EndOfFile.");
+      expect(sent).toEndWith("End of the original context.");
+      expect(sent).not.toContain("EndOfFile.");
     } finally {
       checked.mockRestore();
     }
@@ -5811,33 +5899,52 @@ test.each([RUN_ASKS, READ_TWICE] as const)(
   },
 );
 
-test("a retry recognizes the exact decision already delivered even after the worker finishes", async () => {
-  const gate = issue("Fix the gate");
-  expect(await startPlan()).toBe("done");
-  const run = await runOf(gate);
-  const report = await machine();
-  ok(await report(REPORT, { run: run.id, is: "question", words: "Blue?" }));
-  const [question] = await waiting(RUN_ASKS);
-  const id = question?.id ?? "";
-  const db = await import("../apps/mcp/db/decisions");
-  const finish = spyOn(db, "endAnswered").mockResolvedValueOnce(false);
-  try {
-    expect(await say(id, "no", "Blue.")).toBe("answered");
-  } finally {
-    finish.mockRestore();
-  }
-  expect(written(run.id)).toHaveLength(1);
-  ok(await report(REPORT, fine(run.id)));
-  expect(await app.findRun(OWNER, run.id)).toMatchObject({
-    state: "done",
-    answerDecisionId: id,
-  });
-  const { runDue } = await import("../apps/mcp/decisions/carry-out");
-  await runDue(new Date(Date.now() + HOUR));
-  await settle();
-  expect(await app.findDecision(OWNER, id)).toMatchObject({ status: "done" });
-  expect(written(run.id)).toHaveLength(1);
-});
+test.each(["done", "question"] as const)(
+  "a retry recognizes the exact decision already delivered after the worker reports %s",
+  async (is) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const report = await machine();
+    ok(await report(REPORT, { run: run.id, is: "question", words: "Blue?" }));
+    const [question] = await waiting(RUN_ASKS);
+    const id = question?.id ?? "";
+    const db = await import("../apps/mcp/db/decisions");
+    const finish = spyOn(db, "endAnswered").mockResolvedValueOnce(false);
+    try {
+      expect(await say(id, "no", "Blue.")).toBe("answered");
+    } finally {
+      finish.mockRestore();
+    }
+    expect(written(run.id)).toHaveLength(1);
+    ok(
+      await report(
+        REPORT,
+        is === "done"
+          ? fine(run.id)
+          : { run: run.id, is, words: "Which hinge?" },
+      ),
+    );
+    expect(await app.findRun(OWNER, run.id)).toMatchObject({
+      state: is === "done" ? "done" : "asks",
+      answerDecisionId: id,
+    });
+    const { runDue } = await import("../apps/mcp/decisions/carry-out");
+    await runDue(new Date(Date.now() + HOUR));
+    await settle();
+    expect(await app.findDecision(OWNER, id)).toMatchObject({ status: "done" });
+    expect(written(run.id)).toHaveLength(1);
+    if (is === "question") {
+      const [newer] = await waiting(RUN_ASKS);
+      expect(newer).toMatchObject({ id: expect.any(String) });
+      expect(newer?.id).not.toBe(id);
+      expect(await app.findRun(OWNER, run.id)).toMatchObject({
+        question: "Which hinge?",
+        answer: undefined,
+      });
+    }
+  },
+);
 
 test("neither worker on a failed try can give its own task two more attempts", async () => {
   const gate = issue("Fix the gate");

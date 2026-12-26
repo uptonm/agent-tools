@@ -45,6 +45,7 @@ import {
   taskContext,
   taskOf,
   versionOf,
+  withOriginalContext,
 } from "./text";
 
 // What the queue puts in front of the owner or an agent they let answer for them.
@@ -332,21 +333,20 @@ async function sendAnswer(
     ? `${by} answered:\n\n${answer}`
     : `${by} read this and wrote no answer. Go on as you think best, or report that it can't be done.`;
   const isReaders = kind === READ_TWICE;
-  const original = isReaders
-    ? readersWords(foundByEach(await lastWrongs(run)))
-    : `Original question from this run:\n${run.question ?? ""}`;
-  const text = [
-    ...(isReaders
-      ? [
-          "A second reader found something wrong with your pull request again. What both readers found is at the end.",
-        ]
-      : []),
-    said,
-    run.reads ? NEVER : NEVER_MAIN,
-    `Task context:\n${context}`,
-    original,
-    "End of the original context.",
-  ].join("\n\n");
+  const text = withOriginalContext(
+    [
+      ...(isReaders
+        ? [
+            "A second reader found something wrong with your pull request again. What both readers found is at the end.",
+          ]
+        : []),
+      said,
+      run.reads ? NEVER : NEVER_MAIN,
+      `Task context:\n${context}`,
+    ],
+    isReaders ? readersWords("") : "Original question from this run:\n",
+    isReaders ? foundByEach(await lastWrongs(run)) : (run.question ?? ""),
+  );
   const works = { state: "works", heardAt: now, toldAt: null } as const;
   const answered = {
     ...works,
@@ -379,7 +379,7 @@ async function sendAnswer(
         lastWords,
         answer: null,
         answerAgent: null,
-        answerDecisionId: null,
+        answerDecisionId: run.answerDecisionId,
       } as const;
       await changeRun(run, ["works"], before, {
         sealedQuestion,

@@ -3,6 +3,7 @@ import { asLines } from "../approvals/as-lines";
 import type { Asked } from "../approvals/asked";
 import type { Picked, Run, Stops } from "../db/queue";
 import { quoted } from "../notify/quoted";
+import { MAX_WORKER_MESSAGE } from "../workers";
 import type { PlanIssue } from "./linear";
 
 /** No agent's ideas start by themselves. Linear's label by its name: each team has its own ID for it. */
@@ -105,6 +106,23 @@ export async function taskContext(
   return author ? taskOf(author) : run.task;
 }
 
+/** Keep the decision and task whole. Only shorten the original words at the end. */
+export function withOriginalContext(
+  parts: readonly string[],
+  heading: string,
+  original: string,
+) {
+  const before = `${parts.join("\n\n")}\n\n${heading}`;
+  const end = "\n\nEnd of the original context.";
+  const room = MAX_WORKER_MESSAGE - before.length - end.length;
+  if (original.length <= room) return `${before}${original}${end}`;
+  const note = `\n\nThe original context was shortened. It was ${original.length} characters.`;
+  const excerpt = original
+    .slice(0, Math.max(0, room - note.length))
+    .replace(/[\uD800-\uDBFF]$/u, "");
+  return `${before}${excerpt}${note}${end}`;
+}
+
 export function withApprovalContext(
   told: string,
   run: Run,
@@ -113,14 +131,16 @@ export function withApprovalContext(
 ) {
   const never = run.reads ? NEVER : NEVER_MAIN;
   if (!delegated) return `${told}\n\n${never}`;
-  return [
-    told,
-    never,
-    `Exact answer:\n${delegated.answer}`,
-    `Task context:\n${taskText}`,
-    `Original request from this run:\n${asLines(JSON.parse(delegated.context))}`,
-    "End of the original context.",
-  ].join("\n\n");
+  return withOriginalContext(
+    [
+      told,
+      never,
+      `Exact answer:\n${delegated.answer}`,
+      `Task context:\n${taskText}`,
+    ],
+    "Original request from this run:\n",
+    asLines(JSON.parse(delegated.context)),
+  );
 }
 
 /** Where what's ours begins in a worker's text, after a line of its own. Before it, it's the task as the owner approved it. */

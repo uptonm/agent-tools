@@ -7,6 +7,8 @@ import { type NewThread, startThread } from "./operations/start";
 import { readThread } from "./operations/thread";
 import { threadLink } from "./shown";
 
+export { MOST_LETTERS } from "./operations/start";
+
 /**
  * T3 Code behind the site's line to whatever runs workers, which is `Workers`
  * in apps/mcp/workers. A worker is a thread here. What only T3 Code has, such
