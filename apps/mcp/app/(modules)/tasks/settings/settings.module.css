@@ -87,6 +87,11 @@
   border-radius: var(--radius-full);
 }
 
+:global(.ls-btn).step {
+  font: var(--text-heading);
+  color: var(--text-strong);
+}
+
 .stepper output {
   min-width: 1.25em;
   color: var(--text-strong);
@@ -332,7 +337,7 @@
       );
   }
 
-  .stepper :global(.ls-btn.icon-only),
+  .stepper :global(.ls-btn),
   .entry :global(.ls-btn.icon-only),
   .rowActions :global(.ls-btn.icon-only) {
     min-width: 44px;

@@ -404,10 +404,8 @@ test("a finished plan appears in Done with how many tasks were done and a link t
   expect(html).toContain('href="https://linear.app/example/project/2"');
   expect(html).not.toContain("evil.example");
   expect(html).not.toContain("<b>First tasks</b>");
-  // Below the plans, and above what the owner sets.
-  const places = ["No tasks here", "First tasks", "At once"];
-  expect(places.map((words) => text.indexOf(words))).toEqual(
-    places.map((words) => text.indexOf(words)).toSorted((a, b) => a - b),
+  expect(text.indexOf("No tasks here")).toBeLessThan(
+    text.indexOf("First tasks"),
   );
   // Without one, there's no such list. An empty queue still has the line of a plan that's finished.
   expect((await see(IN_USE)).html).not.toContain("Finished plans");

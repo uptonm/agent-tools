@@ -29,9 +29,16 @@ export function QueueSettings({
     const model = offered.get(id);
     const source = providerOf(id);
     const fromId = workerProvider(source);
-    const provider = fromId.mark
-      ? fromId
-      : workerProvider(model?.provider ?? source);
+    const brand = model?.providerDriver
+      ? workerProvider(model.providerDriver)
+      : fromId.mark
+        ? fromId
+        : workerProvider(model?.provider ?? source);
+    const provider = {
+      ...brand,
+      id: source,
+      name: fromId.mark ? fromId.name : (model?.provider ?? brand.name),
+    };
     return {
       id,
       name: model?.name ?? seeds.get(id)?.name ?? id,
@@ -39,7 +46,7 @@ export function QueueSettings({
       efforts: model?.efforts ?? [],
       available: model !== undefined,
       left:
-        remaining.get(usageKey(source)) ?? remaining.get(usageKey(provider.id)),
+        remaining.get(usageKey(source)) ?? remaining.get(usageKey(brand.id)),
     };
   });
   const routes = POOL_NAMES.map((pool) => {

@@ -81,7 +81,7 @@ function Workers({
     <section aria-label="Parallel workers">
       <div className={styles.workers} aria-busy={pending}>
         <div>
-          <h3>{usesFleet ? "At once on the primary machine" : "At once"}</h3>
+          <h3>At once</h3>
           <div className={styles.places} aria-hidden="true">
             {PLACES.map((place) => (
               <span key={place} data-filled={place <= value} />
@@ -90,17 +90,21 @@ function Workers({
           <p className="ls-help">{busy} working now</p>
         </div>
         <div className={styles.stepper}>
-          <IconButton
+          <Button
             size="md"
-            icon="minus"
-            label="Fewer workers"
+            variant="ghost"
+            className={styles.step}
+            aria-label="Fewer workers"
             disabled={pending || value <= WORKER_MIN}
             onClick={() => adjust(-1)}
-          />
+          >
+            −
+          </Button>
           <output aria-label="Worker limit">{value}</output>
           <IconButton
             size="md"
             icon="plus"
+            variant="ghost"
             label="More workers"
             disabled={pending || value >= WORKER_MAX}
             onClick={() => adjust(1)}
@@ -108,7 +112,10 @@ function Workers({
         </div>
       </div>
       <p className={styles.workerHelp}>
-        This sets how many can start. Workers already running keep going.
+        {usesFleet
+          ? "This sets how many can start on the primary machine."
+          : "This sets how many can start."}{" "}
+        Workers already running keep going.
         {usesFleet && (
           <>
             {" "}
