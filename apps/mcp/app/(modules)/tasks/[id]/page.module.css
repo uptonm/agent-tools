@@ -158,7 +158,7 @@
   }
 
   .settings {
-    min-width: var(--touch);
+    width: var(--touch);
   }
 
   .settings span:not(:global(.ls-icon)) {
