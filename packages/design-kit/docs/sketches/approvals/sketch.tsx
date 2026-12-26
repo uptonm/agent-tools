@@ -103,7 +103,7 @@ function RailGroup({
       : items.slice(0, limit);
   return (
     <section className={`inbox-group ${id}`} aria-labelledby={id}>
-      <h3 id={id}>
+      <h3 className="rail-heading" id={id}>
         {label} <span>{items.length}</span>
       </h3>
       <div id={`${id}-rows`}>
@@ -222,7 +222,7 @@ function Inbox({
       </div>
       {updates.length > 0 && (
         <section className="inbox-group updates" aria-labelledby="updates">
-          <h3 id="updates">
+          <h3 className="rail-heading" id="updates">
             Updates <span>No decision needed</span>
           </h3>
           {updates.map(row)}
@@ -235,21 +235,35 @@ function Inbox({
 function Evidence() {
   return (
     <section aria-labelledby="evidence">
-      <h2 id="evidence">Evidence · connection error test</h2>
+      <h2 className="section-label" id="evidence">
+        Evidence
+      </h2>
       <Code
         diff
+        source="connection-error.test.ts"
         text={"− Could not reach kitchen-hub.local\n+ Connection failed."}
       />
     </section>
   );
 }
 
-function Code({ text, diff }: { text: string; diff?: boolean }) {
+function Code({
+  text,
+  diff,
+  source,
+}: {
+  text: string;
+  diff?: boolean;
+  source?: string;
+}) {
   const [wrap, setWrap] = useState(true);
   return (
     <div className="code">
       <div className="code-toolbar">
-        <span>{diff ? "Proposed change" : "Call inputs"}</span>
+        <span className="code-source">
+          <Icon name="file" size={13} />
+          {source ? <code>{source}</code> : "Call inputs"}
+        </span>
         <Button size="sm" variant="ghost" onClick={() => setWrap(!wrap)}>
           {wrap ? "Turn wrap off" : "Wrap lines"}
         </Button>
@@ -292,26 +306,28 @@ function Decision({
   return (
     <article className="decision" aria-labelledby="decision-title">
       <header className="decision-head">
-        <div className="decision-meta">
-          <Chip kind={request.kind} />
-          <span>
-            {request.update
-              ? "No decision needed"
-              : (request.state ??
-                reply?.receipt ??
-                request.timeLeft ??
-                `Asked ${request.asked}`)}
-          </span>
-        </div>
         <h2 id="decision-title" ref={titleRef} tabIndex={-1}>
           {request.title}
         </h2>
-        <div className="source">
-          <Avatar name={request.from} bot size={18} />
-          <span>
-            <strong>{request.from}</strong>{" "}
-            <span className="address">{request.address}</span>
-          </span>
+        <div className="decision-byline">
+          <div className="decision-meta">
+            <Chip kind={request.kind} />
+            <span>
+              {request.update
+                ? "No decision needed"
+                : (request.state ??
+                  reply?.receipt ??
+                  request.timeLeft ??
+                  `Asked ${request.asked}`)}
+            </span>
+          </div>
+          <div className="source">
+            <Avatar name={request.from} bot size={18} />
+            <span>
+              <strong>{request.from}</strong>{" "}
+              <span className="address">{request.address}</span>
+            </span>
+          </div>
         </div>
       </header>
 
@@ -350,27 +366,32 @@ function Decision({
           {request.update}
         </InlineAlert>
       ) : (
-        <section className="brief" aria-label="Decision details">
-          <dl>
-            <div>
-              <dt>Why</dt>
-              <dd>{request.why}</dd>
-            </div>
-            <div>
-              <dt>Effect</dt>
-              <dd>{request.effect}</dd>
-            </div>
-            <div>
-              <dt>Risk and undo</dt>
-              <dd>{request.risk}</dd>
-            </div>
-            {request.recommendation && (
-              <div className="recommendation">
-                <dt>Worker’s advice</dt>
-                <dd>{request.recommendation}</dd>
+        <section aria-labelledby="decision-details">
+          <h2 className="section-label" id="decision-details">
+            Decision details
+          </h2>
+          <div className="brief">
+            <dl>
+              <div>
+                <dt>Why</dt>
+                <dd>{request.why}</dd>
               </div>
-            )}
-          </dl>
+              <div>
+                <dt>Effect</dt>
+                <dd>{request.effect}</dd>
+              </div>
+              <div>
+                <dt>Risk and undo</dt>
+                <dd>{request.risk}</dd>
+              </div>
+              {request.recommendation && (
+                <div className="recommendation">
+                  <dt>Worker’s advice</dt>
+                  <dd>{request.recommendation}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
         </section>
       )}
 
@@ -387,7 +408,7 @@ function Decision({
       )}
       {request.tool && (
         <section aria-labelledby="inputs">
-          <h2 id="inputs">
+          <h2 className="section-label" id="inputs">
             <code>{request.tool.name}</code> · {request.tool.via}
           </h2>
           <Code text={request.tool.input} />
@@ -397,13 +418,20 @@ function Decision({
       {request.choices && !reply && (
         <section className="answer" aria-labelledby="answer">
           <div className="answer-heading">
-            <h2 id="answer">Your answer</h2>
+            <h2 className="section-label" id="answer">
+              Your answer
+            </h2>
             <p className="answer-next">Next request opens automatically.</p>
           </div>
           <div className="answer-options">
             {request.choices.map((choice, index) => (
               <div className="answer-option" key={choice.label}>
-                <p>{choice.effect}</p>
+                <p>
+                  {choice.effect}
+                  {index === 0 && request.recommendation && (
+                    <span className="option-advice">Recommended</span>
+                  )}
+                </p>
                 <Button
                   variant={index === 0 ? "primary" : "secondary"}
                   size="sm"

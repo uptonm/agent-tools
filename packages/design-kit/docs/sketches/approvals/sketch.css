@@ -201,6 +201,7 @@ body,
 
 .inbox-group .ls-lrow.selected {
   background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+  box-shadow: inset 2px 0 var(--accent);
 }
 
 .row-state {
@@ -245,9 +246,10 @@ body,
 }
 
 .decision {
+  --section-inset: var(--space-12);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-16);
+  gap: var(--space-12);
   padding-block: var(--space-20) var(--space-24);
 }
 
@@ -264,6 +266,13 @@ body,
   color: var(--text-strong);
   font: 600 clamp(24px, 2vw, 30px) / 1.16 var(--font-sans);
   letter-spacing: -0.035em;
+}
+
+.decision-byline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
 }
 
 .decision-head #decision-title:focus {
@@ -287,9 +296,11 @@ body,
 .address {
   margin-inline-start: var(--space-4);
   color: var(--text-muted);
+  font: 11px / 1.5 var(--font-mono);
 }
 
 .brief {
+  margin-top: var(--space-4);
   background: var(--bg-panel);
   border: var(--hairline) solid var(--border-panel);
   border-radius: var(--radius-10);
@@ -303,7 +314,7 @@ body,
   display: grid;
   grid-template-columns: 130px minmax(0, 1fr);
   gap: var(--space-12);
-  padding: var(--space-6) var(--space-12);
+  padding: var(--space-6) var(--section-inset);
 }
 
 .brief dl > div + div {
@@ -341,7 +352,10 @@ body,
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
   margin-top: var(--space-4);
-  max-width: 570px;
+  padding-inline: var(--section-inset);
+  background: var(--bg-panel);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-10);
 }
 
 .answer-option {
@@ -351,7 +365,10 @@ body,
   align-items: center;
   gap: var(--space-8);
   padding: var(--space-4) 0;
-  border-bottom: var(--hairline) solid var(--border-panel);
+}
+
+.answer-option + .answer-option {
+  border-top: var(--hairline) solid var(--border-panel);
 }
 
 .answer-next {
@@ -362,6 +379,16 @@ body,
 .answer-option p {
   color: var(--text);
   font: var(--text-caption);
+}
+
+.option-advice {
+  display: inline-block;
+  margin-inline-start: var(--space-6);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .answer-option .ls-btn {
@@ -428,16 +455,22 @@ body,
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-inline: var(--space-8);
+  padding-inline: var(--section-inset);
   color: var(--text-muted);
   border-bottom: var(--hairline) solid var(--border-panel);
   font: var(--text-caption);
 }
 
+.code-source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
 .code pre {
   max-width: 100%;
   margin: 0;
-  padding: var(--space-6) var(--space-12);
+  padding: var(--space-6) var(--section-inset);
   overflow: auto;
   font: 13px / 1.35 var(--font-mono);
 }
@@ -521,6 +554,7 @@ body,
   }
 
   .decision {
+    --section-inset: var(--space-8);
     gap: var(--space-12);
     padding-block: var(--space-12) var(--space-20);
   }
@@ -537,7 +571,7 @@ body,
   .brief dl > div {
     grid-template-columns: 68px minmax(0, 1fr);
     gap: var(--space-8);
-    padding: var(--space-6) var(--space-8);
+    padding-inline: var(--section-inset);
   }
 
   .brief dl {
@@ -632,4 +666,23 @@ body,
 .task-brief ul {
   margin: var(--space-4) 0 0;
   padding-inline-start: var(--space-20);
+}
+
+.decision .section-label,
+.inbox-group .rail-heading {
+  color: var(--text-muted);
+  font: 600 11px / 16px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inbox-group .rail-heading {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.rail-heading :where(span) {
+  letter-spacing: normal;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
 }
