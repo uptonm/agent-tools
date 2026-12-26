@@ -51,6 +51,7 @@ function example({
   items,
   minimum,
   maximum,
+  maximumLength,
   choices,
 }: ApiInput): unknown {
   if (name === "account_or_zone" && choices?.includes("zones")) return "zones";
@@ -60,7 +61,7 @@ function example({
     return minimum ?? Math.min(1, maximum ?? 1);
   if (type === "object") return "{}";
   if (type === "array") return JSON.stringify([arrayItem[items ?? "object"]]);
-  return name === "id" ? "id example" : "test-input";
+  return (name === "id" ? "id example" : "test-input").slice(0, maximumLength);
 }
 
 const sensitive = [
@@ -162,7 +163,12 @@ test("every generated call sends the declared method and inputs, and filters its
         call,
       );
       const values = Object.fromEntries(
-        call.inputs.map((input) => [input.name, example(input)]),
+        call.inputs.map((input) => [
+          input.name,
+          call.media === "image/jpeg" && input.whole
+            ? Buffer.from("fixture").toString("base64")
+            : example(input),
+        ]),
       );
       if (call.path.endsWith("/dns_records/batch")) {
         for (const name of ["deletes", "patches", "puts"])
