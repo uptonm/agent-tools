@@ -89,7 +89,7 @@ export function toPlanIssue(issue: z.output<typeof planIssueSchema>) {
 
 export type PlanIssue = ReturnType<typeof toPlanIssue>;
 
-async function readPlanIssue(
+export async function readPlanIssue(
   client: LinearClient,
   node: z.output<typeof planIssueSchema>,
 ) {
@@ -107,6 +107,22 @@ async function readPlanIssue(
     labels: { nodes: labels },
     inverseRelations: { nodes: relations },
   });
+}
+
+const EXACT = `
+  query QueuePickupIssue($id: String!) {
+    issue(id: $id) { ${PLAN_ISSUE} }
+  }
+`;
+const exactSchema = z.object({ issue: planIssueSchema.nullable() });
+
+export async function findPlanIssue(client: LinearClient, id: string) {
+  const before = client.warnings.length;
+  const { issue } = await client.query(EXACT, { id }, exactSchema);
+  const found = issue && (await readPlanIssue(client, issue));
+  if (client.warnings.length > before)
+    throw new ToolError("upstream", "Linear returned an incomplete task.");
+  return found;
 }
 
 const ALL = `

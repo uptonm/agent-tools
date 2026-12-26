@@ -273,6 +273,16 @@ export const PAGES: readonly PagePlan[] = [
   },
   { name: "Tasks", path: "/tasks", state: "in use" },
   {
+    name: "A task",
+    path: async (database) => {
+      const { rows } = await database.query(
+        "select 1 from information_schema.columns where table_name = 'tasks' and column_name = 'start_now'",
+      );
+      return rows.length > 0 ? "/tasks/ENG-104" : undefined;
+    },
+    state: "in use",
+  },
+  {
     name: "A plan that waits to start",
     path: decision("start-plan"),
     state: "in use",

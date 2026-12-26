@@ -41,7 +41,7 @@ const ISSUES = [
     title: "Warn a week before a certificate runs out",
     labels: "Hard,Sensitive",
     description:
-      "Add a check that looks at every site once a day. Done when a certificate with 6 days left shows up in the morning's report.",
+      "Add a check that looks at every site once a day. For example:\n\n```sh\ncert-check --host example.com --expires-within 7d --format morning-report --include-subdomains\n```\n\nDone when a certificate with 6 days left shows up in the morning's report.",
   },
   { title: "Tag the release", description: "After the release notes." },
 ];

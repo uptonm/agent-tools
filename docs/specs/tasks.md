@@ -8,7 +8,7 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 ## What you open it for
 
-**Tasks shows your Linear issues, including projects outside the queue.** Projects and epics fold up, and their headings stay in view while you scroll through their tasks on a phone. A task number opens its issue in Linear. Open is the first view. Ideas, Done and All have their own views, and you can search by words or issue number. Older issues are on further pages. When a page shows only part of the list, its counts say what is shown and the progress rings are hidden. A task that's done can still show as the parent of an open task.
+**Tasks shows your Linear issues, including projects outside the queue.** Projects and epics fold up, and their headings stay in view while you scroll through their tasks on a phone. A title opens its own page with the issue text, labels, review, checks and links. The Tasks link returns to the same list at that row. A task number opens its issue in Linear. Open is the first view. Ideas, Done and All have their own views, and you can search by words or issue number. Older issues are on further pages. When a page shows only part of the list, its counts say what is shown and the progress rings are hidden. A task that's done can still show as the parent of an open task.
 
 - **Now answers "does anything need me?"** Then how many places are busy on each worker machine, how many tasks are in line, how many are in review or checks, and how many wait for your merge. It lists builders and reviewers by their roles, also when one asks a question. Next follows the queue's order across enabled projects and says when it only sees part of the queue. It's beside the list on a wide screen and a separate view on a phone.
 - **Workers, readers, and runs that wait for a reader, for their checks or for the main branch's,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.
@@ -35,6 +35,14 @@ The queue may take an issue when all of this is true:
 4. Your yes stands for the text that it has now. An issue that the security check itself opened is the exception: see [A standing security plan](#a-standing-security-plan).
 
 Priority first, then the number, smallest first. Difficulty and risk do not change the order.
+
+### Start from a task’s page
+
+**Spike now** starts research on an idea. **Research now** starts a waiting spike. The worker reports findings to the Linear issue, and its run cannot add build tasks or submit a pull request.
+
+**Build now** approves the title, text, project and labels shown on the page and gives that task priority for the next free worker slot. When the issue changes after the page opens, the press has to be made again on the current text. A change after approval still needs a fresh yes before the queue can start the task. The owner makes this press from their own browser session.
+
+**Build all** approves and prioritizes the task texts shown under the epic in one press. Blocked tasks wait for the tasks that block them. The usual project, machine, model and pause rules still apply. A priority press leaves running workers in place.
 
 ## Difficulty and risk
 

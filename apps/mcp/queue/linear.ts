@@ -4,9 +4,12 @@ import {
   newTaskIssue,
   openProjects,
   type PlanIssue,
+  pickupIssue,
   planIssues,
   projectsById,
+  readTaskDetail,
   type StateType,
+  saveResearchFindings,
   type TaskListQuery,
   taskIssues,
 } from "@agent-tools/linear/tasks";
@@ -75,3 +78,18 @@ export const addIssue = (
   userId: string,
   issue: Parameters<typeof newTaskIssue>[1],
 ) => newTaskIssue(connection(userId), issue);
+
+export const detailIssue = (userId: string, id: string) =>
+  readTaskDetail(connection(userId), id);
+
+export const researchFindings = (
+  userId: string,
+  issueId: string,
+  runId: string,
+  report: string,
+) => saveResearchFindings(connection(userId), issueId, runId, report);
+
+export const startBacklog = move("backlog", "started");
+
+export const readPickupIssue = (userId: string, id: string) =>
+  pickupIssue(connection(userId), id);

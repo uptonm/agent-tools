@@ -106,6 +106,8 @@ export const tasks = pgTable(
     /** Linear's ID of the project that it was in. In another one, the yes doesn't count. */
     plan: text("plan").notNull(),
     approvedAt: time("approved_at").notNull(),
+    /** The owner put this exact approval at the head of the line. */
+    startNow: jsonb("start_now").$type<{ version: string; at: string }>(),
     /** The name of the agent that approved this task for the owner. */
     encryptedApprovedBy: text("encrypted_approved_by"),
     /** Who granted extra tries, when this approval has been retried. */
