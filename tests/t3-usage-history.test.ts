@@ -141,7 +141,9 @@ test("Home Connection returns only the projected T3 usage history, with private 
     if (month.status !== "fresh")
       throw new Error("Expected the 30-day snapshot.");
     expect(month.snapshot.days).toBe(30);
-    expect(month.snapshot.sinceDay).toBeLessThan(fresh.snapshot.sinceDay);
+    expect(Date.parse(month.snapshot.sinceDay)).toBeLessThan(
+      Date.parse(fresh.snapshot.sinceDay),
+    );
     expect(month.snapshot.untilDay).toBe(fresh.snapshot.untilDay);
 
     const older = { ...fresh.snapshot, readAt: "2026-01-01T00:00:00Z" };

@@ -58,7 +58,12 @@ export const usageHistoryResult = z.discriminatedUnion("status", [
   }),
   z.object({
     status: z.literal("unavailable"),
-    reason: z.enum(["scanning", "source-unavailable", "relay-needs-update"]),
+    reason: z.enum([
+      "scanning",
+      "no-history",
+      "source-unavailable",
+      "relay-needs-update",
+    ]),
   }),
 ]);
 export type UsageHistory = z.output<typeof usageHistoryResult>;

@@ -249,6 +249,10 @@ def read_cached_history(t3, args, state, days):
                 stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=32,
             ))
             snapshot, refreshing = project_history(report, first, last, days)
+            if not snapshot["rows"] and not any(
+                source["status"] in ("ok", "partial") for source in report["sources"]
+            ):
+                return history_reply(previous, "stale", "no-history")
             checked = datetime.fromisoformat(snapshot["readAt"].replace("Z", "+00:00"))
             now = datetime.now(timezone.utc)
             if checked > now or len(json.dumps(snapshot)) > MAX_REPLY_BYTES - 128:
