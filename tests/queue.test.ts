@@ -2081,7 +2081,12 @@ test("a single picked plan reviews and approves a task beyond 250 without starti
   for (let i = 0; i < 250; i++)
     issue(`Backlog ${i}`, { project: twin, state: backlog });
   const ready = issue("Ready past the boundary", { project: twin });
+  let pages = 0;
+  during.PlanIssues = () => {
+    pages++;
+  };
   const overview = await app.overview(OWNER);
+  expect(pages).toBe(21); // Ten pickup pages and eleven for the complete owner read.
   expect(overview.plans?.[0]?.tasks).toHaveLength(251);
   expect(
     overview.plans?.[0]?.tasks.filter(({ needsApproval }) => needsApproval),

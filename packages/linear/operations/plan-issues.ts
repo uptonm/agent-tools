@@ -143,7 +143,9 @@ export async function listPlanIssues(
     },
   };
   const pageOfIssues = async (page: { first: number; after?: string }) => {
-    const variables = { filter, ...page };
+    // The root page also requests labels and relations for every issue.
+    // Leave room for those connections under Linear's per-query complexity limit.
+    const variables = { filter, ...page, first: Math.min(page.first, 25) };
     return (await client.query(ALL, variables, allSchema)).issues;
   };
   const warnings = client.warnings.length;
