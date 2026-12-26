@@ -16,7 +16,7 @@ import {
 import { agoAfter } from "../../../../server/time";
 import { FromAgent } from "../../../agent-place";
 import { UntrustedLine } from "../../../untrusted";
-import { DelegatedBy } from "../delegation";
+import { DelegatedSummary } from "../delegation";
 import styles from "../inbox.module.css";
 import { outcomeOf } from "./outcome";
 import { viewOf } from "./views";
@@ -189,7 +189,7 @@ export const OverRow = ({
     decision={decision}
     subtitle={
       delegated && decision.status === "done" ? (
-        <DelegatedBy answer={delegated} />
+        <DelegatedSummary answer={delegated} />
       ) : (
         `${outcomeOf(decision).short}, ${agoAfter(decision.changedAt)}`
       )

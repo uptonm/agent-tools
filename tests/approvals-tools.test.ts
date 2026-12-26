@@ -1340,6 +1340,9 @@ test("the Writes column doesn't grant approval answers and calling the tool body
     (await client.listTools()).tools.map(({ name }) => name),
   ).not.toContain(ANSWER);
   expect((await viaMcp(input)).isError).toBe(true);
+  expect(await callOf(akira, ANSWER, input)).toMatchObject({
+    error: { code: "not_allowed" },
+  });
 
   // Skip the call dispatcher and supply an execution context as if it ran the tool.
   const tool = app.ownToolboxes
@@ -1589,7 +1592,11 @@ test("answering on Ask needs its own owner approval and another agent cannot sup
   const target = await comment();
   await setAnswer(akira, "ask");
   const input = await press(target, "no");
-  const request = requestIn(await callOf(akira, ANSWER, input));
+  const proposed = await callOf(akira, ANSWER, input);
+  expect(proposed).toMatchObject({ error: { code: "approval_required" } });
+  const request = requestIn(proposed);
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  expect(await delegatedAnswers(OWNER, target)).toEqual([]);
   await setAnswer(muse);
   await app.changePermissions(OWNER, muse, ...reads("allow"));
   expect(
@@ -1607,6 +1614,9 @@ test("answering on Ask needs its own owner approval and another agent cannot sup
     await app.approve(OWNER, request, description?.seen ?? ""),
   ).toMatchObject({ status: "done", result: { ok: true } });
   expect((await app.readRequest(OWNER, target))?.status).toBe("denied");
+  expect(await delegatedAnswers(OWNER, target)).toMatchObject([
+    { agentId: akira, answer: "No" },
+  ]);
   expect((await callerOf(akira)).permissions.tools.get(ANSWER)).toBe("ask");
 });
 

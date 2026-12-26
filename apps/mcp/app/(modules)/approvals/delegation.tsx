@@ -2,14 +2,37 @@ import { asLines } from "../../../approvals/as-lines";
 import type { DelegatedAnswer } from "../../../db/approval-answers";
 import { Stack } from "../../../design/page";
 import { TitledCard } from "../../../design/titled-card";
+import { ago } from "../../../server/time";
 import { AgentPlace } from "../../agent-place";
-import { Name, Untrusted } from "../../untrusted";
+import { Name, Untrusted, UntrustedLine } from "../../untrusted";
+import styles from "./inbox.module.css";
 
 export function DelegatedBy({ answer }: { answer: DelegatedAnswer }) {
   return (
     <>
       Answered by <Name text={answer.agentName} /> for you
     </>
+  );
+}
+
+export function DelegatedSummary({ answer }: { answer: DelegatedAnswer }) {
+  const { answeredAt, agentPlace } = answer;
+  return (
+    <span className={styles.delegated}>
+      <span className={styles.delegateLine}>
+        <DelegatedBy answer={answer} /> <AgentPlace text={agentPlace} />
+      </span>
+      <span className={styles.delegateLine}>
+        <time
+          className="ls-time"
+          dateTime={answeredAt.toISOString()}
+          title={answeredAt.toUTCString()}
+        >
+          {ago(answeredAt)}
+        </time>
+        <UntrustedLine text={answer.answer} />
+      </span>
+    </span>
   );
 }
 

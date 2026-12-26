@@ -146,7 +146,7 @@ One of your agents can look after the others for you, such as Akira, which check
 
 ## Rules that always hold
 
-- An agent can't change permissions, its own or another's, and can't approve anything. That means there is no tool for it, and nothing more: **an agent that may merge on GitHub can merge a change to Agent Tools itself.** Mike accepted that on December 24, 2026.
+- **Only you grant permissions.** An agent can answer for you only with the [approval answer tool](#an-agent-that-reads-approvals). A lasting grant still needs your approval of that exact answer. **An agent that may merge on GitHub can merge a change to Agent Tools itself.** Mike accepted that on December 24, 2026.
 - **No agent gets more through another than it has itself.** What another agent can have written waits for your yes in Agent Tools, or the agent that reads it asks you. Only you can make an exception, on Allow, and the row says what it means. There are two: on Allow for Writes in T3 Code, an agent can start others there, and those can do what you can on that machine. On Allow for Reads in Approvals, an agent reads all that waits for you: see [below](#an-agent-that-reads-approvals). No preset comes with either.
 - A change counts from the agent's next call. Requests it may no longer make are cancelled.
 - A new connector is off for every agent that's already in, until you turn it on.

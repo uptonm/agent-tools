@@ -165,23 +165,64 @@ test("the owner says no", async () => {
   });
 });
 
-test("a mixed-case approval address shows the delegate and exact answer", async () => {
+test("a delegated Ask runs once and both pages show who answered, when, and how", async () => {
   const owner = clients.createBrowser(OWNER);
   const agent = await addAgent(["linear"]);
-  const delegate = await approvalDelegate(
-    stack,
-    database,
-    "Approvals URL reviewer",
+  const delegate = await approvalDelegate(stack, database, "Akira");
+  const input = {
+    issue: "ENG-15",
+    body: "Use the metal bracket.\nKeep the old screws.",
+  };
+  const before = await countComments(input.issue);
+  const id = await agent.ask(COMMENT, input);
+  expect((await delegate(id, "yes")).isError).toBeFalsy();
+  const {
+    rows: [audit],
+  } = await database.query<{ answered_at: Date }>(
+    "select answered_at from approval_answers where user_id = $1 and item_id = $2",
+    [OWNER, id],
   );
-  const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Please" });
-  expect((await delegate(id, "no")).isError).toBeFalsy();
+  const at = audit?.answered_at.toISOString();
+  expect(at).toBeDefined();
+  expect(await agent.answer(id)).toMatchObject({
+    ok: true,
+    output: {
+      issue: { identifier: input.issue },
+      answeredForOwner: {
+        by: "Akira",
+        at,
+        text: "Yes",
+        request: { id, call: { tool: COMMENT, input } },
+      },
+    },
+  });
+  expect(await countComments(input.issue)).toBe(before + 1);
+
+  const link = new RegExp(`<a[^>]*href="/approvals/${id}"[^>]*>.*?</a>`, "s");
+  const list = visible(await see(owner));
+  expect(list).toContain(">Decided<");
+  const activity = visible(await see(owner, "/activity"));
+  for (const [page, byline] of [
+    [list, "Answered by Akira for you"],
+    [activity, "Akira answered for you"],
+  ] as const) {
+    const row = page.match(link)?.[0] ?? "";
+    expect(row.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain(byline);
+    expect(row).toContain(`dateTime="${at}"`);
+    expect(row).toContain(">Yes<");
+    expect(row).not.toContain("You approved");
+  }
+  // The original call and the execution rows must credit the delegate as well.
+  expect(activity).not.toContain("You approved");
+
   const mixed = id.replace(/[a-f]/, (letter) => letter.toUpperCase());
   expect(mixed).not.toBe(id);
   const page = visible(await see(owner, `/approvals/${mixed}`));
   const words = page.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-  expect(words).toMatch(/Answered by Approvals URL reviewer for you/);
-  expect(words).toContain("The call was denied.");
-  expect(page).toContain(">No<");
+  expect(words).toContain("Answered by Akira for you");
+  expect(page).toContain(`dateTime="${at}"`);
+  expect(page).toContain(">Yes<");
+  expect(words).not.toContain("You approved");
 });
 
 test("a successful artifact approval links to Cloudflare to remove the extra grant once cleanup is clear", async () => {
