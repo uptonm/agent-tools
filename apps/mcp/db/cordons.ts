@@ -79,6 +79,25 @@ export function admitStart(
   machine: Destination,
 ) {
   return db().transaction(async (tx) => {
+    const waiting = and(
+      eq(runs.id, request),
+      eq(runs.userId, userId),
+      eq(runs.state, "waits"),
+      isNull(runs.endedAt),
+      or(isNull(runs.startEnvironment), eq(runs.startEnvironment, machine.id)),
+    );
+    // A refusal can be returning this run to Linear. Wait for the run before
+    // taking the lock shared with other starts and cordon changes.
+    const [waitingRun] = await tx
+      .select({ id: runs.id })
+      .from(runs)
+      .where(waiting)
+      .for("update");
+    if (!waitingRun)
+      throw new ToolError(
+        "upstream",
+        "The queue's start changed. It will check again.",
+      );
     await lock(tx, userId);
     if (blockedBy(await listCordons(userId, tx), machine)) return false;
     const place = await placeOf({ userId, id: request }, tx);
@@ -87,31 +106,14 @@ export function admitStart(
         "upstream",
         "The queue's worker places are full. It will check again.",
       );
-    const [run] = await tx
+    await tx
       .update(runs)
       .set({
         startEnvironment: machine.id,
         pendingLaunches: sql`${runs.pendingLaunches} + 1`,
         cordonedMachines: null,
       })
-      .where(
-        and(
-          eq(runs.id, request),
-          eq(runs.userId, userId),
-          eq(runs.state, "waits"),
-          isNull(runs.endedAt),
-          or(
-            isNull(runs.startEnvironment),
-            eq(runs.startEnvironment, machine.id),
-          ),
-        ),
-      )
-      .returning({ id: runs.id });
-    if (!run)
-      throw new ToolError(
-        "upstream",
-        "The queue's start changed. It will check again.",
-      );
+      .where(waiting);
     return true;
   });
 }

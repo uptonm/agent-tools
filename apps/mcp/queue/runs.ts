@@ -3,6 +3,7 @@ import {
   approvals,
   changeRun,
   changeRunWith,
+  failUnsentStart,
   findRun,
   type Run,
   type RunChange,
@@ -165,6 +166,17 @@ export async function end(
   if (ended && state === "done" && !still.reads) {
     await takeBack(userId, issueId);
   }
+}
+
+/** Linear only gets a task back once no outstanding launch can own it. */
+export function refuseStart(
+  run: Pick<Run, "userId" | "id">,
+  now: Date,
+  report: string,
+) {
+  return failUnsentStart(run, now, report, (issueId) =>
+    putBack(run.userId, issueId),
+  );
 }
 
 /**

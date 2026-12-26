@@ -60,6 +60,7 @@ import {
   needsOwner,
   OPEN,
   pausedPlans,
+  refuseStart,
   TASKS,
 } from "./runs";
 import { noteOnSpecs } from "./specs";
@@ -134,7 +135,7 @@ async function send(
     // A reader has no tries: it waits, and the owner hears of it.
     const isClear = error instanceof ToolError && CLEAR_NO.includes(error.code);
     if (isClear && !run.reads) {
-      await end(run, "failed", now, { report: error.message });
+      await refuseStart(run, now, error.message);
       return undefined;
     }
     const since = run.startedAt?.getTime() ?? now.getTime();

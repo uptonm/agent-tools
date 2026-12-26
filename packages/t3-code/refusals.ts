@@ -10,6 +10,9 @@ export class Refused extends ToolError {}
 /** This destination answered but cannot start this repo or model. */
 export class CannotStartHere extends Refused {}
 
+/** This version of T3 Code doesn't recognize the tool or its arguments. */
+export class UnrecognizedCall extends Refused {}
+
 const NO_CHOICE =
   "T3 Code can't use this model right now. Pick another one, or look at it in T3 Code's settings.";
 const TOO_MUCH_ACCESS =
@@ -59,7 +62,7 @@ export function refusalFrom(text: string): ToolError {
 
 /** For a request that this T3 Code doesn't know, or not in this form. */
 export const notUnderstood = () =>
-  new Refused(
+  new UnrecognizedCall(
     "upstream",
     "This T3 Code doesn't know what Agent Tools asked for, so it did nothing. One of the two needs an update.",
   );

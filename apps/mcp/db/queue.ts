@@ -615,6 +615,46 @@ export const changeRunWith = (
     return isChanged;
   });
 
+/** Publishes a definitive refusal only if no launch may already have gone out. */
+export async function failUnsentStart(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  now: Date,
+  report: string,
+  returnTask: (issueId: string) => Promise<unknown>,
+): Promise<void> {
+  await db().transaction(async (transaction) => {
+    const [run] = await transaction
+      .select({ issueId: runs.issueId })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.userId, userId),
+          eq(runs.id, id),
+          eq(runs.state, "waits"),
+          isNull(runs.endedAt),
+          isNull(runs.reads),
+          isNull(runs.startEnvironment),
+          eq(runs.pendingLaunches, 0),
+        ),
+      )
+      .for("update");
+    if (!run) return;
+    await returnTask(run.issueId);
+    const [yes] = await transaction
+      .select({ at: tasks.approvedAt })
+      .from(tasks)
+      .where(and(eq(tasks.userId, userId), eq(tasks.issueId, run.issueId)));
+    const endedAt = yes && yes.at > now ? yes.at : now;
+    await changeRun(
+      { userId, id },
+      ["waits"],
+      { state: "failed", endedAt, report },
+      undefined,
+      transaction,
+    );
+  });
+}
+
 /**
  * The owners with a run that has a worker, or waits for one, for a reader,
  * for its merge, for the main branch or for a revert. And those with a run

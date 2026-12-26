@@ -16,7 +16,7 @@ import { readModels } from "./operations/models";
 import { sendMessage, stopThread } from "./operations/send";
 import { type NewThread, startThread } from "./operations/start";
 import { readThread } from "./operations/thread";
-import { CannotStartHere } from "./refusals";
+import { CannotStartHere, Refused, UnrecognizedCall } from "./refusals";
 import { threadLink } from "./shown";
 
 export type { WorkerMachine } from "./operations/machine";
@@ -30,18 +30,18 @@ interface Routing {
 /** The host refused the launch, and no other attempt may have arrived. */
 class LaunchRefused extends CannotStartHere {}
 
-/** Linked environments are optional even on a server that can launch locally. */
 async function peersOf(client: T3CodeClient, primary: WorkerMachine) {
-  const peers = await linkedMachines(client).catch(() => []);
+  const peers = await linkedMachines(client);
   return peers.filter(({ id }) => id !== primary.id);
 }
 
 export async function t3CodeMachines(context: ToolContext) {
   const client = await connect(context);
   const primary = await readMachine(client);
+  const peers = await peersOf(client, primary).catch(() => []);
   return [
     { ...primary, canStart: true },
-    ...(await peersOf(client, primary)).map(({ id, name, launchLevel }) => ({
+    ...peers.map(({ id, name, launchLevel }) => ({
       id,
       name,
       canStart: launchLevel !== undefined,
@@ -112,7 +112,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         const link =
           target === client
             ? undefined
-            : (await peersOf(client, primary)).find(
+            : (await peersOf(client, primary).catch(() => [])).find(
                 (peer) => peer.id === machine.id,
               );
         return startOn(machine, () => {}, link?.launchLevel).catch((error) => {
@@ -139,7 +139,23 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         primaryRefusal = error;
         if (error instanceof MachineCordoned) cordoned.add(primary.name);
       }
-      for (const peer of await peersOf(client, primary)) {
+      const peers = await peersOf(client, primary).catch((error) => {
+        if (
+          error instanceof UnrecognizedCall ||
+          (error instanceof Refused && error.code === "not_allowed")
+        )
+          return [];
+        unavailable = new ToolError(
+          "upstream",
+          "T3 Code couldn't list its linked machines. The queue will check again.",
+        );
+        return [];
+      });
+      for (const peer of peers) {
+        if (peer.canLaunchWhenReachable && (await routing.isCordoned(peer))) {
+          cordoned.add(peer.name);
+          continue;
+        }
         if (!peer.launchLevel) continue;
         let admitted = false;
         try {

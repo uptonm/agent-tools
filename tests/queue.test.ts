@@ -2936,6 +2936,273 @@ const t3Result = (structuredContent: unknown) =>
     result: { structuredContent },
   });
 
+const t3Projects = (repo?: string) =>
+  t3Result({
+    projects: repo
+      ? [{ id: PROJECT, repositoryIdentity: { canonicalKey: repo } }]
+      : [],
+    nextCursor: null,
+  });
+
+test.each(["offline", "failed probe"] as const)(
+  "a cordoned linked machine leaves a worker place available during %s",
+  async (problem) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { listIssues } = await import("../apps/mcp/queue/linear");
+    const { server, peer } = await connectWorkerMachines();
+    const other = {
+      id: twin.id,
+      name: "Twin",
+      repo: `github.com/${OWN_PUBLIC_REPO}`,
+    };
+    const first = issue("Fix repo A");
+    const second = issue("Fix repo B", { project: twin });
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: ["claudeAgent/claude-haiku-5-5"],
+      projects: [PICKED, other],
+    });
+    const target = { environment: peer.environmentId, name: peer.label };
+    let peerDown = false;
+    let peerProbes = 0;
+    server.state.instead = (_, request) => {
+      const tool = request.headers.get("mcp-name");
+      if (tool !== "t3_environment_read" && tool !== "t3_project_list") return;
+      return request
+        .clone()
+        .json()
+        .then(({ params }) => {
+          const linked = params.arguments.environmentId === peer.environmentId;
+          if (tool === "t3_project_list")
+            return t3Projects(linked ? PICKED.repo : other.repo);
+          if (!linked) return;
+          peerProbes++;
+          if (peerDown) return t3Result({});
+        });
+    };
+    await saveCordon(OWNER, target, true);
+    if (problem === "failed probe") peerDown = true;
+    expect(await startPlan()).toBe("done");
+    const waiting = {
+      state: "waits",
+      cordonedMachines: [peer.label],
+      startEnvironment: null,
+      attempt: 1,
+    };
+    const original = await runOf(first);
+    expect(original).toMatchObject(waiting);
+    if (problem === "offline")
+      server.state.links = [{ ...peer, status: "unreachable" }];
+
+    const found = (await listIssues(OWNER, [other.id])).find(
+      ({ id }) => id === second.id,
+    );
+    if (!found) throw new Error("The second issue was not found.");
+    await app.approve(
+      OWNER,
+      [{ issueId: found.id, plan: other.id, version: versionOf(found) }],
+      new Date(),
+    );
+    await look();
+    await look();
+    expect(await runOf(second)).toMatchObject({
+      state: "works",
+      startEnvironment: ENVIRONMENT,
+    });
+    expect(await runOf(first)).toMatchObject({ ...waiting, id: original.id });
+    expect(
+      (await runs()).filter(({ issueId }) => issueId === first.id),
+    ).toHaveLength(1);
+    expect(peerProbes).toBe(0);
+    expect(
+      (await app.plansOf(OWNER)).flatMap(({ tasks }) => tasks),
+    ).toContainEqual(
+      expect.objectContaining({
+        task: first.identifier,
+        is: "cordoned",
+        cordonedMachines: [peer.label],
+      }),
+    );
+
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: (await runOf(second)).id,
+        is: "done",
+        words: "Done.",
+      }),
+    );
+    expect(await runOf(first)).toMatchObject(waiting);
+    peerDown = false;
+    server.state.links = [peer];
+    await saveCordon(OWNER, target, false);
+    await look();
+    expect(await runOf(first)).toMatchObject({
+      id: original.id,
+      attempt: 1,
+      state: "works",
+      startEnvironment: peer.environmentId,
+      cordonedMachines: null,
+    });
+  },
+);
+
+test.each(["failed discovery", "no links"] as const)(
+  "a stale look preserves a peer launch whose reply was lost after %s",
+  async (discovery) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { server, peer } = await connectWorkerMachines();
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: ["claudeAgent/claude-haiku-5-5"],
+    });
+    const target = { environment: peer.environmentId, name: peer.label };
+    const task = issue("Fix the gate");
+    await saveCordon(OWNER, target, true);
+    const projects = (request: Request) =>
+      request
+        .clone()
+        .json()
+        .then(({ params }) =>
+          t3Projects(
+            params.arguments.environmentId === peer.environmentId
+              ? PICKED.repo
+              : undefined,
+          ),
+        );
+    server.state.instead = (_, request) => {
+      if (request.headers.get("mcp-name") === "t3_project_list")
+        return projects(request);
+    };
+    expect(await startPlan()).toBe("done");
+    const original = await runOf(task);
+    expect(original).toMatchObject({ state: "waits", startEnvironment: null });
+    await saveCordon(OWNER, target, false);
+
+    const waiting = Promise.withResolvers<void>();
+    const discover = Promise.withResolvers<Response>();
+    let requested = false;
+    server.state.instead = (_, request) => {
+      const tool = request.headers.get("mcp-name");
+      if (tool === "t3_project_list") return projects(request);
+      if (tool === "t3_environment_links" && !requested) {
+        requested = true;
+        waiting.resolve();
+        return discover.promise;
+      }
+    };
+    const stale = app.look(OWNER, new Date());
+    await waiting.promise;
+    try {
+      server.state.losesAnswers = true;
+      await look();
+      expect(await runOf(task)).toMatchObject({
+        id: original.id,
+        state: "waits",
+        pendingLaunches: 1,
+        startEnvironment: peer.environmentId,
+      });
+    } finally {
+      server.state.losesAnswers = false;
+      discover.resolve(
+        t3Result(discovery === "failed discovery" ? {} : { links: [] }),
+      );
+      await stale;
+    }
+    expect(stateOf(task)).toBe("started");
+    expect(await runOf(task)).toMatchObject({
+      id: original.id,
+      state: "waits",
+      pendingLaunches: 1,
+    });
+    await look();
+    expect(await runOf(task)).toMatchObject({
+      id: original.id,
+      attempt: 1,
+      state: "works",
+      workerRun: expect.stringMatching(/^boris\//),
+    });
+    expect(
+      (await runs()).filter(({ issueId }) => issueId === task.id),
+    ).toHaveLength(1);
+    expect(
+      server.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+    ).toEqual([
+      expect.objectContaining({
+        input: expect.objectContaining({ clientRequestId: original.id }),
+      }),
+    ]);
+  },
+);
+
+test("returning a refused run to Linear only locks that run", async () => {
+  const { admitStart, saveCordon } = await import("../apps/mcp/db/cordons");
+  const { failUnsentStart } = await import("../apps/mcp/db/queue");
+  await app.saveSettings(OWNER, { workers: 1 });
+  const make = async (task: string) => {
+    const id = randomUUID();
+    await app.addRun(OWNER, {
+      id,
+      task,
+      issueId: task,
+      plan: PICKED.id,
+      attempt: 1,
+      model: "big",
+      text: task,
+      version: "yes",
+    });
+    return { id, userId: OWNER };
+  };
+  const rejected = await make("ENG-1");
+  await app.changeRun(rejected, ["waits"], { cordonedMachines: ["Boris"] });
+  const independent = await make("ENG-2");
+  const returning = Promise.withResolvers<void>();
+  const returned = Promise.withResolvers<void>();
+  const failed = failUnsentStart(
+    rejected,
+    new Date(),
+    "No project.",
+    async (id) => {
+      expect(id).toBe("ENG-1");
+      returning.resolve();
+      await returned.promise;
+    },
+  );
+  await returning.promise;
+  const machine = { id: "laptop", name: "Laptop" };
+  const stale = admitStart(OWNER, rejected.id, machine).catch(
+    (error: unknown) => error,
+  );
+  try {
+    const available = await Promise.race([
+      (async () => {
+        const taken = await admitStart(OWNER, independent.id, machine);
+        await saveCordon(OWNER, { environment: "boris", name: "Boris" }, true);
+        return taken;
+      })(),
+      Bun.sleep(2_000).then(() => "blocked"),
+    ]);
+    expect(available).toBe(true);
+  } finally {
+    returned.resolve();
+    await failed;
+  }
+  expect(await stale).toMatchObject({
+    code: "upstream",
+    message: expect.stringContaining("start changed"),
+  });
+  expect(await app.findRun(OWNER, rejected.id)).toMatchObject({
+    state: "failed",
+    startEnvironment: null,
+    pendingLaunches: 0,
+  });
+  expect(await app.findRun(OWNER, independent.id)).toMatchObject({
+    state: "waits",
+    startEnvironment: machine.id,
+    pendingLaunches: 1,
+  });
+});
+
 test("a reader waits for a cordoned peer's model while the primary starts independent work", async () => {
   const { saveCordon } = await import("../apps/mcp/db/cordons");
   const { server, peer } = await connectWorkerMachines();

@@ -172,6 +172,49 @@ test("a fresh start cannot move to a peer if the primary could already have its 
   expect(usedFor("t3_thread_launch")).toEqual([]);
 });
 
+test("an offline read-only cordon does not hold work that could never start there", async () => {
+  fake.state.links = [
+    {
+      environmentId: "readonly",
+      label: "Laptop",
+      status: "unreachable",
+      access: "read-only",
+    },
+  ];
+  const workers = signedIn("auto", {
+    isCordoned: async ({ id }) => id === "readonly",
+    admit: async () => true,
+    releaseRefused: async () => true,
+  });
+  await expect(
+    workers.start({ ...JOB, repo: "github.com/example/missing" }),
+  ).rejects.toMatchObject({ code: "not_found" });
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
+test("a failed links read is different from a server that does not support links", async () => {
+  const workers = signedIn("auto", {
+    isCordoned: async () => false,
+    admit: async () => true,
+    releaseRefused: async () => true,
+  });
+  const job = { ...JOB, repo: "github.com/example/missing" };
+  answerWith(["t3_environment_links"], () => Response.json({}));
+  await expect(workers.start(job)).rejects.toMatchObject({
+    code: "upstream",
+    message: expect.stringContaining("couldn't list its linked machines"),
+  });
+  answerWith(["t3_environment_links"], () =>
+    Response.json({
+      jsonrpc: "2.0",
+      id: 1,
+      error: { code: -32602, message: "Unknown tool" },
+    }),
+  );
+  await expect(workers.start(job)).rejects.toMatchObject({ code: "not_found" });
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
 // Starting one.
 
 test("starts a thread with exactly the text, the model and what the sign-in allows", async () => {

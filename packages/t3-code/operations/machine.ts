@@ -27,6 +27,7 @@ export interface WorkerMachine {
 
 export interface LinkedMachine extends WorkerMachine {
   readonly launchLevel: Level | undefined;
+  readonly canLaunchWhenReachable: boolean;
 }
 
 /** Offline links stay visible. They take starts only when they can write. */
@@ -34,12 +35,15 @@ export async function linkedMachines(
   client: T3CodeClient,
 ): Promise<LinkedMachine[]> {
   const { links } = await client.look("t3_environment_links", {}, linksSchema);
-  return links.map(({ environmentId, label, status, access }) => ({
-    id: environmentId,
-    name: label,
-    launchLevel:
-      status === "reachable" ? levelSchema.safeParse(access).data : undefined,
-  }));
+  return links.map(({ environmentId, label, status, access }) => {
+    const level = levelSchema.safeParse(access).data;
+    return {
+      id: environmentId,
+      name: label,
+      launchLevel: status === "reachable" ? level : undefined,
+      canLaunchWhenReachable: level !== undefined,
+    };
+  });
 }
 
 /** Where this T3 Code runs. It never says who the user is there. Its ID stays the same, and is part of each thread's address. */
