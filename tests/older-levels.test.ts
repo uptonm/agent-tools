@@ -38,7 +38,7 @@ import { forAgents } from "./for-agents";
 const MIGRATIONS = join(import.meta.dir, "../apps/mcp/db/migrations");
 const LEVELS: readonly Level[] = ["off", "read", "ask", "allow"];
 const SETTINGS: readonly Setting[] = ["off", "ask", "allow"];
-const NEWER_PARTS = [...OWN_PARTS, "graphite", "tts"];
+const NEWER_PARTS: readonly PartId[] = [...OWN_PARTS, "graphite", "tts"];
 const NEVER_ASK: readonly Service[] = ["sonos", "spotify"];
 
 let database: Pool;
