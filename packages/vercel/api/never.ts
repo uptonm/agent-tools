@@ -63,19 +63,19 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
   )
     return "works on an integration installation rather than a project of the connected team";
   if (
-    /\/(?:hooks|webhooks|deploy-hooks|auth-code|invite|invites)(?:\/|$)|\/protection-bypass(?:\/|$)/.test(
+    /^\/(?:v1\/webhooks|v1\/projects\/[^/]+\/(?:deploy-hooks|protection-bypass)|v1\/teams\/[^/]+\/invites|v1\/registrar\/domains\/[^/]+\/auth-code|aliases\/[^/]+\/protection-bypass)(?:\/|$)/.test(
       path,
     )
   )
     return "can hand out an address, code or credential that lets someone in";
   if (
-    /^\/v\d+\/(?:kms|api-keys)(?:\/|$)|\/byok-credentials(?:\/|$)|\/(?:sdk-keys|token)(?:\/|$)|\/overrides\/sign$/.test(
+    /^\/(?:v\d+\/(?:kms|api-keys)|ai-gateway\/byok-credentials|v1\/(?:global-config\/[^/]+|integrations\/resources\/[^/]+|projects\/[^/]+)\/token|v1\/projects\/[^/]+\/feature-flags\/(?:sdk-keys|overrides\/sign))(?:\/|$)/.test(
       path,
     )
   )
     return "issues or changes a credential that can be used outside Agent Tools";
   if (
-    /\/dsync(?:\/|-|$)|\/members\/teams\/join$|^\/projects\/.*\/transfer-request(?:\/|$)/.test(
+    /^\/v1\/teams\/[^/]+\/(?:dsync-roles|members\/teams\/join)$|^\/projects\/[^/]+\/transfer-request(?:\/|$)|^\/projects\/transfer-request(?:\/|$)/.test(
       path,
     )
   )

@@ -58,6 +58,18 @@ test("a Pages health check gets only its Pages right and temporary addresses sta
     method: "POST",
     path: "/repos/{owner}/{repo}/keys",
   });
+  expect(
+    generated.api.config.never({
+      method: "GET",
+      path: "/repos/octo/hooks/languages",
+    }),
+  ).toBeUndefined();
+  expect(
+    generated.api.config.never({
+      method: "POST",
+      path: "/repos/octo/hooks/keys",
+    }),
+  ).toBeDefined();
   expect(generated.api.leftOut).toContainEqual({
     method: "PATCH",
     path: "/orgs/{org}",

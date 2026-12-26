@@ -100,6 +100,18 @@ test("sandbox recovery is a write and drain credential reads are left out", () =
     method: "POST",
     path: "/v2/sandboxes",
   });
+  expect(
+    generated.api.config.never({
+      method: "GET",
+      path: "/v1/projects/token/env/env_fixture",
+    }),
+  ).toBeUndefined();
+  expect(
+    generated.api.config.never({
+      method: "POST",
+      path: "/v1/projects/token/token",
+    }),
+  ).toBeDefined();
 });
 
 test("Vercel API access, the own project, secrets and a missing group through MCP", async () => {
