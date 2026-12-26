@@ -1,0 +1,12 @@
+# Approvals sketch · UPT-351
+
+[Desktop, 1440 × 900](desktop.png) · [Phone, 390 × 844](phone.png)
+
+From the repository root, run `bun packages/design-kit/docs/sketches/approvals/serve.ts` and open the address it prints. The optional argument sets the port. Open `/empty` and `/loading` for those states. The interactive sketch uses fixtures and resets on reload.
+
+- **Desktop.** The decision sits in the main card. Requests sit on the darker surface beside it, grouped by what waits for the owner, what is in progress, and what has been decided. A row opens its request. The ring counts the waiting requests answered in this pass.
+- **Phone.** The current decision opens first. Requests switches to the list and choosing a row returns to the decision. The main navigation stays at the bottom. Code starts wrapped and can scroll within its own block when wrapping is off.
+- **Request content.** The agent supplies the concrete question, why it needs an answer, what will change, what can be undone, a recommendation with its reason, evidence, and what each option does. The example review includes an image of proposed test output. Tool calls retain their input, origin and expiration. Request-specific actions need to keep their current permission checks and effects when built.
+- **After an answer.** The next waiting request opens and the previous one remains in Decided. View answer opens the receipt. The worker handoff carries the answer, the exact original question, and the task ID, title and full task text. In the sketch that handoff stays in browser state. The queue build needs to pass the same context on retry and after another worker takes over.
+
+The sketch follows Tasks direction B on the `tasks-redesign` branch and [Mike’s Dec 25 feedback](https://linear.app/uptonm/issue/UPT-351/approvals-page-looks-as-good-as-tasks#comment-d75bc55c).
