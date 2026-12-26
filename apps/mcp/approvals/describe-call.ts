@@ -2,6 +2,7 @@ import type { ToolSummary } from "@agent-tools/internal";
 import type { FoundTool } from "../calls/run-tool";
 import { type CalledBy, ownContext, toolContext } from "../calls/tool-context";
 import { previewOnHomeBox } from "../home-box/call";
+import { spelledOut } from "../texts/hidden";
 import { isOwn } from "../toolboxes";
 import { asLines } from "./as-lines";
 import { refuseUnreadable } from "./readable";
@@ -9,6 +10,19 @@ import { refuseUnreadable } from "./readable";
 export interface CallSummary extends Partial<ToolSummary> {
   /** The whole answer, which `preview` has in words. A yes hands out this one, and nothing is looked up again. */
   readonly answer?: unknown;
+}
+
+/** An answer in which nothing is hidden from the owner, and so from nobody. */
+function inPlainSight(value: unknown): unknown {
+  if (typeof value === "string") return spelledOut(value);
+  if (Array.isArray(value)) return value.map(inPlainSight);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([name, each]) => [
+      spelledOut(name),
+      inPlainSight(each),
+    ]),
+  );
 }
 
 /**
@@ -43,7 +57,7 @@ export async function describeCall(
   const makeAnswer = answerToShow(found);
   if (makeAnswer) {
     const about = { userId: caller.userId, request };
-    const answer = await makeAnswer(tool.name, input, about);
+    const answer = inPlainSight(await makeAnswer(tool.name, input, about));
     const preview = asLines(answer);
     refuseUnreadable(preview);
     return { preview, answer };

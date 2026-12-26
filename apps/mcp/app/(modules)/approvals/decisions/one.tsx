@@ -45,7 +45,7 @@ export function OneDecision({
   const formId = useId();
   const { id, kind, title, shown, createdAt } = decision;
   const { from, line, words, choices, details } = shown ?? {};
-  const { Details, name, onlyTells } = viewOf(kind);
+  const { Details, name, onlyTells, canTap = false } = viewOf(kind);
   const { heading } = wordsOf(kind);
   const Title = isAlone ? "h1" : "h2";
   const buttons = <Buttons decision={decision} formId={formId} />;
@@ -92,7 +92,7 @@ export function OneDecision({
         <div className={request.action}>
           {heading}
           <div className={`${request.text} ${styles.words}`}>
-            <Untrusted text={words} />
+            <Untrusted text={words} canTap={canTap} />
           </div>
         </div>
       )}

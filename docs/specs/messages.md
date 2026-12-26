@@ -43,8 +43,6 @@ Agents that work on the same task write to each other, and to you. Only what nee
 
 ## An address in a message
 
-**Not built yet.** Until then, you copy it.
-
 **You can tap an address in a task or a question, and you see the whole address before it opens.** Any agent on Allow can write to you, so:
 
 - **Only `http://` and `https://`.** Everything else stays text. So does an address with a name or a password before its host, such as `https://google.com@example.com`: it looks like another place than it is.
