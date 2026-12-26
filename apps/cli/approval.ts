@@ -39,6 +39,8 @@ const ENDED: Record<ApprovalAnswer["status"], ToolErrorCode> = {
 
 /** The tool's own output once there is one, or what became of the request as an error. */
 function settled(answer: ApprovalAnswer, request: string, run?: string) {
+  // This receipt is for the caller alongside the tool output. Keep stdout usable as JSON or raw file bytes.
+  if (answer.delegation) console.error(JSON.stringify(answer.delegation));
   if (answer.result) return checkedResult(answer.result);
   if (isOpen(answer)) {
     throw new ToolError(

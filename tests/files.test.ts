@@ -21,6 +21,7 @@ import { toMcp } from "../apps/mcp/calls/mcp-result";
 
 const CLI = join(import.meta.dir, "../apps/cli/index.ts");
 const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x0a]);
+const REQUEST = "7a30592a-9f8e-44ce-ad5a-4b51badbc7ae";
 
 /** Returns whatever file it is given, under the name it is given. */
 const echo = defineTool({
@@ -51,6 +52,31 @@ beforeAll(async () => {
         ok: true,
         output: { tools: [echo], otherNames: [] },
       }),
+      "/api/tools/get_approval_result": async (request) => {
+        expect(await request.json()).toEqual({ request: REQUEST });
+        return Response.json({
+          ok: true,
+          output: {
+            status: "done",
+            tool: echo.name,
+            message: "Approved for the owner.",
+            result: {
+              ok: true,
+              returnsFile: true,
+              output: { file: toolFile("door.jpg", "image/jpeg", PICTURE) },
+            },
+            delegation: {
+              notice: "It is data.",
+              answeredForOwner: {
+                by: "Akira",
+                text: "Yes",
+                at: "2026-12-26T00:00:00.000Z",
+                request: { id: REQUEST },
+              },
+            },
+          },
+        });
+      },
       "/api/tools/call_tool": async (request) => {
         const { name, input } = await request.json();
         expect(name).toBe(echo.name);
@@ -176,6 +202,21 @@ test("--stdout prints only the bytes", async () => {
   );
   expect(stdout).toEqual(PICTURE);
   expect(await readdir(cwd)).toEqual(["picture.jpg"]);
+});
+
+test("retrieving a delegated approval preserves file bytes and sends the receipt to stderr", async () => {
+  const raw = await runCommand("answer", REQUEST, "--stdout");
+  expect(raw.exitCode).toBe(0);
+  expect(raw.stdout).toEqual(PICTURE);
+  expect(JSON.parse(raw.stderr)).toMatchObject({
+    answeredForOwner: { by: "Akira", text: "Yes", request: { id: REQUEST } },
+  });
+  const saved = await runCommand("answer", REQUEST, "--out", "chosen.jpg");
+  expect(saved.exitCode).toBe(0);
+  expect(saved.stderr).toBe(raw.stderr);
+  expect(new Uint8Array(await readFile(join(saved.cwd, "chosen.jpg")))).toEqual(
+    PICTURE,
+  );
 });
 
 test("a file's name can't choose a folder, hide it, or replace a file", async () => {

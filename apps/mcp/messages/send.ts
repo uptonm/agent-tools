@@ -1,4 +1,8 @@
 import {
+  type DelegatedAnswer,
+  delegatedDecisions,
+} from "../db/approval-answers";
+import {
   digestOf,
   listSent,
   type MessageWords,
@@ -130,17 +134,20 @@ export async function tidyOwnerMessages(): Promise<void> {
 }
 
 /** What an agent reads of one that it sent. */
-const reportOf = ({
-  id,
-  status,
-  text,
-  steps,
-  answers,
-  picked,
-  wrote,
-  createdAt,
-  changedAt,
-}: SentMessage) => ({
+const reportOf = (
+  {
+    id,
+    status,
+    text,
+    steps,
+    answers,
+    picked,
+    wrote,
+    createdAt,
+    changedAt,
+  }: SentMessage,
+  delegated: DelegatedAnswer | undefined,
+) => ({
   id,
   state: status,
   text,
@@ -150,8 +157,27 @@ const reportOf = ({
   ...(status !== "waiting" && { endedAt: changedAt }),
   ...(picked !== undefined && { picked }),
   ...(wrote !== undefined && { wrote }),
+  ...(delegated && {
+    answeredForOwner: {
+      by: delegated.agentName,
+      at: delegated.answeredAt.toISOString(),
+      text: delegated.answer,
+    },
+  }),
 });
 
 /** An agent's own messages, with what came of each. */
-export const sentBy = async (sender: Sender) =>
-  (await listSent(sender)).map(reportOf);
+export async function sentBy(sender: Sender) {
+  const messages = await listSent(sender);
+  const answered = messages.filter(
+    ({ status }) =>
+      status === "answered" || status === "done" || status === "declined",
+  );
+  const delegated = await delegatedDecisions(
+    sender.userId,
+    answered.map(({ id }) => id),
+  );
+  return messages.map((message) =>
+    reportOf(message, delegated.get(message.id)),
+  );
+}

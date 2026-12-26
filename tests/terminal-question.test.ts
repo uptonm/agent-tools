@@ -138,6 +138,8 @@ test("an answer counts for nothing but the call that it's about", async () => {
   const before = sent.length;
   const { ticket } = await ask();
   const yes = { ticket, choice: "ALLOW_ONCE" };
+  // Use a different base64 value even when the original starts with "/".
+  const changedTicket = (ticket.startsWith("A") ? "B" : "A") + ticket.slice(1);
   const refused = [
     // Something else, or by somebody else.
     await call(yes, { ...MAIL, body: "Send money" }),
@@ -147,7 +149,7 @@ test("an answer counts for nothing but the call that it's about", async () => {
     // Not an answer that was offered, or not a ticket.
     await call({ ticket, choice: "DENY_ONCE" }),
     await call({ ticket, choice: "ALLOW_EVERYTHING" }),
-    await call({ ticket: ticket.replace(/^./, "_"), choice: "ALLOW_ONCE" }),
+    await call({ ...yes, ticket: changedTicket }),
     await call({ ticket: "", choice: "ALLOW_ONCE" }),
   ];
   expect(refused.map((result) => errorOf(result).code)).toEqual(

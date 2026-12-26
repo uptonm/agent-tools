@@ -1,5 +1,6 @@
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
+import type { SaveDelegation } from "../db/approval-answers";
 import {
   type Decision,
   endUnreadable,
@@ -22,8 +23,7 @@ import {
 
 /**
  * The one place where the owner answers. Whoever calls this has checked that
- * it's them, with their own sign-in on a page. No tool may lead here, over MCP
- * or the CLI: a test sees to that.
+ * it's them on their page, or validated a delegated answer.
  */
 
 /** Where a decision is after the owner pressed something. */
@@ -103,12 +103,19 @@ export async function answer(
   id: string,
   seen: string,
   pressed: Said,
+  alongside?: SaveDelegation,
 ): Promise<Outcome> {
   const decision = await mustFind(userId, id);
-  if (decision.status !== "waiting") return decision.status;
-  const said = check(pressed);
+  if (decision.status !== "waiting")
+    return alongside ? "changed" : decision.status;
+  const checked = check(pressed);
+  const said =
+    alongside && checked.answer === "no" && pressed.answer === "no"
+      ? { ...checked, why: pressed.why }
+      : checked;
   const lookedUp = await lookUp(decision);
-  if (lookedUp.status !== "waiting") return lookedUp.status;
+  if (lookedUp.status !== "waiting")
+    return alongside ? "changed" : lookedUp.status;
   if (lookedUp.seen === undefined) throw new ToolError("upstream", NOT_NOW);
   const isSame = lookedUp.seen === seen;
   if (isSame && !isOffered(lookedUp, said)) {
@@ -116,6 +123,7 @@ export async function answer(
   }
   const version = isSame ? lookedUp.shown?.version : versionIn(seen);
   if (!isSame) {
+    if (alongside) return "changed";
     if (version === undefined) return "changed";
     // Something changed that the version doesn't have in it, so its kind can't tell.
     if (version === lookedUp.shown?.version) return "changed";
@@ -126,10 +134,10 @@ export async function answer(
   const context =
     isSame && kindOf(decision)?.keepHistory ? lookedUp.shown : undefined;
   const saved = { answer: said.answer, words: wordsOf(said), version, context };
-  if (await saveAnswer(decision, saved, now)) {
+  if (await saveAnswer(decision, saved, now, alongside)) {
     return carryOut(decision, { now, isOwnerHere: true });
   }
-  return statusOf(await mustFind(userId, id));
+  return alongside ? "changed" : statusOf(await mustFind(userId, id));
 }
 
 /** Only one press gets a stuck one to go on, whichever button it was. */

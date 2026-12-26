@@ -205,10 +205,11 @@ async function checkEverythingWorks() {
   expect(names).toContain("agent_sign_ins");
   expect(names).toContain("said_separate");
   expect(names).toContain("connection_picks");
+  expect(names).toContain("approval_answers");
   expect(names).toContain("artifact_provisioning");
   expect(names).toContain("machine_cordons");
   expect(names).toContain("queue_machines");
-  expect(tables).toHaveLength(31);
+  expect(tables).toHaveLength(32);
   const { rows: cordons } = await database.query(
     "select user_id, environment from machine_cordons",
   );

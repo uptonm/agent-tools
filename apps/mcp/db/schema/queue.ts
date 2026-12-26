@@ -106,6 +106,10 @@ export const tasks = pgTable(
     /** Linear's ID of the project that it was in. In another one, the yes doesn't count. */
     plan: text("plan").notNull(),
     approvedAt: time("approved_at").notNull(),
+    /** The name of the agent that approved this task for the owner. */
+    encryptedApprovedBy: text("encrypted_approved_by"),
+    /** Who granted extra tries, when this approval has been retried. */
+    encryptedRetryBy: text("encrypted_retry_by"),
     /** The run whose worker added it, inside its own plan. Null when the owner said yes themselves. */
     addedByRunId: uuid("added_by_run_id"),
   },
@@ -212,6 +216,10 @@ export const runs = pgTable(
     encryptedQuestion: text("encrypted_question"),
     /** The owner's own sentence to that. */
     encryptedAnswer: text("encrypted_answer"),
+    /** Who answered for the owner, if they delegated this answer. */
+    encryptedAnswerAgent: text("encrypted_answer_agent"),
+    /** The last reply sent to the worker, including a send with an unknown result. A new question keeps it. */
+    answerDecisionId: uuid("answer_decision_id"),
     /** The worker's last report: what's done, what's left, what didn't work. An agent's words. */
     encryptedReport: text("encrypted_report"),
     pullRequest: text("pull_request"),

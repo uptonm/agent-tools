@@ -18,6 +18,10 @@ import {
 } from "../../../artifacts/metadata";
 import { type FoundTool, findTool } from "../../../calls/run-tool";
 import { findAgent } from "../../../db/agents";
+import {
+  type DelegatedAnswer,
+  delegatedAnswer,
+} from "../../../db/approval-answers";
 import type { SavedRequest } from "../../../db/approvals";
 import { hasArtifactCleanup } from "../../../db/artifact-provisioning";
 import { Fold } from "../../../design/fold";
@@ -61,6 +65,7 @@ export function TimeLeft({
 
 interface Props {
   request: SavedRequest;
+  delegated?: DelegatedAnswer | undefined;
   /** Why the owner's press on Approve ran nothing. */
   notRun: NotRun | undefined;
   /** Whether the page is about nothing else. */
@@ -68,21 +73,24 @@ interface Props {
 }
 
 /** One request: everything the owner has to know about it, and then what they can do. */
-export async function Request({ request, notRun, isAlone }: Props) {
+export async function Request({ request, notRun, isAlone, delegated }: Props) {
   const found = await findTool(request.userId, request.tool);
   if (request.status !== "waiting") {
-    return <Ended {...{ request, found, isAlone }} />;
+    return <Ended {...{ request, found, isAlone, delegated }} />;
   }
   let description: Awaited<ReturnType<typeof describeRequest>>;
   const tried = await attempt(async () => {
     description = await describeRequest(request);
   });
   if (!found || (tried.ok && !description)) {
-    return <Ended {...{ request, found, isAlone }} />;
+    return <Ended {...{ request, found, isAlone, delegated }} />;
   }
   const inputs = readInputs(request, found.tool);
   const { preview, seen } = description ?? {};
   const { question } = request;
+  const approver = question?.approvedByActivityId
+    ? await delegatedAnswer(request.userId, question.approvedByActivityId)
+    : undefined;
   const agent = await findAgent(request.userId, request.agentId);
   const setting = settingFor(agent, found);
   const isPaused = agent && (await pausesRequest(agent, request.workerRunId));
@@ -145,7 +153,11 @@ export async function Request({ request, notRun, isAlone }: Props) {
         notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>
       )}
       {question && (
-        <QuestionCard question={question} askedAt={request.changedAt} />
+        <QuestionCard
+          question={question}
+          askedAt={request.changedAt}
+          approver={approver?.agentName}
+        />
       )}
       {found.tool.fromApi ? (
         <ApiDetails found={found} input={request.input} preview={preview} />
@@ -425,7 +437,10 @@ async function Ended({
   request,
   found,
   isAlone,
-}: Pick<Props, "request" | "isAlone"> & { found: FoundTool | undefined }) {
+  delegated,
+}: Pick<Props, "request" | "isAlone" | "delegated"> & {
+  found: FoundTool | undefined;
+}) {
   const { service, tool, userId, input, status, ending, createdAt, changedAt } =
     request;
   const { text, tone } = outcomeOf(request);
@@ -453,11 +468,20 @@ async function Ended({
         </InlineAlert>
       ) : (
         <InlineAlert tone={tone}>
-          {status === "done" && found?.tool.onCallingMachine
-            ? found.tool.approvesLocalOutput
-              ? "Approved the displayed Graphite output."
-              : "Approved for the waiting CLI. See its terminal for the result."
-            : text}
+          {delegated
+            ? (
+                {
+                  done: "The call ran.",
+                  denied: "The call was denied.",
+                  running: "The call is running.",
+                  unknown: "The call may have run.",
+                } as Partial<Record<typeof status, string>>
+              )[status]
+            : status === "done" && found?.tool.onCallingMachine
+              ? found.tool.approvesLocalOutput
+                ? "Approved the displayed Graphite output."
+                : "Approved for the waiting CLI. See its terminal for the result."
+              : text}
           {provisioned && (
             <>
               <p>{`Saved ${artifactSummary} for ${artifactAudit.environments}. Bucket ${artifactAudit.bucket}. The values take effect with the next Vercel deployment.`}</p>

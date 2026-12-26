@@ -21,6 +21,7 @@ export async function sendBack(
   { toolbox, tool }: { toolbox: Toolbox; tool: Tool },
   startedAt: string,
   asks: ServiceAsks | undefined,
+  delegatedActivityId?: string,
 ): Promise<void> {
   const { userId, agentId, id } = request;
   await db().transaction(async (transaction) => {
@@ -39,10 +40,11 @@ export async function sendBack(
           ? {
               status: "waiting" as const,
               encryptedQuestion: asks
-                ? sealQuestion(request, asks, true)
+                ? sealQuestion(request, asks, true, delegatedActivityId)
                 : null,
             }
           : { status: "cancelled" as const, ...NOTHING_LEFT }),
+        delegatedActivityId: null,
         changedAt: sql`now()`,
       })
       .where(
