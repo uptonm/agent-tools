@@ -93,6 +93,10 @@ body,
   border-bottom: var(--hairline) solid var(--border-panel);
 }
 
+.compact-inbox-count {
+  display: none;
+}
+
 .inbox h2,
 .inbox h3,
 .decision h2 {
@@ -224,6 +228,10 @@ body,
 
 .chip .ls-icon {
   color: inherit;
+}
+
+.chip.neutral {
+  --ink: var(--text-muted);
 }
 
 .chip.violet {
@@ -435,6 +443,16 @@ body,
     border-inline-end: 0;
   }
 
+  .desktop-inbox-title {
+    display: none;
+  }
+
+  .compact-inbox-count {
+    display: block;
+    color: var(--text-strong);
+    font: var(--text-ui-strong);
+  }
+
   .inbox-toggle .ls-btn {
     background: color-mix(in srgb, var(--accent) 11%, var(--bg-panel));
   }
@@ -591,6 +609,12 @@ body,
   background: color-mix(in srgb, var(--kind-ink) 12%, var(--bg-panel));
   border-bottom: var(--hairline) solid
     color-mix(in srgb, var(--kind-ink) 37%, var(--border-panel));
+}
+
+.approval-head.neutral {
+  --kind-ink: var(--text-muted);
+  background: var(--bg-panel);
+  border-bottom-color: var(--border-panel);
 }
 
 .approval-head.violet {
@@ -825,5 +849,28 @@ body,
     height: auto;
     white-space: normal;
     text-align: center;
+  }
+
+  .approval-head {
+    padding-block: var(--space-10);
+  }
+
+  .decision-reading {
+    padding-block: var(--space-8);
+    gap: var(--space-8);
+  }
+
+  .decision-support,
+  .approval-detail .response {
+    padding: var(--space-8);
+  }
+
+  .response-heading {
+    padding-bottom: var(--space-4);
+  }
+
+  .response-footer {
+    margin-top: var(--space-4);
+    gap: var(--space-4);
   }
 }

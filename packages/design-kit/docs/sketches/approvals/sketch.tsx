@@ -41,7 +41,7 @@ const kinds = {
   Question: { icon: "message", color: "info" },
   Plan: { icon: "checklist", color: "warning" },
   Task: { icon: "checklist", color: "info" },
-  Update: { icon: "check", color: "info" },
+  Update: { icon: "message", color: "neutral" },
 };
 
 function Chip({ kind }: { kind: keyof typeof kinds }) {
@@ -185,7 +185,8 @@ function Inbox({
   return (
     <aside className="inbox" id="inbox" aria-label="Requests">
       <div className="inbox-top">
-        <h2>Requests</h2>
+        <h2 className="desktop-inbox-title">Requests</h2>
+        <p className="compact-inbox-count">{waiting.length} waiting</p>
         {sessionTotal > 0 && (
           <div className="progress">
             <Ring done={sessionTotal - waiting.length} total={sessionTotal} />
@@ -317,7 +318,7 @@ function Response({
           <p>
             {approval
               ? "Choose what happens to this request."
-              : "Choose one answer to send to the worker."}
+              : "Select an option or write your own, then send it."}
           </p>
         </div>
       </div>
@@ -395,7 +396,7 @@ function Response({
           <Icon name="arrow-right" size={13} />
           {approval
             ? "After your decision, the next request opens."
-            : "After sending, the next request opens."}
+            : "Next request opens after sending."}
         </p>
         {!approval && (
           <Button
@@ -586,11 +587,14 @@ function Decision({
 
 const scene = location.pathname;
 const examples = scene === "/empty" || scene === "/loading" ? [] : requests;
-const initialWaiting = examples.filter((request) => isWaiting(request, {}));
 const initialReplies: Record<string, Reply> = Object.fromEntries(
   examples.flatMap(({ id, previousAnswer, original, task }) =>
     previousAnswer ? [[id, { ...previousAnswer, original, task }]] : [],
   ),
+);
+
+const initialWaiting = examples.filter((request) =>
+  isWaiting(request, initialReplies),
 );
 
 export function Approvals() {
@@ -670,6 +674,7 @@ export function Approvals() {
     });
   }
 
+  const usage = { path: "/usage", icon: "clock", label: "Usage" };
   const sidebar = (
     <Sidebar
       account={
@@ -680,15 +685,17 @@ export function Approvals() {
       active="/approvals"
       sections={SECTIONS.map(({ title, modules }) => ({
         title,
-        items: modules.map(({ path, icon, label }) => ({
-          id: path,
-          icon,
-          label,
-          trail:
-            path === "/approvals" && waiting.length > 0 ? (
-              <CountBadge count={waiting.length} label="waiting" />
-            ) : undefined,
-        })),
+        items: [...modules, ...(title ? [] : [usage])].map(
+          ({ path, icon, label }) => ({
+            id: path,
+            icon,
+            label,
+            trail:
+              path === "/approvals" && waiting.length > 0 ? (
+                <CountBadge count={waiting.length} label="waiting" />
+              ) : undefined,
+          }),
+        ),
       }))}
     />
   );
@@ -734,7 +741,7 @@ export function Approvals() {
               history,
               updates,
               pick,
-              selected,
+              selected: taskRequest?.id ?? selected,
               replies,
               readMessages,
             }}
