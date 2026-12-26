@@ -16,6 +16,7 @@ const activity: Module = {
   path: "/activity",
   icon: "activity",
 };
+const usage: Module = { label: "Usage", path: "/usage", icon: "clock" };
 const connectors: Module = {
   label: "Connectors",
   path: "/connectors",
@@ -52,7 +53,7 @@ export const SECTIONS: readonly {
   title?: string;
   modules: readonly Module[];
 }[] = [
-  { modules: [approvals, activity] },
+  { modules: [approvals, activity, usage] },
   { title: "Workspace", modules: [TASKS, specs, connectors, AGENTS] },
   { title: "Infrastructure", modules: [homeConnection, machines] },
 ];
