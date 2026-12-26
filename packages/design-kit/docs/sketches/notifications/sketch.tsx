@@ -100,13 +100,21 @@ function DeliveryNotes() {
       </ul>
       <div className="delivery">
         <p>
-          Tap to open the request. The lock screen shows who’s asking and why.
-          Details and approvals stay inside Agent Tools.
+          Only these four reach your devices. Finished work and acknowledgments
+          stay in Agent Tools.
         </p>
         <p>
-          The first approval makes a sound. The next ones stay quiet until you
-          open Approvals or four hours pass.
+          Tap to see the details. The lock screen shows who’s asking and what
+          they need.
         </p>
+        <div className="sound">
+          <h3>When they make a sound</h3>
+          <p>
+            The first one sounds. More still arrive silently until you open
+            Approvals, open the request, or four hours pass. Agent messages use a
+            separate timer, so an approval can still sound.
+          </p>
+        </div>
       </div>
     </Card>
   );
@@ -316,7 +324,9 @@ export function Notifications() {
                   >
                     Send a test
                   </Button>
-                  {result && <p role="status">{result}</p>}
+                  <p className="test-result" role="status">
+                    {result || "Plays a sound on every device that’s on."}
+                  </p>
                 </div>
               )}
             </Card>
