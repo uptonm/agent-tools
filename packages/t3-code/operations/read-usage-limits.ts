@@ -10,8 +10,8 @@ const report = z.object({
   providers: z.array(
     z
       .object({
-        provider: z.string().regex(/^[a-z][a-zA-Z0-9._-]*$/),
-        instanceNumber: z.int().min(1).max(99).optional(),
+        provider: z.string().regex(/^[A-Za-z][A-Za-z0-9._-]*$/),
+        instanceNumber: z.int().positive(),
         checkedAt: timestamp,
         resetCredits: z.int().nonnegative().optional(),
         windows: z.array(
@@ -30,9 +30,7 @@ const report = z.object({
       })
       .transform(({ instanceNumber, ...snapshot }) => ({
         ...snapshot,
-        ...(instanceNumber !== undefined && {
-          instanceLabel: `Instance ${instanceNumber}`,
-        }),
+        instanceLabel: `Instance ${instanceNumber}`,
       })),
   ),
 });

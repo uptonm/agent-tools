@@ -612,9 +612,9 @@ It ends after 30 days, and T3 Code has no way to renew it. Then you connect agai
 
 `t3_usage_limits` is Off for every agent. Home Connection on the machine at home reads cached limits from the machine with T3 Code. Update the running T3 Code server to v0.1.18 or newer and use the matching `t3` executable. [T3 Code usage commands](https://github.com/pingdotgg/t3code/blob/v0.1.18/docs/user/usage.md#read-usage-from-the-cli)
 
-On the machine with T3 Code, install `jq` and copy [the usage script](../scripts/t3-usage-on-vm.sh) to `/usr/local/libexec/agent-tools-t3-usage.sh`, owned by root. The script runs `t3 usage limits` as T3 Code's Unix user using the command's temporary one-minute read session. It sends only the quota rows, with their original checked times. T3 Code may group several instances that use one subscription under a single label.
+On the machine with T3 Code, install Python 3 and copy [the usage script](../scripts/t3-usage-on-vm.py) to `/usr/local/libexec/agent-tools-t3-usage.py`, owned by root. The script runs `t3 usage limits` as T3 Code's Unix user using the command's temporary one-minute read session. It sends only the quota rows, with their original checked times. T3 Code may group several instances that use one subscription under a single label.
 
-To identify individual instances in the report, set each instance's display name in T3 Code to a distinct label such as `Instance 1` or `Instance 2`. The report can show these labels from `Instance 1` through `Instance 99`. It describes quota windows by their kind and duration where reported.
+The report labels each quota row with a stable alias such as `Instance 1` or `Instance 2`. The machine with T3 Code keeps the alias lookup in its private systemd state directory. The aliases survive a change in report order or display name. The report describes quota windows by their kind and duration where reported.
 
 Save this as `/etc/systemd/system/agent-tools-t3-usage.socket` on the machine with T3 Code. Use its private IPv4 address for `<SERVER_IP>`, an available TCP port for `<PORT>`, and the IPv4 address that the machine at home connects from for `<CLIENT_IP>`.
 
@@ -636,7 +636,9 @@ Save this as `/etc/systemd/system/agent-tools-t3-usage@.service`. Use the same `
 Type=exec
 User=<SERVICE_USER>
 ExecCondition=/usr/bin/test "${REMOTE_ADDR}" = <CLIENT_IP>
-ExecStart=/bin/bash /usr/local/libexec/agent-tools-t3-usage.sh /absolute/path/to/t3
+ExecStart=/usr/bin/python3 /usr/local/libexec/agent-tools-t3-usage.py /absolute/path/to/t3
+StateDirectory=agent-tools-t3-usage
+StateDirectoryMode=0700
 StandardInput=null
 StandardOutput=socket
 StandardError=null

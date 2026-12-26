@@ -6,6 +6,9 @@ export const ACCOUNT_TEXT = [
   "PrivatePlan",
   "workspace-123",
   "account-456",
+  "account-789",
+  "account-012",
+  "Primary work",
   "private-window-id",
   "Linked account source",
 ];
@@ -13,7 +16,7 @@ export const ACCOUNT_TEXT = [
 const native = {
   id: "account-456",
   driver: "codex",
-  displayName: "Instance 1",
+  displayName: "Primary work",
   email: "owner@example.invalid",
   plan: "PrivatePlan",
   sourceLabel: null,
@@ -40,9 +43,29 @@ export const USAGE_REPORT = {
   accounts: [
     native,
     {
-      ...native,
-      driver: "claudeAgent",
+      id: "account-789",
+      driver: "codex",
+      displayName: "Primary work backup",
+      sourceLabel: null,
+      limits: {
+        checkedAt: CHECKED_AT,
+        windows: [
+          {
+            id: "private-window-id",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 62.5,
+            remainingPercent: 38,
+            resetsAt: RESETS_AT,
+          },
+        ],
+      },
+    },
+    {
+      id: "account-012",
+      driver: "ClaudeAgent",
       displayName: WORKSPACE_LABEL,
+      sourceLabel: null,
       limits: {
         checkedAt: CHECKED_AT,
         windows: [
@@ -85,7 +108,16 @@ export const PROJECTED_USAGE = {
       ],
     },
     {
-      provider: "claudeAgent",
+      provider: "codex",
+      instanceLabel: "Instance 2",
+      checkedAt: CHECKED_AT,
+      windows: [
+        { kind: "weekly", remainingPercent: 37.5, resetsAt: RESETS_AT },
+      ],
+    },
+    {
+      provider: "ClaudeAgent",
+      instanceLabel: "Instance 3",
       checkedAt: CHECKED_AT,
       windows: [{ kind: "session", remainingPercent: 0 }],
     },
