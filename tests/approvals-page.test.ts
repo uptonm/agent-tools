@@ -532,7 +532,7 @@ test("a read of Approvals on Ask shows the words that the agent gets, and it get
   );
   const { changePermissions } = await import("../apps/mcp/db/agents");
   await changePermissions(OWNER, rows[0].id, {
-    ...{ part: "approvals", column: "reads", setting: "ask" },
+    ...{ tool: "approvals_get_approval", setting: "ask" },
   });
   const id = await akira.ask("approvals_get_approval", { id: waiting });
   const page = await see(owner, `/approvals/${id}`);

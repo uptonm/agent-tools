@@ -1218,9 +1218,11 @@ test("what a worker writes is never a yes, and is shown as somebody else's words
 
 /** What an agent reads in the list of all that waits, and in full, once the owner lets it. */
 async function toldOf(id = "") {
-  await app.changePermissions(OWNER, muse, {
-    ...{ part: "approvals", column: "reads", setting: "allow" },
-  });
+  await app.changePermissions(
+    ...([OWNER, muse] as const),
+    { tool: "approvals_list_pending", setting: "allow" },
+    { tool: "approvals_get_approval", setting: "allow" },
+  );
   const { pending } = ok(await asMuse("approvals_list_pending")) as {
     pending: Record<string, unknown>[];
   };

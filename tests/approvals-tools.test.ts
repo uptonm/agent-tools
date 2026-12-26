@@ -98,9 +98,15 @@ afterAll(async () => {
   await stop?.();
 });
 
-const reads = (setting: Setting): Change => ({
+const column = (setting: Setting): Change => ({
   ...{ part: "approvals", column: "reads", setting },
 });
+
+/** The column, and then "Turn on these 2" in its row: neither tool goes by the column alone. */
+const reads = (setting: Setting): Change[] => [
+  column(setting),
+  ...TOOLS.map((tool) => ({ tool, setting })),
+];
 
 beforeEach(async () => {
   for (const table of [
@@ -116,7 +122,7 @@ beforeEach(async () => {
   akira = await addAgent(database, "Akira");
   muse = await addAgent(database, "Muse");
   await app.resetPermissions(OWNER, akira, NOTHING);
-  await app.changePermissions(OWNER, akira, reads("allow"));
+  await app.changePermissions(OWNER, akira, ...reads("allow"));
   await app.changePermissions(
     ...([OWNER, muse] as const),
     ...columnsOf("linear", "allow", "ask"),
@@ -256,7 +262,8 @@ async function getThrough(waitsFor: string): Promise<string[]> {
   // Every tool by its name, however many it has.
   await app.setToolList(OWNER, stranger, "all");
   await app.setToolList(OWNER, onOff, "all");
-  await app.changePermissions(OWNER, onOff, reads("off"));
+  // A column by itself turns on neither of them.
+  await app.changePermissions(OWNER, onOff, column("allow"));
   for (const [who, id] of Object.entries({ stranger, onOff })) {
     const client = await connectAs(await callerOf(id));
     const { tools } = await client.listTools();
@@ -305,11 +312,11 @@ test("the check above finds it when the permissions are passed by", async () => 
 
 test("on Ask the owner is asked first, one tool can be allowed alone, and a pause stops both", async () => {
   await comment();
-  await app.changePermissions(OWNER, akira, reads("ask"));
+  await app.changePermissions(OWNER, akira, ...reads("ask"));
   expect(await callOf(akira, LIST)).toMatchObject({
     error: { code: "approval_required" },
   });
-  await app.changePermissions(OWNER, akira, reads("off"), {
+  await app.changePermissions(OWNER, akira, ...reads("off"), {
     ...{ tool: LIST, setting: "allow" },
   });
   expect((await list()).pending).toMatchObject([
@@ -949,7 +956,7 @@ const askFor = async (tool: string, input: object = {}) =>
 
 test("on Ask, the owner sees the whole answer first, and the agent gets exactly that", async () => {
   const mail = await comment();
-  await app.changePermissions(OWNER, akira, reads("ask"));
+  await app.changePermissions(OWNER, akira, ...reads("ask"));
   const asked = await callOf(akira, GET, { id: mail });
   // Nothing of it before the yes, and only that it waits.
   expect(JSON.stringify(asked)).not.toContain("plumber");
@@ -972,7 +979,7 @@ test("on Ask, the owner sees the whole answer first, and the agent gets exactly 
 
 test("on Ask, what came after the owner looked isn't let out by their yes", async () => {
   await write({ text: "Plug in the cable" });
-  await app.changePermissions(OWNER, akira, reads("ask"));
+  await app.changePermissions(OWNER, akira, ...reads("ask"));
   const id = await askFor(LIST);
   const before = await shownFor(id);
   expect(before.preview).toContain("Plug in the cable");
@@ -1007,7 +1014,7 @@ test("on Ask, the agent can't tell what waits, what doesn't and what's too long 
   });
   await later();
   const before = await saved();
-  await app.changePermissions(OWNER, akira, reads("ask"));
+  await app.changePermissions(OWNER, akira, ...reads("ask"));
   const wanted = [
     there,
     crypto.randomUUID(),

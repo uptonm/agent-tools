@@ -104,7 +104,7 @@ One of your agents can look after the others for you, such as Akira, which check
 | `approvals_list_pending` | Everything that waits for you: calls on Ask, plans to start, workers' questions, agents' tasks and questions, suggested changes to specs, specs that you haven't accepted, and what the queue needs you for. Each with who asked, what it is in plain words, since when it waits, and its link |
 | `approvals_get_approval` | One of them in full, such as the exact call, or a plan with the text of each task |
 
-- **They start on Off** for every agent and in every preset, like any new part. You turn them on for one agent on its page.
+- **They start on Off** for every agent and in every preset, like any new part. You turn them on for one agent on its page. The row's Reads alone turns on neither: open the row and set each one, or press **Turn on these 2**, which gives both what Reads is on.
 - **It reads others' words that you haven't approved,** also where its own Reads are off: a mail that another agent wants to send, or a spec that somebody pushed. The row says so. They're marked as data, and that's no protection. So give it to an agent that may do little by itself.
 - **It gets no more than you see:** of a secret only its length, and of a file only its size. What's there now, which a request shows you next to the call, it doesn't get.
 - **On Ask, you say yes to the words themselves.** The request shows you the whole answer, and the agent gets exactly that one. If something changes in between, you're shown the new answer first.
