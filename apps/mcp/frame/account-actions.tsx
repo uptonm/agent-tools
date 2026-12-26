@@ -8,7 +8,6 @@ import {
   InlineCode,
 } from "@agent-tools/design-kit";
 import { useClerk, useUser } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
 import { Mark } from "../design/mark";
 import { NOTIFICATIONS } from "./modules";
 
@@ -21,13 +20,15 @@ function useAccount() {
 }
 
 /** For a menu or a sheet. */
-export function useAccountItems(hasNotifications: boolean) {
-  const router = useRouter();
+export function useAccountItems(
+  hasNotifications: boolean,
+  navigate: (href: string) => void,
+) {
   const { manage, leave } = useAccount();
   const { icon, label, path } = NOTIFICATIONS;
   return [
     ...(hasNotifications
-      ? [{ icon, label, onSelect: () => router.push(path) }]
+      ? [{ icon, label, onSelect: () => navigate(path) }]
       : []),
     { icon: "user", label: "Manage account", onSelect: () => void manage() },
     { icon: "log-out", label: "Sign out", onSelect: () => void leave() },
@@ -37,12 +38,14 @@ export function useAccountItems(hasNotifications: boolean) {
 /** The kit's own menu has initials where our icon belongs. */
 export function AccountMenu({
   hasNotifications,
+  navigate,
 }: {
   hasNotifications: boolean;
+  navigate: (href: string) => void;
 }) {
   const { user } = useUser();
   const email = user?.primaryEmailAddress?.emailAddress;
-  const items = useAccountItems(hasNotifications);
+  const items = useAccountItems(hasNotifications, navigate);
   return (
     <DropdownMenu
       width={248}
