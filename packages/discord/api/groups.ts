@@ -30,6 +30,11 @@ export const groups: readonly ApiGroup[] = [
     note: "Can make somebody an admin, or lock the owner out.",
   },
   {
+    name: "discord/access",
+    label: "Server access and onboarding",
+    careful: "Changes who gets in",
+  },
+  {
     name: "discord/roles",
     label: "Roles",
     careful: "Changes who gets in",
@@ -120,7 +125,7 @@ export const groups: readonly ApiGroup[] = [
 const has = (path: string, part: string) =>
   path.split("/").filter(Boolean).includes(part);
 
-export const group: ApiConfig["group"] = ({ path }) => {
+export const group: ApiConfig["group"] = ({ method, path }) => {
   if (path.startsWith("/lobbies")) return "discord/lobbies";
   if (path.startsWith("/partner-sdk")) return "discord/partner";
   if (path.startsWith("/skus")) return "discord/monetization";
@@ -138,6 +143,7 @@ export const group: ApiConfig["group"] = ({ path }) => {
   if (path.startsWith("/voice") || path.startsWith("/stage-instances"))
     return "discord/voice";
   if (path.startsWith("/applications")) {
+    if (has(path, "permissions")) return "discord/permissions";
     if (has(path, "commands")) return "discord/commands";
     if (has(path, "emojis")) return "discord/emojis";
     if (has(path, "entitlements")) return "discord/monetization";
@@ -153,6 +159,10 @@ export const group: ApiConfig["group"] = ({ path }) => {
   }
   if (path.startsWith("/guilds/templates")) return "discord/server";
   if (path.startsWith("/guilds/")) {
+    if (method === "PATCH" && /^\/guilds\/[^/]+$/.test(path))
+      return "discord/moderation";
+    if (has(path, "onboarding") || has(path, "welcome-screen"))
+      return "discord/access";
     if (has(path, "messages") && has(path, "search")) return "discord/messages";
     if (has(path, "channels") || path.endsWith("/channels"))
       return "discord/channels";

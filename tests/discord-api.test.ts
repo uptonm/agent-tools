@@ -44,7 +44,10 @@ test("Discord API tools stay Off, then run, hide secrets, and refuse another ser
       expect(init?.redirect).toBe("manual");
       sends++;
       if (url.pathname === "/api/v10/invites/fixture-local") {
-        return Response.json({ guild: { id: FAKE_GUILD } });
+        return Response.json({
+          guild: { id: FAKE_GUILD },
+          code: "sample-invite-response",
+        });
       }
       if (url.pathname === "/api/v10/invites/fixture-other") {
         return Response.json({ guild: { id: OTHER_GUILD } });
@@ -142,11 +145,27 @@ test("Discord API tools stay Off, then run, hide secrets, and refuse another ser
       code: "fixture-local",
     });
     expect(localInvite.isError).not.toBe(true);
+    expect(localInvite.text).not.toContain("sample-invite-response");
     const otherInvite = await callAs(await caller(), invite.name, {
       code: "fixture-other",
     });
     expect(otherInvite.isError).toBe(true);
     expect(otherInvite.text).toContain("no such channel");
+    const permissions = callFor(
+      "/applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions",
+      "PUT",
+    );
+    const crossChannel = await callAs(await caller(), permissions.name, {
+      application_id: FAKE_DISCORD_APP.clientId,
+      guild_id: FAKE_GUILD,
+      command_id: THREAD,
+      permissions: JSON.stringify([
+        { type: 3, id: OTHER_CHANNEL, permission: true },
+      ]),
+      confirm: true,
+    });
+    expect(crossChannel.isError).toBe(true);
+    expect(crossChannel.text).toContain("no such channel");
   } finally {
     globalThis.fetch = original;
     delete process.env.DISCORD_CLIENT_ID;
@@ -155,3 +174,34 @@ test("Discord API tools stay Off, then run, hide secrets, and refuse another ser
     await stack.stop();
   }
 }, 60_000);
+
+test("Discord exposes only supported single-server routes and names access changes", () => {
+  const routes = generated.api.calls.map(
+    ({ path, method }) => `${method} ${path}`,
+  );
+  for (const excluded of [
+    "GET /users/@me/guilds",
+    "GET /stickers/{sticker_id}",
+    "GET /applications/{application_id}/activity-instances/{instance_id}",
+    "GET /lobbies/{lobby_id}",
+    "POST /applications/{application_id}/commands",
+    "DELETE /users/@me/guilds/{guild_id}",
+    "DELETE /guilds/{guild_id}/integrations/{integration_id}",
+  ])
+    expect(routes).not.toContain(excluded);
+  expect(
+    callFor("/users/@me/channels", "POST").inputs.map(({ name, type }) => [
+      name,
+      type,
+    ]),
+  ).toEqual([["recipient_id", "string"]]);
+  expect(callFor("/guilds/{guild_id}/onboarding", "PUT").group).toBe(
+    "discord/access",
+  );
+  expect(callFor("/guilds/{guild_id}", "PATCH").careful).toBe(
+    "Changes protection",
+  );
+  expect(callFor("/channels/{channel_id}/invites", "POST").careful).toBe(
+    "Changes who gets in",
+  );
+});

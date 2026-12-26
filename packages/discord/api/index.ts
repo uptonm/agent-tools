@@ -15,4 +15,16 @@ export const api: ApiConnector = {
   config,
   update: description.update,
   send,
+  secretField: (path, name, call) => {
+    if (name === "override_event_webhooks_url") return true;
+    const makesInvite =
+      call?.method === "POST" && /^\/channels\/[^/]+\/invites$/.test(path);
+    return (
+      !makesInvite &&
+      (name === "vanity_url_code" ||
+        name === "instant_invite" ||
+        (name === "code" &&
+          /(?:\/invites|\/vanity-url|\/widget)(?:\/|$)/.test(path)))
+    );
+  },
 };

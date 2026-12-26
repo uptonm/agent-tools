@@ -38,9 +38,7 @@ const snowflake = z.string().regex(/^\d+$/);
 const guildResource = z.object({ guild_id: snowflake });
 const inviteResource = z.object({ guild: z.object({ id: snowflake }) });
 const guildTemplate = z.object({ source_guild_id: snowflake });
-const lobbyResource = z.object({
-  linked_channel: z.object({ id: snowflake }).nullish(),
-});
+const guildMember = z.object({ user: z.object({ id: snowflake }) });
 
 function addIds(ids: Set<string>, value: unknown) {
   for (const id of Array.isArray(value) ? value : [value]) {
@@ -84,7 +82,10 @@ export const send: ApiConnector["send"] = async (request, context) => {
 
   const checkIds = (name: string, value: unknown) => {
     if (/(?:^|_)guild_ids?$/i.test(name)) addIds(guilds, value);
-    if (/(?:^|_)(?:channel|thread|parent)_ids?$/i.test(name)) {
+    if (
+      name === "exempt_channels" ||
+      /(?:^|_)(?:channel|thread|parent)_ids?$/i.test(name)
+    ) {
       addIds(channels, value);
     }
   };
@@ -99,6 +100,31 @@ export const send: ApiConnector["send"] = async (request, context) => {
   };
   const body: unknown = request.body ? JSON.parse(request.body) : undefined;
   visitBody(body);
+  if (request.path === "/users/@me/channels") {
+    const input = z.strictObject({ recipient_id: snowflake }).safeParse(body);
+    if (!input.success) throw missing();
+    const recipient = input.data.recipient_id;
+    const member = await requireResource(
+      await lookup(`/guilds/${guildId}/members/${recipient}`),
+      guildMember,
+    );
+    if (member.user.id !== recipient) throw missing();
+  }
+  if (request.path.endsWith("/permissions") && resource === "applications") {
+    const input = z
+      .object({
+        permissions: z.array(z.object({ type: z.number(), id: snowflake })),
+      })
+      .safeParse(body);
+    if (body !== undefined && !input.success) throw missing();
+    for (const permission of input.data?.permissions ?? []) {
+      if (
+        permission.type === 3 &&
+        permission.id !== String(BigInt(guildId) - 1n)
+      )
+        addIds(channels, permission.id);
+    }
+  }
   if (resource === "guilds" && rest[0] === "channels" && Array.isArray(body)) {
     for (const channel of body) addIds(channels, channel?.id);
   }
@@ -118,13 +144,6 @@ export const send: ApiConnector["send"] = async (request, context) => {
       guildResource,
     );
     sameGuild(webhook.guild_id);
-  }
-  if (resource === "lobbies" && id) {
-    const lobby = await requireResource(
-      await lookup(`/lobbies/${id}`),
-      lobbyResource,
-    );
-    addIds(channels, lobby.linked_channel?.id);
   }
   if (resource === "guilds" && id === "templates" && rest[0]) {
     const template = await requireResource(

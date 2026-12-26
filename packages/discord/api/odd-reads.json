@@ -1,5 +1,4 @@
 [
-  "GET /applications/{application_id}/activity-instances/{instance_id}",
   "GET /channels/{channel_id}/pins",
   "GET /guilds/{guild_id}/roles/member-counts",
   "GET /invites/{code}"

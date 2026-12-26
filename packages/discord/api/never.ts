@@ -1,16 +1,39 @@
 import type { ApiConfig } from "@agent-tools/internal/api";
 
-const partnerSignIn =
-  /^\/partner-sdk\/(?:token|provisional-accounts\/unmerge)(?:\/bot)?$/;
+const harmless = new Set([
+  "/gateway",
+  "/gateway/bot",
+  "/soundboard-default-sounds",
+  "/sticker-packs",
+  "/users/@me",
+  "/voice/regions",
+]);
 
 export const never: ApiConfig["never"] = ({ method, path }) => {
-  if (method === "PATCH" && /^\/applications\/[^/]+$/.test(path))
-    return "changes the application the bot signs in with";
-  if (method === "PATCH" && path === "/users/@me")
-    return "changes the bot's own user";
-  if (method === "GET" && path === "/oauth2/keys")
-    return "the bot's OAuth public keys";
-  if (method === "POST" && partnerSignIn.test(path))
-    return "signs in or changes how a provisional account signs in";
-  return undefined;
+  if (method === "DELETE" && path.startsWith("/users/@me/guilds/"))
+    return "can remove the bot from the connected server";
+  if (
+    method === "DELETE" &&
+    /^\/guilds\/[^/]+\/integrations\/[^/]+$/.test(path)
+  )
+    return "can delete the bot's own integration";
+  if (
+    method === "GET" &&
+    (harmless.has(path) || /^\/sticker-packs\/[^/]+$/.test(path))
+  )
+    return undefined;
+  if (
+    /^\/(?:guilds|channels|webhooks|invites|stage-instances)\/[^/]+/.test(path)
+  )
+    return undefined;
+  if (/^\/applications\/[^/]+\/guilds\/[^/]+\/commands(?:\/|$)/.test(path))
+    return undefined;
+  if (method === "GET" && /^\/users\/@me\/guilds\/[^/]+\/member$/.test(path))
+    return undefined;
+  if (
+    method === "POST" &&
+    (path === "/stage-instances" || path === "/users/@me/channels")
+  )
+    return undefined;
+  return "reaches past the connected server";
 };
