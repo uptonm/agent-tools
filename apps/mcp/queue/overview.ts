@@ -11,6 +11,7 @@ import {
   leavePlan,
   listRuns,
   type ModelChoice,
+  openBuilders,
   type Picked,
   type PoolName,
   type Run,
@@ -29,9 +30,10 @@ import {
   type TaskLabelChips,
 } from "./labels";
 import {
+  allOpenPlanIssues,
   findProjects,
-  listIssues,
-  listProjects,
+  ownerPlanIssues,
+  ownerProjects,
   putBack,
   readIssues,
 } from "./linear";
@@ -55,6 +57,7 @@ import {
   MOST_TRIES,
   OPEN,
   ownersMerge,
+  pausedPlans,
   SETTLING,
 } from "./runs";
 import {
@@ -68,6 +71,7 @@ import {
   isBlocked,
   isIdea,
   isTooLong,
+  needsApproval,
   versionOf,
 } from "./text";
 
@@ -101,6 +105,8 @@ export type Standing =
   | "not ready";
 
 export interface TaskLine {
+  /** Linear's stable issue ID, used only on the owner's page. */
+  readonly issueId: string;
   /** Linear's name for it, such as ENG-12. */
   readonly task: string;
   /** Its title in Linear, which anybody there may have written. */
@@ -109,8 +115,12 @@ export interface TaskLine {
   /** Whether the owner's own yes stands for the text that it has now. Without it, the title can be any agent's words. */
   readonly isApproved: boolean;
   readonly is: Standing;
+  /** The owner's plan review includes this exact text even if an old run is still visible. */
+  readonly needsApproval?: boolean;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
+  /** Its place in the queue's combined Linear read. Missing for tasks found by the owner's per-plan reads. */
+  readonly queueOrder?: number;
   readonly cordonedMachines?: readonly string[];
   readonly labels: TaskLabelChips;
   readonly kind: "Task" | "Idea";
@@ -125,22 +135,54 @@ export interface PlanLine extends Picked {
   readonly tasks: readonly TaskLine[];
 }
 
-/** The picked projects with their open tasks, in the queue's order. Throws when Linear can't be read. */
-export async function plansOf(
+async function planIssuesOf(
   userId: string,
+  projects: readonly Picked[],
+  isOff?: (repo: string) => boolean,
+) {
+  const ids = projects.filter(({ repo }) => !isOff?.(repo)).map(({ id }) => id);
+  const { issues, hasMore } = await readIssues(userId, ids);
+  const queueCount = issues.length;
+  if (!isOff) return { issues, queueCount, hasMore };
+
+  // Pickup excludes switched-off repos before reading its combined window.
+  // Keep the per-plan counts for switched-off repos and beyond that window.
+  const separate = projects.filter(({ repo }) => isOff(repo) || hasMore);
+  if (separate.length === 0) return { issues, queueCount, hasMore };
+  const extra = await ownerPlanIssues(
+    userId,
+    separate.map(({ id }) => id),
+  );
+  const found = new Set(issues.map(({ id }) => id));
+  for (const issue of extra) {
+    if (found.has(issue.id)) continue;
+    issues.push(issue);
+    found.add(issue.id);
+  }
+  return { issues, queueCount, hasMore };
+}
+
+async function planLines(
+  userId: string,
+  forOwner: boolean,
   sharedInputs?: Promise<SelectionInputs>,
-): Promise<PlanLine[]> {
+) {
   const settings = await readSettings(userId);
   const { projects } = settings;
   const now = new Date();
-  const ids = projects.map(({ id }) => id);
-  const [isOff, issues, yeses, runs, failed] = await Promise.all([
-    reposOff(userId),
-    listIssues(userId, ids),
-    approvals(userId),
-    listRuns(userId, new Date(now.getTime() - SHOWN_MS)),
-    failedTries(userId),
-  ]);
+  const repoStatus = reposOff(userId);
+  const issueRead = forOwner
+    ? repoStatus.then((isOff) => planIssuesOf(userId, projects, isOff))
+    : planIssuesOf(userId, projects);
+  const [isOff, { issues, queueCount, hasMore }, yeses, runs, failed, busy] =
+    await Promise.all([
+      repoStatus,
+      issueRead,
+      approvals(userId),
+      listRuns(userId, new Date(now.getTime() - SHOWN_MS)),
+      failedTries(userId),
+      openBuilders(userId),
+    ]);
   // A task stands where its own run does, and never where that run's reader does.
   const own = runs.filter(({ reads, endedAt }) => !reads && endedAt === null);
   const running = new Map(own.map((run) => [run.issueId, run]));
@@ -160,16 +202,20 @@ export async function plansOf(
     if ((failed.get(issue.id) ?? 0) >= MOST_TRIES) return "failed twice";
     return isBlocked(issue) ? "blocked" : "in line";
   };
-  const lines = issues.map((issue) => ({ issue, is: standingOf(issue) }));
+  const lines = issues.map((issue, queueOrder) => ({
+    issue,
+    queueOrder,
+    is: standingOf(issue),
+  }));
   const canWait = lines.some(({ is }) => is === "in line" || is === "read");
   const inputs = canWait
     ? await (sharedInputs ?? routingInputs(userId, now, settings))
     : undefined;
-  return projects.map((picked) => ({
+  const plans: PlanLine[] = projects.map((picked) => ({
     ...{ ...picked, isRepoOff: isOff(picked.repo) },
     tasks: lines
       .filter(({ issue }) => issue.plan === picked.id)
-      .map(({ issue, is }) => {
+      .map(({ issue, queueOrder, is }) => {
         const yes = yeses.get(issue.id);
         const sameText = yes?.version === versionOf(issue);
         const isApproved = yes?.addedByRunId === null && sameText;
@@ -190,6 +236,7 @@ export async function plansOf(
         const builder = author?.routing?.choice;
         const reviewer = reader?.routing?.choice;
         return {
+          issueId: issue.id,
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
           ...{
             isApproved,
@@ -200,6 +247,8 @@ export async function plansOf(
             run?.cordonedMachines && {
               cordonedMachines: run.cordonedMachines,
             }),
+          needsApproval: needsApproval(issue, yes, busy),
+          queueOrder: queueOrder < queueCount ? queueOrder : undefined,
           labels: labelChips(linearLabelsOf(issue), routing),
           kind: isIdea(issue) ? "Idea" : "Task",
           ...(waitingForModel && { waitingForModel }),
@@ -208,7 +257,12 @@ export async function plansOf(
         };
       }),
   }));
+  return { plans, pickupHasMore: hasMore };
 }
+
+/** The picked projects as the owner can see them, including tasks beyond the pickup cutoff. */
+export const plansOf = async (userId: string) =>
+  (await planLines(userId, true)).plans;
 
 /**
  * The same for an agent. It gets a title and its link, which has the title in
@@ -216,7 +270,7 @@ export async function plansOf(
  * somebody's words that nobody approved, also one that a worker added.
  */
 export const plansForAgents = async (userId: string) =>
-  (await plansOf(userId)).map((plan) => ({
+  (await planLines(userId, false)).plans.map((plan) => ({
     ...plan,
     tasks: plan.tasks.map(({ isApproved, title, url, task, is, after }) => ({
       task,
@@ -229,6 +283,7 @@ export const plansForAgents = async (userId: string) =>
 /** A run on the page. Its ID is our own: what the runner calls it never leaves the queue. */
 export interface RunLine {
   readonly id: string;
+  readonly issueId?: string;
   readonly task: string;
   readonly state:
     | (
@@ -289,8 +344,7 @@ const SHOWN_MS = 7 * 24 * 3_600_000;
  * queue did a task of each in the last seven days, and Linear has no open
  * issue of it now. Nothing is saved for this. So one that the owner took out
  * when all of it was done is here too, and one that got new tasks since is
- * not. Throws when Linear can't be read, and says nothing when it has more
- * issues than it gives at once.
+ * not. Throws when Linear can't be read.
  */
 export async function finishedPlans(
   userId: string,
@@ -306,11 +360,10 @@ export async function finishedPlans(
     )
     .map(([id]) => id);
   if (ids.length === 0) return [];
-  const [projects, { issues, hasMore }] = await Promise.all([
+  const [projects, issues] = await Promise.all([
     findProjects(userId, ids),
-    readIssues(userId, ids),
+    allOpenPlanIssues(userId, ids),
   ]);
-  if (hasMore) return [];
   return projects
     .filter(({ id }) => !issues.some(({ plan }) => plan === id))
     .flatMap(({ id, name, url }) => {
@@ -337,23 +390,25 @@ export async function overview(userId: string) {
   );
   const [
     isPaused,
-    plans,
+    planRead,
     { available: models, out, usage },
     runs,
     finished,
     cordonedMachines,
+    heldPlans,
     capacityByMachine,
   ] = await Promise.all([
     readPause(userId).then((since) => since !== undefined),
-    orNothing(plansOf(userId, inputs)),
+    orNothing(planLines(userId, true, inputs)),
     inputs,
     listRuns(userId, now),
     orNothing(finishedPlans(userId, settings.projects, done, now)),
     orNothing(workersOf(userId).blockedMachines()),
+    pausedPlans(userId),
     workerPlaces(userId),
   ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
-    const { id, task, model, createdAt: since } = run;
+    const { id, issueId, task, model, createdAt: since } = run;
     const state = standOf(run);
     if (state === undefined) return [];
     const isUpdate =
@@ -363,6 +418,7 @@ export async function overview(userId: string) {
     return [
       {
         id,
+        issueId,
         task,
         state,
         isReader: run.reads !== null,
@@ -384,7 +440,10 @@ export async function overview(userId: string) {
     ];
   });
   return {
-    ...{ settings, isPaused, plans, models, runs: stoppable },
+    ...{ settings, isPaused, plans: planRead?.plans, models, runs: stoppable },
+    pickupHasMore: planRead?.pickupHasMore ?? false,
+    finishedUnavailable: finished === undefined,
+    heldPlans,
     cordonedMachines: cordonedMachines ?? [],
     capacityByMachine: capacityByMachine.filter(
       ({ capacity }) => capacity !== undefined,
@@ -495,7 +554,7 @@ export const set = {
 
   /** The repo is said once for each project: its workers start there, and its pull requests count only there. */
   async pick(userId: string, id: string, repo: string) {
-    const name = (await listProjects(userId)).find(
+    const name = (await ownerProjects(userId)).find(
       (one) => one.id === id,
     )?.name;
     const path = repoPath(repo);

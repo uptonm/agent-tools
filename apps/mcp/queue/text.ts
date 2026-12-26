@@ -70,6 +70,13 @@ export const couldStart = (issue: PlanIssue) =>
 
 export const isBlocked = ({ waitsFor }: PlanIssue) => waitsFor.length > 0;
 
+/** Whether the owner's plan review will include this task now. */
+export const needsApproval = (
+  issue: PlanIssue,
+  yes: Approved | undefined,
+  busy: ReadonlySet<string>,
+) => !busy.has(issue.id) && couldStart(issue) && !hasCurrentYes(issue, yes);
+
 /** Repeated when a worker resumes after an answer. */
 export const NEVER_MAIN =
   "Never push to the main branch. Work on your own branch and open a pull request.";
