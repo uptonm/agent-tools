@@ -8,10 +8,13 @@ body {
   margin: 0;
 }
 .sketch {
-  --sidebar-width: 192px;
+  --sidebar-width: 200px;
   display: flex;
   flex-direction: column;
   height: 100dvh;
+}
+.sketch .ls-sidebar {
+  padding-inline: var(--space-8);
 }
 .sketch .ls-btn {
   border-radius: var(--radius-8);
@@ -100,6 +103,10 @@ body {
   background: color-mix(in srgb, var(--tint) 9%, var(--bg-panel));
   color: var(--tint);
   font: var(--text-micro);
+}
+.group-heading .chip {
+  font: var(--text-caption);
+  font-weight: 600;
 }
 .status-chip {
   border-radius: var(--radius-full);
@@ -342,7 +349,16 @@ body {
   display: inline;
   margin-left: var(--space-4);
 }
-.detail-actions,
+.detail-account-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-12);
+}
+.detail-account-heading h2 {
+  padding: 0;
+}
 .detail-note {
   border-top: var(--hairline) solid var(--border-panel);
   padding: var(--space-8) var(--space-12);

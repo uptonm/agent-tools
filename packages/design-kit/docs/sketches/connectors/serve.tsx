@@ -14,6 +14,8 @@ import {
 import type { ReactNode } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 
+const USAGE_PAGE = { path: "/usage", icon: "clock", label: "Usage" };
+
 type Connection = {
   service: string;
   label: string;
@@ -385,7 +387,18 @@ function ConnectorDetail({
       <div className="detail-grid">
         <div className="detail-stack">
           <section className="detail-card">
-            <h2>Account</h2>
+            <div className="detail-account-heading">
+              <h2>Account</h2>
+              {disconnected ? (
+                <Button size="sm" variant="primary">
+                  Connect {entry.label}
+                </Button>
+              ) : (
+                <Button size="sm" variant="danger">
+                  Disconnect
+                </Button>
+              )}
+            </div>
             <dl className="facts">
               <div>
                 <dt>
@@ -406,17 +419,6 @@ function ConnectorDetail({
                 </div>
               )}
             </dl>
-            <div className="detail-actions">
-              {disconnected ? (
-                <Button size="sm" variant="primary">
-                  Connect {entry.label}
-                </Button>
-              ) : (
-                <Button size="sm" variant="danger">
-                  Disconnect
-                </Button>
-              )}
-            </div>
           </section>
           {entry.service === "github" && !disconnected && (
             <>
@@ -518,15 +520,17 @@ function Sketch({
             active="/connectors"
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
-              items: modules.map(({ path, icon, label }) => ({
-                id: path,
-                href: path,
-                icon,
-                label,
-                trail: path === "/approvals" && (
-                  <CountBadge count={2} label="waiting" />
-                ),
-              })),
+              items: [...modules, ...(title ? [] : [USAGE_PAGE])].map(
+                ({ path, icon, label }) => ({
+                  id: path,
+                  href: path,
+                  icon,
+                  label,
+                  trail: path === "/approvals" && (
+                    <CountBadge count={2} label="waiting" />
+                  ),
+                }),
+              ),
             }))}
           />
         }
