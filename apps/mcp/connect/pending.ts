@@ -16,6 +16,8 @@ const pendingSchema = z.object({
   until: z.number(),
   /** What the sign-in is tied to, as it was when it started: some settings, or the plan it is for. */
   tied: z.record(z.string(), z.string()).optional(),
+  /** The scope in the authorization URL, when the service uses it. */
+  requestedScope: z.string().optional(),
 });
 type Kept = z.output<typeof pendingSchema>;
 type Pending = Omit<Kept, "until">;

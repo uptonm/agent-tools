@@ -19,6 +19,7 @@ const settingsSchema = z.object({
   NEXT_PUBLIC_CLERK_SIGN_IN_URL: z.string().optional(),
   /** The host name this app is live on. Vercel sets it, unless that's turned off in the project. */
   VERCEL_PROJECT_PRODUCTION_URL: z.string().min(1).optional(),
+  VERCEL_PROJECT_ID: z.string().optional(),
 });
 
 let cached: z.output<typeof settingsSchema> | undefined;

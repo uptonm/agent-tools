@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./artifact-token": "./operations/artifact-token.ts",
     "./home-box": "./home-box/index.ts"
   },
   "dependencies": {

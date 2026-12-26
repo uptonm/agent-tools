@@ -20,6 +20,7 @@ import description from "../packages/t3-code/api/description.json";
 import { reviewed } from "../packages/t3-code/api/groups";
 import names from "../packages/t3-code/api/names.json";
 import source from "../packages/t3-code/api/openapi.json";
+import reviews from "../packages/t3-code/api/reviews.json";
 import { startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
 import { PROJECT } from "./fake-t3-code-data";
 
@@ -83,7 +84,7 @@ test("the shared generator reproduces the pinned MCP catalog", () => {
     prepareSource(JSON.stringify(source)),
     description.date,
     {
-      previous: { description, names, calls: api.calls },
+      previous: { description, names, reviews },
     },
   );
   expect(fresh.calls).toEqual([...api.calls]);

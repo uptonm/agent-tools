@@ -1,5 +1,5 @@
 {
-  "id": "29540389-aafb-4270-a7b0-7447188d62d9",
+  "id": "8a274ddb-797f-463c-abfc-892204aaa9b0",
   "prevId": "d726adf0-df3e-4ecc-83a2-617a21117f12",
   "version": "7",
   "dialect": "postgresql",
@@ -654,6 +654,81 @@
           "onUpdate": "no action"
         }
       },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.artifact_provisioning": {
+      "name": "artifact_provisioning",
+      "schema": "",
+      "columns": {
+        "project_id": {
+          "name": "project_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cloudflare_connected_at": {
+          "name": "cloudflare_connected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "encrypted_prior_token_ids": {
+          "name": "encrypted_prior_token_ids",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encrypted_token_receipt": {
+          "name": "encrypted_token_receipt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked": {
+          "name": "revoked",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "verified": {
+          "name": "verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "check_after": {
+          "name": "check_after",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1359,12 +1434,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "drain_at": {
-          "name": "drain_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -1594,54 +1663,6 @@
           "columns": ["token_hash"]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.queue_machines": {
-      "name": "queue_machines",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "environment": {
-          "name": "environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "is_primary": {
-          "name": "is_primary",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "capacity": {
-          "name": "capacity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "queue_machines_user_id_environment_pk": {
-          "name": "queue_machines_user_id_environment_pk",
-          "columns": ["user_id", "environment"]
-        }
-      },
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -2020,49 +2041,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "primary_only": {
-          "name": "primary_only",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "checkpoint_asked_at": {
-          "name": "checkpoint_asked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checkpoint_branch": {
-          "name": "checkpoint_branch",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checkpoint_commit": {
-          "name": "checkpoint_commit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checkpointed_at": {
-          "name": "checkpointed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resumed_at": {
-          "name": "resumed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "previous_environment": {
-          "name": "previous_environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "routing": {
           "name": "routing",

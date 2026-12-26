@@ -64,6 +64,8 @@ Some tools send something to other people, delete, put something live, unlock, c
 
 On a request in Approvals, next to Approve and Deny, **Always allow** approves this one, and gives this agent a custom setting: this one tool on Allow. That's the quickest way to end a question that comes too often.
 
+**Provision artifact storage** offers Off and Ask. Every run requires your approval, so this request has no **Always allow** button. See [provisioning storage credentials](specs-and-artifacts.md#provisioning-storage-credentials).
+
 ### What stays, whatever you set
 
 - **What nobody is shown:** passwords, keys, and the values of variables.

@@ -438,7 +438,7 @@ The tools look at your projects and change them. What an agent may do with them 
 - **A new agent starts with Writes on Ask,** so you approve every change. The page shows what is there now and what would change.
 - **The value of an environment variable never comes back.** An agent sees that there is one, and never what it says. When an agent sets one, you see its name and how long the value is, and Activity doesn't keep more either. Unless it's for development, nobody can read it on Vercel afterwards.
 - **Agent Tools only changes the variables that it made itself.** Vercel allows an integration nothing more with [this permission](https://vercel.com/docs/integrations/install-an-integration/manage-integrations-reference). The list may also leave out the others. So a variable that you or another integration made, you change on Vercel. The permission **Global Project Environment Variables** would open all of them, with their values, in every project. Agent Tools doesn't ask for it.
-- **Agent Tools never changes the project that it runs in.** It knows that one by its own address. If it can't tell, because the setting under [Cloudflare](#cloudflare) for that is off, it changes nothing on Vercel.
+- **The Vercel connector protects the project that Agent Tools runs in.** It recognizes it by its own address. [Artifact storage provisioning](#provision-artifact-storage) is a separate tool that can add only its four variables to that project, after your approval.
 
 Nothing has to be renewed. Agent Tools saves which installation is yours, and no token. It asks Vercel for a new one with each call, and Vercel ends that one after an hour.
 
@@ -575,6 +575,18 @@ The optional ones that a tool uses:
 - A route in a tunnel that takes its routes from a file on the machine.
 
 For the first two, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change that could break an address, and every change on Vercel, and say so.
+
+### Provision artifact storage
+
+1. In Cloudflare, open **Manage account**, **OAuth clients**, and the Agent Tools client. Add **Account API Tokens Write** (`account-api-tokens.write`), **Workers R2 Storage Bucket Item Write** (`workers-r2-bucket-item.write`) and **Workers R2 Storage Metadata Read** (`workers-r2.metadata_read`) as optional scopes. The Cloudflare account role needs to allow account token provisioning.
+2. On the Agent Tools **Cloudflare** connector page, turn on **Artifact token provisioning** in **Settings** and reconnect. In Cloudflare's consent screen, choose the account with `agent-tools-artifacts` and approve those three scopes.
+3. In Vercel, give the Agent Tools integration access to the `agent-tools` project, with **Read and write** for **Project Environment Variables**. Enable access to **System Environment Variables** in that project's settings so the deployment can verify its own project ID.
+4. In Agent Tools, open Akira's permissions and set **Provision artifact storage** under **Artifacts** to **Ask**. Approve its request in **Approvals**. Check the four variable names, environments and lengths there or in **Activity**. The values take effect with the next Vercel deployment.
+5. After the call succeeds, return to the **Cloudflare** connector page. Turn off **Artifact token provisioning** and save. Select **Disconnect Cloudflare** to revoke the sign-in that can create tokens, then connect Cloudflare again with its regular permissions.
+
+If a run is interrupted, Agent Tools checks for its token and variables and retries cleanup. Keep the Cloudflare sign-in that started the run and keep both connectors' provisioning permissions until cleanup finishes. If a variable already exists, the tool refuses to replace it. Vercel keeps existing Secret values write-only.
+
+If cleanup stays pending, look in Cloudflare for the `Agent Tools artifacts` attempt name shown in the error or a token made at that time. If Agent Tools could not verify the original value, check which token belongs to the attempt before removing it. If you reconnected, let cleanup see the original token under the new sign-in before you remove it. If you removed it first, cleanup can still finish when Cloudflare rejects the saved original value and the token is absent from both details and the list. If Agent Tools has no saved value and the new sign-in never saw the original token, cleanup stays pending until Cloudflare can confirm its absence.
 
 ## T3 Code
 

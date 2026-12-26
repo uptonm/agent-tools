@@ -29,9 +29,20 @@ export interface Description {
 }
 
 export interface Previous {
-  readonly calls: readonly ApiCall[];
+  readonly reviews: Readonly<Record<string, CallReview>>;
   readonly names: Readonly<Record<string, string>>;
   readonly description: Description;
+}
+
+interface CallReview {
+  readonly since: number;
+  readonly policy: string;
+  readonly leavesOut?: ApiCall["leavesOut"];
+  readonly secretInputs?: readonly (Pick<
+    ApiCall["inputs"][number],
+    "at" | "name"
+  > &
+    Partial<Pick<ApiCall["inputs"][number], "secret" | "secretPaths">>)[];
 }
 
 export const hashOf = (text: string) =>
@@ -52,17 +63,17 @@ function nameFor(service: string, op: Operation, taken: Set<string>) {
   return name;
 }
 
-/** Parts of a change that the owner has to approve again. */
-function matters(next: ApiCall, old: ApiCall): boolean {
-  const policy = ({
-    effect,
-    careful,
-    group,
-    needs,
-    alternatives,
-    inputs,
-    headers,
-  }: ApiCall) =>
+/** The parts that invalidate an approval whenever they change. */
+const policyOf = ({
+  effect,
+  careful,
+  group,
+  needs,
+  alternatives,
+  inputs,
+  headers,
+}: ApiCall) =>
+  hashOf(
     JSON.stringify([
       effect,
       careful,
@@ -78,11 +89,32 @@ function matters(next: ApiCall, old: ApiCall): boolean {
       Object.entries(headers ?? {})
         .map(([name, value]) => `${name.toLowerCase()}:${value}`)
         .sort(),
-    ]);
+    ]),
+  );
+
+/** Persist the review and its version without storing the generated call. */
+export function reviewOf(call: ApiCall): CallReview {
+  const secretInputs = call.inputs
+    .filter(({ secret, secretPaths }) => secret || secretPaths?.length)
+    .map(({ name, at, secret, secretPaths }) => ({
+      name,
+      at,
+      ...(secret && { secret }),
+      ...(secretPaths?.length && { secretPaths }),
+    }));
+  return {
+    since: call.since,
+    policy: policyOf(call),
+    ...(call.leavesOut.length && { leavesOut: call.leavesOut }),
+    ...(secretInputs.length && { secretInputs }),
+  };
+}
+
+function matters(next: ApiCall, old: CallReview): boolean {
   return (
-    policy(next) !== policy(old) ||
-    old.leavesOut.some((name) => !next.leavesOut.includes(name)) ||
-    old.inputs.some((input) => {
+    policyOf(next) !== old.policy ||
+    !!old.leavesOut?.some((name) => !next.leavesOut.includes(name)) ||
+    !!old.secretInputs?.some((input) => {
       const now = next.inputs.find(
         ({ name, at }) => name === input.name && at === input.at,
       );
@@ -166,9 +198,7 @@ export function generate(
           skip: "the same route is described more than once",
         }));
   });
-  const history = new Map(
-    previous?.calls.map((call) => [routeShape(call), call]),
-  );
+  const history = new Map(Object.entries(previous?.reviews ?? {}));
   const names = { ...previous?.names };
   const taken = new Set(Object.values(names));
   for (const group of config.groups) {
@@ -400,6 +430,9 @@ export function generate(
     : { url: config.url, version, date, hash, update: revision };
   return {
     calls: sorted,
+    reviews: Object.fromEntries(
+      sorted.map((call) => [routeShape(call), reviewOf(call)]),
+    ),
     names,
     description,
     added,

@@ -85,6 +85,7 @@ function readTokens(body: unknown) {
     accessToken: access_token,
     refreshToken: refresh_token,
     expiresIn: expires_in,
+    grantedScopes: scope,
   } satisfies Tokens;
   return { tokens, scope };
 }

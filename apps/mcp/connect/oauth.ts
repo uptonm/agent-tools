@@ -34,10 +34,12 @@ export const oauth: Way = {
         challenge: challengeOf(verifier),
       },
     );
+    const requestedScope =
+      URL.parse(page)?.searchParams.get("scope") ?? undefined;
     await keepPending(
       userId,
       service,
-      { ...pending, tied },
+      { ...pending, tied, requestedScope },
       MINUTES_TO_SIGN_IN,
     );
     return page;
@@ -47,7 +49,7 @@ export const oauth: Way = {
     const { service, label } = connector;
     const state = sent.get("state") ?? "";
     const pending = await takePending(userId, service, state);
-    const { verifier, redirectUri, tied = {} } = pending;
+    const { verifier, redirectUri, tied = {}, requestedScope } = pending;
     const code = takeCode(sent, label);
     const { steps, clientFor } = await stepsOf(userId, connector);
     const origin = { redirectUri, tied };
@@ -55,6 +57,7 @@ export const oauth: Way = {
       code,
       issuer: issuerIn(sent),
       verifier,
+      ...(requestedScope !== undefined && { requestedScope }),
     });
     await saveConnection(userId, service, withTokens(origin, tokens));
   },
