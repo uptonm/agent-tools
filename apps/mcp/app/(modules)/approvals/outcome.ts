@@ -67,7 +67,7 @@ export const NOT_RUN = {
   changed:
     "Nothing was run, because it would now do something else than what you saw. Look at it again below.",
   refused: "Nothing was run. The request below says why.",
-  paused: "Nothing was run, because all agents were paused.",
+  paused: "Nothing was run, because this agent was paused.",
   askedAgain:
     "Your answer went through, and one more question came back. Nothing was changed yet.",
 };

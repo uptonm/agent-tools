@@ -10,6 +10,7 @@ import {
 import { logged } from "../calls/log-call";
 import { markOutside } from "../calls/outside-text";
 import { type FoundTool, runTool } from "../calls/run-tool";
+import { findAgent } from "../db/agents";
 import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
 import {
   endRequest,
@@ -18,7 +19,6 @@ import {
   type SavedRequest,
   tidyRequests,
 } from "../db/approvals";
-import { readPause } from "../db/pause";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
 import { isCliPlace } from "../db/sign-ins";
@@ -65,7 +65,7 @@ export async function describeRequest(
 export type Decision =
   /** Where the request is now, and what came of the call if this decision ran it. */
   | { readonly status: ApprovalStatus; readonly result?: ToolResult }
-  /** Not run, because it would no longer do what the owner was shown, or because all agents are paused. */
+  /** Not run because the request changed or its agent is paused. */
   | { readonly status: "changed" | "paused" };
 
 async function statusOf(userId: string, id: string): Promise<Decision> {
@@ -78,10 +78,14 @@ async function statusOf(userId: string, id: string): Promise<Decision> {
  * Looking the call up can take seconds, and the owner may pause or decide
  * meanwhile. Or the service asked something on another device.
  */
-async function whyNotStarted(userId: string, id: string): Promise<Decision> {
+async function whyNotStarted({
+  userId,
+  id,
+  agentId,
+}: SavedRequest): Promise<Decision> {
   const decision = await statusOf(userId, id);
   if (decision.status !== "waiting") return decision;
-  const isPaused = (await readPause(userId)) !== undefined;
+  const isPaused = (await findAgent(userId, agentId))?.isPaused;
   return { status: isPaused ? "paused" : "changed" };
 }
 
@@ -155,7 +159,7 @@ async function decide(
   const answer = answerTo(request);
   if (answer === "changed") return { status: "changed" };
   const startedAt = await start(request, allowed);
-  if (!startedAt) return whyNotStarted(userId, id);
+  if (!startedAt) return whyNotStarted(request);
   return run(request, allowed, startedAt, answer, shown);
 }
 

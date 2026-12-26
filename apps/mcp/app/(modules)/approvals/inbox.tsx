@@ -16,7 +16,6 @@ import {
   type SavedRequest,
   tidyRequests,
 } from "../../../db/approvals";
-import { readPause } from "../../../db/pause";
 import { findDecision, listAnswered, listOver } from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
 import { listWaiting } from "../../../inbox/list";
@@ -60,12 +59,11 @@ export async function Inbox({
   const decisions = all.flatMap((each) =>
     "decision" in each ? [each.decision] : [],
   );
-  const [unsure, ended, answered, over, pausedSince] = await Promise.all([
+  const [unsure, ended, answered, over] = await Promise.all([
     listRequests(userId, ["running", "unknown"]),
     listEnded(userId),
     listAnswered(userId),
     listOver(userId),
-    readPause(userId),
   ]);
   const foundTools = new Map(
     await Promise.all(
@@ -218,12 +216,7 @@ export async function Inbox({
           <GroupedList groups={groups} />
         </div>
         <div className={styles.one}>
-          {request && (
-            <Request
-              {...{ request, notRun, isAlone }}
-              isPaused={pausedSince !== undefined}
-            />
-          )}
+          {request && <Request {...{ request, notRun, isAlone }} />}
           {decision &&
             (decision.isUnreadable ? (
               <OneUnreadable {...{ decision, isAlone }} />

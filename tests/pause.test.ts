@@ -168,6 +168,34 @@ test("resuming brings back exactly what each one could do", async () => {
   expect((await call(id, "linear_list_teams")).isError).toBe(false);
 });
 
+test("an individual pause preserves settings and stops an approval before it starts", async () => {
+  const id = await letIn();
+  const before = await callerFor(id);
+  const otherOwner = `user_${randomUUID()}`;
+  await app.setAgentPaused(otherOwner, id, true);
+  expect(await callerFor(id)).toEqual(before);
+
+  const request = await askTo(id, "linear_archive_issue", {
+    issue: "ENG-18",
+    confirm: true,
+  });
+  const seen = await seenIn(request);
+  const changes = onNextLook(() => app.setAgentPaused(owner, id, true));
+  expect(await app.approve(owner, request, seen)).toEqual({ status: "paused" });
+  expect(await app.readPause(owner)).toBeUndefined();
+  expect((await app.readRequest(owner, request))?.status).toBe("waiting");
+  expect(changes).toEqual([]);
+
+  await app.setAgentPaused(otherOwner, id, false);
+  expect((await callerFor(id)).isPaused).toBe(true);
+  await app.setAgentPaused(owner, id, false);
+  expect(await callerFor(id)).toEqual(before);
+  expect(await app.approve(owner, request, seen)).toMatchObject({
+    status: "done",
+    result: { ok: true },
+  });
+});
+
 test("a request outlasts the pause: it can be denied meanwhile, and approved after it", async () => {
   const id = await letIn();
   const first = await askToComment(id, "One");

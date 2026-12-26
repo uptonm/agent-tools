@@ -12,6 +12,7 @@ import {
   changePermissions,
   findAgent,
   resetPermissions,
+  setAgentPaused,
   setToolList,
 } from "../../../db/agents";
 import { pauseAgents, resumeAgents } from "../../../db/pause";
@@ -109,6 +110,16 @@ export async function resume() {
   await resumeAgents(userId);
   // The queue goes on at once.
   lookSoon(userId);
+  show();
+}
+
+export async function pauseOne(form: FormData) {
+  await setAgentPaused(await requireOwner(), idIn(form), true);
+  show();
+}
+
+export async function resumeOne(form: FormData) {
+  await setAgentPaused(await requireOwner(), idIn(form), false);
   show();
 }
 

@@ -44,7 +44,8 @@ export async function Paused({
             <h2>All agents are paused</h2>
             <p>
               You paused them {agoAfter(since)}. No agent can look at or change
-              anything until you resume.
+              anything until you resume. The task queue holds new work while
+              this pause is on.
             </p>
           </div>
         </div>
@@ -106,8 +107,8 @@ export async function Paused({
           <div>
             <dt>Settings</dt>
             <dd>
-              Stay as they are. Resuming brings back exactly what each agent
-              could do.
+              Stay as they are. Resuming restores tool access for agents marked
+              “Paused with all agents”. Individually paused agents stay paused.
             </dd>
           </div>
           <div>

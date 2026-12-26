@@ -901,7 +901,9 @@ On an agent's page you can change a setting at any time, or disconnect it. All o
 
 **Presets** are settings to start an agent with. Where this page says how a new agent starts, that's the preset Standard. Four come with Agent Tools: Standard, Look only, Assistant and Builder. You can change, add and delete them on the Agents page. An agent gets a copy, so changing a preset changes no agent. On an agent's page, **Save as preset** keeps the settings it has now, and **Start over** replaces them with those of a preset.
 
-**Pause all agents** stops every agent at once, until you select **Resume all agents**. No setting changes, and what waits for your approval stays there: you can deny it meanwhile, and approve it afterwards. A change that had started already goes on to its end. The CLI with your own sign-in isn't paused. To stop a machine, open it under [Machines](https://tools.uptonm.dev/machines) and revoke its sign-in there.
+**Pause agent** beside an agent on the Agents page stops its tool access. **Resume agent** brings back access with its saved settings. A change that already started can finish. You can deny a waiting request during the pause, or approve it after resuming if it hasn’t expired. Other agents, your own CLI sign-in, workers and scheduled runs continue.
+
+**Pause all agents** stops every agent at once and holds the task queue. **Resume all agents** lifts that shared pause. Agents marked **Individually paused** stay paused until you resume them separately. Machine controls are under [Machines](https://tools.uptonm.dev/machines).
 
 None of this is about your own sign-in on a machine: with it, the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines). An agent that got a sign-in of its own there, with `agent-tools agent add`, is an agent like the others: see [An agent on a machine](#an-agent-on-a-machine).
 

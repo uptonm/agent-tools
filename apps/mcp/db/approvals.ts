@@ -416,6 +416,14 @@ export const startRequest = (
     and(
       sql`${approvals.encryptedQuestion} is not distinct from ${encryptedQuestion}::text`,
       notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
+      notExists(
+        db()
+          .select({ id: agents.id })
+          .from(agents)
+          .where(
+            and(eq(agents.id, approvals.agentId), isNotNull(agents.pausedAt)),
+          ),
+      ),
     ),
     database,
   );

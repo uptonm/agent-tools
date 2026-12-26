@@ -44,6 +44,7 @@ export async function dispatchTool(
       );
     });
   }
+  if (isStopped(caller)) return callTool(caller, via, name, input);
   const { data, error } = callInput.safeParse(input);
   if (error) return attempt(async () => refuse(error));
   return dispatchTool(caller, via, data.name, data.input);

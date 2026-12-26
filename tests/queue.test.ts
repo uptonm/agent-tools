@@ -1048,6 +1048,20 @@ test("what's ready: unstarted, nobody's, not blocked, and no idea", async () => 
   expect(jobs()).toEqual([first.identifier, after.identifier]);
 });
 
+test("an individual agent pause leaves queue starts and worker reports running", async () => {
+  const gate = issue("Fix the gate");
+  const agent = await addAgent(database, "Paused agent");
+  await app.setAgentPaused(OWNER, agent, true);
+  expect(await startPlan()).toBe("done");
+  expect(await statesOf()).toEqual(["works"]);
+
+  const report = await machine();
+  const worker = await runOf(gate);
+  ok(await report(REPORT, { run: worker.id, is: "failed", words: "No." }));
+  expect((await runOf(gate)).state).toBe("failed");
+  expect((await app.findAgent(OWNER, agent))?.isPaused).toBe(true);
+});
+
 test("pause and the number of workers are checked right before each start", async () => {
   const [gate, fence, yard] = [
     issue("Fix the gate"),

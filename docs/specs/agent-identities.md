@@ -70,6 +70,13 @@ On a request in Approvals, next to Approve and Deny, **Always allow** approves t
 - **A write tells the agent nothing that its Reads don't.** A request shows you what's there now and what would change. The agent only gets to see that if it may read it.
 - **A service can ask you something itself,** as Google does for some changes. That waits in Approvals too, and says who asks.
 
+## Pause an agent
+
+- **Pause agent** on the Agents page stops that agent’s tool calls from its next call. This includes finding tools and getting approval results, over MCP or with that agent’s CLI sign-in. The refusal says that you paused it, nothing changed, and it should wait for you to resume it.
+- **Resume agent** restores access with its saved settings. Changes already started can finish. A waiting approval can be denied while the agent is paused, or approved after it resumes if the request hasn’t expired.
+- **Pause all agents** also stops the other agents. The list distinguishes the agents paused by that control from the ones paused individually. **Resume all agents** lifts the shared pause and leaves individual pauses in place. The shared pause also holds the [task queue](tasks.md#runs).
+- **Only the owner pauses or resumes an agent, on the Agents page.** An individual pause leaves other agents, your machine sign-ins, queue workers and scheduled runs going. Machine cordon and drain control where work runs. An agent’s tool access follows its own sign-in and settings.
+
 ## Presets
 
 A preset is a starting point, so that a new agent takes one choice instead of one per connector. It holds the same as an agent's page: two columns for each connector, and the custom tools.

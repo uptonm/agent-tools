@@ -182,7 +182,7 @@ async function Allowed({
   userId,
   wanted: { open, tool },
 }: Known & { userId: string; wanted: { open?: string; tool?: string } }) {
-  const { id, returnsTo, allowedAt, lastSeenAt, permissions } = agent;
+  const { id, returnsTo, allowedAt, lastSeenAt, permissions, pausedAt } = agent;
   const [week, pausedSince, { lines, snapshot }] = await Promise.all([
     countWeek(userId, id),
     readPause(userId),
@@ -191,7 +191,7 @@ async function Allowed({
       permissions,
     ),
   ]);
-  const isPaused = pausedSince !== undefined;
+  const isPaused = pausedSince !== undefined || pausedAt !== null;
   const apiItems = await Promise.all(
     entries.map(async ({ connector }) => {
       const loaded = await loadApi(connector)?.catch(() => undefined);

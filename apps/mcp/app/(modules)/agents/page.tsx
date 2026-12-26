@@ -9,6 +9,7 @@ import {
   InlineCode,
   ListRow,
   StatusIndicator,
+  TextLink,
 } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../auth/clerk";
 import { mcpAddress } from "../../../auth/mcp-address";
@@ -23,7 +24,7 @@ import { ago } from "../../../server/time";
 import { placeRow } from "../../agent-place";
 import { Address, Name } from "../../untrusted";
 import { listEntries } from "../connectors/entries";
-import { disconnect, pause } from "./actions";
+import { disconnect, pause, pauseOne, resumeOne } from "./actions";
 import { addToClaude } from "./add-to-claude";
 import styles from "./page.module.css";
 import { Paused } from "./paused";
@@ -108,6 +109,16 @@ export default async function Agents() {
                   )),
                 }))}
               />
+              {allowed.length > 0 && (
+                <p className={styles.scope}>
+                  Pausing one agent stops its tool access. Worker starts are
+                  managed on{" "}
+                  <TextLink inline href="/machines">
+                    Machines
+                  </TextLink>
+                  .
+                </p>
+              )}
             </div>
           )}
           {stillOut.length > 0 && (
@@ -162,29 +173,45 @@ const Waiting = ({
 );
 
 function Row({
-  agent: { id, name, returnsTo, lastSeenAt, disconnectedAt },
+  agent: { id, name, returnsTo, lastSeenAt, disconnectedAt, pausedAt },
   isPaused,
 }: {
   agent: Agent;
   isPaused: boolean;
 }) {
   const lastUsed = lastSeenAt ? ago(lastSeenAt) : "Never used";
+  const paused = !disconnectedAt && (pausedAt !== null || isPaused);
+  const allPauseLabel = pausedAt
+    ? "Individually paused"
+    : "Paused with all agents";
   return (
-    <ListRow
-      href={`/agents/${id}`}
-      lead={<Avatar name="Agent" bot size={32} />}
-      title={<Name text={name} />}
-      subtitle={<ReturnsTo address={returnsTo} />}
-      trail={
-        isPaused && !disconnectedAt ? (
-          <StatusIndicator hollow>Paused</StatusIndicator>
-        ) : (
-          <span className="ls-time">
-            {disconnectedAt ? ago(disconnectedAt) : lastUsed}
-          </span>
-        )
-      }
-    />
+    <div className={styles.agentRow}>
+      <ListRow
+        href={`/agents/${id}`}
+        lead={<Avatar name="Agent" bot size={32} />}
+        title={<Name text={name} />}
+        subtitle={<ReturnsTo address={returnsTo} />}
+        trail={
+          paused ? (
+            <StatusIndicator hollow>
+              {isPaused ? allPauseLabel : "Paused"}
+            </StatusIndicator>
+          ) : (
+            <span className="ls-time">
+              {disconnectedAt ? ago(disconnectedAt) : lastUsed}
+            </span>
+          )
+        }
+      />
+      {!isPaused && !disconnectedAt && (
+        <form action={pausedAt ? resumeOne : pauseOne}>
+          <input type="hidden" name="id" value={id} />
+          <SubmitButton size="sm" working={pausedAt ? "Resuming…" : "Pausing…"}>
+            {pausedAt ? "Resume agent" : "Pause agent"}
+          </SubmitButton>
+        </form>
+      )}
+    </div>
   );
 }
 

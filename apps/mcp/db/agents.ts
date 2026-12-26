@@ -302,7 +302,8 @@ export async function findAgentWithName(
     userId,
     agentId,
     isWaiting,
-    isPaused: pausedSince !== null,
+    isPaused: pausedSince !== null || agent.pausedAt !== null,
+    ...(agent.pausedAt !== null && { isIndividuallyPaused: true }),
     permissions: permissions ?? NOTHING,
     toolList: agent.toolList,
     name: agent.name,
@@ -423,7 +424,7 @@ export async function allowAgent(
   return db().transaction(async (transaction) => {
     const [agent] = await transaction
       .update(agents)
-      .set({ allowedAt: new Date(), disconnectedAt: null })
+      .set({ allowedAt: new Date(), disconnectedAt: null, pausedAt: null })
       .where(
         and(
           one(userId, agentId),
@@ -736,6 +737,23 @@ export async function setToolList(
   toolList: ToolList,
 ): Promise<void> {
   await db().update(agents).set({ toolList }).where(connected(userId, agentId));
+}
+
+/** Counts from this agent's next call. Its permissions and requests stay put. */
+export async function setAgentPaused(
+  userId: string,
+  agentId: string,
+  paused: boolean,
+): Promise<void> {
+  await db()
+    .update(agents)
+    .set({ pausedAt: paused ? new Date() : null })
+    .where(
+      and(
+        allowed(userId, agentId),
+        paused ? isNull(agents.pausedAt) : isNotNull(agents.pausedAt),
+      ),
+    );
 }
 
 /**
