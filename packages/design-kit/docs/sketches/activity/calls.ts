@@ -19,8 +19,8 @@ export const tools = {
     service: "Vercel",
     logo: "vercel",
     effect: "write",
-    deed: "deploy a Vercel preview again",
-    past: "deployed a Vercel preview again",
+    deed: "redeploy a preview",
+    past: "redeployed a preview",
   },
   github_list_prs: {
     service: "GitHub",
@@ -47,7 +47,6 @@ export const tools = {
 
 export interface SampleCall extends Call {
   tool: keyof typeof tools;
-  ago: string;
   answerReceived?: boolean;
   answeredBy?: string;
   target?: string;
@@ -74,9 +73,7 @@ function call(
   fields: Partial<SampleCall> = {},
 ): SampleCall {
   const createdAt = new Date(Date.UTC(2026, 11, 26, 9) - minutesAgo * 60_000);
-  const ago =
-    minutesAgo < 60 ? `${minutesAgo} min ago` : `${minutesAgo / 60}h ago`;
-  return { ...defaults, ...fields, id, tool, createdAt, ago };
+  return { ...defaults, ...fields, id, tool, createdAt };
 }
 
 const machine = {
@@ -100,6 +97,21 @@ export const days = [
         errorCode: "approval_required",
         approvalId: "sample-approval",
         approval: "waiting",
+      }),
+      call("mail", "google_gmail_send_message", 5, {
+        input: {
+          to: "team@example.com",
+          subject: "(24 characters)",
+          body: "(416 characters)",
+        },
+        approvalId: "sample-approved-mail",
+        answeredBy: "Akira for Mike",
+        answerReceived: true,
+        related: "mail-request",
+        approval: "done",
+        errorCode: "unauthorized",
+        errorMessage:
+          "Gmail signed you out. Reconnect it on the Connectors page to send email again.",
       }),
       call("denied-deploy", "vercel_redeploy", 7, {
         agent: "Hermes",
@@ -136,21 +148,6 @@ export const days = [
       call("pause", "spotify_pause", 32, {
         ...machine,
         durationMs: 210,
-      }),
-      call("mail", "google_gmail_send_message", 48, {
-        input: {
-          to: "team@example.com",
-          subject: "(24 characters)",
-          body: "(416 characters)",
-        },
-        approvalId: "sample-approved-mail",
-        answeredBy: "Akira for Mike",
-        answerReceived: true,
-        related: "mail-request",
-        approval: "done",
-        errorCode: "unauthorized",
-        errorMessage:
-          "Gmail signed you out. Reconnect it on the Connectors page to send email again.",
       }),
       call("mail-request", "google_gmail_send_message", 49, {
         approvalId: "sample-approved-mail",

@@ -12,7 +12,7 @@ import {
   Icon,
   PageHeader,
   SearchField,
-  SegmentedControl,
+  Select,
   Sidebar,
   SkeletonRows,
 } from "@agent-tools/design-kit";
@@ -38,7 +38,28 @@ const params = new URLSearchParams(location.search);
 const actorOf = (call: SampleCall) =>
   call.machine ?? call.agent ?? "Unknown caller";
 const callHref = (id: string) => `/calls/${id}${location.search}`;
-const waiting = calls.filter(({ approval }) => approval === "waiting").length;
+const awaiting = (call: SampleCall) =>
+  call.errorCode === "approval_required" && call.approval === "waiting";
+const failed = (call: SampleCall) =>
+  Boolean(
+    call.errorCode &&
+      call.errorCode !== "approval_required" &&
+      call.errorCode !== "unfinished",
+  );
+const waiting = calls.filter(awaiting).length;
+const clock = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "UTC",
+});
+const actors = [...new Set(calls.map(actorOf))];
+
+function emphasis(call: SampleCall) {
+  if (awaiting(call)) return "awaiting";
+  if (failed(call)) return "failed";
+  if (call.errorCode === "unfinished") return "unfinished";
+  return "routine";
+}
 
 function description(call: SampleCall) {
   const { deed, past } = tools[call.tool];
@@ -108,10 +129,16 @@ function durationOf(call: SampleCall) {
     : `${call.durationMs / 1000} s`;
 }
 
-function CallLine({ call }: { call: SampleCall }) {
+function CallLine({
+  call,
+  showDate = false,
+}: {
+  call: SampleCall;
+  showDate?: boolean;
+}) {
   const channel = call.via && channels[call.via];
   return (
-    <li className="call">
+    <li className={`call ${emphasis(call)}`}>
       <a className="call-link" href={callHref(call.id)}>
         <span className="tile">
           <Tile call={call} />
@@ -123,7 +150,16 @@ function CallLine({ call }: { call: SampleCall }) {
           dateTime={call.createdAt.toISOString()}
           title={call.createdAt.toUTCString()}
         >
-          {call.ago}
+          {clock.format(call.createdAt)}
+          {showDate && (
+            <small>
+              {call.createdAt.toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                timeZone: "UTC",
+              })}
+            </small>
+          )}
         </time>
         <span className="secondary">
           <Outcome call={call} />
@@ -144,6 +180,9 @@ function CallLine({ call }: { call: SampleCall }) {
             )}
           </span>
         </span>
+        <span className="call-arrow">
+          <Icon name="chevron-right" size={14} />
+        </span>
       </a>
     </li>
   );
@@ -159,6 +198,7 @@ function Day({ label, calls }: { label: string; calls: SampleCall[] }) {
           <span>
             {calls.length} {calls.length === 1 ? "call" : "calls"}
           </span>
+          <span className="day-zone">UTC</span>
         </div>
         <ul className="calls">
           {calls.map((call) => (
@@ -173,12 +213,14 @@ function Day({ label, calls }: { label: string; calls: SampleCall[] }) {
 function DetailCard({
   title,
   children,
+  tone = "",
 }: {
   title: string;
   children: ReactNode;
+  tone?: string;
 }) {
   return (
-    <Card title={<h2>{title}</h2>} className="detail-card">
+    <Card title={<h2>{title}</h2>} className={`detail-card ${tone}`}>
       {children}
     </Card>
   );
@@ -210,7 +252,7 @@ function CallDetail({ call }: { call: SampleCall }) {
     .slice(0, 7);
   return (
     <main className="activity detail">
-      <div className="detail-heading">
+      <div className={`detail-heading ${emphasis(call)}`}>
         <Tile call={call} size={36} />
         <div>
           <h1>
@@ -231,7 +273,7 @@ function CallDetail({ call }: { call: SampleCall }) {
       </div>
       <div className="detail-columns">
         <div className="detail-stack">
-          <DetailCard title="Result">
+          <DetailCard title="Result" tone={emphasis(call)}>
             {call.errorMessage ? (
               <div className="result-note">
                 <Icon name="info" size={16} />
@@ -267,14 +309,14 @@ function CallDetail({ call }: { call: SampleCall }) {
         </div>
         <div className="detail-stack">
           {call.approval && (
-            <DetailCard title="Approval">
+            <DetailCard title="Approval" tone="approval-panel">
               <dl>
                 <Property label="Decision">
                   {decision ?? approvalResults[call.approval]}
                 </Property>
                 {decision && (
                   <Property label="Answered by">
-                    {call.answeredBy ?? "You (owner)"}
+                    {call.answeredBy ?? "You (Mike)"}
                   </Property>
                 )}
                 {call.answerReceived && (
@@ -324,7 +366,7 @@ function CallDetail({ call }: { call: SampleCall }) {
             </div>
             <ul className="calls">
               {recent.map((other) => (
-                <CallLine key={other.id} call={other} />
+                <CallLine key={other.id} call={other} showDate />
               ))}
             </ul>
           </Card>
@@ -339,6 +381,8 @@ function ActivityList() {
   const [via, setVia] = useState(params.get("via") ?? "all");
   const [show, setShow] = useState(params.get("show") ?? "all");
   const [filterOpen, setFilterOpen] = useState(false);
+  const [actor, setActor] = useState(params.get("actor") ?? "all");
+  const [outcome, setOutcome] = useState(params.get("outcome") ?? "all");
   const scene = params.get("scene");
   const groups = (scene === "empty" ? [] : days)
     .map(({ label, calls }) => ({
@@ -346,6 +390,8 @@ function ActivityList() {
       calls: calls.filter(
         (call) =>
           (via === "all" || call.via === via) &&
+          (actor === "all" || actorOf(call) === actor) &&
+          (outcome === "all" || emphasis(call) === outcome) &&
           (show === "all" ||
             (tools[call.tool].effect !== "read" &&
               call.errorCode !== "confirmation_required")) &&
@@ -367,8 +413,7 @@ function ActivityList() {
     <>
       <div className="filter">
         <span>Call type</span>
-        <SegmentedControl
-          label="Call type"
+        <Select
           value={show}
           onChange={(value) => {
             setShow(value);
@@ -382,8 +427,7 @@ function ActivityList() {
       </div>
       <div className="filter">
         <span>Source</span>
-        <SegmentedControl
-          label="Source"
+        <Select
           value={via}
           onChange={(value) => {
             setVia(value);
@@ -396,33 +440,87 @@ function ActivityList() {
           ]}
         />
       </div>
+      <div className="filter">
+        <span>Caller</span>
+        <Select
+          value={actor}
+          onChange={(value) => {
+            setActor(value);
+            change("actor", value);
+          }}
+          options={[{ value: "all", label: "Anyone" }, ...actors]}
+        />
+      </div>
     </>
   );
-  const filtered = via !== "all" || show !== "all" || Boolean(query);
+  const filtered =
+    via !== "all" ||
+    show !== "all" ||
+    actor !== "all" ||
+    outcome !== "all" ||
+    Boolean(query);
+  const totals = [
+    { id: "all", label: "Recent calls", count: calls.length, icon: "activity" },
+    { id: "awaiting", label: "Need approval", count: waiting, icon: "clock" },
+    {
+      id: "failed",
+      label: "Failed",
+      count: calls.filter(failed).length,
+      icon: "error",
+    },
+  ];
   return (
     <main className="activity">
       {scene !== "empty" && scene !== "loading" && (
-        <div className="filter-bar">
-          <div className="desktop-filters">{filters}</div>
-          <SearchField
-            aria-label="Find a call or agent"
-            placeholder="Find a call or agent"
-            value={query}
-            onChange={(value) => {
-              setQuery(value);
-              change("q", value);
-            }}
-          />
-          <div className="phone-filter">
-            <Button
-              size="md"
-              icon="sliders"
-              onClick={() => setFilterOpen(true)}
-            >
-              Filters{via !== "all" || show !== "all" ? " · On" : ""}
-            </Button>
+        <>
+          <section className="stream-heading" aria-label="Activity overview">
+            <h1>Activity stream</h1>
+            <div className="overview">
+              {totals.map(({ id, label, count, icon }) => (
+                <Button
+                  key={id}
+                  variant="ghost"
+                  className={`overview-item ${id}`}
+                  aria-pressed={outcome === id}
+                  onClick={() => {
+                    setOutcome(id);
+                    change("outcome", id);
+                  }}
+                >
+                  <span className="metric-number">
+                    <Icon name={icon} size={16} />
+                    {count}
+                  </span>
+                  <span className="metric-label">{label}</span>
+                </Button>
+              ))}
+            </div>
+          </section>
+          <div className="filter-bar">
+            <div className="desktop-filters">{filters}</div>
+            <SearchField
+              aria-label="Find a call or agent"
+              placeholder="Find a call or agent"
+              value={query}
+              onChange={(value) => {
+                setQuery(value);
+                change("q", value);
+              }}
+            />
+            <div className="phone-filter">
+              <Button
+                size="md"
+                icon="sliders"
+                onClick={() => setFilterOpen(true)}
+              >
+                Filters
+                {via !== "all" || show !== "all" || actor !== "all"
+                  ? " · On"
+                  : ""}
+              </Button>
+            </div>
           </div>
-        </div>
+        </>
       )}
       {scene === "loading" ? (
         <div role="status" aria-label="Loading activity">

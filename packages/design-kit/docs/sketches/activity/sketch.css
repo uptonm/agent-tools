@@ -115,13 +115,13 @@ body,
   text-decoration: none;
 }
 
-.call-link:hover {
+.call-link:where(:hover) {
   background: var(--bg-hover);
 }
-.call-link:focus-visible {
+.call-link:where(:focus-visible) {
   outline-offset: -2px;
 }
-.call:last-child .call-link {
+:where(.call:last-child) .call-link {
   border-radius: 0 0 var(--radius-10) var(--radius-10);
 }
 .tile {
@@ -382,4 +382,235 @@ body,
   .detail .detail-heading {
     padding-block: var(--space-8) 0;
   }
+}
+
+/* The date bands anchor the clock and the service rail. */
+.stream-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-12);
+  background:
+    linear-gradient(110deg, var(--info-tint), transparent 58%), var(--bg-panel);
+}
+.stream-heading h1 {
+  font: var(--text-title);
+  color: var(--text-strong);
+}
+.overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+.overview .ls-btn.overview-item {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+  height: auto;
+  padding: var(--space-6) var(--space-10);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-8);
+  background: var(--bg-base);
+  text-align: start;
+  white-space: normal;
+}
+.overview .ls-btn.overview-item[aria-pressed="true"] {
+  border-color: var(--border-control);
+  background: var(--bg-control-active);
+}
+.metric-number {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-strong);
+  font: var(--text-dialog-title);
+  font-variant-numeric: tabular-nums;
+}
+.metric-label {
+  font: var(--text-caption);
+  color: var(--text-muted);
+}
+.overview .awaiting .metric-number {
+  color: var(--info-text);
+}
+.overview .failed .metric-number {
+  color: var(--danger-text);
+}
+.filter .ls-select-btn {
+  width: auto;
+  min-height: var(--control);
+}
+.sheet-filters .filter .ls-select-btn {
+  width: 100%;
+  min-height: var(--touch);
+}
+
+.day.ls-card {
+  --rail-x: 74px;
+  border-color: var(--border-panel);
+  background: var(--bg-base);
+}
+.day-heading {
+  padding: var(--space-6) var(--space-12);
+  background: var(--bg-panel);
+  border-radius: var(--radius-10) var(--radius-10) 0 0;
+}
+.day-zone {
+  margin-inline-start: auto;
+  font: var(--text-micro);
+}
+.calls {
+  position: relative;
+}
+.calls::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 var(--rail-x);
+  width: var(--hairline);
+  background: var(--border-strong);
+  content: "";
+  pointer-events: none;
+}
+.call + .call {
+  border: 0;
+}
+.call-link {
+  position: relative;
+  grid-template-columns: 42px 24px auto minmax(0, 1fr) auto;
+  grid-template-areas: "time tile status deed arrow" "time tile meta meta arrow";
+  column-gap: var(--space-8);
+  min-height: 36px;
+  padding: var(--space-2) var(--space-12);
+}
+.call-link::after {
+  position: absolute;
+  inset: auto var(--space-12) 0 calc(var(--rail-x) + var(--space-20));
+  height: var(--hairline);
+  background: var(--border-panel);
+  content: "";
+}
+.call:last-child .call-link::after {
+  display: none;
+}
+.call .tile {
+  position: relative;
+  z-index: 2;
+}
+.call time {
+  justify-self: start;
+  text-align: left;
+  font: var(--text-code);
+  line-height: 16px;
+  white-space: nowrap;
+}
+.call .outcome {
+  align-items: center;
+}
+.call:not(:has(.outcome)) .deed {
+  grid-column: 3 / 5;
+}
+.call-arrow {
+  grid-area: arrow;
+  display: flex;
+  color: var(--text-muted);
+}
+.awaiting {
+  --event-color: var(--info);
+  --event-tint: var(--info-tint);
+}
+.failed {
+  --event-color: var(--danger);
+  --event-tint: var(--danger-tint);
+}
+.unfinished {
+  --event-color: var(--warning);
+  --event-tint: var(--warning-tint);
+}
+.detail-heading {
+  padding: var(--space-20);
+  border-radius: var(--radius-12);
+  border: var(--hairline) solid var(--border-panel);
+  border-inline-start: 3px solid var(--event-color, var(--border-strong));
+  background: var(--bg-panel);
+}
+.call:not(.routine) .call-link,
+.detail-heading:where(:not(.routine)),
+.detail-card:not(.routine):is(.failed, .awaiting, .unfinished) {
+  background:
+    linear-gradient(90deg, var(--event-tint), transparent 85%), var(--bg-base);
+}
+.call:not(.routine) .call-link {
+  box-shadow: inset 3px 0 var(--event-color);
+}
+.call:not(.routine) .call-link:hover {
+  background-color: var(--bg-hover);
+}
+.detail-card.approval-panel {
+  border-top: 2px solid var(--accent);
+}
+
+@media (width <= 768px) {
+  .stream-heading {
+    padding: var(--space-8) var(--space-10);
+  }
+  .stream-heading h1 {
+    font: var(--text-heading);
+  }
+  .overview {
+    width: 100%;
+  }
+  .overview .ls-btn.overview-item {
+    padding: var(--space-4) var(--space-6);
+  }
+  .metric-label {
+    font: var(--text-micro);
+  }
+  .day.ls-card {
+    --rail-x: 64px;
+  }
+  .call-link {
+    grid-template-columns: 36px 24px minmax(0, 1fr);
+    grid-template-areas: "time tile deed" "time tile secondary";
+    column-gap: var(--space-8);
+    min-height: var(--touch);
+    padding: var(--space-4) var(--space-8);
+  }
+  .call:not(:has(.outcome)) .deed {
+    grid-column: 3;
+  }
+  .call time {
+    font: var(--text-micro);
+    font-variant-numeric: tabular-nums;
+  }
+  .call-arrow {
+    display: none;
+  }
+  .secondary {
+    display: flex;
+    grid-area: secondary;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
+  }
+  .phone-filter .ls-btn {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .metadata .target {
+    display: inline;
+  }
+  .detail .detail-heading {
+    padding: var(--space-12);
+  }
+}
+
+.call time small {
+  display: block;
+  font: var(--text-micro);
 }
