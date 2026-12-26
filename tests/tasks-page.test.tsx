@@ -435,13 +435,13 @@ test("Queue settings uses the live rule and previews reviews for the selected bu
   );
   expect(html).toContain("most usage left per day until reset");
   expect(html).toContain("A proposed change");
-  expect(html).toContain("Claude Code · Extra high");
+  expect(html).toContain("Claude · Extra high");
   expect(html).toContain("90% left");
   expect(html).toMatch(
-    /data-provider="claude"[^>]*>[\s\S]*?Behind pace · Shown for/,
+    /data-provider="claude"[^>]*>[\s\S]*?Behind pace · 2 tiers/,
   );
   expect(html).toMatch(
-    /data-provider="codex"[^>]*>[\s\S]*?Ahead of pace · Shown for/,
+    /data-provider="codex"[^>]*>[\s\S]*?Ahead of pace · 1 tier/,
   );
   expect(html).toContain("Usage unavailable");
 
@@ -508,7 +508,7 @@ test("Opus served by Grok Build uses the Grok Build mark in the diagram and task
   expect(task).toContain("/logos/providers/grok-build.svg");
   expect(task).toContain("Grok Build");
   expect(task).toContain("Opus 5.6");
-  expect(task).not.toContain("claudecode-color.svg");
+  expect(task).not.toContain("/logos/providers/claude.svg");
 });
 
 test("a finished plan appears in Done with how many tasks were done and a link to Linear", async () => {

@@ -13,7 +13,7 @@ import {
   type Place,
   seenAsBefore,
 } from "./data";
-import { addRuns, type Started } from "./runs";
+import { addRuns, GROK_OPUS, type Started } from "./runs";
 
 /**
  * What the Tasks page shows: a plan that the owner picked for the queue, with
@@ -194,7 +194,6 @@ export async function addTasks(place: Place) {
     models,
     constraints: [],
   };
-  const grokOpus = "grok-build/claude-opus-5-6";
   const poolProviders = Array.from(
     new Set(SEED_MODELS.map(({ id }) => providerOf(id))),
   );
@@ -239,12 +238,12 @@ export async function addTasks(place: Place) {
       // The first one is out of usage: `runs.ts` has the run that says so.
       models: JSON.stringify([
         "claudeAgent/claude-opus-5-6",
-        grokOpus,
+        GROK_OPUS,
         "claudeAgent/claude-haiku-5-5",
       ]),
       pools: JSON.stringify({
         ...DEFAULT_POOLS,
-        Hard: [...DEFAULT_POOLS.Hard, { model: grokOpus, effort: "medium" }],
+        Hard: [...DEFAULT_POOLS.Hard, { model: GROK_OPUS, effort: "medium" }],
       }),
       projects: JSON.stringify([
         { id: LAUNCH, name: "Launch", repo: "github.com/acme/web" },

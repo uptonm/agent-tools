@@ -113,15 +113,12 @@ function Workers({
         </div>
       </div>
       <p className={styles.workerHelp}>
-        {usesFleet
-          ? "This sets how many can start on the primary machine."
-          : "This sets how many can start."}{" "}
-        Workers already running keep going.
+        {usesFleet ? "Applies to the primary machine. " : ""}
+        Running workers keep going.
         {usesFleet && (
           <>
             {" "}
-            Set capacity for other workers on{" "}
-            <TextLink href="/machines">Machines</TextLink>.
+            Set other limits on <TextLink href="/machines">Machines</TextLink>.
           </>
         )}
       </p>
@@ -516,6 +513,11 @@ function Ranked({
           </Button>
         )}
       </div>
+      <p className="ls-help">
+        A proposed change would try the first eligible model in your order that
+        is on or behind pace. If all are ahead, it would use the one with the
+        most room left.
+      </p>
     </section>
   );
 }
@@ -596,11 +598,6 @@ export function QueueControls({
           pool={pool}
           select={select}
         />
-        <p className="ls-help">
-          A proposed change would try the first eligible model in your order
-          that is on or behind pace. If all are ahead, it would use the one with
-          the most room left.
-        </p>
       </div>
       <Ranked
         key={pool}

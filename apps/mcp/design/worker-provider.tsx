@@ -61,16 +61,27 @@ export function providerOf(driver: string): Provider {
   );
 }
 
-export function modelProvider(
+const taskMarks: Partial<Record<string, Partial<Provider>>> = {
+  claude: { name: "Claude", mark: "claude" },
+  codex: { mark: "codex", color: "teal", mono: true },
+  grok: { color: "violet" },
+};
+
+export function taskModelProvider(
   id: string,
   model?: { provider: string; providerDriver?: string | undefined },
 ): Provider {
   const instance = id.split("/", 1)[0] ?? id;
   const provider = providerOf(model?.providerDriver ?? instance);
-  return provider.mark
-    ? provider
-    : { ...provider, name: model?.provider ?? provider.name };
+  return {
+    ...provider,
+    name: provider.mark ? provider.name : (model?.provider ?? provider.name),
+    ...taskMarks[provider.id],
+  };
 }
+
+export const taskModelName = (id: string, name?: string) =>
+  (name ?? id.slice(id.indexOf("/") + 1)).replace(/^Claude /, "");
 
 export function ProviderMark({
   provider,

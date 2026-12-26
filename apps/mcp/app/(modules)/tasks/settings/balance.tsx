@@ -188,8 +188,7 @@ export function Balance({
                     : usage.status === "stale"
                       ? "Usage is out of date"
                       : "Usage unavailable"}
-                  {takes > 0 &&
-                    ` · Shown for ${takes} ${takes === 1 ? "tier" : "tiers"}`}
+                  {takes > 0 && ` · ${takes} ${takes === 1 ? "tier" : "tiers"}`}
                 </p>
               </li>
             );
@@ -197,13 +196,11 @@ export function Balance({
         </ul>
       </div>
       <p className="ls-help">
-        Percent is room left in the tightest usage limit.{" "}
-        <TextLink href="/usage">See Usage</TextLink>
+        Percent is room left. <TextLink href="/usage">See Usage</TextLink>
       </p>
       {reviewFrom && (
         <p className="ls-help">
-          Reviews assume the {reviewFrom} model shown did the build. Choose a
-          build tier to see its review routes.
+          Reviews assume the {reviewFrom} model shown did the build.
         </p>
       )}
     </section>

@@ -16,7 +16,11 @@ import {
   taskIdentifierPrefix,
 } from "@agent-tools/linear/tasks";
 import { type CSSProperties, Fragment, type ReactNode } from "react";
-import { modelProvider, ProviderMark } from "../../../design/worker-provider";
+import {
+  ProviderMark,
+  taskModelName,
+  taskModelProvider,
+} from "../../../design/worker-provider";
 import type {
   PlanLine,
   RunLine,
@@ -196,11 +200,10 @@ export function TaskModel({
   model: string;
   offered?: WorkerModel;
 }) {
-  const name = offered?.name ?? model.slice(model.indexOf("/") + 1);
   return (
     <span className={styles.model}>
-      <ProviderMark provider={modelProvider(model, offered)} named />
-      <Name text={name} isWhole />
+      <ProviderMark provider={taskModelProvider(model, offered)} named />
+      <Name text={taskModelName(model, offered?.name)} isWhole />
     </span>
   );
 }

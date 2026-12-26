@@ -1,7 +1,8 @@
 import type { PoolMember } from "../../../../db/queue";
 import {
   providers as knownProviders,
-  modelProvider,
+  taskModelName,
+  taskModelProvider,
 } from "../../../../design/worker-provider";
 import { poolsOf } from "../../../../queue/labels";
 import type { Overview } from "../../../../queue/overview";
@@ -51,12 +52,12 @@ export function QueueSettings({
   const seeds = new Map(SEED_MODELS.map((model) => [model.id, model]));
   const rows: ModelRow[] = Array.from(ids, (id) => {
     const model = offered.get(id);
-    const provider = modelProvider(id, model);
+    const provider = taskModelProvider(id, model);
     const usage = room.get(provider.id);
     return {
       id,
       instance: providerOf(id),
-      name: model?.name ?? seeds.get(id)?.name ?? id,
+      name: taskModelName(id, model?.name ?? seeds.get(id)?.name),
       provider,
       efforts: model?.efforts ?? [],
       available: model !== undefined,

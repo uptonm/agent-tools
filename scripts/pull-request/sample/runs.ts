@@ -14,6 +14,7 @@ import { ago, insert, type Place } from "./data";
 
 /** An invented commit. */
 const COMMIT = "4be1d0c27f6a95e83b21c04d7a9f5e6832d1b0ca";
+export const GROK_OPUS = "grok-build/claude-opus-5-6";
 
 /** An issue that the owner said yes to, and that has had a run. */
 export interface Started {
@@ -192,10 +193,26 @@ export async function addRuns(
   await ask(MERGE_YOURSELF, theirs.id, `${theirs.task}: yours to merge`);
 
   const author = about(browser);
+  const browserTask = {
+    difficulty: "Hard",
+    risk: "Routine",
+    raisedByScan: false,
+  };
   await add({
     ...author,
     state: "read",
     asked: "20 minutes",
+    model: GROK_OPUS,
+    routing: {
+      ...browserTask,
+      choice: {
+        pool: "Hard",
+        model: GROK_OPUS,
+        family: "claude",
+        effort: "medium",
+        reason: "headroom",
+      },
+    },
     commit: COMMIT,
     pull_request: pull(43),
   });
@@ -203,7 +220,17 @@ export async function addRuns(
     ...about(browser),
     state: "works",
     reads: author.id,
-    model: "sonnet",
+    model: "codex/gpt-6.2-sol",
+    routing: {
+      ...browserTask,
+      choice: {
+        pool: "Routine",
+        model: "codex/gpt-6.2-sol",
+        family: "codex",
+        effort: "medium",
+        reason: "headroom",
+      },
+    },
     asked: "5 minutes",
     commit: COMMIT,
     pull_request: pull(43),
@@ -305,7 +332,7 @@ export async function addRuns(
   });
   await add({
     ...{ ...done, id: randomUUID(), state: "done", asked: "100 minutes" },
-    ...{ attempt: 2, model: "grok-build/claude-opus-5-6", commit: COMMIT },
+    ...{ attempt: 2, model: GROK_OPUS, commit: COMMIT },
     ended_at: ago("40 minutes"),
   });
 
