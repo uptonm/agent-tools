@@ -2183,6 +2183,7 @@ test("a worker that waits for the owner's yes to a call of its own hears their a
 
 test("an approval answer followed by a worker acknowledgment sends no new approval or notification", async () => {
   const gate = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
   expect(await startPlan()).toBe("done");
   const run = await runOf(gate);
   const worker = run.workerRun ?? "";
@@ -2221,7 +2222,19 @@ test("an approval answer followed by a worker acknowledgment sends no new approv
   expect(await app.answer(OWNER, update?.id ?? "", "", { answer: "no" })).toBe(
     "recorded",
   );
-  expect(await toldOf(update?.id)).toMatchObject({ isMissing: true });
+  await app.changePermissions(
+    OWNER,
+    muse,
+    { tool: "approvals_list_pending", setting: "allow" },
+    { tool: "approvals_get_approval", setting: "allow" },
+  );
+  const { pending } = ok(await asMuse("approvals_list_pending")) as {
+    pending: { id: string }[];
+  };
+  expect(pending.map(({ id }) => id)).not.toContain(update?.id);
+  expect(
+    errorOf(await asMuse("approvals_get_approval", { id: update?.id })),
+  ).toBe("not_found");
   expect((await app.overview(OWNER)).runs).toMatchObject([
     { update: lastMessage },
   ]);
