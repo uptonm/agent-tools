@@ -20,9 +20,10 @@ export function DelegatedSummary({ answer }: { answer: DelegatedAnswer }) {
   return (
     <span className={styles.delegated}>
       <span className={styles.delegateLine}>
-        <DelegatedBy answer={answer} /> <AgentPlace text={agentPlace} />
+        <DelegatedBy answer={answer} />
       </span>
       <span className={styles.delegateLine}>
+        <AgentPlace text={agentPlace} />
         <time
           className="ls-time"
           dateTime={answeredAt.toISOString()}
@@ -30,8 +31,8 @@ export function DelegatedSummary({ answer }: { answer: DelegatedAnswer }) {
         >
           {ago(answeredAt)}
         </time>
-        <UntrustedLine text={answer.answer} />
       </span>
+      <UntrustedLine text={answer.answer} />
     </span>
   );
 }

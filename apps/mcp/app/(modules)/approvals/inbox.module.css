@@ -65,6 +65,13 @@
   min-width: 0;
 }
 
+.delegated > :global(.untrusted.line) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: pre-wrap;
+}
+
 /* A long address gives way with "…", and a long name leaves it half of the line. */
 .from {
   grid-area: 3 / 2 / auto / span 2;
