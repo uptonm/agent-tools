@@ -147,6 +147,8 @@ test("Vercel API access, the own project, secrets and a missing group through MC
             privateKey: "fixture-only-private",
           },
         });
+      if (url.pathname === "/v2/sandboxes/snapshots")
+        return Response.json({ snapshots: [] });
       if (url.pathname === "/v1/projects/shop/env/env_key")
         return Response.json({
           id: "env_key",
@@ -220,6 +222,12 @@ test("Vercel API access, the own project, secrets and a missing group through MC
     expect(success.isError).not.toBe(true);
     expect(success.text).toContain("invented");
     expect(success.text).not.toContain("fixture-only-private");
+
+    const snapshots = await callAs(await caller(), "call_tool", {
+      name: callFor("/v2/sandboxes/snapshots").name,
+      input: { project: "shop" },
+    });
+    expect(snapshots.isError).not.toBe(true);
 
     const env = callFor("/v1/projects/{idOrName}/env/{id}");
     const hidden = await callAs(await caller(), env.name, {

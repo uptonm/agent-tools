@@ -3,6 +3,12 @@ import type { ApiConnector } from "@agent-tools/internal/api";
 import { vercelAccess, vercelUrl } from "./access";
 import { never } from "./never";
 
+const sandboxLists = new Set([
+  "/v2/sandboxes/drives",
+  "/v2/sandboxes/sessions",
+  "/v2/sandboxes/snapshots",
+]);
+
 function namesAnotherTeam(value: unknown, teamId: string): boolean {
   if (!value || typeof value !== "object") return false;
   return Object.entries(value).some(([key, child]) => {
@@ -21,7 +27,8 @@ export const send: ApiConnector["send"] = async (request, context) => {
   }
   if (
     request.method === "GET" &&
-    /^\/v2\/sandboxes(?:\/[^/]+)?$/.test(request.path)
+    /^\/v2\/sandboxes(?:\/[^/]+)?$/.test(request.path) &&
+    !sandboxLists.has(request.path)
   ) {
     const project = request.path === "/v2/sandboxes" ? "project" : "projectId";
     if (!request.query.get(project)) {
