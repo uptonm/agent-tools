@@ -1,4 +1,5 @@
 import {
+  API_MOST_BYTES,
   askDevice,
   type Device,
   type DeviceAnswer,
@@ -41,6 +42,7 @@ const post = (
     path: `${USERS}/${path}`,
     method: "POST",
     signal,
+    maxBytes: API_MOST_BYTES,
     effect: "read",
     ...more,
   });
