@@ -209,7 +209,7 @@ async function loadApp() {
     ...(await import("../apps/mcp/access/permissions")),
     ...(await import("../apps/mcp/approvals/answer")),
     ...(await import("../apps/mcp/approvals/decide")),
-    ...(await import("../apps/mcp/artifacts/provision")),
+    ...(await import("../apps/mcp/artifacts/cleanup")),
     ...(await import("../apps/mcp/calls/dispatch-tool")),
     ...(await import("../apps/mcp/db/agents")),
     ...(await import("../apps/mcp/db/approvals")),
@@ -294,7 +294,10 @@ test("the artifact toolbox loads when any of its files is imported first", async
     const artifacts = ownToolboxes.find(({ service }) => service === "artifacts");
     console.log(artifacts.tools.map(({ name }) => name).join());
   `;
-  for (const file of new Bun.Glob("apps/mcp/artifacts/*.ts").scanSync()) {
+  for (const file of [
+    "apps/mcp/jobs.ts",
+    ...new Bun.Glob("apps/mcp/artifacts/*.ts").scanSync(),
+  ]) {
     const child = Bun.spawnSync([process.execPath, "-e", script, `./${file}`]);
     expect({
       file,

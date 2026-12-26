@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { connectors } from "@agent-tools/catalog";
 import {
   ARTIFACT_BUCKET,
   artifactAccount,
-  revokeArtifactToken,
 } from "@agent-tools/cloudflare/artifact-token";
 import { ToolError } from "@agent-tools/internal";
 import {
@@ -12,32 +10,20 @@ import {
   openArtifactVariables,
 } from "@agent-tools/vercel/artifact-variables";
 import { connectionVersion } from "../approvals/connection-version";
-import { toolContext } from "../calls/tool-context";
 import { jobIsDue } from "../clock/tell";
 import {
-  dueProvisioning,
   finishProvisioning,
   holdArtifactProject,
-  nextProvisioningCleanup,
   type ProvisioningAttempt,
   readProvisioning,
   startProvisioning,
 } from "../db/artifact-provisioning";
 import { settings } from "../server/settings";
+import { artifactCleanup, cleanUpArtifactAttempt } from "./cleanup";
+import { artifactConnectorContext } from "./connector-context";
 import { ARTIFACT_LENGTHS } from "./metadata";
 
 const RECOVERY_DELAY_MS = 5 * 60_000;
-const CLEANUP_JOB = "clean-up-artifact-provisioning";
-
-function contextFor(userId: string, service: "cloudflare" | "vercel") {
-  const connector = connectors.find((each) => each.service === service);
-  if (!connector)
-    throw new ToolError(
-      "internal",
-      "The artifact storage connector is unavailable.",
-    );
-  return toolContext(userId, connector);
-}
 
 function projectIdForProvisioning() {
   const { VERCEL_PROJECT_ID: projectId } = settings();
@@ -50,8 +36,11 @@ function projectIdForProvisioning() {
 
 async function openTargets(userId: string, projectId: string) {
   return Promise.all([
-    artifactAccount(contextFor(userId, "cloudflare")),
-    openArtifactVariables(contextFor(userId, "vercel"), projectId),
+    artifactAccount(artifactConnectorContext(userId, "cloudflare")),
+    openArtifactVariables(
+      artifactConnectorContext(userId, "vercel"),
+      projectId,
+    ),
   ]);
 }
 
@@ -70,24 +59,6 @@ export async function checkArtifactTargets(userId: string) {
   const [account, variables] = await openTargets(userId, projectId);
   await variables.checkEmpty();
   await account.prepare();
-}
-
-async function cleanUp(
-  { userId, projectId, accountId, attemptId }: ProvisioningAttempt,
-  createdId?: string,
-) {
-  const results = await Promise.allSettled([
-    revokeArtifactToken(
-      contextFor(userId, "cloudflare"),
-      accountId,
-      attemptId,
-      createdId,
-    ),
-    openArtifactVariables(contextFor(userId, "vercel"), projectId).then(
-      (variables) => variables.remove(attemptId),
-    ),
-  ]);
-  return results.every(({ status }) => status === "fulfilled");
 }
 
 export async function provisionArtifacts(
@@ -115,7 +86,7 @@ export async function provisionArtifacts(
     } satisfies ProvisioningAttempt;
     await startProvisioning(attempt);
     // Wake the cleanup job even if the server stops immediately after minting.
-    await jobIsDue(CLEANUP_JOB, attempt.checkAfter);
+    await jobIsDue(artifactCleanup.name, attempt.checkAfter);
     let createdId: string | undefined;
     let storing = false;
     try {
@@ -149,7 +120,7 @@ export async function provisionArtifacts(
       await finishProvisioning(attempt);
       return { variables: safe, environments: ENVIRONMENTS };
     } catch (error) {
-      const cleaned = await cleanUp(attempt, createdId);
+      const cleaned = await cleanUpArtifactAttempt(attempt, createdId);
       // After a lost write response, give the providers time to settle and check again.
       if (cleaned && createdId && !storing) await finishProvisioning(attempt);
       const failure =
@@ -163,23 +134,3 @@ export async function provisionArtifacts(
     }
   });
 }
-
-/** After interruption, retry rollback. It can revoke and remove only resources named by the journal. */
-export const artifactCleanup = {
-  name: CLEANUP_JOB,
-  due: nextProvisioningCleanup,
-  async run(now: Date) {
-    for (const { projectId } of await dueProvisioning(now)) {
-      await holdArtifactProject(projectId, async () => {
-        const pending = await readProvisioning(projectId);
-        if (!pending || pending.checkAfter > now) return;
-        if (!(await cleanUp(pending)))
-          throw new ToolError(
-            "upstream",
-            "Artifact provisioning cleanup still needs access to Cloudflare and Vercel.",
-          );
-        await finishProvisioning(pending);
-      });
-    }
-  },
-};

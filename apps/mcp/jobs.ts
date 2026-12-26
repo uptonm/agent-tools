@@ -1,3 +1,4 @@
+import { artifactCleanup } from "./artifacts/cleanup";
 import { daily } from "./clock/daily";
 import type { Job } from "./clock/job";
 import { renewSignIns } from "./connect/renew";
@@ -40,5 +41,3 @@ export const jobs: readonly Job[] = [
   queueJob,
   dailyLook,
 ];
-
-import { artifactCleanup } from "./artifacts/provision";

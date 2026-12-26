@@ -26,6 +26,15 @@ export async function readProvisioning(projectId: string) {
   return pending;
 }
 
+export async function hasArtifactCleanup(userId: string): Promise<boolean> {
+  const [pending] = await db()
+    .select({ projectId: artifactProvisioning.projectId })
+    .from(artifactProvisioning)
+    .where(eq(artifactProvisioning.userId, userId))
+    .limit(1);
+  return pending !== undefined;
+}
+
 /** Commit the recovery record before attempting a provider write. */
 export async function startProvisioning(attempt: ProvisioningAttempt) {
   try {
