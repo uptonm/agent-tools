@@ -398,16 +398,20 @@ function secretFields(
   return [...names].sort();
 }
 
+const referenceFields = new Set(["id", "identifier", "name", "title", "url"]);
+
 function scalarSelection(
   types: Map<string, TypeDef>,
   type: string,
+  reference = false,
   depth = 0,
 ): string {
-  const def = types.get(named(type));
+  const name = named(type);
+  const def = types.get(name);
   if (!def || def.kind === "scalar" || def.kind === "enum") return "";
-  const parts: string[] = [];
-  const wrapper = /(?:Connection|Payload|Edge)$/.test(named(type));
+  const parts = reference ? [] : ["__typename"];
   for (const field of def.fields) {
+    if (field.args.some(({ required }) => required)) continue;
     const fieldType = named(field.type);
     const child = types.get(fieldType);
     if (
@@ -416,21 +420,23 @@ function scalarSelection(
       child.kind === "enum" ||
       SCALARS[fieldType]
     ) {
-      parts.push(field.name);
+      if (
+        !reference ||
+        (referenceFields.has(field.name) &&
+          !(name === "Webhook" && field.name === "url"))
+      )
+        parts.push(field.name);
       continue;
     }
-    const nestedWrapper = /(?:Connection|Payload|Edge)$/.test(fieldType);
-    const take =
-      nestedWrapper ||
-      (wrapper && (field.name === "nodes" || field.name === "node")) ||
-      (wrapper && field.name === "pageInfo") ||
-      (named(type).endsWith("Payload") && depth < 2);
-    if (!take || depth > 2) continue;
-    const inner = scalarSelection(types, field.type, depth + 1);
+    if (reference || depth >= 3) continue;
+    const owns = name.endsWith("Connection")
+      ? ["nodes", "edges", "pageInfo"].includes(field.name)
+      : name.endsWith("Edge")
+        ? field.name === "node"
+        : name.endsWith("Payload") && name.startsWith(fieldType);
+    const inner = scalarSelection(types, field.type, !owns, depth + 1);
     if (inner) parts.push(`${field.name} { ${inner} }`);
   }
-  if (!parts.includes("__typename") && def.kind !== "union")
-    parts.unshift("__typename");
   return parts.join(" ");
 }
 

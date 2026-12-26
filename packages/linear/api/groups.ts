@@ -24,6 +24,11 @@ export const groups: readonly ApiGroup[] = [
     label: "People",
     careful: "Changes who gets in",
   },
+  {
+    name: "linear/access",
+    label: "Sharing and invitations",
+    careful: "Changes who gets in",
+  },
   { name: "linear/labels", label: "Labels", careful: "Changes labels" },
   {
     name: "linear/attachments",
@@ -81,13 +86,18 @@ export const groups: readonly ApiGroup[] = [
 ];
 
 const rules: [RegExp, string][] = [
+  [/^createCsvExportReport$/, "linear/admin"],
+  [
+    /^(?:(?:issue|document)(?:share|unshare)|(?:resend)?organizationInvite)/i,
+    "linear/access",
+  ],
   [/^(?:issue|issues|searchIssues|workflowState)/i, "linear/issues"],
   [/^comment/i, "linear/comments"],
   [/^project/i, "linear/projects"],
   [/^document/i, "linear/documents"],
   [/^cycle/i, "linear/cycles"],
   [/^(?:team|teams|administrableTeams)/i, "linear/teams"],
-  [/^(?:user|users|viewer|organizationInvite)/i, "linear/people"],
+  [/^(?:user|users|viewer)/i, "linear/people"],
   [/^(?:issueLabel|projectLabel|initiativeLabel)/i, "linear/labels"],
   [
     /^(?:attachment|fileUpload|imageUpload|importFileUpload)/i,

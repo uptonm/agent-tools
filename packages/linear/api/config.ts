@@ -8,6 +8,36 @@ export const config: ApiConfig = {
   groups,
   group,
   never,
+  input: ({ path }, input) =>
+    path.startsWith("/mutation/") &&
+    (/^(?:code|oAuthCode|codeVerifier|secret)$/i.test(input.name) ||
+      (path.startsWith("/mutation/webhook") && input.name === "url"))
+      ? { ...input, secret: true }
+      : input,
+  bodySecret: ({ path }, name) =>
+    path.startsWith("/mutation/") &&
+    (/^(?:code|oAuthCode|codeVerifier)$/i.test(name) ||
+      (path.startsWith("/mutation/webhook") && name === "url")),
+  careful: ({ path }) => {
+    if (path.endsWith("/createCsvExportReport"))
+      return "Emails a workspace export";
+    if (path.endsWith("/contactCreate")) return "Sends to Linear support";
+    if (
+      /\/(?:issue|document)(?:share|unshare)$|\/resendOrganizationInvite/i.test(
+        path,
+      )
+    )
+      return "Changes who gets in";
+    if (path.endsWith("/integrationGitlabRotate"))
+      return "Rotates the integration token";
+    if (path.endsWith("/integrationGitlabUpdateToken"))
+      return "Replaces the integration token";
+    if (path.endsWith("/integrationGitlabUpdateRotationSettings"))
+      return "Changes token rotation";
+    if (path.endsWith("/integrationGithubConnect"))
+      return "Can replace the integration";
+    return undefined;
+  },
   ours: ours as ApiConfig["ours"],
   writeGets: [
     {

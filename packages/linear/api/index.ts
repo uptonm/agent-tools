@@ -15,4 +15,18 @@ export const api: ApiConnector = {
   config,
   update: description.update,
   send,
+  answerField({ path, effect }, name, value, object) {
+    if (
+      effect !== "read" ||
+      (!/^\/query\/webhooks?$/.test(path) && object.__typename !== "Webhook") ||
+      name !== "url"
+    )
+      return value;
+    if (typeof value !== "string") return "[hidden]";
+    try {
+      return new URL(value).host || "[hidden]";
+    } catch {
+      return "[hidden]";
+    }
+  },
 };

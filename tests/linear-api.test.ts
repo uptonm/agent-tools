@@ -4,6 +4,8 @@ import type { ApiCall } from "@agent-tools/internal/api";
 import { loadApi } from "../apps/mcp/access/api-catalog";
 import { change } from "../apps/mcp/access/permissions";
 import { standard } from "../apps/mcp/access/presets";
+import { readGraphql } from "../packages/api-tools/read/graphql";
+import selection from "../packages/linear/api/select.json";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
@@ -53,6 +55,17 @@ test("Linear API tools stay Off, then run through GraphQL and hide secrets", asy
       if (body.query?.includes("pushSubscriptionTest")) {
         notificationSends++;
         return new Response(null, { status: 503 });
+      }
+      if (body.query?.includes("webhook")) {
+        return Response.json({
+          data: {
+            webhooks: {
+              nodes: [
+                { url: "https://hooks.example.invalid/private-endpoint" },
+              ],
+            },
+          },
+        });
       }
       expect(body.query).toContain("organization");
       return Response.json({
@@ -134,6 +147,14 @@ test("Linear API tools stay Off, then run through GraphQL and hide secrets", asy
     const failed = await callAs(await caller(), notify.name, { confirm: true });
     expect(failed.isError).toBe(true);
     expect(notificationSends).toBe(1);
+    const hooks = await callAs(
+      await caller(),
+      callFor("/query/webhooks").name,
+      {},
+    );
+    expect(hooks.isError).not.toBe(true);
+    expect(hooks.text).toContain("hooks.example.invalid");
+    expect(hooks.text).not.toContain("private-endpoint");
   } finally {
     globalThis.fetch = original;
     delete process.env.LINEAR_CLIENT_ID;
@@ -141,3 +162,51 @@ test("Linear API tools stay Off, then run through GraphQL and hide secrets", asy
     await stack.stop();
   }
 }, 60_000);
+
+test("Linear restricts sign-in and export tools, scopes selection, and labels access writes", () => {
+  const paths = generated.api.calls.map(({ path }) => path);
+  for (const path of [
+    "/mutation/organizationUpdate",
+    "/mutation/userUnlinkFromIdentityProvider",
+    "/mutation/organizationDomainDelete",
+    "/mutation/airbyteIntegrationConnect",
+  ])
+    expect(paths).not.toContain(path);
+  expect(selection.selections["query/user"]).not.toMatch(
+    /assignedIssues\s*\{[^}]*\bdescription\b/,
+  );
+  expect(selection.selections["query/issue"]).toMatch(/\bdescription\b/);
+  expect(
+    callFor("/mutation/integrationGithubConnect", "POST").inputs.find(
+      ({ name }) => name === "code",
+    )?.secret,
+  ).toBe(true);
+  for (const name of [
+    "issueShare",
+    "documentShare",
+    "resendOrganizationInvite",
+  ]) {
+    const share = callFor(`/mutation/${name}`, "POST");
+    expect(share.group).toBe("linear/access");
+    expect(share.careful).toBe("Changes who gets in");
+  }
+  expect(
+    callFor("/mutation/integrationGitlabUpdateToken", "POST").careful,
+  ).toBe("Replaces the integration token");
+});
+
+test("Linear selects only the names and identifiers of related types", () => {
+  const { selections } = readGraphql(`
+    type Query { person: Person }
+    type Mutation { edit: PersonPayload }
+    type Person { name: String, issue: Issue }
+    type PersonPayload { person: Person, otherIssue: Issue }
+    type Issue { id: ID, title: String, description: String }
+  `);
+  expect(selections["query/person"]).toBe(
+    "{ __typename name issue { id title } }",
+  );
+  expect(selections["mutation/edit"]).toBe(
+    "{ __typename person { __typename name issue { id title } } otherIssue { id title } }",
+  );
+});
