@@ -1,8 +1,8 @@
 import { Icon } from "@agent-tools/design-kit";
 import type { CSSProperties } from "react";
+import { ProviderMark, providerOf } from "../../../design/worker-provider";
 import type { Limits, Plan, PlanWindow } from "./limits";
 import styles from "./page.module.css";
-import { ProviderMark, providerOf } from "./providers";
 
 const MINUTE = 60_000;
 const STALE_AFTER = 30 * MINUTE;

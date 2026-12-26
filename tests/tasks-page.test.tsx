@@ -852,6 +852,10 @@ test("open and done keep the epic above the matching issues in a project outside
   expect(open.html).toContain(
     'href="https://linear.app/example/issue/UPT-502"',
   );
+  expect(open.html).toContain(
+    'href="/tasks/UPT-502?list=%2Ftasks%3Ffind%3DUPT-502%23task-UPT-502"',
+  );
+  expect(open.html).toContain('id="task-UPT-502"');
   expect(open.text).not.toContain("The finished child");
   const done = await see(EMPTY, false, { list, filter: "done" });
   expect(done.text).toContain("The finished child");

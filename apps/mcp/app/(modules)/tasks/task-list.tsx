@@ -16,6 +16,7 @@ import {
   taskIdentifierPrefix,
 } from "@agent-tools/linear/tasks";
 import { type CSSProperties, Fragment, type ReactNode } from "react";
+import { ProviderMark, providerOf } from "../../../design/worker-provider";
 import type {
   PlanLine,
   RunLine,
@@ -26,8 +27,8 @@ import { providerOf as modelProvider } from "../../../queue/selection";
 import { shortDayOf } from "../../../server/time";
 import { TaskLabels } from "../../task-labels";
 import { Name } from "../../untrusted";
-import { ProviderMark, providerOf } from "../usage/providers";
 import { linkToLinear } from "./linear-link";
+import { taskAddress } from "./task-address";
 import { TaskTab } from "./task-controls";
 import controls from "./task-controls.module.css";
 import { TaskHeaders } from "./task-headers";
@@ -94,7 +95,7 @@ const types = {
   Spike: { icon: "search", color: "var(--teal)" },
 } as const;
 
-function TypeChip({ kind }: { kind: keyof typeof types }) {
+export function TypeChip({ kind }: { kind: keyof typeof types }) {
   const { icon, color } = types[kind];
   return (
     <span
@@ -220,8 +221,10 @@ function Row({
   branch,
   line,
   partial,
+  listAddress,
 }: {
   branch: Branch;
+  listAddress: string;
   line?: RowStatus;
   partial: boolean;
 }) {
@@ -271,7 +274,9 @@ function Row({
   return (
     <span className={styles.content}>
       <span className={styles.title} title={issue.title}>
-        <Name text={issue.title} isWhole />
+        <TextLink href={taskAddress(issue.id, listAddress)} tone="quiet">
+          <Name text={issue.title} isWhole />
+        </TextLink>
       </span>
       <span className={styles.meta}>
         <span className={styles.identity}>
@@ -333,7 +338,9 @@ function Branches({
   queued,
   depth,
   partial,
+  listAddress,
 }: {
+  listAddress: string;
   branches: readonly Branch[];
   queued: ReadonlyMap<string, RowStatus>;
   depth: number;
@@ -347,7 +354,7 @@ function Branches({
         const { issue, children } = branch;
         const line = queued.get(issue.id) ?? queued.get(issue.identifier);
         return (
-          <li key={issue.id}>
+          <li key={issue.id} id={`task-${issue.id}`}>
             {children.length ? (
               <details open>
                 <summary
@@ -357,10 +364,16 @@ function Branches({
                   <span className={styles.caret}>
                     <Icon name="chevron-right" size={12} />
                   </span>
-                  <Row branch={branch} line={line} partial={partial} />
+                  <Row
+                    branch={branch}
+                    line={line}
+                    partial={partial}
+                    listAddress={listAddress}
+                  />
                 </summary>
                 <Branches
                   branches={children}
+                  listAddress={listAddress}
                   queued={queued}
                   depth={depth + 1}
                   partial={partial}
@@ -375,7 +388,12 @@ function Branches({
                   line?.is === "failed twice"
                 }
               >
-                <Row branch={branch} line={line} partial={partial} />
+                <Row
+                  branch={branch}
+                  line={line}
+                  partial={partial}
+                  listAddress={listAddress}
+                />
               </div>
             )}
           </li>
@@ -658,6 +676,7 @@ export function TaskList({
                   </span>
                 </summary>
                 <Branches
+                  listAddress={tasksAddress(filter, find, false, after)}
                   branches={branches}
                   queued={queued}
                   depth={1}

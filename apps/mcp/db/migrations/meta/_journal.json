@@ -281,6 +281,13 @@
       "when": 1798317818931,
       "tag": "0039_worker_power_helper",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798319336689,
+      "tag": "0040_task_start_now",
+      "breakpoints": true
     }
   ]
 }

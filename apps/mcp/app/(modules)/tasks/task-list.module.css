@@ -75,6 +75,10 @@ details[open] > summary > .caret {
   min-width: 0;
 }
 
+.title :global(.ls-link) {
+  display: block;
+}
+
 .title :global(.own-name) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -144,12 +148,20 @@ details[open] > summary > .caret {
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-4);
-  background: color-mix(in srgb, var(--type-color), transparent 90%);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-full);
+  border: var(--hairline) solid
+    color-mix(in srgb, var(--type-color), transparent 52%);
+  background: color-mix(in srgb, var(--type-color), transparent 89%);
   color: var(--type-color);
   font: var(--text-caption);
   white-space: nowrap;
+}
+
+.meta .type {
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-4);
 }
 
 .type :global(.ls-icon) {
@@ -213,6 +225,10 @@ details[open] > summary > .caret {
 
 .branches > li {
   position: relative;
+  scroll-margin-top: calc(
+    var(--tasks-project-header, var(--touch)) +
+    var(--tasks-epic-header, var(--touch))
+  );
 }
 
 .branches > li::before {
@@ -285,7 +301,7 @@ details[open] > summary > .caret {
     padding-inline: var(--space-8);
   }
 
-  .type[data-kind="Task"] {
+  .meta .type[data-kind="Task"] {
     display: none;
   }
 

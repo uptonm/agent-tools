@@ -62,7 +62,14 @@ import { drainsOf, lookAtCheckpoint } from "./drain";
 import { effortOf } from "./effort";
 import { earlierPullOf, repoOf, reposOff } from "./github";
 import { pickupLabels } from "./labels";
-import { type PlanIssue, putBack, readIssues, start } from "./linear";
+import {
+  type PlanIssue,
+  putBack,
+  readIssues,
+  readPickupIssue,
+  start,
+  startBacklog,
+} from "./linear";
 import {
   askToGoOn,
   lookAtLanding,
@@ -98,16 +105,17 @@ import type { SelectionInputs } from "./selection";
 import { noteOnSpecs } from "./specs";
 import {
   answered,
+  approvalVersion,
   couldStart,
   hasCurrentYes,
   isBlocked,
+  isResearch,
   primaryOnly,
   retrySpecWithRun,
   stamp,
   taskContext,
   textFor,
   undeliveredApproval,
-  versionOf,
   WORKER_RULES,
   withApprovalContext,
   withWords,
@@ -584,7 +592,10 @@ async function begin(
   inputs: () => Promise<SelectionInputs>,
   now: Date,
 ): Promise<"started" | "waiting" | "passed" | "released"> {
-  const before = await endedRuns(userId, issue.id);
+  const research = isResearch(yes.version);
+  const before = (await endedRuns(userId, issue.id)).filter(
+    (run) => isResearch(run.version) === research,
+  );
   if (before.some((run) => isSending(run, now))) return "waiting";
   const failed = before.filter(
     ({ state, endedAt }) =>
@@ -620,13 +631,12 @@ async function begin(
   // If another look raises the labels while we choose, read Linear and choose once more.
   for (let pick = 0; pick < 2; pick++) {
     if (pick > 0) {
-      const { issues } = await readIssues(userId, [picked.id]);
-      const fresh = issues.find(({ id }) => id === issue.id);
+      const fresh = await readPickupIssue(userId, issue.id);
       if (
         !fresh ||
-        !couldStart(fresh) ||
+        !couldStart(fresh, yes.version) ||
         isBlocked(fresh) ||
-        versionOf(fresh) !== yes.version
+        approvalVersion(fresh, yes.version) !== yes.version
       ) {
         return "passed";
       }
@@ -664,7 +674,8 @@ async function begin(
     const job = dispatchKey(picked.repo, choice.model, pin);
     if (blockedJobs.has(job)) return "waiting";
     specs ??= noteOnSpecs(userId, picked.repo, id);
-    inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
+    if (!research)
+      inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
     const [note, pullRequest] = await Promise.all([specs, inheritedPull]);
     const run = {
       ...{ userId, id, issueId: issue.id, task: issue.identifier },
@@ -683,6 +694,7 @@ async function begin(
         labels.routing,
         yes.approvedBy,
         yes.retryBy,
+        research,
       ),
       ...{ version: yes.version, addedBy: yes.addedByRunId },
       ...answered,
@@ -692,7 +704,8 @@ async function begin(
     const reserved = await addTaskRun(userId, yes, labels, run);
     if (reserved === "changed") continue;
     if (reserved === "passed") return "passed";
-    if (!(await start(userId, issue.id))) {
+    const startIssue = observed.state === "backlog" ? startBacklog : start;
+    if (!(await startIssue(userId, issue.id))) {
       await removeRun(run);
       return "passed";
     }
@@ -784,10 +797,29 @@ async function fill(
     ids.length > 0
       ? await readIssues(userId, ids)
       : { issues: [], hasMore: false };
+  if (hasMore) {
+    const found = new Set(issues.map(({ id }) => id));
+    const outside = [...yeses.values()].filter(
+      (yes) =>
+        yes.nowAt &&
+        ids.includes(yes.plan) &&
+        !found.has(yes.issueId) &&
+        !busy.has(yes.issueId),
+    );
+    for (const yes of outside) {
+      const issue = await readPickupIssue(userId, yes.issueId).catch(
+        (error) => {
+          console.warn("Couldn't read a task with priority.", codeOf(error));
+          return null;
+        },
+      );
+      if (issue) issues.push(issue);
+    }
+  }
   // The owner's yes stands for the text that the issue has now, and this read is the one that a worker gets.
   let line = issues.filter(
     (issue) =>
-      couldStart(issue) &&
+      couldStart(issue, yeses.get(issue.id)?.version) &&
       !busy.has(issue.id) &&
       !paused.has(issue.plan ?? "") &&
       hasCurrentYes(issue, yeses.get(issue.id)),
@@ -816,10 +848,12 @@ async function fill(
     const ready = line.filter(
       (issue) => !isBlocked(issue) && (!onlyPrimary || primaryOnly(issue)),
     );
-    if (primary)
-      ready.sort(
-        (one, other) => Number(primaryOnly(other)) - Number(primaryOnly(one)),
-      );
+    ready.sort(
+      (one, other) =>
+        (yeses.get(other.id)?.nowAt?.getTime() ?? 0) -
+          (yeses.get(one.id)?.nowAt?.getTime() ?? 0) ||
+        (primary ? Number(primaryOnly(other)) - Number(primaryOnly(one)) : 0),
+    );
     for (const issue of ready) {
       if (free <= 0) break;
       const yes = yeses.get(issue.id);

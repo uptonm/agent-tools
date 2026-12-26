@@ -186,6 +186,14 @@ const withIssuePages = (issue: Issue) => ({
   inverseRelations: page(issue.inverseRelations.nodes, { first: 25 }),
 });
 
+const taskChildren = (id: string) =>
+  issues.filter((issue) => issue.parent?.id === id);
+const withTaskDetail = (issue: Issue) => ({
+  ...withIssuePages(issue),
+  detailProject: issue.project,
+  children: page(taskChildren(issue.id), { first: 1 }),
+});
+
 /** By the name each operation has in the connector. */
 const OPERATIONS: Record<string, (variables: Variables) => Data> = {
   Who: () => ({ viewer: me, organization: { name: "Example" } }),
@@ -227,8 +235,17 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
       variables,
     ),
   }),
+  QueuePickupIssue: ({ id }) => ({
+    issue: withIssuePages(find("Issue", issues, id)),
+  }),
   TaskListIssue: ({ id }) => ({
     issue: withIssuePages(find("Issue", issues, id)),
+  }),
+  TaskDetail: ({ id }) => ({
+    issue: withTaskDetail(find("Issue", issues, id)),
+  }),
+  TaskDetailChildren: ({ id, ...variables }) => ({
+    issue: { children: page(taskChildren(id).map(withTaskDetail), variables) },
   }),
   TaskIssueLabels: ({ id, ...variables }) => ({
     issue: { labels: page(find("Issue", issues, id).labels.nodes, variables) },

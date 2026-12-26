@@ -66,13 +66,13 @@ import {
   type WaitingForModel,
 } from "./selection";
 import {
+  approvalVersion,
   couldStart,
   hasCurrentYes,
   isBlocked,
   isIdea,
   isTooLong,
   needsApproval,
-  versionOf,
 } from "./text";
 
 /**
@@ -197,16 +197,23 @@ async function planLines(
     const stands = run && standOf(run);
     if (stands) return stands;
     if (isTooLong(issue)) return "too long";
-    if (!couldStart(issue)) return "not ready";
+    if (!couldStart(issue, yeses.get(issue.id)?.version)) return "not ready";
     if (!hasCurrentYes(issue, yeses.get(issue.id))) return "no yes";
     if ((failed.get(issue.id) ?? 0) >= MOST_TRIES) return "failed twice";
     return isBlocked(issue) ? "blocked" : "in line";
   };
-  const lines = issues.map((issue, queueOrder) => ({
-    issue,
-    queueOrder,
-    is: standingOf(issue),
-  }));
+  const lines = issues
+    .map((issue, index) => ({
+      issue,
+      eligible: index < queueCount || Boolean(yeses.get(issue.id)?.nowAt),
+      is: standingOf(issue),
+    }))
+    .sort(
+      ({ issue: one }, { issue: other }) =>
+        (yeses.get(other.id)?.nowAt?.getTime() ?? 0) -
+        (yeses.get(one.id)?.nowAt?.getTime() ?? 0),
+    )
+    .map((line, queueOrder) => ({ ...line, queueOrder }));
   const canWait = lines.some(({ is }) => is === "in line" || is === "read");
   const inputs = canWait
     ? await (sharedInputs ?? routingInputs(userId, now, settings))
@@ -215,9 +222,9 @@ async function planLines(
     ...{ ...picked, isRepoOff: isOff(picked.repo) },
     tasks: lines
       .filter(({ issue }) => issue.plan === picked.id)
-      .map(({ issue, queueOrder, is }) => {
+      .map(({ issue, eligible, queueOrder, is }) => {
         const yes = yeses.get(issue.id);
-        const sameText = yes?.version === versionOf(issue);
+        const sameText = yes?.version === approvalVersion(issue, yes?.version);
         const isApproved = yes?.addedByRunId === null && sameText;
         const run = running.get(issue.id);
         const author = run ?? latestBuilders.get(issue.id);
@@ -248,7 +255,7 @@ async function planLines(
               cordonedMachines: run.cordonedMachines,
             }),
           needsApproval: needsApproval(issue, yes, busy),
-          queueOrder: queueOrder < queueCount ? queueOrder : undefined,
+          queueOrder: eligible ? queueOrder : undefined,
           labels: labelChips(linearLabelsOf(issue), routing),
           kind: isIdea(issue) ? "Idea" : "Task",
           ...(waitingForModel && { waitingForModel }),
@@ -307,7 +314,7 @@ export interface RunLine {
 }
 
 /** Where a run stands that isn't over, as the page says it. */
-function standOf(run: Run): RunLine["state"] | undefined {
+export function standOf(run: Run): RunLine["state"] | undefined {
   const { state, lastWords } = run;
   if (state === "waits") {
     if (run.startDeferred) return "retrying";

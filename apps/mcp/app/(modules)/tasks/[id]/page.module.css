@@ -1,0 +1,167 @@
+.layout {
+  display: grid;
+  gap: var(--space-24);
+  padding: var(--space-20) var(--space-12);
+  margin-inline: auto;
+  width: 100%;
+  max-width: 1280px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.layout > *,
+.layout :global(.ls-desc) > * {
+  min-width: 0;
+}
+
+:global(.ls-shell):has(.layout) > :global(.frame) > :global(.scroll) {
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  scrollbar-color: var(--border-strong) var(--bg-base);
+  scrollbar-width: thin;
+}
+
+.layout h1 {
+  margin: 0 0 var(--space-12);
+}
+
+.layout h2 {
+  margin: 0 0 var(--space-8);
+  font: var(--text-body);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.context {
+  margin: 0 0 var(--space-12);
+  color: var(--text-strong);
+}
+
+.facts,
+.action,
+.model {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.facts,
+.action {
+  flex-wrap: wrap;
+  margin-bottom: var(--space-12);
+}
+
+.facts,
+.help,
+.steps {
+  color: var(--text-muted);
+}
+
+.help {
+  margin: 0;
+  font: var(--text-caption);
+}
+
+.action > .help {
+  flex: 1 1 240px;
+}
+
+.model > :first-child {
+  flex: none;
+}
+
+.taskText {
+  margin-top: var(--space-12);
+  min-width: 0;
+}
+
+.taskText > :global(.untrusted) {
+  padding: var(--space-12);
+}
+
+.taskText :global(pre) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.taskText[data-wrap="false"] :global(pre) {
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+  overscroll-behavior: none;
+}
+
+.taskText > button {
+  margin-top: var(--space-4);
+}
+
+.rail,
+.children {
+  display: grid;
+  gap: var(--space-16);
+  align-content: start;
+}
+
+.children {
+  margin-top: var(--space-24);
+}
+
+.steps,
+.history,
+.children ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.steps li,
+.history li {
+  display: grid;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+  padding-block: var(--space-4);
+}
+
+.steps li {
+  align-items: center;
+  grid-template-columns: auto 4.5rem minmax(0, 1fr);
+}
+
+.history li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-top: var(--hairline) solid var(--border);
+}
+
+.history time {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+@media (width >= 1040px) {
+  .layout {
+    grid-template-columns: minmax(0, 720px) minmax(220px, 300px);
+    justify-content: space-between;
+    padding-inline: clamp(24px, 6vw - 25px, 88px) var(--space-24);
+  }
+
+  .context {
+    display: none;
+  }
+}
+
+@media (width <= 768px) {
+  .action > .help {
+    flex-basis: 100%;
+  }
+
+  .settings {
+    width: var(--touch);
+  }
+
+  .settings span:not(:global(.ls-icon)) {
+    display: none;
+  }
+}

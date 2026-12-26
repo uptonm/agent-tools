@@ -307,6 +307,7 @@ async function loadApp() {
   const { endRequestsIn, putToOwner } = await import("../apps/mcp/queue/runs");
   const page = await import("../apps/mcp/queue/overview");
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
+  const taskDetail = await import("../apps/mcp/queue/task-detail");
   return {
     ...{ ...agents, ...queue, ...pause, ...kinds, ...page },
     ...{
@@ -329,6 +330,7 @@ async function loadApp() {
     },
     ...{ patience, requests, readRequest, endRequestsIn, putToOwner },
     postTool,
+    ...taskDetail,
   };
 }
 
@@ -11179,4 +11181,209 @@ test("neither worker on a failed try can give its own task two more attempts", a
   ]);
   await settle();
   expect((await runOf(gate)).attempt).toBe(1);
+});
+
+async function offeredNow(task: { id: string }) {
+  const action = (await app.taskDetailOf(OWNER, task.id))?.action;
+  if (!action) throw new Error("No action was offered.");
+  return action;
+}
+
+test("Build now approves just the text on the page, and edits invalidate that yes", async () => {
+  await app.set.workers(OWNER, 1);
+  const held = issue("Already working", { priority: 1 });
+  await startPlan();
+  expect(jobs()).toEqual([held.identifier]);
+  const task = issue("Build when a worker is free");
+  const page = await offeredNow(task);
+  expect(page.label).toBe("Build now");
+
+  task.description = "New text after the page opened";
+  await expect(app.startNow(OWNER, task.id, page.snapshot)).rejects.toThrow(
+    "changed since you opened it",
+  );
+  expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+
+  await app.startNow(OWNER, task.id, (await offeredNow(task)).snapshot);
+  await settle();
+  const approval = (await app.approvals(OWNER)).get(task.id);
+  expect(approval?.version).toBe(
+    versionOf({
+      ...task,
+      description: task.description,
+      plan: launch.id,
+      labels: task.labels.nodes,
+    }),
+  );
+  expect(approval?.nowAt).toBeInstanceOf(Date);
+
+  task.description = "New text after approval";
+  const fromMachine = await machine();
+  ok(
+    await fromMachine(REPORT, {
+      run: (await runOf(held)).id,
+      is: "done",
+      words: "Finished",
+    }),
+  );
+  await look();
+  expect(jobs()).toEqual([held.identifier]);
+  expect((await app.taskDetailOf(OWNER, task.id))?.approved).toBe(false);
+});
+
+test("Build now queues ahead of other tasks and leaves the running worker alone", async () => {
+  await app.set.workers(OWNER, 1);
+  const running = issue("First worker", { priority: 1 });
+  const regular = issue("Regular next task", { priority: 2 });
+  const priority = issue("Move to the next slot", { priority: 4 });
+  await startPlan();
+  expect(jobs()).toEqual([running.identifier]);
+  const saved = (await app.approvals(OWNER)).get(priority.id);
+  await app.startNow(OWNER, priority.id, (await offeredNow(priority)).snapshot);
+  await settle();
+  expect(jobs()).toEqual([running.identifier]);
+  expect((await runOf(running)).state).toBe("works");
+  expect((await app.approvals(OWNER)).get(priority.id)?.approvedAt).toEqual(
+    saved?.approvedAt,
+  );
+
+  const fromMachine = await machine();
+  ok(
+    await fromMachine(REPORT, {
+      run: (await runOf(running)).id,
+      is: "done",
+      words: "Finished",
+    }),
+  );
+  await look();
+  expect(jobs()).toEqual([running.identifier, priority.identifier]);
+  expect(await firstOf(regular)).toBeUndefined();
+});
+
+test("Build all rejects a changed child and approves only the epic's shown tasks", async () => {
+  await app.set.workers(OWNER, 1);
+  const epic = issue("Epic", { state: backlog });
+  const one = issue("First child");
+  const two = issue("Second child");
+  one.parent = two.parent = {
+    id: epic.id,
+    identifier: epic.identifier,
+    title: epic.title,
+  };
+  const elsewhere = issue("Outside the epic");
+  const seen = await offeredNow(epic);
+  expect(seen.label).toBe("Build all 2");
+  two.title = "Changed child";
+  await expect(app.startNow(OWNER, epic.id, seen.snapshot)).rejects.toThrow(
+    "changed since you opened it",
+  );
+  expect((await app.approvals(OWNER)).size).toBe(0);
+
+  await app.startNow(OWNER, epic.id, (await offeredNow(epic)).snapshot);
+  await settle();
+  expect([...(await app.approvals(OWNER)).keys()].sort()).toEqual(
+    [one.id, two.id].sort(),
+  );
+  expect(await firstOf(elsewhere)).toBeUndefined();
+});
+
+test.each([
+  ["Idea", "Spike now"],
+  ["Spike", "Research now"],
+])(
+  "%s runs as research and saves findings on the issue",
+  async (kind, label) => {
+    const task = issue("Look into the build times", { state: backlog });
+    task.labels.nodes.push({ ...testLabel, name: kind });
+    const wanted = await offeredNow(task);
+    expect(wanted.label).toBe(label);
+    await app.startNow(OWNER, task.id, wanted.snapshot);
+    await settle();
+    const run = await runOf(task);
+    expect(run.text).toContain("Research only.");
+    const fromMachine = await machine();
+    expect(
+      errorOf(
+        await fromMachine(ADD, {
+          run: run.id,
+          title: "Build it",
+          description: "Go",
+        }),
+      ),
+    ).toBe("not_allowed");
+    expect(
+      errorOf(
+        await fromMachine(REPORT, {
+          run: run.id,
+          is: "done",
+          words: "Findings",
+          pullRequest: pull(1),
+        }),
+      ),
+    ).toBe("not_allowed");
+    ok(
+      await fromMachine(REPORT, {
+        run: run.id,
+        is: "done",
+        words: "The slow part is building fixtures.",
+      }),
+    );
+    expect(task.comments.nodes.map(({ body }) => body)).toEqual([
+      expect.stringContaining("The slow part is building fixtures."),
+    ]);
+    expect(task.state?.type).toBe("completed");
+  },
+);
+
+test("A marked Clerk session cannot press Build now even with the valid form", async () => {
+  const task = issue("Only the owner presses this");
+  const action = await offeredNow(task);
+  const form = new FormData();
+  form.set("id", task.id);
+  form.set("snapshot", action.snapshot);
+  form.set("list", "/tasks");
+
+  const site = join(import.meta.dir, "../apps/mcp");
+  const clerkPath = Bun.resolveSync("@clerk/nextjs/server", site);
+  const clerk = await import(clerkPath);
+  const navigationPath = Bun.resolveSync("next/navigation", site);
+  const navigation = await import(navigationPath);
+  await mock.module(navigationPath, () => ({
+    ...navigation,
+    redirect: (path: string) => {
+      throw new Error(`redirect ${path}`);
+    },
+  }));
+  let claims: object = {};
+  const auth = Object.assign(() => clerk.auth(), {
+    protect: async () => ({
+      userId: OWNER,
+      sessionClaims: { azp: "https://tools.example.com", ...claims },
+    }),
+  });
+  await mock.module(clerkPath, () => ({ ...clerk, auth }));
+  try {
+    const { pressNow } = await import(
+      "../apps/mcp/app/(modules)/tasks/[id]/actions"
+    );
+    for (const marked of [
+      { act: { sub: "helper" } },
+      { agt: { id: "worker" } },
+    ]) {
+      claims = marked;
+      await expect(pressNow(form)).rejects.toThrow("redirect /not-allowed");
+    }
+    expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+    expect(
+      errorOf(
+        await asMuse("tasks_build_now", {
+          id: task.id,
+          snapshot: action.snapshot,
+        }),
+      ),
+    ).toBe("invalid_input");
+  } finally {
+    await mock.module(clerkPath, () => clerk);
+    await mock.module(navigationPath, () => navigation);
+  }
 });
