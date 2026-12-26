@@ -108,14 +108,27 @@ export async function changeSettings(
 }
 
 /** The owner's yes for one task. */
-export type Approved = Omit<typeof tasks.$inferSelect, "id" | "userId">;
+export type Approved = Omit<SavedApproval, "id" | "userId" | "labels"> & {
+  readonly labels: TaskLabelState | null;
+};
+
+type SavedApproval = typeof tasks.$inferSelect;
+
+/** A previous app can change the text while leaving the label snapshot behind. */
+const labelsOf = ({
+  labels,
+  version,
+}: Pick<SavedApproval, "labels" | "version">) =>
+  labels?.version === version ? labels.state : null;
 
 /** Every yes of this owner, by Linear's ID of the issue. */
 export async function approvals(
   userId: string,
 ): Promise<Map<string, Approved>> {
   const rows = await db().select().from(tasks).where(eq(tasks.userId, userId));
-  return new Map(rows.map((row) => [row.issueId, row]));
+  return new Map(
+    rows.map((row) => [row.issueId, { ...row, labels: labelsOf(row) }]),
+  );
 }
 
 /** The text that a yes is for. */
@@ -134,7 +147,14 @@ export async function approve(
   const said = { approvedAt, addedByRunId };
   await within
     .insert(tasks)
-    .values(texts.map((text) => ({ ...text, ...said, userId })))
+    .values(
+      texts.map(({ labels, ...text }) => ({
+        ...text,
+        ...said,
+        userId,
+        labels: labels ? { version: text.version, state: labels } : null,
+      })),
+    )
     .onConflictDoUpdate({
       target: [tasks.userId, tasks.issueId],
       set: {
@@ -328,16 +348,17 @@ export async function addTaskRun(
   run: NewRun,
 ): Promise<boolean> {
   return db().transaction(async (transaction) => {
+    const currentLabels = sql`case when ${tasks.labels}->>'version' = ${tasks.version} then (${tasks.labels}->'state')::jsonb end`;
     const saved = await transaction
       .update(tasks)
-      .set({ labels })
+      .set({ labels: { version: yes.version, state: labels } })
       .where(
         and(
           eq(tasks.userId, userId),
           eq(tasks.issueId, run.issueId),
           eq(tasks.version, yes.version),
           eq(tasks.approvedAt, yes.approvedAt),
-          sql`${tasks.labels}::jsonb is not distinct from ${yes.labels === null ? null : JSON.stringify(yes.labels)}::jsonb`,
+          sql`${currentLabels} is not distinct from ${yes.labels === null ? null : JSON.stringify(yes.labels)}::jsonb`,
         ),
       )
       .returning({ id: tasks.id });
@@ -364,11 +385,12 @@ export async function raiseRunLabels(
       eq(tasks.version, version),
     );
     const [approved] = await transaction
-      .select({ labels: tasks.labels })
+      .select({ labels: tasks.labels, version: tasks.version })
       .from(tasks)
       .where(ofTask)
       .for("update");
-    if (!approved?.labels) return undefined;
+    const saved = approved && labelsOf(approved);
+    if (!saved) return undefined;
     const ofRun = and(
       eq(runs.userId, userId),
       eq(runs.id, id),
@@ -388,8 +410,8 @@ export async function raiseRunLabels(
       .set({ routing: { ...run.routing, ...routing } })
       .where(ofRun);
     const labels = {
-      ...approved.labels,
-      routing: update(approved.labels.routing),
+      version,
+      state: { ...saved, routing: update(saved.routing) },
     };
     await transaction.update(tasks).set({ labels }).where(ofTask);
     return routing;

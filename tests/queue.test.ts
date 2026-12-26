@@ -21,7 +21,13 @@ import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { DEFAULT_POOLS } from "../apps/mcp/queue/pools";
 import { specsNote } from "../apps/mcp/queue/specs";
-import { MOST_TEXT, NEVER, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
+import {
+  MOST_TEXT,
+  NEVER,
+  NEVER_MAIN,
+  taskOf,
+  versionOf,
+} from "../apps/mcp/queue/text";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
@@ -1173,6 +1179,52 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
   ).toMatchObject({
     is: "no yes",
     labels: { risk: "Sensitive", raisedByScan: true },
+  });
+});
+
+test("labels from before a rollback cannot carry over to newly approved text", async () => {
+  const task = issue("Fix permissions on the gate");
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
+  expect(await startPlan()).toBe("done");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
+    ownerRoutine: true,
+    routing: { risk: "Routine" },
+  });
+
+  const description = "Fix permissions for a different group.";
+  task.description = description;
+  const version = versionOf({
+    id: task.id,
+    title: task.title,
+    description,
+    plan: PICKED.id,
+  });
+  // The old app saves the new yes without writing the labels column.
+  await database.query(
+    "update tasks set version = $1, approved_at = $2 where user_id = $3 and issue_id = $4",
+    [version, new Date(), OWNER, task.id],
+  );
+
+  const [plan] = await app.plansOf(OWNER);
+  expect(
+    plan?.tasks.find((line) => line.task === task.identifier),
+  ).toMatchObject({
+    is: "waiting for model",
+    labels: { risk: "Sensitive", raisedByScan: true, builderPool: "Standard" },
+  });
+  await app.saveSettings(OWNER, { pools: null });
+  await look();
+  expect((await runOf(task)).routing).toMatchObject({
+    risk: "Sensitive",
+    raisedByScan: true,
+    choice: { pool: "Standard", model: SONNET },
+  });
+  expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
+    ownerRoutine: false,
+    routing: { risk: "Sensitive" },
   });
 });
 
@@ -2904,6 +2956,26 @@ test("an exhausted pool stays visible while another pool can build", async () =>
       },
     }),
   );
+});
+
+test("a start-time rate limit frees its place for a task in another pool", async () => {
+  await app.saveSettings(OWNER, { workers: 1 });
+  const start = pretend.workers.start;
+  pretend.workers.start = async (job) => {
+    if (job.model === SONNET) throw new ToolError("rate_limited", "Try later.");
+    return start(job);
+  };
+  const light = issue("Oil the hinge", { priority: 1 });
+  light.labels = { nodes: [taskLabels.light] };
+  const standard = issue("Paint the fence", { priority: 2 });
+  expect(await startPlan()).toBe("done");
+  expect(await runOf(light)).toMatchObject({
+    state: "stopped",
+    attempt: 1,
+    modelBackAt: expect.any(Date),
+  });
+  expect(await runOf(standard)).toMatchObject({ state: "works", model: SOL });
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
 });
 
 test("the last failed builder's provider is avoided and the retry thinks one step harder", async () => {

@@ -608,33 +608,33 @@ Leave the rest empty, so they use the sign-ins that are there. The ID has to be 
 
 It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
 
-### Cached provider limits on Boris
+### Cached T3 Code provider limits
 
-`t3_usage_limits` is Off for every agent. Home Connection on Boris reads cached limits from the T3 Code virtual machine. The T3 Code owner first updates the running server to v0.1.18 or newer and uses the matching `t3` executable in the VM. [T3 Code usage commands](https://github.com/pingdotgg/t3code/blob/v0.1.18/docs/user/usage.md#read-usage-from-the-cli)
+`t3_usage_limits` is Off for every agent. Home Connection on the machine at home reads cached limits from the machine with T3 Code. Update the running T3 Code server to v0.1.18 or newer and use the matching `t3` executable. [T3 Code usage commands](https://github.com/pingdotgg/t3code/blob/v0.1.18/docs/user/usage.md#read-usage-from-the-cli)
 
-On the VM, install `jq` and copy [the usage script](../scripts/t3-usage-on-vm.sh) to `/usr/local/libexec/agent-tools-t3-usage.sh`, owned by root. The script runs `t3 usage limits` as T3 Code's Unix user using the command's temporary one-minute read session. It sends only the quota rows, with their original checked times. T3 Code may group several instances that use one subscription under a single label.
+On the machine with T3 Code, install `jq` and copy [the usage script](../scripts/t3-usage-on-vm.sh) to `/usr/local/libexec/agent-tools-t3-usage.sh`, owned by root. The script runs `t3 usage limits` as T3 Code's Unix user using the command's temporary one-minute read session. It sends only the quota rows, with their original checked times. T3 Code may group several instances that use one subscription under a single label.
 
-On the VM, save this as `/etc/systemd/system/agent-tools-t3-usage.socket`. Replace `192.168.122.14` with the VM's IPv4 address on its private network with Boris, and `192.168.122.1` with the address Boris connects from on that network.
+Save this as `/etc/systemd/system/agent-tools-t3-usage.socket` on the machine with T3 Code. Use its private IPv4 address for `<SERVER_IP>`, an available TCP port for `<PORT>`, and the IPv4 address that the machine at home connects from for `<CLIENT_IP>`.
 
 ```ini
 [Socket]
-ListenStream=192.168.122.14:48542
+ListenStream=<SERVER_IP>:<PORT>
 Accept=yes
 IPAddressDeny=any
-IPAddressAllow=192.168.122.1/32
+IPAddressAllow=<CLIENT_IP>/32
 
 [Install]
 WantedBy=sockets.target
 ```
 
-Save this as `/etc/systemd/system/agent-tools-t3-usage@.service`. Use the same Boris address in `ExecCondition`, T3 Code's Unix user in `User`, and the absolute path to the matching `t3` executable. If the server has a custom data directory, append `--base-dir /absolute/path` to `ExecStart`.
+Save this as `/etc/systemd/system/agent-tools-t3-usage@.service`. Use the same `<CLIENT_IP>` in `ExecCondition`, T3 Code's Unix user for `<SERVICE_USER>`, and the absolute path to the matching `t3` executable. If the server has a custom data directory, append `--base-dir /absolute/path` to `ExecStart`.
 
 ```ini
 [Service]
 Type=exec
-User=t3code
-ExecCondition=/usr/bin/test "${REMOTE_ADDR}" = 192.168.122.1
-ExecStart=/bin/bash /usr/local/libexec/agent-tools-t3-usage.sh /home/t3code/.local/bin/t3
+User=<SERVICE_USER>
+ExecCondition=/usr/bin/test "${REMOTE_ADDR}" = <CLIENT_IP>
+ExecStart=/bin/bash /usr/local/libexec/agent-tools-t3-usage.sh /absolute/path/to/t3
 StandardInput=null
 StandardOutput=socket
 StandardError=null
@@ -642,10 +642,10 @@ RuntimeMaxSec=20s
 NoNewPrivileges=yes
 ```
 
-1. On the VM, run `sudo systemctl daemon-reload` and `sudo systemctl enable --now agent-tools-t3-usage.socket`. Keep the listener on the private network and allow connections only from Boris.
-2. On Boris, run `agent-tools home-connection upgrade` once the release with this tool is available.
-3. On **Connectors → T3 Code**, connect T3 Code as above and save the VM endpoint under **Usage socket address**, for example `192.168.122.14:48542`.
-4. On **Agents**, open Akira, expand **T3 Code**, and set **Read cached usage limits** to **Allow**.
+1. On the machine with T3 Code, run `sudo systemctl daemon-reload` and `sudo systemctl enable --now agent-tools-t3-usage.socket`. Keep the listener on the private network and allow connections only from the machine at home.
+2. On the machine at home, run `agent-tools home-connection upgrade` once the release with this tool is available.
+3. On **Connectors → T3 Code**, connect T3 Code as above and save `<SERVER_IP>:<PORT>` under **Usage socket address**, using the values from the socket unit.
+4. On **Agents**, open the agent that you choose, expand **T3 Code**, and set **Read cached usage limits** to **Allow**.
 
 ## Home Connection
 

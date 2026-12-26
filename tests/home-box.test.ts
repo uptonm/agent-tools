@@ -956,7 +956,7 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
   const {
     rows: [row],
   } = await database.query(
-    "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, 'Akira', 'https://agent.example/callback', now()) returning id",
+    "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, 'Example Agent', 'https://agent.example/callback', now()) returning id",
     [OWNER, clientId],
   );
   const agentToken = stack.clerk.issueToken(clientId, OWNER, {
@@ -1020,7 +1020,7 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     );
     expect(reports).toEqual([]);
     await clients.saveSettings(owner, "t3-code", {
-      usageAddress: "203.0.113.42:48542",
+      usageAddress: "203.0.113.42:12345",
     });
     expect((await call()).text).toStartWith(
       "invalid_input: Enter the private IPv4 address",
