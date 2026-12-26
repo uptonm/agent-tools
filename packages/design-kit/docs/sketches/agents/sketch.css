@@ -1,0 +1,437 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--bg-sidebar);
+  color: var(--text);
+  font: var(--text-ui);
+}
+
+.sketch {
+  --setup-width: 356px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow-wrap: anywhere;
+  background: var(--bg-sidebar);
+}
+
+.sketch .ls-shell {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  background: transparent;
+  pointer-events: none;
+}
+
+.sketch .ls-shell > :where(*) {
+  pointer-events: auto;
+}
+
+.sketch .ls-shell > .frame {
+  transition: margin-right 0.3s var(--ease-sheet);
+}
+
+.sketch.uncovered .ls-shell > .frame {
+  margin-right: var(--setup-width);
+}
+
+.sketch.uncovered .setup-trigger {
+  display: none;
+}
+
+.corner {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-20);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: var(--bar);
+}
+
+.under {
+  position: absolute;
+  inset: calc(var(--bar) + var(--space-8)) 0 0 auto;
+  width: var(--setup-width);
+  padding: var(--space-16) var(--space-16) var(--space-24);
+  overflow-y: auto;
+}
+
+.sketch .scroll,
+.under,
+.ls-sheet .bd,
+.ls-dialog .bd {
+  /* Keep the document and both overlay scrollers from bouncing at their ends. */
+  overscroll-behavior: none;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  background-clip: padding-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+}
+
+.brand {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: var(--radius-4);
+  background: var(--text);
+  color: var(--bg-sidebar);
+}
+
+.sketch .ls-tabbar {
+  display: none;
+}
+
+.roster {
+  display: grid;
+  gap: var(--space-24);
+  width: min(100%, 1060px);
+  margin-inline: auto;
+  padding: var(--space-16) var(--space-16) var(--space-24);
+}
+
+.roster h2,
+.setup-content h2,
+.first h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.roster section > h2 {
+  margin-bottom: var(--space-8);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.allowed-head {
+  margin-bottom: var(--space-8);
+}
+
+.section-count {
+  margin-left: var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.progress-stat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.progress {
+  flex: none;
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 3px;
+  transform: rotate(-90deg);
+}
+
+.progress circle:first-child {
+  stroke: var(--success-tint);
+}
+
+.waiting {
+  padding: var(--space-8);
+  border: var(--hairline) solid var(--accent);
+  border-radius: var(--radius-12);
+  background: var(--info-tint);
+}
+
+.waiting-head {
+  padding: var(--space-4) var(--space-4) var(--space-8);
+}
+
+.waiting p,
+.setup-content p,
+.first p {
+  margin: var(--space-4) 0 0;
+  color: var(--text-muted);
+}
+
+.agent-list,
+.preset-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waiting .agent-list {
+  border-radius: var(--radius-8);
+  background: var(--bg-panel);
+}
+
+.agent-row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  gap: var(--space-12);
+  align-items: center;
+  min-height: var(--row-lg);
+  padding: var(--space-12);
+}
+
+.agent-row + .agent-row,
+.preset-list li + li {
+  border-top: var(--hairline) solid var(--border);
+}
+
+.kind {
+  display: inline-flex;
+  gap: var(--space-4);
+  align-items: center;
+  width: fit-content;
+  padding: 0 var(--space-8);
+  border: var(--hairline) solid
+    color-mix(in srgb, currentColor 34%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.kind.info {
+  color: var(--info);
+}
+
+.kind.violet {
+  color: var(--violet);
+}
+
+.identity {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.identity .own-address,
+.state,
+.preset-description,
+.preset-access {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.row-end,
+.refusal-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.row-end > .ls-btn {
+  justify-self: end;
+}
+
+.refusal summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.refusal summary::-webkit-details-marker {
+  display: none;
+}
+
+.refusal-action {
+  padding-inline: var(--space-8);
+  font: var(--text-caption);
+}
+
+.refusal[open] summary .refusal-action svg {
+  transform: rotate(180deg);
+}
+
+.refusal-details {
+  padding: 0 var(--space-12) var(--space-12);
+}
+
+.refusal-details code {
+  white-space: nowrap;
+}
+
+.setup-content,
+.connect {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.setup-content {
+  gap: var(--space-24);
+}
+
+.presets > p {
+  margin-bottom: var(--space-8);
+}
+
+.preset {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-8);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-8) var(--space-12);
+  text-align: start;
+}
+
+.preset:hover,
+.refusal summary:hover {
+  background: var(--bg-hover);
+}
+
+.preset-name {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.preset :is(.preset-description, .preset-access) {
+  grid-column: 2 / -1;
+}
+
+.connect {
+  justify-items: start;
+}
+
+.connect > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.connect ol {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding-inline-start: var(--space-20);
+}
+
+.connect p {
+  margin: 0;
+}
+
+.connect .ls-copy {
+  width: 100%;
+}
+
+.first {
+  padding: var(--space-8);
+}
+
+.modal-content {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.modal-content p {
+  margin: 0;
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+@media (width <= 768px) {
+  .sketch .ls-tabbar {
+    display: flex;
+  }
+
+  .sketch .ls-pagehead {
+    flex-wrap: wrap;
+    gap: 0 var(--space-8);
+    padding: var(--space-4) var(--space-12);
+  }
+
+  .sketch .ls-pagehead .a {
+    flex-wrap: wrap;
+    gap: 0 var(--space-8);
+  }
+
+  .sketch .ls-btn {
+    min-height: var(--touch);
+  }
+
+  .ls-sheet .shut {
+    width: var(--touch);
+    height: var(--touch);
+  }
+
+  .roster {
+    gap: var(--space-24);
+    padding: var(--space-12) var(--space-12) var(--space-24);
+  }
+
+  .agent-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-4) var(--space-8);
+    padding: var(--space-8) var(--space-12);
+  }
+
+  .agent-row .identity {
+    display: contents;
+  }
+
+  .agent-row .own-name {
+    grid-area: 1 / 1;
+  }
+
+  .agent-row .agent-kind {
+    grid-area: 1 / 2;
+  }
+
+  .agent-row .own-address,
+  .row-end {
+    grid-column: 1 / -1;
+  }
+
+  .row-end {
+    justify-content: space-between;
+    min-height: var(--touch);
+  }
+
+  .preset {
+    min-height: var(--touch);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sketch .ls-shell > .frame {
+    transition: none;
+  }
+}
