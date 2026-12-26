@@ -1,5 +1,6 @@
 import {
   AppShell,
+  Avatar,
   BottomSheet,
   BottomTabBar,
   Breadcrumb,
@@ -25,96 +26,62 @@ const usagePage = { path: "/usage", icon: "clock", label: "Usage" };
 
 const endpoint = "https://tools.example.com/mcp";
 
+type Setting = "Allow" | "Ask" | "Off";
 type Agent = {
   id: string;
   name: string;
+  provider: "muse" | "claude";
+  origin: string;
   returnsTo: string;
   state: string;
-  access?: string;
-  permissions?: { reads: string; writes: string };
+  signedIn: string;
+  preset: string;
 };
 
-const waiting: Agent = {
+const muse: Agent = {
+  id: "muse",
+  name: "Muse (Akira)",
+  provider: "muse",
+  origin: "agent.meta.ai",
+  returnsTo: "https://agent.meta.ai/oauth/callback",
+  state: "8 min ago",
+  signedIn: "Dec 18",
+  preset: "Custom",
+};
+const claude: Agent = {
   id: "claude",
   name: "Claude",
+  provider: "claude",
+  origin: "claude.ai",
   returnsTo: "https://claude.ai/api/mcp/auth_callback",
-  state: "Signed in 8m ago",
-  access: "No tool access yet",
+  state: "Yesterday",
+  signedIn: "Dec 21",
+  preset: "Look only",
 };
-const allowed: Agent[] = [
-  {
-    id: "chatgpt",
-    name: "ChatGPT",
-    returnsTo: "https://chatgpt.com/connector/oauth/callback",
-    state: "Used 12m ago",
-    permissions: { reads: "12 Allow", writes: "2 Allow, 10 Ask" },
-  },
-  {
-    id: "muse",
-    name: "Muse",
-    returnsTo: "https://muse.example.com/oauth/agent-tools/callback",
-    state: "Used 2h ago",
-    permissions: { reads: "8 Allow", writes: "5 Ask" },
-  },
-  {
-    id: "calendar",
-    name: "Calendar assistant",
-    returnsTo:
-      "https://calendar.example.com/integrations/agent-tools/oauth/callback",
-    state: "Never used",
-    permissions: { reads: "4 Allow", writes: "Off" },
-  },
-  {
-    id: "projects",
-    name: "Project assistant",
-    returnsTo: "https://projects.example.com/oauth/callback",
-    state: "Used yesterday",
-    permissions: { reads: "6 Allow", writes: "1 Allow, 4 Ask" },
-  },
-  {
-    id: "notes",
-    name: "Notes assistant",
-    returnsTo: "https://notes.example.com/oauth/callback",
-    state: "Used Dec 23",
-    permissions: { reads: "9 Allow", writes: "Off" },
-  },
-  {
-    id: "research",
-    name: "Research assistant",
-    returnsTo: "https://research.example.com/oauth/callback",
-    state: "Used 3h ago",
-    permissions: { reads: "7 Allow, 2 Off", writes: "Off" },
-  },
-  {
-    id: "inbox",
-    name: "Inbox assistant",
-    returnsTo: "https://mail.example.com/oauth/callback",
-    state: "Used 4h ago",
-    permissions: { reads: "5 Allow", writes: "2 Ask, 3 Off" },
-  },
-  {
-    id: "build",
-    name: "Build assistant",
-    returnsTo: "https://build.example.com/oauth/callback",
-    state: "Used yesterday",
-    permissions: { reads: "10 Allow", writes: "3 Allow, 2 Ask" },
-  },
-];
+const waiting: Agent = {
+  ...claude,
+  id: "claude-sign-in",
+  name: "Claude · new sign-in",
+  state: "3 min ago",
+  signedIn: "3 min ago",
+  preset: "Custom",
+};
 const disconnected: Agent = {
-  id: "workspace",
-  name: "Workspace helper",
-  returnsTo: "https://workspace.example.com/oauth/callback",
-  state: "Disconnected Dec 18",
-  access: "Access removed",
+  ...claude,
+  id: "claude-old",
+  name: "Claude · previous sign-in",
+  state: "Disconnected Dec 19",
 };
 const refusal = {
-  id: "notebook",
-  name: "Research notebook",
-  returnsTo: "https://notebook.example.com/connectors/oauth/callback",
-  clientId: "notebook-client-024",
-  state: "Tried 22m ago",
-  access: "Sign-in could not be verified",
+  ...claude,
+  id: "claude-failed",
+  name: "Claude · failed sign-in",
+  clientId: "sample-claude-client",
+  state: "Tried Dec 20",
 };
+const allowed = [muse, claude];
+const agents = [...allowed, waiting, disconnected];
+
 const presets = [
   {
     name: "Standard",
@@ -142,93 +109,89 @@ const presets = [
   },
 ];
 
-function Progress({ complete, total }: { complete: number; total: number }) {
-  return (
-    <svg
-      className="progress"
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <circle
-        cx="12"
-        cy="12"
-        r="9"
-        pathLength="100"
-        strokeDasharray={`${(100 * complete) / total} 100`}
-      />
-    </svg>
-  );
-}
-
-const agents = [waiting, ...allowed, disconnected];
-const settings = ["Allow", "Ask", "Off"];
+const settings: Setting[] = ["Allow", "Ask", "Off"];
 const services = [
   {
-    name: "Google Calendar",
-    icon: "calendar",
-    reads: "Allow",
-    writes: "Ask",
+    name: "Gmail",
     tools: [
-      { name: "List events", column: "Reads", setting: "Allow" },
-      { name: "Create an event", column: "Writes", setting: "Ask" },
-      { name: "Delete an event", column: "Writes", setting: "Off" },
-      { name: "Find a calendar", column: "Reads", setting: "Allow" },
-      { name: "Check availability", column: "Reads", setting: "Allow" },
-      { name: "Update an event", column: "Writes", setting: "Ask" },
+      { name: "Read mail", kind: "Read", muse: "Allow", claude: "Off" },
+      { name: "Send mail", kind: "Write", muse: "Ask", claude: "Off" },
+      { name: "Delete mail", kind: "Write", muse: "Off", claude: "Off" },
     ],
   },
   {
-    name: "GitHub",
-    icon: "code",
-    reads: "Allow",
-    writes: "Ask",
+    name: "Calendar",
     tools: [
-      { name: "List pull requests", column: "Reads", setting: "Allow" },
-      { name: "Open a pull request", column: "Writes", setting: "Ask" },
+      { name: "List events", kind: "Read", muse: "Allow", claude: "Allow" },
+      { name: "Create events", kind: "Write", muse: "Ask", claude: "Off" },
+    ],
+  },
+  {
+    name: "Drive",
+    tools: [
+      { name: "Read files", kind: "Read", muse: "Allow", claude: "Allow" },
+      { name: "Share files", kind: "Write", muse: "Off", claude: "Off" },
     ],
   },
   {
     name: "Linear",
+    tools: [
+      { name: "Read issues", kind: "Read", muse: "Allow", claude: "Allow" },
+      { name: "Create issues", kind: "Write", muse: "Allow", claude: "Off" },
+      { name: "Update issues", kind: "Write", muse: "Ask", claude: "Off" },
+    ],
+  },
+  {
+    name: "GitHub",
+    tools: [
+      { name: "Read pull requests", kind: "Read", muse: "Off", claude: "Off" },
+      {
+        name: "Merge pull requests",
+        kind: "Write",
+        muse: "Off",
+        claude: "Off",
+      },
+    ],
+  },
+] as const;
+type Tool = (typeof services)[number]["tools"][number];
+type Access = (tool: Tool) => Setting;
+
+const events = [
+  {
+    agent: "muse",
+    title: "Created a Linear issue",
+    context: "Muse · Allowed",
+    time: "8 min ago",
     icon: "checklist",
-    reads: "Allow",
-    writes: "Allow",
-    tools: [
-      { name: "Find issues", column: "Reads", setting: "Allow" },
-      { name: "Create an issue", column: "Writes", setting: "Allow" },
-    ],
   },
   {
-    name: "Tasks",
-    icon: "layers",
-    reads: "Off",
-    writes: "Off",
-    tools: [
-      { name: "List tasks", column: "Reads", setting: "Off" },
-      { name: "Start a task", column: "Writes", setting: "Off" },
-    ],
+    agent: "muse",
+    title: "Changed Gmail sending to Ask",
+    context: "Mike · Permission change",
+    time: "34 min ago",
+    icon: "settings",
   },
   {
-    name: "Gmail",
-    icon: "inbox",
-    reads: "Allow",
-    writes: "Off",
-    tools: [
-      { name: "Find mail", column: "Reads", setting: "Allow" },
-      { name: "Send mail", column: "Writes", setting: "Off" },
-    ],
+    agent: "claude",
+    title: "Read a calendar",
+    context: "Claude · Allowed",
+    time: "Yesterday",
+    icon: "calendar",
   },
   {
-    name: "Google Drive",
-    icon: "file",
-    reads: "Allow",
-    writes: "Ask",
-    tools: [
-      { name: "List files", column: "Reads", setting: "Allow" },
-      { name: "Share a file", column: "Writes", setting: "Ask" },
-    ],
+    agent: "claude",
+    title: "Paused Claude",
+    context: "Mike · Access change",
+    time: "Yesterday",
+    icon: "pause",
+  },
+  {
+    agent: "claude",
+    title: "Approved Claude’s sign-in",
+    context: "Mike · Sign-in",
+    time: "Dec 21",
+    icon: "lock",
   },
 ];
 const linkTo = (id: string) => `#/${id}`;
@@ -237,32 +200,18 @@ function CompactRow({
   id,
   name,
   access,
-  permissions,
   state,
   action,
 }: Pick<Agent, "id" | "name" | "state"> & {
   access?: string;
-  permissions?: Agent["permissions"];
   action?: ReactNode;
 }) {
   return (
-    <li className={`compact-row ${permissions ? "permission-row" : ""}`}>
+    <li className="compact-row">
       <a className="agent-link" href={linkTo(id)}>
         <span className="own-name whole">{name}</span>
       </a>
       {access && <span className="access">{access}</span>}
-      {permissions && (
-        <div className="permission-summary">
-          <span>
-            <span className="mobile-label">Reads </span>
-            {permissions.reads}
-          </span>
-          <span>
-            <span className="mobile-label">Writes </span>
-            {permissions.writes}
-          </span>
-        </div>
-      )}
       <span className="state" aria-live="polite">
         {state}
       </span>
@@ -327,78 +276,170 @@ function Setup() {
   );
 }
 
-function Permissions({ startOff = false }: { startOff?: boolean }) {
-  const [service, setService] = useState(services[0]?.name);
-  const selected = services.find(({ name }) => name === service);
+function Identity({ agent, large }: { agent: Agent; large?: boolean }) {
   return (
-    <div className="permission-grid">
-      <section>
-        <h2>By service</h2>
-        <Card flush>
-          <div className="service-grid column-labels">
-            <span>Service</span>
-            <span>Reads</span>
-            <span>Writes</span>
-          </div>
-          {services.map((item) => (
-            <div
-              className={`service-grid service-line ${item.name === service ? "selected" : ""}`}
-              key={item.name}
-            >
-              <Button
-                size="sm"
-                icon={item.icon}
-                variant="ghost"
-                aria-pressed={item.name === service}
-                onClick={() => setService(item.name)}
-              >
-                {item.name}
-              </Button>
-              <div className="permission-choice">
-                <span className="mobile-label">Reads</span>
-                <SegmentedControl
-                  label={`${item.name} reads`}
-                  options={settings}
-                  defaultValue={startOff ? "Off" : item.reads}
-                />
-              </div>
-              <div className="permission-choice">
-                <span className="mobile-label">Writes</span>
-                <SegmentedControl
-                  label={`${item.name} writes`}
-                  options={settings}
-                  defaultValue={startOff ? "Off" : item.writes}
-                />
-              </div>
-            </div>
-          ))}
-        </Card>
-      </section>
-      {selected && (
-        <section key={selected.name}>
-          <h2>By tool · {selected.name}</h2>
-          <Card flush>
-            <div className="tool-grid column-labels">
-              <span>Tool</span>
-              <span>Access</span>
-            </div>
-            {selected.tools.map((item) => (
-              <div className="tool-grid service-line" key={item.name}>
-                <span>
-                  {item.name}
-                  <small>{item.column}</small>
-                </span>
-                <SegmentedControl
-                  label={item.name}
-                  options={settings}
-                  defaultValue={startOff ? "Off" : item.setting}
-                />
-              </div>
-            ))}
-          </Card>
-        </section>
+    <div className="identity-lockup">
+      {agent.provider === "claude" ? (
+        <span className={`provider-mark ${large ? "large" : ""}`}>
+          <img src="/claude.svg" alt="" />
+        </span>
+      ) : (
+        <Avatar name="Muse" square size={large ? 42 : 32} />
       )}
+      <div>
+        {large ? (
+          <h1>{agent.name}</h1>
+        ) : (
+          <span className="identity-name">{agent.name}</span>
+        )}
+        <span className="origin">{agent.origin} · MCP sign-in</span>
+      </div>
     </div>
+  );
+}
+
+function Posture({ access }: { access: Access }) {
+  const tools = services.flatMap(({ tools }) => [...tools] as Tool[]);
+  const counts = settings.map(
+    (setting) => tools.filter((tool) => access(tool) === setting).length,
+  );
+  return (
+    <div className="posture">
+      <div className="posture-heading">
+        <span>Tool permissions</span>
+        <span>{tools.length} tools</span>
+      </div>
+      <div className="posture-track" aria-hidden="true">
+        {settings.map((setting, i) => (
+          <span
+            key={setting}
+            className={setting.toLowerCase()}
+            style={{ flexGrow: counts[i] }}
+          />
+        ))}
+      </div>
+      <div className="posture-legend">
+        {settings.map((setting, i) => (
+          <span key={setting}>
+            <strong>{counts[i]}</strong> {setting}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AccessSummary({ access }: { access: Access }) {
+  const reads = services
+    .filter(({ tools }) =>
+      tools.some((tool) => tool.kind === "Read" && access(tool) === "Allow"),
+    )
+    .map(({ name }) => name);
+  const writes = (setting: Setting) =>
+    services.flatMap(({ name, tools }) =>
+      tools
+        .filter((tool) => tool.kind === "Write" && access(tool) === setting)
+        .map((tool) => `${tool.name} in ${name}`),
+    );
+  const openWrites = writes("Allow");
+  const askWrites = writes("Ask");
+  return (
+    <dl className="access-summary">
+      <div>
+        <dt>Read without asking</dt>
+        <dd>{reads.join(", ") || "None"}</dd>
+      </div>
+      <div>
+        <dt>Writes ask first</dt>
+        <dd>{askWrites.join(" · ") || "None"}</dd>
+      </div>
+      <div>
+        <dt>Write without asking</dt>
+        <dd className={openWrites.length ? "open-write" : undefined}>
+          {openWrites.join(" · ") || "None"}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function Timeline({ agent }: { agent?: Agent }) {
+  const shown = agent
+    ? events.filter((event) => event.agent === agent.id)
+    : events;
+  return (
+    <section className="timeline">
+      <h2>Recent access</h2>
+      {shown.length ? (
+        <Card flush>
+          <ol>
+            {shown.map((event) => (
+              <li key={event.title}>
+                <Icon name={event.icon} size={14} />
+                <div>
+                  <strong>{event.title}</strong>
+                  <p>{event.context}</p>
+                </div>
+                <span>{event.time}</span>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      ) : (
+        <p className="subtle">No tool calls yet.</p>
+      )}
+    </section>
+  );
+}
+
+function Permissions({
+  access,
+  onChange,
+}: {
+  access: Access;
+  onChange: (tool: Tool, setting: Setting) => void;
+}) {
+  return (
+    <section className="service-permissions">
+      <h2>Permissions by service</h2>
+      <Card flush>
+        {services.map(({ name, tools }) => {
+          const allowed = tools.filter(
+            (tool) => access(tool) === "Allow",
+          ).length;
+          const ask = tools.filter((tool) => access(tool) === "Ask").length;
+          return (
+            <details key={name} name="agent-services" open={name === "Gmail"}>
+              <summary>
+                <Icon name="chevron-right" size={14} />
+                <strong>{name}</strong>
+                <span>
+                  {allowed === 0 && ask === 0
+                    ? "All off"
+                    : `${allowed} Allow · ${ask} Ask · ${tools.length - allowed - ask} Off`}
+                </span>
+              </summary>
+              <ul>
+                {tools.map((tool) => (
+                  <li key={tool.name}>
+                    <div>
+                      {tool.name}
+                      <small>{tool.kind}</small>
+                    </div>
+                    <SegmentedControl
+                      label={tool.name}
+                      options={settings}
+                      value={access(tool)}
+                      onChange={(value) => onChange(tool, value as Setting)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          );
+        })}
+      </Card>
+    </section>
   );
 }
 
@@ -409,22 +450,19 @@ export function Sketch() {
   useEffect(() => {
     function updateRoute() {
       setRoute(decodeURIComponent(location.hash.slice(2)));
+      document.querySelector(".frame > .scroll")?.scrollTo(0, 0);
     }
     window.addEventListener("hashchange", updateRoute);
     return () => window.removeEventListener("hashchange", updateRoute);
   }, []);
   const view = new URLSearchParams(location.search).get("view");
   const [allPaused, setAllPaused] = useState(view === "paused");
-  const [paused, setPaused] = useState(() => new Set(["muse"]));
+  const [paused, setPaused] = useState(() => new Set(["claude"]));
   const [removed, setRemoved] = useState(() => new Set<string>());
   const [showMore, setShowMore] = useState(false);
   const [confirmAgent, setConfirmAgent] = useState<Agent | null>(null);
   const [approvedWaiting, setApprovedWaiting] = useState(false);
-  const waitingWithAccess = {
-    ...waiting,
-    permissions: { reads: "Off", writes: "Off" },
-    state: "Never used",
-  };
+  const waitingWithAccess = { ...waiting, state: "Never used" };
   const available = approvedWaiting ? [waitingWithAccess, ...allowed] : allowed;
   const connected = available.filter(({ id }) => !removed.has(id));
   const former = [
@@ -450,12 +488,35 @@ export function Sketch() {
   const onRoster = title === "Agents";
   const empty = view === "empty";
   const loading = view === "loading";
+  const [selectedPresets, setSelectedPresets] = useState<
+    Record<string, string>
+  >({});
+  const [overrides, setOverrides] = useState<Record<string, Setting>>({});
+  const accessFor =
+    (agent: Agent): Access =>
+    (tool) =>
+      overrides[`${agent.id}/${tool.name}`] ??
+      (agent.id === waiting.id ? "Off" : tool[agent.provider]);
+  function applyPreset(agent: Agent, name: string) {
+    setSelectedPresets((current) => ({ ...current, [agent.id]: name }));
+    if (name === "Custom") return;
+    const entries = services
+      .flatMap(({ tools }) => [...tools] as Tool[])
+      .map((tool) => {
+        const setting = name === "Standard" ? tool.muse : tool.claude;
+        return [`${agent.id}/${tool.name}`, setting] as const;
+      });
+    setOverrides((current) => ({ ...current, ...Object.fromEntries(entries) }));
+  }
+  function changeAccess(agent: Agent, tool: Tool, value: Setting) {
+    setSelectedPresets((current) => ({ ...current, [agent.id]: "Custom" }));
+    setOverrides((current) => ({
+      ...current,
+      [`${agent.id}/${tool.name}`]: value,
+    }));
+  }
   const stateFor = (agent: Agent) =>
-    allPaused
-      ? "Paused for all"
-      : paused.has(agent.id)
-        ? "Paused"
-        : agent.state;
+    allPaused ? "Paused for all" : paused.has(agent.id) ? "Paused" : "Active";
   function toggle(id: string) {
     setPaused((before) => {
       const next = new Set(before);
@@ -522,29 +583,31 @@ export function Sketch() {
                 />
               )
             }
-            actions={
-              onRoster && (
-                <>
-                  {!empty && !loading && connected.length > 0 && (
-                    <Button
-                      size="sm"
-                      icon={allPaused ? "play" : "pause"}
-                      onClick={() => setAllPaused(!allPaused)}
-                    >
-                      {allPaused ? "Resume all agents" : "Pause all agents"}
-                    </Button>
-                  )}
-                  <Button size="sm" icon="settings" href="#/setup">
-                    Setup
-                  </Button>
-                </>
-              )
-            }
           />
         }
       >
         {onRoster && (
-          <div className="page roster" key="roster">
+          <div className="page access-page" key="roster">
+            <div className="access-mast">
+              <div>
+                <h1>Agent access</h1>
+                <p className="subtle">Sample permissions and activity</p>
+              </div>
+              <div className="mast-actions">
+                {!empty && !loading && connected.length > 0 && (
+                  <Button
+                    size="sm"
+                    icon={allPaused ? "play" : "pause"}
+                    onClick={() => setAllPaused(!allPaused)}
+                  >
+                    {allPaused ? "Resume all agents" : "Pause all agents"}
+                  </Button>
+                )}
+                <Button size="sm" icon="settings" href="#/setup">
+                  Setup
+                </Button>
+              </div>
+            </div>
             {loading ? (
               <Card>
                 <div role="status" aria-label="Loading agents">
@@ -557,18 +620,22 @@ export function Sketch() {
               <>
                 {allPaused && (
                   <InlineAlert tone="warning" title="All agents are paused">
-                    Resume all to restore each agent’s own pause setting.
+                    Resume all restores individual pause settings. Running
+                    workers continue and new queue work waits.
                   </InlineAlert>
                 )}
-                {hasWaiting && (
-                  <section className="waiting">
-                    <h2>
-                      Waiting for you <span className="count">1</span>
-                    </h2>
-                    <ul className="rows">
-                      <CompactRow
-                        {...waiting}
-                        action={
+                <div className="access-layout">
+                  <div className="access-main">
+                    {hasWaiting && (
+                      <section className="decision">
+                        <div className="decision-heading">
+                          <Icon name="inbox" size={16} />
+                          <h2>Waiting for your decision</h2>
+                          <span>Signed in {waiting.state}</span>
+                        </div>
+                        <Identity agent={waiting} />
+                        <p>This sign-in starts with all tools Off.</p>
+                        <div className="detail-actions">
                           <Button
                             size="sm"
                             variant="primary"
@@ -576,167 +643,241 @@ export function Sketch() {
                           >
                             Choose settings
                           </Button>
-                        }
-                      />
-                    </ul>
-                  </section>
-                )}
-                <section>
-                  <div className="section-head">
-                    <h2>Allowed</h2>
-                    <span className="progress-stat">
-                      {connected.length + Number(hasWaiting) > 0 && (
-                        <Progress
-                          complete={connected.length}
-                          total={connected.length + Number(hasWaiting)}
-                        />
-                      )}
-                      {connected.length} of{" "}
-                      {connected.length + Number(hasWaiting)} sign-ins allowed
-                    </span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setConfirmAgent(waiting)}
+                          >
+                            Decline
+                          </Button>
+                        </div>
+                      </section>
+                    )}
+                    <section>
+                      <div className="section-head">
+                        <h2>Signed-in agents</h2>
+                        <span className="subtle">
+                          {connected.length} allowed
+                        </span>
+                      </div>
+                      <div className="agent-cards">
+                        {connected.map((agent) => {
+                          const state = stateFor(agent);
+                          const access = accessFor(agent);
+                          return (
+                            <article className="agent-profile" key={agent.id}>
+                              <header>
+                                <a href={linkTo(agent.id)}>
+                                  <Identity agent={agent} />
+                                </a>
+                                <span
+                                  className={`access-state ${state === "Active" ? "active" : "paused"}`}
+                                >
+                                  {state}
+                                </span>
+                              </header>
+                              <AccessSummary access={access} />
+                              <Posture access={access} />
+                              <footer>
+                                <span>Last used · {agent.state}</span>
+                                {pauseButton(agent)}
+                              </footer>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                    <section className="history">
+                      <h2>Other sign-ins</h2>
+                      <Card flush>
+                        <ul className="rows">
+                          {former.map((agent) => (
+                            <CompactRow
+                              key={agent.id}
+                              id={agent.id}
+                              name={agent.name}
+                              state={
+                                removed.has(agent.id)
+                                  ? "Disconnected just now"
+                                  : agent.state
+                              }
+                            />
+                          ))}
+                          <CompactRow
+                            id={refusal.id}
+                            name={refusal.name}
+                            state={refusal.state}
+                          />
+                        </ul>
+                      </Card>
+                    </section>
                   </div>
-                  <Card flush>
-                    <div className="permission-head column-labels">
-                      <span>Agent</span>
-                      <span>Reads</span>
-                      <span>Writes</span>
-                      <span>Last used / state</span>
-                      <span />
-                    </div>
-                    <ul className="rows">
-                      {connected.map((agent) => (
-                        <CompactRow
-                          key={agent.id}
-                          {...agent}
-                          state={stateFor(agent)}
-                          action={pauseButton(agent)}
-                        />
-                      ))}
-                    </ul>
-                  </Card>
-                  <p className="subtle scope">
-                    T3 workers use machine access and keep running.
-                  </p>
-                </section>
-                <section>
-                  <h2>
-                    Disconnected <span className="count">{former.length}</span>
-                  </h2>
-                  <Card flush>
-                    <ul className="rows">
-                      {former.map((agent) => (
-                        <CompactRow
-                          key={agent.id}
-                          id={agent.id}
-                          name={agent.name}
-                          state={
-                            removed.has(agent.id)
-                              ? "Disconnected just now"
-                              : agent.state
-                          }
-                        />
-                      ))}
-                    </ul>
-                  </Card>
-                </section>
-                <section>
-                  <h2>
-                    Couldn’t connect <span className="count">1</span>
-                  </h2>
-                  <Card flush>
-                    <ul className="rows">
-                      <CompactRow
-                        id={refusal.id}
-                        name={refusal.name}
-                        state={refusal.state}
-                      />
-                    </ul>
-                  </Card>
-                </section>
+                  <aside className="access-rail">
+                    <section className="machine-access">
+                      <div className="section-head">
+                        <h2>
+                          <Icon name="laptop" size={16} /> Queue workers
+                        </h2>
+                        <span className="access-state machine">
+                          Machine access
+                        </span>
+                      </div>
+                      <p>
+                        T3 workers and the CLI on signed-in machines act as you.
+                      </p>
+                      <p>
+                        Pause all keeps individual settings. Workers already
+                        running continue, and new work waits for Resume all.
+                      </p>
+                      <div className="machine-links">
+                        <span>
+                          <Icon name="laptop" size={13} /> Managed in Machines
+                        </span>
+                        <span>
+                          <Icon name="checklist" size={13} /> Queue in Tasks
+                        </span>
+                      </div>
+                    </section>
+                    <Timeline />
+                  </aside>
+                </div>
               </>
             )}
           </div>
         )}
         {activeAgent && (
-          <div className="page" key={activeAgent.id}>
-            <section>
-              <div className="section-head detail-head">
-                <h1 className="own-name whole">{activeAgent.name}</h1>
-                <span className="detail-actions">
-                  {permitted && (
+          <div className="page access-page agent-page" key={activeAgent.id}>
+            <header className="profile-heading">
+              <Identity agent={activeAgent} large />
+              <span
+                className={`access-state ${permitted && stateFor(activeAgent) === "Active" ? "active" : "paused"}`}
+              >
+                {permitted
+                  ? stateFor(activeAgent)
+                  : pending
+                    ? "Waiting"
+                    : "Disconnected"}
+              </span>
+            </header>
+            <div className="profile-meta">
+              <span>
+                Signed in <strong>{activeAgent.signedIn}</strong>
+              </span>
+              <span>
+                Last used <strong>{permitted ? activeAgent.state : "—"}</strong>
+              </span>
+            </div>
+            <div className="access-layout">
+              <div className="access-main">
+                <section className="effective">
+                  <h2>
+                    {permitted && stateFor(activeAgent) === "Active"
+                      ? "Effective access"
+                      : pending
+                        ? "Proposed access"
+                        : permitted
+                          ? "Access when resumed"
+                          : "Access removed"}
+                  </h2>
+                  {!permitted && !pending ? (
+                    <p className="subtle">This sign-in has no access.</p>
+                  ) : (
                     <>
-                      {pauseButton(activeAgent)}
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={() => setConfirmAgent(activeAgent)}
-                      >
-                        Disconnect
-                      </Button>
+                      {permitted && stateFor(activeAgent) !== "Active" && (
+                        <p className="subtle">
+                          Tool calls are blocked while paused.
+                        </p>
+                      )}
+                      <AccessSummary access={accessFor(activeAgent)} />
+                      <Posture access={accessFor(activeAgent)} />
                     </>
                   )}
-                </span>
-              </div>
-              <div className="detail-context">
-                <div>
-                  <p className="subtle detail-meta">
-                    {permitted
-                      ? stateFor(activeAgent)
-                      : removed.has(activeAgent.id)
-                        ? "Disconnected just now"
-                        : activeAgent.state}
-                  </p>
-                  <p className="own-address whole">
-                    Returns to {activeAgent.returnsTo}
-                  </p>
-                </div>
+                </section>
                 {(permitted || pending) && (
-                  <div className="preset-picker">
-                    <span>Preset</span>
-                    <Select
-                      options={["Custom", ...presets.map(({ name }) => name)]}
-                      defaultValue={pending ? "Custom" : "Standard"}
-                    />
-                  </div>
+                  <Permissions
+                    access={accessFor(activeAgent)}
+                    onChange={(tool, value) =>
+                      changeAccess(activeAgent, tool, value)
+                    }
+                  />
                 )}
               </div>
-            </section>
-            {(permitted || pending) && (
-              <>
-                <Permissions startOff={pending} />
-                {pending && (
-                  <div className="detail-actions">
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      onClick={() => setConfirmAgent(activeAgent)}
-                    >
-                      Don’t allow
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => {
-                        setApprovedWaiting(true);
-                        location.hash = "/";
-                      }}
-                    >
-                      Allow
-                    </Button>
-                  </div>
+              <aside className="access-rail">
+                <Timeline agent={activeAgent} />
+                <section className="connection-facts">
+                  <h2>Sign-in details</h2>
+                  {(permitted || pending) && (
+                    <>
+                      <div className="preset-picker">
+                        <span>Preset</span>
+                        <Select
+                          options={["Custom", "Standard", "Look only"]}
+                          value={
+                            selectedPresets[activeAgent.id] ??
+                            activeAgent.preset
+                          }
+                          onChange={(name) => applyPreset(activeAgent, name)}
+                        />
+                      </div>
+                      <p className="subtle">
+                        A preset copies a starting set of permissions. Later
+                        preset edits leave this agent’s access as it is.
+                      </p>
+                    </>
+                  )}
+                  <details>
+                    <summary>Return address</summary>
+                    <span className="own-address whole">
+                      {activeAgent.returnsTo}
+                    </span>
+                  </details>
+                </section>
+                {(permitted || pending) && (
+                  <section className="agent-actions">
+                    <h2>{pending ? "Sign-in decision" : "Access controls"}</h2>
+                    <p className="subtle">
+                      {pending
+                        ? "Allow this sign-in with the permissions shown."
+                        : "Pause blocks new tool calls and keeps settings. Disconnect removes access."}
+                    </p>
+                    <div className="detail-actions">
+                      {permitted ? (
+                        <>
+                          {pauseButton(activeAgent)}
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => setConfirmAgent(activeAgent)}
+                          >
+                            Disconnect
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => {
+                              setApprovedWaiting(true);
+                              location.hash = "/";
+                            }}
+                          >
+                            Allow
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => setConfirmAgent(activeAgent)}
+                          >
+                            Decline
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </section>
                 )}
-              </>
-            )}
-            {!permitted && !pending && (
-              <Card>
-                <p>This agent stays out until you choose to let it back in.</p>
-              </Card>
-            )}
-            {allPaused && permitted && (
-              <InlineAlert tone="warning">
-                Resume all from Agents to restore individual pause settings.
-              </InlineAlert>
-            )}
+              </aside>
+            </div>
           </div>
         )}
         {failed && (
@@ -745,7 +886,7 @@ export function Sketch() {
             <Card>
               <DescriptionList
                 items={[
-                  { label: "Tried", value: "22m ago" },
+                  { label: "Tried", value: "Dec 20" },
                   {
                     label: "Returns to",
                     value: (
@@ -781,7 +922,7 @@ export function Sketch() {
         {(preset || route === "new-preset") && (
           <div className="page">
             <h1>{preset?.name ?? "New preset"}</h1>
-            <Permissions />
+            <Permissions access={() => "Off"} onChange={() => {}} />
           </div>
         )}
       </AppShell>

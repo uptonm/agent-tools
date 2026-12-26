@@ -6,6 +6,7 @@ const app = join(kit, "../../apps/mcp");
 
 const files: Record<string, string> = {
   "/kit.css": join(kit, "built/kit.css"),
+  "/claude.svg": join(here, "claude.svg"),
   "/base.css": join(app, "design/base.css"),
   "/untrusted.css": join(app, "app/untrusted.css"),
   "/sketch.css": join(here, "sketch.css"),
