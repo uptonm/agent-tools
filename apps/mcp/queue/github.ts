@@ -1,4 +1,4 @@
-import { connect, github } from "@agent-tools/github";
+import { connect, findSha, github } from "@agent-tools/github";
 import { ToolError } from "@agent-tools/internal";
 import { toolContext } from "../calls/tool-context";
 import { latestTaskPull } from "../db/queue";
@@ -96,4 +96,12 @@ export async function hubOf(userId: string, url: string, changes = false) {
     changes ? { permissions: CHANGES } : "look",
   );
   return { client, repo: { owner, name }, number: Number(number) };
+}
+
+export async function pushedHead(userId: string, repo: string, branch: string) {
+  const [owner, name] = repoPath(repo)?.split("/") ?? [];
+  if (!owner || !name)
+    throw new ToolError("invalid_input", "The plan has no GitHub repository.");
+  const { client } = await connect(toolContext(userId, github), "look");
+  return findSha(client, { owner, name }, `refs/heads/${branch}`);
 }

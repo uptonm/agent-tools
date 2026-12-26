@@ -60,6 +60,7 @@ export interface ModelRow {
 
 interface Props {
   readonly workers: number;
+  readonly usesFleet?: boolean;
   readonly pools: ModelPools;
   readonly models: readonly ModelRow[];
   readonly usingPools: boolean;
@@ -104,17 +105,29 @@ function Part({
 
 const WORKERS = ["1", "2", "3", "4", "5", "6", "7", "8"];
 
-function Workers({ workers, press }: { workers: number; press: Press }) {
+function Workers({
+  workers,
+  press,
+  usesFleet,
+}: {
+  workers: number;
+  press: Press;
+  usesFleet: boolean;
+}) {
   const [shown, show] = useOptimistic(String(workers));
   const [isSaving, save] = useTransition();
   return (
     <Part
-      title="At once"
-      help="How many tasks run at the same time. The others wait in line."
+      title={usesFleet ? "Primary machine capacity" : "At once"}
+      help={
+        usesFleet
+          ? "Set capacity for other workers on Machines."
+          : "How many tasks run at the same time. The others wait in line."
+      }
       side={
         <div className={styles.number} aria-busy={isSaving}>
           <Select
-            aria-label="Workers at once"
+            aria-label={usesFleet ? "Primary machine capacity" : "At once"}
             options={WORKERS}
             value={shown}
             onChange={(value) =>
@@ -468,6 +481,7 @@ export function RemoveProject({
 
 export function QueueCard({
   workers,
+  usesFleet = false,
   pools,
   models,
   usingPools,
@@ -475,7 +489,11 @@ export function QueueCard({
 }: Props) {
   return (
     <TitledCard title="Queue settings" flush>
-      <Workers workers={workers} press={press.setWorkers} />
+      <Workers
+        workers={workers}
+        press={press.setWorkers}
+        usesFleet={usesFleet}
+      />
       {!usingPools && (
         <div className={styles.preference}>
           <InlineAlert

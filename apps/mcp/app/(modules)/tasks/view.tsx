@@ -12,6 +12,7 @@ import {
 import { Fragment, type ReactNode } from "react";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
+import { availability } from "../../../machines/worker-machines";
 import type {
   FinishedPlan,
   Overview,
@@ -52,6 +53,7 @@ const STANDS: Record<Standing, string> = {
   starts: "Its worker starts",
   cordoned: "Waits for an eligible machine",
   retrying: "Waits to retry its worker",
+  checkpoint: "Checkpoint saved. Waits for its machine",
   works: "A worker is on it",
   handoff: "Changing builder",
   asks: "Its worker waits for your answer",
@@ -72,6 +74,7 @@ const ICONS: Record<Standing, ReactNode> = {
   starts: <StatusIcon status="progress" label="Starts" />,
   cordoned: <StatusIcon status="todo" label="Waits" />,
   retrying: <StatusIcon status="todo" label="Waits" />,
+  checkpoint: <StatusIcon status="todo" label="Checkpoint saved" />,
   works: <StatusIcon status="progress" label="Works" />,
   handoff: <StatusIcon status="progress" label="Changing builder" />,
   asks: <Icon name="user" size={16} color="var(--accent)" />,
@@ -221,7 +224,7 @@ function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
 
 /** The first line: how many workers run, and whether anything needs the owner. */
 function FirstLine({ overview }: { overview: Overview }) {
-  const { settings, isPaused, plans = [], runs } = overview;
+  const { settings, isPaused, plans = [], runs, capacityByMachine } = overview;
   const tasks = plans.flatMap(({ tasks }) => tasks);
   const of = (is: Standing) => tasks.filter((task) => task.is === is).length;
   const working = runs.filter(
@@ -254,15 +257,26 @@ function FirstLine({ overview }: { overview: Overview }) {
       <div className={styles.words}>
         <h2>{title}</h2>
         <p>
-          {working} of {count(settings.workers, "worker")} busy,{" "}
+          {capacityByMachine.length === 0 && (
+            <>
+              {working} of {count(settings.workers, "worker")} busy,{" "}
+            </>
+          )}
           {of("in line") +
             of("blocked") +
             of("cordoned") +
             of("retrying") +
+            of("checkpoint") +
             of("waiting for model")}{" "}
           in line, {of("read") + of("merging") + of("merged")} waiting for a
           merge
         </p>
+        {capacityByMachine.map((machine) => (
+          <p key={machine.id}>
+            <Name text={machine.name} /> · {machine.busy} of {machine.capacity}{" "}
+            busy · {availability(machine)}
+          </p>
+        ))}
       </div>
       {answers > 0 && (
         <Button href="/approvals" variant="primary">
@@ -356,6 +370,7 @@ function Settings({ overview, press }: { overview: Overview; press: Presses }) {
   return (
     <QueueCard
       workers={settings.workers}
+      usesFleet={overview.capacityByMachine.some((machine) => !machine.primary)}
       pools={pools}
       models={rows}
       usingPools={Boolean(settings.pools)}

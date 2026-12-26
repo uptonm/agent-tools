@@ -99,6 +99,31 @@ export async function addTasks(place: Place) {
       environment: ENVIRONMENT,
     },
   ]);
+  const { rows: capacity } = await database.query(
+    "select to_regclass('public.queue_machines') as found",
+  );
+  if (capacity[0]?.found) {
+    const laptop = { environmentId: id(92), label: "Studio laptop" };
+    stack.t3Code.state.links = [
+      { ...laptop, access: "auto", status: "unreachable" },
+    ];
+    await insert(place, "queue_machines", [
+      {
+        user_id: OWNER,
+        environment: ENVIRONMENT,
+        name: "workshop",
+        is_primary: true,
+        capacity: 0,
+      },
+      {
+        user_id: OWNER,
+        environment: laptop.environmentId,
+        name: laptop.label,
+        is_primary: false,
+        capacity: 3,
+      },
+    ]);
+  }
   const { rows: before } = await database.query("select id from activity");
   const own = { agent_id: ASSISTANT, part: "tasks", level: "allow" };
   await insert(place, "agent_levels", [

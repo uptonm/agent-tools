@@ -5,10 +5,12 @@ import {
   Button,
   Card,
   EmptyState,
+  Field,
   InlineAlert,
   InlineCode,
   ListRow,
   SectionHeader,
+  TextField,
   TextLink,
 } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
@@ -19,6 +21,7 @@ import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { LONGEST_MACHINE_NAME } from "../../../../machines/cordon";
+import { availability } from "../../../../machines/worker-machines";
 import { systemName } from "../../../../server/system-name";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { AgentPlace } from "../../../agent-place";
@@ -26,6 +29,8 @@ import { ButtonWords, Name } from "../../../untrusted";
 import {
   callSeparate,
   disconnect,
+  drainWorkerMachine,
+  registerWorkerMachine,
   revoke,
   setCordon,
   signOutEverything,
@@ -141,8 +146,16 @@ function On({
   machine: OnMachine;
   after: keyof typeof AFTER | undefined;
 }) {
-  const { name, environment, system, yours, homeConnection, agents, unnamed } =
-    machine;
+  const {
+    name,
+    environment,
+    system,
+    yours,
+    homeConnection,
+    agents,
+    unnamed,
+    places,
+  } = machine;
   const count =
     yours.length + homeConnection.length + agents.length + unnamed.length;
   // Anybody can write a link that says "guarded". It's only said while no sign-in here counts as the owner.
@@ -173,11 +186,69 @@ function On({
       {environment && (
         <TitledCard title="New work">
           <div className={styles.add}>
+            {places && (
+              <p>
+                {availability(places)}
+                {places.capacity !== undefined &&
+                  ` · ${places.busy} of ${places.capacity} worker places busy`}
+              </p>
+            )}
+            {places && !places.primary && places.canStart && (
+              <form action={registerWorkerMachine}>
+                <input type="hidden" name="environment" value={environment} />
+                <Field label="Worker capacity">
+                  <TextField
+                    name="capacity"
+                    type="number"
+                    defaultValue={String(places.capacity ?? 3)}
+                    required
+                  />
+                </Field>
+                <SubmitButton working="Saving">
+                  {places.capacity === undefined
+                    ? "Register for queue work"
+                    : "Save capacity"}
+                </SubmitButton>
+              </form>
+            )}
             <p>
               {machine.cordoned
                 ? "Cordoned. New work waits or goes to another machine until you uncordon this one."
-                : "New work is allowed here. Cordon this machine before maintenance."}
+                : "Drain before disconnecting this machine. Wait for Drained before closing it, then uncordon when it is ready again."}
             </p>
+            {places?.timedOut && (
+              <InlineAlert tone="warning" title="Workers still hold places">
+                {places.active.join(", ")}. Check their threads before
+                disconnecting.
+              </InlineAlert>
+            )}
+            {places && places.waiting.length > 0 && (
+              <p>Waiting for an answer · {places.waiting.join(", ")}</p>
+            )}
+            {places && places.checkpointed.length > 0 && (
+              <ul>
+                {places.checkpointed.map(({ task, branch, commit }) => (
+                  <li key={task}>
+                    {task} saved its checkpoint{" "}
+                    {branch && commit && (
+                      <>
+                        <InlineCode>{branch}</InlineCode> at{" "}
+                        <InlineCode>{commit}</InlineCode>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!places?.draining && (
+              <form action={drainWorkerMachine}>
+                <input type="hidden" name="name" value={name} />
+                <input type="hidden" name="environment" value={environment} />
+                <SubmitButton working="Requesting checkpoints">
+                  Drain machine
+                </SubmitButton>
+              </form>
+            )}
             <form action={setCordon}>
               <input type="hidden" name="name" value={name} />
               <input type="hidden" name="environment" value={environment} />

@@ -122,7 +122,17 @@ export function PlanChoices({
 
 /** A yes is for every task's exact text and labels. */
 export function PlanDetails({ details }: { details: PlanToStart }) {
-  const { plan, repo, adds, isRepoOff, workers, pools, tasks, brief } = details;
+  const {
+    plan,
+    repo,
+    adds,
+    isRepoOff,
+    workers,
+    usesFleet,
+    pools,
+    tasks,
+    brief,
+  } = details;
   return (
     <Brief
       facts={[
@@ -186,27 +196,30 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
               <Name text={plan} isWhole />
             </p>
             <ol>
-              {tasks.map(({ task, title, text, after, labels }) => (
-                <li key={task}>
-                  <Fold title={title}>
-                    <p>
-                      {task}
-                      {after.length > 0 && `, after ${after.join(" and ")}`}
-                    </p>
-                    <div className={request.text}>
-                      <Untrusted text={title} />
-                    </div>
-                    <TaskLabels labels={labels} />
-                    <div className={request.text}>
-                      {text ? (
-                        <Untrusted text={text} />
-                      ) : (
-                        <p>It has no text.</p>
-                      )}
-                    </div>
-                  </Fold>
-                </li>
-              ))}
+              {tasks.map(
+                ({ task, title, text, after, labels, primaryOnly }) => (
+                  <li key={task}>
+                    <Fold title={title}>
+                      <p>
+                        {task}
+                        {after.length > 0 && `, after ${after.join(" and ")}`}
+                        {primaryOnly && " · Primary machine only"}
+                      </p>
+                      <div className={request.text}>
+                        <Untrusted text={title} />
+                      </div>
+                      <TaskLabels labels={labels} />
+                      <div className={request.text}>
+                        {text ? (
+                          <Untrusted text={text} />
+                        ) : (
+                          <p>It has no text.</p>
+                        )}
+                      </div>
+                    </Fold>
+                  </li>
+                ),
+              )}
             </ol>
           </TitledCard>
           <Fold title="How the plan runs">
@@ -217,9 +230,11 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
               </p>
             )}
             <p>
-              {workers === 1
-                ? "1 worker runs at a time."
-                : `Up to ${workers} workers run at once.`}{" "}
+              {usesFleet
+                ? `The primary machine has ${count(workers, "worker place")}. Work that can run elsewhere also uses free places on other registered machines.`
+                : workers === 1
+                  ? "1 worker runs at a time."
+                  : `Up to ${workers} workers run at once.`}{" "}
               Each gets its task text. A retry also gets the previous pull
               request, report, and the full question with your answer.
             </p>

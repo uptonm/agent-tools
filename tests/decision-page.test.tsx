@@ -403,6 +403,7 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
     text: "",
     after: [],
     labels: UNLABELED,
+    primaryOnly: true,
   };
   const plan = { plan: "Launch", repo: "github.com/acme/web", workers: 1 };
   const { html, words, text } = await seeQueue(
@@ -410,6 +411,7 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
     {
       ...plan,
       adds: true,
+      usesFleet: true,
       pools: [{ name: "Sensitive", models: MODELS.slice(0, 1) }],
       tasks: [task],
     },
@@ -419,7 +421,8 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
   expect(words).toContain(
     "An agent picked this repository for a project that is new to the queue.",
   );
-  expect(words).toContain("1 worker runs at a time.");
+  expect(words).toContain("The primary machine has 1 worker place.");
+  expect(text).toContain("Primary machine only");
   expect(words).toContain(
     "Sensitive pool. Claude Opus 5.6 from Claude on Extra high",
   );

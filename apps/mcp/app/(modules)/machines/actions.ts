@@ -4,13 +4,17 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
+import { registerOverflow } from "../../../db/cordons";
 import { revokeMachine } from "../../../db/machines";
 import { saySeparate, takeBackSeparate } from "../../../db/separate";
 import {
   cordonPlan,
+  drainPlan,
   environmentId,
   machineName,
 } from "../../../machines/cordon";
+import { workerMachines } from "../../../machines/worker-machines";
+import { lookSoon } from "../../../queue/look";
 import { disconnect as disconnectFor, endUnnamed } from "../agents/disconnect";
 import { LONGEST_NAME, listOnMachines, pageOf } from "./on-machines";
 
@@ -56,6 +60,35 @@ export async function setCordon(form: FormData) {
   const cordoned = z.enum(["yes", "no"]).parse(form.get("cordoned")) === "yes";
   const environment = environmentId.parse(form.get("environment"));
   await (await cordonPlan(userId, name, cordoned, environment)).apply();
+  show();
+}
+
+export async function drainWorkerMachine(form: FormData) {
+  const userId = await requireOwner();
+  const name = machineName.parse(form.get("name"));
+  const environment = environmentId.parse(form.get("environment"));
+  await (await drainPlan(userId, name, environment)).apply();
+  show();
+}
+
+export async function registerWorkerMachine(form: FormData) {
+  const userId = await requireOwner();
+  const environment = environmentId.parse(form.get("environment"));
+  const capacity = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(8)
+    .parse(form.get("capacity"));
+  const discovered = await workerMachines(userId);
+  const primary = discovered.find((machine) => machine.primary);
+  const linked = discovered.find(
+    (machine) =>
+      !machine.primary && machine.id === environment && machine.canStart,
+  );
+  if (!primary || !linked) redirect("/machines");
+  await registerOverflow(userId, primary, linked, capacity);
+  lookSoon(userId);
   show();
 }
 

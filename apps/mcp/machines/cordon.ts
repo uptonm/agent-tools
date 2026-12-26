@@ -1,6 +1,7 @@
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
-import { listCordons, saveCordon } from "../db/cordons";
+import { listCordons, saveCordon, startDrain } from "../db/cordons";
+import { fleet } from "../db/fleet";
 import { lookSoon } from "../queue/look";
 import { knownDestinations, workerMachines } from "./worker-machines";
 
@@ -8,19 +9,16 @@ export const LONGEST_MACHINE_NAME = 200;
 export const machineName = z.string().min(1).max(LONGEST_MACHINE_NAME);
 export const environmentId = z.string().min(1);
 
-export async function cordonPlan(
-  userId: string,
-  name: string,
-  cordoned: boolean,
-  environment?: string,
-) {
-  const [workers, cordons] = await Promise.all([
+async function targetFor(userId: string, name: string, environment?: string) {
+  const [workers, cordons, registered] = await Promise.all([
     workerMachines(userId),
     listCordons(userId),
+    fleet(userId),
   ]);
-  const matching = knownDestinations(workers, cordons).filter(
-    (worker) => worker.name === name,
-  );
+  const matching = knownDestinations(workers, [
+    ...registered,
+    ...cordons,
+  ]).filter((worker) => worker.name === name);
   const target = matching.find((worker) => worker.id === environment);
   if (!target) {
     // Share IDs for the name the caller already knows. IDs in this format
@@ -35,6 +33,16 @@ export async function cordonPlan(
         : "No T3 Code destination has that name and environment ID. Check Machines.",
     );
   }
+  return target;
+}
+
+export async function cordonPlan(
+  userId: string,
+  name: string,
+  cordoned: boolean,
+  environment?: string,
+) {
+  const target = await targetFor(userId, name, environment);
   const changes = cordoned
     ? "New work will wait or go to another machine. Work already running can finish."
     : "This machine will be eligible to start new work again.";
@@ -44,6 +52,22 @@ export async function cordonPlan(
       await saveCordon(userId, { name, environment: target.id }, cordoned);
       if (!cordoned) lookSoon(userId);
       return { cordoned };
+    },
+  };
+}
+
+export async function drainPlan(
+  userId: string,
+  name: string,
+  environment: string,
+) {
+  const target = await targetFor(userId, name, environment);
+  return {
+    description: `Cordon T3 Code environment ${JSON.stringify(target.id)} and ask its running queue workers to save their work and stop. The machine stays cordoned until you uncordon it.`,
+    async apply() {
+      await startDrain(userId, { name, environment: target.id }, new Date());
+      lookSoon(userId);
+      return { draining: true };
     },
   };
 }

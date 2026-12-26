@@ -19,6 +19,7 @@ import {
   saveSettings,
   stopTaskRun,
 } from "../db/queue";
+import { workerPlaces } from "../machines/worker-machines";
 import { workersOf } from "../workers";
 import { refuseOff, repoPath, reposOff } from "./github";
 import {
@@ -86,6 +87,7 @@ export type Standing =
   | "starts"
   | "cordoned"
   | "retrying"
+  | "checkpoint"
   | "works"
   | "handoff"
   | "asks"
@@ -229,7 +231,15 @@ export interface RunLine {
   readonly id: string;
   readonly task: string;
   readonly state:
-    | ("starts" | "cordoned" | "retrying" | "works" | "asks" | "handoff")
+    | (
+        | "starts"
+        | "cordoned"
+        | "retrying"
+        | "works"
+        | "asks"
+        | "checkpoint"
+        | "handoff"
+      )
     | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
   readonly isReader: boolean;
@@ -332,6 +342,7 @@ export async function overview(userId: string) {
     runs,
     finished,
     cordonedMachines,
+    capacityByMachine,
   ] = await Promise.all([
     readPause(userId).then((since) => since !== undefined),
     orNothing(plansOf(userId, inputs)),
@@ -339,6 +350,7 @@ export async function overview(userId: string) {
     listRuns(userId, now),
     orNothing(finishedPlans(userId, settings.projects, done, now)),
     orNothing(workersOf(userId).blockedMachines()),
+    workerPlaces(userId),
   ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
@@ -374,6 +386,9 @@ export async function overview(userId: string) {
   return {
     ...{ settings, isPaused, plans, models, runs: stoppable },
     cordonedMachines: cordonedMachines ?? [],
+    capacityByMachine: capacityByMachine.filter(
+      ({ capacity }) => capacity !== undefined,
+    ),
     /** The models that are out of usage, each with when it has some again. */
     out,
     remaining: remainingUsage({ usage, now }),
@@ -389,7 +404,12 @@ export async function overview(userId: string) {
 export type Overview = Awaited<ReturnType<typeof overview>>;
 
 /** What taking a plan out ends. */
-const NO_WORKER: readonly RunState[] = ["waits", "read", "merging"];
+const NO_WORKER: readonly RunState[] = [
+  "waits",
+  "read",
+  "merging",
+  "checkpoint",
+];
 
 /** What Stop ends. A merge that's noted or made is the queue's to finish. */
 const STOPPABLE = OPEN.filter(
