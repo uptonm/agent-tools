@@ -1,0 +1,407 @@
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Icon,
+  InlineAlert,
+  StatusIcon,
+  TextField,
+  TextLink,
+} from "@agent-tools/design-kit";
+import type { TaskListIssue } from "@agent-tools/linear/tasks";
+import type { CSSProperties, ReactNode } from "react";
+import type { PlanLine, Standing, TaskLine } from "../../../queue/overview";
+import { Name } from "../../untrusted";
+import { linkToLinear } from "./linear-link";
+import styles from "./task-list.module.css";
+import {
+  type Branch,
+  type Filter,
+  filters,
+  matching,
+  type Progress,
+  shows,
+  sumProgress,
+  treeOf,
+} from "./task-tree";
+
+export const statusText: Record<Standing, string> = {
+  starts: "Starting",
+  works: "Building",
+  asks: "Waits for your answer",
+  read: "In review",
+  merging: "Checks running",
+  merged: "Main branch checks",
+  "your merge": "Needs your merge",
+  "in line": "In line",
+  blocked: "Waits for",
+  "no yes": "Waits for your yes",
+  "failed twice": "Failed twice",
+  "too long": "Text is too long",
+  "not ready": "Not ready",
+};
+
+const statusMark = {
+  starts: "progress",
+  works: "progress",
+  asks: "progress",
+  read: "review",
+  merging: "review",
+  merged: "review",
+  "your merge": "review",
+  "in line": "todo",
+  blocked: "todo",
+  "no yes": "todo",
+  "failed twice": "todo",
+  "too long": "backlog",
+  "not ready": "backlog",
+} as const satisfies Record<Standing, string>;
+
+const types = {
+  Project: { icon: "folder", color: "var(--warning)" },
+  Epic: { icon: "layers", color: "var(--orange)" },
+  Task: { icon: "checklist", color: "var(--info)" },
+  Idea: { icon: "lightbulb", color: "var(--violet)" },
+  Spike: { icon: "search", color: "var(--teal)" },
+} as const;
+
+function TypeChip({ kind }: { kind: keyof typeof types }) {
+  const { icon, color } = types[kind];
+  return (
+    <span
+      className={styles.type}
+      style={{ "--type-color": color } as CSSProperties}
+    >
+      <Icon name={icon} size={12} />
+      {kind}
+    </span>
+  );
+}
+
+function Ring({ done, total }: Progress) {
+  return (
+    <span
+      aria-hidden="true"
+      className={styles.ring}
+      style={
+        { "--done": `${total ? (done / total) * 100 : 0}%` } as CSSProperties
+      }
+    />
+  );
+}
+
+export function LinearNumber({ task, url }: { task: string; url: string }) {
+  const href = linkToLinear(url);
+  return (
+    <span className={styles.number}>
+      {href ? (
+        <TextLink href={href} tone="quiet">
+          {task}
+        </TextLink>
+      ) : (
+        task
+      )}
+    </span>
+  );
+}
+
+function difficultyOf(labels: TaskListIssue["labels"]) {
+  return ["Hard", "Standard", "Light"].find((difficulty) =>
+    labels.some(
+      ({ name, parent }) =>
+        name === difficulty && parent?.name === "Difficulty",
+    ),
+  );
+}
+
+function Row({
+  branch,
+  line,
+  depth,
+}: {
+  branch: Branch;
+  line?: TaskLine;
+  depth: number;
+}) {
+  const { issue, kind, progress } = branch;
+  const state = line?.is;
+  const status = state
+    ? statusMark[state]
+    : issue.state === "completed"
+      ? "done"
+      : issue.closed
+        ? "canceled"
+        : issue.state === "started"
+          ? "progress"
+          : issue.state === "unstarted"
+            ? "todo"
+            : "backlog";
+  const standing =
+    state === "blocked"
+      ? `Waits for ${line?.after.join(" and ")}`
+      : state
+        ? statusText[state]
+        : issue.state === "completed"
+          ? "Done"
+          : issue.closed
+            ? "Closed"
+            : issue.state === "started"
+              ? "In progress"
+              : issue.state === "unstarted"
+                ? "To do"
+                : "Backlog";
+  const difficulty = difficultyOf(issue.labels);
+  const sensitive = issue.labels.some(
+    ({ name, parent }) => name === "Sensitive" && parent === null,
+  );
+  return (
+    <>
+      <span className={styles.identity}>
+        {kind === "Epic" && <Ring {...progress} />}
+        {!(kind === "Task" && depth > 1) ? (
+          <TypeChip kind={kind} />
+        ) : (
+          <span className={styles.nestedType}>
+            <TypeChip kind={kind} />
+          </span>
+        )}
+        {kind !== "Epic" && (
+          <StatusIcon size={14} status={status} label={standing} />
+        )}
+        <LinearNumber task={issue.identifier} url={issue.url} />
+      </span>
+      <span className={styles.title}>
+        <Name text={issue.title} isWhole />
+      </span>
+      {kind !== "Epic" && (
+        <span className={styles.labels}>
+          {difficulty || sensitive ? (
+            <>
+              <Badge>{difficulty ?? "Standard"}</Badge>
+              <Badge tone={sensitive ? "danger" : "neutral"}>
+                {sensitive ? "Sensitive" : "Routine"}
+              </Badge>
+            </>
+          ) : (
+            <Badge>Unlabeled</Badge>
+          )}
+        </span>
+      )}
+      <span className={styles.standing}>
+        {kind === "Epic"
+          ? `${progress.done} of ${progress.total} done`
+          : standing}
+      </span>
+    </>
+  );
+}
+
+function Branches({
+  branches,
+  queued,
+  depth,
+}: {
+  branches: readonly Branch[];
+  queued: ReadonlyMap<string, TaskLine>;
+  depth: number;
+}) {
+  return (
+    <ul
+      className={`${styles.branches} ${depth > 1 ? styles.nested : ""} ${depth > 2 ? styles.deep : ""}`}
+    >
+      {branches.map((branch) => {
+        const { issue, children } = branch;
+        const line = queued.get(issue.identifier);
+        return (
+          <li key={issue.id}>
+            {children.length ? (
+              <details open>
+                <summary className={`${styles.row} ${styles.epic}`}>
+                  <span className={styles.caret}>
+                    <Icon name="chevron-right" size={12} />
+                  </span>
+                  <Row branch={branch} line={line} depth={depth} />
+                </summary>
+                <Branches
+                  branches={children}
+                  queued={queued}
+                  depth={depth + 1}
+                />
+              </details>
+            ) : (
+              <div className={styles.row}>
+                <Row branch={branch} line={line} depth={depth} />
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const fallbackIssues = (plans: readonly PlanLine[]): TaskListIssue[] =>
+  plans.flatMap(({ id, name, tasks }) =>
+    tasks.map(({ task, title, url }) => ({
+      id: task,
+      identifier: task,
+      title,
+      url,
+      priority: 0,
+      project: { id, name },
+      parentId: undefined,
+      state: "unstarted",
+      closed: false,
+      labels: [],
+    })),
+  );
+
+export function TaskList({
+  list,
+  plans,
+  filter,
+  find,
+  planNotice,
+}: {
+  list?: { issues: TaskListIssue[]; hasMore: boolean };
+  plans: readonly PlanLine[];
+  filter: Filter;
+  find: string;
+  planNotice: (plan: PlanLine) => ReactNode;
+}) {
+  const issues = list?.issues ?? fallbackIssues(plans);
+  const groups = new Map<
+    string | null,
+    { name: string; issues: TaskListIssue[]; plan?: PlanLine }
+  >();
+  const queued = new Map<string, TaskLine>();
+  for (const plan of plans) {
+    groups.set(plan.id, { name: plan.name, issues: [], plan });
+    for (const task of plan.tasks) queued.set(task.task, task);
+  }
+  for (const issue of issues) {
+    const key = issue.project?.id ?? null;
+    const group = groups.get(key) ?? {
+      name: issue.project?.name ?? "Without a project",
+      issues: [],
+    };
+    group.issues.push(issue);
+    groups.set(key, group);
+  }
+
+  const query = find.toLowerCase();
+  const shown = [...groups]
+    .toSorted(([a, first], [b, second]) =>
+      a === null ? 1 : b === null ? -1 : first.name.localeCompare(second.name),
+    )
+    .flatMap(([key, group]) => {
+      const tree = treeOf(group.issues);
+      const branches = matching(
+        tree,
+        filter,
+        query,
+        group.name.toLowerCase().includes(query),
+      );
+      const keepPlan =
+        group.plan && filter === "open" && !query && group.issues.length === 0;
+      return branches.length || keepPlan
+        ? [{ ...group, key, branches, progress: sumProgress(tree) }]
+        : [];
+    });
+  const countOf = (value: Filter) =>
+    issues.filter((issue) => shows(issue, value)).length;
+  return (
+    <>
+      <div className={styles.tools}>
+        <nav aria-label="Which tasks" className={styles.filters}>
+          {Object.entries(filters).map(([key, label]) => (
+            <Button
+              key={key}
+              className={styles.filter}
+              size="sm"
+              href={tasksAddress(key as Filter, find)}
+              aria-current={key === filter ? "page" : undefined}
+            >
+              {label} <span>{countOf(key as Filter)}</span>
+            </Button>
+          ))}
+        </nav>
+        <search>
+          <form className={styles.search} action="/tasks">
+            <input type="hidden" name="show" value={filter} />
+            <label className="ls-sr" htmlFor="task-search">
+              Find a task
+            </label>
+            <TextField
+              key={find}
+              id="task-search"
+              type="search"
+              icon="search"
+              placeholder="Find a task"
+              name="find"
+              defaultValue={find}
+              maxLength={120}
+            />
+            <Button size="sm" type="submit">
+              Find
+            </Button>
+          </form>
+        </search>
+      </div>
+      {list?.hasMore && (
+        <InlineAlert tone="info">
+          Showing the 1,000 most recently updated issues.
+        </InlineAlert>
+      )}
+      {shown.length ? (
+        shown.map(({ name, plan, key, branches, progress }) => (
+          <Card key={key ?? "unprojected"} flush className={styles.project}>
+            <details open>
+              <summary className={styles.projectHeader}>
+                <span className={styles.caret}>
+                  <Icon name="chevron-right" size={14} />
+                </span>
+                {key !== null && (
+                  <>
+                    <Ring {...progress} />
+                    <TypeChip kind="Project" />
+                  </>
+                )}
+                <span className={styles.projectName}>
+                  <Name text={name} isWhole />
+                </span>
+                <span className={styles.standing}>
+                  {progress.done} of {progress.total} done
+                </span>
+              </summary>
+              <Branches branches={branches} queued={queued} depth={1} />
+              {plan && filter === "open" && !find && planNotice(plan)}
+            </details>
+          </Card>
+        ))
+      ) : (
+        <EmptyState
+          icon="checklist"
+          title={find ? "No matching tasks" : "No tasks here"}
+        >
+          {find
+            ? "Try a task number or different words."
+            : "Switch lists to see other tasks."}
+        </EmptyState>
+      )}
+    </>
+  );
+}
+
+export function tasksAddress(
+  filter: Filter,
+  find: string,
+  now = false,
+): string {
+  const query = new URLSearchParams();
+  if (filter !== "open") query.set("show", filter);
+  if (find) query.set("find", find);
+  if (now) query.set("view", "now");
+  return query.size ? `/tasks?${query}` : "/tasks";
+}

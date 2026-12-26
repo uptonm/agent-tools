@@ -1,14 +1,14 @@
 import {
   Button,
+  Card,
   EmptyState,
-  GroupedList,
-  type GroupedListProps,
   Icon,
   InlineAlert,
   ListRow,
   StatusIcon,
   TextLink,
 } from "@agent-tools/design-kit";
+import type { TaskListIssue } from "@agent-tools/linear/tasks";
 import type { ReactNode } from "react";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
@@ -26,6 +26,8 @@ import { Address, Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
 import { QueueCard, type QueuePresses } from "./queue-card";
+import { LinearNumber, TaskList, tasksAddress } from "./task-list";
+import type { Filter } from "./task-tree";
 
 type Press = (form: FormData) => Promise<void>;
 
@@ -42,6 +44,11 @@ interface Props {
   readonly press?: Presses;
   /** It's in the page's address, and anybody can send the owner a link with that. So it's true too when they pressed nothing. */
   readonly notSaved?: boolean;
+  readonly list?: { issues: TaskListIssue[]; hasMore: boolean };
+  readonly filter?: Filter;
+  readonly find?: string;
+  readonly showNow?: boolean;
+  readonly listUnavailable?: boolean;
 }
 
 const count = (number: number, one: string, many = `${one}s`) =>
@@ -79,47 +86,54 @@ const ICONS: Record<Standing, ReactNode> = {
   "not ready": <StatusIcon status="backlog" label="Not ready" />,
 };
 
-function TaskRow({ line }: { line: TaskLine }) {
-  const { task, title, url, is, after } = line;
-  return (
-    <ListRow
-      href={linkToLinear(url)}
-      lead={ICONS[is]}
-      id={task}
-      title={<Name text={title} />}
-      subtitle={
-        is === "blocked" ? `${STANDS[is]} ${after.join(" and ")}` : STANDS[is]
-      }
-    />
-  );
-}
-
 /**
  * A run that has a worker, or waits for the owner. Stop ends it, and its task
  * waits for a new yes. Not after its merge: that's on the main branch, and
  * the queue watches it to its end.
  */
-function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
-  const { id, task, state, isReader, model, since } = run;
+function RunRow({
+  run,
+  press,
+  task,
+  checks,
+}: {
+  run: RunLine;
+  press: Presses | undefined;
+  task?: TaskListIssue | TaskLine;
+  checks?: boolean;
+}) {
+  const { id, state, isReader, model, since } = run;
+  const words = isReader
+    ? "Second reader"
+    : state === "read"
+      ? "In review"
+      : state === "merging"
+        ? "Checks running"
+        : state === "merged"
+          ? "Main branch checks"
+          : STANDS[state];
+  const href =
+    state === "asks" || state === "your merge" ? "/approvals" : undefined;
   return (
     <ListRow
-      href={
-        state === "asks" || state === "your merge" ? "/approvals" : undefined
-      }
+      href={href}
       lead={ICONS[state]}
-      id={task}
-      title={isReader ? `Second reader. ${STANDS[state]}` : STANDS[state]}
+      id={run.task}
+      title={task && !checks ? <Name text={task.title} isWhole /> : words}
       subtitle={
-        <>
-          On <Name text={model} />, since {ago(since).toLowerCase()}
-        </>
+        checks ? undefined : (
+          <>
+            {task && <span>{words}. </span>}
+            <Name text={model} />, {ago(since).toLowerCase()}
+          </>
+        )
       }
       actions={
         press &&
         state !== "merged" && (
           <form action={press.stop}>
             <input type="hidden" name="run" value={id} />
-            <SubmitButton size="sm" variant="danger" working="Stopping">
+            <SubmitButton size="sm" variant="ghost" working="Stopping">
               Stop
             </SubmitButton>
           </form>
@@ -175,48 +189,41 @@ function FirstLine({ overview }: { overview: Overview }) {
 }
 
 /** A plan's tasks in the queue's order. What waits for a yes goes to Approvals, where every text is. */
-function planGroup(plan: PlanLine, press: Presses | undefined) {
-  const { id, name, tasks, repo, isRepoOff } = plan;
+function planNotice(plan: PlanLine, press: Presses | undefined) {
+  const { id, tasks, repo, isRepoOff } = plan;
   const waiting = tasks.filter(({ is }) => is === "no yes").length;
-  return {
-    title: name,
-    count: tasks.length,
-    children: (
-      <>
-        {isRepoOff && (
-          <div className={styles.off}>
-            <InlineAlert
-              tone="warning"
-              title="Its repo is off"
-              actions={
-                <Button size="sm" href="/connectors/github">
-                  Open GitHub's page
-                </Button>
-              }
-            >
-              The queue starts and merges nothing in <Address text={repo} />{" "}
-              until you turn that repo on. A worker that's on a task goes on,
-              and its pull request waits.
-            </InlineAlert>
-          </div>
-        )}
-        {tasks.map((line) => (
-          <TaskRow key={line.task} line={line} />
-        ))}
-        {tasks.length === 0 && (
-          <p className={`ls-help ${styles.note}`}>It has no open tasks.</p>
-        )}
-        {waiting > 0 && press && !isRepoOff && (
-          <form action={press.lookAtPlan} className={styles.start}>
-            <input type="hidden" name="plan" value={id} />
-            <SubmitButton variant="primary" working="Opening">
-              Look at {count(waiting, "task")} and start
-            </SubmitButton>
-          </form>
-        )}
-      </>
-    ),
-  };
+  return (
+    <>
+      {isRepoOff && (
+        <div className={styles.off}>
+          <InlineAlert
+            tone="warning"
+            title="Its repo is off"
+            actions={
+              <Button size="sm" href="/connectors/github">
+                Open GitHub's page
+              </Button>
+            }
+          >
+            The queue starts and merges nothing in <Address text={repo} /> until
+            you turn that repo on. A worker that's on a task goes on, and its
+            pull request waits.
+          </InlineAlert>
+        </div>
+      )}
+      {tasks.length === 0 && (
+        <p className={`ls-help ${styles.note}`}>It has no open tasks.</p>
+      )}
+      {waiting > 0 && press && !isRepoOff && (
+        <form action={press.lookAtPlan} className={styles.start}>
+          <input type="hidden" name="plan" value={id} />
+          <SubmitButton size="sm" working="Opening">
+            Look at {count(waiting, "task")} and start
+          </SubmitButton>
+        </form>
+      )}
+    </>
+  );
 }
 
 /** What has or waits for a worker, a reader or a merge. */
@@ -313,22 +320,86 @@ function Finished({ plans }: { plans: readonly FinishedPlan[] }) {
   );
 }
 
-/** The whole page below its header. */
-export function TasksView({ overview, repos, press, notSaved }: Props) {
-  const { settings, plans, runs, finished } = overview;
-  const groups: GroupedListProps["groups"] = [];
-  if (runs.length > 0) {
-    groups.push({
-      title: "Workers",
-      count: runs.length,
-      children: runs.map((run) => (
-        <RunRow key={run.id} run={run} press={press} />
-      )),
-    });
-  }
-  for (const plan of plans ?? []) groups.push(planGroup(plan, press));
+function Now({
+  overview,
+  press,
+  issues,
+}: {
+  overview: Overview;
+  press: Presses | undefined;
+  issues: readonly TaskListIssue[];
+}) {
+  const { plans = [], runs } = overview;
+  const tasks = new Map<string, TaskListIssue | TaskLine>(
+    plans.flatMap((plan) =>
+      plan.tasks.map((task) => [task.task, task] as const),
+    ),
+  );
+  for (const issue of issues) tasks.set(issue.identifier, issue);
+  const checking = ({ state }: RunLine) =>
+    state === "read" || state === "merging" || state === "merged";
+  const workers = runs.filter((run) => !checking(run));
+  const checks = runs.filter(checking);
+  const next = plans
+    .filter(({ isRepoOff }) => !isRepoOff)
+    .flatMap(({ tasks }) => tasks.filter(({ is }) => is === "in line"));
   return (
-    <Page>
+    <>
+      <FirstLine overview={overview} />
+      {workers.length > 0 && (
+        <section aria-label="Workers" className={styles.nowGroup}>
+          <h2>Workers</h2>
+          {workers.map((run) => (
+            <Card flush key={run.id}>
+              <RunRow run={run} press={press} task={tasks.get(run.task)} />
+            </Card>
+          ))}
+        </section>
+      )}
+      {checks.length > 0 && (
+        <section aria-label="Review and checks" className={styles.nowGroup}>
+          <h2>Review and checks</h2>
+          {checks.map((run) => (
+            <RunRow run={run} press={press} key={run.id} checks />
+          ))}
+        </section>
+      )}
+      {next.length > 0 && (
+        <section aria-label="Next" className={styles.nowGroup}>
+          <h2>Next</h2>
+          {next.map(({ task, title, url }) => (
+            <ListRow
+              key={task}
+              lead={ICONS["in line"]}
+              title={
+                <>
+                  <LinearNumber task={task} url={url} />{" "}
+                  <Name text={title} isWhole />
+                </>
+              }
+            />
+          ))}
+        </section>
+      )}
+    </>
+  );
+}
+
+/** The whole page below its header. */
+export function TasksView({
+  overview,
+  repos,
+  press,
+  notSaved,
+  list,
+  filter = "open",
+  find = "",
+  showNow = false,
+  listUnavailable,
+}: Props) {
+  const { settings, plans, finished } = overview;
+  return (
+    <Page isWide>
       {notSaved && (
         <div className={styles.alert}>
           <InlineAlert tone="warning">
@@ -337,27 +408,55 @@ export function TasksView({ overview, repos, press, notSaved }: Props) {
           </InlineAlert>
         </div>
       )}
-      <FirstLine overview={overview} />
-      {plans === undefined && settings.projects.length > 0 && (
+      {(listUnavailable ||
+        (plans === undefined && settings.projects.length > 0)) && (
         <div className={styles.alert}>
           <InlineAlert tone="warning" title="Linear can't be read right now">
-            The queue starts nothing until it can. Connect Linear on the
-            Connectors page.
+            Reconnect Linear on the Connectors page to see the latest tasks.
           </InlineAlert>
         </div>
       )}
-      {groups.length > 0 ? (
-        <div className={styles.rows}>
-          <GroupedList groups={groups} />
-        </div>
-      ) : (
-        <EmptyState icon="checklist" title="No plan yet">
-          Add a project below. Its tasks start once you said yes to them.
-        </EmptyState>
-      )}
-      <Finished plans={finished} />
+      <nav className={styles.switch} aria-label="Tasks or Now">
+        <Button
+          href={tasksAddress(filter, find)}
+          aria-current={!showNow ? "page" : undefined}
+          size="sm"
+        >
+          Tasks
+        </Button>
+        <Button
+          href={tasksAddress(filter, find, true)}
+          aria-current={showNow ? "page" : undefined}
+          size="sm"
+        >
+          Now
+        </Button>
+      </nav>
+      <div className={styles.layout} data-now={showNow}>
+        <section aria-label="Tasks list" className={styles.list}>
+          {list || plans?.length ? (
+            <TaskList
+              list={list}
+              plans={plans ?? []}
+              filter={filter}
+              find={find}
+              planNotice={(plan) => planNotice(plan, press)}
+            />
+          ) : (
+            <EmptyState icon="checklist" title="No plan yet">
+              Add a project below. Its tasks start once you said yes to them.
+            </EmptyState>
+          )}
+          {(filter === "done" || filter === "all") && (
+            <Finished plans={finished} />
+          )}
+        </section>
+        <aside aria-label="Now" className={styles.now}>
+          <Now overview={overview} press={press} issues={list?.issues ?? []} />
+        </aside>
+      </div>
       {press && (
-        <div className={styles.queue}>
+        <div className={styles.queue} id="queue-settings">
           <Settings overview={overview} repos={repos} press={press} />
         </div>
       )}

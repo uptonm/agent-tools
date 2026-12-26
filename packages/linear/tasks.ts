@@ -11,6 +11,7 @@ import {
   type NewTaskIssue,
   type StateType,
 } from "./operations/task-changes";
+import { listTaskIssues } from "./operations/task-list";
 
 // What the hosted app's queue does in Linear, with the owner's own connection.
 // It's no tool: whether an agent may use Linear doesn't count here, because
@@ -18,9 +19,14 @@ import {
 
 export type { PlanIssue } from "./operations/plan-issues";
 export type { StateType } from "./operations/task-changes";
+export type { TaskListIssue } from "./operations/task-list";
 
 const clientOf = async (context: ToolContext) =>
   (await connect(context)).client;
+
+/** The owner's Tasks page, including issues that no plan picked. */
+export const taskIssues = async (context: ToolContext) =>
+  listTaskIssues(await clientOf(context));
 
 /** The issues of these projects that aren't closed, in the queue's order. */
 export const planIssues = async (

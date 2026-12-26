@@ -129,14 +129,30 @@ export async function addTasks(place: Place) {
   };
 
   const names: string[] = [];
+  const madeEpic = await call("linear_create_issue", {
+    title: "Get the release ready",
+    team: "ENG",
+    project: "Launch",
+    state: "Backlog",
+  });
+  const [, epic] = madeEpic.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
+  if (!epic) throw new Error("The release epic wasn't made.");
   for (const issue of ISSUES) {
     const heard = await call("linear_create_issue", {
       ...{ ...issue, team: "ENG", project: "Launch", state: "Todo" },
+      parent: epic,
     });
     const [, name] = heard.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
     if (!name) throw new Error(`${issue.title} wasn't made: ${heard}`);
     names.push(name);
   }
+  await call("linear_create_issue", {
+    title: "Check the release links from a phone",
+    team: "ENG",
+    project: "Launch",
+    state: "Done",
+    parent: epic,
+  });
   // The last one comes after the first.
   await call("linear_link_issues", {
     ...{ issue: names[0], relation: "blocks", relatedIssue: names.at(-1) },

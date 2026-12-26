@@ -65,24 +65,8 @@
   margin-bottom: var(--space-16);
 }
 
-/* The kit cuts long text off in a row. Why a task can't move, and what its
-   holder last said, have to be readable in full, also on a phone. */
-.rows :global(.ls-lrow .ls-trunc) {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-/* A row leads to Linear, which doesn't have this line. So it's not cut either. */
-.rows :global(.ls-lrow .untrusted.line) {
-  white-space: normal;
-}
-
 .off {
   padding: var(--space-8) var(--space-12);
-}
-
-.note {
-  margin: var(--space-12) 0 0;
 }
 
 /* The button under a plan's tasks. */
@@ -103,11 +87,11 @@
   list-style: none;
 }
 
-/* One line: a long name gives way with "…", and what stands after it stays. */
 .finished > li {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-8);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .finished :global(.ls-link) {
@@ -122,5 +106,104 @@
 @media (max-width: 768px) {
   .first {
     flex-wrap: wrap;
+  }
+}
+
+.layout {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
+.switch {
+  display: flex;
+  gap: var(--space-4);
+  margin-bottom: var(--space-12);
+}
+
+:where(.layout[data-now="false"]) .now,
+:where(.layout[data-now="true"]) .list {
+  display: none;
+}
+
+.list,
+.now {
+  min-width: 0;
+}
+
+.now {
+  overflow-wrap: anywhere;
+}
+
+.nowGroup {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-16);
+}
+
+.nowGroup h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nowGroup :global(.ls-lrow .ls-trunc) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.note {
+  margin: var(--space-12);
+}
+
+/* The frame owns the scrollbar. Stop the page pulling at either end. */
+:global(.ls-shell):has(.layout) > :global(.frame) > :global(.scroll) {
+  overscroll-behavior: none;
+  scrollbar-color: var(--border-strong) var(--bg-base);
+  scrollbar-width: thin;
+}
+
+:global(.ls-page.wide):has(> .layout) {
+  max-width: none;
+  padding: var(--space-12);
+}
+
+.switch :global(.ls-btn)[aria-current="page"] {
+  background: var(--bg-control-active);
+}
+
+@media (min-width: 1200px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  .switch {
+    display: none;
+  }
+
+  :where(.layout[data-now]) .now,
+  :where(.layout[data-now]) .list {
+    display: block;
+  }
+
+  .now {
+    padding-left: var(--space-12);
+    border-left: var(--hairline) solid var(--border-panel);
+  }
+
+  :global(.ls-shell):has(.layout) > :global(.ls-sidebar) {
+    width: calc(var(--sidebar-width) - var(--touch));
+  }
+}
+
+@media (max-width: 768px) {
+  :global(.ls-page.wide):has(> .layout) {
+    padding: var(--space-8);
+  }
+
+  .switch :global(.ls-btn),
+  .now :global(.ls-btn),
+  .start :global(.ls-btn) {
+    min-height: var(--touch);
   }
 }

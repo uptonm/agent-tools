@@ -1,8 +1,11 @@
+import { Button } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../auth/clerk";
 import { listReposOn } from "../../../db/repos-on";
 import { PageHeader } from "../../../design/page-header";
+import { readTaskList } from "../../../queue/linear";
 import { overview } from "../../../queue/overview";
 import * as press from "./actions";
+import type { Filter } from "./task-tree";
 import { TasksView } from "./view";
 
 export const metadata = { title: "Tasks" };
@@ -25,16 +28,31 @@ const reposOf = (userId: string) =>
 /** The queue: what runs, what waits in line, what waits for the owner, and what they set for it. */
 export default async function Tasks({ searchParams }: Props) {
   const userId = await requireOwner();
-  const { notSaved } = await searchParams;
-  const [shown, repos] = await Promise.all([overview(userId), reposOf(userId)]);
+  const { notSaved, show, find, view } = await searchParams;
+  const filter: Filter =
+    show === "ideas" || show === "done" || show === "all" ? show : "open";
+  const [shown, repos, list] = await Promise.all([
+    overview(userId),
+    reposOf(userId),
+    readTaskList(userId).catch(() => undefined),
+  ]);
   return (
     <>
-      <PageHeader title="Tasks" />
+      <PageHeader title="Tasks">
+        <Button size="sm" href="#queue-settings" icon="settings">
+          Queue settings
+        </Button>
+      </PageHeader>
       <TasksView
         overview={shown}
         repos={repos}
         press={press}
         notSaved={notSaved !== undefined}
+        list={list}
+        listUnavailable={list === undefined}
+        filter={filter}
+        find={typeof find === "string" ? find.trim().slice(0, 120) : ""}
+        showNow={view === "now"}
       />
     </>
   );

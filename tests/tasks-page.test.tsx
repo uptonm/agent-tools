@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import type { TaskListIssue } from "@agent-tools/linear/tasks";
+import type { ComponentProps } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { likelyRepo } from "../apps/mcp/app/(modules)/tasks/likely-repo";
 import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
@@ -88,9 +90,18 @@ const PRESSES: Presses = {
   removeModel: press,
 };
 
-async function see(overview: Overview, notSaved = false) {
+async function see(
+  overview: Overview,
+  notSaved = false,
+  view?: Pick<ComponentProps<typeof TasksView>, "filter" | "find" | "list">,
+) {
   const stream = await renderToReadableStream(
-    <TasksView overview={overview} press={PRESSES} notSaved={notSaved} />,
+    <TasksView
+      overview={overview}
+      press={PRESSES}
+      notSaved={notSaved}
+      {...view}
+    />,
   );
   await stream.allReady;
   const html = visible(await new Response(stream).text());
@@ -118,15 +129,15 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   expect(text).toContain(
     "1 of 2 workers busy, 2 in line, 1 waiting for a merge",
   );
-  expect(text).toContain("Failed twice. Try again or leave it, in Approvals");
+  expect(text).toContain("|Failed twice|");
   // It can wait for good, with a wrong number for one. So it has a Stop too.
   expect(html).toContain('value="00000000-0000-4000-8000-000000000007"');
   // Not once it's merged: it's on the main branch, and the queue watches it to its end.
-  expect(text).toContain("Merged. Waits for the checks on the main branch");
+  expect(text).toContain("|Main branch checks|");
   expect(html).not.toContain('value="00000000-0000-4000-8000-000000000003"');
   for (const words of [
     "A worker is on it",
-    "Its worker waits for your answer",
+    "Waits for your answer",
     "In line",
     "Waits for ENG-3",
     "Waits for your yes",
@@ -277,7 +288,7 @@ test("a project says its repo and how far it is", async () => {
   expect(text.endsWith("|Launch|github.com/acme/web|")).toBe(true);
 });
 
-test("a finished plan stays below the plans in one quiet line, with how many tasks were done and a link to Linear", async () => {
+test("a finished plan appears in Done with how many tasks were done and a link to Linear", async () => {
   const HOUR = 3_600_000;
   const finished = [
     {
@@ -295,7 +306,9 @@ test("a finished plan stays below the plans in one quiet line, with how many tas
       ...{ tasks: 1, doneAt: new Date(Date.now() - 50 * HOUR) },
     },
   ];
-  const { text, html } = await see({ ...IN_USE, finished });
+  const { text, html } = await see({ ...IN_USE, finished }, false, {
+    filter: "done",
+  });
   expect(text).toContain(
     "|&lt;b&gt;First tasks&lt;/b&gt;|.|3 tasks done, 3h ago|",
   );
@@ -304,17 +317,18 @@ test("a finished plan stays below the plans in one quiet line, with how many tas
   expect(html).not.toContain("evil.example");
   expect(html).not.toContain("<b>First tasks</b>");
   // Below the plans, and above what the owner sets.
-  const places = [
-    "Look at 2 tasks and start",
-    "First tasks",
-    "Workers at once",
-  ];
+  const places = ["No tasks here", "First tasks", "Workers at once"];
   expect(places.map((words) => text.indexOf(words))).toEqual(
     places.map((words) => text.indexOf(words)).toSorted((a, b) => a - b),
   );
   // Without one, there's no such list. An empty queue still has the line of a plan that's finished.
   expect((await see(IN_USE)).html).not.toContain("Finished plans");
-  expect((await see({ ...EMPTY, finished })).text).toContain("3 tasks done");
+  expect((await see({ ...IN_USE, finished })).text).not.toContain(
+    "First tasks",
+  );
+  expect(
+    (await see({ ...EMPTY, finished }, false, { filter: "done" })).text,
+  ).toContain("3 tasks done");
 });
 
 test("the repo that a project most likely belongs to is picked already", () => {
@@ -359,4 +373,48 @@ test("a plan whose repo is off says what that means, and where to turn it on", a
   const { text } = await see(IN_USE);
   expect(text).toContain("and start");
   expect(text).not.toContain("repo is off");
+});
+
+test("open and done keep the epic above the matching issues in a project outside the queue", async () => {
+  const issue = (
+    identifier: string,
+    title: string,
+    state: string,
+    parentId?: string,
+  ): TaskListIssue => ({
+    id: identifier,
+    identifier,
+    title,
+    state,
+    parentId,
+    project: { id: "other", name: "Outside the queue" },
+    url: `https://linear.app/example/issue/${identifier}`,
+    priority: 0,
+    closed: state === "completed",
+    labels: [],
+  });
+  const list = {
+    hasMore: false,
+    issues: [
+      issue("UPT-500", "An epic that's already closed", "completed"),
+      issue("UPT-502", "An open child", "unstarted", "UPT-500"),
+      issue("UPT-503", "The finished child", "completed", "UPT-500"),
+    ],
+  };
+  const open = await see(EMPTY, false, {
+    list,
+    filter: "open",
+    find: "UPT-502",
+  });
+  expect(open.text).toContain("Outside the queue");
+  expect(open.text).toContain("|Epic|UPT-500|");
+  expect(open.text).toContain("|Task|UPT-502|An open child|");
+  expect(open.text).toContain("|1 of 2 done|");
+  expect(open.html).toContain(
+    'href="https://linear.app/example/issue/UPT-502"',
+  );
+  expect(open.text).not.toContain("The finished child");
+  const done = await see(EMPTY, false, { list, filter: "done" });
+  expect(done.text).toContain("The finished child");
+  expect(done.text).not.toContain("An open child");
 });

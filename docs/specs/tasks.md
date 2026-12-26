@@ -8,9 +8,9 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 ## What you open it for
 
-**This page gets redone** (UPT-337): a list of all your tasks, and not only of those in the queue. See [the decision](../decisions.md#december-25-2026). Below is how it is until then.
+**Tasks shows your Linear issues, including projects outside the queue.** Projects and epics fold up, and a task number opens its issue in Linear. Open is the first view. Ideas, Done and All have their own views, and you can search by words or issue number. The project and epic rings count completed issues. A task that's done can still show as the parent of an open task.
 
-- **The first line answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge.
+- **Now answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge. It's beside the list on a wide screen and a separate view on a phone.
 - **Workers, readers, and runs that wait for a reader, for their checks or for the main branch's,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.
 - **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line. So does one whose pull request only you can merge: the first line counts it, and its row leads to Approvals.
 - **What you set is one card, "Queue", in three parts:** how many workers run at once (2 to begin with), the models in the order in which they're tried with how hard each one thinks, and the projects with the repo of each. Every change saves itself, so there's no Save. When one couldn't be saved, the page says so and shows what's saved.
@@ -19,11 +19,11 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 - **Two buttons move a model one place up or down.** They work with a keyboard, a screen reader and a thumb alike, and the one you pressed keeps the focus. A model moves by what it is, in the order that's saved at that moment, and never by the place that the page showed. So a page that's older than what's saved, or two presses at once, can't mix up the order, and no press is lost. At an end of the order, nothing changes.
 - **A model that you add goes last.** One that's in the order already keeps its place.
 - **A project says how far it is,** such as "1 of 3 done": the tasks that the queue finished, of those and the ones that are still open in Linear.
-- **A finished plan stays below your plans for seven days,** in one quiet line with how many tasks the queue did, and a link to its project in Linear. See [your yes](#your-yes).
+- **A finished plan stays in Done and All for seven days,** in one quiet line with how many tasks the queue did, and a link to its project in Linear. See [your yes](#your-yes).
 - **A project's repo is picked from the repos that are on,** on GitHub's page under Connectors. One that's off is refused, and so is one that GitHub doesn't show any more. The one whose name fits the project's is picked already. When none fits, none is, so no wrong one is picked for you. While nobody knows that list, you type the repo as owner/name.
 - **Taking a project out asks first,** because your yes to its tasks goes with it: see [Your yes](#your-yes).
 - **A model thinks on high until you pick something else,** also one that was in the order before you could. By itself, T3 Code starts Claude's models on medium and Codex' on low. It counts from the next start on, for workers and for readers. The list has what the model offers. One that offers no choice has no list and starts with its own default.
-- There's no number on Tasks in the menu, and no columns.
+- There's no number on Tasks in the menu.
 
 ## What may start
 
