@@ -1,5 +1,5 @@
 {
-  "id": "7beabaea-8f5e-469e-800c-3a90176e6a5e",
+  "id": "83d9f263-af04-4961-be9b-14e8e1e7d538",
   "prevId": "255d66cd-8cc7-4aa3-a71f-991b5f776683",
   "version": "7",
   "dialect": "postgresql",
@@ -2030,6 +2030,12 @@
         "encrypted_answer_agent": {
           "name": "encrypted_answer_agent",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "answer_decision_id": {
+          "name": "answer_decision_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },

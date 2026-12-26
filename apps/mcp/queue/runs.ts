@@ -81,6 +81,7 @@ export async function putToOwner(
     question: words,
     answer: null,
     answerAgent: null,
+    answerDecisionId: null,
   } as const;
   let tell: (() => void) | undefined;
   const isChanged = await changeRunWith(

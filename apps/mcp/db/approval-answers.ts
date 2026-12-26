@@ -1,14 +1,4 @@
-import {
-  and,
-  desc,
-  eq,
-  gt,
-  inArray,
-  like,
-  lt,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, desc, eq, gt, inArray, like, type SQL, sql } from "drizzle-orm";
 import { db } from "./client";
 import { approvalAnswers } from "./schema/approval-answers";
 import { openValues, sealValues } from "./sealed-values";
@@ -57,22 +47,22 @@ export type DelegatedAnswer = ReturnType<typeof open>;
 
 const recent = gt(approvalAnswers.answeredAt, sql`now() - interval '30 days'`);
 
-async function recentAnswers(userId: string, items: SQL) {
+async function answersFor(userId: string, ...items: SQL[]) {
   const rows = await db()
     .select()
     .from(approvalAnswers)
-    .where(and(eq(approvalAnswers.userId, userId), items, recent))
+    .where(and(eq(approvalAnswers.userId, userId), ...items))
     .orderBy(desc(approvalAnswers.answeredAt))
     .limit(10);
   return rows.map(open);
 }
 
 export const delegatedAnswers = (userId: string, itemId: string) =>
-  recentAnswers(userId, eq(approvalAnswers.itemId, itemId));
+  answersFor(userId, eq(approvalAnswers.itemId, itemId));
 
 /** Only repo spec IDs contain a slash. */
 export const delegatedSpecs = (userId: string) =>
-  recentAnswers(userId, like(approvalAnswers.itemId, "%/%"));
+  answersFor(userId, like(approvalAnswers.itemId, "%/%"), recent);
 
 export async function delegatedDecisions(userId: string, ids: string[]) {
   if (ids.length === 0) return new Map<string, DelegatedAnswer>();
@@ -83,7 +73,6 @@ export async function delegatedDecisions(userId: string, ids: string[]) {
       and(
         eq(approvalAnswers.userId, userId),
         inArray(approvalAnswers.itemId, ids),
-        recent,
       ),
     )
     .orderBy(approvalAnswers.itemId, desc(approvalAnswers.answeredAt));
@@ -115,10 +104,4 @@ export async function delegatedActivity(userId: string, ids: string[]) {
       ),
     );
   return new Map(rows.map((row) => [row.activityId, open(row)]));
-}
-
-export async function tidyApprovalAnswers(): Promise<void> {
-  await db()
-    .delete(approvalAnswers)
-    .where(lt(approvalAnswers.answeredAt, sql`now() - interval '30 days'`));
 }

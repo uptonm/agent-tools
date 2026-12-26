@@ -18,6 +18,7 @@ import {
 import type { Pool } from "pg";
 import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
+import { NotAgain } from "../apps/mcp/decisions/kind";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
 import {
@@ -45,6 +46,7 @@ import {
   repo as widgets,
 } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { accessTo, GOOGLE_CLIENT } from "./fake-google-sign-in";
 import { FAKE_KEY } from "./fake-linear";
 import {
   issues,
@@ -247,6 +249,8 @@ beforeAll(async () => {
   Object.assign(process.env, {
     GITHUB_APP_ID: String(githubApp.id),
     GITHUB_PRIVATE_KEY: pem,
+    GOOGLE_CLIENT_ID: GOOGLE_CLIENT.clientId,
+    GOOGLE_CLIENT_SECRET: GOOGLE_CLIENT.clientSecret,
   });
   ({ database, stop } = await startInProcess());
   app = await loadApp();
@@ -1189,17 +1193,21 @@ test("the owner's answer only goes to the run that asked", async () => {
   });
   // An answer about a run that didn't ask, or about somebody else's, goes nowhere.
   const version = shown.version ?? "";
-  await app.runAsks.no?.(
-    { userId: OWNER, id: asked?.id ?? "", about: other.id, version },
-    "Green.",
-  );
-  await app.runAsks.no?.(
-    {
-      ...{ userId: "user_somebody_else", id: asked?.id ?? "" },
-      ...{ about: asking.id, version },
-    },
-    "Green.",
-  );
+  await expect(
+    app.runAsks.no?.(
+      { userId: OWNER, id: asked?.id ?? "", about: other.id, version },
+      "Green.",
+    ),
+  ).rejects.toThrow();
+  await expect(
+    app.runAsks.no?.(
+      {
+        ...{ userId: "user_somebody_else", id: asked?.id ?? "" },
+        ...{ about: asking.id, version },
+      },
+      "Green.",
+    ),
+  ).rejects.toThrow();
   const written = (id: string | null) =>
     pretend.state.runs.get(id ?? "")?.written;
   expect([written(asking.workerRun), written(other.workerRun)]).toEqual([
@@ -3261,7 +3269,7 @@ test("a run that waited before it was noted whose words wait can still be answer
   // One that got stuck can be tried again only while the page shows what was answered.
   expect(shown.version).toBe(old.version);
   // The owner had answered, and the worker couldn't be written to until now.
-  await app.runAsks.no?.(old, "Yes, all of it.");
+  await app.runAsks.no?.({ ...old, id: asked?.id ?? "" }, "Yes, all of it.");
   expect(written(author.id).at(-1)).toContain("answered:\n\nYes, all of it.");
 });
 
@@ -3356,7 +3364,7 @@ test("an answer isn't saved for a question that came in at the same moment", asy
     await held.query("commit");
     ok(await newer);
     // The owner hears that it changed, and the newer question waits for them on its own.
-    expect(await answer).toBe("stuck");
+    expect(await answer).toBe("gone");
   } finally {
     held.release();
   }
@@ -5431,12 +5439,18 @@ test("a delegated agent resumes a worker with the original question, task, and e
     text: expect.stringContaining("isn't offered"),
   });
   expect(await waiting(RUN_ASKS)).toEqual([asked]);
-  expect(
-    (await callAs(delegate, "approvals_answer", input)).isError,
-  ).toBeFalsy();
+  const mixed = id.replace(/[a-f]/, (letter) => letter.toUpperCase());
+  expect(mixed).not.toBe(id);
+  const delivered = await callAs(delegate, "approvals_answer", {
+    ...input,
+    id: mixed,
+  });
+  expect(delivered.isError).toBeFalsy();
+  expect(JSON.parse(delivered.text)).toMatchObject({ id, status: "done" });
   const written = pretend.state.runs.get(run.workerRun ?? "")?.written;
   const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
   const [audit] = await delegatedAnswers(OWNER, id);
+  expect(audit?.itemId).toBe(id);
   expect(audit?.answer).toBe(input.text);
   expect(written).toEqual([
     expect.stringContaining(`answered:\n\n${audit?.answer}\n\n`),
@@ -5499,6 +5513,136 @@ test.each([undefined, "What should I do?\n \t"])(
   },
 );
 
+test.each([
+  [
+    "google_drive_replace_in_doc",
+    { file: "Gate", find: "Old text", replacement: "" },
+    "replacement: \n",
+  ],
+  ["google_drive_append_to_doc", { file: "Gate", text: "New text\n" }, "| \n"],
+] as const)(
+  "the worker gets a delegated denial of %s through T3 Code validation",
+  async (tool, input, exact) => {
+    await app.saveConnection(OWNER, "google", { accessToken: accessTo() });
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = await unnamed();
+    await app.changePermissions(OWNER, worker.agentId, {
+      tool,
+      setting: "ask",
+    });
+    const { findShownTool } = await import("../apps/mcp/calls/run-tool");
+    const found = await findShownTool(tool);
+    if (!found?.tool.describe) throw new Error("Missing Drive tool.");
+    const describe = spyOn(found.tool, "describe").mockResolvedValue({
+      action: "Change the document",
+      preview: "Test document",
+    });
+    const write = pretend.workers.write;
+    const checked = spyOn(pretend.workers, "write").mockImplementation(
+      (id, text) => write(id, checkText(text)),
+    );
+    try {
+      const asked = await worker.call(tool, input);
+      if (asked.ok || !asked.error.request)
+        throw new Error(JSON.stringify(asked));
+      const id = asked.error.request;
+      ok(await worker.call(REPORT, waitsFor(run.id, id)));
+      expect((await runOf(gate)).state).toBe("asks");
+      await app.changePermissions(OWNER, muse, {
+        tool: "approvals_answer",
+        setting: "allow",
+      });
+      const { seenToDeny } = await toldOf(id);
+      const delegate = await app.findAgent(OWNER, muse);
+      if (!delegate) throw new Error("No delegated agent.");
+      expect(
+        (
+          await callAs(delegate, "approvals_answer", {
+            id,
+            seen: seenToDeny,
+            decision: "no",
+            confirm: true,
+          })
+        ).isError,
+      ).toBeFalsy();
+      await look();
+      expect((await runOf(gate)).state).toBe("works");
+      expect(checked).toHaveBeenCalledTimes(1);
+      const [sent] = written(run.id);
+      expect(sent).toContain(`tool: ${tool}`);
+      expect(sent).toContain(exact);
+      expect(sent).toEndWith("End of the original context.");
+    } finally {
+      describe.mockRestore();
+      checked.mockRestore();
+    }
+  },
+);
+
+test("a delegated reply keeps its author and exact words after a month stuck and on retry", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  ok(await report(REPORT, { run: run.id, is: "question", words: "Blue?" }));
+  const [question] = await waiting(RUN_ASKS);
+  const id = question?.id ?? "";
+  const reply = "  Blue.\nUse the spare hinge.  ";
+  const write = spyOn(pretend.workers, "write").mockRejectedValueOnce(
+    new NotAgain("The worker cannot be reached.", "ours"),
+  );
+  try {
+    const answer = await delegateDecision(id, "answer", reply);
+    expect(JSON.parse(answer.text)).toMatchObject({ status: "stuck" });
+    expect(await runOf(gate)).toMatchObject({
+      state: "asks",
+      answerDecisionId: null,
+    });
+    expect(written(run.id)).toEqual([]);
+  } finally {
+    write.mockRestore();
+  }
+  await database.query(
+    "update approval_answers set answered_at = now() - interval '31 days' where item_id = $1",
+    [id],
+  );
+  await database.query(
+    "update decisions set changed_at = now() - interval '31 days' where id = $1",
+    [id],
+  );
+  const { tidyApprovalAnswers, tidyDecisions } = await import(
+    "../apps/mcp/db/decisions"
+  );
+  const { delegatedAnswers, delegatedDecisions } = await import(
+    "../apps/mcp/db/approval-answers"
+  );
+  const { tryAgain } = await import("../apps/mcp/decisions/decide");
+  await tidyDecisions();
+  await tidyApprovalAnswers();
+  expect(await delegatedAnswers(OWNER, id)).toMatchObject([
+    { answer: reply, agentName: "Muse" },
+  ]);
+  expect(await tryAgain(OWNER, id)).toBe("done");
+  await settle();
+  expect(written(run.id)).toEqual([
+    expect.stringContaining(`“Muse” for the owner answered:\n\n${reply}\n\n`),
+  ]);
+  await tidyApprovalAnswers();
+  expect((await delegatedDecisions(OWNER, [id])).get(id)).toMatchObject({
+    answer: reply,
+    agentName: "Muse",
+  });
+  await database.query(
+    "update decisions set changed_at = now() - interval '31 days' where id = $1",
+    [id],
+  );
+  await tidyDecisions();
+  await tidyApprovalAnswers();
+  expect(await delegatedAnswers(OWNER, id)).toEqual([]);
+});
+
 test("a saved delegated reply cannot go to a run the answering agent has since claimed", async () => {
   const gate = issue("Fix the gate");
   expect(await startPlan()).toBe("done");
@@ -5534,7 +5678,140 @@ test("a saved delegated reply cannot go to a run the answering agent has since c
   expect(await runOf(gate)).toMatchObject({ state: "asks", answer: undefined });
 });
 
-test("a call wait reported while a delegated reply is carried out wins over the earlier question", async () => {
+test.each(["waiting", "done"] as const)(
+  "a worker reporting %s during delegated delivery supersedes the reply",
+  async (state) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const report = await machine();
+    ok(await report(REPORT, { run: run.id, is: "question", words: "Blue?" }));
+    const [question] = await waiting(RUN_ASKS);
+    const id = question?.id ?? "";
+    const { seen } = await toldOf(id);
+    const request = state === "waiting" ? await callThatWaits() : undefined;
+    await app.changePermissions(OWNER, muse, {
+      tool: "approvals_answer",
+      setting: "allow",
+    });
+    const delegate = await app.findAgent(OWNER, muse);
+    if (!delegate) throw new Error("No agent");
+
+    const audit = await import("../apps/mcp/db/approval-answers");
+    const read = audit.delegatedAnswers;
+    const duringSend = spyOn(audit, "delegatedAnswers").mockImplementationOnce(
+      async (userId, itemId) => {
+        ok(
+          await report(
+            REPORT,
+            request ? waitsFor(run.id, request) : fine(run.id),
+          ),
+        );
+        return read(userId, itemId);
+      },
+    );
+    try {
+      expect(
+        await callAs(delegate, "approvals_answer", {
+          id,
+          seen,
+          decision: "answer",
+          text: "Blue.",
+          confirm: true,
+        }),
+      ).toMatchObject({
+        isError: true,
+        text: expect.stringContaining("changed"),
+      });
+      expect(duringSend).toHaveBeenCalledWith(OWNER, id);
+    } finally {
+      duringSend.mockRestore();
+    }
+    expect(written(run.id)).toEqual([]);
+    expect(await app.findDecision(OWNER, id)).toMatchObject({ status: "gone" });
+    const current = await app.findRun(OWNER, run.id);
+    expect(current).toMatchObject({
+      answer: undefined,
+      answerDecisionId: null,
+    });
+    if (request) {
+      expect(current).toMatchObject({
+        state: "asks",
+        lastWords: app.waitingFor(request),
+      });
+      expect(await approveIt(request)).toBe("done");
+      await look();
+      expect(written(run.id)).toEqual([
+        expect.stringContaining(`The owner approved ${CALL}`),
+      ]);
+      expect((await runOf(gate)).state).toBe("works");
+    } else {
+      expect(current?.state).toBe("done");
+    }
+  },
+);
+
+test.each([RUN_ASKS, READ_TWICE] as const)(
+  "the owner hears that their %s reply was superseded before delivery",
+  async (kind) => {
+    const { task, author, reader, report } = await reported();
+    ok(
+      await report(REPORT, {
+        run: reader.id,
+        is: "failed",
+        words: "It squeaks.",
+      }),
+    );
+    if (kind === RUN_ASKS) {
+      ok(
+        await report(REPORT, {
+          run: author.id,
+          is: "question",
+          words: "Blue?",
+        }),
+      );
+    } else {
+      ok(await report(REPORT, fine(author.id)));
+      ok(
+        await report(REPORT, {
+          run: (await readerOf(task)).id,
+          is: "failed",
+          words: "Still squeaks.",
+        }),
+      );
+    }
+    const [question] = await waiting(kind);
+    const id = question?.id ?? "";
+    const before = [...written(author.id)];
+    const audit = await import("../apps/mcp/db/approval-answers");
+    const read = audit.delegatedAnswers;
+    const duringSend = spyOn(audit, "delegatedAnswers").mockImplementationOnce(
+      async (userId, itemId) => {
+        ok(
+          await report(REPORT, {
+            run: author.id,
+            is: "failed",
+            words: "Out of time.",
+          }),
+        );
+        return read(userId, itemId);
+      },
+    );
+    try {
+      expect(await say(id, "no", "Fix it.")).toBe("gone");
+      expect(duringSend).toHaveBeenCalledWith(OWNER, id);
+    } finally {
+      duringSend.mockRestore();
+    }
+    expect(written(author.id)).toEqual(before);
+    expect(await app.findRun(OWNER, author.id)).toMatchObject({
+      state: "failed",
+      answerDecisionId: null,
+    });
+  },
+);
+
+test("a retry recognizes the exact decision already delivered even after the worker finishes", async () => {
   const gate = issue("Fix the gate");
   expect(await startPlan()).toBe("done");
   const run = await runOf(gate);
@@ -5542,52 +5819,24 @@ test("a call wait reported while a delegated reply is carried out wins over the 
   ok(await report(REPORT, { run: run.id, is: "question", words: "Blue?" }));
   const [question] = await waiting(RUN_ASKS);
   const id = question?.id ?? "";
-  const { seen } = await toldOf(id);
-  const request = await callThatWaits();
-  await app.changePermissions(OWNER, muse, {
-    tool: "approvals_answer",
-    setting: "allow",
-  });
-  const delegate = await app.findAgent(OWNER, muse);
-  if (!delegate) throw new Error("No agent");
-
-  const audit = await import("../apps/mcp/db/approval-answers");
-  const read = audit.delegatedAnswers;
-  const duringSend = spyOn(audit, "delegatedAnswers").mockImplementationOnce(
-    async (userId, itemId) => {
-      ok(await report(REPORT, waitsFor(run.id, request)));
-      return read(userId, itemId);
-    },
-  );
+  const db = await import("../apps/mcp/db/decisions");
+  const finish = spyOn(db, "endAnswered").mockResolvedValueOnce(false);
   try {
-    expect(
-      await callAs(delegate, "approvals_answer", {
-        id,
-        seen,
-        decision: "answer",
-        text: "Blue.",
-        confirm: true,
-      }),
-    ).toMatchObject({
-      isError: true,
-      text: expect.stringContaining("changed"),
-    });
-    expect(duringSend).toHaveBeenCalledWith(OWNER, id);
+    expect(await say(id, "no", "Blue.")).toBe("answered");
   } finally {
-    duringSend.mockRestore();
+    finish.mockRestore();
   }
-  expect(await runOf(gate)).toMatchObject({
-    state: "asks",
-    lastWords: app.waitingFor(request),
-    answer: undefined,
+  expect(written(run.id)).toHaveLength(1);
+  ok(await report(REPORT, fine(run.id)));
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    state: "done",
+    answerDecisionId: id,
   });
-  expect(written(run.id)).toEqual([]);
-  expect(await approveIt(request)).toBe("done");
-  await look();
-  expect(written(run.id)).toEqual([
-    expect.stringContaining(`The owner approved ${CALL}`),
-  ]);
-  expect((await runOf(gate)).state).toBe("works");
+  const { runDue } = await import("../apps/mcp/decisions/carry-out");
+  await runDue(new Date(Date.now() + HOUR));
+  await settle();
+  expect(await app.findDecision(OWNER, id)).toMatchObject({ status: "done" });
+  expect(written(run.id)).toHaveLength(1);
 });
 
 test("neither worker on a failed try can give its own task two more attempts", async () => {

@@ -307,11 +307,12 @@ async function sendAnswer(
   kind: Asks,
 ) {
   const run = await findRun(userId, about);
-  // Answered before, or over.
-  if (run?.state !== "asks" || !run.workerRun) return undefined;
+  if (run?.answerDecisionId === id) return undefined;
+  if (run?.state !== "asks" || !run.workerRun) throw new NoLongerWaiting();
   if (requestOf(run) !== undefined) throw new NoLongerWaiting();
-  if (version !== versionOfQuestion(run) || !isOfKind(run, kind))
-    throw changedSince("What it asks");
+  if (version !== versionOfQuestion(run) || !isOfKind(run, kind)) {
+    throw new NoLongerWaiting(changedSince("What it asks").message);
+  }
   if (await readPause(userId)) {
     throw new NotNow(
       "Your agents are paused. The worker gets your answer once they go on.",
@@ -326,55 +327,65 @@ async function sendAnswer(
   const answerAgent = delegated?.agentName;
   const answer = (delegated ? wrote : wrote?.trim()) ?? "";
   const context = await contextOf(run);
+  const by = answerer(answerAgent);
+  const said = answer
+    ? `${by} answered:\n\n${answer}`
+    : `${by} read this and wrote no answer. Go on as you think best, or report that it can't be done.`;
+  const isReaders = kind === READ_TWICE;
+  const original = isReaders
+    ? readersWords(foundByEach(await lastWrongs(run)))
+    : `Original question from this run:\n${run.question ?? ""}`;
+  const text = [
+    ...(isReaders
+      ? [
+          "A second reader found something wrong with your pull request again. What both readers found is at the end.",
+        ]
+      : []),
+    said,
+    run.reads ? NEVER : NEVER_MAIN,
+    `Task context:\n${context}`,
+    original,
+    "End of the original context.",
+  ].join("\n\n");
   const works = { state: "works", heardAt: now, toldAt: null } as const;
   const answered = {
     ...works,
     lastWords: null,
     answer,
     answerAgent: answerAgent ?? null,
+    answerDecisionId: id,
   };
   if (!(await changeRun(run, ["asks"], answered, run))) {
     const current = await findRun(userId, about);
-    if (current && requestOf(current) !== undefined)
-      throw new NoLongerWaiting();
-    if (current?.state === "asks") {
+    if (current?.answerDecisionId === id) return undefined;
+    if (
+      current?.state === "asks" &&
+      isOfKind(current, kind) &&
+      versionOfQuestion(current) === version
+    ) {
       throw changedSince("What it asks");
     }
-    return undefined;
+    throw new NoLongerWaiting();
   }
-  const by = answerer(answerAgent);
-  const said = answer
-    ? `${by} answered:\n\n${answer}`
-    : `${by} read this and wrote no answer. Go on as you think best, or report that it can't be done.`;
   try {
-    const never = run.reads ? NEVER : NEVER_MAIN;
-    const isReaders = kind === READ_TWICE;
-    const original = isReaders
-      ? readersWords(foundByEach(await lastWrongs(run)))
-      : `Original question from this run:\n${run.question ?? ""}`;
-    const text = [
-      ...(isReaders
-        ? [
-            "A second reader found something wrong with your pull request again. What both readers found is at the end.",
-          ]
-        : []),
-      said,
-      never,
-      `Task context:\n${context}`,
-      original,
-      "End of the original context.",
-    ].join("\n\n");
     await workersOf(userId).write(run.workerRun, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
       // As it was, and the owner's page still has the same question. Unless it asked something else meanwhile: then that counts.
       const { lastWords, sealedQuestion, agentId, workerRun } = run;
-      const before = { state: "asks", lastWords } as const;
+      const before = {
+        state: "asks",
+        lastWords,
+        answer: null,
+        answerAgent: null,
+        answerDecisionId: null,
+      } as const;
       await changeRun(run, ["works"], before, {
         sealedQuestion,
         agentId,
         workerRun,
+        answerDecisionId: id,
       });
       throw error;
     }

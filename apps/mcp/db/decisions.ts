@@ -8,6 +8,7 @@ import {
   inArray,
   isNull,
   lte,
+  notExists,
   or,
   type SQL,
   sql,
@@ -18,6 +19,7 @@ import { traceOf } from "../server/trace";
 import type { SaveDelegation } from "./approval-answers";
 import { db } from "./client";
 import { agents } from "./schema/agents";
+import { approvalAnswers } from "./schema/approval-answers";
 import {
   type AnswerKind,
   type AskedBy,
@@ -698,6 +700,29 @@ export async function tidyDecisions(): Promise<void> {
       and(
         inArray(decisions.status, ["done", "dropped", "late", "gone"]),
         sql`${decisions.changedAt} < now() - ${`${DAYS_LISTED} days`}::interval`,
+      ),
+    );
+}
+
+export async function tidyApprovalAnswers(): Promise<void> {
+  const database = db();
+  // A decision can wait for a retry indefinitely. Keep its actor and exact
+  // answer until its own history has been removed.
+  const hasDecision = database
+    .select({ id: decisions.id })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, approvalAnswers.userId),
+        eq(sql`${decisions.id}::text`, approvalAnswers.itemId),
+      ),
+    );
+  await database
+    .delete(approvalAnswers)
+    .where(
+      and(
+        sql`${approvalAnswers.answeredAt} <= now() - ${`${DAYS_LISTED} days`}::interval`,
+        notExists(hasDecision),
       ),
     );
 }

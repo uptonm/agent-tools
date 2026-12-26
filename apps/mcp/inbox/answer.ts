@@ -198,6 +198,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
     item = await readExact(userId, input, agentId);
   }
   const { decision } = input;
+  const { id } = item.exact;
   const text = textOf(input);
   const audit =
     (answer: string, shown?: Omit<Description, "seen">): SaveDelegation =>
@@ -222,7 +223,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
           userId,
           activityId,
           agentId,
-          itemId: input.id,
+          itemId: id,
         },
         {
           agentName: agent.name,
@@ -258,7 +259,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
     );
     if (status === "changed") throw changed();
     if (status === "paused") throw notGranted();
-    return { id: input.id, status };
+    return { id, status };
   }
 
   if (item.source === "spec") {
@@ -278,7 +279,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
       }))
     )
       throw changed();
-    return { id: input.id, status: "done" };
+    return { id, status: "done" };
   }
 
   const current = item.decision;
@@ -295,12 +296,12 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
           : BUTTONS[decision];
   const status = await answer(
     userId,
-    input.id,
+    id,
     current.seen,
     pressed,
     audit(exactAnswer ?? BUTTONS[decision]),
   );
   if (status === "changed" || status === "gone") throw changed();
   if (status === "stuck") await checkAsker(item, agentId);
-  return { id: input.id, status };
+  return { id, status };
 }

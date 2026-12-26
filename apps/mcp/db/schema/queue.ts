@@ -115,6 +115,8 @@ export const runs = pgTable(
     encryptedAnswer: text("encrypted_answer"),
     /** Who answered for the owner, if they delegated this answer. */
     encryptedAnswerAgent: text("encrypted_answer_agent"),
+    /** The decision whose reply was taken for delivery. Cleared if the write failed. */
+    answerDecisionId: uuid("answer_decision_id"),
     /** The worker's last report: what's done, what's left, what didn't work. An agent's words. */
     encryptedReport: text("encrypted_report"),
     pullRequest: text("pull_request"),

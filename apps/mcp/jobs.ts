@@ -1,9 +1,8 @@
 import { daily } from "./clock/daily";
 import type { Job } from "./clock/job";
 import { renewSignIns } from "./connect/renew";
-import { tidyApprovalAnswers } from "./db/approval-answers";
 import { tidyRequests } from "./db/approvals";
-import { tidyDecisions } from "./db/decisions";
+import { tidyApprovalAnswers, tidyDecisions } from "./db/decisions";
 import { tidyMachineRequests } from "./db/machine-requests";
 import { tidyMessages } from "./db/messages";
 import { tidySuggestions } from "./db/suggestions";

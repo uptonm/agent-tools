@@ -542,6 +542,7 @@ const isStill = (
   column:
     | typeof runs.lastWords
     | typeof runs.encryptedQuestion
+    | typeof runs.answerDecisionId
     | typeof runs.agentId
     | typeof runs.workerRun,
   value: string | null | undefined,
@@ -566,7 +567,14 @@ export async function changeRun(
   from: readonly RunState[],
   { question, answer, answerAgent, report, ...change }: RunChange,
   asRead: Partial<
-    Pick<Run, "lastWords" | "sealedQuestion" | "agentId" | "workerRun">
+    Pick<
+      Run,
+      | "lastWords"
+      | "sealedQuestion"
+      | "agentId"
+      | "workerRun"
+      | "answerDecisionId"
+    >
   > = {},
   within: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
@@ -599,6 +607,7 @@ export async function changeRun(
         isStill(runs.encryptedQuestion, asRead.sealedQuestion),
         isStill(runs.agentId, asRead.agentId),
         isStill(runs.workerRun, asRead.workerRun),
+        isStill(runs.answerDecisionId, asRead.answerDecisionId),
       ),
     )
     .returning({ id: runs.id });

@@ -119,6 +119,7 @@ export function withApprovalContext(
     `Exact answer:\n${delegated.answer}`,
     `Task context:\n${taskText}`,
     `Original request from this run:\n${asLines(JSON.parse(delegated.context))}`,
+    "End of the original context.",
   ].join("\n\n");
 }
 
