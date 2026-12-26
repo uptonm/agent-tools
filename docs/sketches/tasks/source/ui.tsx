@@ -262,6 +262,14 @@ export interface Press {
   onNow: (id: string) => void;
 }
 
+/** The state words that are too long for a phone's row. */
+const SHORT: Record<string, string> = {
+  "Spiked when idle": "When idle",
+  "When a place is idle": "When idle",
+  "Needs your read": "Needs you",
+  "Starts at the next free place": "Next",
+};
+
 /** New: a task in one line. What it is on the left, where it stands on the right. */
 export function Line({
   all,
@@ -290,6 +298,7 @@ export function Line({
     }
   };
   if (isPhone) {
+    const words = stateOf(all, task);
     return (
       <>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a sketch. */}
@@ -308,13 +317,13 @@ export function Line({
               <Labels id={task.id} />
               {!blocked && (
                 <span className={isYou ? "q-state you" : "q-state"}>
-                  {stateOf(all, task)}
+                  {SHORT[words] ?? words}
                 </span>
               )}
             </div>
             {blocked && <span className="q-sub">{blocked}</span>}
           </div>
-          {!blocked && (
+          {!blocked && (isYou || nowOf(all, task)) && (
             <div className="side">
               {isYou ? (
                 <Button size="sm">{standing.press}</Button>

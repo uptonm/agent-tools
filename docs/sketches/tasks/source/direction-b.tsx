@@ -159,7 +159,7 @@ function Group({
         {isOpen && toStart.length > 0 && (
           <p className="q-note">
             Build all {toStart.length} is your yes to each task's text as it is
-            now. Press a task to read it.
+            now.{isPhone ? "" : " Press a task to read it."}
           </p>
         )}
         {isOpen &&
@@ -195,9 +195,15 @@ function Group({
         <Chip kind="Project" />
         <Name text={name} />
         <span className="count">
-          {done} of {total} done
-          {open > 0 && ` · ${open} open`}
-          {ideas > 0 && ` · ${ideas} ${ideas === 1 ? "idea" : "ideas"}`}
+          {isPhone ? (
+            `${done}/${total}`
+          ) : (
+            <>
+              {done} of {total} done
+              {open > 0 && ` · ${open} open`}
+              {ideas > 0 && ` · ${ideas} ${ideas === 1 ? "idea" : "ideas"}`}
+            </>
+          )}
         </span>
         {!repo && (
           <Button size="sm" icon="branch">
