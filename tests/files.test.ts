@@ -37,6 +37,8 @@ const echo = defineTool({
 
 let app: Bun.Server<undefined>;
 let folder: string;
+/** The inputs that arrived through call-tool. */
+const sent: unknown[] = [];
 
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "agent-tools-files-"));
@@ -52,6 +54,10 @@ beforeAll(async () => {
       "/api/tools/call_tool": async (request) => {
         const { name, input } = await request.json();
         expect(name).toBe(echo.name);
+        sent.push(input);
+        if (input.sound === "@picture.jpg") {
+          return Response.json({ ok: true, output: {} });
+        }
         return Response.json({
           ok: true,
           returnsFile: input.name !== "pretend.jpg",
@@ -104,14 +110,14 @@ async function runCommand(...args: string[]) {
 
 const run = (...flags: string[]) => runCommand("linear", "echo", ...flags);
 
-test("call-tool reads declared file inputs and uses the hosted app's file metadata", async () => {
+test("call-tool sends a file that the command line names, and uses the hosted app's file metadata", async () => {
   const call = (name: string, ...flags: string[]) =>
     runCommand(
       "call-tool",
       echo.name,
       "--input",
-      JSON.stringify({ name, sound: "@picture.jpg" }),
-      ...flags,
+      JSON.stringify({ name }),
+      ...["--file", "sound=picture.jpg", ...flags],
     );
   const saved = await call("door.jpg", "--out", "chosen.jpg");
   expect(saved.exitCode).toBe(0);
@@ -126,6 +132,26 @@ test("call-tool reads declared file inputs and uses the hosted app's file metada
     "file",
   );
   expect(await readdir(pretend.cwd)).toEqual(["picture.jpg"]);
+});
+
+test("call-tool never reads a file because the JSON says so", async () => {
+  const input = JSON.stringify({ name: "door.jpg", sound: "@picture.jpg" });
+  const call = ["call-tool", echo.name, "--input", input];
+  sent.length = 0;
+  await runCommand(...call);
+  expect(sent).toEqual([{ name: "door.jpg", sound: "@picture.jpg" }]);
+  for (const [file, words] of [
+    ["sound=picture.jpg", "sound is in --input and in --file"],
+    ["picture.jpg", "--file needs an input and a path"],
+    ["other=missing.jpg", "can't read missing.jpg"],
+  ] as const) {
+    const refused = await runCommand(...call, "--file", file);
+    expect(refused).toMatchObject({
+      stderr: expect.stringContaining(words),
+      exitCode: 1,
+    });
+  }
+  expect(sent).toHaveLength(1);
 });
 
 test("the CLI sends a file by its path and saves the one it gets back", async () => {

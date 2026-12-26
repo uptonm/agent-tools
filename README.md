@@ -164,7 +164,7 @@ agent-tools find-tools get albums by ID on Spotify
 agent-tools call-tool spotify_api_get_multiple_albums --input '{"ids":"<album-id>"}'
 ```
 
-Use `--input @inputs.json` to read inputs from a file or `--input -` to read stdin. For a file field marked `base64`, use `"@path/to/file"` as its value to send the file. Returned files can use `--out <path>` or `--stdout`. If a call needs approval, the CLI prints how to check later with `agent-tools answer <request>`. API tools require an agent whose access the owner can set.
+Use `--input @inputs.json` to read inputs from a file or `--input -` to read stdin. To send a file, name its input, which is marked `base64`, and its path: `--file body=picture.jpg`. Returned files can use `--out <path>` or `--stdout`. If a call needs approval, the CLI prints how to check later with `agent-tools answer <request>`. API tools require an agent whose access the owner can set.
 
 The tab key completes services, tools, flags and fixed values. It also completes the commands `find-tools` and `call-tool` and their flags. Use search for names of API tools. Add the line for your shell to its settings:
 

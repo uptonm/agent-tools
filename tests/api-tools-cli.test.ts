@@ -222,9 +222,10 @@ test("the CLI searches and calls API tools with the permissions of named agents 
 
       const { saveConnection } = await import("../apps/mcp/db/connections");
       const { countAsUnnamed } = await import("../apps/mcp/db/agents");
-      const { approve, describeRequest, listWaiting } = await import(
+      const { approve, describeRequest } = await import(
         "../apps/mcp/approvals/decide"
       );
+      const { listWaiting } = await import("../apps/mcp/approvals/look");
       const original = globalThis.fetch;
       const requests: URL[] = [];
       globalThis.fetch = Object.assign(
@@ -358,6 +359,12 @@ test("the CLI searches and calls API tools with the permissions of named agents 
         expect(calls).toContainEqual({
           agent_id: expect.any(String),
           error_code: "approval_required",
+          approval_id: request,
+        });
+        // And the call itself, which ran at the owner's yes.
+        expect(calls).toContainEqual({
+          agent_id: expect.any(String),
+          error_code: null,
           approval_id: request,
         });
       } finally {

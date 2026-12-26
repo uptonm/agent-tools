@@ -28,7 +28,9 @@ export function codesOf(text: string): string {
   return codes.slice(0, 4).join(" ") + (codes.length > 4 ? " ..." : "");
 }
 
-function explain(found: Record<string, string | undefined>) {
+type Groups = Record<string, string | undefined>;
+
+function explain(found: Groups) {
   const { hidden, stacked, spaces, lines } = found;
   if (hidden) {
     const many = Array.from(hidden).length;
@@ -46,16 +48,26 @@ export const hasHidden = (text: string): boolean =>
   );
 
 /**
- * The text with the codes of what can't be seen, such as "[U+200B U+200B]",
- * and of all of it, because a whole message fits into such characters. For what
+ * The text so that nothing in it is out of sight: what can't be seen as its
+ * codes, such as "[U+200B U+200B]", and of all of it, because a whole message
+ * fits into such characters. One also fits into gaps, so each is made of plain
+ * spaces, and is only told by its size where it's told so on a page. For what
  * somebody has to see in full before an agent gets it: both get this one.
  */
 export const spelledOut = (text: string): string =>
-  text.replaceAll(PARTS, (found, ...rest) => {
-    const { hidden, stacked } = rest.at(-1) as Record<string, string>;
-    const unseen = hidden || stacked;
-    return unseen ? `[${allCodesOf(unseen).join(" ")}]` : found;
-  });
+  text
+    .replaceAll("\r\n", "\n")
+    .replaceAll("\t", "    ")
+    .replaceAll(/\p{Zs}/gu, " ")
+    .replaceAll(/ +$/gm, "")
+    .replaceAll(PARTS, (found, ...rest) => {
+      const { hidden, stacked, lines, ...others } = rest.at(-1) as Groups;
+      const unseen = hidden || stacked;
+      if (unseen) return `[${allCodesOf(unseen).join(" ")}]`;
+      const explanation = explain({ lines, ...others });
+      if (!explanation) return found;
+      return lines ? `\n[${explanation}]\n` : `[${explanation}]`;
+    });
 
 /** The text, with a mark in place of everything that could fool a reader. */
 export function markUp(text: string): ReactNode[] {

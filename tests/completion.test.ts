@@ -117,6 +117,7 @@ test("bash completes tool discovery commands and their flags", () => {
   expect(tab("find-tools", "--")).toEqual(["--help"]);
   expect(tab("call-tool", "spotify_api_get_multiple_albums", "--")).toEqual([
     "--input",
+    "--file",
     "--out",
     "--stdout",
     "--help",

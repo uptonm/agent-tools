@@ -50,13 +50,14 @@ export const COMMANDS: {
   },
   {
     name: "call-tool",
-    usage: "<name> --input <JSON|@file|-> [--out <file>] [--stdout]",
-    flags: ["input", "out", "stdout"],
+    usage:
+      "<name> --input <JSON|@file|-> [--file <input>=<path>] [--out <file>] [--stdout]",
+    flags: ["input", "file", "out", "stdout"],
     text: "Call a tool by the name and input schema from find-tools.",
     details: [
       AGENT_SIGN_IN,
       "Give --input a JSON object, @file to read a JSON file, or - to read stdin.",
-      'For a file input marked base64, use "@path" in the JSON to send a local file.',
+      "To send a local file, name its input and its path: --file body=picture.jpg. Its input is marked base64.",
       "A returned file is saved in the current folder unless you use --out or --stdout.",
       "If the owner has to approve the call, use agent-tools answer <request> to check again later.",
     ],

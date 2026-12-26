@@ -35,7 +35,7 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
   const groupLabel = group.label;
   const action = () =>
     `${call.effect === "read" ? "Read" : LABELS[call.method]} · ${label} · ${groupLabel}`;
-  const input = schemaOf(call.inputs);
+  const input = schemaOf(call);
   const secretInputs = call.inputs
     .filter(({ secret }) => secret)
     .map(({ name }) => name);
@@ -140,7 +140,7 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
           .filter(({ at }) => at === "path")
           .map(({ name }) => [name, values[name]]),
       );
-      const parsed = schemaOf(current.inputs).safeParse(pathOnly);
+      const parsed = schemaOf(current).safeParse(pathOnly);
       if (!parsed.success)
         return {
           action: action(),

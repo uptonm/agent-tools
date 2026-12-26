@@ -16,7 +16,7 @@ agent-tools linear create-issue --help  # one tool's flags
 agent-tools linear list-my-issues --limit 5
 ```
 
-With your own agent sign-in or a machine sign-in that counts as Unnamed, use `agent-tools find-tools <words>` to discover permitted tools, including tools from a service's API. Use the name and input schema it returns with `agent-tools call-tool <name> --input '<JSON object>'`. Pass `--input @file.json` to read a JSON file or `--input -` to read stdin. For file fields marked `base64`, pass `"@path/to/file"` to send the file. For writes, include `"confirm": true` in the JSON only when the user asked for the change. API tools require an agent whose access the owner can set.
+With your own agent sign-in or a machine sign-in that counts as Unnamed, use `agent-tools find-tools <words>` to discover permitted tools, including tools from a service's API. Use the name and input schema it returns with `agent-tools call-tool <name> --input '<JSON object>'`. Pass `--input @file.json` to read a JSON file or `--input -` to read stdin. To send a file, name its input, which is marked `base64`, and its path: `--file body=picture.jpg`. For writes, include `"confirm": true` in the JSON only when the user asked for the change. API tools require an agent whose access the owner can set.
 
 - **Output** is JSON. An error is one line on stderr, `code: what to do`, with exit code 1.
 - **Reading** needs nothing more.

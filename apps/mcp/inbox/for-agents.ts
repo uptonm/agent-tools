@@ -138,6 +138,18 @@ const ACCEPT = {
 
 const NO_TEXT = "Its text can't be shown here.";
 
+/** A spec's ID has its path in it. In plain signs, so that it stays the same one where hidden characters are written out. */
+const idOf = (place: string) =>
+  place.replaceAll(/[^!-~]|%/gu, encodeURIComponent);
+
+function placeOf(id: string): string | undefined {
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return undefined;
+  }
+}
+
 /** What's different in it, in a line. */
 function specInShort(
   { mark }: Listed,
@@ -161,7 +173,7 @@ function specItem(
 ): Item {
   const { place, title, repo, path, mark = "changed", by, changedAt } = spec;
   return {
-    ...{ id: place, kind: "spec-to-accept", state: "waiting" },
+    ...{ id: idOf(place), kind: "spec-to-accept", state: "waiting" },
     askedBy: [
       {
         name: by ?? "Whoever pushed it",
@@ -269,8 +281,9 @@ function decisionInFull(decision: LookedUp | Unreadable) {
 const NOT_SHOWN =
   "One of its texts can't be read here: it's too long, or it isn't text. Look at the file in its repo.";
 
-async function specInFull(userId: string, place: string) {
-  const spec = await openUnaccepted(userId, place);
+async function specInFull(userId: string, id: string) {
+  const place = placeOf(id);
+  const spec = place && (await openUnaccepted(userId, place));
   if (!spec) return undefined;
   const { repo, path, mark, text, approved } = spec;
   const isMissing =
