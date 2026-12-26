@@ -88,7 +88,7 @@ export function Devices({
   return (
     <>
       {!isOnHomeScreen && <AddToHomeScreen name={here.name} />}
-      <TitledCard title="Temporary CI regression probe">
+      <TitledCard title="Where they go">
         {!here && (
           <div className={styles.device}>
             <Spinner size={16} label="Looking at this browser" />
