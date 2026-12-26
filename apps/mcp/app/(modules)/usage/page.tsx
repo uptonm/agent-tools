@@ -54,13 +54,17 @@ export default async function Usage({ searchParams }: Props) {
     requireOwner(),
     searchParams,
   ]);
+  const selectedProvider =
+    typeof provider === "string" && /^[a-zA-Z]{1,24}$/.test(provider)
+      ? provider
+      : undefined;
   const selection: UsageSelection = {
     days: days === "7" ? 7 : 30,
-    ...(typeof provider === "string" &&
-      /^[a-zA-Z]{1,24}$/.test(provider) && { provider }),
-    ...(typeof provider === "string" &&
-      typeof model === "string" &&
-      model.length <= 128 && { model }),
+    provider: selectedProvider,
+    model:
+      selectedProvider && typeof model === "string" && model.length <= 128
+        ? model
+        : undefined,
   };
   return (
     <>
