@@ -18,10 +18,10 @@ export function saidIn({ saved }: Decision): Answered | undefined {
 }
 
 export function askedOf(decision: Decision): Asked {
-  const { userId, id, about, saved } = decision;
+  const { userId, id, about, saved, context } = decision;
   const said = saidIn(decision);
   return {
-    ...{ userId, id, about },
+    ...{ userId, id, about, context },
     ...(saved?.version !== undefined && { version: saved.version }),
     ...(said && { said }),
   };

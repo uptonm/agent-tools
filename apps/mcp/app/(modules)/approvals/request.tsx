@@ -1,5 +1,6 @@
 import {
   Avatar,
+  Badge,
   CountdownLabel,
   DescriptionList,
   InlineAlert,
@@ -29,6 +30,7 @@ import { isFolded, Name, Untrusted } from "../../untrusted";
 import { labelOf } from "../agents/permission-words";
 import { alwaysAllowRequest, approveRequest } from "./actions";
 import { ApiDetails } from "./api-details";
+import { ApprovalOption, Brief, NextRequest } from "./brief";
 import { Decision } from "./decision";
 import { Deny } from "./deny";
 import { type Inputs, readInputs } from "./inputs";
@@ -98,6 +100,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
       apiTitle={found.tool.fromApi ? found.tool.title : undefined}
       isAlone={isAlone}
       end={<TimeLeft request={request} prefix="Expires in" />}
+      responseTitle={question ? "Your choice" : "Approve this request?"}
       decision={
         <>
           {outOfSight.length > 0 && (
@@ -118,6 +121,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
               seen={isPaused ? undefined : seen}
               canAlways={offersAlwaysAllow(setting, found.tool)}
               toolTitle={found.tool.title}
+              approveEffect={approveEffect(found, preview)}
             />
           )}
         </>
@@ -141,35 +145,41 @@ export async function Request({ request, notRun, isAlone }: Props) {
       {question && (
         <QuestionCard question={question} askedAt={request.changedAt} />
       )}
-      {found.tool.fromApi ? (
-        <ApiDetails found={found} input={request.input} preview={preview} />
-      ) : (
-        <Details
-          {...{ request, found, inputs, preview }}
-          setting={<Setting {...{ request, setting }} />}
-        />
-      )}
-      {tried.ok && found.tool.onCallingMachine ? (
-        <InlineAlert tone="neutral">
-          {found.tool.approvesLocalOutput
-            ? "Approve shares the exact Graphite output shown here."
-            : "Approval lets the waiting CLI run this call once, on the machine where it was started."}
-        </InlineAlert>
-      ) : tried.ok ? (
-        <InlineAlert tone="neutral">
-          {!isOwn(found.toolbox) &&
-            found.toolbox.runsOn === "home-box" &&
-            preview === undefined &&
-            "It runs at home, and nobody looked up what is there now. "}
-          {found.tool.effect === "destructive" &&
-            "It replaces or removes something. "}
-          {found.tool.effect === "read" &&
-            (preview === undefined
-              ? "It only looks, and the agent gets to see what it finds. "
-              : "The agent gets exactly the answer above, and nobody has approved the words in it. ")}
-          Approve runs it once, exactly as shown.
-        </InlineAlert>
-      ) : (
+      <Brief
+        facts={[
+          {
+            label: "Why",
+            value: <Setting {...{ request, setting }} />,
+          },
+          {
+            label: "Effect",
+            value: action ? (
+              <Untrusted text={action} />
+            ) : (
+              titleOf(request.service, request.tool)
+            ),
+          },
+          {
+            label: "Risk and undo",
+            value: riskOf(found),
+          },
+        ]}
+        evidence={
+          <>
+            <h2 className={styles.sectionLabel}>Evidence</h2>
+            {found.tool.fromApi ? (
+              <ApiDetails
+                found={found}
+                input={request.input}
+                preview={preview}
+              />
+            ) : (
+              <Details {...{ request, found, inputs, preview }} />
+            )}
+          </>
+        }
+      />
+      {!tried.ok && (
         <InlineAlert
           tone="danger"
           title="It can't be approved as things are now:"
@@ -181,54 +191,91 @@ export async function Request({ request, notRun, isAlone }: Props) {
   );
 }
 
-/** No and yes. "Always allow" is a yes to this one and to all that come after it. */
+function riskOf({ tool, toolbox }: FoundTool) {
+  const atHome = !isOwn(toolbox) && toolbox.runsOn === "home-box";
+  return (
+    <>
+      {tool.careful && <Badge tone="warning">{tool.careful}</Badge>}{" "}
+      {tool.effect === "read"
+        ? "This leaves the service as it is. Any information the agent receives cannot be taken back."
+        : tool.effect === "destructive"
+          ? "This can replace or remove something. Check the change shown before approving."
+          : "This adds something to the service. How to undo it depends on the service."}
+      {atHome && " This runs through Home Connection."}
+    </>
+  );
+}
+
+function approveEffect({ tool }: FoundTool, preview: string | undefined) {
+  if (tool.onCallingMachine) {
+    return tool.approvesLocalOutput
+      ? "Share the exact Graphite output shown here."
+      : "Let the waiting CLI run this call once on the machine where it started.";
+  }
+  if (tool.effect === "read" && preview !== undefined) {
+    return "Give the agent the exact answer shown here.";
+  }
+  return "Run this call once with the inputs shown.";
+}
+
+/** The three choices keep their original effects and permission checks. */
 const Decide = ({
   request: { id, service, tool, agentName },
   seen,
   canAlways,
   toolTitle,
+  approveEffect,
 }: {
   request: SavedRequest;
-  /** Undefined when nothing can be approved now. A no always can. */
   seen: string | undefined;
-  /** Not for a tool that's on Allow by now. */
   canAlways: boolean;
   toolTitle?: string | undefined;
+  approveEffect: string;
 }) => (
   <>
-    {seen && canAlways && (
-      <p className="ls-help">
-        “Always allow” approves this one, and gives <Name text={agentName} /> a
-        custom setting: “{toolTitle ?? titleOf(service, tool)}” on Allow. It
-        then runs at once.
-        {tool.includes("_api_")
-          ? " Always allow counts for this version only."
-          : ""}
-      </p>
-    )}
-    <div className={styles.buttons}>
+    <div className={styles.options}>
       <OneOf>
-        <Deny id={id} />
-        {seen && canAlways && (
-          <form action={alwaysAllowRequest}>
-            <input type="hidden" name="id" value={id} />
-            <input type="hidden" name="seen" value={seen} />
-            <SubmitButton size="lg" working="Running…">
-              Always allow
-            </SubmitButton>
-          </form>
-        )}
         {seen && (
-          <form action={approveRequest}>
-            <input type="hidden" name="id" value={id} />
-            <input type="hidden" name="seen" value={seen} />
-            <SubmitButton size="lg" variant="primary" working="Running…">
-              Approve
-            </SubmitButton>
-          </form>
+          <ApprovalOption label="Approve" effect={approveEffect}>
+            <form action={approveRequest}>
+              <input type="hidden" name="id" value={id} />
+              <input type="hidden" name="seen" value={seen} />
+              <SubmitButton size="md" variant="primary" working="Running…">
+                Approve
+              </SubmitButton>
+            </form>
+          </ApprovalOption>
+        )}
+        <ApprovalOption
+          label="Decline"
+          effect="The agent's call ends without running."
+        >
+          <Deny id={id} />
+        </ApprovalOption>
+        {seen && canAlways && (
+          <ApprovalOption
+            label="Always allow"
+            effect={
+              <>
+                Run this call and set “{toolTitle ?? titleOf(service, tool)}” to
+                Allow for <Name text={agentName} />.
+                {tool.includes("_api_") &&
+                  " Applies to this version of the tool."}
+              </>
+            }
+          >
+            <form action={alwaysAllowRequest}>
+              <input type="hidden" name="id" value={id} />
+              <input type="hidden" name="seen" value={seen} />
+              <SubmitButton size="md" working="Running…">
+                Always allow
+              </SubmitButton>
+            </form>
+          </ApprovalOption>
         )}
       </OneOf>
     </div>
+    <NextRequest />
   </>
 );
 
@@ -240,6 +287,7 @@ function Frame({
   isAlone,
   end,
   decision,
+  responseTitle,
   children,
 }: {
   request: SavedRequest;
@@ -248,36 +296,41 @@ function Frame({
   isAlone: boolean;
   end: ReactNode;
   decision?: ReactNode;
+  responseTitle?: string | undefined;
   children: ReactNode;
 }) {
   const id = useId();
   const Title = isAlone ? "h1" : "h2";
   return (
-    <article aria-labelledby={id} className={styles.request}>
-      <div className={styles.by}>
-        <Avatar name="Agent" bot size={24} />
-        <div className={styles.agent}>
-          <Name text={agentName} />
-          <AgentPlace text={agentReturnsTo} isWhole isAfterName />
+    <article
+      aria-labelledby={id}
+      className={`${styles.request} ${styles.call}`}
+    >
+      <header className={styles.heading}>
+        <Title id={id} className="ls-h1">
+          {apiTitle ?? titleOf(service, tool)}
+        </Title>
+        <div className={styles.by}>
+          <Badge tone="info" icon="grid">
+            Tool call
+          </Badge>
+          <div className={styles.end}>{end}</div>
+          <div className={styles.agent}>
+            <Avatar name="Agent" bot size={18} />
+            <Name text={agentName} />
+            <AgentPlace text={agentReturnsTo} isWhole isAfterName />
+          </div>
         </div>
-        <div className={styles.end}>{end}</div>
+        {status !== "waiting" && action && <Untrusted text={action} />}
+      </header>
+      <div className={styles.body}>
+        <Stack>{children}</Stack>
+        {decision && (
+          <Decision key={requestId} title={responseTitle}>
+            {decision}
+          </Decision>
+        )}
       </div>
-      {apiTitle && action && <p className="ls-help">{action}</p>}
-      <Title id={id} className="ls-h1">
-        {apiTitle ?? titleOf(service, tool)}
-      </Title>
-      {!apiTitle && action !== undefined && (
-        <div className={styles.action}>
-          {status === "waiting" ? "Wants to" : "Wanted to"}{" "}
-          <Untrusted text={action} />
-        </div>
-      )}
-      <Stack>{children}</Stack>
-      {decision && (
-        <Decision key={requestId} isAlone={isAlone}>
-          {decision}
-        </Decision>
-      )}
     </article>
   );
 }
@@ -325,7 +378,7 @@ const previewTitle = ({ tool }: FoundTool) =>
       : "What it would change";
 
 function Details({
-  title = "What will happen",
+  title = "Call inputs",
   request: { tool, createdAt, status },
   found,
   inputs: { short, long, leftOut },
@@ -337,7 +390,7 @@ function Details({
   found: FoundTool;
   inputs: Inputs;
   preview?: string | undefined;
-  setting: ReactNode;
+  setting?: ReactNode;
 }) {
   return (
     <>
@@ -348,10 +401,14 @@ function Details({
             toolboxFact(found.toolbox),
             ...short,
             ...aboutFacts(tool, createdAt),
-            {
-              label: status === "waiting" ? "Why it asks" : "Setting",
-              value: setting,
-            },
+            ...(setting
+              ? [
+                  {
+                    label: status === "waiting" ? "Why it asks" : "Setting",
+                    value: setting,
+                  },
+                ]
+              : []),
           ]}
         />
         <p className={`ls-help ${styles.note}`}>
@@ -436,6 +493,9 @@ async function Ended({
       isAlone={isAlone}
       end={<span className="ls-time">{ago(changedAt)}</span>}
     >
+      {["done", "denied", "running", "unknown"].includes(status) && (
+        <p className="ls-help">Answered by you</p>
+      )}
       {ending?.ok === false ? (
         <InlineAlert tone="danger" title="Approved, but it didn't work:">
           <Untrusted text={ending.message} />

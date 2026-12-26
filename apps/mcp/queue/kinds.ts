@@ -78,7 +78,15 @@ export interface PlanModel {
 }
 
 /** What the owner sees of a plan before they start it. */
+export interface PlanBrief {
+  readonly reason?: string | undefined;
+  readonly risk?: string | undefined;
+  readonly recommendation?: string | undefined;
+  readonly evidence?: string | undefined;
+}
+
 export interface PlanToStart {
+  readonly brief?: PlanBrief | undefined;
   /** The project's name: as the owner picked it, or as their Linear has it now when it isn't in the queue yet. */
   readonly plan: string;
   /** Where its workers open and merge pull requests, such as `github.com/acme/web`. */
@@ -223,6 +231,7 @@ async function shownPools(
  * while it waits makes it another question.
  */
 export const startPlan: DecisionKind<PlanToStart> = {
+  keepHistory: true,
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
@@ -233,7 +242,14 @@ export const startPlan: DecisionKind<PlanToStart> = {
       labels: labelChips(labels.linear, labels.routing),
     }));
     const isOff = (await reposOff(asked.userId))(picked.repo);
+    // Before an answer this is the request's encrypted context. After an
+    // answer it may be the snapshot already shown to the owner.
+    const context = asked.context as
+      | { brief?: PlanBrief; details?: PlanToStart }
+      | undefined;
+    const brief = context?.brief ?? context?.details?.brief;
     const details = {
+      ...(brief && { brief }),
       ...{ plan: picked.name, repo: picked.repo, adds },
       ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },

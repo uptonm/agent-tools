@@ -13,6 +13,7 @@ import {
 import { requireOwner } from "../../../auth/clerk";
 import { lookSoon } from "../../../queue/look";
 import { attempt } from "../../../server/attempt";
+import { nextApproval } from "./next";
 import type { NotRun } from "./outcome";
 
 const idIn = (form: FormData) => z.uuid().parse(form.get("id"));
@@ -21,11 +22,19 @@ const idIn = (form: FormData) => z.uuid().parse(form.get("id"));
  * To the request's own page, which looks up what became of it. A worker of
  * the queue that waits for this answer hears of it now, and not with the net.
  */
-function show(userId: string, id: string, notRun?: NotRun): never {
+async function show(
+  userId: string,
+  id: string,
+  notRun?: NotRun,
+): Promise<never> {
   lookSoon(userId);
   // The frame counts what waits, and otherwise stays as it is.
   revalidatePath("/", "layout");
-  redirect(`/approvals/${id}${notRun ? `?notRun=${notRun}` : ""}`);
+  redirect(
+    notRun
+      ? `/approvals/${id}?notRun=${notRun}`
+      : await nextApproval(userId, id),
+  );
 }
 
 /** Whoever calls it has checked that it's the owner. */
@@ -40,8 +49,10 @@ async function runBy(
   await attempt(async () => {
     const { status } = await decide(userId, id, String(form.get("seen")));
     notRun = status === "changed" || status === "paused" ? status : undefined;
+    if (status === "waiting") notRun = "askedAgain";
+    if (status === "expired" || status === "cancelled") notRun = "refused";
   });
-  show(userId, id, notRun);
+  return show(userId, id, notRun);
 }
 
 export async function approveRequest(form: FormData) {
@@ -68,13 +79,14 @@ export async function answerRequest(form: FormData) {
     );
     notRun = status === "changed" || status === "paused" ? status : undefined;
     if (status === "waiting") notRun = "askedAgain";
+    if (status === "expired" || status === "cancelled") notRun = "refused";
   });
-  show(userId, id, notRun);
+  return show(userId, id, notRun);
 }
 
 export async function denyRequest(form: FormData) {
   const userId = await requireOwner();
   const id = idIn(form);
-  await deny(userId, id);
-  show(userId, id);
+  const { status } = await deny(userId, id);
+  return show(userId, id, status === "denied" ? undefined : "refused");
 }

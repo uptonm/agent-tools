@@ -287,6 +287,7 @@ interface ToSave {
   readonly title: string;
   readonly endsAt?: Date | undefined;
   readonly askedBy?: AskedBy | undefined;
+  readonly context?: unknown;
 }
 
 /**
@@ -308,10 +309,14 @@ export const saveDecision = (
 export async function saveDecisionIn(
   transaction: Transaction,
   userId: string,
-  { kind, about, title, endsAt, askedBy }: ToSave,
+  { kind, about, title, endsAt, askedBy, context }: ToSave,
 ): Promise<{ id: string; isNew: boolean }> {
   const row = { id: randomUUID(), userId, kind, about };
   const encryptedTitle = seal(key(), labelOf(row, "title"), title);
+  const encryptedContext =
+    context === undefined
+      ? null
+      : seal(key(), labelOf(row, "context"), JSON.stringify(context));
   const isSame = and(
     eq(decisions.userId, userId),
     eq(decisions.kind, kind),
@@ -328,7 +333,12 @@ export async function saveDecisionIn(
     const [saved] = await transaction
       .insert(decisions)
       .values({
-        ...{ ...row, encryptedTitle, askedBy: askedBy ?? null },
+        ...{
+          ...row,
+          encryptedTitle,
+          encryptedContext,
+          askedBy: askedBy ?? null,
+        },
         endsAt: endsAt ?? null,
       })
       .onConflictDoNothing()

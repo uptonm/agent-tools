@@ -40,11 +40,12 @@ export default async function RequestPage({ params, searchParams }: Props) {
   const userId = await requireOwner();
   const id = await idIn(params);
   if (!id) notFound();
-  const { notRun, notSaved } = await searchParams;
+  const { notRun, notSaved, answered } = await searchParams;
   return (
     <Inbox
       userId={userId}
       chosen={id}
+      justAnswered={z.uuid().safeParse(answered).data}
       notRun={Object.keys(NOT_RUN).find((why): why is NotRun => why === notRun)}
       notSaved={notSavedIn(notSaved)}
     />

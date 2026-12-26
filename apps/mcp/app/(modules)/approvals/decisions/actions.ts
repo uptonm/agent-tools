@@ -13,6 +13,7 @@ import {
   tryAgain,
 } from "../../../../decisions/decide";
 import { attempt } from "../../../../server/attempt";
+import { nextApproval } from "../next";
 import type { NotSaved } from "./outcome";
 
 /** Does what the owner pressed. Then the decision's own page shows what became of it. */
@@ -20,16 +21,20 @@ async function press(
   userId: string,
   form: FormData,
   act: (userId: string, id: string) => Promise<Outcome>,
+  advances = false,
 ): Promise<never> {
   const { data: id } = z.uuid().safeParse(form.get("id"));
   if (!id) notFound();
   let notSaved: NotSaved | undefined = "refused";
+  let saved = false;
   await attempt(async () => {
     const outcome = await act(userId, id);
     notSaved = outcome === "changed" ? outcome : undefined;
+    saved = outcome === "answered" || outcome === "done" || outcome === "stuck";
   }, "An answer to a decision");
   // The frame counts what waits, and otherwise stays as it is.
   revalidatePath("/", "layout");
+  if (advances && saved) redirect(await nextApproval(userId, id));
   redirect(`/approvals/${id}${notSaved ? `?notSaved=${notSaved}` : ""}`);
 }
 
@@ -40,8 +45,11 @@ function textIn(form: FormData, name: string): string {
 }
 
 const say = (userId: string, form: FormData, said: Said) =>
-  press(userId, form, (userId, id) =>
-    answer(userId, id, textIn(form, "seen"), said),
+  press(
+    userId,
+    form,
+    (userId, id) => answer(userId, id, textIn(form, "seen"), said),
+    true,
   );
 
 export async function sayYes(form: FormData) {

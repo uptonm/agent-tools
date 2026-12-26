@@ -1,7 +1,6 @@
 import {
   AppIconTile,
   CountdownLabel,
-  type GroupedListProps,
   ListRow,
   StatusIndicator,
 } from "@agent-tools/design-kit";
@@ -18,8 +17,6 @@ import { UntrustedLine } from "../../../untrusted";
 import styles from "../inbox.module.css";
 import { outcomeOf } from "./outcome";
 import { viewOf } from "./views";
-
-type Groups = GroupedListProps["groups"];
 
 /** The icon of its kind. What it is stands next to it, so screen readers skip it. */
 export function KindTile({ kind, size }: { kind: string; size: number }) {
@@ -128,50 +125,28 @@ function Need({ decision }: { decision: LookedUp | Unreadable }) {
   return <TimeToAnswer endsAt={decision.endsAt} />;
 }
 
-/** What needs the owner, with a group for each kind, in the order that they come in. */
-export function waitingGroups(
-  waiting: readonly (LookedUp | Unreadable)[],
-  chosen: string | undefined,
-): Groups {
-  const kinds = [...new Set(waiting.map(({ kind }) => kind))];
-  return kinds.map((kind) => {
-    const own = waiting.filter((each) => each.kind === kind);
-    return {
-      title: viewOf(kind).group,
-      count: own.length,
-      children: own.map((each) => (
-        <OpenRow
-          key={each.id}
-          decision={each}
-          trail={<Need decision={each} />}
-          isChosen={each.id === chosen}
-        />
-      )),
-    };
-  });
-}
+export const WaitingRow = ({
+  decision,
+  isChosen,
+}: {
+  decision: LookedUp | Unreadable;
+  isChosen: boolean;
+}) => (
+  <OpenRow {...{ decision, isChosen }} trail={<Need decision={decision} />} />
+);
 
-/** What the owner answered and isn't carried out yet. */
-export const answeredGroups = (
-  answered: readonly (LookedUp | Unreadable)[],
-  chosen: string | undefined,
-): Groups =>
-  answered.length === 0
-    ? []
-    : [
-        {
-          title: "Not finished yet",
-          count: answered.length,
-          children: answered.map((each) => (
-            <OpenRow
-              key={each.id}
-              decision={each}
-              trail={<StatusIndicator busy>Trying</StatusIndicator>}
-              isChosen={each.id === chosen}
-            />
-          )),
-        },
-      ];
+export const AnsweredRow = ({
+  decision,
+  isChosen,
+}: {
+  decision: LookedUp | Unreadable;
+  isChosen: boolean;
+}) => (
+  <OpenRow
+    {...{ decision, isChosen }}
+    trail={<StatusIndicator busy>Trying</StatusIndicator>}
+  />
+);
 
 /** One that's over. What it was about may be gone, so it has the title from when it was asked. */
 export const OverRow = ({

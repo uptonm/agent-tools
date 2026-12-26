@@ -513,6 +513,7 @@ export async function askToStart(
   askedBy: NewDecision["askedBy"],
   plan: string,
   repo?: string,
+  brief?: import("./kinds").PlanBrief,
 ): Promise<string> {
   const { projects } = await readSettings(userId);
   const { id, name } = await projectNamed(userId, plan, projects);
@@ -545,6 +546,7 @@ export async function askToStart(
   }
   return ask(userId, {
     ...{ kind: START_PLAN, named: name, askedBy },
+    ...(brief && { context: { brief } }),
     about: picked ? id : aboutPlan(id, inRepo),
     notice: {
       title: "Plan to start",

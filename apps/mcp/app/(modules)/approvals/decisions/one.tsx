@@ -1,4 +1,4 @@
-import { Avatar, InlineAlert, TextLink } from "@agent-tools/design-kit";
+import { Avatar, Badge, InlineAlert, TextLink } from "@agent-tools/design-kit";
 import { type ReactNode, useId } from "react";
 import { linkToGitHub } from "../../../../decisions/ending";
 import { type Choice, LONGEST_SENTENCE } from "../../../../decisions/kind";
@@ -8,12 +8,21 @@ import { Stack } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { quoted } from "../../../../notify/quoted";
+import type { PlanToStart } from "../../../../queue/kinds";
+import { START_PLAN } from "../../../../queue/runs";
 import { ago } from "../../../../server/time";
 import { AgentPlace } from "../../../agent-place";
 import { ButtonWords, isFolded, Name, Untrusted } from "../../../untrusted";
+import { NextRequest } from "../brief";
 import { Decision as Deciding } from "../decision";
 import request from "../request.module.css";
-import { choose, dropIt, sayYes, tryItAgain } from "./actions";
+import {
+  choose,
+  sayNo as decline,
+  dropIt,
+  sayYes,
+  tryItAgain,
+} from "./actions";
 import styles from "./one.module.css";
 import {
   NOT_SAVED,
@@ -22,7 +31,8 @@ import {
   outcomeOf,
   saidOf,
 } from "./outcome";
-import { KindTile, TimeToAnswer } from "./rows";
+import { PlanChoices } from "./queue";
+import { TimeToAnswer } from "./rows";
 import { SayNo } from "./say-no";
 import { viewOf, wordsOf } from "./views";
 
@@ -34,17 +44,24 @@ export function OneDecision({
   decision,
   notSaved,
   isAlone,
+  asker,
 }: {
   decision: LookedUp;
   /** Why the owner's press saved nothing. */
   notSaved: NotSaved | undefined;
   /** Whether the page is about nothing else. */
   isAlone: boolean;
+  asker?: { name: string; returnsTo?: string } | undefined;
 }) {
   const titleId = useId();
   const formId = useId();
   const { id, kind, title, shown, createdAt } = decision;
-  const { from, line, words, choices, details } = shown ?? {};
+  const { line, words, choices, details } = shown ?? {};
+  const from = shown?.from ?? asker;
+  const plan =
+    kind === START_PLAN ? (details as PlanToStart | undefined) : undefined;
+  const planChoice =
+    plan && decision.status === "waiting" && canAnswerPlan(decision);
   const { Details, name, onlyTells, canTap = false } = viewOf(kind);
   const { heading } = wordsOf(kind);
   const Title = isAlone ? "h1" : "h2";
@@ -59,97 +76,145 @@ export function OneDecision({
     ...(choices ?? []).map((each) => each.words),
   ].some((each) => each !== undefined && isFolded(each));
   return (
-    <article aria-labelledby={titleId} className={request.request}>
-      <div className={request.by}>
-        {from ? (
-          <Avatar name="Agent" bot size={24} />
-        ) : (
-          <KindTile kind={kind} size={24} />
-        )}
-        {from ? (
-          <div className={request.agent}>
-            <span className={styles.who}>
-              <Name text={from.name} />
-              {asked}
-            </span>
-            {/* The time is in between, so it starts anew. */}
-            <AgentPlace text={from.returnsTo} isWhole />
-          </div>
-        ) : (
-          <div className={`${styles.who} ${styles.line}`}>
-            <span>{line ?? name}</span>
-            {asked}
-          </div>
-        )}
-        <div className={request.end}>
+    <article
+      aria-labelledby={titleId}
+      className={`${request.request} ${plan ? request.plan : ""}`}
+    >
+      <header className={request.heading}>
+        <Title id={titleId} className="ls-h1">
+          {plan ? (
+            <>
+              Start <Name text={plan.plan} isWhole />?
+            </>
+          ) : (
+            (shown?.title ?? title)
+          )}
+        </Title>
+        <div className={request.by}>
+          <Badge tone={plan ? "warning" : "info"} icon={viewOf(kind).icon}>
+            {name}
+          </Badge>
           <State decision={decision} />
+          {asked}
+          {from ? (
+            <span className={request.agent}>
+              <Avatar name="Agent" bot size={18} />
+              <Name text={from.name} />
+              {from.returnsTo && (
+                <AgentPlace text={from.returnsTo} isWhole isAfterName />
+              )}
+            </span>
+          ) : (
+            line !== name && line && <span className="ls-help">{line}</span>
+          )}
         </div>
-      </div>
-      <Title id={titleId} className="ls-h1">
-        {shown?.title ?? title}
-      </Title>
-      {words !== undefined && (
-        <div className={request.action}>
-          {heading}
-          <div className={`${request.text} ${styles.words}`}>
-            <Untrusted text={words} canTap={canTap} />
-          </div>
-        </div>
-      )}
-      <Stack>
-        {notSaved && decision.status === "waiting" && (
-          <InlineAlert tone="warning">{NOT_SAVED[notSaved]}</InlineAlert>
-        )}
-        <HowItIs decision={decision} />
-        {shown && Details && <Details details={details} />}
-        {choices && shown && decision.can.choose && !onlyTells && (
-          <Choices formId={formId} choices={choices}>
-            {(choice) =>
-              Details && <Details details={details} choice={choice} />
-            }
-          </Choices>
-        )}
-        {decision.status === "done" && onlyTells && choices && (
+      </header>
+      <div className={request.body}>
+        {words !== undefined && (
           <div className={request.action}>
-            Answers the agent offered
-            {choices.map(({ value, words }) => (
-              <div key={value} className={`${request.text} ${styles.words}`}>
-                {decision.saved?.answer === "choice" &&
-                  decision.saved.words === value && (
-                    <p className="ls-help">You picked this.</p>
-                  )}
-                {words !== undefined && <Untrusted text={words} />}
-              </div>
-            ))}
+            {heading}
+            <div className={`${request.text} ${styles.words}`}>
+              <Untrusted text={words} canTap={canTap} />
+            </div>
           </div>
         )}
-        <WhoseWords decision={decision} />
-      </Stack>
-      {canPress && (
-        <Deciding key={id} isAlone={isAlone}>
-          {isOutOfSight && (
-            <InlineAlert tone="warning">
-              Not shown in full above: {heading.toLowerCase()}. Open it before
-              you answer.
-            </InlineAlert>
+        <Stack>
+          {notSaved && decision.status === "waiting" && (
+            <InlineAlert tone="warning">{NOT_SAVED[notSaved]}</InlineAlert>
           )}
-          {onlyTells && decision.status === "waiting" && (
-            <p className="ls-help">{onlyTells}</p>
+          <HowItIs decision={decision} />
+          {shown && Details && <Details details={details} />}
+          {choices && shown && decision.can.choose && !onlyTells && (
+            <Choices formId={formId} choices={choices}>
+              {(choice) =>
+                Details && <Details details={details} choice={choice} />
+              }
+            </Choices>
           )}
-          <div
-            className={
-              onlyTells
-                ? `${request.buttons} ${request.choices}`
-                : request.buttons
-            }
+          {decision.status === "done" && onlyTells && choices && (
+            <div className={request.action}>
+              Answers the agent offered
+              {choices.map(({ value, words }) => (
+                <div key={value} className={`${request.text} ${styles.words}`}>
+                  {decision.saved?.answer === "choice" &&
+                    decision.saved.words === value && (
+                      <p className="ls-help">You picked this.</p>
+                    )}
+                  {words !== undefined && <Untrusted text={words} />}
+                </div>
+              ))}
+            </div>
+          )}
+          <WhoseWords decision={decision} />
+        </Stack>
+        {canPress && (
+          <Deciding
+            key={id}
+            title={planChoice ? "Approve this request?" : undefined}
           >
-            <OneOf>{buttons}</OneOf>
-          </div>
-        </Deciding>
-      )}
+            {isOutOfSight && (
+              <InlineAlert tone="warning">
+                Not shown in full above: {heading.toLowerCase()}. Open it before
+                you answer.
+              </InlineAlert>
+            )}
+            {onlyTells && decision.status === "waiting" && (
+              <p className="ls-help">{onlyTells}</p>
+            )}
+            {planChoice ? (
+              <OneOf>
+                <PlanChoices
+                  plan={plan}
+                  approve={
+                    decision.can.yes && (
+                      <form action={sayYes}>
+                        <input type="hidden" name="id" value={id} />
+                        <input
+                          type="hidden"
+                          name="seen"
+                          value={decision.seen}
+                        />
+                        <SubmitButton
+                          size="md"
+                          variant="primary"
+                          working="Saving…"
+                        >
+                          Approve and queue
+                        </SubmitButton>
+                      </form>
+                    )
+                  }
+                  decline={
+                    decision.can.no && (
+                      <form action={decline}>
+                        <input type="hidden" name="id" value={id} />
+                        <input
+                          type="hidden"
+                          name="seen"
+                          value={decision.seen}
+                        />
+                        <SubmitButton size="md" working="Saving…">
+                          Decline plan
+                        </SubmitButton>
+                      </form>
+                    )
+                  }
+                />
+                <NextRequest />
+              </OneOf>
+            ) : (
+              <div className={request.buttons}>
+                <OneOf>{buttons}</OneOf>
+              </div>
+            )}
+          </Deciding>
+        )}
+      </div>
     </article>
   );
 }
+
+const canAnswerPlan = ({ can }: LookedUp) => can.yes || can.no;
 
 /** Says which words on the page aren't Agent Tools' own, if there are any. */
 function WhoseWords({ decision }: { decision: LookedUp }) {
@@ -218,8 +283,17 @@ const isGoingOn = ({ status }: LookedUp) =>
 function HowItIs({ decision }: { decision: LookedUp }) {
   const { status, problem, saved, shown, hasChanged } = decision;
   const said = saidOf(decision);
-  const theirWords = saved?.answer === "no" && saved.words && (
-    <p className={request.next}>You wrote: {saved.words}</p>
+  const choice =
+    saved?.answer === "choice"
+      ? shown?.choices?.find(({ value }) => value === saved.words)
+      : undefined;
+  const theirWords =
+    saved?.answer === "no" ? saved.words : (choice?.words ?? choice?.label);
+  const receipt = saved && ["yes", "no", "choice"].includes(saved.answer) && (
+    <div className={request.next}>
+      <strong>Answered by you</strong>
+      {theirWords && <p>{theirWords}</p>}
+    </div>
   );
   if (status === "waiting") {
     return (
@@ -248,7 +322,7 @@ function HowItIs({ decision }: { decision: LookedUp }) {
           {hasChanged && `${CHANGED} `}
           {nextTryOf(decision)} You don't have to do anything.
         </p>
-        {theirWords}
+        {receipt}
       </InlineAlert>
     );
   }
@@ -261,7 +335,7 @@ function HowItIs({ decision }: { decision: LookedUp }) {
           {nextStepOf(decision)} Drop it ends this, and what a try has already
           done stays.
         </p>
-        {theirWords}
+        {receipt}
       </InlineAlert>
     );
   }
@@ -271,7 +345,7 @@ function HowItIs({ decision }: { decision: LookedUp }) {
   return (
     <InlineAlert tone={tone}>
       {text}
-      {theirWords}
+      {receipt}
       {link && (
         <p className={request.next}>
           <TextLink href={link} external>
