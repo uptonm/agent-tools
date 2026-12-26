@@ -30,7 +30,8 @@ test("finds an address, and leaves out what follows it", () => {
     ["“https://example.com/a/”", "https://example.com/a/"],
     ["<https://example.com>", "https://example.com"],
     ["`https://example.com/a`", "https://example.com/a"],
-    ["Here:https://example.com", "https://example.com"],
+    ["Here: https://example.com", "https://example.com"],
+    ["Here:[a](https://example.com)", "https://example.com"],
     ["Here:(https://example.com)", "https://example.com"],
     ["[Fix:it](https://example.com)", "https://example.com"],
     ["At 12:30,https://example.com", "https://example.com"],
@@ -130,6 +131,73 @@ test("signs around an address say where it ends", () => {
   expect(written(`Get ${address}`)).toEqual([address.slice(0, -1)]);
 });
 
+test("a bracket in the middle of an address stays in it, also between brackets", () => {
+  const address = "https://example.com/files/report)final.pdf";
+  for (const text of [
+    `See (${address})`,
+    `See (${address}).`,
+    `(see ${address})`,
+    `([Get it](${address}))`,
+  ]) {
+    expect(written(text)).toEqual([address]);
+    expect(goesTo(text)).toEqual([address]);
+  }
+  expect(written("((https://example.com/a))")).toEqual([
+    "https://example.com/a",
+  ]);
+});
+
+/** Each says where the address in it ends, whatever that ends with. */
+const AROUND = [
+  ...["<|>", "`|`", "(|)", "[|]", '"|"', "'|'", "“|”", "‘|’", "«|»"],
+  ...["*|*", "**|**", "[a](|)", "[a](<|>)", '[a](| "b")', "([a](|))"],
+];
+const AFTER = ["", ".", ", and", ")", "@mike", " https:"];
+
+test("every sign around an address keeps all of it, and gives away nothing of others", () => {
+  for (const signs of AROUND) {
+    for (const after of AFTER) {
+      const put = (address: string) =>
+        `See ${signs.replace("|", () => address)}${after}`;
+      for (const address of [
+        "https://example.com",
+        "https://example.com/a?b=final!",
+        "https://example.com/a.",
+        "https://example.com/a_(b)",
+        "https://example.com/it's*all;here,now/",
+        "http://[::1]:3000/a?b[]=c#d",
+        "https://example.com/@mike?to=https://example.org/",
+      ]) {
+        expect([put(address), written(put(address))]).toEqual([
+          put(address),
+          [address],
+        ]);
+      }
+      for (const other of [
+        "ftp://example.com/https://example.org",
+        "web+calendar:https://example.com/calendar",
+        "magnet:?xt=urn:btih:01&xs=https://example.com/a",
+        "mailto:a@example.com?body=https://example.com",
+        "https://google.com@example.com/a",
+        "https://google.com\\@example.com/a",
+      ]) {
+        expect([put(other), written(put(other))]).toEqual([put(other), []]);
+      }
+    }
+  }
+});
+
+test("what follows the signs around an address says nothing about it", () => {
+  for (const text of [
+    "[Your bank](https://example.com)@mike",
+    "(see https://example.com)@mike",
+    "<https://example.com>@mike",
+    '"https://example.com"@mike',
+  ]) {
+    expect(written(text)).toEqual(["https://example.com"]);
+  }
+});
+
 test("an address in another kind of address belongs to that", () => {
   expect(written("[a](ftp://a.example/b),[b](https://b.example/c)")).toEqual([
     "https://b.example/c",
@@ -158,6 +226,9 @@ test("everything else stays text", () => {
     'javascript:open("https://example.com") data:text/html,<a>https://example.com',
     "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&xs=https://example.com/file.torrent",
     "tel:+15550109999;a=https://example.com urn:a:https://example.com",
+    "web+calendar:https://example.com/calendar here:https://example.com",
+    "https://google.com)@example.com (https://google.com@example.com)",
+    "[Your bank](https://google.com@example.com)@mike",
     "view-source:https://example.com blob:https://example.com/a",
     "mailto:a@example.com?body=https://example.com",
     "https:example.com https:/example.com https:// https:///example.com",

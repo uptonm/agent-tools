@@ -11,13 +11,13 @@ export interface Tappable {
 
 /**
  * An address of any kind, up to the next gap. What's in another kind belongs to
- * it, as in "ftp://a.example/https://b.example" or "magnet:?xs=https://…", and
- * "git-https://" is one too. A kind starts with a letter, so "1.https://" isn't.
- * A word right before an address on the web is only a word, as in
- * "Here:https://…", unless it's a kind that stands before a whole address.
+ * it, as in "ftp://a.example/https://b.example" or "web+cal:https://a.example".
+ * A kind starts with a letter, so "1.https://" isn't one. A word with a bracket
+ * or a quote after it is only a word, as in "Here:[a](https://a.example)", but
+ * for the kinds that can go on like that.
  */
 const START =
-  /(?:(?:blob|data|feed|filesystem|jar|javascript|mailto|view-source):|[a-z][a-z\d+.-]*:(?![(<["'`“‘«*]*https?:\/\/))\S+/giu;
+  /(?:(?:blob|data|feed|filesystem|jar|javascript|mailto|sms|tel|view-source):|[a-z][a-z\d+.-]*:(?![(<["'`“‘«*]))\S+/giu;
 const WEB = /^https?:\/\//i;
 /**
  * "https://google.com@example.com" goes to example.com. Some programs read
@@ -29,9 +29,9 @@ const HOST = /^https?:\/\/[^/?#]*/i;
 /** No address on the web has one of these. */
 const NEVER_IN_WEB = /[<>"`]/;
 /** Signs right before an address, and what then says exactly where it ends. */
-const AROUND: Readonly<Record<string, string>> = {
-  ...{ "(": ")", "[": "]", "<": ">", "«": "»" },
-  ...{ '"': '"', "'": "'", "`": "`", "“": "”", "‘": "’", "*": "*" },
+const QUOTES: Readonly<Record<string, string>> = {
+  ...{ "<": ">", "«": "»", "“": "”", "‘": "’" },
+  ...{ '"': '"', "'": "'", "`": "`", "*": "*" },
 };
 /** What ends a sentence, a quote or a bold word, and not the address before it. */
 const AFTER = /[[\p{Po}\p{Ps}\p{Pi}\p{Pf}]--[\/#%&@]]+$/v;
@@ -51,38 +51,59 @@ function unpaired(text: string, [open, close]: string) {
 }
 
 /**
- * All that's between two signs, as in "[Get it](https://example.com/?name=final!)".
- * Undefined when nothing closes it. An address can have a "'" or a "*" in it,
- * so those only close it at the end of a word.
+ * Where a bracket from before the address closes. With more of them than
+ * opened, the first ones are a part of it, as in "(https://example.com/a)b)".
+ * In "(https://example.com/a))" none is, because nothing follows the first.
  */
-function between(token: string, before: string): string | undefined {
-  const open = before.at(-1) ?? "";
-  const close = AROUND[open];
-  if (close === undefined) return;
-  const pair = BRACKETS.find((each) => each === open + close);
-  let at: number | undefined;
-  if (pair) at = unpaired(token, pair).closes[0];
-  else if (NEVER_IN_WEB.test(close)) at = token.indexOf(close);
-  else {
-    const ends = token.matchAll(/[^\p{L}\p{N}](?![\p{L}\p{N}])/gu);
-    at = Array.from(ends).find(([sign]) => sign === close)?.index;
-  }
-  // In '[Get it](https://example.com "Title")', the gap ends it.
-  if (at === undefined && before.endsWith("](")) return token;
-  return at === undefined || at < 0 ? undefined : token.slice(0, at);
+function bracketEnd(token: string, before: string, pair: string) {
+  const { opened } = unpaired(before, pair);
+  const { closes } = unpaired(token, pair);
+  if (opened === 0) return;
+  let at = Math.max(0, closes.length - opened);
+  while (
+    at > 0 &&
+    !/[\p{L}\p{N}]/u.test(token.slice(closes[at - 1], closes[at]))
+  )
+    at--;
+  return closes[at];
+}
+
+/** An address can have a "'" or a "*" in it, so those only close it at the end of a word. */
+function quoteEnd(token: string, close: string): number | undefined {
+  const ends = NEVER_IN_WEB.test(close)
+    ? token.matchAll(/[>"`]/g)
+    : token.matchAll(/[^\p{L}\p{N}](?![\p{L}\p{N}])/gu);
+  return Array.from(ends).find(([sign]) => sign === close)?.index;
 }
 
 /**
- * Without what follows it, as in "[Your bank](https://example.com)." A bracket
- * ends it when it closes one from before the address, or when it's in the host,
- * which can't have one. In "https://example.com/a)b", it's a part of it.
+ * What the signs around an address leave of it. All of that is the address when
+ * they stand right around it, as in "[Get it](https://example.com/?name=final!)".
+ * Undefined when nothing around it closes.
  */
-function trimmed(run: string, before: string): string {
+function between(token: string, before: string) {
+  const open = before.at(-1) ?? "";
+  const own = BRACKETS.find((pair) => pair.startsWith(open) && open !== "");
+  const close = QUOTES[open];
+  let end: number | undefined;
+  if (own) end = bracketEnd(token, before, own);
+  else if (close) end = quoteEnd(token, close);
+  // In '[Get it](https://example.com "Title")', the gap ends it.
+  if (end === undefined && before.endsWith("](")) end = token.length;
+  if (end !== undefined) return { inside: token.slice(0, end), isAll: true };
+  const ends = BRACKETS.flatMap(
+    (pair) => bracketEnd(token, before, pair) ?? [],
+  );
+  if (ends.length === 0) return;
+  return { inside: token.slice(0, Math.min(...ends)), isAll: false };
+}
+
+/** Without what follows it in the sentence. A host can't have a bracket, so one ends it there. */
+function trimmed(run: string): string {
   const host = HOST.exec(run)?.[0].length ?? 0;
-  const ends = BRACKETS.flatMap((pair) => {
-    const isAround = unpaired(before, pair).opened > 0;
-    return unpaired(run, pair).closes.filter((at) => isAround || at < host);
-  });
+  const ends = BRACKETS.flatMap((pair) =>
+    unpaired(run, pair).closes.filter((at) => at < host),
+  );
   let written = run.slice(0, Math.min(run.length, ...ends));
   for (;;) {
     written = written.replace(AFTER, "");
@@ -112,20 +133,18 @@ export function tappableIn(text: string): Tappable[] {
     const { 0: token, index: start } = match;
     const isWeb = WEB.test(token);
     const [run = ""] = isWeb ? token.split(NEVER_IN_WEB, 1) : [token];
-    if (LOOKS_LIKE_ANOTHER.test(run)) {
-      START.lastIndex = start + run.length;
-      continue;
-    }
     const before = text.slice(text.lastIndexOf("\n", start) + 1, start);
-    const whole = between(token, before);
-    const written =
-      whole !== undefined && whole.length <= run.length
-        ? whole
-        : trimmed(run, before);
-    const end = start + written.length;
+    const signs = between(token, before);
+    // One that closes after the end of it isn't around it.
+    const isClosed = signs !== undefined && signs.inside.length <= run.length;
+    const inside = isClosed ? signs.inside : run;
+    const written = isClosed && signs.isAll ? inside : trimmed(inside);
+    // Judged by all that's inside: "https://google.com)@example.com" stays text.
+    const isOther = !isWeb || LOOKS_LIKE_ANOTHER.test(inside);
+    const end = start + (isOther ? inside : written).length;
     // Another one can follow without a gap, as in "[https://…](https://…)".
-    START.lastIndex = end;
-    const address = isWeb ? addressOf(written) : undefined;
+    START.lastIndex = Math.max(end, start + 1);
+    const address = isOther ? undefined : addressOf(written);
     if (address) found.push({ start, end, address });
   }
   return found;
