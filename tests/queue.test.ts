@@ -5936,7 +5936,7 @@ test.each(["darwin", undefined])(
   },
 );
 
-async function testFleet() {
+async function testFleet(system?: string) {
   const { registerOverflow } = await import("../apps/mcp/db/cordons");
   const { server, peer } = await connectWorkerMachines();
   const laptop = {
@@ -5963,6 +5963,7 @@ async function testFleet() {
     {
       id: laptop.environmentId,
       name: laptop.label,
+      system,
     },
     3,
   );
@@ -6085,7 +6086,7 @@ test("power reports gate the laptop, and only an explicit unavailable report ask
   const { pairPowerHelper, saveCordon, savePowerReport } = await import(
     "../apps/mcp/db/cordons"
   );
-  const { server, laptop } = await testFleet();
+  const { server, laptop } = await testFleet("darwin");
   const environment = laptop.environmentId;
   const destination = { environment, name: laptop.label };
   const tokenHash = "ab".repeat(32);

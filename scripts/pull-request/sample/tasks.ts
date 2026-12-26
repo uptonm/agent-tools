@@ -104,6 +104,9 @@ export async function addTasks(place: Place) {
     "select to_regclass('public.queue_machines') as found",
   );
   if (capacity[0]?.found) {
+    const { rows: helper } = await database.query(
+      "select 1 from information_schema.columns where table_name = 'queue_machines' and column_name = 'power_required'",
+    );
     const laptop = { environmentId: id(92), label: "Studio laptop" };
     stack.t3Code.state.links = [
       { ...laptop, access: "auto", status: "unreachable" },
@@ -122,6 +125,7 @@ export async function addTasks(place: Place) {
         name: laptop.label,
         is_primary: false,
         capacity: 3,
+        ...(helper.length > 0 && { power_required: true }),
       },
     ]);
   }

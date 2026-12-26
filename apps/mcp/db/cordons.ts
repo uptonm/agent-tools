@@ -174,6 +174,7 @@ export function pairPowerHelper(
       eq(queueMachines.userId, userId),
       eq(queueMachines.environment, environment),
       eq(queueMachines.primary, false),
+      eq(queueMachines.powerRequired, true),
     );
     const [saved] = await tx
       .select({ tokenHash: queueMachines.powerTokenHash })
@@ -182,7 +183,7 @@ export function pairPowerHelper(
     if (!saved || saved.tokenHash === tokenHash) return;
     await tx
       .update(queueMachines)
-      .set({ powerTokenHash: tokenHash, powerRequired: true })
+      .set({ powerTokenHash: tokenHash })
       .where(destination);
     if (saved.tokenHash)
       await tx

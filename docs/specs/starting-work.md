@@ -74,7 +74,7 @@ After the worker access check and registration, run this on the MacBook from the
 bash scripts/worker-power/install.sh https://tools.uptonm.dev
 ```
 
-The helper prints a pairing code. In **Machines**, open the MacBook, enter that code under **Power helper**, and press **Pair power helper**. The code identifies the helper without showing its sign-in. Only the owner pairs it.
+The helper prints a pairing code. In **Machines**, open the MacBook, enter that code under **Power helper**, and press **Pair power helper**. If you registered the MacBook before the helper was available, save its capacity again to show the pairing form. The code identifies the helper without showing its sign-in. Only the owner pairs it.
 
 To remove the helper, run `bash scripts/worker-power/uninstall.sh` on the MacBook. Select **Sign out helper** on Machines to end its sign-in. The MacBook then waits for a new helper before it can take queue work.
 
