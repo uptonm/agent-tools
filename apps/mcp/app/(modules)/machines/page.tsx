@@ -31,9 +31,9 @@ export default async function Machines() {
           {machines.length > 0 && (
             <section>
               <SectionHeader
-                title="Signed in"
+                title="Machines"
                 count={machines.length}
-                description="Open a machine to see who's on it, and to revoke a sign-in there. It loses access right away."
+                description="Open a machine to manage new work and see who's signed in."
               />
               <Card flush>
                 {machines.map((machine) => (
@@ -118,20 +118,23 @@ function whoIsOn({
 
 /** A machine, by the name that its sign-ins have. Its page has each of them, with a button of its own. */
 function SignedIn({ machine }: { machine: OnMachine }) {
-  const { name, system, kind, lastSeenAt, agents } = machine;
+  const { name, system, kind, lastSeenAt, agents, cordoned } = machine;
   const { label, tone } = badgeOf(kind, agents.length);
   return (
     <ListRow
       href={pageOf(name)}
       lead={<AppIconTile name={name} icon="laptop" size={28} />}
       title={<Name text={name} />}
-      subtitle={`${whoIsOn(machine)}. ${systemName(system)}`}
+      subtitle={[whoIsOn(machine), systemName(system)]
+        .filter(Boolean)
+        .join(". ")}
       trail={
         <>
           <span className="ls-time">
             {lastSeenAt ? ago(lastSeenAt) : "Never used"}
           </span>
           <Badge tone={tone}>{label}</Badge>
+          {cordoned && <Badge tone="warning">Cordoned</Badge>}
         </>
       }
     />

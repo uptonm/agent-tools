@@ -1,11 +1,47 @@
-import type { ToolContext } from "@agent-tools/internal";
+import {
+  MachineCordoned,
+  type ToolContext,
+  ToolError,
+} from "@agent-tools/internal";
+import { atEnvironment, type T3CodeClient } from "./client";
 import { connect } from "./connect";
-import { readMachine } from "./operations/machine";
+import type { Level } from "./levels";
+import {
+  linkedMachines,
+  readMachine,
+  type WorkerMachine,
+} from "./operations/machine";
 import { readModels } from "./operations/models";
 import { sendMessage, stopThread } from "./operations/send";
 import { type NewThread, startThread } from "./operations/start";
 import { readThread } from "./operations/thread";
 import { threadLink } from "./shown";
+
+export type { WorkerMachine } from "./operations/machine";
+
+interface Routing {
+  isCordoned(machine: WorkerMachine): Promise<boolean>;
+  admit(request: string, machine: WorkerMachine): Promise<boolean>;
+}
+
+/** Linked environments are optional even on a server that can launch locally. */
+async function peersOf(client: T3CodeClient, primary: WorkerMachine) {
+  const peers = await linkedMachines(client).catch(() => []);
+  return peers.filter(({ id }) => id !== primary.id);
+}
+
+export async function t3CodeMachines(context: ToolContext) {
+  const client = await connect(context);
+  const primary = await readMachine(client);
+  return [
+    { ...primary, canStart: true },
+    ...(await peersOf(client, primary)).map(({ id, name, launchLevel }) => ({
+      id,
+      name,
+      canStart: launchLevel !== undefined,
+    })),
+  ];
+}
 
 /**
  * T3 Code behind the site's line to whatever runs workers, which is `Workers`
@@ -15,34 +51,110 @@ import { threadLink } from "./shown";
  * With the owner's sign-in this reads every thread there and starts agents on
  * their machine. So whoever calls it decides who may start or see what.
  */
-export const t3CodeWorkers = (context: ToolContext) => ({
-  async start(thread: NewThread) {
-    const client = await connect(context);
-    // First, because nothing may fail any more once the thread is there.
-    const { id } = await readMachine(client);
-    return `${id}/${await startThread(client, thread)}`;
-  },
-  async look(run: string) {
+export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
+  const at = (client: T3CodeClient, id: string, primary: WorkerMachine) =>
+    id === primary.id ? client : atEnvironment(client, id);
+
+  async function forRun(run: string) {
     const [machine, thread] = partsOf(run);
-    const now = await readThread(await connect(context), thread);
-    return { ...now, link: threadLink(machine, thread) };
-  },
-  async write(run: string, text: string) {
-    const [, thread] = partsOf(run);
-    await sendMessage(await connect(context), thread, text);
-  },
-  async stop(run: string) {
-    const [, thread] = partsOf(run);
-    await stopThread(await connect(context), thread);
-  },
-  async models() {
-    const { models } = await readModels(await connect(context));
-    return models.map(({ id, name, providerName: provider, effort }) => ({
-      ...{ id, name, provider },
-      efforts: effort.values,
-    }));
-  },
-});
+    const client = await connect(context);
+    // Run IDs that predate routing already contain the primary environment ID.
+    const target = routing && machine ? atEnvironment(client, machine) : client;
+    return { machine, thread, target };
+  }
+
+  return {
+    async start(thread: NewThread & { readonly environment?: string }) {
+      const client = await connect(context);
+      const primary = await readMachine(client);
+      if (!routing) return `${primary.id}/${await startThread(client, thread)}`;
+
+      // A launch with a lost reply can be recovered but never moved to another machine.
+      const startOn = async (
+        machine: WorkerMachine,
+        admitted: () => void,
+        maxLevel?: Level,
+      ) => {
+        const target = at(client, machine.id, primary);
+        const started = await startThread(target, thread, {
+          maxLevel,
+          async beforePrepare() {
+            if (await routing.isCordoned(machine)) throw new MachineCordoned();
+          },
+          async beforeLaunch() {
+            admitted();
+            if (!(await routing.admit(thread.requestId, machine)))
+              throw new MachineCordoned();
+          },
+        });
+        return `${machine.id}/${started}`;
+      };
+      if (thread.environment) {
+        const target = at(client, thread.environment, primary);
+        const machine = target === client ? primary : await readMachine(target);
+        if (machine.id !== thread.environment)
+          throw new ToolError(
+            "upstream",
+            "T3 Code could not verify the start's original machine.",
+          );
+        const link =
+          target === client
+            ? undefined
+            : (await peersOf(client, primary)).find(
+                (peer) => peer.id === machine.id,
+              );
+        return startOn(machine, () => {}, link?.launchLevel);
+      }
+      try {
+        return await startOn(primary, () => {});
+      } catch (error) {
+        if (!(error instanceof MachineCordoned)) throw error;
+      }
+      for (const peer of await peersOf(client, primary)) {
+        if (!peer.launchLevel) continue;
+        let admitted = false;
+        try {
+          const machine = await readMachine(atEnvironment(client, peer.id));
+          if (machine.id !== peer.id) continue;
+          return await startOn(
+            machine,
+            () => {
+              admitted = true;
+            },
+            peer.launchLevel,
+          );
+        } catch (error) {
+          if (error instanceof MachineCordoned) continue;
+          if (admitted || !(error instanceof ToolError)) throw error;
+        }
+      }
+      throw new MachineCordoned();
+    },
+    async look(run: string) {
+      const { machine, thread, target } = await forRun(run);
+      const now = await readThread(target, thread);
+      return { ...now, link: threadLink(machine, thread) };
+    },
+    async write(run: string, text: string) {
+      const { thread, target } = await forRun(run);
+      if (routing && (await routing.isCordoned(await readMachine(target)))) {
+        throw new MachineCordoned();
+      }
+      await sendMessage(target, thread, text);
+    },
+    async stop(run: string) {
+      const { thread, target } = await forRun(run);
+      await stopThread(target, thread);
+    },
+    async models() {
+      const { models } = await readModels(await connect(context));
+      return models.map(({ id, name, providerName: provider, effort }) => ({
+        ...{ id, name, provider },
+        efforts: effort.values,
+      }));
+    },
+  };
+};
 
 /** A run's ID is the machine's and the thread's, because its link needs both. */
 function partsOf(run: string): [machine: string, thread: string] {

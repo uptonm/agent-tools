@@ -46,6 +46,8 @@ Until that plan is in the queue, the check can look and report, and opens no iss
 
 ## What holds for every run
 
+- The dispatcher checks whether the intended machine is [cordoned](starting-work.md#cordon-a-machine). If it is, dispatch uses another eligible machine. If none is available, the occurrence is recorded on Tasks as **Skipped, machine cordoned**, with the machine's name. That occurrence is spent. Uncordoning never replays it, and the next scheduled time is tried normally.
+
 - **One run at a time for each job and project.** What comes in the meantime becomes one run after it. So do the times missed while your agents were paused, T3 Code was off, or all models were out of usage.
 - **It takes one of your places for workers,** and goes before the tasks that wait. When none is free, it waits.
 - **It's told to change no code.** Nothing locks that: T3 Code has no level where a worker can run a check but change nothing. So the queue takes no pull request from a run.

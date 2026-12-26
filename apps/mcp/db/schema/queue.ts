@@ -105,6 +105,8 @@ export const runs = pgTable(
     model: text("model").notNull(),
     /** What the runner calls it. Only this table says it: never a caller, a page or an address. */
     workerRun: text("worker_run"),
+    /** The destination of a launch that might already have been sent. */
+    startEnvironment: text("start_environment"),
     state: text("state").$type<RunState>().notNull(),
     /** The text that the owner said yes to, as the worker got it. */
     encryptedText: text("encrypted_text").notNull(),

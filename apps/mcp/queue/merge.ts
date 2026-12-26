@@ -9,7 +9,7 @@ import {
   revertPull,
   runFailedAgain,
 } from "@agent-tools/github";
-import { NotSure, ToolError } from "@agent-tools/internal";
+import { MachineCordoned, NotSure, ToolError } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
 import {
   addRun,
@@ -110,6 +110,15 @@ async function writeBack(
   try {
     await workersOf(userId).write(workerRun, text);
   } catch (error) {
+    if (error instanceof MachineCordoned) {
+      await changeRun(works, ["works"], {
+        state: run.state,
+        lastWords: run.lastWords,
+        heardAt: run.heardAt,
+        toldAt: run.toldAt,
+      });
+      return false;
+    }
     if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
       await end(works, "failed", now, { report });
     } else if (!(error instanceof NotSure)) {
@@ -173,7 +182,9 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
   await mark();
 }
 
-type ReaderToStart = NewRun & Pick<Run, "startedAt" | "toldAt">;
+type ReaderToStart = NewRun &
+  Pick<Run, "startedAt" | "toldAt"> &
+  Partial<Pick<Run, "startEnvironment">>;
 
 /**
  * A run that waits for a reader. What its last one found counts for the

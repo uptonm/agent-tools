@@ -23,6 +23,7 @@ const EMPTY: Overview = {
     ...{ toldLowAt: null, restsSince: null },
   },
   isPaused: false,
+  cordonedMachines: [],
   plans: [],
   models: [
     {
@@ -105,6 +106,19 @@ test("an empty queue says what to do first", async () => {
   expect(text).toContain("No plan yet");
   expect(text).toContain("None yet. Nothing starts without one.");
   expect(text).toContain("Add a project");
+});
+
+test("Tasks names the cordoned worker machines when work has to wait", async () => {
+  const { html, text } = await see({
+    ...IN_USE,
+    cordonedMachines: ["Boris", "Laptop"],
+  });
+  expect(text).toContain(
+    "Queued work waits while worker machines are cordoned",
+  );
+  expect(text).toContain("Boris");
+  expect(text).toContain("Laptop");
+  expect(html).toContain('href="/machines"');
 });
 
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {

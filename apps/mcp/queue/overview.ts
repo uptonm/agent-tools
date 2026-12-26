@@ -214,16 +214,25 @@ export async function overview(userId: string) {
   const orNothing = <Value>(read: Promise<Value>) =>
     read.catch(() => undefined);
   const done = await doneByPlan(userId);
-  const [isPaused, plans, models, projects, runs, out, finished] =
-    await Promise.all([
-      readPause(userId).then((since) => since !== undefined),
-      orNothing(plansOf(userId)),
-      orNothing(workersOf(userId).models()),
-      orNothing(listProjects(userId)),
-      listRuns(userId, now),
-      modelsOut(userId, now),
-      orNothing(finishedPlans(userId, settings.projects, done, now)),
-    ]);
+  const [
+    isPaused,
+    plans,
+    models,
+    projects,
+    runs,
+    out,
+    finished,
+    cordonedMachines,
+  ] = await Promise.all([
+    readPause(userId).then((since) => since !== undefined),
+    orNothing(plansOf(userId)),
+    orNothing(workersOf(userId).models()),
+    orNothing(listProjects(userId)),
+    listRuns(userId, now),
+    modelsOut(userId, now),
+    orNothing(finishedPlans(userId, settings.projects, done, now)),
+    orNothing(workersOf(userId).blockedMachines()),
+  ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
     const state = standOf(run);
@@ -233,6 +242,7 @@ export async function overview(userId: string) {
   });
   return {
     ...{ settings, isPaused, plans, models, projects, runs: stoppable },
+    cordonedMachines: cordonedMachines ?? [],
     /** The models that are out of usage, each with when it has some again. */
     out: out as ReadonlyMap<string, Date>,
     /** How many tasks of each picked project are done. */

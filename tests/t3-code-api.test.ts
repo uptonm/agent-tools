@@ -270,6 +270,21 @@ test("a change with no answer is sent once", async () => {
   expect(attempts).toBe(1);
 });
 
+test("an approved launch still checks the machine's cordon at dispatch", async () => {
+  const { fake, ctx } = site();
+  const { tool } = await found("t3_thread_launch");
+  await expect(
+    tool.run(launch, {
+      ...ctx,
+      machineCordoned: async ({ name }) => name === "workshop",
+    }),
+  ).rejects.toMatchObject({
+    code: "not_allowed",
+    message: expect.stringContaining("cordoned"),
+  });
+  expect(fake.state.asked).not.toContain("t3_thread_launch");
+});
+
 test("an approval shows the worker settings and the whole message", async () => {
   const { fake, ctx } = site();
   const { tool } = await found("t3_thread_launch");

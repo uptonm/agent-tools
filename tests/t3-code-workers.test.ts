@@ -26,13 +26,16 @@ afterEach(async () => {
   await fake.stop();
 });
 
-function signedIn(access?: Access) {
+function signedIn(
+  access?: Access,
+  routing?: Parameters<typeof t3CodeWorkers>[1],
+) {
   const values = { address: T3_CODE_ADDRESS, accessToken: fake.signIn(access) };
   const context: ToolContext = {
     userId: "user_owner",
     keys: { read: async () => values },
   };
-  return t3CodeWorkers(context);
+  return t3CodeWorkers(context, routing);
 }
 
 /** Says it when nobody knows whether it was done, and otherwise that it surely wasn't. */
@@ -71,6 +74,62 @@ function answerWith(
 }
 const START = ["t3_thread_launch"];
 const CHANGES = [...START, "t3_thread_send", "t3_thread_interrupt"];
+
+test("checks the cordon at launch, routes around it, and recovers a lost launch on the same machine", async () => {
+  fake.state.links = [
+    {
+      environmentId: "read-only",
+      label: "Laptop",
+      status: "reachable",
+      access: "read-only",
+    },
+    {
+      environmentId: "other",
+      label: "Other workshop",
+      status: "reachable",
+      access: "auto",
+    },
+  ];
+  const blocked = new Set<string>();
+  let assigned: string | undefined;
+  const workers = signedIn("auto", {
+    isCordoned: async ({ id }) => blocked.has(id),
+    async admit(_, { id }) {
+      // The primary was available during preparation.
+      if (id === ENVIRONMENT) blocked.add(id);
+      if (blocked.has(id)) return false;
+      assigned = id;
+      return true;
+    },
+  });
+  fake.state.losesAnswers = true;
+  expect(await errorOf(workers.start(JOB))).toBe(NOT_SURE);
+  expect(assigned).toBe("other");
+  expect(usedFor("t3_thread_launch")).toEqual([
+    expect.objectContaining({
+      input: expect.objectContaining({ environmentId: "other" }),
+    }),
+  ]);
+  fake.state.losesAnswers = false;
+  blocked.add("other");
+  const [thread] = started();
+  expect(await workers.start({ ...JOB, environment: "other" })).toBe(
+    `other/${thread?.id}`,
+  );
+  await expect(workers.start({ ...JOB, requestId: "next" })).rejects.toThrow(
+    "cordoned",
+  );
+  expect(usedFor("t3_thread_launch")).toHaveLength(1);
+  await expect(workers.look(`other/${thread?.id}`)).resolves.toMatchObject({
+    state: "works",
+  });
+  await workers.stop(`other/${thread?.id}`);
+  expect(usedFor("t3_thread_interrupt")).toEqual([
+    expect.objectContaining({
+      input: expect.objectContaining({ environmentId: "other" }),
+    }),
+  ]);
+});
 
 // Starting one.
 

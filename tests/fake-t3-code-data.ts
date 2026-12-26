@@ -255,13 +255,21 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
 
 export const TOOLS: Record<string, FakeTool> = {
   ...CHANGE_TOOLS,
+  t3_environment_links: {
+    takes: [],
+    answer: (_, { state }) => ({
+      success: { environmentId: ENVIRONMENT, links: state.links },
+    }),
+  },
   // mcp/toolkits/environment/handlers.ts
   t3_environment_read: {
     takes: ["environmentId"],
-    answer: () => ({
+    answer: ({ environmentId }, { state }) => ({
       success: {
-        environmentId: ENVIRONMENT,
-        label: "workshop",
+        environmentId: environmentId ?? ENVIRONMENT,
+        label:
+          state.links.find((link) => link.environmentId === environmentId)
+            ?.label ?? "workshop",
         serverVersion: "0.1.17",
         platform: { os: "linux", arch: "x64" },
         preferences: {},

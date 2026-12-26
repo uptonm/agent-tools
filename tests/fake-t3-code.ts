@@ -85,6 +85,12 @@ const newState = () => ({
     runtimeModes?: readonly string[];
     constraints?: readonly string[];
   }[],
+  links: [] as {
+    environmentId: string;
+    label: string;
+    status: "reachable" | "unreachable" | "expired";
+    access: Access;
+  }[],
   linkTo,
   hasProject: (projectId: string) =>
     PROJECTS.some(({ id }) => id === projectId),

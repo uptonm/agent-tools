@@ -1,8 +1,30 @@
 import { t3Code } from "@agent-tools/t3-code";
 import { t3CodeWorkers } from "@agent-tools/t3-code/workers";
 import { toolContext } from "../calls/tool-context";
+import { admitStart, blockedBy, isCordoned, listCordons } from "../db/cordons";
+import { workerMachines } from "../machines/worker-machines";
 import type { Workers } from "./workers";
 
+const runner = (userId: string) =>
+  t3CodeWorkers(toolContext(userId, t3Code), {
+    isCordoned: (machine) => isCordoned(userId, machine),
+    admit: (request, machine) => admitStart(userId, request, machine),
+  });
+
 /** What runs this user's workers. Another one would go in here, and nowhere else. */
-export const workersOf = (userId: string): Workers =>
-  t3CodeWorkers(toolContext(userId, t3Code));
+export const workersOf = (
+  userId: string,
+): Workers & {
+  blockedMachines(): Promise<readonly string[]>;
+} => ({
+  ...runner(userId),
+  async blockedMachines() {
+    const cordons = await listCordons(userId);
+    if (cordons.length === 0) return [];
+    const machines = (await workerMachines(userId)).filter(
+      ({ canStart }) => canStart,
+    );
+    const blocked = machines.every((machine) => blockedBy(cordons, machine));
+    return blocked ? [...new Set(machines.map(({ name }) => name))] : [];
+  },
+});

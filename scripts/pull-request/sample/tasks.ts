@@ -88,6 +88,9 @@ export async function addTasks(place: Place) {
     unfit.add("tasks");
     return;
   }
+  await insert(place, "machine_cordons", [
+    { user_id: OWNER, name: "workshop", environments: [] },
+  ]);
   const { rows: before } = await database.query("select id from activity");
   const own = { agent_id: ASSISTANT, part: "tasks", level: "allow" };
   await insert(place, "agent_levels", [

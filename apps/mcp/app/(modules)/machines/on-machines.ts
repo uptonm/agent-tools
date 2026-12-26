@@ -1,7 +1,9 @@
 import { listAgents } from "../../../db/agents";
+import { blockedBy, listCordons } from "../../../db/cordons";
 import { listMachines } from "../../../db/machines";
 import { listSaidSeparate } from "../../../db/separate";
 import { listSignIns } from "../../../db/sign-ins";
+import { workerMachines } from "../../../machines/worker-machines";
 import {
   kindOf,
   type Looked,
@@ -51,6 +53,7 @@ export interface UnnamedSignIn {
  */
 export interface OnMachine {
   readonly name: string;
+  readonly cordoned: boolean;
   readonly system: string;
   /** Those that work, newest first. Everything that uses one counts as the owner. */
   readonly yours: readonly OwnSignIn[];
@@ -81,11 +84,13 @@ export async function listOnMachines(userId: string): Promise<{
   /** Sign-ins of the owner's that no longer work for anybody. One that counts as Unnamed isn't among them: it works, as an agent's. */
   revoked: OwnSignIn[];
 }> {
-  const [own, agents, signIns, said] = await Promise.all([
+  const [own, agents, signIns, said, workers, cordons] = await Promise.all([
     listMachines(userId),
     listAgents(userId),
     listSignIns(userId),
     listSaidSeparate(userId),
+    workerMachines(userId),
+    listCordons(userId),
   ]);
   const working = own.filter(({ revokedAt }) => !revokedAt);
   // One that's out has no sign-in. A row that's left from the version before doesn't count.
@@ -143,8 +148,19 @@ export async function listOnMachines(userId: string): Promise<{
     ...working.map(({ name }) => name),
     ...agentsOn.map(({ on }) => on),
     ...unnamedOn.map(({ on }) => on),
+    ...workers.map(({ name }) => name),
+    ...cordons
+      .filter(
+        ({ environments, name }) =>
+          !workers.some(
+            (worker) =>
+              worker.name !== name && environments.includes(worker.id),
+          ),
+      )
+      .map(({ name }) => name),
   ]);
   const machines = [...names].map((name): OnMachine => {
+    const worker = workers.find((row) => row.name === name);
     const all = working.filter((machine) => machine.name === name);
     const yours = all.filter(({ isHomeConnection }) => !isHomeConnection);
     const there = agentsOn.filter(({ on }) => on === name);
@@ -163,7 +179,10 @@ export async function listOnMachines(userId: string): Promise<{
         : null;
     return {
       name,
-      system,
+      cordoned:
+        cordons.some((row) => row.name === name) ||
+        (worker !== undefined && blockedBy(cordons, worker) !== undefined),
+      system: system || (worker ? "T3 Code" : ""),
       yours,
       homeConnection: all.filter(({ isHomeConnection }) => isHomeConnection),
       unnamed,

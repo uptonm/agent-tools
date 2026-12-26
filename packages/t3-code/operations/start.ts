@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
+import { type Level, levelsUpTo } from "../levels";
 import { noEntryForWorkers, noSuchModel } from "../refusals";
 import { short } from "../shown";
 import { readModels } from "./models";
@@ -64,6 +65,11 @@ const startedSchema = z.object({ threadId: z.string() });
 export async function startThread(
   client: T3CodeClient,
   { requestId, text, model: id, effort = "", repo }: NewThread,
+  dispatch?: {
+    readonly beforePrepare: () => Promise<void>;
+    readonly beforeLaunch: () => Promise<void>;
+    readonly maxLevel: Level | undefined;
+  },
 ): Promise<string> {
   const message = checkText(text);
   const mark = markOf(requestId);
@@ -74,6 +80,7 @@ export async function startThread(
   );
   const [found] = threads;
   if (found) return found.threadId;
+  await dispatch?.beforePrepare();
 
   // The provider's name comes before the first slash, and a model's can have more.
   const slash = id.indexOf("/");
@@ -85,6 +92,9 @@ export async function startThread(
       : noEntryForWorkers();
   }
   const { provider, model, level } = picked;
+  const maxLevel = dispatch?.maxLevel;
+  const runtimeMode =
+    maxLevel && !levelsUpTo(maxLevel).includes(level) ? maxLevel : level;
   const { option, values } = picked.effort;
   // Without a branch, T3 Code takes the project's default one at its host.
   const place = repo
@@ -93,6 +103,7 @@ export async function startThread(
         workspaceStrategy: { type: "worktree", startFromOrigin: true },
       }
     : { scratch: true };
+  await dispatch?.beforeLaunch();
   const { threadId } = await client.change(
     "t3_thread_launch",
     {
@@ -101,7 +112,7 @@ export async function startThread(
         ...{ instanceId: provider, model },
         ...(values.includes(effort) && { options: { [option]: effort } }),
       },
-      ...{ runtimeMode: level, interactionMode: "default" },
+      ...{ runtimeMode, interactionMode: "default" },
       clientRequestId: requestId,
     },
     startedSchema,

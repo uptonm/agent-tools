@@ -105,6 +105,14 @@
     "repo-texts/daily",
     "repo-texts/leftovers"
   ],
+  "machines": [
+    "calls/tool-context",
+    "db/cordons",
+    "db/machines",
+    "db/sign-ins",
+    "packages/t3-code",
+    "queue/look"
+  ],
   "messages": [
     "db/messages",
     "decisions/ask",
@@ -160,10 +168,16 @@
   "texts": ["notify/quoted", "server"],
   "toolboxes": [
     "inbox/tools",
+    "machines/tools",
     "messages/tools",
     "packages/catalog",
     "queue/tools",
     "repo-texts/tools"
   ],
-  "workers": ["calls/tool-context", "packages/t3-code"]
+  "workers": [
+    "calls/tool-context",
+    "db/cordons",
+    "machines/worker-machines",
+    "packages/t3-code"
+  ]
 }

@@ -53,6 +53,7 @@ export {
   AppBlocked,
   AppRefused,
   describeError,
+  MachineCordoned,
   NotSure,
   type Question,
   type QuestionChoice,

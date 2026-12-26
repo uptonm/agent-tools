@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
+import { type Level, levelSchema } from "../levels";
 import { nameSchema } from "../shown";
 
 const machineSchema = z.object({
@@ -7,6 +8,39 @@ const machineSchema = z.object({
   label: nameSchema,
   serverVersion: nameSchema,
 });
+
+const linksSchema = z.object({
+  links: z.array(
+    z.object({
+      environmentId: z.string().min(1),
+      label: nameSchema,
+      status: z.string(),
+      access: z.string(),
+    }),
+  ),
+});
+
+export interface WorkerMachine {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface LinkedMachine extends WorkerMachine {
+  readonly launchLevel: Level | undefined;
+}
+
+/** Offline links stay visible. They take starts only when they can write. */
+export async function linkedMachines(
+  client: T3CodeClient,
+): Promise<LinkedMachine[]> {
+  const { links } = await client.look("t3_environment_links", {}, linksSchema);
+  return links.map(({ environmentId, label, status, access }) => ({
+    id: environmentId,
+    name: label,
+    launchLevel:
+      status === "reachable" ? levelSchema.safeParse(access).data : undefined,
+  }));
+}
 
 /** Where this T3 Code runs. It never says who the user is there. Its ID stays the same, and is part of each thread's address. */
 export async function readMachine(client: T3CodeClient) {

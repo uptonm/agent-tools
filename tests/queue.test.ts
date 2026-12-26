@@ -292,7 +292,7 @@ beforeEach(async () => {
   pretend = pretendWorkers();
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
-    ...["activity", "approvals"],
+    ...["activity", "approvals", "machine_cordons"],
   ]) {
     await database.query(`delete from ${table}`);
   }
@@ -1046,6 +1046,50 @@ test("what's ready: unstarted, nobody's, not blocked, and no idea", async () => 
   if (blocker) blocker.issue.state = { type: "completed" };
   await look();
   expect(jobs()).toEqual([first.identifier, after.identifier]);
+});
+
+test("the queue leaves tasks in line while all worker machines are cordoned", async () => {
+  const gate = issue("Fix the gate");
+  pretend.state.blockedMachines = ["Boris", "Laptop"];
+  expect(await startPlan()).toBe("done");
+  expect(jobs()).toEqual([]);
+  expect(stateOf(gate)).toBe("unstarted");
+  expect((await app.overview(OWNER)).cordonedMachines).toEqual([
+    "Boris",
+    "Laptop",
+  ]);
+  pretend.state.blockedMachines = [];
+  await look();
+  await look();
+  expect(jobs()).toEqual([gate.identifier]);
+});
+
+test("only an explicitly granted agent can cordon or uncordon a named machine", async () => {
+  const callFromMachine = await machine();
+  const tool = "machines_set_cordon";
+  const input = { machine: "laptop", cordoned: true };
+  expect((await asMuse(tool, input)).ok).toBe(false);
+  expect((await callFromMachine(tool, input)).ok).toBe(false);
+  const set = (setting: Setting) =>
+    app.changePermissions(OWNER, muse, { tool, setting });
+  await set("ask");
+  const asked = await asMuse(tool, input);
+  expect(errorOf(asked)).toBe("approval_required");
+  const [, request = ""] =
+    (asked.ok ? "" : asked.error.message).match(/request "([^"]+)"/) ?? [];
+  const cordons = () =>
+    database
+      .query("select name from machine_cordons where user_id = $1", [OWNER])
+      .then(({ rows }) => rows);
+  expect(await cordons()).toEqual([]);
+  await approveIt(request);
+  expect(await cordons()).toEqual([{ name: "laptop" }]);
+  await set("allow");
+  expect(errorOf(await asMuse(tool, { ...input, machine: "Laptop" }))).toBe(
+    "not_found",
+  );
+  expect((await asMuse(tool, { ...input, cordoned: false })).ok).toBe(true);
+  expect(await cordons()).toEqual([]);
 });
 
 test("pause and the number of workers are checked right before each start", async () => {

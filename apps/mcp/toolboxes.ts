@@ -1,6 +1,7 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
+import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
 import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
@@ -98,6 +99,14 @@ const entries: readonly OwnEntry[] = [
       "all that waits for you in full, such as another agent's mail to send, also from what's off here",
     answerToShow: (...call) => approvalAnswer(...call),
     tools: () => approvalTools,
+  },
+  {
+    service: "machines",
+    label: "Machines",
+    about: "Cordon a machine for maintenance or let it start work again",
+    icon: "laptop",
+    writesChange: "which machines may start new work",
+    tools: () => machineTools,
   },
   {
     service: "messages",

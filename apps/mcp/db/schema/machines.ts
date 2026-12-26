@@ -1,5 +1,12 @@
 import type { RootBy } from "@agent-tools/internal";
-import { boolean, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  pgTable,
+  primaryKey,
+  text,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { time } from "./time";
 
 export const machines = pgTable("machines", {
@@ -17,6 +24,18 @@ export const machines = pgTable("machines", {
    */
   isHomeConnection: boolean("is_home_connection").notNull().default(false),
 });
+
+/** A machine is grouped by its exact name, independently of its sign-ins. */
+export const machineCordons = pgTable(
+  "machine_cordons",
+  {
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    /** Keeps a cordon in force if T3 Code renames a known environment. */
+    environments: text("environments").array().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.name] })],
+);
 
 /**
  * Until the owner answers, once. After ten minutes, nobody can any more.

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
 import { revokeMachine } from "../../../db/machines";
 import { saySeparate, takeBackSeparate } from "../../../db/separate";
+import { cordonPlan } from "../../../machines/cordon";
 import { disconnect as disconnectFor, endUnnamed } from "../agents/disconnect";
 import { LONGEST_NAME, listOnMachines, pageOf } from "./on-machines";
 
@@ -44,6 +45,14 @@ export async function signOutUnnamed(form: FormData) {
 
 const nameIn = (form: FormData) =>
   z.string().min(1).max(LONGEST_NAME).parse(form.get("name"));
+
+export async function setCordon(form: FormData) {
+  const userId = await requireOwner();
+  const name = nameIn(form);
+  const cordoned = z.enum(["yes", "no"]).parse(form.get("cordoned")) === "yes";
+  await (await cordonPlan(userId, name, cordoned)).apply();
+  show();
+}
 
 const same = (one: readonly string[], other: readonly string[]) =>
   one.length === other.length && one.every((id) => other.includes(id));

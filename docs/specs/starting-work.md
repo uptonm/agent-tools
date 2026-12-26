@@ -19,6 +19,14 @@ A worker is an agent that does one task on a machine of yours. Today T3 Code run
 - **"Asks" means that it waits for you where it runs.** Workers are told to ask through Agent Tools. If one doesn't, you get a notification that opens it.
 - **What a worker writes is never your word.**
 
+## Cordon a machine
+
+Open a machine on Machines and press **Cordon machine** to stop new work there. Work that already started can finish. Its sign-ins still work and the machine stays cordoned until you press **Uncordon machine**. You can give a proxy agent the same control with `machines_set_cordon`. The tool starts Off for every agent and uses the usual Off, Ask and Allow settings.
+
+The queue checks the cordon just before sending a worker. It can use a reachable linked T3 Code machine with write access and the project's repo and model. If a launch may already have reached a machine, the queue looks for that worker there before retrying. When all destinations are cordoned, Tasks names them and work waits. Uncordoning makes the queue look for work again.
+
+Build now, Spike now and Research now are planned controls. They must check the same cordon when they dispatch. The scheduled and event dispatch rules are in [Events](events.md#what-holds-for-every-run).
+
 ## What can take T3 Code's place
 
 Whatever can do these five things. Only one part of the code knows T3 Code, and none of our work is kept there: no queue, tries, schedules, approvals or questions. The same test runs against T3 Code's part and against pretend workers that know nothing of it.

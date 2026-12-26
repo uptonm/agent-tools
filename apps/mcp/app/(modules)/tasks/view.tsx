@@ -9,7 +9,7 @@ import {
   StatusIcon,
   TextLink,
 } from "@agent-tools/design-kit";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { effortOf } from "../../../queue/effort";
@@ -338,6 +338,26 @@ export function TasksView({ overview, repos, press, notSaved }: Props) {
         </div>
       )}
       <FirstLine overview={overview} />
+      {overview.cordonedMachines.length > 0 && (
+        <div className={styles.alert}>
+          <InlineAlert
+            tone="warning"
+            title="Queued work waits while worker machines are cordoned"
+            actions={
+              <Button size="sm" href="/machines">
+                Open Machines
+              </Button>
+            }
+          >
+            {overview.cordonedMachines.map((name, i) => (
+              <Fragment key={name}>
+                {i > 0 && ", "}
+                <Name text={name} />
+              </Fragment>
+            ))}
+          </InlineAlert>
+        </div>
+      )}
       {plans === undefined && settings.projects.length > 0 && (
         <div className={styles.alert}>
           <InlineAlert tone="warning" title="Linear can't be read right now">

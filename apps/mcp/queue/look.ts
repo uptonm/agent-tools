@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { NotSure, ToolError } from "@agent-tools/internal";
+import { MachineCordoned, NotSure, ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
 import { askedOf } from "../approvals/asked";
 import { daily } from "../clock/daily";
@@ -98,7 +98,7 @@ async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
 async function send(
   run: Pick<Run, "userId" | "id" | "issueId" | "task" | "text" | "model"> &
     Pick<Run, "plan" | "state" | "startedAt" | "toldAt"> &
-    Partial<Pick<Run, "reads">>,
+    Partial<Pick<Run, "reads" | "startEnvironment">>,
   repo: string | undefined,
   now: Date,
 ): Promise<void> {
@@ -106,8 +106,16 @@ async function send(
   const { userId, id: requestId, text, model } = run;
   const workers = workersOf(userId);
   const effort = effortOf(await readSettings(userId), model);
-  const job = { requestId, text, model, effort, repo };
+  const job = {
+    requestId,
+    text,
+    model,
+    effort,
+    repo,
+    ...(run.startEnvironment && { environment: run.startEnvironment }),
+  };
   const workerRun = await workers.start(job).catch(async (error) => {
+    if (error instanceof MachineCordoned) return undefined;
     // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
     // A reader has no tries: it waits, and the owner hears of it.
     const isClear = error instanceof ToolError && CLEAR_NO.includes(error.code);
@@ -146,7 +154,12 @@ async function urge(run: Run, lastWords: string): Promise<void> {
   if (!run.workerRun || (await readPause(run.userId))) return;
   if (!(await changeRun(run, ["works"], { lastWords }))) return;
   const text = `You've said nothing for half an hour. If you're waiting for GitHub's checks on your pull request, stop waiting and report it now, and say that they weren't over: the queue only merges it once they passed. If you're working on something else, go on. ${NEVER_MAIN}`;
-  await workersOf(run.userId).write(run.workerRun, text);
+  try {
+    await workersOf(run.userId).write(run.workerRun, text);
+  } catch (error) {
+    if (!(error instanceof MachineCordoned)) throw error;
+    await changeRun(run, ["works"], { lastWords: run.lastWords }, lastWords);
+  }
 }
 
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
@@ -231,7 +244,9 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
     await workersOf(userId).write(workerRun, `${text}\n\n${never}`);
   } catch (error) {
     const works = { ...run, state: "works" } as const;
-    if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
+    if (error instanceof MachineCordoned) {
+      await changeRun(works, ["works"], { state: "asks", lastWords: waits });
+    } else if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
       // Its worker is gone for good. A failed try, and after a reader, the next one reads.
       const report = "Its worker was gone when the owner had answered.";
       await end(works, run.reads ? "stopped" : "failed", now, { report });
@@ -364,7 +379,13 @@ async function fill(userId: string, now: Date): Promise<void> {
   let free =
     workers -
     open.filter(({ state }) => state === "waits" || state === "works").length;
-  if (model !== undefined && !(await readPause(userId))) {
+  if (
+    model !== undefined &&
+    free > 0 &&
+    line.some((issue) => !isBlocked(issue)) &&
+    !(await readPause(userId)) &&
+    (await workersOf(userId).blockedMachines()).length === 0
+  ) {
     for (const issue of line.filter((issue) => !isBlocked(issue))) {
       if (free <= 0) break;
       const yes = yeses.get(issue.id);

@@ -26,6 +26,7 @@ import {
   callSeparate,
   disconnect,
   revoke,
+  setCordon,
   signOutEverything,
   signOutUnnamed,
   takeBackSeparateFor,
@@ -144,6 +145,26 @@ function On({
         </InlineAlert>
       )}
       <Kind machine={machine} />
+      <TitledCard title="New work">
+        <div className={styles.add}>
+          <p>
+            {machine.cordoned
+              ? "Cordoned. New work waits or goes to another machine until you uncordon this one."
+              : "New work is allowed here. Cordon this machine before maintenance."}
+          </p>
+          <form action={setCordon}>
+            <input type="hidden" name="name" value={name} />
+            <input
+              type="hidden"
+              name="cordoned"
+              value={machine.cordoned ? "no" : "yes"}
+            />
+            <SubmitButton working="Saving">
+              {machine.cordoned ? "Uncordon machine" : "Cordon machine"}
+            </SubmitButton>
+          </form>
+        </div>
+      </TitledCard>
       <section>
         <SectionHeader title="Who's on it" count={count} />
         <Card flush>

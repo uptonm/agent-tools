@@ -19,6 +19,8 @@ export interface Workers {
 
 export interface Job {
   readonly requestId: string;
+  /** A previous launch may already have reached this machine. */
+  readonly environment?: string;
   /**
    * All that the worker gets. The first line is also its name where it runs.
    * It starts from the repo's default branch, so to go on with somebody's

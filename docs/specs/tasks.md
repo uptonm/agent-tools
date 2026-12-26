@@ -27,6 +27,8 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 ## What may start
 
+A worker or second reader can only start on a machine that is [open for new work](starting-work.md#cordon-a-machine). When all worker machines are cordoned, Tasks names them and the work waits in the queue.
+
 The queue may take an issue when all of this is true:
 
 1. It's in a project that's in your queue: you picked it on Tasks, or you started it with one press from a request that named it. No label replaces that.
