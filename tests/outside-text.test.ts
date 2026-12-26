@@ -30,7 +30,11 @@ const answerTo = (
     // No machine at home here. home-box.test.ts has one, and calls every tool there.
     {
       toolbox: { ...connector, runsOn: "hosted" },
-      tool: { ...tool, run: async () => output },
+      tool: {
+        ...tool,
+        readsOnHomeConnection: undefined,
+        run: async () => output,
+      },
     },
     {},
   );

@@ -272,8 +272,8 @@ test("a saved list has no secret and no careful word that the next update would 
     ["vercel/ai-rules", "Changes protection"],
     ["vercel/firewall", "Changes protection"],
   ]);
-  // Cloudflare's own description says which fields are sensitive.
-  const saysItself = new Set(["cloudflare"]);
+  // These descriptions say themselves which fields are sensitive.
+  const saysItself = new Set(["beszel", "cloudflare", "sonos"]);
   const lost: string[] = [];
   const found = new Set<string>();
   for (const connector of connectors) {

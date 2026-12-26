@@ -39,7 +39,7 @@ export interface ToolContext {
 }
 
 interface ToolBasics<Input extends z.ZodObject, Context> {
-  readonly name: `${Service | OwnPart}_${string}`;
+  readonly name: `${Service | OwnPart | "t3"}_${string}`;
   readonly startsOff?: true;
   /** What a person calls it, where its name in plain words would be wrong or say too little: "Reply to a mail". */
   readonly title?: string;
@@ -56,7 +56,9 @@ interface ToolBasics<Input extends z.ZodObject, Context> {
 interface ReadTool<Input extends z.ZodObject, Context>
   extends ToolBasics<Input, Context> {
   readonly effect: "read";
-  readonly careful?: never;
+  readonly careful?: string;
+  /** Runs on Home Connection with only its local settings, even for a hosted connector. */
+  readonly readsOnHomeConnection?: true;
 }
 
 /** Gets a `confirm` input, and doesn't run without it. */
@@ -131,6 +133,7 @@ export interface Tool {
   };
   /** Starts Off for agents, independently of its column. */
   readonly startsOff?: true | undefined;
+  readonly readsOnHomeConnection?: true | undefined;
   /** Execution belongs to the calling CLI. The hosted app only checks access. */
   readonly onCallingMachine?: true;
   readonly name: string;
@@ -267,6 +270,9 @@ export function defineTool<Input extends z.ZodObject>(
   return {
     name,
     ...(definition.startsOff && { startsOff: definition.startsOff }),
+    ...("readsOnHomeConnection" in definition && {
+      readsOnHomeConnection: definition.readsOnHomeConnection,
+    }),
     title: definition.title,
     description,
     effect,

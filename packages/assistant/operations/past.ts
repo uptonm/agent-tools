@@ -41,9 +41,11 @@ export async function getHistory(
 }
 
 const logbookSchema = z.array(z.looseObject({ when: z.string() }));
-type Entry = z.output<typeof logbookSchema>[number];
 
-const hide = (entry: Entry, ...fields: string[]): Entry => ({
+export const hidePastFields = <T extends Record<string, unknown>>(
+  entry: T,
+  ...fields: string[]
+): T => ({
   ...entry,
   ...Object.fromEntries(
     fields.filter((field) => field in entry).map((field) => [field, HIDDEN]),
@@ -70,11 +72,11 @@ export async function listLogbook(
   );
   return entries.map((entry) => {
     const own = isPassword(entry.entity_id)
-      ? hide(entry, "state", "message")
+      ? hidePastFields(entry, "state", "message")
       : entry;
     // What caused it comes with its state too.
     return isPassword(entry.context_entity_id)
-      ? hide(own, "context_state", "context_message")
+      ? hidePastFields(own, "context_state", "context_message")
       : own;
   });
 }

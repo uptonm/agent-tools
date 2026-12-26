@@ -38,7 +38,6 @@ import { forAgents } from "./for-agents";
 const MIGRATIONS = join(import.meta.dir, "../apps/mcp/db/migrations");
 const LEVELS: readonly Level[] = ["off", "read", "ask", "allow"];
 const SETTINGS: readonly Setting[] = ["off", "ask", "allow"];
-const NEWER_PARTS: readonly PartId[] = [...OWN_PARTS, "graphite", "tts"];
 const NEVER_ASK: readonly Service[] = ["sonos", "spotify"];
 
 let database: Pool;
@@ -71,9 +70,18 @@ function lastRule(level: Level | undefined, tool: Tool): Setting {
 const isMore = (one: Setting, other: Setting) =>
   SETTINGS.indexOf(one) > SETTINGS.indexOf(other);
 
-const parts = forAgents.flatMap((connector) =>
-  partsOf(connector).map((part) => ({ connector, part })),
-);
+// T3 Code only started offering an agent tool after the old levels were retired.
+const parts = forAgents
+  .filter(({ service }) => service !== "t3-code")
+  .flatMap((connector) =>
+    partsOf(connector).map((part) => ({ connector, part })),
+  );
+const NEWER_PARTS: readonly PartId[] = [
+  "t3-code",
+  ...OWN_PARTS,
+  "graphite",
+  "tts",
+];
 const everyTool = parts.flatMap(({ connector, part }) =>
   part.tools.map((tool) => ({ connector, part, tool })),
 );

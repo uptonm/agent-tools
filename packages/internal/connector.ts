@@ -1,9 +1,11 @@
 import type { Part, Setting } from "./access";
 import type { ApiConnector } from "./api";
-import type { Connection, SignInSteps } from "./connection";
+import type { Connection, SignInSteps, Values } from "./connection";
+import type { Device } from "./device";
 import { ToolError } from "./errors";
+import type { HomeApiFilter, HomeApiRequest } from "./home-api";
 import type { Service } from "./key-store/key-store";
-import type { DeviceSearch } from "./recognise";
+import type { DeviceSearch, Recognise } from "./recognise";
 import type { Tool, ToolContext } from "./tool";
 
 /** One value a connector needs from the user. The Connectors page asks for it. */
@@ -19,6 +21,8 @@ export interface ConnectorField {
    * gets the ones from the old: the user enters them again, or signs in again.
    */
   readonly isAddress?: true;
+  /** A setting for a hosted connector's local reads. It is independent of the hosted sign-in. */
+  readonly forHomeConnection?: true;
 }
 
 export type ConnectorFields = Readonly<Record<string, ConnectorField>>;
@@ -43,7 +47,9 @@ export interface KeyPage {
 
 /** The names of the fields that say where keys and passwords go. */
 export const addressFields = (fields: ConnectorFields): string[] =>
-  Object.keys(fields).filter((name) => fields[name]?.isAddress);
+  Object.entries(fields)
+    .filter(([, field]) => field.isAddress && !field.forHomeConnection)
+    .map(([name]) => name);
 
 /** Required fields are strings. The others may be undefined. */
 export type FieldValues<Fields extends ConnectorFields> = {
@@ -117,12 +123,38 @@ export interface Connector {
  * connector's serve.ts. List it in packages/catalog/serve.ts. All of it is built
  * into the CLI, so a change here needs a new release.
  */
+/** How `serve` sends one finished API request to a local connector. */
+export interface ServedApi {
+  device(
+    saved: Values,
+    request: HomeApiRequest,
+    signal: AbortSignal,
+  ): Device | Promise<Device>;
+  readonly isAt: Recognise;
+  /** The path on the device, from the description's path. */
+  pathOf(path: string): string;
+  headers?(
+    saved: Values,
+    device: Device,
+    signal: AbortSignal,
+  ): Record<string, string> | Promise<Record<string, string>>;
+  readonly filter?: HomeApiFilter;
+  /** True when this call would cut off the machine at home. */
+  own?(
+    request: HomeApiRequest,
+    saved: Values,
+    ownAddresses: readonly string[],
+  ): Promise<boolean>;
+}
+
 export interface ServedConnector
   extends Pick<Connector, "service" | "tools" | "status"> {
   /** Lets the user find the service instead of typing in its address. */
   readonly find?: DeviceSearch;
   /** The part of its `connection` that runs at home. */
   readonly signIn?: SignInSteps;
+  /** Present when this connector can send a finished API request at home. */
+  readonly homeApi?: ServedApi;
 }
 
 /**

@@ -23,6 +23,7 @@ const PATHS = {
   "log-in": "/v1/log-in",
   find: "/v1/find",
   look: "/v1/look",
+  api: "/v1/api",
 } as const;
 export const homeBoxPathOf = ({ kind }: Pick<HomeBoxAsk, "kind">) =>
   PATHS[kind];
@@ -99,6 +100,23 @@ const askSchema = z.discriminatedUnion("kind", [
     kind: z.literal("look"),
     service: z.string(),
     address: z.url({ protocol: /^https?$/ }),
+  }),
+  /**
+   * One finished API request. The hosted app has already decided and built it.
+   * The box sends it only to the saved address of that connector.
+   */
+  z.object({
+    kind: z.literal("api"),
+    userId: z.string(),
+    service: z.string(),
+    saved: savedFields,
+    method: z.enum(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]),
+    path: z.string(),
+    query: z.string(),
+    body: z.string().optional(),
+    media: z.string().optional(),
+    headers: z.record(z.string(), z.string()).optional(),
+    effect: z.enum(["read", "write"]),
   }),
 ]);
 export type HomeBoxAsk = z.output<typeof askSchema>;
