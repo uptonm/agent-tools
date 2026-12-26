@@ -9,6 +9,7 @@ import {
   readSettings,
   startPlan,
 } from "../db/queue";
+import { workersOf } from "../workers";
 import { linearLabelsOf, pickupLabels, reviewedLabels } from "./labels";
 import { detailIssue } from "./linear";
 import { lookSoon } from "./look";
@@ -33,6 +34,14 @@ const kindOf = (issue: DetailIssue): "Epic" | "Idea" | "Spike" | "Task" =>
       : isIdea(issue)
         ? "Idea"
         : "Task";
+
+/** Model names and providers for the runs shown on the owner's task page. */
+export async function taskRunModels(userId: string, ids: readonly string[]) {
+  if (ids.length === 0) return [];
+  return workersOf(userId)
+    .models(ids)
+    .catch(() => []);
+}
 
 export async function taskDetailOf(userId: string, id: string) {
   const detail = await detailIssue(userId, id);

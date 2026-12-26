@@ -1,5 +1,7 @@
 import { providerOf } from "../../../../design/worker-provider";
-import type { ProviderUsage } from "../../../../workers/workers";
+import type { SelectionInputs } from "../../../../queue/selection";
+
+type ProviderUsage = SelectionInputs["usage"][number];
 
 const MINUTE = 60_000;
 const STALE_AFTER = 30 * MINUTE;

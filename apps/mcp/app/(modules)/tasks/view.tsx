@@ -27,7 +27,6 @@ import type {
   TaskLine,
 } from "../../../queue/overview";
 import { ago, agoAfter } from "../../../server/time";
-import type { WorkerModel } from "../../../workers/workers";
 import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
@@ -40,6 +39,7 @@ import {
   MachineNames,
   TaskList,
   TaskModel,
+  type TaskModelInfo,
   tasksAddress,
 } from "./task-list";
 import type { Filter } from "./task-tree";
@@ -129,7 +129,7 @@ function RunRow({
   press: Presses | undefined;
   task?: TaskListIssue | TaskLine;
   checks?: boolean;
-  offered?: WorkerModel;
+  offered?: TaskModelInfo;
 }) {
   const { id, state, isReader, model, since, update, isQuiet } = run;
   const role = isReader ? "Reviewer" : "Builder";
@@ -409,7 +409,7 @@ function Now({
   press: Presses | undefined;
   issues: readonly TaskListIssue[];
   attention: ReturnType<typeof attentionOf>;
-  models: ReadonlyMap<string, WorkerModel>;
+  models: ReadonlyMap<string, TaskModelInfo>;
 }) {
   const { plans = [], runs, heldPlans, pickupHasMore } = overview;
   const tasks = new Map<string, TaskListIssue | TaskLine>(

@@ -14,11 +14,9 @@ import { repoOf } from "../../../../queue/github";
 import { labelChips, poolsOf } from "../../../../queue/labels";
 import { standOf } from "../../../../queue/overview";
 import { ownersMerge } from "../../../../queue/runs";
-import { taskDetailOf } from "../../../../queue/task-detail";
+import { taskDetailOf, taskRunModels } from "../../../../queue/task-detail";
 import { MOST_TEXT } from "../../../../queue/text";
 import { ago } from "../../../../server/time";
-import { workersOf } from "../../../../workers";
-import type { WorkerModel } from "../../../../workers/workers";
 import { TaskLabels } from "../../../task-labels";
 import { Name, UntrustedMarkdown } from "../../../untrusted";
 import { listAddress, taskAddress } from "../task-address";
@@ -34,12 +32,7 @@ type Detail = NonNullable<Awaited<ReturnType<typeof taskDetailOf>>>;
 async function Steps({ detail, userId }: { detail: Detail; userId: string }) {
   const { kind, author, reader, routing } = detail;
   const ids = [author, reader].flatMap((run) => (run ? [run.model] : []));
-  const offered =
-    ids.length > 0
-      ? await workersOf(userId)
-          .models(ids)
-          .catch((): readonly WorkerModel[] => [])
-      : [];
+  const offered = await taskRunModels(userId, ids);
   const modelName = (id: string) => (
     <TaskModel model={id} offered={offered.find((model) => model.id === id)} />
   );

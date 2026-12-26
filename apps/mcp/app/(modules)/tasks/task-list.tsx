@@ -22,13 +22,13 @@ import {
   taskModelProvider,
 } from "../../../design/worker-provider";
 import type {
+  Overview,
   PlanLine,
   RunLine,
   Standing,
   TaskLine,
 } from "../../../queue/overview";
 import { shortDayOf } from "../../../server/time";
-import type { WorkerModel } from "../../../workers/workers";
 import { TaskLabels } from "../../task-labels";
 import { Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
@@ -193,12 +193,14 @@ const reasons = {
   retry: "different provider for the retry",
 };
 
+export type TaskModelInfo = Overview["models"][number];
+
 export function TaskModel({
   model,
   offered,
 }: {
   model: string;
-  offered?: WorkerModel;
+  offered?: TaskModelInfo;
 }) {
   return (
     <span className={styles.model}>
@@ -212,7 +214,7 @@ function ModelChoices({
   builder,
   reviewer,
   models,
-}: RowStatus & { models: ReadonlyMap<string, WorkerModel> }) {
+}: RowStatus & { models: ReadonlyMap<string, TaskModelInfo> }) {
   return (
     <>
       {builder && (
@@ -249,7 +251,7 @@ function Row({
   branch: Branch;
   listAddress: string;
   line?: RowStatus;
-  models: ReadonlyMap<string, WorkerModel>;
+  models: ReadonlyMap<string, TaskModelInfo>;
   partial: boolean;
 }) {
   const { issue, kind, progress } = branch;
@@ -368,7 +370,7 @@ function Branches({
   listAddress: string;
   branches: readonly Branch[];
   queued: ReadonlyMap<string, RowStatus>;
-  models: ReadonlyMap<string, WorkerModel>;
+  models: ReadonlyMap<string, TaskModelInfo>;
   depth: number;
   partial: boolean;
 }) {
@@ -464,7 +466,7 @@ export function TaskList({
   list?: TaskListResult;
   plans: readonly PlanLine[];
   runs: readonly RunLine[];
-  models: ReadonlyMap<string, WorkerModel>;
+  models: ReadonlyMap<string, TaskModelInfo>;
   filter: Filter;
   find: string;
   after: TaskListCursors;
