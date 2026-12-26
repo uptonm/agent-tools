@@ -230,7 +230,14 @@ function Branches({
                 />
               </details>
             ) : (
-              <div className={styles.row}>
+              <div
+                className={styles.row}
+                data-attention={
+                  line?.is === "asks" ||
+                  line?.is === "your merge" ||
+                  line?.is === "failed twice"
+                }
+              >
                 <Row branch={branch} line={line} depth={depth} />
               </div>
             )}

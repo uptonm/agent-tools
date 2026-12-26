@@ -1,6 +1,7 @@
 /* The first line: whether anything needs the owner. */
 .first {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
   margin-bottom: var(--space-16);
@@ -9,6 +10,22 @@
   background: var(--bg-panel);
   border: var(--hairline) solid var(--border-panel);
   box-shadow: var(--shadow-control);
+}
+
+.attention {
+  display: grid;
+  flex-basis: 100%;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.attention :global(.ls-lrow) {
+  background: var(--bg-base);
+}
+
+.attention > :global(.ls-link) {
+  justify-self: start;
+  margin-top: var(--space-4);
 }
 
 .mark {
@@ -102,13 +119,6 @@
   margin-top: var(--space-24);
 }
 
-/* A phone has no room for the button next to the words. */
-@media (max-width: 768px) {
-  .first {
-    flex-wrap: wrap;
-  }
-}
-
 .layout {
   display: grid;
   gap: var(--space-16);
@@ -147,9 +157,17 @@
   font-weight: 600;
 }
 
-.nowGroup :global(.ls-lrow .ls-trunc) {
+.now :global(.ls-lrow .ls-trunc) {
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+.checkLine {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  font: var(--text-caption);
 }
 
 .note {

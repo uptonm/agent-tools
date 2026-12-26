@@ -123,9 +123,11 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   // A task that failed twice is the owner's too, and so is a merge that only they can make.
   // A run that waits for its merge takes no worker's place.
   expect(text).toContain("5 tasks wait for you");
-  expect(text).toContain("Only you can merge it. Its link is in Approvals");
-  // Its row leads there, and so does the button of the first line.
-  expect(html.split('href="/approvals"')).toHaveLength(3);
+  expect(text).toContain("|Needs your merge|");
+  // The merge and failed task have links to Approvals, as does the panel.
+  expect(text).toContain("|Read it|");
+  expect(text).toContain("|Failed twice. Try again or leave it.|");
+  expect(html.split('href="/approvals"')).toHaveLength(4);
   expect(text).toContain(
     "1 of 2 workers busy, 2 in line, 1 waiting for a merge",
   );
@@ -136,7 +138,7 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   expect(text).toContain("|Main branch checks|");
   expect(html).not.toContain('value="00000000-0000-4000-8000-000000000003"');
   for (const words of [
-    "A worker is on it",
+    "Building",
     "Waits for your answer",
     "In line",
     "Waits for ENG-3",

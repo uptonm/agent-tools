@@ -137,6 +137,9 @@ export async function addTasks(place: Place) {
   });
   const [, epic] = madeEpic.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
   if (!epic) throw new Error("The release epic wasn't made.");
+  for (const name of ["Idea", "Spike", "Sensitive"]) {
+    await call("linear_create_label", { name });
+  }
   for (const issue of ISSUES) {
     const heard = await call("linear_create_issue", {
       ...{ ...issue, team: "ENG", project: "Launch", state: "Todo" },
@@ -152,6 +155,20 @@ export async function addTasks(place: Place) {
     project: "Launch",
     state: "Done",
     parent: epic,
+  });
+  await call("linear_create_issue", {
+    title: "Show when a release is ready to review",
+    team: "ENG",
+    project: "Launch",
+    state: "Backlog",
+    labels: "Idea",
+  });
+  await call("linear_create_issue", {
+    title: "Find which browser checks need a signed-in user",
+    team: "ENG",
+    project: "Launch",
+    state: "Backlog",
+    labels: "Spike,Sensitive",
   });
   // The last one comes after the first.
   await call("linear_link_issues", {

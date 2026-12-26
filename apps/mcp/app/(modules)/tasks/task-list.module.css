@@ -54,6 +54,10 @@
   background: var(--bg-overlay);
 }
 
+.row[data-attention="true"] {
+  background: color-mix(in srgb, var(--info-tint), var(--bg-panel) 35%);
+}
+
 .projectHeader,
 .epic {
   list-style: none;
@@ -157,6 +161,12 @@ details[open] > summary > .caret {
   white-space: nowrap;
 }
 
+.labels :global(.ls-badge) {
+  border-radius: var(--radius-full);
+  height: auto;
+  padding: var(--space-2) var(--space-6);
+}
+
 .branches {
   --indent: var(--space-20);
   --guide: var(--border-strong);
@@ -223,6 +233,10 @@ details[open] > summary > .caret {
     margin-left: auto;
   }
 
+  .projectName {
+    flex-basis: 0;
+  }
+
   .row {
     padding: var(--space-4) var(--space-8);
     row-gap: var(--space-4);
@@ -241,10 +255,20 @@ details[open] > summary > .caret {
     flex-wrap: nowrap;
   }
 
-  .number :global(.ls-link) {
+  .row .number :global(.ls-link) {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    min-height: var(--touch);
+    min-height: var(--control-sm);
+  }
+
+  .row .number :global(.ls-link)::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    height: var(--touch);
+    min-width: var(--touch);
+    transform: translateY(-50%);
   }
 
   .branches {

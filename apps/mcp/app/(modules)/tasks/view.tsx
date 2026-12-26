@@ -112,19 +112,37 @@ function RunRow({
         : state === "merged"
           ? "Main branch checks"
           : STANDS[state];
-  const href =
-    state === "asks" || state === "your merge" ? "/approvals" : undefined;
+  const waitsForOwner = state === "asks" || state === "your merge";
   return (
     <ListRow
-      href={href}
       lead={ICONS[state]}
-      id={run.task}
-      title={task && !checks ? <Name text={task.title} isWhole /> : words}
+      title={
+        checks ? (
+          <span className={styles.checkLine}>
+            {task ? <LinearNumber task={run.task} url={task.url} /> : run.task}
+            <span>{words}</span>
+          </span>
+        ) : task ? (
+          <>
+            <LinearNumber task={run.task} url={task.url} />{" "}
+            <Name text={task.title} isWhole />
+          </>
+        ) : (
+          run.task
+        )
+      }
       subtitle={
         checks ? undefined : (
           <>
-            {task && <span>{words}. </span>}
-            <Name text={model} />, {ago(since).toLowerCase()}
+            {waitsForOwner ? (
+              <TextLink href="/approvals">
+                {state === "asks" ? "Answer" : "Read it"}
+              </TextLink>
+            ) : (
+              <Name text={model} />
+            )}
+            {" · "}
+            {ago(since).toLowerCase()}
           </>
         )
       }
@@ -133,7 +151,12 @@ function RunRow({
         state !== "merged" && (
           <form action={press.stop}>
             <input type="hidden" name="run" value={id} />
-            <SubmitButton size="sm" variant="ghost" working="Stopping">
+            <SubmitButton
+              size="sm"
+              variant="ghost"
+              working="Stopping"
+              aria-label={`Stop ${run.task}`}
+            >
               Stop
             </SubmitButton>
           </form>
@@ -144,14 +167,31 @@ function RunRow({
 }
 
 /** The first line: how many workers run, and whether anything needs the owner. */
-function FirstLine({ overview }: { overview: Overview }) {
+function FirstLine({
+  overview,
+  children,
+}: {
+  overview: Overview;
+  children?: ReactNode;
+}) {
   const { settings, isPaused, plans = [], runs } = overview;
   const tasks = plans.flatMap(({ tasks }) => tasks);
   const of = (is: Standing) => tasks.filter((task) => task.is === is).length;
   const working = runs.filter(
     ({ state }) => state === "starts" || state === "works",
   ).length;
-  const answers = of("asks") + of("failed twice") + of("your merge");
+  const needsAnswer = new Set(
+    tasks
+      .filter(
+        ({ is }) =>
+          is === "asks" || is === "failed twice" || is === "your merge",
+      )
+      .map(({ task }) => task),
+  );
+  for (const { state, task } of runs) {
+    if (state === "asks" || state === "your merge") needsAnswer.add(task);
+  }
+  const answers = needsAnswer.size;
   const yours = answers + of("no yes");
   const [tone, icon, title] = isPaused
     ? ([
@@ -179,11 +219,7 @@ function FirstLine({ overview }: { overview: Overview }) {
           {of("read") + of("merging") + of("merged")} waiting for a merge
         </p>
       </div>
-      {answers > 0 && (
-        <Button href="/approvals" variant="primary">
-          Open Approvals
-        </Button>
-      )}
+      {answers > 0 && <div className={styles.attention}>{children}</div>}
     </section>
   );
 }
@@ -338,14 +374,59 @@ function Now({
   for (const issue of issues) tasks.set(issue.identifier, issue);
   const checking = ({ state }: RunLine) =>
     state === "read" || state === "merging" || state === "merged";
-  const workers = runs.filter((run) => !checking(run));
+  const workers = runs.filter(
+    ({ state }) => state === "starts" || state === "works",
+  );
+  const waiting = runs.filter(
+    ({ state }) => state === "asks" || state === "your merge",
+  );
   const checks = runs.filter(checking);
+  const failed = plans.flatMap(({ tasks }) =>
+    tasks.filter(({ is }) => is === "failed twice"),
+  );
+  const active = new Set(runs.map(({ task }) => task));
+  const rank = new Map(
+    issues.map(({ identifier }, index) => [identifier, index]),
+  );
   const next = plans
     .filter(({ isRepoOff }) => !isRepoOff)
-    .flatMap(({ tasks }) => tasks.filter(({ is }) => is === "in line"));
+    .flatMap(({ tasks }) =>
+      tasks.filter(({ is, task }) => is === "in line" && !active.has(task)),
+    )
+    .toSorted(
+      (one, other) =>
+        (rank.get(one.task) ?? Infinity) - (rank.get(other.task) ?? Infinity),
+    );
   return (
     <>
-      <FirstLine overview={overview} />
+      <FirstLine overview={overview}>
+        {waiting.map((run) => (
+          <RunRow
+            key={run.id}
+            run={run}
+            press={press}
+            task={tasks.get(run.task)}
+          />
+        ))}
+        {failed.map(({ task, title, url }) => (
+          <ListRow
+            key={task}
+            lead={ICONS["failed twice"]}
+            title={
+              <>
+                <LinearNumber task={task} url={url} />{" "}
+                <Name text={title} isWhole />
+              </>
+            }
+            subtitle={
+              <TextLink href="/approvals">
+                Failed twice. Try again or leave it.
+              </TextLink>
+            }
+          />
+        ))}
+        <TextLink href="/approvals">Open Approvals</TextLink>
+      </FirstLine>
       {workers.length > 0 && (
         <section aria-label="Workers" className={styles.nowGroup}>
           <h2>Workers</h2>
