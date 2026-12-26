@@ -428,8 +428,7 @@ test("a connector's page says who may use it, and changes that", async () => {
   /** Without its tags. */
   const why = async () => {
     const shown = await readPage(`/approvals/${request}`);
-    const [, value = ""] =
-      shown.match(/<dt>Why it asks<\/dt><dd>(.*?)<\/dd>/s) ?? [];
+    const [, value = ""] = shown.match(/<dt>Why<\/dt><dd>(.*?)<\/dd>/s) ?? [];
     return value.replace(/<[^>]*>/g, "");
   };
   const tool = "“Create issue” is on";
