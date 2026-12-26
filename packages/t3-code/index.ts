@@ -6,7 +6,9 @@ import { readMachine } from "./operations/machine";
 import { readModels } from "./operations/models";
 import { usageLimits } from "./tools/usage-limits";
 
-/** What runs the queue's workers is separate, in `workers.ts`. */
+/**
+ * Worker scheduling uses the separate adapter in `workers.ts`.
+ */
 export const t3Code: Connector = {
   service: "t3-code",
   label: "T3 Code",
@@ -20,7 +22,7 @@ export const t3Code: Connector = {
     ],
     change: ["Start and message workers with your approval"],
   },
-  readsShow: "thread history, projects and how much of each plan is left",
+  readsShow: "how much of each plan is left",
   permissionNote:
     "T3 Code has one sign-in. A worker you approve can use the access it has on that machine.",
   runsOn: "hosted",
