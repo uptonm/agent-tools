@@ -48,7 +48,7 @@ function Chip({ kind }: { kind: keyof typeof kinds }) {
   const { icon, color } = kinds[kind];
   return (
     <span className={`chip ${color}`}>
-      <Icon name={icon} size={12} /> {kind}
+      <Icon name={icon} size={12} /> {kind === "Update" ? "Message" : kind}
     </span>
   );
 }
@@ -135,6 +135,7 @@ function Inbox({
   pick,
   sessionTotal,
   replies,
+  readMessages,
   loading,
 }: {
   waiting: Request[];
@@ -145,6 +146,7 @@ function Inbox({
   pick: (id: string) => void;
   sessionTotal: number;
   replies: Record<string, Reply>;
+  readMessages: readonly string[];
   loading: boolean;
 }) {
   function row(request: Request) {
@@ -159,7 +161,11 @@ function Inbox({
         onClick={() => pick(request.id)}
         title={<span title={request.title}>{request.title}</span>}
         subtitle={
-          request.update ? undefined : (
+          request.update ? (
+            readMessages.includes(request.id) ? (
+              "Read"
+            ) : undefined
+          ) : (
             <>
               <span className="row-meta">
                 <Chip kind={request.kind} />
@@ -286,21 +292,143 @@ function Code({
   );
 }
 
+function Response({
+  request,
+  choices,
+  answer,
+}: {
+  request: Request;
+  choices: NonNullable<Request["choices"]>;
+  answer: (text: string, receipt: Receipt) => void;
+}) {
+  const [selected, setSelected] = useState("");
+  const [own, setOwn] = useState("");
+  const approval = request.kind === "Tool call" || request.kind === "Plan";
+  const chosen = choices.find(({ answer }) => answer === selected);
+  const draft = selected === "own" ? own : (chosen?.answer ?? "");
+
+  return (
+    <section className="answer response" aria-labelledby="answer">
+      <div className="response-heading">
+        <div>
+          <h2 id="answer">
+            {approval ? "Approve this request?" : "Your choice"}
+          </h2>
+          <p>
+            {approval
+              ? "Choose what happens to this request."
+              : "Choose one answer to send to the worker."}
+          </p>
+        </div>
+      </div>
+      {approval ? (
+        <div className="approval-options">
+          {choices.map((choice, index) => (
+            <div className="approval-option" key={choice.label}>
+              <div>
+                <strong>{index === 0 ? "Approve" : "Decline"}</strong>
+                {index === 0 && request.recommendation && (
+                  <span className="option-advice">Recommended</span>
+                )}
+                <p>{choice.effect}</p>
+              </div>
+              <Button
+                size="sm"
+                variant={index === 0 ? "primary" : "secondary"}
+                onClick={() =>
+                  answer(choice.answer, index === 0 ? "Approved" : "Declined")
+                }
+              >
+                {choice.label}
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <fieldset className="choice-list">
+          <legend className="ls-sr">Choose an answer</legend>
+          {choices.map((choice, index) => (
+            <label className="choice-row" key={choice.label}>
+              <input
+                className="ls-radio"
+                type="radio"
+                name="worker-answer"
+                checked={selected === choice.answer}
+                onChange={() => setSelected(choice.answer)}
+              />
+              <span>
+                <strong>{choice.label}</strong>
+                {index === 0 && request.recommendation && (
+                  <span className="option-advice">Recommended</span>
+                )}
+                <span className="choice-effect">{choice.effect}</span>
+              </span>
+            </label>
+          ))}
+          <label className="choice-row own-choice">
+            <input
+              className="ls-radio"
+              type="radio"
+              name="worker-answer"
+              checked={selected === "own"}
+              onChange={() => setSelected("own")}
+            />
+            <span>
+              <strong>Write another answer</strong>
+            </span>
+          </label>
+          {selected === "own" && (
+            <div className="own-response">
+              <Field label="Your answer">
+                <TextArea
+                  rows={3}
+                  value={own}
+                  onChange={(event) => setOwn(event.target.value)}
+                />
+              </Field>
+            </div>
+          )}
+        </fieldset>
+      )}
+      <div className="response-footer">
+        <p className="answer-next">
+          <Icon name="arrow-right" size={13} />
+          {approval
+            ? "After your decision, the next request opens."
+            : "After sending, the next request opens."}
+        </p>
+        {!approval && (
+          <Button
+            size="md"
+            variant="primary"
+            disabled={!draft.trim()}
+            onClick={() => answer(draft, "Answered")}
+          >
+            Send answer
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function Decision({
   request,
   reply,
   answer,
   titleRef,
   navigate,
+  read,
+  markRead,
 }: {
   request: Request;
   reply?: Reply;
   answer: (answer: string, receipt: Receipt) => void;
   titleRef: RefObject<HTMLHeadingElement | null>;
   navigate: (path: string) => void;
+  read: boolean;
+  markRead: () => void;
 }) {
-  const [writing, setWriting] = useState(false);
-  const [own, setOwn] = useState("");
   const original = reply ? reply.original : request.original;
   const task = reply ? reply.task : request.task;
   return (
@@ -370,9 +498,28 @@ function Decision({
         className={`decision-reading${request.id === "review-address" || request.tool || (!task && original) ? " has-support" : ""}`}
       >
         {request.update ? (
-          <InlineAlert tone="neutral" title="Status update">
-            {request.update}
-          </InlineAlert>
+          <section className="owner-message" aria-labelledby="message-title">
+            <div>
+              <h2 id="message-title">Status update</h2>
+              <p>{request.update}</p>
+            </div>
+            <div className="message-footer">
+              {read ? (
+                <span role="status">
+                  <Icon name="check" size={14} /> Read
+                </span>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="check"
+                  onClick={markRead}
+                >
+                  Mark as read
+                </Button>
+              )}
+            </div>
+          </section>
         ) : (
           <section
             className="decision-facts"
@@ -431,70 +578,7 @@ function Decision({
       </div>
 
       {request.choices && !reply && (
-        <section className="answer" aria-labelledby="answer">
-          <div className="answer-heading">
-            <h2 className="section-label" id="answer">
-              Your answer
-            </h2>
-            <p className="answer-next">
-              <Icon name="arrow-right" size={13} /> Next request opens
-              automatically.
-            </p>
-          </div>
-          <div className="answer-options">
-            {request.choices.map((choice, index) => (
-              <div className="answer-option" key={choice.label}>
-                <p>
-                  {choice.effect}
-                  {index === 0 && request.recommendation && (
-                    <span className="option-advice">Recommended</span>
-                  )}
-                </p>
-                <Button
-                  variant={index === 0 ? "primary" : "secondary"}
-                  size="sm"
-                  onClick={() =>
-                    answer(
-                      choice.answer,
-                      request.tool
-                        ? index === 0
-                          ? "Approved"
-                          : "Declined"
-                        : "Answered",
-                    )
-                  }
-                >
-                  {choice.label}
-                </Button>
-              </div>
-            ))}
-          </div>
-          <div className="answer-foot">
-            {request.original && request.kind !== "Plan" && (
-              <Button variant="ghost" onClick={() => setWriting(!writing)}>
-                {writing ? "Close custom answer" : "Write another answer"}
-              </Button>
-            )}
-          </div>
-          {writing && (
-            <div className="custom-answer">
-              <Field label="Your answer">
-                <TextArea
-                  rows={3}
-                  value={own}
-                  onChange={(event) => setOwn(event.target.value)}
-                />
-              </Field>
-              <Button
-                variant="primary"
-                disabled={!own.trim()}
-                onClick={() => answer(own, "Answered")}
-              >
-                Send answer and continue
-              </Button>
-            </div>
-          )}
-        </section>
+        <Response request={request} choices={request.choices} answer={answer} />
       )}
     </article>
   );
@@ -516,6 +600,7 @@ export function Approvals() {
     : undefined;
   const selected = path === "/" ? initialWaiting[0]?.id : path.split("/")[2];
   const [list, setList] = useState(false);
+  const [readMessages, setReadMessages] = useState<readonly string[]>([]);
   const [replies, setReplies] = useState(initialReplies);
   const [notice, setNotice] = useState<{
     id: string;
@@ -643,7 +728,16 @@ export function Approvals() {
       >
         <div className="approval-workspace">
           <Inbox
-            {...{ waiting, active, history, updates, pick, selected, replies }}
+            {...{
+              waiting,
+              active,
+              history,
+              updates,
+              pick,
+              selected,
+              replies,
+              readMessages,
+            }}
             loading={scene === "/loading"}
             sessionTotal={initialWaiting.length}
           />
@@ -733,6 +827,10 @@ export function Approvals() {
                 answer={answer}
                 titleRef={titleRef}
                 navigate={navigate}
+                read={readMessages.includes(request.id)}
+                markRead={() =>
+                  setReadMessages((messages) => [...messages, request.id])
+                }
               />
             ) : (
               <EmptyState icon="inbox" title="Nothing is waiting for you">

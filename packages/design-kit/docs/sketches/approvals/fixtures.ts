@@ -98,12 +98,12 @@ export const requests: readonly Request[] = [
     recommendation: "Send it so both reviewers can start.",
     choices: [
       {
-        label: "Send the checklist",
+        label: "Approve and send",
         effect: "The two reviewers get the email once.",
         answer: "Approve this Gmail send once.",
       },
       {
-        label: "Keep it unsent",
+        label: "Decline send",
         effect: "No email goes out.",
         answer: "Deny this Gmail send.",
       },
@@ -158,12 +158,12 @@ export const requests: readonly Request[] = [
     recommendation: "Start both tasks after checking their text.",
     choices: [
       {
-        label: "Queue both tasks",
+        label: "Approve and queue",
         effect: "Workers can start them in order.",
         answer: "Approve the two task texts as shown and start the plan.",
       },
       {
-        label: "Leave the plan waiting",
+        label: "Decline plan",
         effect: "Neither task starts from this request.",
         answer: "Leave the plan waiting.",
       },
@@ -232,12 +232,12 @@ export const requests: readonly Request[] = [
     risk: "The draft stays private and can be deleted.",
     choices: [
       {
-        label: "Save the draft",
+        label: "Approve and save",
         effect: "One private draft is created.",
         answer: "Create the private release draft.",
       },
       {
-        label: "Skip the draft",
+        label: "Decline draft",
         effect: "No draft is created.",
         answer: "Do not create a release draft.",
       },
