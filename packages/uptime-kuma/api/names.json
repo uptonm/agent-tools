@@ -1,0 +1,14 @@
+{
+  "GET /api/badge/{id}/avg-response": "uptime-kuma_api_get_api_badge_id_avg_response",
+  "GET /api/badge/{id}/avg-response/{duration}": "uptime-kuma_api_get_api_badge_id_avg_response_duration",
+  "GET /api/badge/{id}/cert-exp": "uptime-kuma_api_get_api_badge_id_cert_exp",
+  "GET /api/badge/{id}/ping": "uptime-kuma_api_get_api_badge_id_ping",
+  "GET /api/badge/{id}/ping/{duration}": "uptime-kuma_api_get_api_badge_id_ping_duration",
+  "GET /api/badge/{id}/response": "uptime-kuma_api_get_api_badge_id_response",
+  "GET /api/badge/{id}/status": "uptime-kuma_api_get_api_badge_id_status",
+  "GET /api/badge/{id}/uptime": "uptime-kuma_api_get_api_badge_id_uptime",
+  "GET /api/badge/{id}/uptime/{duration}": "uptime-kuma_api_get_api_badge_id_uptime_duration",
+  "GET /api/entry-page": "uptime-kuma_api_get_api_entry_page",
+  "GET /api/status-page/{slug}/badge": "uptime-kuma_api_get_api_status_page_slug_badge",
+  "GET /api/status-page/{slug}/incident-history": "uptime-kuma_api_get_api_status_page_slug_incident_history"
+}

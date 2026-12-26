@@ -66,6 +66,11 @@ const BRANCHES = ["allOf", "anyOf", "oneOf"];
 
 type Resolve = (value: unknown, seen?: ReadonlySet<string>) => Node;
 
+const declaredTypes = (schema: Node) =>
+  TYPES.filter(
+    (kind) => schema.type === kind || list(schema.type).includes(kind),
+  );
+
 function resolver(doc: Node): Resolve {
   return function resolve(value, seen = new Set()): Node {
     const node = object(value);
@@ -94,21 +99,106 @@ const marked = (schema: Node) =>
   schema.format === "password" ||
   schema["x-sensitive"] === true;
 
-function typeOf(schema: Node): ApiInputType {
-  return (
-    TYPES.find(
-      (kind) => schema.type === kind || list(schema.type).includes(kind),
-    ) ??
-    (schema.properties ||
-    schema.additionalProperties ||
-    BRANCHES.some((branch) => schema[branch])
-      ? "object"
-      : "string")
+type SecretPath = readonly (string | null)[];
+
+function children(schema: Node): [string | null | undefined, unknown][] {
+  return [
+    ...Object.entries(object(schema.properties)),
+    [null, schema.items],
+    [null, schema.additionalProperties],
+    ...BRANCHES.flatMap((branch) =>
+      list(schema[branch]).map((each): [undefined, unknown] => [
+        undefined,
+        each,
+      ]),
+    ),
+  ];
+}
+
+function secretPathsOf(resolve: Resolve, raw: unknown): SecretPath[] {
+  const paths = new Map<string, SecretPath>();
+  function hasMark(value: unknown, seen = new Set<string>()): boolean {
+    const ref = text(object(value).$ref);
+    if (ref && seen.has(ref)) return false;
+    if (ref) seen.add(ref);
+    const schema = resolve(value);
+    return (
+      marked(schema) ||
+      children(schema).some(
+        ([, child]) => child !== undefined && hasMark(child, seen),
+      )
+    );
+  }
+  function visit(value: unknown, path: SecretPath, refs: ReadonlySet<string>) {
+    const ref = text(object(value).$ref);
+    const schema = resolve(value);
+    if (marked(schema) || (ref && refs.has(ref))) {
+      paths.set(JSON.stringify(path), path);
+      return;
+    }
+    const next = ref ? new Set([...refs, ref]) : refs;
+    for (const [name, child] of children(schema)) {
+      if (child !== undefined && hasMark(child))
+        visit(child, name === undefined ? path : [...path, name], next);
+    }
+  }
+  if (hasMark(raw)) visit(raw, [], new Set());
+  return [...paths.values()];
+}
+
+function inputShape(
+  resolve: Resolve,
+  raw: unknown,
+  seen = new Set<unknown>(),
+): Node {
+  const schema = resolve(raw);
+  const branches = list(schema.allOf);
+  if (branches.length !== 1 || seen.has(raw)) return schema;
+  const { allOf: _, ...overrides } = schema;
+  return {
+    ...inputShape(resolve, branches[0], new Set([...seen, raw])),
+    ...overrides,
+  };
+}
+
+function typesOf(
+  resolve: Resolve,
+  raw: unknown,
+  seen = new Set<unknown>(),
+): ApiInputType[] {
+  if (seen.has(raw)) return [];
+  const schema = resolve(raw);
+  const direct = declaredTypes(schema);
+  if (direct.length) return direct;
+  if (schema.properties || schema.additionalProperties) return ["object"];
+  if (schema.items !== undefined) return ["array"];
+  const next = new Set([...seen, raw]);
+  return BRANCHES.flatMap((branch) =>
+    list(schema[branch]).flatMap((each) => typesOf(resolve, each, next)),
   );
 }
 
-function pathType(schema: Node): ApiInputType {
-  const type = typeOf(schema);
+function typeOf(resolve: Resolve, schema: Node): ApiInputType {
+  const direct = declaredTypes(schema)[0];
+  if (direct) return direct;
+  const types = [...new Set(typesOf(resolve, schema))];
+  if (types.length === 1 && types[0]) return types[0];
+  if (
+    types.length &&
+    types.every((type) => type !== "object" && type !== "array")
+  ) {
+    // Scalar unions can use one documented scalar representation.
+    return types.includes("string")
+      ? "string"
+      : types.includes("number")
+        ? "number"
+        : (types[0] ?? "string");
+  }
+  return BRANCHES.some((branch) => schema[branch]) ? "object" : "string";
+}
+
+function pathType(resolve: Resolve, schema: Node): ApiInputType {
+  const type = typeOf(resolve, schema);
   return type === "integer" || type === "number" ? type : "string";
 }
 
@@ -151,22 +241,32 @@ function inputOf(
   required: boolean,
   description?: string,
 ): ApiInput {
-  const schema = resolve(raw);
-  const type = at === "path" ? pathType(schema) : typeOf(schema);
+  const schema = inputShape(resolve, raw);
+  const type =
+    at === "path" ? pathType(resolve, schema) : typeOf(resolve, schema);
   const choices = strings(schema.enum);
   const minimum = number(schema.minimum);
   const maximum = number(schema.maximum);
   const maximumLength = number(schema.maxLength);
+  const paths =
+    type === "object" || type === "array" ? secretPathsOf(resolve, raw) : [];
+  const secret =
+    isSecretName(name) ||
+    marked(schema) ||
+    paths.some((path) => path.length === 0);
   return {
     name,
     at,
     type,
     required,
     description: plainText(description || text(schema.description)),
-    secret: isSecretName(name) || marked(schema),
+    secret,
+    ...(!secret && paths.length > 0 && { secretPaths: paths }),
     ...(choices.length > 0 && { choices }),
     ...(type === "array" &&
-      schema.items !== undefined && { items: typeOf(resolve(schema.items)) }),
+      schema.items !== undefined && {
+        items: typeOf(resolve, resolve(schema.items)),
+      }),
     ...(minimum !== undefined && { minimum }),
     ...(maximum !== undefined && { maximum }),
     ...(maximumLength !== undefined && { maximumLength }),
@@ -185,7 +285,9 @@ function bodyOf(resolve: Resolve, op: Node) {
   const schema = resolve(object(content[media]).schema);
   const props = Object.entries(object(schema.properties));
   const inputs =
-    props.length && !BRANCHES.some((branch) => schema[branch])
+    props.length &&
+    !marked(schema) &&
+    !BRANCHES.some((branch) => schema[branch])
       ? props.map(([name, raw]) =>
           inputOf(
             resolve,
@@ -270,7 +372,9 @@ function answerFields(resolve: Resolve, op: Node) {
       if (
         marked(field) ||
         (isSecretName(name) &&
-          !["boolean", "integer", "number"].includes(typeOf(field)))
+          !["boolean", "integer", "number"].includes(
+            declaredTypes(field)[0] ?? "string",
+          ))
       )
         hasSecret = true;
       scan(value);

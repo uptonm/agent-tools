@@ -201,10 +201,11 @@ export async function report(
   const isOff = repo !== undefined && (await reposOff(userId))(repo);
   const hub =
     is === "done" && merges && !isOff && (await hubOf(userId, merges));
-  if (hub && !(await readPull(hub.client, hub)).isIntoMain) {
+  const pull = hub && (await readPull(hub.client, hub));
+  if (pull && (!pull.isIntoMain || pull.isFromFork)) {
     throw new ToolError(
       "invalid_input",
-      "The pull request has to go into the repo's main branch.",
+      "The pull request has to go into the repo's main branch, from a branch of the repo itself.",
     );
   }
   if (is === "question") {

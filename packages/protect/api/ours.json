@@ -1,0 +1,126 @@
+[
+  {
+    "method": "GET",
+    "path": "/v1/meta/info",
+    "tools": ["protect_get_nvr"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/viewers",
+    "tools": ["protect_get_viewer", "protect_list_viewers"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/liveviews",
+    "tools": ["protect_get_liveview", "protect_list_liveviews"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/cameras/{id}/ptz/goto/{slot}",
+    "tools": ["protect_move_camera"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/arm-profiles",
+    "tools": ["protect_list_alarm_profiles"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v1/arm-profiles/settings",
+    "tools": ["protect_arm_alarm"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/arm-profiles/enable",
+    "tools": ["protect_arm_alarm"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/arm-profiles/disable",
+    "tools": ["protect_disarm_alarm"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/external/arm-profiles",
+    "tools": ["protect_list_alarm_profiles"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/external/arm-profiles/{id}/actions/arm",
+    "tools": ["protect_arm_alarm"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/external/arm-profiles/{id}/actions/disarm",
+    "tools": ["protect_disarm_alarm"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v1/lights/{id}",
+    "tools": [
+      "protect_toggle_light",
+      "protect_turn_off_light",
+      "protect_turn_on_light"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/lights",
+    "tools": ["protect_get_light", "protect_list_lights"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v1/cameras/{id}",
+    "tools": ["protect_set_doorbell_message"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/cameras",
+    "tools": [
+      "protect_get_camera",
+      "protect_list_cameras",
+      "protect_list_detections",
+      "protect_take_snapshot"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/cameras/{id}/snapshot",
+    "tools": ["protect_take_snapshot"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/cameras/{id}/talkback-session",
+    "tools": ["protect_open_talkback"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sensors",
+    "tools": ["protect_get_sensor", "protect_list_sensors"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/bridges",
+    "tools": ["protect_get_bridge", "protect_list_bridges"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/nvrs",
+    "tools": ["protect_get_nvr", "protect_list_alarm_profiles"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v1/chimes/{id}",
+    "tools": ["protect_set_chime_volume"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/chimes",
+    "tools": ["protect_get_chime", "protect_list_chimes"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/users",
+    "tools": ["protect_get_user", "protect_list_users"]
+  }
+]

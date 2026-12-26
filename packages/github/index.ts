@@ -51,6 +51,7 @@ export const github: Connector = {
   ],
   fields,
   connection,
+  api: () => import("./api"),
   tools,
   status: async (context) => checkStatus(await connect(context, "look")),
 };

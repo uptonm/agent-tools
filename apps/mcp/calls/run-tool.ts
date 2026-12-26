@@ -93,7 +93,8 @@ export async function runTool(
     }
   }
   const output =
-    toolbox.runsOn === "home-box" || tool.readsOnHomeConnection
+    tool.readsOnHomeConnection ||
+    (toolbox.runsOn === "home-box" && !tool.fromApi)
       ? await callOnHomeBox(userId, toolbox, tool, input)
       : await tool.run(input, {
           ...toolContext(userId, toolbox),

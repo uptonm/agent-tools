@@ -21,7 +21,7 @@ const PULL_TO_MERGE = `
     repository(owner: $owner, name: $name) {
       defaultBranchRef { name target { oid } }
       pullRequest(number: $number) {
-        id state headRefOid baseRefName mergeable mergeCommit { oid }
+        id state headRefOid baseRefName isCrossRepository mergeable mergeCommit { oid }
       }
     }
   }
@@ -36,6 +36,7 @@ const pullSchema = z.object({
       state: z.enum(["OPEN", "MERGED", "CLOSED"]),
       headRefOid: z.string(),
       baseRefName: z.string(),
+      isCrossRepository: z.boolean(),
       mergeable: z.enum(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
       mergeCommit: oid.nullable(),
     }),
@@ -58,6 +59,8 @@ export async function readPull(
   return {
     ...{ id: pull.id, state: pull.state, head: pull.headRefOid },
     isIntoMain: pull.baseRefName === main.name,
+    /** Anybody can open one from a fork of a public repo, and only who may write in the repo itself from a branch there. */
+    isFromFork: pull.isCrossRepository,
     /** `UNKNOWN` until GitHub has worked it out, which it starts when it's asked. */
     mergeable: pull.mergeable,
     mergeCommit: pull.mergeCommit?.oid,

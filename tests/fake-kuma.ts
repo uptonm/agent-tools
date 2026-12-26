@@ -365,6 +365,9 @@ export async function startFakeKuma(
       response.end(JSON.stringify(body));
     };
     if (pathname === "/manifest.json") return reply({ name: "Uptime Kuma" });
+    if (pathname === "/api/entry-page") {
+      return reply({ type: "entryPage", entryPage: `/status/${KUMA_SLUG}` });
+    }
     const [slug, file] = pathname.replace("/api/status-page/", "").split("/");
     if (slug === "heartbeat") {
       const isKnown = file === KUMA_SLUG;

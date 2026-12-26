@@ -1,4 +1,4 @@
-import type { ApiCall, ApiConfig } from "@agent-tools/internal/api";
+import type { ApiCall, ApiConfig, ApiInput } from "@agent-tools/internal/api";
 import { isSecretName } from "./secret-names";
 
 function visit(
@@ -6,14 +6,22 @@ function visit(
   isSecret: (name: string) => boolean,
   mask: (value: unknown) => unknown,
   clean: (value: unknown) => unknown = (value) => value,
+  paths: NonNullable<ApiInput["secretPaths"]> = [],
 ): unknown {
+  if (paths.some((path) => path.length === 0)) return mask(value);
+  const under = (name: string | null) =>
+    paths.flatMap(([part, ...rest]) =>
+      part === name || part === null ? [rest] : [],
+    );
   if (Array.isArray(value))
-    return value.map((item) => visit(item, isSecret, mask, clean));
+    return value.map((item) => visit(item, isSecret, mask, clean, under(null)));
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value).map(([name, inner]) => [
         clean(name),
-        isSecret(name) ? mask(inner) : visit(inner, isSecret, mask, clean),
+        isSecret(name)
+          ? mask(inner)
+          : visit(inner, isSecret, mask, clean, under(name)),
       ]),
     );
   }
@@ -34,8 +42,9 @@ export function withBodySecretLengths(
   call: ApiCall,
   value: unknown,
   clean: (value: unknown) => unknown,
+  paths?: ApiInput["secretPaths"],
 ): unknown {
-  return visit(value, secretName(config, call), secretLength, clean);
+  return visit(value, secretName(config, call), secretLength, clean, paths);
 }
 
 /** A service can echo the branches of an object in a different order. */
@@ -49,12 +58,19 @@ export function bodySecretValues(
   config: ApiConfig,
   call: ApiCall,
   value: unknown,
+  paths?: ApiInput["secretPaths"],
 ): string[] {
   const secrets: string[] = [];
-  visit(value, secretName(config, call), (value) => {
-    secrets.push(...secretValues(value));
-    return undefined;
-  });
+  visit(
+    value,
+    secretName(config, call),
+    (value) => {
+      secrets.push(...secretValues(value));
+      return undefined;
+    },
+    undefined,
+    paths,
+  );
   return secrets;
 }
 

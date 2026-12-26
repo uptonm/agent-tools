@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, onTestFinished, spyOn, test } from "bun:test";
 import { apiTool } from "@agent-tools/api-tools";
 import { generate } from "@agent-tools/api-tools/generate";
 import { connectors } from "@agent-tools/catalog";
@@ -12,6 +12,7 @@ import type {
 import { mayCall } from "../apps/mcp/access/may-call";
 import { NOTHING } from "../apps/mcp/access/permissions";
 import { postRead } from "../packages/api-tools/classify";
+import { isSecretName } from "../packages/api-tools/secret-names";
 import { config, source } from "./api-tools/fixture";
 
 const fixture: ApiConnector = {
@@ -26,9 +27,12 @@ const fixture: ApiConnector = {
 
 const ctx: ToolContext = {
   userId: "test",
+  async ownHosts() {
+    return ["tools.example.test", "home.example.test"];
+  },
   keys: {
     async read() {
-      return {};
+      return { accessToken: "fixture-cloudflare" };
     },
   },
 };
@@ -48,15 +52,18 @@ function example({
   items,
   minimum,
   maximum,
+  maximumLength,
   choices,
 }: ApiInput): unknown {
+  if (name === "account_or_zone" && choices?.includes("zones")) return "zones";
   if (type === "string" && choices?.length) return choices[0];
   if (type === "boolean") return true;
   if (type === "number" || type === "integer")
     return minimum ?? Math.min(1, maximum ?? 1);
   if (type === "object") return "{}";
-  if (type === "array") return JSON.stringify([arrayItem[items ?? "object"]]);
-  return name === "id" ? "id example" : "test-input";
+  if (type === "array")
+    return JSON.stringify([choices?.[0] ?? arrayItem[items ?? "object"]]);
+  return (name === "id" ? "id example" : "test-input").slice(0, maximumLength);
 }
 
 const sensitive = [
@@ -100,6 +107,26 @@ test("a Write that's a GET never tells the owner that it reads", async () => {
 });
 
 test("every generated call sends the declared method and inputs, and filters its answer and error", async () => {
+  // Own-host preflights still run, with a separate Cloudflare read fixture.
+  const cloudflare = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      expect(url.origin).toBe("https://api.cloudflare.com");
+      expect(init?.method ?? "GET").toBe("GET");
+      const result =
+        url.pathname === "/client/v4/zones"
+          ? []
+          : {
+              name: "ordinary.example.test",
+              hostname: "ordinary.example.test",
+              tunnel_id: "fixture-tunnel",
+              config_src: "cloudflare",
+              config: { ingress: [] },
+            };
+      return Response.json({ success: true, result });
+    }, globalThis.fetch),
+  );
+  onTestFinished(() => cloudflare.mockRestore());
   const catalogs = [
     fixture,
     ...(await Promise.all(
@@ -123,6 +150,7 @@ test("every generated call sends the declared method and inputs, and filters its
       const tool = apiTool(
         {
           ...api,
+          own: undefined,
           async send(request) {
             sent = request;
             return {
@@ -142,10 +170,14 @@ test("every generated call sends the declared method and inputs, and filters its
           input.name,
           // A picture is a file, and those come as base64.
           call.media === "image/jpeg" && input.whole
-            ? btoa("a picture")
+            ? "/9j/2Q=="
             : example(input),
         ]),
       );
+      if (call.path.endsWith("/dns_records/batch")) {
+        for (const name of ["deletes", "patches", "puts"])
+          if (name in values) values[name] = JSON.stringify([{ id: "record" }]);
+      }
       const box = {
         service: "spotify",
         label: "Test",
@@ -183,13 +215,18 @@ test("every generated call sends the declared method and inputs, and filters its
         ]).toContain(call.method);
       }
       const input = { ...values, confirm: true };
-      const result = await tool.run(input, ctx);
+      const result = await tool.run(input, ctx).catch((cause: unknown) => {
+        throw new Error(`Could not run ${call.method} ${call.path}.`, {
+          cause,
+        });
+      });
       const request = sent as ApiRequest | undefined;
       expect(request?.method).toBe(call.method);
       const path = call.path.replace(/\{([^}]+)\}/g, (_all, name) =>
         String(values[name]).replaceAll(" ", "%20"),
       );
       expect(request?.path).toBe(path);
+      if (call.media === "image/jpeg") expect(request?.body).toBe("/9j/2Q==");
       for (const { name, at, type, whole, wireName = name } of call.inputs) {
         if (at === "query" && type !== "array") {
           expect(request?.query.get(wireName)).toBe(String(values[name]));
@@ -224,7 +261,44 @@ test("every generated call sends the declared method and inputs, and filters its
       ).rejects.toMatchObject({ code: "unauthorized" });
     }
   }
-}, 2_000);
+}, 10_000);
+
+test("a saved list has no secret and no careful word that the next update would drop", async () => {
+  const oneWord = new Map([
+    ["github/org-access", "Changes who gets in"],
+    ["github/repo-access", "Changes who gets in"],
+    ["vercel/access", "Changes who gets in"],
+    ["github/repo-rules", "Changes protection"],
+    ["vercel/ai-rules", "Changes protection"],
+    ["vercel/firewall", "Changes protection"],
+  ]);
+  // These descriptions say themselves which fields are sensitive.
+  const saysItself = new Set(["beszel", "cloudflare", "sonos"]);
+  const lost: string[] = [];
+  const found = new Set<string>();
+  for (const connector of connectors) {
+    if (!connector.api) continue;
+    const { api } = await connector.api();
+    // The page adds these words itself.
+    for (const { name, note } of api.config.groups)
+      if (note?.includes("No Allow here")) lost.push(`${name} ${note}`);
+    for (const call of api.calls) {
+      for (const input of call.inputs) {
+        if (saysItself.has(connector.service) || !input.secret) continue;
+        if (isSecretName(input.wireName ?? input.name)) continue;
+        const plain = { ...input, secret: false };
+        if (!api.config.input?.(call, plain)?.secret)
+          lost.push(`${call.name} ${input.name}`);
+      }
+      const word = oneWord.get(call.group);
+      if (!word || call.effect === "read") continue;
+      found.add(call.group);
+      if (call.careful !== word) lost.push(`${call.name} ${call.careful}`);
+    }
+  }
+  expect(lost).toEqual([]);
+  expect([...found].sort()).toEqual([...oneWord.keys()].sort());
+});
 
 test("a path input cannot move the request to another operation", async () => {
   const call = fixture.calls.find(

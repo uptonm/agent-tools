@@ -1,4 +1,4 @@
-import type { ToolContext, ToolEffect } from "./tool";
+import type { Tool, ToolContext, ToolEffect } from "./tool";
 
 export type ApiMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type ApiInputType =
@@ -17,11 +17,15 @@ export interface ApiInput {
   readonly required: boolean;
   readonly description: string;
   readonly secret: boolean;
+  /** Schema-marked fields inside this input. Null matches an array item or map entry. */
+  readonly secretPaths?: readonly (readonly (string | null)[])[];
   readonly choices?: readonly string[];
   readonly items?: ApiInputType;
   readonly minimum?: number;
   readonly maximum?: number;
   readonly maximumLength?: number;
+  /** This path input may carry colons before the template's fixed verb. */
+  readonly allowColonBeforeVerb?: true;
   readonly whole?: true;
 }
 
@@ -95,6 +99,9 @@ export interface ApiConfig {
   readonly writeGets?: readonly (ApiNamedRoute & {
     readonly method: "GET" | "HEAD";
   })[];
+  /** Connector knowledge about inputs and the effect of an API call. */
+  input?(route: ApiRoute, input: ApiInput): ApiInput | undefined;
+  careful?(route: ApiRoute, tags: readonly string[]): string | undefined;
   /** Additional secret names inside this call’s body. */
   bodySecret?(route: ApiRoute, name: string): boolean;
   /** Header names from the description that this connector may send. */
@@ -109,6 +116,18 @@ export interface ApiConnector {
   readonly update: number;
   readonly scopes?: readonly string[];
   send(request: ApiRequest, context: ToolContext): Promise<ApiReply>;
-  own?(request: ApiRequest, context: ToolContext): Promise<boolean>;
-  secretField?(path: string, name: string): boolean;
+  /** Presents connector-specific input formats while preserving the generated call. */
+  present?(call: ApiCall, tool: Tool): Tool;
+  own?(
+    request: ApiRequest,
+    context: ToolContext,
+    effect: ToolEffect,
+  ): Promise<boolean>;
+  secretField?(path: string, name: string, call?: ApiCall): boolean;
+  answerField?(
+    call: ApiCall,
+    name: string,
+    value: unknown,
+    object: Readonly<Record<string, unknown>>,
+  ): unknown;
 }

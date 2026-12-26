@@ -1,0 +1,294 @@
+[
+  {
+    "method": "POST",
+    "path": "/soap/AlarmClock/CreateAlarm",
+    "tools": ["sonos_create_alarm"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AlarmClock/DestroyAlarm",
+    "tools": ["sonos_delete_alarm"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AlarmClock/ListAlarms",
+    "tools": ["sonos_list_alarms", "sonos_get_alarm"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AlarmClock/UpdateAlarm",
+    "tools": ["sonos_update_alarm", "sonos_disable_alarm", "sonos_enable_alarm"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/GetCrossfadeMode",
+    "tools": ["sonos_get_play_mode"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/GetPositionInfo",
+    "tools": ["sonos_get_now_playing"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/GetTransportInfo",
+    "tools": ["sonos_get_group", "sonos_get_now_playing"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/GetTransportSettings",
+    "tools": ["sonos_get_play_mode"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/Next",
+    "tools": ["sonos_play_next"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/Pause",
+    "tools": ["sonos_pause"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/Play",
+    "tools": [
+      "sonos_play",
+      "sonos_play_favorite",
+      "sonos_play_playlist",
+      "sonos_play_uri",
+      "sonos_play_line_in",
+      "sonos_notify",
+      "sonos_add_to_queue"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/Previous",
+    "tools": ["sonos_play_previous"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/Seek",
+    "tools": [
+      "sonos_seek",
+      "sonos_add_to_queue",
+      "sonos_notify",
+      "sonos_play_favorite",
+      "sonos_play_playlist",
+      "sonos_play_uri"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/SetAVTransportURI",
+    "tools": [
+      "sonos_play_uri",
+      "sonos_play_favorite",
+      "sonos_play_playlist",
+      "sonos_add_to_queue",
+      "sonos_play_line_in",
+      "sonos_notify",
+      "sonos_join_group",
+      "sonos_group_all_rooms"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/SetCrossfadeMode",
+    "tools": ["sonos_set_play_mode", "sonos_notify"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/SetPlayMode",
+    "tools": ["sonos_set_play_mode", "sonos_notify"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/Stop",
+    "tools": ["sonos_notify"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/AddURIToQueue",
+    "tools": [
+      "sonos_add_to_queue",
+      "sonos_play_favorite",
+      "sonos_play_playlist",
+      "sonos_play_uri"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/RemoveAllTracksFromQueue",
+    "tools": [
+      "sonos_clear_queue",
+      "sonos_play_favorite",
+      "sonos_play_playlist",
+      "sonos_play_uri"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/RemoveTrackRangeFromQueue",
+    "tools": ["sonos_remove_from_queue"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/SaveQueue",
+    "tools": ["sonos_save_queue"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/ConfigureSleepTimer",
+    "tools": ["sonos_set_sleep_timer"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/GetRemainingSleepTimerDuration",
+    "tools": ["sonos_get_sleep_timer"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/AVTransport/BecomeCoordinatorOfStandaloneGroup",
+    "tools": ["sonos_leave_group", "sonos_ungroup_all_rooms"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/ZoneGroupTopology/GetZoneGroupState",
+    "tools": [
+      "sonos_get_group",
+      "sonos_list_groups",
+      "sonos_get_group_volume",
+      "sonos_get_alarm",
+      "sonos_get_eq",
+      "sonos_get_player",
+      "sonos_get_playlist",
+      "sonos_get_volume",
+      "sonos_list_alarms",
+      "sonos_list_favorites",
+      "sonos_list_players",
+      "sonos_list_playlists",
+      "sonos_list_queue",
+      "sonos_get_now_playing",
+      "sonos_get_play_mode",
+      "sonos_get_sleep_timer",
+      "sonos_list_music_services",
+      "sonos_list_spotify_accounts",
+      "sonos_browse_library",
+      "sonos_search_library"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/GroupRenderingControl/GetGroupVolume",
+    "tools": ["sonos_get_group_volume"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/GroupRenderingControl/SetGroupMute",
+    "tools": ["sonos_set_group_mute"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/GroupRenderingControl/SetGroupVolume",
+    "tools": ["sonos_set_group_volume"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/GroupRenderingControl/SnapshotGroupVolume",
+    "tools": ["sonos_set_group_volume"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/GetBass",
+    "tools": ["sonos_get_eq"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/GetEQ",
+    "tools": ["sonos_get_eq"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/GetLoudness",
+    "tools": ["sonos_get_eq"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/GetMute",
+    "tools": ["sonos_get_group", "sonos_get_volume"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/GetTreble",
+    "tools": ["sonos_get_eq"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/GetVolume",
+    "tools": ["sonos_get_volume", "sonos_get_eq", "sonos_get_group"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/SetBass",
+    "tools": ["sonos_set_eq"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/SetEQ",
+    "tools": ["sonos_set_eq"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/SetLoudness",
+    "tools": ["sonos_set_eq"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/SetMute",
+    "tools": ["sonos_set_mute"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/SetTreble",
+    "tools": ["sonos_set_eq"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/RenderingControl/SetVolume",
+    "tools": ["sonos_set_volume", "sonos_set_eq", "sonos_notify"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/ContentDirectory/Browse",
+    "tools": [
+      "sonos_browse_library",
+      "sonos_get_playlist",
+      "sonos_list_favorites",
+      "sonos_list_playlists",
+      "sonos_search_library",
+      "sonos_list_queue"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/MusicServices/ListAvailableServices",
+    "tools": ["sonos_list_music_services", "sonos_list_spotify_accounts"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/DeviceProperties/GetLEDState",
+    "tools": ["sonos_get_player"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/DeviceProperties/GetZoneAttributes",
+    "tools": ["sonos_get_player"]
+  },
+  {
+    "method": "POST",
+    "path": "/soap/DeviceProperties/GetZoneInfo",
+    "tools": ["sonos_get_player"]
+  }
+]
