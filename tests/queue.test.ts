@@ -1058,7 +1058,8 @@ test("an individual agent pause leaves queue starts and worker reports running",
   const report = await machine();
   const worker = await runOf(gate);
   ok(await report(REPORT, { run: worker.id, is: "failed", words: "No." }));
-  expect((await runOf(gate)).state).toBe("failed");
+  expect(await firstOf(gate)).toMatchObject({ id: worker.id, state: "failed" });
+  expect((await runOf(gate)).state).toBe("works");
   expect((await app.findAgent(OWNER, agent))?.isPaused).toBe(true);
 });
 
