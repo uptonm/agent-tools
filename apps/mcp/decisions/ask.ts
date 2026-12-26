@@ -32,7 +32,7 @@ const NAME_CHARACTERS = 60;
  */
 export async function ask(
   userId: string,
-  { kind, about, notice, named, endsAt }: NewDecision,
+  { kind, about, notice, named, endsAt, askedBy }: NewDecision,
   save?: (transaction: Transaction, id: string) => Promise<void>,
 ): Promise<string> {
   const title =
@@ -41,7 +41,7 @@ export async function ask(
       : `${notice.title}: ${quoted(named, NAME_CHARACTERS)}`;
   const { id, isNew } = await saveDecision(
     userId,
-    { kind, about, title, endsAt },
+    { kind, about, title, endsAt, askedBy },
     save,
   );
   if (!isNew) return id;

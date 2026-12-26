@@ -1,3 +1,4 @@
+import type { AskedBy } from "../db/schema/decisions";
 import type { Notice } from "../notify/notify";
 
 /**
@@ -106,6 +107,14 @@ export interface Shown<Details = unknown> {
   readonly details?: Details;
 }
 
+/** One decision in a line, for an agent that the owner lets read Approvals. */
+export interface Told {
+  /** What the owner would decide. Others' words in it are in quotes, with `quoted`. */
+  readonly summary: string;
+  /** Who asks, when that's no agent of the owner's and `NewDecision.askedBy` doesn't say it: "A worker on Opus". In Agent Tools' own words. */
+  readonly by?: string;
+}
+
 /**
  * What a kind of decision looks like, and what each answer does.
  *
@@ -155,8 +164,16 @@ export interface DecisionKind<Details = unknown> {
    * After a choice, it returns only what `asked.said` chose, so that the page
    * says what it was. That has `asked.version` for as long as it's still what
    * the owner saw.
+   *
+   * With `onlyLooks`, it's for an agent that reads Approvals. Then it saves
+   * nothing: what it would end is only left out.
    */
-  show(asked: Asked): Promise<Shown<Details> | undefined>;
+  show(
+    asked: Asked,
+    how?: { readonly onlyLooks: boolean },
+  ): Promise<Shown<Details> | undefined>;
+  /** For a kind whose title and words don't say enough in a list. It only puts what `show` returned into words. */
+  told?(shown: Shown<Details>): Told;
   /**
    * Whether an answer still counts, although `show` returns another version by
    * now, such as with one more choice. Without this, an agent that keeps
@@ -261,4 +278,6 @@ export interface NewDecision {
   readonly named?: string;
   /** When its time is over. Without one, it waits for as long as it takes. */
   readonly endsAt?: Date;
+  /** Who asked for it, for a kind whose `Shown` doesn't say so. The first one stays when others ask for the same while it waits. */
+  readonly askedBy?: AskedBy | undefined;
 }

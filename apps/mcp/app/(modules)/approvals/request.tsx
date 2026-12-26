@@ -10,6 +10,7 @@ import { type ReactNode, useId } from "react";
 import { mayCall } from "../../../access/may-call";
 import { offersAlwaysAllow } from "../../../access/permissions";
 import { describeRequest } from "../../../approvals/decide";
+import { actionOf } from "../../../approvals/look";
 import { type FoundTool, findTool } from "../../../calls/run-tool";
 import { findAgent } from "../../../db/agents";
 import type { SavedRequest } from "../../../db/approvals";
@@ -30,7 +31,7 @@ import { alwaysAllowRequest, approveRequest } from "./actions";
 import { ApiDetails } from "./api-details";
 import { Decision } from "./decision";
 import { Deny } from "./deny";
-import { actionOf, type Inputs, readInputs } from "./inputs";
+import { type Inputs, readInputs } from "./inputs";
 import { NOT_RUN, type NotRun, outcomeOf } from "./outcome";
 import { Choices, QuestionCard } from "./question";
 import styles from "./request.module.css";
@@ -86,7 +87,7 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
       : []),
     ...(action && !found.tool.fromApi && isFolded(action) ? ["Wants to"] : []),
     ...(preview && !found.tool.fromApi && isFolded(preview)
-      ? ["What it would change"]
+      ? [previewTitle(found)]
       : []),
     ...(found.tool.fromApi ? [] : inputs.outOfSight),
   ];
@@ -153,7 +154,9 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
           {found.tool.effect === "destructive" &&
             "It replaces or removes something. "}
           {found.tool.effect === "read" &&
-            "It only looks, and the agent gets to see what it finds. "}
+            (preview === undefined
+              ? "It only looks, and the agent gets to see what it finds. "
+              : "The agent gets exactly the answer above, and nobody has approved the words in it. ")}
           Approve runs it once, exactly as shown.
         </InlineAlert>
       ) : (
@@ -305,10 +308,13 @@ function Setting({
   );
 }
 
+const previewTitle = ({ tool }: FoundTool) =>
+  tool.effect === "read" ? "What the agent gets" : "What it would change";
+
 function Details({
   title = "What will happen",
   request: { tool, createdAt, status },
-  found: { toolbox },
+  found,
   inputs: { short, long, leftOut },
   preview,
   setting,
@@ -326,7 +332,7 @@ function Details({
         <DescriptionList
           labelWidth={104}
           items={[
-            toolboxFact(toolbox),
+            toolboxFact(found.toolbox),
             ...short,
             ...aboutFacts(tool, createdAt),
             {
@@ -349,7 +355,7 @@ function Details({
         </TitledCard>
       ))}
       {preview !== undefined && (
-        <TitledCard title="What it would change, as things are now">
+        <TitledCard title={`${previewTitle(found)}, as things are now`}>
           <div className={styles.text}>
             <Untrusted text={preview} />
           </div>

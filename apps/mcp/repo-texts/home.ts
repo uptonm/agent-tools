@@ -4,6 +4,7 @@ import { toolContext } from "../calls/tool-context";
 import {
   branchFor,
   type FilePlace,
+  listClosed,
   proofOf,
   type Shelf,
 } from "../db/repo-texts";
@@ -77,6 +78,11 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
         );
       }
       return { text: copy?.text, version: commit };
+    },
+
+    async isClosed(userId, place) {
+      const { shelf, at } = open(userId, place);
+      return (await listClosed(shelf)).has(at.repoId);
     },
 
     async find(userId, place, { id, since, change, version: upTo }) {

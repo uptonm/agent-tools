@@ -40,7 +40,10 @@ const fake = globalThis.fetch;
 async function loadApp() {
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { getAnswer } = await import("../apps/mcp/approvals/answer");
-  const decide = await import("../apps/mcp/approvals/decide");
+  const decide = {
+    ...(await import("../apps/mcp/approvals/decide")),
+    ...(await import("../apps/mcp/approvals/look")),
+  };
   const requests = await import("../apps/mcp/db/approvals");
   const { sendBack } = await import("../apps/mcp/db/send-back");
   const agents = await import("../apps/mcp/db/agents");

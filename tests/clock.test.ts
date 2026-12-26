@@ -1178,6 +1178,7 @@ test("the site's own jobs are the daily ones, the decisions and the queue's two"
     "tidy-suggestions",
     "tidy-messages",
     "look-at-repos",
+    "settle-specs",
     "decisions",
     "queue",
     "queue-daily",
@@ -1191,6 +1192,7 @@ test("the site's own jobs are the daily ones, the decisions and the queue's two"
     "tidy-decisions",
     "tidy-suggestions",
     "tidy-messages",
+    "settle-specs",
   ]);
   const lines = spyOn(console, "log").mockImplementation(() => {});
   try {
@@ -1242,7 +1244,7 @@ test("both addresses answer nothing, to anybody, and do the same", async () => {
       const answer = await route.GET();
       expect([answer.status, await answer.text()]).toEqual([204, ""]);
       const others = clock.jobs.filter(
-        ({ name }) => !["decisions", "queue"].includes(name),
+        ({ name }) => !["decisions", "queue", "settle-specs"].includes(name),
       );
       expect(await ran()).toBe(others.length);
       await database.query("delete from jobs");

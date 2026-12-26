@@ -28,7 +28,7 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   frame/           what stays around every page. modules.ts is the one list of the site's modules: a new one goes there
   home-box/        Home Connection: sends local calls through a Cloudflare Tunnel to `agent-tools serve`
     setup/         sets that tunnel up, for the owner only
-  inbox/           everything that waits for the owner, in one order and as one number
+  inbox/           everything that waits for the owner, in one order and as one number, and the tools of an agent that may read it
   messages/        what agents ask the owner to do or to answer, and what came of it
   notify/          notifications on the owner's devices
   public/logos/    one file for each service
