@@ -55,7 +55,8 @@ function example({
   if (type === "number" || type === "integer")
     return minimum ?? Math.min(1, maximum ?? 1);
   if (type === "object") return "{}";
-  if (type === "array") return JSON.stringify([arrayItem[items ?? "object"]]);
+  if (type === "array")
+    return JSON.stringify([choices?.[0] ?? arrayItem[items ?? "object"]]);
   return name === "id" ? "id example" : "test-input";
 }
 

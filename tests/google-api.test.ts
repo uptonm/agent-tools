@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+import { apiTool } from "@agent-tools/api-tools";
 import { connectors } from "@agent-tools/catalog";
-import type { ApiCall } from "@agent-tools/internal/api";
+import type { ToolContext } from "@agent-tools/internal";
+import type { ApiCall, ApiRequest } from "@agent-tools/internal/api";
 import { loadApi } from "../apps/mcp/access/api-catalog";
 import { change } from "../apps/mcp/access/permissions";
 import { standard } from "../apps/mcp/access/presets";
@@ -21,6 +23,80 @@ function callFor(path: string, method: ApiCall["method"] = "GET") {
   if (!call) throw new Error(`No API call for ${method} ${path}.`);
   return call;
 }
+
+const context: ToolContext = {
+  userId: "test",
+  keys: {
+    async read() {
+      return {};
+    },
+  },
+};
+
+const captureRequests = (call: ApiCall) => {
+  const sent: ApiRequest[] = [];
+  const tool = apiTool(
+    {
+      ...generated.api,
+      async send(request) {
+        sent.push(request);
+        return { response: Response.json({ ok: true }) };
+      },
+    },
+    "Google",
+    call,
+  );
+  return { tool, sent };
+};
+
+test("Sheets clear accepts encoded and literal A1 ranges on its fixed route", async () => {
+  const call = callFor(
+    "/v4/spreadsheets/{spreadsheetId}/values/{range}:clear",
+    "POST",
+  );
+  const { tool, sent } = captureRequests(call);
+  const input = { spreadsheetId: "fixture", confirm: true };
+  for (const range of ["A1:B2", "A1%3AB2"])
+    await tool.run({ ...input, range }, context);
+  for (const range of [
+    "A1:append",
+    "A1%3Aappend",
+    "A1:append:B2",
+    "A1%3Aappend%3AB2",
+    "A1%253AB2",
+  ])
+    await expect(tool.run({ ...input, range }, context)).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+  expect(sent.map(({ path }) => path)).toEqual([
+    "/v4/spreadsheets/fixture/values/A1%3AB2:clear",
+    "/v4/spreadsheets/fixture/values/A1%3AB2:clear",
+  ]);
+});
+
+test("Calendar watch sends every validated event type", async () => {
+  const call = callFor(
+    "/calendar/v3/calendars/{calendarId}/events/watch",
+    "POST",
+  );
+  const { tool, sent } = captureRequests(call);
+  const input = { calendarId: "fixture", confirm: true };
+  await tool.run(
+    { ...input, eventTypes: '["default","outOfOffice"]' },
+    context,
+  );
+  for (const eventTypes of [
+    '["default","not-an-event"]',
+    '["default",2]',
+    '"default"',
+  ])
+    await expect(
+      tool.run({ ...input, eventTypes }, context),
+    ).rejects.toMatchObject({ code: "invalid_input" });
+  expect(sent.map(({ query }) => query.getAll("eventTypes"))).toEqual([
+    ["default", "outOfOffice"],
+  ]);
+});
 
 test("Google API tools stay Off, then run and hide secrets", async () => {
   const stack = await startInProcess();

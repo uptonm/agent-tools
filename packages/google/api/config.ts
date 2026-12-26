@@ -15,6 +15,12 @@ export const config: ApiConfig = {
   groups,
   group,
   never,
+  input: ({ path }, input) =>
+    path === "/v4/spreadsheets/{spreadsheetId}/values/{range}:clear" &&
+    input.at === "path" &&
+    input.name === "range"
+      ? { ...input, allowColonBeforeVerb: true }
+      : input,
   bodySecret: ({ path }, name) =>
     (path.includes("/smimeInfo") &&
       /^(?:key|pem|pkcs12|encryptedKeyPassword)$/i.test(name)) ||

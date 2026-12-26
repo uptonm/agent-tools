@@ -69,7 +69,12 @@ function matters(next: ApiCall, old: ApiCall): boolean {
       group,
       needs,
       alternatives,
-      inputs.map(({ name, at, type }) => `${at}:${name}:${type}`).sort(),
+      inputs
+        .map(
+          ({ name, at, type, allowColonBeforeVerb }) =>
+            `${at}:${name}:${type}:${allowColonBeforeVerb ?? false}`,
+        )
+        .sort(),
       Object.entries(headers ?? {})
         .map(([name, value]) => `${name.toLowerCase()}:${value}`)
         .sort(),

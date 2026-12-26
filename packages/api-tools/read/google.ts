@@ -41,7 +41,9 @@ function inputOf(
   schema: Node,
   required: boolean,
 ): ApiInput {
-  const type = typeOf(schema);
+  const scalar = typeOf(schema);
+  const repeated = at === "query" && schema.repeated === true;
+  const type = repeated ? "array" : scalar;
   const choices = list(schema.enum).filter(
     (each): each is string => typeof each === "string",
   );
@@ -53,7 +55,9 @@ function inputOf(
     description: plainText(text(schema.description)),
     secret: isSecretName(name),
     ...(choices.length > 0 && { choices }),
-    ...(type === "array" && { items: typeOf(object(schema.items)) }),
+    ...(type === "array" && {
+      items: repeated ? scalar : typeOf(object(schema.items)),
+    }),
   };
 }
 

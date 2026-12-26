@@ -24,6 +24,8 @@ export interface ApiInput {
   readonly minimum?: number;
   readonly maximum?: number;
   readonly maximumLength?: number;
+  /** This path input may carry colons before the template's fixed verb. */
+  readonly allowColonBeforeVerb?: true;
   readonly whole?: true;
 }
 

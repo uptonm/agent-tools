@@ -13,6 +13,33 @@ import { config, source } from "./api-tools/fixture";
 
 const redactions = { marks: new Set<string>(), values: [] };
 
+test("ordinary Basic and Bearer links survive authentication redaction", () => {
+  const ordinary = [
+    "https://example.invalid/Basic%20Plan.pdf",
+    "https://example.invalid/Bearer%20Bond.pdf",
+    "Basic Plan and Bearer Bond",
+  ];
+  expect(ordinary.map((text) => hideApiText(text, redactions))).toEqual(
+    ordinary,
+  );
+
+  const basic = Buffer.from("fixture:sample").toString("base64");
+  for (const text of [
+    `Basic ${basic}`,
+    `Authorization: Basic ${basic}`,
+    `https://example.invalid/Basic%20${basic}`,
+    '"Authorization": "Bearer fixture-opaque"',
+    "Authorization: Bearer fixture-opaque",
+    "Bearer eyJfixture.payload.signature",
+  ]) {
+    const hidden = hideApiText(text, redactions);
+    expect(hidden).toContain("[hidden]");
+    expect(hidden).not.toContain(basic);
+    expect(hidden).not.toContain("fixture-opaque");
+    expect(hidden).not.toContain("eyJfixture");
+  }
+});
+
 test("the filter keeps a page token and hides secrets by name, address and shape", () => {
   expect(
     hideApiAnswer(
