@@ -36,6 +36,7 @@ import { badgeOf } from "../kind-words";
 import {
   type AgentOn,
   guardPageOf,
+  LONGEST_NAME,
   listOnMachines,
   type OnMachine,
   type OwnSignIn,
@@ -94,6 +95,8 @@ export default async function Machine({
   if (name.length > LONGEST_MACHINE_NAME) notFound();
   const { machines } = await listOnMachines(userId);
   const machine = machines.find((each) => each.name === name);
+  // A longer label belongs only to a known T3 Code destination.
+  if (!machine && name.length > LONGEST_NAME) notFound();
   const parents = [{ label: "Machines", href: "/machines", icon: "laptop" }];
   return (
     <>

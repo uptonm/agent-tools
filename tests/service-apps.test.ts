@@ -3,7 +3,7 @@ import { connectors } from "@agent-tools/catalog";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createClients, factsOn, stateOn, visible } from "./clients";
-import { EVERY_TOOL, OWN_PARTS } from "./every-part";
+import { EVERY_MACHINE_TOOL, MACHINE_OWN_PARTS } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { CLOUDFLARE_CLIENT } from "./fake-cloudflare-server";
 import { FAKE_DISCORD_APP } from "./fake-discord";
@@ -144,10 +144,10 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
       .filter((each) => !onlyWithApp.includes(each))
       .map(({ label }) => label),
   );
-  // An agent gets those that have tools, and the parts of Agent Tools itself, which need no app.
-  for (const part of OWN_PARTS) expect(offered).toContain(part);
+  // A machine gets the parts that offer it tools, which need no app.
+  for (const part of MACHINE_OWN_PARTS) expect(offered).toContain(part);
   expect(offered.size).toBe(
-    forAgents.length - onlyWithApp.length + OWN_PARTS.length,
+    forAgents.length - onlyWithApp.length + MACHINE_OWN_PARTS.length,
   );
 });
 
@@ -180,7 +180,7 @@ test("with their apps set, every service is offered, and no page asks for one", 
   }
   const machine = await clients.createSignedInMachine();
   const { tools } = await clients.callMcp(await machine.token(), "x", {});
-  expect(tools).toHaveLength(EVERY_TOOL.length);
+  expect(tools).toHaveLength(EVERY_MACHINE_TOOL.length);
 });
 
 test("Vercel is connected by hand until its app is set, and that token works until Connect", async () => {
