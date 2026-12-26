@@ -136,9 +136,11 @@ const pull = (number: number) => `https://${IN_REPO}/pull/${number}`;
 
 const [backlog, todo, , done] = states;
 const [launch, , twin] = projects;
-if (!backlog || !todo || !done || !launch || !twin) {
+const [testLabel] = labels;
+if (!backlog || !todo || !done || !launch || !twin || !testLabel) {
   throw new Error("The fakes have these.");
 }
+const HEAVY_SUITE = { ...testLabel, name: "heavy-suite" };
 const PICKED = { id: launch.id, name: "Launch", repo: IN_REPO };
 
 const fake = startFakeGithub();
@@ -395,7 +397,13 @@ beforeEach(async () => {
   discoverMachines = () => destinations;
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
-    ...["activity", "approvals", "approval_answers", "machine_cordons"],
+    ...[
+      "activity",
+      "approvals",
+      "approval_answers",
+      "machine_cordons",
+      "queue_machines",
+    ],
     ...["repo_texts", "repo_looks", "repo_folders"],
   ]) {
     await database.query(`delete from ${table}`);
@@ -6119,6 +6127,339 @@ const t3Projects = (repo?: string) =>
       : [],
     nextCursor: null,
   });
+
+test.each(["darwin", undefined])(
+  "a linked machine cannot take work before registration when it reports %s",
+  async (system) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { server, peer } = await connectWorkerMachines();
+    const original = server.state.instead;
+    server.state.instead = async (path, request) => {
+      if (request.headers.get("mcp-name") === "t3_environment_read") {
+        const { params } = await request.clone().json();
+        if (params.arguments.environmentId === peer.environmentId) {
+          return t3Result({
+            environmentId: peer.environmentId,
+            label: peer.label,
+            serverVersion: "0.1.18",
+            ...(system && { platform: { os: system } }),
+          });
+        }
+      }
+      return original?.(path, request);
+    };
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: [SONNET],
+    });
+    const primary = { environment: ENVIRONMENT, name: "workshop" };
+    await saveCordon(OWNER, primary, true);
+    const task = issue("Repair latch");
+    expect(await startPlan()).toBe("done");
+    expect(
+      server.state.used.some(({ tool }) => tool === "t3_thread_launch"),
+    ).toBe(false);
+    const waiting = (await app.overview(OWNER)).plans?.flatMap(
+      ({ tasks }) => tasks,
+    );
+    expect(
+      waiting?.find(({ task: name }) => name === task.identifier)?.is,
+    ).toMatch(/cordoned|in line/);
+    await saveCordon(OWNER, primary, false);
+    await look();
+    expect((await runOf(task)).startEnvironment).toBe(ENVIRONMENT);
+  },
+);
+
+async function testFleet() {
+  const { registerOverflow } = await import("../apps/mcp/db/cordons");
+  const { server, peer } = await connectWorkerMachines();
+  const laptop = {
+    ...peer,
+    environmentId: "travel-laptop",
+    label: "Travel laptop",
+  };
+  server.state.links = [laptop];
+  discoverMachines = () => [
+    { id: ENVIRONMENT, name: "Workshop", canStart: true },
+    ...server.state.links.map(({ environmentId, label, status }) => ({
+      id: environmentId,
+      name: label,
+      canStart: status === "reachable",
+    })),
+  ];
+  await app.saveSettings(OWNER, {
+    workers: 3,
+    models: [SONNET],
+  });
+  await registerOverflow(
+    OWNER,
+    { id: ENVIRONMENT, name: "Workshop" },
+    {
+      id: laptop.environmentId,
+      name: laptop.label,
+    },
+    3,
+  );
+  return { server, laptop };
+}
+
+test("queue capacity belongs to each machine through offline fallback and concurrent looks", async () => {
+  const { server, laptop } = await testFleet();
+  server.state.links = [{ ...laptop, status: "unreachable" }];
+  Array.from({ length: 6 }, (_, index) => issue(`Repair latch ${index}`));
+  const waiting = issue("Repair latch 6");
+  const pinned = issue("Run the long test suite");
+  pinned.labels = { nodes: [HEAVY_SUITE] };
+  expect(await startPlan()).toBe("done");
+  const placements = async () =>
+    (await runs())
+      .filter(({ state }) => state === "works")
+      .map(({ startEnvironment }) => startEnvironment);
+  expect(await placements()).toEqual(Array(3).fill(ENVIRONMENT));
+  expect((await runOf(pinned)).startEnvironment).toBe(ENVIRONMENT);
+  expect((await firstOf(waiting))?.workerRun ?? null).toBeNull();
+  expect(
+    server.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+  ).toHaveLength(3);
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
+
+  server.state.links = [laptop];
+  const now = new Date();
+  await Promise.all([
+    app.look(OWNER, now),
+    app.look(OWNER, now),
+    app.look(OWNER, now),
+  ]);
+  await settle();
+  expect((await placements()).filter((id) => id === ENVIRONMENT)).toHaveLength(
+    3,
+  );
+  expect(
+    (await placements()).filter((id) => id === laptop.environmentId),
+  ).toHaveLength(3);
+  expect(
+    server.state.threads.filter(({ title }) => title.includes("Repair latch")),
+  ).toHaveLength(5);
+  expect(
+    (await app.overview(OWNER)).capacityByMachine.map(({ busy, capacity }) => [
+      busy,
+      capacity,
+    ]),
+  ).toEqual([
+    [3, 3],
+    [3, 3],
+  ]);
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
+});
+
+test("a delegated reply waits on a cordoned machine and resumes its original worker", async () => {
+  const { saveCordon } = await import("../apps/mcp/db/cordons");
+  const { runDue } = await import("../apps/mcp/decisions/carry-out");
+  const { server } = await testFleet();
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  expect(run.startEnvironment).toBe(ENVIRONMENT);
+  const thread = server.state.threads.find(({ id }) =>
+    run.workerRun?.endsWith(`/${id}`),
+  );
+  if (!thread) throw new Error("Missing fake worker.");
+  const report = await machine();
+  const question = "Which bolts?";
+  ok(await report(REPORT, { run: run.id, is: "question", words: question }));
+  const [asked] = await waiting(RUN_ASKS);
+  if (!asked) throw new Error("Missing worker question.");
+  const target = { environment: ENVIRONMENT, name: "Workshop" };
+  await saveCordon(OWNER, target, true);
+
+  const original = thread.items.length;
+  const reply = "Use the long bolts.";
+  const result = await delegateDecision(asked.id, "answer", reply);
+  expect(result.isError).toBeFalsy();
+  expect(JSON.parse(result.text)).toMatchObject({ status: "answered" });
+  expect(thread.items).toHaveLength(original);
+  expect(await runOf(gate)).toMatchObject({
+    state: "asks",
+    answerDecisionId: null,
+  });
+
+  await saveCordon(OWNER, target, false);
+  await runDue(new Date(Date.now() + HOUR));
+  await settle();
+  expect(thread.items).toHaveLength(original + 1);
+  const delivered = thread.items.at(-1)?.text;
+  expect(delivered).toContain(`“Muse” for the owner answered:\n\n${reply}`);
+  expect(delivered).toContain(question);
+  expect(delivered).toContain(taskOf(run));
+  expect(await runOf(gate)).toMatchObject({
+    id: run.id,
+    state: "works",
+    workerRun: run.workerRun,
+    answerDecisionId: asked.id,
+  });
+  expect((await app.findDecision(OWNER, asked.id))?.status).toBe("done");
+});
+
+test("a failed overflow worker can retry on the primary, with the move noted", async () => {
+  const { server, laptop } = await testFleet();
+  const pins = Array.from({ length: 3 }, (_, index) =>
+    issue(`Run suite ${index}`),
+  );
+  const first = pins[0];
+  if (!first) throw new Error("Missing test fixture.");
+  for (const pinned of pins) pinned.labels = { nodes: [HEAVY_SUITE] };
+  const task = issue("Repair latch");
+  expect(await startPlan()).toBe("done");
+  const original = await runOf(task);
+  expect(original.startEnvironment).toBe(laptop.environmentId);
+  const report = await machine();
+  ok(
+    await report(REPORT, {
+      run: (await runOf(first)).id,
+      is: "done",
+      words: "Suite passed.",
+    }),
+  );
+  ok(
+    await report(REPORT, {
+      run: original.id,
+      is: "failed",
+      words: "Left a repro on the branch.",
+    }),
+  );
+  await look();
+  const retried = await runOf(task);
+  expect(retried).toMatchObject({
+    attempt: 2,
+    state: "works",
+    startEnvironment: ENVIRONMENT,
+  });
+  const thread = server.state.threads.find(({ id }) =>
+    retried.workerRun?.endsWith(`/${id}`),
+  );
+  expect(thread?.items[0]?.text).toContain(
+    "This retry is on a different machine",
+  );
+});
+
+test("an unregistered link does not hide a fully cordoned queue fleet", async () => {
+  const { saveCordon } = await import("../apps/mcp/db/cordons");
+  const { server, laptop } = await testFleet();
+  server.state.links.push({
+    ...laptop,
+    environmentId: "visitor",
+    label: "Visitor",
+  });
+  await saveCordon(OWNER, { environment: ENVIRONMENT, name: "Workshop" }, true);
+  await saveCordon(
+    OWNER,
+    { environment: laptop.environmentId, name: laptop.label },
+    true,
+  );
+  const summary = await app.overview(OWNER);
+  expect(summary.cordonedMachines.toSorted()).toEqual([
+    "Travel laptop",
+    "Workshop",
+  ]);
+});
+
+test("drain holds a place until the worker yields with a pushed checkpoint and resumes the same thread", async () => {
+  const { startDrain, saveCordon } = await import("../apps/mcp/db/cordons");
+  const { server, laptop } = await testFleet();
+  for (let index = 0; index < 3; index++) issue(`Run checks ${index}`);
+  const task = issue("Repair latch");
+  expect(await startPlan()).toBe("done");
+  const original = await runOf(task);
+  expect(original.startEnvironment).toBe(laptop.environmentId);
+  const thread = server.state.threads.find(({ id }) =>
+    original.workerRun?.endsWith(`/${id}`),
+  );
+  if (!thread) throw new Error("Missing fake worker.");
+  const target = { environment: laptop.environmentId, name: laptop.label };
+  await startDrain(OWNER, target, new Date(Date.now() - 6 * 60_000));
+  await look();
+  expect(thread.items.at(-1)?.text).toContain("Report the checkpoint");
+  expect((await runOf(task)).state).toBe("works");
+  expect(
+    (await app.overview(OWNER)).capacityByMachine.find(
+      ({ id }) => id === laptop.environmentId,
+    ),
+  ).toMatchObject({ timedOut: true, active: [task.identifier] });
+  server.state.links = [{ ...laptop, status: "unreachable" }];
+  await look();
+  expect(await runOf(task)).toMatchObject({
+    id: original.id,
+    workerRun: original.workerRun,
+  });
+  server.state.links = [laptop];
+  const report = await machine();
+  const checkpoint = {
+    run: original.id,
+    is: "checkpoint",
+    words: "Tests still need running.",
+    branch: "repair-latch",
+    commit: HEAD,
+  };
+  githubSays = (request) =>
+    request.url.endsWith("/commits/refs%2Fheads%2Frepair-latch")
+      ? new Response(FIRST)
+      : undefined;
+  expect(errorOf(await report(REPORT, checkpoint))).toBe("invalid_input");
+  githubSays = (request) =>
+    request.url.endsWith("/commits/refs%2Fheads%2Frepair-latch")
+      ? new Response(HEAD)
+      : undefined;
+  ok(await report(REPORT, checkpoint));
+  expect((await runOf(task)).state).toBe("works");
+  const respond = server.state.instead;
+  const every = app.patience.everyMs;
+  app.patience.everyMs = 10;
+  app.patience.stayMs = 2_000;
+  let reads = 0;
+  server.state.instead = async (path, request) => {
+    if (request.headers.get("mcp-name") === "t3_thread_read") {
+      const { params } = await request.clone().json();
+      if (params.arguments.threadId === thread.id && ++reads === 2) {
+        thread.status = "completed";
+      }
+    }
+    return respond?.(path, request);
+  };
+  try {
+    // A report can arrive before the worker has ended its turn. The
+    // background look observes the turn ending without waiting for cron.
+    const { lookSoon } = await import("../apps/mcp/queue/look");
+    lookSoon(OWNER);
+    await settle();
+  } finally {
+    server.state.instead = respond;
+    app.patience.everyMs = every;
+    app.patience.stayMs = 0;
+  }
+  expect(await runOf(task)).toMatchObject({
+    id: original.id,
+    state: "checkpoint",
+    checkpointCommit: HEAD,
+  });
+  const next = issue("Repair hinge");
+  expect(await startPlan()).toBe("done");
+  expect((await firstOf(next))?.workerRun ?? null).toBeNull();
+  expect(
+    server.state.used.filter(({ tool }) => tool === "t3_thread_interrupt"),
+  ).toHaveLength(0);
+  await saveCordon(OWNER, target, false);
+  await look();
+  expect(await runOf(task)).toMatchObject({
+    id: original.id,
+    state: "works",
+    workerRun: original.workerRun,
+  });
+  expect(thread.items.at(-1)?.text).toContain(
+    "Continue this task from the checkpoint you saved",
+  );
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
+});
 
 test.each(["offline", "failed probe"] as const)(
   "a cordoned linked machine leaves a worker place available during %s",

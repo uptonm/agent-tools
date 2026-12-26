@@ -7,13 +7,13 @@ import {
   runFailedAgain,
 } from "@agent-tools/github";
 import { MachineCordoned, NotSure, ToolError } from "@agent-tools/internal";
+import { resumeInPlace } from "../db/cordons";
 import { readPause } from "../db/pause";
 import {
   approvals,
   changeApprovedRun,
   changeRun,
   type Run,
-  type RunState,
   runIsApproved,
   type Stops,
   takeBack,
@@ -166,14 +166,13 @@ export async function lookAtPull(run: Run, now: Date): Promise<void> {
     toldAt: null,
     lastWords: null,
   } as const;
-  const from: readonly RunState[] = [run.state];
   if (!run.workerRun) {
     await end(run, "failed", now, {
       report: "The builder is gone. Go on from its pull request.",
     });
     return;
   }
-  if (!(await changeApprovedRun(run, from, works))) return;
+  if (!(await resumeInPlace(run, works))) return;
   try {
     await writeWorker(
       run,

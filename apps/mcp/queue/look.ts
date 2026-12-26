@@ -16,6 +16,8 @@ import {
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
+import { resumeInPlace } from "../db/cordons";
+import { destinationOf, fleet, occupied } from "../db/fleet";
 import { readPause } from "../db/pause";
 import {
   type Approved,
@@ -52,9 +54,11 @@ import {
   waitingFor,
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
+import { workerMachines } from "../machines/worker-machines";
 import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
+import { drainsOf, lookAtCheckpoint } from "./drain";
 import { effortOf } from "./effort";
 import { earlierPullOf, repoOf, reposOff } from "./github";
 import { pickupLabels } from "./labels";
@@ -97,6 +101,7 @@ import {
   couldStart,
   hasCurrentYes,
   isBlocked,
+  primaryOnly,
   retrySpecWithRun,
   stamp,
   taskContext,
@@ -123,6 +128,7 @@ import {
 /** Pause and the number of workers, asked right before each start: whatever runs the workers knows neither. */
 async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
   if (await isHeld(run.userId, run.plan)) return false;
+  if ((await fleet(run.userId)).length > 0) return true;
   return (await placeOf(run)) <= (await readSettings(run.userId)).workers;
 }
 
@@ -148,7 +154,16 @@ const waitsForDestination = ({
 
 async function jobOf(
   run: Pick<Run, "userId" | "id" | "text" | "model"> &
-    Partial<Pick<Run, "routing" | "startEnvironment" | "pendingLaunches">>,
+    Partial<
+      Pick<
+        Run,
+        | "routing"
+        | "startEnvironment"
+        | "pendingLaunches"
+        | "primaryOnly"
+        | "previousEnvironment"
+      >
+    >,
   repo: string | undefined,
 ) {
   const { userId, id: requestId, text, model } = run;
@@ -161,6 +176,10 @@ async function jobOf(
     model,
     effort,
     repo,
+    ...(run.primaryOnly && { primaryOnly: true }),
+    ...(run.previousEnvironment && {
+      previousEnvironment: run.previousEnvironment,
+    }),
     ...(run.startEnvironment && { environment: run.startEnvironment }),
     ...(run.pendingLaunches === null && { recoverPrimary: true as const }),
   };
@@ -187,6 +206,9 @@ async function releaseHandoff(
           requestId: pending.id,
           model: pending.model,
           text: pending.text,
+          ...(pending.previousEnvironment && {
+            previousEnvironment: pending.previousEnvironment,
+          }),
           ...(pending.startEnvironment && {
             environment: pending.startEnvironment,
           }),
@@ -231,7 +253,15 @@ async function send(
   > &
     Pick<Run, "plan" | "state" | "startedAt" | "toldAt"> &
     Partial<
-      Pick<Run, "reads" | "routing" | "startEnvironment" | "pendingLaunches">
+      Pick<
+        Run,
+        | "reads"
+        | "routing"
+        | "startEnvironment"
+        | "pendingLaunches"
+        | "primaryOnly"
+        | "previousEnvironment"
+      >
     >,
   repo: string | undefined,
   now: Date,
@@ -431,9 +461,7 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
  * it still waits for it. The run changes first and in one step, so two looks
  * at once write once. Nothing is written while the owner's agents are paused.
  *
- * It goes on even when every place is taken by now: its folder and its thread
- * are there. So for a while there can be one worker more than the owner set,
- * and nothing new starts until that's over.
+ * With per-machine capacity it goes on when a place opens in its original machine.
  */
 async function lookAtRequest(run: Run, request: string, now: Date) {
   const { userId, workerRun } = run;
@@ -455,7 +483,7 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
     lastWords: sendingRequest(request),
     workerTurn: sendingAnswer(),
   } as const;
-  if (!(await changeRun(run, ["asks"], going, run))) {
+  if (!(await resumeInPlace(run, going))) {
     return;
   }
   const claimed = { ...run, ...going };
@@ -632,7 +660,8 @@ async function begin(
       failed[0],
     );
     if (!choice) return "waiting";
-    const job = dispatchKey(picked.repo, choice.model);
+    const pin = primaryOnly(observed);
+    const job = dispatchKey(picked.repo, choice.model, pin);
     if (blockedJobs.has(job)) return "waiting";
     specs ??= noteOnSpecs(userId, picked.repo, id);
     inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
@@ -640,6 +669,10 @@ async function begin(
     const run = {
       ...{ userId, id, issueId: issue.id, task: issue.identifier },
       ...{ plan: picked.id, attempt: failed.length + 1, model: choice.model },
+      primaryOnly: pin,
+      previousEnvironment: before[0]
+        ? destinationOf(before[0], "") || null
+        : null,
       // The very text that the owner's yes was just compared with.
       text: textFor(
         observed,
@@ -717,14 +750,20 @@ async function letGo(
 }
 
 /** Repo and model both decide which machine can take a job. */
-const dispatchKey = (repo: string, model: string) =>
-  JSON.stringify([repo.toLowerCase(), model]);
+const dispatchKey = (repo: string, model: string, primaryOnly = false) =>
+  JSON.stringify([repo.toLowerCase(), model, primaryOnly]);
 
 /** Starts what's ready where a place is free, in Linear's order, and nothing in a repo that's off. Then notes whether anything more can start by itself. */
-async function fill(userId: string, now: Date): Promise<void> {
+async function fill(
+  userId: string,
+  now: Date,
+  onlyPrimary = false,
+): Promise<void> {
   const paused = await pausedPlans(userId);
   const settings = await readSettings(userId);
   const { workers, toldLowAt, restsSince } = settings;
+  const fleetSettings = await fleet(userId);
+  const primary = fleetSettings.find((machine) => machine.primary);
   const isOff = await reposOff(userId);
   const projects = settings.projects.filter(({ repo }) => !isOff(repo));
   const day = new Date(now.getTime() - 24 * HOUR_MS);
@@ -732,10 +771,10 @@ async function fill(userId: string, now: Date): Promise<void> {
   const open = runs.filter(({ endedAt }) => endedAt === null);
   const repoByPlan = new Map(projects.map(({ id, repo }) => [id, repo]));
   const blockedJobs = new Set(
-    open.filter(waitsForDestination).flatMap(({ plan, model }) => {
+    open.filter(waitsForDestination).flatMap(({ plan, model, primaryOnly }) => {
       if (paused.has(plan)) return [];
       const repo = repoByPlan.get(plan);
-      return repo ? [dispatchKey(repo, model)] : [];
+      return repo ? [dispatchKey(repo, model, primaryOnly)] : [];
     }),
   );
   const busy = new Set(open.map(({ issueId }) => issueId));
@@ -755,21 +794,33 @@ async function fill(userId: string, now: Date): Promise<void> {
   );
   let current: Promise<SelectionInputs> | undefined;
   const inputs = () => (current ??= routingInputs(userId, now, settings));
-  let free =
-    workers -
-    open.filter(
-      (run) =>
-        run.state === "works" ||
-        run.state === "handoff" ||
-        (run.state === "waits" && !waitsForDestination(run)),
-    ).length;
+  let free = primary
+    ? workers +
+      fleetSettings
+        .filter((machine) => !machine.primary)
+        .reduce((total, machine) => total + machine.capacity, 0) -
+      (await occupied(userId, primary.environment)).length
+    : workers -
+      open.filter(
+        (run) =>
+          run.state === "works" ||
+          run.state === "handoff" ||
+          (run.state === "waits" && !waitsForDestination(run)),
+      ).length;
   if (
     free > 0 &&
     line.some((issue) => !isBlocked(issue)) &&
     !(await readPause(userId)) &&
     (await workersOf(userId).blockedMachines()).length === 0
   ) {
-    for (const issue of line.filter((issue) => !isBlocked(issue))) {
+    const ready = line.filter(
+      (issue) => !isBlocked(issue) && (!onlyPrimary || primaryOnly(issue)),
+    );
+    if (primary)
+      ready.sort(
+        (one, other) => Number(primaryOnly(other)) - Number(primaryOnly(one)),
+      );
+    for (const issue of ready) {
       if (free <= 0) break;
       const yes = yeses.get(issue.id);
       const picked = projects.find(({ id }) => id === issue.plan);
@@ -798,6 +849,7 @@ async function fill(userId: string, now: Date): Promise<void> {
       }
     }
   }
+  if (onlyPrimary) return;
   // "The queue runs low": a place is free and nothing can start. Said once,
   // until it has been filled again, and only if something ran. A queue that's
   // low or has no model rests, whether anything ran or not: the net has
@@ -832,7 +884,23 @@ export async function look(userId: string, now: Date): Promise<void> {
   // Asked again here when the request got lost: a plan is never paused in silence.
   for (const run of await stopping(userId)) await askToGoOn(run);
   const isOff = await reposOff(userId);
-  for (const listed of await listRuns(userId, now)) {
+  const drains = await drainsOf(userId);
+  const configured = await fleet(userId);
+  const primary = configured.find((one) => one.primary);
+  const reachable =
+    primary &&
+    new Set(
+      (await workerMachines(userId))
+        .filter((machine) => machine.online ?? machine.canStart)
+        .map(({ id }) => id),
+    );
+  const flexible: { run: Run; repo: string | undefined }[] = [];
+  const listedRuns = await listRuns(userId, now);
+  if (primary)
+    listedRuns.sort(
+      (one, other) => Number(other.primaryOnly) - Number(one.primaryOnly),
+    );
+  for (const listed of listedRuns) {
     try {
       if (isSending(listed, now)) continue;
       if (
@@ -842,6 +910,17 @@ export async function look(userId: string, now: Date): Promise<void> {
         await recoverWorkerApprovals(userId, listed.agentId);
       }
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
+      const machine = destinationOf(listed, "");
+      if (
+        reachable &&
+        machine &&
+        (listed.workerRun || listed.pendingLaunches) &&
+        ["waits", "works", "asks", "checkpoint"].some(
+          (state) => state === listed.state,
+        ) &&
+        !reachable.has(machine)
+      )
+        continue;
       if (listed.state === "handoff") {
         await releaseHandoff(listed, now);
         continue;
@@ -861,6 +940,15 @@ export async function look(userId: string, now: Date): Promise<void> {
         }
         continue;
       }
+      if (
+        await lookAtCheckpoint(
+          listed,
+          drains,
+          now,
+          repo !== undefined && !isOff(repo),
+        )
+      )
+        continue;
       if (repo !== undefined && isOff(repo)) {
         // A worker that's there goes on. All else waits, and is no failed try.
         if (listed.state === "works") await lookAtWorker(listed, now);
@@ -891,6 +979,13 @@ export async function look(userId: string, now: Date): Promise<void> {
             })
           )
             await releaseHandoff(run, now);
+        } else if (
+          primary &&
+          !run.primaryOnly &&
+          run.pendingLaunches === 0 &&
+          run.startEnvironment === null
+        ) {
+          flexible.push({ run, repo });
         } else {
           await send(run, repo, now);
         }
@@ -902,6 +997,14 @@ export async function look(userId: string, now: Date): Promise<void> {
       }
     } catch (error) {
       console.error(`The queue couldn't look at a run: ${codeOf(error)}`);
+    }
+  }
+  if (flexible.length > 0) {
+    await fill(userId, now, true);
+    for (const { run, repo } of flexible) {
+      await send(run, repo, now).catch((error) =>
+        console.error(`The queue couldn't retry a launch: ${codeOf(error)}`),
+      );
     }
   }
   await fill(userId, now);
@@ -916,25 +1019,29 @@ async function ownersDue(): Promise<string[]> {
 }
 
 /**
- * After a merge, a look stays for the main branch's checks. So what the task
- * blocked starts right after them, and not with the net. Checks that take
- * longer are the net's, and so is a merge in a repo that's off now.
+ * After a merge or a checkpoint report, stay for the checks or the worker's
+ * turn to end. The next task or a finished drain can show before the net.
  */
-async function stayForMain(userId: string, until: number): Promise<void> {
-  const listMerged = async () => {
+async function stayForSettling(userId: string, until: number): Promise<void> {
+  const pending = async () => {
     const isOff = await reposOff(userId);
     return (await listRuns(userId, new Date())).filter(
-      ({ state, pullRequest }) =>
-        state === "merged" && !isOff(repoOf(pullRequest) ?? ""),
+      ({ state, pullRequest, checkpointedAt, resumedAt }) =>
+        (state === "merged" && !isOff(repoOf(pullRequest) ?? "")) ||
+        (state === "works" && checkpointedAt !== null && resumedAt === null),
     );
   };
-  let merged = await listMerged();
-  if (merged.length === 0) return;
+  let waiting = await pending();
+  if (waiting.length === 0) return;
   while (Date.now() + patience.everyMs < until) {
     await sleep(patience.everyMs);
-    for (const run of merged) await lookAtMain(run, new Date());
-    merged = await listMerged();
-    if (merged.length === 0) return look(userId, new Date());
+    const drains = await drainsOf(userId);
+    for (const run of waiting) {
+      if (run.state === "merged") await lookAtMain(run, new Date());
+      else await lookAtCheckpoint(run, drains, new Date(), false);
+    }
+    waiting = await pending();
+    if (waiting.length === 0) return look(userId, new Date());
   }
 }
 
@@ -943,7 +1050,7 @@ async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
   for (const userId of owners) {
     try {
       await look(userId, now);
-      await stayForMain(userId, until);
+      await stayForSettling(userId, until);
     } catch (error) {
       console.error(`The queue couldn't look: ${codeOf(error)}`);
     }

@@ -341,7 +341,7 @@ test("the site's own parts keep the rules, and its list is the connectors and th
   expect(problemsIn(real.own)).toEqual([]);
 });
 
-test("the Machines tool is available whichever of its files loads first", async () => {
+test("the Machines tools are available whichever of their files loads first", async () => {
   const repo = join(import.meta.dir, "..");
   const first = [...new Bun.Glob("apps/mcp/machines/*.ts").scanSync(repo)];
   expect(first).toContain("apps/mcp/machines/tools.ts");
@@ -362,7 +362,13 @@ test("the Machines tool is available whichever of its files loads first", async 
       return [file, await child.exited, output];
     }),
   );
-  expect(loaded).toEqual(first.map((file) => [file, 0, "machines_set_cordon"]));
+  expect(loaded).toEqual(
+    first.map((file) => [
+      file,
+      0,
+      "machines_set_cordon,machines_drain_machine",
+    ]),
+  );
 });
 
 test("a list of them keeps the rules, and the check finds what breaks them", () => {

@@ -94,6 +94,10 @@ beforeAll(async () => {
   await clients.saveSettings(browser, "t3-code", { address: T3_CODE_ADDRESS });
   await clients.connect(browser, "T3 Code", stack.t3Code.approve);
   await browser.submit(workerPage, ">Cordon machine<");
+  await database.query(
+    "insert into queue_machines (user_id, environment, name, is_primary, capacity) values ($1, $2, 'workshop', true, 0), ($1, 'studio-laptop', 'Studio laptop', false, 3)",
+    [OWNER, ENVIRONMENT],
+  );
   await clients.connectLinear(browser);
   await clients.saveSettings(browser, "vercel", {
     token: FAKE_VERCEL_TOKEN,
@@ -204,7 +208,8 @@ async function checkEverythingWorks() {
   expect(names).toContain("approval_answers");
   expect(names).toContain("artifact_provisioning");
   expect(names).toContain("machine_cordons");
-  expect(tables).toHaveLength(31);
+  expect(names).toContain("queue_machines");
+  expect(tables).toHaveLength(32);
   const { rows: cordons } = await database.query(
     "select user_id, environment from machine_cordons",
   );

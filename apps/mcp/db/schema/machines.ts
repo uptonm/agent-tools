@@ -2,6 +2,7 @@ import type { RootBy } from "@agent-tools/internal";
 import {
   boolean,
   index,
+  integer,
   pgTable,
   primaryKey,
   text,
@@ -32,6 +33,20 @@ export const machineCordons = pgTable(
     userId: text("user_id").notNull(),
     name: text("name").notNull(),
     environment: text("environment").notNull(),
+    drainAt: time("drain_at"),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.environment] })],
+);
+
+/** Queue destinations are identified by T3's stable environment ID. */
+export const queueMachines = pgTable(
+  "queue_machines",
+  {
+    userId: text("user_id").notNull(),
+    environment: text("environment").notNull(),
+    name: text("name").notNull(),
+    primary: boolean("is_primary").notNull(),
+    capacity: integer("capacity").notNull(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.environment] })],
 );

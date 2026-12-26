@@ -23,15 +23,33 @@ export function withWords({ lastWords }: Pick<Run, "lastWords">, words = "") {
 
 /**
  * Says which text the owner's yes is for: the issue, its title, its text and
- * its project. Anything else of an issue can change, and the yes stands.
+ * its project and any requirement to run on the always-on machine.
  */
 export const versionOf = ({
   id,
   title,
   description,
   plan,
-}: Pick<PlanIssue, "id" | "title" | "description" | "plan">) =>
-  stamp(id, title, description, plan ?? null);
+  labels = [],
+}: Pick<PlanIssue, "id" | "title" | "description" | "plan"> &
+  Partial<Pick<PlanIssue, "labels">>) =>
+  stamp(
+    id,
+    title,
+    description,
+    plan ?? null,
+    ...(primaryOnly({ labels }) ? ["primary-only"] : []),
+  );
+
+const LOCAL_WORK = [
+  "primary-only",
+  "home-connection",
+  "heavy-suite",
+  "scheduled-run",
+  "event-run",
+];
+export const primaryOnly = ({ labels }: Pick<PlanIssue, "labels">) =>
+  labels.some(({ name }) => LOCAL_WORK.includes(name));
 
 export const hasCurrentYes = (issue: PlanIssue, yes: Approved | undefined) =>
   yes?.version === versionOf(issue) &&

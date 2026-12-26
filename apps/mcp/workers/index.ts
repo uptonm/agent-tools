@@ -9,6 +9,7 @@ import {
   listCordons,
   releaseRefusedLaunch,
 } from "../db/cordons";
+import { fleet } from "../db/fleet";
 import { callOnHomeBox } from "../home-box/call";
 import { workerMachines } from "../machines/worker-machines";
 import type { Workers } from "./workers";
@@ -35,6 +36,21 @@ const runner = (userId: string) =>
     admit: (request, machine) => admitStart(userId, request, machine),
     releaseRefused: (request, machine) =>
       releaseRefusedLaunch(userId, request, machine),
+    async eligible(machine, primary) {
+      const machines = await fleet(userId);
+      if (machines.length > 0) {
+        return machines.some(({ environment }) => environment === machine.id);
+      }
+      // Preserve existing Linux and Windows destinations. A Mac link takes
+      // queue work only after the owner registers it. A link listing has no
+      // OS, so decide again on the destination's own reply before launch.
+      return (
+        primary ||
+        machine.system === undefined ||
+        machine.system === "linux" ||
+        machine.system === "win32"
+      );
+    },
   });
 
 /** What runs this user's workers. Another one would go in here, and nowhere else. */
@@ -45,10 +61,19 @@ export const workersOf = (
 } => ({
   ...runner(userId),
   async blockedMachines() {
-    const cordons = await listCordons(userId);
+    const [saved, registered] = await Promise.all([
+      listCordons(userId),
+      fleet(userId),
+    ]);
+    const configured = new Set(
+      registered.map(({ environment }) => environment),
+    );
+    const isEligible = (id: string) =>
+      configured.size === 0 || configured.has(id);
+    const cordons = saved.filter(({ environment }) => isEligible(environment));
     if (cordons.length === 0) return [];
     const machines = (await workerMachines(userId)).filter(
-      ({ canStart }) => canStart,
+      ({ id, canStart }) => canStart && isEligible(id),
     );
     // When the T3 Code host is down for maintenance, its saved cordon still
     // explains why no known worker machine is available.

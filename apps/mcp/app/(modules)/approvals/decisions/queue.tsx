@@ -73,7 +73,8 @@ export const PlanLine = ({
 
 /** A plan before it starts: what the one press does, and every task with its exact text, because the yes is for these words. */
 export function PlanDetails({ details }: { details: PlanToStart }) {
-  const { plan, repo, adds, isRepoOff, workers, pools, tasks } = details;
+  const { plan, repo, adds, isRepoOff, workers, usesFleet, pools, tasks } =
+    details;
   return (
     <>
       <div className={request.action}>
@@ -94,9 +95,11 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
           </p>
         )}
         <p className={request.note}>
-          {workers === 1
-            ? "1 worker runs at a time."
-            : `Up to ${workers} workers run at once.`}{" "}
+          {usesFleet
+            ? `The primary machine has ${count(workers, "worker place")}. Work that can run elsewhere also uses free places on other registered machines.`
+            : workers === 1
+              ? "1 worker runs at a time."
+              : `Up to ${workers} workers run at once.`}{" "}
           Each one gets the text below. A second try of a task also gets what
           the first one left: its pull request, its report, and what it asked
           with your answer.
@@ -106,11 +109,12 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
           Starting this plan approves the text and labels shown for each task.
         </p>
       </div>
-      {tasks.map(({ task, title, text, after, labels }) => (
+      {tasks.map(({ task, title, text, after, labels, primaryOnly }) => (
         <div key={task} className={request.action}>
           <span>
             {task}
             {after.length > 0 && `, after ${after.join(" and ")}`}
+            {primaryOnly && " · Primary machine only"}
           </span>
           <TaskLabels labels={labels} />
           <div className={request.text}>

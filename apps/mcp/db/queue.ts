@@ -457,6 +457,8 @@ export type NewRun = Pick<
       | "pullRequest"
       | "startedAt"
       | "addedBy"
+      | "primaryOnly"
+      | "previousEnvironment"
       | "routing"
       | "question"
       | "answer"
@@ -777,24 +779,27 @@ export async function changeApprovedRun(
   from: readonly RunState[],
   change: RunChange,
   asRead?: Partial<RunRead>,
-) {
-  return db().transaction(async (transaction) => {
-    const [yes] = await transaction
-      .select({ at: tasks.approvedAt })
-      .from(tasks)
-      .where(approvalForRun(run))
-      .for("update");
-    const [saved] = await transaction
-      .select({ withdrawn: runs.approvalWithdrawnAt })
-      .from(runs)
-      .where(and(eq(runs.userId, run.userId), eq(runs.id, run.id)))
-      .for("update");
-    return (
-      saved !== undefined &&
-      approvalStands(saved.withdrawn, yes?.at ?? null) &&
-      changeRun(run, from, change, asRead, transaction)
+  within?: Transaction,
+): Promise<boolean> {
+  if (!within)
+    return db().transaction((tx) =>
+      changeApprovedRun(run, from, change, asRead, tx),
     );
-  });
+  const [yes] = await within
+    .select({ at: tasks.approvedAt })
+    .from(tasks)
+    .where(approvalForRun(run))
+    .for("update");
+  const [saved] = await within
+    .select({ withdrawn: runs.approvalWithdrawnAt })
+    .from(runs)
+    .where(and(eq(runs.userId, run.userId), eq(runs.id, run.id)))
+    .for("update");
+  return (
+    saved !== undefined &&
+    approvalStands(saved.withdrawn, yes?.at ?? null) &&
+    changeRun(run, from, change, asRead, within)
+  );
 }
 
 /** Claim the end before moving Linear. The old run holds its place until both are saved. */
@@ -1277,6 +1282,9 @@ export type RunRead = Pick<
   | "workerRun"
   | "answerDecisionId"
   | "heardAt"
+  | "checkpointAskedAt"
+  | "checkpointedAt"
+  | "resumedAt"
 >;
 
 /**
@@ -1339,6 +1347,12 @@ export async function changeRun(
           : asRead.workerTurn === null
             ? isNull(runs.workerTurn)
             : eq(runs.workerTurn, asRead.workerTurn),
+        ...(["checkpointAskedAt", "checkpointedAt", "resumedAt"] as const).map(
+          (field) =>
+            asRead[field] === null
+              ? isNull(runs[field])
+              : asRead[field] && eq(runs[field], asRead[field]),
+        ),
       ),
     )
     .returning({ id: runs.id });
@@ -1537,7 +1551,14 @@ export async function ownersWithRuns(): Promise<string[]> {
     .where(
       or(
         inArray(runs.state, [
-          ...(["waits", "works", "handoff", "reported", "read"] as const),
+          ...([
+            "waits",
+            "works",
+            "handoff",
+            "reported",
+            "checkpoint",
+            "read",
+          ] as const),
           ...(["merging", "landing", "merged", "reverting"] as const),
         ]),
         and(eq(runs.state, "asks"), like(runs.lastWords, `${REQUEST}%`)),

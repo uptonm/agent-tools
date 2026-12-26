@@ -1,5 +1,7 @@
 import { NotSure } from "@agent-tools/internal";
 import { delegatedAnswers } from "../db/approval-answers";
+import { resumeInPlace } from "../db/cordons";
+import { fleet } from "../db/fleet";
 import { readPause } from "../db/pause";
 import {
   type Approved,
@@ -56,6 +58,7 @@ import {
   foundByEach,
   hasCurrentYes,
   NEVER,
+  primaryOnly,
   readersWords,
   stamp,
   taskContext,
@@ -104,6 +107,7 @@ export interface PlanToStart {
   readonly isRepoOff?: boolean;
   /** How many workers run at once. */
   readonly workers: number;
+  readonly usesFleet?: boolean;
   readonly pools: readonly {
     readonly name: PoolName;
     readonly models: readonly PlanModel[];
@@ -115,6 +119,7 @@ export interface PlanToStart {
     readonly text: string;
     /** The tasks that have to be done first. */
     readonly after: readonly string[];
+    readonly primaryOnly?: boolean;
     readonly labels: TaskLabelChips;
   }[];
 }
@@ -186,6 +191,7 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
   });
   const adds = !inQueue;
   const { workers } = settings;
+  const destinations = await fleet(userId);
   const configured = modelPools(settings);
   const names = new Set(
     waiting.flatMap(({ labels }) => {
@@ -202,8 +208,23 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
       pools,
       waiting.map(({ version, labels }) => [version, labels]),
     ],
+    ...(destinations.length === 0
+      ? []
+      : [
+          destinations
+            .map(({ environment, capacity }) => [environment, capacity])
+            .sort(),
+        ]),
   );
-  return { picked, adds, settings, waiting, version, pools };
+  return {
+    picked,
+    adds,
+    settings,
+    waiting,
+    version,
+    pools,
+    usesFleet: destinations.length > 0,
+  };
 }
 
 /** The owner's models in their order, as the page names them. While nobody can ask where they run, each is only its ID. */
@@ -236,17 +257,19 @@ export const startPlan: DecisionKind<PlanToStart> = {
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
-    const { picked, adds, settings, waiting, version, pools } = now;
+    const { picked, adds, settings, waiting, version, pools, usesFleet } = now;
     const tasks = waiting.map(({ issue, labels }) => ({
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
       labels: labelChips(labels.linear, labels.routing),
+      ...(primaryOnly(issue) && { primaryOnly: true }),
     }));
     const isOff = (await reposOff(asked.userId))(picked.repo);
     const details = {
       ...{ plan: picked.name, repo: picked.repo, adds },
       ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },
+      ...(usesFleet && { usesFleet }),
       pools: await shownPools(asked.userId, pools),
     };
     // The project's name is Linear's, so it's in the details and not here.
@@ -424,17 +447,26 @@ async function sendAnswer(
     lastWords: SENDING,
     workerTurn: sendingAnswer(),
   } as const;
-  if (!(await changeRun(run, ["asks"], going, run))) {
+  if (!(await resumeInPlace(run, going))) {
     const current = await findRun(userId, about);
     if (current?.answerDecisionId === id) return undefined;
     if (
-      current?.state === "asks" &&
-      isOfKind(current, kind) &&
-      versionOfQuestion(current) === version
+      current?.state !== "asks" ||
+      requestOf(current) !== undefined ||
+      !isOfKind(current, kind) ||
+      versionOfQuestion(current) !== version
     ) {
-      throw changedSince("What it asks");
+      throw new NoLongerWaiting(changedSince("What it asks").message);
     }
-    throw new NoLongerWaiting();
+    if (delegated && delegated.agentId === current.agentId) {
+      throw new NotAgain(
+        "You can't answer a request you made yourself.",
+        "ours",
+      );
+    }
+    throw new NotNow(
+      "The worker's machine has no place for it right now. Your answer can be sent when a place opens.",
+    );
   }
   const claim = {
     workerRun: run.workerRun,
