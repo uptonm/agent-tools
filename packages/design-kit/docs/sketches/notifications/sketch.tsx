@@ -14,8 +14,9 @@ import {
   Sidebar,
   Spinner,
   Switch,
+  TextLink,
 } from "@agent-tools/design-kit";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 
 interface Device {
@@ -170,29 +171,46 @@ function History({ empty }: { empty: boolean }) {
           New requests will appear here once a device is set up.
         </EmptyState>
       ) : (
-        <ul className="history">
-          {history.map((notice) => (
-            <li key={notice.id}>
-              <a href={`/history/${notice.id}`} className="history-link">
-                <div className="history-meta">
-                  <Reason index={notice.kind} />
-                  <time>{notice.when}</time>
-                </div>
-                <strong>{notice.title}</strong>
-                <div className="history-meta">
-                  <span>Chrome · iPad · iPhone</span>
-                  <span className="warning">
-                    {notice.chrome.startsWith("Opened")
-                      ? "Opened · "
-                      : "2 delivered · "}
-                    1 failed
-                  </span>
-                </div>
-                <Icon name="chevron-right" size={16} />
-              </a>
-            </li>
+        <div className="history">
+          {["Today", "Yesterday"].map((day) => (
+            <section key={day} className="history-day">
+              <h3>
+                <Icon name="clock" size={14} />
+                {day}
+              </h3>
+              <ul>
+                {history
+                  .filter(({ when }) => when.startsWith(day))
+                  .map((notice) => (
+                    <li key={notice.id}>
+                      <a
+                        href={`/history/${notice.id}`}
+                        className="history-link"
+                      >
+                        <time>{notice.when.split(", ")[1]}</time>
+                        <div className="history-copy">
+                          <div className="history-title">
+                            <Reason index={notice.kind} />
+                            <strong>{notice.title}</strong>
+                          </div>
+                          <span>{notice.agent} · Chrome, iPad, iPhone</span>
+                        </div>
+                        <div className="history-status">
+                          <span>
+                            {notice.chrome.startsWith("Opened")
+                              ? "Opened"
+                              : "2 delivered"}
+                          </span>
+                          <span className="warning">1 failed</span>
+                        </div>
+                        <Icon name="chevron-right" size={15} />
+                      </a>
+                    </li>
+                  ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
     </Card>
   );
@@ -202,17 +220,18 @@ function HistoryDetail({ notice }: { notice: Notice }) {
   return (
     <main className="layout detail">
       <BackLink href="/">Notifications</BackLink>
-      <Card title={<h2>{notice.title}</h2>}>
+      <header className={`receipt reason-${notice.kind}`}>
         <div className="history-meta">
           <Reason index={notice.kind} />
           <span>
             {notice.agent} · {notice.when}
           </span>
         </div>
-        <p className="detail-note">{notice.note}</p>
-      </Card>
+        <h2>{notice.title}</h2>
+        <p>{notice.note}</p>
+      </header>
       <Card flush title={<h2>Delivery by device</h2>}>
-        <ul className="outcomes">
+        <ul className="outcomes receipt-outcomes">
           <li>
             <strong>Chrome on a Mac</strong>
             <span>{notice.chrome}</span>
@@ -456,6 +475,48 @@ function DeliveryHelp() {
   );
 }
 
+function HealthOverview({ rows }: { rows: readonly Device[] }) {
+  const off = rows.filter(({ isOn }) => !isOn).length;
+  const failed = rows.filter(({ isOn, isFailing }) => isOn && isFailing).length;
+  const ready = rows.length - off - failed;
+  const style = {
+    "--ready-share": `${(ready / rows.length) * 100}%`,
+    "--on-share": `${((ready + failed) / rows.length) * 100}%`,
+  } as CSSProperties;
+  return (
+    <section className="health-overview" aria-labelledby="health-heading">
+      <div className="health-heading">
+        <span className="health-ring" style={style} aria-hidden="true">
+          <Icon name="bell" size={18} />
+        </span>
+        <h2 id="health-heading">Delivery health</h2>
+      </div>
+      <dl className="health-counts">
+        <div>
+          <dt>Ready</dt>
+          <dd className="good">{ready}</dd>
+        </div>
+        <div>
+          <dt>
+            {failed ? (
+              <TextLink href="/delivery-help" tone="quiet" inline>
+                Needs repair
+              </TextLink>
+            ) : (
+              "Needs repair"
+            )}
+          </dt>
+          <dd className={failed ? "warning" : ""}>{failed}</dd>
+        </div>
+        <div>
+          <dt>Off</dt>
+          <dd>{off}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 export function Notifications() {
   const scene = location.pathname.slice(1);
   const loading = scene === "loading";
@@ -555,34 +616,15 @@ export function Notifications() {
           </main>
         ) : (
           <main className="layout overview">
+            {!loading && total > 0 && !blocked && !unsupported && (
+              <HealthOverview rows={rows} />
+            )}
+            <section className="history-column" aria-label="History">
+              <History empty={scene === "empty" || scene === "nothing-sent"} />
+            </section>
             <section className="destinations" aria-label="Delivery settings">
               {home && <HomeScreen />}
-              <Card
-                flush
-                title={<h2>Where they go</h2>}
-                actions={
-                  !loading &&
-                  total > 0 && (
-                    <span className="summary">
-                      <svg
-                        className="ring"
-                        viewBox="0 0 16 16"
-                        aria-hidden="true"
-                      >
-                        <circle cx="8" cy="8" r="6" />
-                        <circle
-                          cx="8"
-                          cy="8"
-                          r="6"
-                          pathLength="1"
-                          strokeDasharray={`${enabled / total} 1`}
-                        />
-                      </svg>
-                      {enabled} of {total} on
-                    </span>
-                  )
-                }
-              >
+              <Card flush title={<h2>Where they go</h2>}>
                 {loading && (
                   <div className="loading" role="status">
                     <Spinner size={16} label="Looking at this browser" />{" "}
@@ -673,8 +715,7 @@ export function Notifications() {
                 )}
               </Card>
             </section>
-            <section className="history-column" aria-label="History and sound">
-              <History empty={scene === "empty" || scene === "nothing-sent"} />
+            <section className="delivery-column" aria-label="Reasons and sound">
               <DeliveryNotes openSettings={openSettings} />
             </section>
           </main>
