@@ -1,9 +1,30 @@
 import { expect, test } from "bun:test";
 import { answer } from "../apps/cli/serve/answer";
 import { sonos } from "../packages/sonos";
+import { api } from "../packages/sonos/api";
 import { soapRequest } from "../packages/sonos/soap";
 import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { checkLocalApi } from "./local-api-case";
+
+test("Sonos keeps open-ended setup out and treats supplied media links as private inputs", () => {
+  for (const path of [
+    "/soap/DeviceProperties/EnterConfigMode",
+    "/soap/ZoneGroupTopology/BeginSoftwareUpdate",
+    "/soap/SystemProperties/GetString",
+  ]) {
+    expect(api.leftOut).toContainEqual({ method: "POST", path });
+  }
+  const autoplay = api.calls.find(
+    ({ path }) => path === "/soap/AVTransport/StartAutoplay",
+  );
+  expect(autoplay?.group).toBe("sonos/media-links");
+  expect(
+    autoplay?.inputs.find(({ name }) => name === "ProgramURI")?.secret,
+  ).toBe(true);
+  expect(
+    api.config.groups.find(({ name }) => name === autoplay?.group)?.mostIs,
+  ).toBe("ask");
+});
 
 test("a Sonos API read uses SOAP and a speaker selected by ID at home", async () => {
   const fake = startFakeSonos();

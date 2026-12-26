@@ -15,5 +15,8 @@ export const api: ApiConnector = {
   config,
   update: description.update,
   send,
-  secretField: (_path, name) => /^webhook[_-]?id$/i.test(name),
+  secretField: (path, name) =>
+    /^webhook[_-]?id$/i.test(name) ||
+    (path === "/api/config/core/check_config" &&
+      /^(?:errors|warnings)$/.test(name)),
 };

@@ -105,19 +105,24 @@
                   "NumberOfURIs": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 4294967295
+                    "maximum": 4294967295,
+                    "writeOnly": true
                   },
                   "EnqueuedURIs": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "EnqueuedURIsMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "ContainerURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "ContainerMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "DesiredFirstTrackNumberEnqueued": {
                     "type": "integer",
@@ -229,10 +234,12 @@
                     "maximum": 4294967295
                   },
                   "EnqueuedURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "EnqueuedURIMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "DesiredFirstTrackNumberEnqueued": {
                     "type": "integer",
@@ -348,10 +355,12 @@
                     "maximum": 4294967295
                   },
                   "EnqueuedURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "EnqueuedURIMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "AddAtIndex": {
                     "type": "integer",
@@ -610,10 +619,12 @@
                     "type": "string"
                   },
                   "CurrentURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentURIMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "SleepTimerState": {
                     "type": "string"
@@ -622,7 +633,8 @@
                     "type": "string"
                   },
                   "StreamRestartState": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentQueueTrackList": {
                     "type": "string"
@@ -728,10 +740,12 @@
                     "type": "string"
                   },
                   "CurrentURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentURIMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "SleepTimerState": {
                     "type": "string"
@@ -740,7 +754,8 @@
                     "type": "string"
                   },
                   "StreamRestartState": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentAVTTrackList": {
                     "type": "string"
@@ -850,10 +865,12 @@
                     "type": "string"
                   },
                   "NewTransportSettings": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentAVTransportURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "RestartSink": {
                     "type": "boolean"
@@ -940,10 +957,12 @@
                     "maximum": 4294967295
                   },
                   "NewTransportSettings": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentAVTransportURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": [
@@ -1125,10 +1144,12 @@
                     "type": "string"
                   },
                   "EnqueuedURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "EnqueuedURIMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": [
@@ -1601,16 +1622,20 @@
                       "type": "string"
                     },
                     "CurrentURI": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "CurrentURIMetaData": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "NextURI": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "NextURIMetaData": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "PlayMedium": {
                       "type": "string"
@@ -1706,10 +1731,12 @@
                       "type": "string"
                     },
                     "TrackMetaData": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "TrackURI": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "RelTime": {
                       "type": "string"
@@ -2234,7 +2261,8 @@
                     "maximum": 4294967295
                   },
                   "DeletedURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": ["InstanceID", "DeletedURI"]
@@ -3022,10 +3050,12 @@
                     "type": "string"
                   },
                   "ProgramURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "ProgramMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "PlayMode": {
                     "type": "string"
@@ -3290,10 +3320,12 @@
                     "maximum": 4294967295
                   },
                   "CurrentURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentURIMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": ["InstanceID", "CurrentURI", "CurrentURIMetaData"]
@@ -3449,10 +3481,12 @@
                     "maximum": 4294967295
                   },
                   "NextURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "NextURIMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": ["InstanceID", "NextURI", "NextURIMetaData"]
@@ -3621,7 +3655,7 @@
     "/soap/AVTransport/StartAutoplay": {
       "post": {
         "operationId": "AVTransport_StartAutoplay",
-        "summary": "Start Autoplay",
+        "summary": "Play a supplied media link automatically",
         "description": "A local SOAP action. Availability depends on the speaker model and software.",
         "tags": ["AVTransport"],
         "x-sonos-soap": {
@@ -3686,10 +3720,12 @@
                     "maximum": 4294967295
                   },
                   "ProgramURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "ProgramMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "Volume": {
                     "type": "integer",
@@ -3876,10 +3912,12 @@
                     "type": "string"
                   },
                   "ProgramURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "ProgramMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "PlayMode": {
                     "type": "string"
@@ -5058,10 +5096,12 @@
                     "type": "string"
                   },
                   "ProgramURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "ProgramMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "PlayMode": {
                     "type": "string"
@@ -5420,7 +5460,8 @@
                   "type": "object",
                   "properties": {
                     "CurrentTransportSettings": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     }
                   }
                 }
@@ -5787,7 +5828,8 @@
                   "type": "object",
                   "properties": {
                     "Result": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "NumberReturned": {
                       "type": "integer",
@@ -5908,7 +5950,8 @@
                       "type": "string"
                     },
                     "Result": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     }
                   }
                 }
@@ -5927,7 +5970,8 @@
                     "type": "string"
                   },
                   "Elements": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": ["ContainerID", "Elements"]
@@ -6898,10 +6942,12 @@
                     "type": "string"
                   },
                   "CurrentTagValue": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "NewTagValue": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": ["ObjectID", "CurrentTagValue", "NewTagValue"]
@@ -9017,10 +9063,12 @@
                   "type": "object",
                   "properties": {
                     "CurrentTransportSettings": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "CurrentURI": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "GroupUUIDJoined": {
                       "type": "string"
@@ -9029,7 +9077,8 @@
                       "type": "boolean"
                     },
                     "VolumeAVTransportURI": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     }
                   }
                 }
@@ -10597,10 +10646,12 @@
                     "maximum": 4294967295
                   },
                   "ContainerURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "ContainerMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "DesiredFirstTrackNumberEnqueued": {
                     "type": "integer",
@@ -10613,10 +10664,12 @@
                   "NumberOfURIs": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 4294967295
+                    "maximum": 4294967295,
+                    "writeOnly": true
                   },
                   "EnqueuedURIsAndMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": [
@@ -10729,10 +10782,12 @@
                     "maximum": 4294967295
                   },
                   "EnqueuedURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "EnqueuedURIMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "DesiredFirstTrackNumberEnqueued": {
                     "type": "integer",
@@ -10813,7 +10868,8 @@
                       "maximum": 4294967295
                     },
                     "QueueOwnerContext": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     }
                   }
                 }
@@ -10947,7 +11003,8 @@
                   "type": "object",
                   "properties": {
                     "Result": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "NumberReturned": {
                       "type": "integer",
@@ -11072,7 +11129,8 @@
                     "type": "string"
                   },
                   "QueueOwnerContext": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "QueuePolicy": {
                     "type": "string"
@@ -11463,10 +11521,12 @@
                     "maximum": 4294967295
                   },
                   "ContainerURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "ContainerMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentTrackIndex": {
                     "type": "integer",
@@ -11479,10 +11539,12 @@
                   "NumberOfURIs": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 4294967295
+                    "maximum": 4294967295,
+                    "writeOnly": true
                   },
                   "EnqueuedURIsAndMetaData": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": [
@@ -12660,7 +12722,8 @@
                     "type": "boolean"
                   },
                   "ProgramURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": [
@@ -14076,7 +14139,8 @@
                     "type": "string"
                   },
                   "RedirectURI": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "UserIdHashCode": {
                     "type": "string"
@@ -15684,7 +15748,8 @@
                   "type": "object",
                   "properties": {
                     "CurrentTransportSettings": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     }
                   }
                 }
@@ -15931,7 +15996,8 @@
                 "type": "object",
                 "properties": {
                   "UpdateURL": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "Flags": {
                     "type": "integer",
@@ -16000,7 +16066,8 @@
                   "type": "object",
                   "properties": {
                     "UpdateItem": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     }
                   }
                 }

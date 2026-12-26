@@ -190,7 +190,7 @@ for name, (singular, plural, tag) in collection_names.items():
                 schema = field(types[kind])
                 if row.get("maxSelect", 1) > 1:
                     schema = field("array", items=schema)
-                if name == "user_settings" and key == "settings":
+                if (name, key) in {("user_settings", "settings"), ("network_monitors", "target")}:
                     schema["writeOnly"] = True
                 fields[key] = schema
                 if verb == "create" and row.get("required"):

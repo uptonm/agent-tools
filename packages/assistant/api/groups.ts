@@ -7,6 +7,8 @@ export const groups: readonly ApiGroup[] = [
     name: "assistant/states",
     label: "States and events in your home",
     careful: "Can trigger automations",
+    mostIs: "ask",
+    note: "Removing an entity state can trigger automations that watch it.",
   },
   {
     name: "assistant/logs",

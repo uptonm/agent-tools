@@ -40,6 +40,30 @@ export const send: ApiConnector["send"] = async (request, context) => {
     { address, acceptSelfSigned, ...signIn },
     ...(accessToken ? [accessToken] : password ? [password] : []),
   );
+  if (
+    /^\/api\/beszel\/test-(?:heartbeat|notification)$/.test(request.path) &&
+    (reply.response.ok || reply.response.status >= 400)
+  ) {
+    // Both endpoints use an error string that can include the full destination.
+    // Return the outcome in its place, including when the HTTP status was 200.
+    const result = z
+      .object({ err: z.literal(false) })
+      .safeParse(await reply.response.json().catch(() => undefined));
+    const sent = reply.response.ok && result.success;
+    return {
+      ...reply,
+      response: Response.json(
+        { sent },
+        {
+          status: reply.response.ok
+            ? sent
+              ? 200
+              : 400
+            : reply.response.status,
+        },
+      ),
+    };
+  }
   if (request.path !== "/api/beszel/containers/info" || !reply.response.ok) {
     return reply;
   }

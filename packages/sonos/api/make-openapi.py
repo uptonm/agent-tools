@@ -53,6 +53,9 @@ def fields(examples, direction):
         for name, kind in signature.items():
             if all_fields.get(name) != kind:
                 raise ValueError(f"Review the variants of {name}.")
+    for name, kind in all_fields.items():
+        if re.search(r'(?:URI|URIs|URL|Metadata)$|^(?:CurrentTagValue|NewTagValue|Elements|QueueOwnerContext|NewTransportSettings|CurrentTransportSettings|StreamRestartState|UpdateItem|Result)$', name, re.I):
+            kind["writeOnly" if direction == "inputs" else "x-sensitive"] = True
     return all_fields, [name for name in all_fields if name in required]
 
 
@@ -74,6 +77,8 @@ for (name, action), examples in sorted(samples.items()):
         group = "SoftwareUpdates"
     label = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", action)
     label = re.sub(r"([A-Z])([A-Z][a-z])", r"\1 \2", label)
+    if action == "StartAutoplay":
+        label = "Play a supplied media link automatically"
     operation = {
         "operationId": f"{name}_{action}",
         "summary": label,

@@ -1099,7 +1099,8 @@
                     "type": "string"
                   },
                   "target": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "protocol": {
                     "type": "string"
@@ -1205,7 +1206,8 @@
                     "type": "string"
                   },
                   "target": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "protocol": {
                     "type": "string"

@@ -5,6 +5,8 @@ export const groups: readonly ApiGroup[] = [
     name: "sonos/alarms",
     label: "Alarms, clocks and time zones",
     careful: "Changes alarm timing",
+    mostIs: "ask",
+    note: "Changing the household clock or an alarm can change when the speakers wake you.",
   },
   {
     name: "sonos/playback",
@@ -15,6 +17,13 @@ export const groups: readonly ApiGroup[] = [
     name: "sonos/queue",
     label: "Play queues and saved playlists",
     careful: "Changes play queues",
+  },
+  {
+    name: "sonos/media-links",
+    label: "Play and queue supplied media links",
+    careful: "Plays any link",
+    mostIs: "ask",
+    note: "These calls can make speakers fetch a supplied media address or change where it plays.",
   },
   {
     name: "sonos/volume",
@@ -92,7 +101,28 @@ const groupFor: Readonly<Record<string, string>> = {
   ZoneGroupTopology: "groups",
 };
 
+const mediaLinks = new Set([
+  "/soap/AVTransport/AddMultipleURIsToQueue",
+  "/soap/AVTransport/AddURIToSavedQueue",
+  "/soap/AVTransport/BecomeGroupCoordinator",
+  "/soap/AVTransport/BecomeGroupCoordinatorAndSource",
+  "/soap/AVTransport/ChangeCoordinator",
+  "/soap/AVTransport/ChangeTransportSettings",
+  "/soap/AVTransport/CreateSavedQueue",
+  "/soap/AVTransport/RunAlarm",
+  "/soap/AVTransport/SetNextAVTransportURI",
+  "/soap/AVTransport/StartAutoplay",
+  "/soap/Queue/AddMultipleURIs",
+  "/soap/Queue/AddURI",
+  "/soap/Queue/ReplaceAllTracks",
+  "/soap/RenderingControl/RampToVolume",
+]);
+
 export const group: ApiConfig["group"] = ({ path }, [tag]) => {
+  if (mediaLinks.has(path)) return "sonos/media-links";
+  if (/^\/soap\/GroupManagement\/(?:Add|Remove)Member$/.test(path)) {
+    return "sonos/system";
+  }
   if (/^\/soap\/AVTransport\/(?:\w*Queue|\w*Queue\w+)$/.test(path))
     return "sonos/queue";
   if (tag === "AVTransport" && /(?:Alarm|SleepTimer)/.test(path))
