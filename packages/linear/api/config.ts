@@ -17,7 +17,11 @@ export const config: ApiConfig = {
   bodySecret: ({ path }, name) =>
     path.startsWith("/mutation/") &&
     (/^(?:code|oAuthCode|codeVerifier)$/i.test(name) ||
-      (path.startsWith("/mutation/webhook") && name === "url")),
+      (path.startsWith("/mutation/webhook") &&
+        (name === "url" || name === "secret")) ||
+      (path === "/mutation/pushSubscriptionCreate" &&
+        (name === "data" || name === "encryptionKey")) ||
+      (path === "/mutation/emailUnsubscribe" && name === "token")),
   careful: ({ path }) => {
     if (path.endsWith("/createCsvExportReport"))
       return "Emails a workspace export";

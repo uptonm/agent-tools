@@ -210,3 +210,21 @@ test("Linear selects only the names and identifiers of related types", () => {
     "{ __typename person { __typename name issue { id title } } otherIssue { id title } }",
   );
 });
+
+test("Linear masks the serialized credentials of a push subscription", () => {
+  const call = callFor("/mutation/pushSubscriptionCreate", "POST");
+  const masked = generated.byName.get(call.name)?.inputForApproval?.(
+    "input",
+    JSON.stringify({
+      type: "web",
+      data: JSON.stringify({
+        endpoint: "https://push.example.invalid/fixture-endpoint",
+        keys: { auth: "fixture-auth" },
+      }),
+      encryptionKey: "fixture-encryption-key",
+    }),
+  );
+  expect(masked).toContain('"type":"web"');
+  expect(masked).toContain("[hidden,");
+  expect(masked).not.toContain("fixture-");
+});
