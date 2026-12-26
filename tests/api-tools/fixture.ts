@@ -20,6 +20,7 @@ export const config: ApiConfig = {
   readPosts: [
     { method: "POST", path: "/search/run", reason: "only looks up matches" },
     { method: "POST", path: "/lookup/{part}", reason: "only looks up a part" },
+    { method: "POST", path: "/events/query", reason: "only looks up events" },
   ],
   headers: ["X-Api-Version"],
 };

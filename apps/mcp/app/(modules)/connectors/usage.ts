@@ -1,4 +1,6 @@
+import { connectors } from "@agent-tools/catalog";
 import type { Connector } from "@agent-tools/internal";
+import { loadApi } from "../../../access/api-catalog";
 import { mayCall } from "../../../access/may-call";
 import { listLastCalls } from "../../../db/activity";
 import { listAgents } from "../../../db/agents";
@@ -23,15 +25,40 @@ export async function readUsage(
     isWaiting: false,
     permissions,
   }));
-  return (connector) => ({
-    agents: callers.filter((caller) =>
-      connector.tools.some(
-        (tool) => mayCall(caller, connector, tool) !== "refuse",
-      ),
-    ).length,
-    // The newest call comes first.
-    lastUsedAt: lastCalls.find(({ tool }) =>
-      connector.tools.some(({ name }) => name === tool),
-    )?.lastAt,
-  });
+  const loaded = new Map(
+    (
+      await Promise.all(
+        connectors.flatMap((connector) => {
+          const pending = loadApi(connector);
+          return pending
+            ? [
+                pending.then(
+                  (api) => [connector.service, api] as const,
+                  () => [connector.service, undefined] as const,
+                ),
+              ]
+            : [];
+        }),
+      )
+    ).filter((entry) => entry[1]),
+  );
+  return (connector) => {
+    const api = loaded.get(connector.service);
+    const names = new Set([
+      ...connector.tools.map(({ name }) => name),
+      ...(api?.tools.map(({ name }) => name) ?? []),
+    ]);
+    return {
+      agents: callers.filter(
+        (caller) =>
+          connector.tools.some(
+            (tool) => mayCall(caller, connector, tool) !== "refuse",
+          ) ||
+          api?.tools.some(
+            (tool) => mayCall(caller, api.toolbox, tool) !== "refuse",
+          ),
+      ).length,
+      lastUsedAt: lastCalls.find(({ tool }) => names.has(tool))?.lastAt,
+    };
+  };
 }

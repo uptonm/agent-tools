@@ -19,7 +19,14 @@ export async function setApiPermission(form: FormData) {
     (each) => each.service === service,
   );
   const loaded = connector && (await loadApi(connector));
-  if (!loaded || form.get("version") !== String(loaded.api.update)) {
+  const drawn = Number(form.get("upTo"));
+  if (
+    !loaded ||
+    form.get("version") !== String(loaded.api.update) ||
+    !Number.isSafeInteger(drawn) ||
+    drawn < 1 ||
+    drawn > loaded.api.update
+  ) {
     throw new Error("The API tools changed. Open the page again.");
   }
   const name = form.get("tool");
@@ -31,6 +38,8 @@ export async function setApiPermission(form: FormData) {
       form.get("setting") === "reset"
         ? undefined
         : setting.parse(form.get("setting"));
+    if (chosen === "allow" && tool.fromApi.mostIs === "ask")
+      throw new Error("This group has no Allow.");
     await withdrawEmpty(
       await editPermissions(user, id, (now) =>
         change(now, {
@@ -51,6 +60,11 @@ export async function setApiPermission(form: FormData) {
     await withdrawEmpty(
       await editPermissions(user, id, (now) => {
         const changes = picked.flatMap((group): Change[] => {
+          const declared = loaded.api.config.groups.find(
+            ({ name }) => name === group,
+          );
+          if (next === "allow" && declared?.mostIs === "ask")
+            throw new Error("This group has no Allow.");
           const before = now.groups?.get(group);
           if (column && next)
             return [
@@ -58,7 +72,7 @@ export async function setApiPermission(form: FormData) {
                 group,
                 setting: {
                   ...(before ?? OFF),
-                  upTo: before?.upTo ?? loaded.api.update,
+                  upTo: before?.upTo ?? drawn,
                   [column]: next,
                 },
               },
@@ -67,7 +81,7 @@ export async function setApiPermission(form: FormData) {
             ? [
                 {
                   group,
-                  setting: { ...before, upTo: loaded.api.update },
+                  setting: { ...before, upTo: drawn },
                 },
               ]
             : [];
