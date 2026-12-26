@@ -54,7 +54,7 @@ export const repoFolders = pgTable(
     problem: text("problem"),
     /** Since when it waits to be read, because a look had no time left for it. */
     skippedAt: time("skipped_at"),
-    /** Since when GitHub doesn't list the repo any more. */
+    /** Since when a look doesn't find the repo any more: it isn't on GitHub's list, or the owner switched it off. */
     goneSince: time("gone_since"),
   },
   (table) => [

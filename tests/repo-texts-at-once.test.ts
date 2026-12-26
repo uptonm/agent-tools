@@ -7,6 +7,7 @@ import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { switchReposOn } from "./switch-repos-on";
 
 // Agents, the owner, the clock and others who push, all at once and in any
 // order, on a real Postgres and a fake GitHub. Whatever happened, each commit
@@ -94,6 +95,7 @@ async function round(seed: number): Promise<string[]> {
     [ONE]: textOf("One"),
     [TWO]: textOf("Two"),
   });
+  await switchReposOn(database, OWNER, repo);
   const placeOf = (path: string) => `${repo.id}/${path}`;
   const lookAgain = async () => {
     await database.query("update repo_looks set looked_at = '2026-12-01'");

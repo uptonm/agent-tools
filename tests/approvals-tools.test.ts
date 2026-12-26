@@ -23,6 +23,7 @@ import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { FAKE_KEY } from "./fake-linear";
 import { codeIn, importsOf } from "./imports";
 import { callAs, connectAs } from "./mcp-caller";
+import { switchReposOn } from "./switch-repos-on";
 
 // What an agent reads of Approvals, once the owner lets it: the site's own code
 // in this process, a real Postgres, a fake Linear and a fake GitHub. What the
@@ -100,11 +101,13 @@ beforeEach(async () => {
   for (const table of [
     ...["activity", "approvals", "messages_to_owner", "decisions"],
     ...["suggestions", "repo_looks", "repo_folders", "pauses"],
+    "connection_picks",
   ]) {
     await database.query(`delete from ${table}`);
   }
   fake.repos.clear();
   repo = fake.repos.add("octo/basement", { [BACKUPS]: FIRST });
+  await switchReposOn(database, OWNER, repo);
   akira = await addAgent(database, "Akira");
   muse = await addAgent(database, "Muse");
   await app.resetPermissions(OWNER, akira, NOTHING);
@@ -448,6 +451,19 @@ test("specs that wait to be accepted, and a suggested change to one", async () =
   expect(
     await callOf(akira, GET, { id: `${repo.id}/${BACKUPS}` }),
   ).toMatchObject({ error: { code: "not_found" } });
+});
+
+test("a spec that waits in a repo that the owner switched off isn't there", async () => {
+  repo.push({ [BACKUPS]: SECOND }, { by: "dana-dev" });
+  await later();
+  const id = `${repo.id}/${BACKUPS}`;
+  expect((await list()).pending).toMatchObject([{ id }]);
+  await database.query("delete from connection_picks");
+  // At once, without another look at GitHub.
+  expect((await list()).pending).toEqual([]);
+  expect(await callOf(akira, GET, { id })).toMatchObject({
+    error: { code: "not_found" },
+  });
 });
 
 test("while GitHub can't be asked, the rest is there, and a note says that specs may be missing", async () => {

@@ -26,6 +26,7 @@ import { quoted } from "../notify/quoted";
 import { knownRepo } from "../repo-texts/for-agents";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
+import { reposOff } from "./github";
 import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
 import { end, MOST_TRIES, ownersMerge } from "./runs";
@@ -68,10 +69,13 @@ export interface PlanToStart {
   readonly repo: string;
   /**
    * Whether the yes also puts the project into the queue, with this repo. An
-   * agent named both. The name is Linear's and the repo is one that our App
-   * sees, so neither is the agent's word, but that they belong together is.
+   * agent named both. The name is Linear's and the repo is one that the owner
+   * switched on, so neither is the agent's word, but that they belong together
+   * is.
    */
   readonly adds: boolean;
+  /** Its repo was switched off while this waited. The yes counts, and nothing starts before it's on again. */
+  readonly isRepoOff?: boolean;
   /** How many workers run at once. */
   readonly workers: number;
   /** In the owner's order: the first one with usage left writes, and the next one reads. */
@@ -174,8 +178,10 @@ export const startPlan: DecisionKind<PlanToStart> = {
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
     }));
+    const isOff = (await reposOff(asked.userId))(picked.repo);
     const details = {
       ...{ plan: picked.name, repo: picked.repo, adds },
+      ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },
       models: await modelsOf(asked.userId, settings),
     };
@@ -448,7 +454,7 @@ export const mergeYourself: DecisionKind<ToMerge> = {
     const run = await findRun(userId, about);
     const { task, pullRequest, commit = null } = run ?? {};
     const waits =
-      run?.state === "merging" && run.lastWords === ownersMerge(commit);
+      run?.state === "merging" && run.lastWords === ownersMerge(run);
     if (!waits || !task || !pullRequest) return undefined;
     return {
       title: `${task}: only you can merge it`,
@@ -469,7 +475,7 @@ export const mergeYourself: DecisionKind<ToMerge> = {
     const run = await findRun(userId, about);
     // Merged or moved on meanwhile.
     if (run?.state !== "merging") return undefined;
-    if (run.lastWords !== ownersMerge(run.commit)) return undefined;
+    if (run.lastWords !== ownersMerge(run)) return undefined;
     if (version !== stamp(about, run.commit))
       throw changedSince("The pull request");
     await takeBack(userId, run.issueId);

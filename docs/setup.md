@@ -263,14 +263,16 @@ The tools act as a GitHub App of their own, never as you: what they write, GitHu
 
 **Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. Pick **Only select repositories**, and only the ones that Agent Tools should work with. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
 
-**To add a repo or take one away later,** open https://github.com/settings/installations and select **Configure** next to the App. Under **Repository access**, change the list, then select **Save**. GitHub enforces that list for every tool at once. Two things to know:
+**Turn on the repos that you want.** The same page then lists every repo that the App can see, with a switch for each, and all of them are off. Agent Tools only gets to the ones that are on: the tools, Specs and Tasks alike. A repo that's new on GitHub starts off too. Up to 500 can be on, because GitHub makes no key for more. See [which repos they reach](specs/agent-identities.md#which-repos-they-reach).
 
-- **A new repo isn't on it by itself.** Until you add it, Agent Tools doesn't see it.
-- **Keep `uptonm/agent-tools` on it.** The site gets the CLI's releases from there, for `agent-tools upgrade` and for install commands.
+**The App has a list of its own on GitHub,** and a repo has to be on both. To change that one, open https://github.com/settings/installations and select **Configure** next to the App. Under **Repository access**, change the list, then select **Save**. Two things to know:
 
-When you take a repo away, its specs that you never approved leave the page with the next look. The ones that you approved stay readable for you for 30 days, and agents get none of them. If you add it again, what you approved still counts.
+- **A new repo isn't on it by itself.** Until you add it, the page has no switch for it.
+- **Keep `uptonm/agent-tools` on it.** The site gets the CLI's releases from there, for `agent-tools upgrade` and for install commands. It has a key of its own for that, which can only read, and nothing else uses it. So the switch on the page doesn't matter for them: they go on working when that repo is off.
 
-A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`.
+**When you turn a repo off,** all of its specs leave the page at once. Turn it on again, and they're back with what you had approved. **When you take it off GitHub's list instead,** the specs that you never approved leave the page with the next look. The ones that you approved stay readable for you for 30 days, and agents get none of them. If you add it again, what you approved still counts.
+
+A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`. It has to be on too.
 
 These permissions of the App are for the tools that change something:
 
@@ -295,9 +297,9 @@ If one is missing, the tools that need it say which, and the others go on workin
 - starting or canceling a workflow
 - writing a file straight onto the default branch
 
-What you set counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too, unless the rule lets it past. The one for `main` of Agent Tools does: see [The rule for `main`](#the-rule-for-main).
+What you set counts for every repo that's on, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too, unless the rule lets it past. The one for `main` of Agent Tools does: see [The rule for `main`](#the-rule-for-main).
 
-**Disconnect GitHub** forgets the installation here, deletes the copy of your specs, and ends what's still suggested for them. Of what you approved, it only keeps the path of each file and GitHub's ID of its text, but no word of it. So when you connect it again, a spec that's still the same counts as approved, and one that changed in the meantime has its mark. The same goes for a repo that the App couldn't see for more than 30 days. To change the repos or uninstall the App, use https://github.com/settings/installations.
+**Disconnect GitHub** forgets the installation here, deletes the copy of your specs, and ends what's still suggested for them. Of what you approved, it only keeps the path of each file and GitHub's ID of its text, but no word of it. So when you connect it again, a spec that's still the same counts as approved, and one that changed in the meantime has its mark. The same goes for a repo that was off, or that the App couldn't see, for more than 30 days. It also forgets which repos were on, so you turn them on again after you connect it. To uninstall the App, use https://github.com/settings/installations.
 
 ## Discord
 

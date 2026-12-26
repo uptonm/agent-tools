@@ -1,9 +1,12 @@
+import { waitUntil } from "@vercel/functions";
 import {
   leaveForLater,
+  noteSwitched,
   type Shelf,
   SPECS,
   takeLeftovers,
 } from "../db/repo-texts";
+import { note } from "../server/note";
 import { suggestionsFor } from "../suggestions/suggestions";
 import { repoHome } from "./home";
 import { type LookOptions, look } from "./look";
@@ -63,6 +66,33 @@ export async function lookOnly(userId: string): Promise<boolean> {
   const isLeft = hasNews || changed.length > 0;
   if (isLeft) await leaveForLater(specsOf(userId));
   return isLeft;
+}
+
+/** Longer than a look may take. */
+const PATIENCE_MS = 25_000;
+
+/**
+ * After the owner switched a repo on or off. What the page shows goes by that
+ * at once. Then a look brings a repo that's on again up to date, and takes
+ * what agents suggested for one that's off out of Approvals. Nobody waits for
+ * it, and the next look does the same.
+ */
+export async function repoSwitched(
+  userId: string,
+  repoId: number,
+  isOn: boolean,
+): Promise<void> {
+  const what = "the look after a repo was switched on or off";
+  await note(what, () => noteSwitched(specsOf(userId), repoId, isOn));
+  waitUntil(
+    note(
+      what,
+      async () => {
+        await lookAtSpecs(userId);
+      },
+      { patienceMs: PATIENCE_MS },
+    ),
+  );
 }
 
 /**
