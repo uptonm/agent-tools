@@ -4,6 +4,7 @@ import {
   type Approved,
   approvals,
   approve,
+  changeObservedRun,
   changeRun,
   endedRuns,
   findRun,
@@ -40,13 +41,7 @@ import { listIssues, listProjects, type PlanIssue, putBack } from "./linear";
 import { lookSoon } from "./look";
 import { modelPools } from "./pools";
 import { sentBackWrongs } from "./routing";
-import {
-  MOST_TRIES,
-  ownersMerge,
-  READ_TWICE,
-  RUN_ASKS,
-  writeWorker,
-} from "./runs";
+import { MOST_TRIES, ownersMerge, READ_TWICE, RUN_ASKS } from "./runs";
 import {
   couldStart,
   foundByEach,
@@ -58,6 +53,7 @@ import {
   taskOf,
   versionOf,
 } from "./text";
+import { deliverAnswer, sendingAnswer } from "./worker-turn";
 
 // What the queue puts in front of the owner. No tool answers any of them: only
 // the page does, with the owner's own sign-in.
@@ -288,6 +284,8 @@ export const startPlan: DecisionKind<PlanToStart> = {
 /** What the owner sees of a run that needs them: which task, and what each worker said. */
 export interface RunWords {
   readonly task: string;
+  /** The approval whose answer this worker update followed. */
+  readonly approvalId?: string;
   /** In the order of the tries. The words are the worker's, and nobody approved them. */
   readonly tries: readonly { readonly model: string; readonly words: string }[];
   /** The combined findings already saved for a review from before pool routing. */
@@ -348,7 +346,7 @@ const lastWrongs = async (run: Run) =>
  * the run still waits for exactly this.
  */
 async function sendAnswer(
-  { userId, about, version }: Asked,
+  { userId, id, about, version }: Asked,
   wrote: string | undefined,
   kind: Asks,
 ) {
@@ -364,8 +362,14 @@ async function sendAnswer(
   }
   const now = new Date();
   const answer = wrote?.trim() ?? "";
-  const works = { state: "works", heardAt: now, toldAt: null } as const;
-  const answered = { ...works, lastWords: null, answer };
+  const answered = {
+    state: "works",
+    heardAt: now,
+    toldAt: null,
+    workerTurn: sendingAnswer(),
+    lastWords: null,
+    answer,
+  } as const;
   if (!(await changeRun(run, ["asks"], answered, run))) {
     if (await asking(userId, about)) throw changedSince("What it asks");
     return undefined;
@@ -376,22 +380,26 @@ async function sendAnswer(
   try {
     const never = run.reads ? NEVER : NEVER_MAIN;
     // Approvals showed what both found, so the answer can be about each.
-    let text = `${said}\n\n${never}`;
-    if (kind === READ_TWICE) {
-      const wrongs = await lastWrongs(run);
-      const findings = wrongs.length
-        ? foundByEach(wrongs)
-        : (run.question ?? "");
-      text = `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${text} ${readersWords(findings)}`;
-    }
-    await writeWorker(run, text);
+    const firstLine = run.question?.split("\n")[0]?.slice(0, 500);
+    const question = firstLine
+      ? `This answer is for the question beginning ${JSON.stringify(firstLine)}. `
+      : "";
+    const unseen =
+      "The owner has seen nothing you wrote after that question. If anything is still open, send the whole question using the question report.";
+    const wrongs = kind === READ_TWICE ? await lastWrongs(run) : [];
+    const text =
+      kind === READ_TWICE
+        ? `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${said}\n\n${never} ${readersWords(wrongs.length ? foundByEach(wrongs) : (run.question ?? ""))}`
+        : `${said}\n\n${question}${unseen}\n\n${never}`;
+    await deliverAnswer({ ...run, ...answered }, id, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
       // As it was, and the owner's page still has the same question. Unless it asked something else meanwhile: then that counts.
-      const { lastWords, sealedQuestion } = run;
-      const before = { state: "asks", lastWords } as const;
-      await changeRun(run, ["works"], before, { sealedQuestion });
+      await changeObservedRun(
+        { ...run, ...answered },
+        { state: "asks", lastWords: run.lastWords, workerTurn: run.workerTurn },
+      );
       throw error;
     }
   }
@@ -406,6 +414,7 @@ async function sendAnswer(
  * named here, by the ID in our own row.
  */
 export const runAsks: DecisionKind<RunWords> = {
+  keepHistory: true,
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run || !isOfKind(run, RUN_ASKS)) return undefined;
@@ -494,6 +503,7 @@ export const failedTwice: DecisionKind<RunWords> = {
  * own question. After that, two more readers may find something.
  */
 export const readTwice: DecisionKind<RunWords> = {
+  keepHistory: true,
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run || !isOfKind(run, READ_TWICE)) return undefined;

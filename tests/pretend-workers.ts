@@ -82,11 +82,14 @@ export function pretendWorkers() {
     },
     async write(id, text) {
       const { job, written, lastMessage } = runOf(id);
+      const turn = `turn-${written.length + 2}`;
       runs.set(id, {
         ...{ job, written: [...written, text], state: "works" },
+        turn,
         ...(lastMessage && { lastMessage }),
       });
       answer();
+      return turn;
     },
     async stop(id) {
       const run = runs.get(id);

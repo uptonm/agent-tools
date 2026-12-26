@@ -101,6 +101,7 @@
     "db",
     "db/decisions",
     "decisions/carry-out",
+    "messages/send",
     "queue/look",
     "repo-texts/daily",
     "repo-texts/leftovers"
@@ -116,7 +117,8 @@
     "db/messages",
     "decisions/ask",
     "decisions/kind",
-    "notify/quoted"
+    "notify/quoted",
+    "texts/owner-update"
   ],
   "next.config": [],
   "notify": ["db", "server"],
@@ -139,6 +141,7 @@
     "packages/linear",
     "repo-texts/for-agents",
     "server/trace",
+    "texts/owner-update",
     "workers"
   ],
   "repo-texts": [

@@ -759,7 +759,9 @@ test("reads a thread's state and the agent's last message", async () => {
   const workers = signedIn();
   expect(await workers.look(on("done-1"))).toEqual({
     state: "done",
+    messages: ["I'm looking for it.", "Fixed. The pull request is open."],
     lastMessage: "Fixed. The pull request is open.",
+    turn: "run-1",
     link: linkTo("done-1"),
   });
   const states = {
@@ -773,9 +775,79 @@ test("reads a thread's state and the agent's last message", async () => {
   expect(await errorOf(workers.look(on("newer-1")))).toBe(
     "upstream: T3 Code sent an answer that Agent Tools doesn't understand.",
   );
-  const { lastMessage = "" } = await workers.look(on("long-1"));
-  expect(lastMessage).toEndWith(" […]");
-  expect(LONG).toStartWith(lastMessage.slice(0, -" […]".length));
+  const { lastMessage = "", incomplete } = await workers.look(on("long-1"));
+  expect(incomplete).toBe(true);
+  expect(lastMessage).toBe(`${LONG.slice(0, 20_000)} […]`);
+});
+
+test("reads the active pull request watch and the turn that wrote the worker's update", async () => {
+  const thread = threadOf("done-1");
+  thread.pullRequests = [{ watching: false }, { watching: true }];
+  thread.runs.push("run-2");
+  thread.items.push(
+    { type: "user_message", run: "run-2", text: "How are the checks?" },
+    {
+      type: "assistant_message",
+      run: "run-2",
+      text: "Please choose blue or green before I proceed.",
+    },
+    { type: "assistant_message", run: "run-2", text: "The checks passed." },
+  );
+  expect(await signedIn().look(on(thread.id))).toEqual({
+    state: "done",
+    isWatching: true,
+    lastMessage: "The checks passed.",
+    messages: [
+      "Please choose blue or green before I proceed.",
+      "The checks passed.",
+    ],
+    turn: "run-2",
+    link: linkTo(thread.id),
+  });
+  const waiting = threadOf("waits-1");
+  waiting.pullRequests = thread.pullRequests;
+  expect(await signedIn().look(on(waiting.id))).toMatchObject({
+    state: "works",
+    isWatching: true,
+  });
+});
+
+test("one page flags a turn that starts before the page and keeps its visible messages", async () => {
+  const thread = threadOf("done-1");
+  thread.runs.push("run-2");
+  thread.items.push({
+    type: "assistant_message",
+    run: "run-2",
+    text: "Which region should I deploy to?",
+  });
+  for (let i = 0; i < 340; i++) {
+    thread.items.push({
+      type: "assistant_message",
+      run: "run-2",
+      text: "Still working.",
+    });
+  }
+  const worker = await signedIn().look(on(thread.id));
+  expect(worker.incomplete).toBe(true);
+  expect(worker.messages).toEqual(Array(20).fill("Still working."));
+  expect(usedFor("t3_thread_read")).toHaveLength(1);
+});
+
+test("a wake without a reply does not repeat an earlier message as a current one", async () => {
+  const thread = threadOf("done-1");
+  thread.runs.push("watch");
+  const worker = await signedIn().look(on(thread.id));
+  expect(worker.lastMessage).toBe("Fixed. The pull request is open.");
+  expect(worker.messages).toEqual([]);
+  expect(worker.incomplete).toBeUndefined();
+});
+
+test("a null pull request list means there is no watch", async () => {
+  const thread = threadOf("done-1");
+  thread.pullRequests = null;
+  const turn = await signedIn().look(on(thread.id));
+  expect(turn).toMatchObject({ state: "done", turn: "run-1" });
+  expect(turn.isWatching).toBeUndefined();
 });
 
 test("a link only ever leads to T3 Code's app", async () => {

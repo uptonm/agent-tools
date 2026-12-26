@@ -1,5 +1,11 @@
 import type { DecisionKind } from "./decisions/kind";
-import { QUESTION, questionKind, TASK, taskKind } from "./messages/kinds";
+import {
+  MESSAGE_UPDATE,
+  QUESTION,
+  questionKind,
+  TASK,
+  taskKind,
+} from "./messages/kinds";
 import {
   failedTwice,
   mergeYourself,
@@ -15,6 +21,7 @@ import {
   READ_TWICE,
   RUN_ASKS,
   START_PLAN,
+  WORKER_UPDATE,
 } from "./queue/runs";
 import { specs } from "./repo-texts/specs";
 
@@ -35,4 +42,6 @@ export const decisionKinds: Readonly<Record<string, DecisionKind>> = {
   [READ_TWICE]: readTwice as DecisionKind,
   [PLAN_PAUSED]: planPaused as DecisionKind,
   [MERGE_YOURSELF]: mergeYourself as DecisionKind,
+  [WORKER_UPDATE]: { show: async () => undefined },
+  [MESSAGE_UPDATE]: { show: async () => undefined },
 };
