@@ -247,7 +247,7 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
         ...{ createdAt: AT, updatedAt: AT },
       },
       recentRuns: [],
-      items: all.slice(-Number(limit)).reverse(),
+      items: all.slice(-Number(limit)),
       nextPosition: null,
       hasMore: false,
       earlierPosition: null,

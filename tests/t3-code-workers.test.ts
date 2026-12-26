@@ -456,11 +456,24 @@ test("reads a thread's state and the agent's last message", async () => {
 test("reads the active pull request watch and the turn that wrote the worker's update", async () => {
   const thread = threadOf("done-1");
   thread.pullRequests = [{ watching: false }, { watching: true }];
+  thread.runs.push("run-2");
+  thread.items.push(
+    { type: "user_message", run: "run-2", text: "How are the checks?" },
+    { type: "assistant_message", run: "run-2", text: "They are running." },
+    { type: "assistant_message", run: "run-2", text: "The checks passed." },
+  );
   expect(await signedIn().look(on(thread.id))).toMatchObject({
     state: "done",
     isWatching: true,
-    turn: "run-1",
-    messageTurn: "run-1",
+    lastMessage: "The checks passed.",
+    turn: "run-2",
+    messageTurn: "run-2",
+  });
+  const waiting = threadOf("waits-1");
+  waiting.pullRequests = thread.pullRequests;
+  expect(await signedIn().look(on(waiting.id))).toMatchObject({
+    state: "works",
+    isWatching: true,
   });
 });
 

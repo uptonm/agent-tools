@@ -2257,7 +2257,7 @@ test("an approval answer followed by a worker acknowledgment sends no new approv
   expect(titles.slice(before.length)).toContain(`Question: ${gate.identifier}`);
 });
 
-test("a completed turn with a pull request watch records the status without an approval", async () => {
+test("a completed watched turn records an update and gets one reminder before asking the owner", async () => {
   const gate = issue("Fix the gate");
   await app.saveSettings(OWNER, { workers: 1 });
   expect(await startPlan()).toBe("done");
@@ -2266,16 +2266,17 @@ test("a completed turn with a pull request watch records the status without an a
     "The checks are running. T3 Code will wake me when they finish.";
   const worker = run.workerRun ?? "";
   const turn = "pr-checks";
-  pretend.set(worker, {
+  const ended = {
     state: "done",
     turn,
     isWatching: true,
     lastMessage,
     messageTurn: turn,
-  });
+  } as const;
+  pretend.set(worker, ended);
   const before = [...titles];
   await look();
-  await look();
+  await look(29 * MINUTE);
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(titles).toEqual(before);
   expect(written(run.id)).toEqual([]);
@@ -2286,6 +2287,45 @@ test("a completed turn with a pull request watch records the status without an a
     "select id from decisions where status = 'recorded'",
   );
   expect(recorded.rows).toHaveLength(1);
+  await Promise.all([look(31 * MINUTE), look(31 * MINUTE)]);
+  expect(written(run.id)).toHaveLength(1);
+  expect(written(run.id)[0]).toStartWith("Go on with your task");
+  expect(titles).toEqual(before);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+
+  const nextTurn = pretend.state.runs.get(worker)?.turn ?? "";
+  expect(nextTurn).not.toBe(turn);
+  pretend.set(worker, {
+    ...ended,
+    turn: nextTurn,
+    messageTurn: nextTurn,
+    lastMessage: "I still need help.",
+  });
+  await look(32 * MINUTE);
+  await look(65 * MINUTE);
+  expect(written(run.id)).toHaveLength(1);
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(await waiting(RUN_ASKS)).toHaveLength(1);
+  expect(
+    titles.filter((title) => title === `Question: ${gate.identifier}`),
+  ).toHaveLength(1);
+});
+
+test("a worker still running with a watch gets no reminder", async () => {
+  const gate = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  pretend.set(run.workerRun ?? "", {
+    state: "works",
+    turn: "pr-checks",
+    isWatching: true,
+    lastMessage: "The checks are running.",
+  });
+  await look();
+  await look(31 * MINUTE);
+  expect(written(run.id)).toEqual([]);
+  expect(await app.countWaiting(OWNER)).toBe(0);
 });
 
 test("an old watched update leaves Waiting in place, and a reported question stays there", async () => {
@@ -2345,19 +2385,20 @@ test("a worker that still needs help after the reminder waits for the owner", as
   );
   const [question] = await waiting(RUN_ASKS);
   expect(await say(question?.id, "no", "Blue.")).toBe("done");
-  const endTurn = async (lastMessage: string) => {
+  const endTurn = async (lastMessage: string, isWatching = false) => {
     const turn = pretend.state.runs.get(worker)?.turn ?? "";
     pretend.set(worker, {
       state: "done",
       turn,
       messageTurn: turn,
       lastMessage,
+      isWatching,
     });
     await look();
   };
   await endTurn("Noted.");
   expect(await app.countWaiting(OWNER)).toBe(0);
-  await endTurn("The store is out of blue paint. What should I buy?");
+  await endTurn("The store is out of blue paint. What should I buy?", true);
   expect(await app.countWaiting(OWNER)).toBe(1);
   expect(written(run.id)).toHaveLength(2);
 });

@@ -81,7 +81,7 @@ export async function readThread(
     });
   if (!read) return { state: "gone" };
   const { thread, items } = read;
-  const last = items.find(
+  const last = items.findLast(
     ({ type, text }) => type === "assistant_message" && text,
   );
   const said = last && {
