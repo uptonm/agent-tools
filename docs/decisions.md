@@ -6,6 +6,8 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ## December 26, 2026
 
+- **Make GitHub's checks much faster** (UPT-419). Mike said “Yes 100%” at 2:09 PM ET. The full gate still runs on the pull request's merge checkout and on `main` before deploy. The dispatch asks for real run timings and a deliberate failure to verify the gate.
+
 - **Implementation agents merge their own green pull requests** (UPT-414). At 1:18 PM ET Mike retired the lead and said to have implementation agents merge their work. The separate reader and merge queue are suspended while the queue drains. At 1:36 PM ET he approved merging the main branch into the working branch when it falls behind, with no rebase of shared branches and no force-push. At 1:38 PM ET he switched Agent Tools to merge commits only. Builders resolve conflicts and run the required checks on the updated commit, fix any failures, merge on green and verify the deploy. Money, terms, new keys, DNS, deletions, weakening security, Clerk production, home systems and new unapproved work still wait for him. Only Mike makes keys. He still merges changes to `.github` and pull requests for tasks added by workers or a standing security plan. A connected reviewer is for later, after the queue drains. See [Tasks](specs/tasks.md#from-a-pull-request-to-the-main-branch).
 
 - **Home Connection may read Usage history through T3 Code's official cost command** (UPT-386). Mike approved it by voice at 12:37 PM ET. The command makes and revokes its own one-minute `diagnostics:read` session. Only cached aggregates leave the machine, with account, machine and session identifiers removed. The existing limits approval covers its own command and scope.
