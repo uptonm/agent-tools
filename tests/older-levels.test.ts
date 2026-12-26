@@ -38,6 +38,7 @@ import { forAgents } from "./for-agents";
 const MIGRATIONS = join(import.meta.dir, "../apps/mcp/db/migrations");
 const LEVELS: readonly Level[] = ["off", "read", "ask", "allow"];
 const SETTINGS: readonly Setting[] = ["off", "ask", "allow"];
+const NEWER_PARTS = [...OWN_PARTS, "graphite", "tts"];
 const NEVER_ASK: readonly Service[] = ["sonos", "spotify"];
 
 let database: Pool;
@@ -278,7 +279,7 @@ test.each([...LEVELS])("a preset that had %p has the same", async (level) => {
   if (!preset) throw new Error("No such preset.");
   expectSame(preset.permissions, level);
   // Permission rows added after this preset are off in it.
-  expect(preset.newer).toEqual(OWN_PARTS);
+  expect(preset.newer).toEqual(NEWER_PARTS);
 });
 
 test("what always asked is set to Ask by itself where the rest is on Allow, and nowhere else", async () => {
@@ -338,7 +339,7 @@ test("a preset that the owner never changed becomes the new one", async () => {
       permissions: app.fillIn(preset.permissions),
     })),
   );
-  for (const { newer } of presets) expect(newer).toEqual(OWN_PARTS);
+  for (const { newer } of presets) expect(newer).toEqual(NEWER_PARTS);
   // A rollback brings back the one from before, and no more than this one gives.
   for (const [index, { permissions }] of presets.entries()) {
     const { levels = {} } = GIVEN[index] ?? {};
