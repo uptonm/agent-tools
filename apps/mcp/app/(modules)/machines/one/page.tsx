@@ -144,7 +144,7 @@ function On({
           {AFTER[said].text}
         </InlineAlert>
       )}
-      <Kind machine={machine} />
+      {count > 0 && <Kind machine={machine} />}
       <TitledCard title="New work">
         <div className={styles.add}>
           <p>
@@ -165,31 +165,33 @@ function On({
           </form>
         </div>
       </TitledCard>
-      <section>
-        <SectionHeader title="Who's on it" count={count} />
-        <Card flush>
-          {yours.map((signIn) => (
-            <Own key={signIn.id} signIn={signIn} />
-          ))}
-          {unnamed.map((signIn) => (
-            <Unnamed key={signIn.id} signIn={signIn} />
-          ))}
-          {agents.map((agent) => (
-            <Agent key={agent.id} agent={agent} />
-          ))}
-          {homeConnection.map((signIn) => (
-            <Own key={signIn.id} signIn={signIn} />
-          ))}
-        </Card>
-        <p className={`ls-help ${styles.note}`}>
-          Each button ends that one sign-in, from its next call.{" "}
-          {yours.length > 0 &&
-            agents.length > 0 &&
-            `If you revoke your own, the ${many(agents.length, "agent")} here ${agents.length === 1 ? "stays" : "stay"} in, with what you picked. `}
-          An agent says itself which machine it's on. So one that names this
-          machine is listed here, wherever it runs.
-        </p>
-      </section>
+      {count > 0 && (
+        <section>
+          <SectionHeader title="Who's on it" count={count} />
+          <Card flush>
+            {yours.map((signIn) => (
+              <Own key={signIn.id} signIn={signIn} />
+            ))}
+            {unnamed.map((signIn) => (
+              <Unnamed key={signIn.id} signIn={signIn} />
+            ))}
+            {agents.map((agent) => (
+              <Agent key={agent.id} agent={agent} />
+            ))}
+            {homeConnection.map((signIn) => (
+              <Own key={signIn.id} signIn={signIn} />
+            ))}
+          </Card>
+          <p className={`ls-help ${styles.note}`}>
+            Each button ends that one sign-in, from its next call.{" "}
+            {yours.length > 0 &&
+              agents.length > 0 &&
+              `If you revoke your own, the ${many(agents.length, "agent")} here ${agents.length === 1 ? "stays" : "stay"} in, with what you picked. `}
+            An agent says itself which machine it's on. So one that names this
+            machine is listed here, wherever it runs.
+          </p>
+        </section>
+      )}
       {yours.length > 0 && <Guard machine={machine} />}
       <TitledCard title="Add an agent">
         <p className={styles.text}>

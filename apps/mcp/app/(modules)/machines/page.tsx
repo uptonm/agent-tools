@@ -31,7 +31,7 @@ export default async function Machines() {
           {machines.length > 0 && (
             <section>
               <SectionHeader
-                title="Machines"
+                title="Worker and signed-in machines"
                 count={machines.length}
                 description="Open a machine to manage new work and see who's signed in."
               />
@@ -120,20 +120,23 @@ function whoIsOn({
 function SignedIn({ machine }: { machine: OnMachine }) {
   const { name, system, kind, lastSeenAt, agents, cordoned } = machine;
   const { label, tone } = badgeOf(kind, agents.length);
+  const who = whoIsOn(machine);
   return (
     <ListRow
       href={pageOf(name)}
       lead={<AppIconTile name={name} icon="laptop" size={28} />}
       title={<Name text={name} />}
-      subtitle={[whoIsOn(machine), systemName(system)]
-        .filter(Boolean)
-        .join(". ")}
+      subtitle={[who, systemName(system)].filter(Boolean).join(". ")}
       trail={
         <>
-          <span className="ls-time">
-            {lastSeenAt ? ago(lastSeenAt) : "Never used"}
-          </span>
-          <Badge tone={tone}>{label}</Badge>
+          {who && (
+            <>
+              <span className="ls-time">
+                {lastSeenAt ? ago(lastSeenAt) : "Never used"}
+              </span>
+              <Badge tone={tone}>{label}</Badge>
+            </>
+          )}
           {cordoned && <Badge tone="warning">Cordoned</Badge>}
         </>
       }
