@@ -3,11 +3,12 @@ import {
   type Run,
   type Settings,
   type TaskRouting,
+  wrongsOf,
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { poolsOf } from "./labels";
 import { modelPools } from "./pools";
-import { pickModel, type SelectionInputs } from "./selection";
+import { eligibleReader, pickModel, type SelectionInputs } from "./selection";
 
 /** A run from before labels needs at least the Sensitive reviewer floor. */
 export const routingOfRun = (run: Pick<Run, "routing">): TaskRouting =>
@@ -19,6 +20,25 @@ export const routingOfRun = (run: Pick<Run, "routing">): TaskRouting =>
 
 export const reviewPoolOf = (run: Pick<Run, "routing">) =>
   routingOfRun(run).risk;
+
+export function qualified(author: Run, reader: Run) {
+  const pool = reviewPoolOf(author);
+  const choice = reader.routing?.choice;
+  return (
+    choice?.pool === pool &&
+    choice.model === reader.model &&
+    eligibleReader(pool, author.model, reader.model)
+  );
+}
+
+export const REVIEW_SENT_BACK = "review sent back";
+
+export async function sentBackWrongs(author: Run) {
+  return (await wrongsOf(author)).filter(
+    (reader) =>
+      reader.lastWords === REVIEW_SENT_BACK && qualified(author, reader),
+  );
+}
 
 export async function routingInputs(
   userId: string,

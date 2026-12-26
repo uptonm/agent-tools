@@ -5,6 +5,7 @@ import {
   approvals,
   approve,
   changeRun,
+  changeRunWith,
   claimRun,
   type Difficulty,
   endedRuns,
@@ -15,7 +16,7 @@ import {
   readSettings,
   waitingFor,
 } from "../db/queue";
-import { ask, withdraw } from "../decisions/ask";
+import { ask } from "../decisions/ask";
 import type { NewDecision } from "../decisions/kind";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
@@ -35,10 +36,9 @@ import { modelPools } from "./pools";
 import {
   aboutPlan,
   end,
+  endQuestions,
   needsOwner,
-  READ_TWICE,
   REPORTED_FAILED,
-  RUN_ASKS,
   START_PLAN,
 } from "./runs";
 import { eligibleInPool } from "./selection";
@@ -106,7 +106,7 @@ async function waits(
   said: Report,
   calledBy: ToolContext["calledBy"],
 ): Promise<string> {
-  const { userId, id } = run;
+  const { userId } = run;
   const { request } = said;
   const isAlone = said.words === undefined && said.pullRequest === undefined;
   if (request === undefined || !isAlone) {
@@ -128,12 +128,11 @@ async function waits(
   const told = answered(asked, request);
   if (told) return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
   const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
-  if (!(await changeRun(run, HEARD, waiting))) {
-    throw new ToolError("not_found", NO_WORKER);
-  }
   // What it asked the owner before is no question any more: it went on by itself.
-  await withdraw(userId, RUN_ASKS, id);
-  await withdraw(userId, READ_TWICE, id);
+  const isNoted = await changeRunWith(run, HEARD, waiting, (transaction) =>
+    endQuestions(run, transaction),
+  );
+  if (!isNoted) throw new ToolError("not_found", NO_WORKER);
   // The answer can have come meanwhile, and its place is free.
   lookSoon(userId);
   return "Noted. Stop now: you're told where you run once the owner has answered.";
@@ -339,6 +338,7 @@ export async function raiseLabels(
             )))
       );
     },
+    (transaction) => endQuestions(run, transaction),
   );
   if (!raised)
     throw new ToolError(
@@ -346,11 +346,7 @@ export async function raiseLabels(
       "The queue has no labels to raise for this run.",
     );
   const { routing, handoff } = raised;
-  if (handoff) {
-    lookSoon(run.userId);
-    await withdraw(run.userId, RUN_ASKS, id);
-    await withdraw(run.userId, READ_TWICE, id);
-  }
+  if (handoff) lookSoon(run.userId);
   return {
     ...routing,
     ...poolsOf(routing),

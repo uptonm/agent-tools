@@ -22,7 +22,6 @@ import {
   readSettings,
   type Stops,
   takeBack,
-  wrongsOf,
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
@@ -30,12 +29,13 @@ import { workersOf } from "../workers";
 import { hubOf, repoOf, reposOff } from "./github";
 import {
   pickReader,
-  reviewPoolOf,
+  qualified,
+  REVIEW_SENT_BACK,
   routingInputs,
   routingOfRun,
+  sentBackWrongs,
 } from "./routing";
 import {
-  asksOwner,
   CLEAR_NO,
   end,
   isHeld,
@@ -44,14 +44,15 @@ import {
   MOST_TRIES,
   ownersMerge,
   PLAN_PAUSED,
+  putToOwner,
   READ_TWICE,
   SETTLING,
   TASKS,
 } from "./runs";
-import { eligibleReader } from "./selection";
 import { noteOnSpecs } from "./specs";
 import {
   FIX_CONFLICT,
+  foundByEach,
   NEVER_MAIN,
   readersWords,
   stamp,
@@ -150,7 +151,7 @@ async function returnConflict(run: Run, head: string, now: Date) {
  * written while the owner's agents are paused.
  */
 async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
-  const { userId, id: about, task } = author;
+  const { userId, task } = author;
   const words = reader.report ?? "";
   const mark = () => changeRun(reader, [reader.state], { toldAt: now });
   if (reader.state === "done") {
@@ -165,37 +166,37 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
     return;
   }
   if (await readPause(userId)) return;
-  const told = (await wrongsOf(author)).filter(
-    (wrong) =>
-      wrong.lastWords === "review sent back" && qualified(author, wrong),
-  );
+  const told = await sentBackWrongs(author);
   const asks = (told.length + 1) % MOST_TRIES === 0;
+  const sentBack = { toldAt: now, lastWords: REVIEW_SENT_BACK };
   if (asks) {
-    if (!(await changeRun(author, ["read"], asksOwner(words)))) return;
     const text = "Two readers found something wrong with its pull request.";
     const notice = { title: `Task: ${task}`, text };
-    await ask(userId, { kind: READ_TWICE, about, notice });
-  } else {
-    const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} ${readersWords(words)}`;
-    if (!(await writeBack(author, text, words, now))) return;
+    const both = foundByEach([...told, reader].slice(-MOST_TRIES));
+    await putToOwner(
+      author,
+      ["read"],
+      READ_TWICE,
+      both,
+      notice,
+      async (transaction) => {
+        await changeRun(
+          reader,
+          [reader.state],
+          sentBack,
+          undefined,
+          transaction,
+        );
+      },
+    );
+    return;
   }
-  await changeRun(reader, [reader.state], {
-    toldAt: now,
-    lastWords: "review sent back",
-  });
+  const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} ${readersWords(words)}`;
+  if (!(await writeBack(author, text, words, now))) return;
+  await changeRun(reader, [reader.state], sentBack);
 }
 
 type ReaderToStart = NewRun & Pick<Run, "startedAt" | "toldAt">;
-
-function qualified(author: Run, reader: Run): boolean {
-  const pool = reviewPoolOf(author);
-  const choice = reader.routing?.choice;
-  return (
-    choice?.pool === pool &&
-    choice.model === reader.model &&
-    eligibleReader(pool, author.model, reader.model)
-  );
-}
 
 /**
  * A run that waits for a reader. What its last one found counts for the
