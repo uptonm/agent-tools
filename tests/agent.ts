@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { catalog } from "@agent-tools/catalog";
 import type { Service } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { columnsOf } from "./columns-of";
@@ -26,6 +25,7 @@ export async function createAgents(
   const { changePermissions, findAgent } = await import(
     "../apps/mcp/db/agents"
   );
+  const { toolboxes } = await import("../apps/mcp/toolboxes");
   const { db } = await import("../apps/mcp/db/client");
   // It's still open when the stack's Postgres stops.
   db().$client.on("error", () => {});
@@ -51,8 +51,9 @@ export async function createAgents(
     }
     return {
       async call(tool: string, input: object) {
-        const isLook =
-          catalog.find(({ name }) => name === tool)?.effect === "read";
+        const isLook = toolboxes.some(({ tools }) =>
+          tools.some(({ name, effect }) => name === tool && effect === "read"),
+        );
         const sent = isLook ? input : { ...input, confirm: true };
         return callTool(await caller(), "mcp", tool, sent);
       },

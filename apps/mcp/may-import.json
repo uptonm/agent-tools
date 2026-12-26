@@ -80,7 +80,21 @@
     "packages/cloudflare/home-box",
     "server"
   ],
-  "inbox": ["approvals", "decisions"],
+  "inbox": [
+    "approvals/count",
+    "approvals/exact-call",
+    "approvals/look",
+    "calls/run-tool",
+    "db/sign-ins",
+    "decisions/look",
+    "notify/quoted",
+    "repo-texts/address",
+    "repo-texts/read",
+    "repo-texts/unaccepted",
+    "server",
+    "services/words",
+    "texts/in-short"
+  ],
   "jobs": [
     "clock",
     "connect/renew",
@@ -88,7 +102,8 @@
     "db/decisions",
     "decisions/carry-out",
     "queue/look",
-    "repo-texts/daily"
+    "repo-texts/daily",
+    "repo-texts/leftovers"
   ],
   "messages": [
     "db/messages",
@@ -121,6 +136,8 @@
   ],
   "repo-texts": [
     "calls/tool-context",
+    "clock/job",
+    "clock/tell",
     "db/repo-texts",
     "db/repos-on",
     "packages/github",
@@ -134,12 +151,15 @@
   "suggestions": [
     "db/suggestions",
     "decisions",
+    "notify/quoted",
     "server/note",
     "texts/compare",
+    "texts/in-short",
     "texts/paragraphs"
   ],
-  "texts": ["server"],
+  "texts": ["notify/quoted", "server"],
   "toolboxes": [
+    "inbox/tools",
     "messages/tools",
     "packages/catalog",
     "queue/tools",

@@ -43,8 +43,8 @@ const askToStartTool = defineTool({
     repo === undefined
       ? `ask the owner to start the plan "${plan}"`
       : `ask the owner to start the plan "${plan}" in the repo ${repo}`,
-  async run({ plan, repo }, { userId }) {
-    await askToStart(userId, plan, repo);
+  async run({ plan, repo }, { userId, calledBy }) {
+    await askToStart(userId, calledBy, plan, repo);
     return "The owner was asked. Nothing starts before their yes.";
   },
 });

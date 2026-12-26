@@ -50,7 +50,7 @@ export async function lookAtPlan(form: FormData) {
   const plan = read(form, "plan", id);
   let decision: string | undefined;
   await attempt(async () => {
-    decision = await askToStart(userId, plan);
+    decision = await askToStart(userId, { isOwner: true }, plan);
   }, "A look at a plan");
   redirect(decision ? `/approvals/${decision}` : "/tasks?notSaved=1");
 }

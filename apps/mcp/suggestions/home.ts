@@ -105,6 +105,8 @@ export interface Home {
    * text is at a service with limits.
    */
   read(userId: string, place: string): Promise<CurrentText>;
+  /** Whether nothing can be saved there any more, such as in a repo that's gone. Only by what's known already. */
+  isClosed?(userId: string, place: string): Promise<boolean>;
   /**
    * What has become of this suggestion there. It's `saved` only when the text
    * really had the change at that moment, whatever became of it since: what

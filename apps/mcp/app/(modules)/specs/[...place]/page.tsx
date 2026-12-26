@@ -5,6 +5,7 @@ import { requireOwner } from "../../../../auth/clerk";
 import { DAYS_GONE } from "../../../../db/repo-texts";
 import { PageTitle, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
+import { placeFrom } from "../../../../repo-texts/address";
 import {
   type Listed,
   list,
@@ -25,7 +26,7 @@ import { Markdown } from "../../../../texts/markdown";
 import { MOST_CHARACTERS } from "../../../../texts/paragraphs";
 import { sectionsOf } from "../../../../texts/sections";
 import { Name } from "../../../untrusted";
-import { githubPageOf, linksIn, placeFrom } from "../address";
+import { githubPageOf, linksIn } from "../address";
 import { LookAgain, lookNow } from "../look-again";
 import { Contents, type Heading, Where } from "./contents";
 import { Decide } from "./decide";

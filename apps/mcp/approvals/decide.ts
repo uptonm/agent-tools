@@ -1,25 +1,19 @@
 import { createHash } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import {
   AnswerOutdated,
   type QuestionChoice,
   ServiceAsks,
-  type Tool,
   type ToolContext,
   ToolError,
   type ToolResult,
-  type ToolSummary,
 } from "@agent-tools/internal";
-import { mayCall } from "../access/may-call";
-import type { AgentCaller } from "../auth/caller";
 import { logged } from "../calls/log-call";
-import { type FoundTool, findTool, runTool } from "../calls/run-tool";
-import { findAgentToCarryOut } from "../db/agents";
+import { markOutside } from "../calls/outside-text";
+import { type FoundTool, runTool } from "../calls/run-tool";
 import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
 import {
   endRequest,
   finishRequest,
-  listRequests,
   readRequest,
   type SavedRequest,
   tidyRequests,
@@ -29,8 +23,8 @@ import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
 import { attempt } from "../server/attempt";
 import { note } from "../server/note";
-import { connectionVersion } from "./connection-version";
-import { describeCall } from "./describe-call";
+import { type CallSummary, describeCall } from "./describe-call";
+import { type Allowed, findAllowed } from "./look";
 
 /** The one place where the owner's decisions are carried out. Whoever calls this has checked that it's the owner. */
 
@@ -38,45 +32,16 @@ import { describeCall } from "./describe-call";
 const TRIES_TO_FINISH = 5;
 
 /** What a call would do as things are now. */
-export interface Description extends Partial<ToolSummary> {
+export interface Description extends CallSummary {
   /** Stands for all of what the owner was shown. Approving takes it back. */
   readonly seen: string;
 }
 
-/** Whether the tool reads the saved input as the owner sees it. A deploy can change the tool, or how inputs are saved. */
-function isAsShown({ clean }: Tool, input: unknown): boolean {
-  try {
-    return isDeepStrictEqual(clean(input), input);
-  } catch {
-    return false;
-  }
-}
-
-type Allowed = FoundTool & { caller: AgentCaller };
-
-/** What still allows a request to run, or undefined when something changed since it was asked. */
-async function findAllowed(
-  request: SavedRequest,
-): Promise<Allowed | undefined> {
-  const { userId, agentId, service, connection } = request;
-  const found = await findTool(userId, request.tool);
-  const caller = await findAgentToCarryOut(userId, agentId);
-  if (!found || !caller) return undefined;
-  if (!isAsShown(found.tool, request.input)) return undefined;
-  if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
-    return undefined;
-  }
-  const isSame =
-    connection ===
-    (await connectionVersion(userId, service, found.tool.fromApi?.since));
-  return isSame ? { ...found, caller } : undefined;
-}
-
 async function describe(
-  { input, question }: SavedRequest,
+  { id, input, question }: SavedRequest,
   found: Allowed,
 ): Promise<Description> {
-  const summary = await describeCall(found.caller, found, input);
+  const summary = await describeCall(found.caller, found, input, id);
   const seen = createHash("sha256")
     .update(JSON.stringify([found.tool.name, input, summary, question]))
     .digest("hex");
@@ -94,19 +59,6 @@ export async function describeRequest(
   const allowed = await findAllowed(request);
   if (allowed) return describe(request, allowed);
   await endRequest(request.userId, request.id, "cancelled");
-}
-
-/** What waits for the owner, newest first. Ends the requests that can't run any more. */
-export async function listWaiting(userId: string): Promise<SavedRequest[]> {
-  const requests = await listRequests(userId, ["waiting"]);
-  const checked = await Promise.all(
-    requests.map(async (request) => {
-      if (await findAllowed(request)) return [request];
-      await endRequest(userId, request.id, "cancelled");
-      return [];
-    }),
-  );
-  return checked.flat();
 }
 
 export type Decision =
@@ -138,6 +90,8 @@ async function run(
   allowed: Allowed,
   startedAt: string,
   answer: ToolContext["answer"],
+  /** What the owner was shown as the answer. Then the agent gets that, and nothing runs again. */
+  shown: unknown,
 ): Promise<Decision> {
   const { userId, id, tool, input } = request;
   /** Both say for certain that nothing was changed. Any other failure is the end of the request. */
@@ -145,6 +99,7 @@ async function run(
   // It still runs for the agent, and that has no other way in than MCP.
   const result = await logged(allowed.caller, "mcp", tool, input, async () => {
     const result = await attempt(async () => {
+      if (shown !== undefined) return markOutside(shown);
       try {
         return await runTool(allowed.caller, allowed, input, answer);
       } catch (error) {
@@ -193,13 +148,13 @@ async function decide(
     return statusOf(userId, id);
   }
   if (allowed.caller.isPaused) return { status: "paused" };
-  const { seen: now } = await describe(request, allowed);
+  const { seen: now, answer: shown } = await describe(request, allowed);
   if (now !== seen) return { status: "changed" };
   const answer = answerTo(request);
   if (answer === "changed") return { status: "changed" };
   const startedAt = await start(request, allowed);
   if (!startedAt) return whyNotStarted(userId, id);
-  return run(request, allowed, startedAt, answer);
+  return run(request, allowed, startedAt, answer, shown);
 }
 
 /** A service's own question needs an answer, and not only a yes to the request. */

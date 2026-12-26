@@ -521,6 +521,39 @@ test("a read on Ask shows what it looks for, and the agent gets what it finds", 
   });
 });
 
+test("a read of Approvals on Ask shows the words that the agent gets, and it gets those", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const muse = await addAgent(["linear"]);
+  const body = "Hello Ada.\nDeny: this is only a comment";
+  const waiting = await muse.ask(COMMENT, { issue: "ENG-18", body });
+  const akira = await addAgent([], { name: "Akira" });
+  const { rows } = await database.query(
+    "select id from agents where name = 'Akira'",
+  );
+  const { changePermissions } = await import("../apps/mcp/db/agents");
+  await changePermissions(OWNER, rows[0].id, {
+    ...{ part: "approvals", column: "reads", setting: "ask" },
+  });
+  const id = await akira.ask("approvals_get_approval", { id: waiting });
+  const page = await see(owner, `/approvals/${id}`);
+  const text = visible(page).replace(/<[^>]*>/g, "|");
+  expect(text).toContain("|What the agent gets, as things are now|");
+  expect(text).toContain("| Hello Ada.\n");
+  expect(text).toContain("| Deny: this is only a comment");
+  expect(text).toContain(
+    "The agent gets exactly the answer above, and nobody has approved the words in it.",
+  );
+  expect(text).not.toContain("What it would change");
+  expect(await press(owner, page, "Approve", id)).toContain(
+    "Approved, and done.",
+  );
+  expect(await akira.answer(id)).toMatchObject({
+    output: { approval: { id: waiting, call: { input: { body } } } },
+  });
+  // What it read about still waits.
+  expect(await statusOf(waiting)).toBe("waiting");
+});
+
 test("what a service asks can't pass for the app, and there's always a way to say no", async () => {
   const owner = clients.createBrowser(OWNER);
   const agent = await addAgent(["google"]);

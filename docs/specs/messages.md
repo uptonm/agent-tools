@@ -38,6 +38,7 @@ Agents that work on the same task write to each other, and to you. Only what nee
 - **Blue means that something happens.** Answers, Done and Not doing it are never blue.
 - **Approvals is the page for everything that waits for you:** approvals first, then plans to start, suggestions, questions, tasks for you, stopped conversations, and at the end work that failed twice. A question opens there too, until Messages has a page of its own.
 - After an answer, the page offers the next thing that waits, of any kind.
+- **An agent can read this page too, if you let it:** see [An agent that reads Approvals](agent-identities.md#an-agent-that-reads-approvals). It reads what others ask you, and can't answer any of it.
 - Agents don't ask for permission in a message. If one does, your "yes" doesn't replace the approval.
 
 ## An address in a message
