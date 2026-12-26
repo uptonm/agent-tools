@@ -4,6 +4,7 @@ import {
   BottomTabBar,
   Button,
   Card,
+  Checkbox,
   EmptyState,
   Icon,
   InlineAlert,
@@ -15,7 +16,7 @@ import {
   SkeletonRows,
   TextLink,
 } from "@agent-tools/design-kit";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { MORE, SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 import { Changes } from "../../../../../apps/mcp/texts/changes";
 import { compare } from "../../../../../apps/mcp/texts/compare";
@@ -50,57 +51,61 @@ function Chip({ repo = false }: { repo?: boolean }) {
 }
 
 function Review({
-  list,
-  accept,
+  batches,
+  pending,
+  start,
 }: {
-  list: Spec[];
-  accept: (specs: Spec[]) => void;
+  batches: Map<string, Spec[]>;
+  pending: Spec[];
+  start: (files: Spec[]) => void;
 }) {
-  const groups = [...Map.groupBy(list, (spec) => spec.repo)];
   return (
     <aside className="review" aria-label="Review">
       <div className="review-panel">
-        <h2>{count(list.filter(joins).length, "change")} to review</h2>
+        <h2>
+          {pending.length
+            ? `${count(pending.length, "change")} to review`
+            : "Review complete"}
+        </h2>
         <p className="review-note">
-          Read what changed. Agents use the version you accept.
+          Read what changed and decide on each spec. Review opens the next
+          change after each decision.
         </p>
-        {groups
-          .filter(([, files]) => files.some(joins))
-          .map(([repo, files]) => {
-            const waiting = files.filter(joins);
-            const current = files.length - waiting.length;
-            return (
-              <Card key={repo}>
-                <div className="review-meta">
-                  <span
-                    className="ring"
-                    aria-hidden="true"
-                    style={
-                      {
-                        "--reviewed": `${current / files.length}turn`,
-                      } as CSSProperties
-                    }
-                  />
-                  <Chip repo />
-                </div>
-                <h3>{repo}</h3>
-                <div className="review-bottom">
-                  <span>
-                    {current} of {files.length} accepted
-                  </span>
+        {[...batches].map(([repo, original]) => {
+          const waiting = pending.filter((spec) => spec.repo === repo);
+          const reviewed = original.length - waiting.length;
+          return (
+            <Card key={repo}>
+              <div className="review-meta">
+                <span
+                  className="ring"
+                  aria-hidden="true"
+                  style={
+                    {
+                      "--reviewed": `${reviewed / original.length}turn`,
+                    } as CSSProperties
+                  }
+                />
+                <Chip repo />
+              </div>
+              <h3>{repo}</h3>
+              <div className="review-bottom">
+                <span>
+                  {reviewed} of {original.length} reviewed
+                </span>
+                {waiting.length > 0 && (
                   <Button
                     size="sm"
                     variant="primary"
-                    onClick={() => accept(waiting)}
+                    onClick={() => start(waiting)}
                   >
-                    {waiting.length === 1
-                      ? "Accept it"
-                      : `Accept all ${waiting.length}`}
+                    Review {count(waiting.length, "change")}
                   </Button>
-                </div>
-              </Card>
-            );
-          })}
+                )}
+              </div>
+            </Card>
+          );
+        })}
       </div>
     </aside>
   );
@@ -110,10 +115,12 @@ function Rows({
   title,
   list,
   words,
+  open,
 }: {
   title: string;
   list: Spec[];
   words: string;
+  open: (spec: Spec) => void;
 }) {
   return (
     <Card
@@ -138,7 +145,22 @@ function Rows({
             >
               <Chip />
               <div className="spec-name">
-                <a href={detailUrl(spec)}>{spec.title}</a>
+                <a
+                  href={detailUrl(spec)}
+                  onClick={(event) => {
+                    if (
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    )
+                      return;
+                    event.preventDefault();
+                    open(spec);
+                  }}
+                >
+                  {spec.title}
+                </a>
                 <p>{spec.repo}</p>
                 {match && (
                   <p className="excerpt">{match.replace(/^#+\s*/, "")}</p>
@@ -146,7 +168,7 @@ function Rows({
               </div>
               <span className="state">{labelOf(spec)}</span>
               {joins(spec) && (
-                <Button size="sm" href={detailUrl(spec)}>
+                <Button size="sm" onClick={() => open(spec)}>
                   Review
                 </Button>
               )}
@@ -158,18 +180,56 @@ function Rows({
   );
 }
 
+const summaries: Record<string, string> = {
+  "backups.md":
+    "Nightly copies go from 7 to 30 days. The first copy of each month stays for a year.",
+  "watering.md":
+    "Adds an evening watering schedule and a dry-week exception for tomatoes.",
+  "beds.md": "Records where tomatoes grow and why they stay there.",
+  "pond.md":
+    "Records that anything added to the pond must be safe for the fish.",
+};
+
 function Reader({
   spec,
+  progress,
   settle,
 }: {
   spec: Spec;
+  progress: string;
   settle: (restore: boolean) => void;
 }) {
   const [wrap, setWrap] = useState(true);
+  const [read, setRead] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.closest(".scroll")?.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   const pending = joins(spec);
-  const text = spec.mark === "changed" ? (spec.previous ?? "") : spec.text;
+  const deleted = spec.mark === "deleted";
+  const changed = spec.mark === "changed";
+  const difference = changed
+    ? compare(spec.previous ?? "", spec.text)
+    : undefined;
+  const canAccept = read && !difference?.missing;
+  const basename = spec.path.split("/").at(-1) ?? "";
   const headings = [...spec.text.matchAll(/^## (.+)$/gm)].map(
     (match) => match[1] ?? "",
+  );
+  const fullText = (
+    <>
+      {spec.text.includes("\n```") && (
+        <div className="wrap-control">
+          <Button size="sm" onClick={() => setWrap(!wrap)}>
+            {wrap ? "Turn off code wrapping" : "Wrap code"}
+          </Button>
+        </div>
+      )}
+      <div className="reader-copy">
+        <Markdown text={spec.text.replace(/^# .+\n+/, "")} />
+      </div>
+    </>
   );
   return (
     <div className="reader">
@@ -184,10 +244,27 @@ function Reader({
             {spec.path}
           </TextLink>
         </div>
-        <h1>{spec.title}</h1>
+        {pending && <p className="review-note">{progress}</p>}
+        <h1 ref={heading} tabIndex={-1}>
+          {spec.title}
+        </h1>
         {pending && (
-          <InlineAlert tone="info" title={labelOf(spec)}>
-            {spec.author} · {ageOf(spec)}. Agents use the version you accept.
+          <InlineAlert
+            tone={deleted || changed ? "warning" : "info"}
+            title={labelOf(spec)}
+          >
+            <p>
+              {deleted
+                ? "GitHub removed this file. Accepting the deletion removes the copy agents can read."
+                : summaries[basename]}
+            </p>
+            <p>
+              {deleted
+                ? "Restore the file from the last accepted copy, or recover it later from Git history."
+                : changed
+                  ? "Check that backups have enough space for the longer retention before accepting."
+                  : "Accepting makes this new guidance available to agents."}
+            </p>
           </InlineAlert>
         )}
         {spec.gone && (
@@ -195,7 +272,7 @@ function Reader({
             This is the last accepted copy.
           </InlineAlert>
         )}
-        {headings.length >= 3 && (
+        {!changed && headings.length >= 3 && (
           <details className="contents">
             <summary>Contents</summary>
             <ul>
@@ -219,70 +296,124 @@ function Reader({
             </ul>
           </details>
         )}
-        <div className="reader-copy">
-          {spec.mark === "changed" ? (
-            <Changes difference={compare(text, spec.text, { isWhole: true })} />
-          ) : (
-            <Markdown text={text.replace(/^# .+\n+/, "")} />
-          )}
-        </div>
-        {spec.text.includes("\n```") && (
-          <div className="wrap-control">
-            <Button size="sm" onClick={() => setWrap(!wrap)}>
-              {wrap ? "Turn off code wrapping" : "Wrap code"}
-            </Button>
+        {difference && (
+          <section className="change-preview" aria-label="Diff">
+            <h2>What changed</h2>
+            <div className="reader-copy">
+              <Changes difference={difference} />
+            </div>
+          </section>
+        )}
+        {difference ? (
+          <details className="contents">
+            <summary>Read the full spec</summary>
+            {fullText}
+          </details>
+        ) : (
+          fullText
+        )}
+        {pending && (
+          <div className="decision">
+            <Checkbox
+              checked={read}
+              onChange={setRead}
+              label={
+                deleted
+                  ? "I read the last accepted copy"
+                  : changed
+                    ? "I read the diff"
+                    : "I read the new spec"
+              }
+            />
+            <div className="decision-actions">
+              {spec.mark !== "new" && (
+                <Button onClick={() => settle(true)}>
+                  {deleted ? "Restore file" : "Restore previous version"}
+                </Button>
+              )}
+              <Button
+                variant={spec.mark === "new" ? "primary" : "secondary"}
+                disabled={!canAccept}
+                onClick={() => settle(false)}
+              >
+                {deleted
+                  ? "Accept deletion"
+                  : spec.mark === "new"
+                    ? "Accept spec"
+                    : "Accept changes"}
+              </Button>
+            </div>
           </div>
         )}
       </article>
-      {pending && (
-        <div className="decision">
-          {spec.mark !== "new" && (
-            <Button onClick={() => settle(true)}>Put it back</Button>
-          )}
-          <Button
-            variant={spec.mark === "new" ? "primary" : "secondary"}
-            onClick={() => settle(false)}
-          >
-            Accept it
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
 
 export function Sketch() {
-  const [list, setList] = useState<Spec[]>(specs);
+  const [decisions, setDecisions] = useState<
+    Record<string, "accepted" | "restored">
+  >({});
+  const [queue, setQueue] = useState<string[]>(() => {
+    const direct = query.get("spec");
+    return direct ? [direct] : [];
+  });
+  const [undo, setUndo] = useState<Spec>();
   const [repo, setRepo] = useState("");
   const [search, setSearch] = useState("");
   const [view, setView] = useState("specs");
   const [more, setMore] = useState(false);
   const [checked, setChecked] = useState(false);
   const words = search.trim().toLowerCase();
-  const selected = list.find((spec) => keyOf(spec) === query.get("spec"));
+  const list = specs.flatMap((spec): Spec[] => {
+    const decision = decisions[keyOf(spec)];
+    if (!decision) return [spec];
+    if (spec.mark === "deleted" && decision === "accepted") return [];
+    return [
+      {
+        ...spec,
+        mark: undefined,
+        text:
+          decision === "restored" ? (spec.previous ?? spec.text) : spec.text,
+      },
+    ];
+  });
+  const nextKey = queue.find((key) => !decisions[key]);
+  const selected = list.find((spec) => keyOf(spec) === nextKey);
   const inRepo = list.filter((spec) => !repo || repo === spec.repo);
+  const changes = inRepo.filter(joins);
+  const batches = Map.groupBy(
+    specs.filter((spec) => joins(spec) && (!repo || repo === spec.repo)),
+    (spec) => spec.repo,
+  );
   const shown = inRepo.filter((spec) =>
     spec.text.toLowerCase().includes(words),
   );
   const waiting = shown.filter(joins);
   const current = shown.filter((spec) => !joins(spec));
-  const showReview = !words && waiting.length > 0;
-  const accept = (accepted: Spec[], restore = false) => {
-    setList((before) =>
-      before.flatMap((spec) => {
-        if (!accepted.includes(spec)) return [spec];
-        if (spec.mark === "deleted" && !restore) return [];
-        return [
-          {
-            ...spec,
-            mark: undefined,
-            text: restore ? (spec.previous ?? spec.text) : spec.text,
-          },
-        ];
-      }),
+  const showReview = !words && batches.size > 0;
+  const start = (files: Spec[]) => setQueue(files.map(keyOf));
+  function open(spec: Spec) {
+    const next = waiting.indexOf(spec);
+    start(
+      next >= 0 ? [...waiting.slice(next), ...waiting.slice(0, next)] : [spec],
     );
-    setView("specs");
-  };
+  }
+  function settle(spec: Spec, restore: boolean) {
+    setDecisions((before) => ({
+      ...before,
+      [keyOf(spec)]: restore ? "restored" : "accepted",
+    }));
+    if (spec.mark === "deleted" && !restore) setUndo(spec);
+  }
+  function undoDeletion(spec: Spec) {
+    setDecisions((before) => {
+      const next = { ...before };
+      delete next[keyOf(spec)];
+      return next;
+    });
+    setUndo(undefined);
+  }
   const actions = scene !== "loading" && (
     <Button icon="refresh" size="sm" onClick={() => setChecked(true)}>
       Check GitHub
@@ -331,7 +462,13 @@ export function Sketch() {
         header={
           <PageHeader
             title="Specs"
-            breadcrumb={selected && <TextLink href="/">← Specs</TextLink>}
+            breadcrumb={
+              selected && (
+                <Button variant="ghost" onClick={() => setQueue([])}>
+                  ← Specs
+                </Button>
+              )
+            }
             actions={actions}
           />
         }
@@ -340,6 +477,27 @@ export function Sketch() {
           {checked && (
             <div className="checked" role="status">
               Checked GitHub just now
+            </div>
+          )}
+          {undo && (
+            <div className="undo-bar">
+              <InlineAlert
+                tone="info"
+                title={`Deletion accepted for ${undo.title}`}
+                actions={
+                  <Button size="sm" onClick={() => undoDeletion(undo)}>
+                    Undo acceptance
+                  </Button>
+                }
+              >
+                Undo returns the last copy to review. Git history keeps the file
+                for recovery.
+              </InlineAlert>
+            </div>
+          )}
+          {!selected && queue.length > 0 && !nextKey && (
+            <div className="checked" role="status">
+              {count(queue.length, "change")} reviewed
             </div>
           )}
           {scene === "loading" ? (
@@ -371,13 +529,21 @@ export function Sketch() {
             </div>
           ) : selected ? (
             <Reader
+              key={keyOf(selected)}
               spec={selected}
-              settle={(restore) => accept([selected], restore)}
+              progress={`Change ${queue.indexOf(keyOf(selected)) + 1} of ${queue.length}`}
+              settle={(restore) => settle(selected, restore)}
             />
           ) : (
             <>
               <header className="intro">
-                <p>How your systems work, kept alongside their code.</p>
+                <div className="intro-copy">
+                  <p>How your systems work, kept alongside their code.</p>
+                  <p className="review-note">
+                    Public specs live in GitHub. Private artifacts are stored
+                    separately in R2.
+                  </p>
+                </div>
                 <search className="filters" aria-label="Find a spec">
                   <SearchField
                     aria-label="Search specs"
@@ -404,7 +570,7 @@ export function Sketch() {
                     onChange={setView}
                     options={[
                       { value: "specs", label: "Specs" },
-                      { value: "review", label: `Review · ${waiting.length}` },
+                      { value: "review", label: `Review · ${changes.length}` },
                     ]}
                   />
                 </div>
@@ -431,6 +597,7 @@ export function Sketch() {
                       title={words ? "Changes found" : "Needs review"}
                       list={waiting}
                       words={words}
+                      open={open}
                     />
                   )}
                   {current.length > 0 && (
@@ -438,6 +605,7 @@ export function Sketch() {
                       title={words ? "Specs found" : "Library"}
                       list={current}
                       words={words}
+                      open={open}
                     />
                   )}
                   {shown.length === 0 && (
@@ -460,7 +628,9 @@ export function Sketch() {
                     </EmptyState>
                   )}
                 </div>
-                {showReview && <Review list={inRepo} accept={accept} />}
+                {showReview && (
+                  <Review batches={batches} pending={changes} start={start} />
+                )}
               </div>
             </>
           )}

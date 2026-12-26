@@ -249,6 +249,7 @@ body,
 }
 
 .reader-card {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: var(--space-16);
   max-width: 760px;
@@ -437,4 +438,46 @@ body,
   .filters {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.intro-copy {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.undo-bar {
+  padding: var(--space-12) var(--space-16) 0;
+}
+
+.change-preview {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-8);
+}
+
+.change-preview h2 {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.reader-card .ls-alert p + p {
+  margin-top: var(--space-4);
+}
+
+.reader .decision {
+  justify-content: space-between;
+  width: 100%;
+  margin: 0;
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--border);
+}
+
+.decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.wrap-control {
+  margin-bottom: var(--space-8);
 }
