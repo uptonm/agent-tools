@@ -29,10 +29,23 @@ export const groups: readonly ApiGroup[] = [
     careful: "Changes the alarm",
   },
   {
-    name: "protect/outputs",
-    label: "Relays and alarm outputs",
+    name: "protect/alarm-profiles",
+    label: "Alarm and recording protection",
     mostIs: "ask",
-    note: "A change can activate connected equipment in your home.",
+    note: "Reads show when your home is armed. Changes can alter schedules, automations and what cameras record.",
+    careful: "Changes alarm protection",
+  },
+  {
+    name: "protect/fobs",
+    label: "Fobs, keypads and presence",
+    note: "Reads show the presence and recent activity of fobs in your home.",
+    careful: "Changes a fob",
+  },
+  {
+    name: "protect/outputs",
+    label: "Relay access and alarm outputs",
+    mostIs: "ask",
+    note: "Changes can open a door or gate attached to a relay, or activate other connected equipment.",
     careful: "Activates connected equipment",
   },
   {
@@ -45,6 +58,11 @@ export const groups: readonly ApiGroup[] = [
     name: "protect/people",
     label: "People",
     note: "Reads show accounts that can use Protect.",
+  },
+  {
+    name: "protect/identity",
+    label: "Identity access",
+    note: "Reads show people enrolled for access with an NFC card or fingerprint.",
   },
   {
     name: "protect/assets",
@@ -66,19 +84,19 @@ export const group: ApiConfig["group"] = ({ path }) => {
   if (/^\/v1\/(meta|nvrs)(\/|$)/.test(path)) return "protect/recorder";
   if (/^\/v1\/(cameras|subscribe)(\/|$)/.test(path)) return "protect/cameras";
   if (/^\/v1\/(liveviews|viewers)(\/|$)/.test(path)) return "protect/views";
-  if (
-    /^\/v1\/(alarm-manager|alarm-hubs|arm-profiles|external|sirens)(\/|$)/.test(
-      path,
-    )
-  )
+  if (/^\/v1\/(?:external\/)?arm-profiles(\/|$)/.test(path))
+    return "protect/alarm-profiles";
+  if (/^\/v1\/fobs(\/|$)/.test(path)) return "protect/fobs";
+  if (/^\/v1\/(alarm-manager|alarm-hubs|sirens)(\/|$)/.test(path))
     return "protect/alarms";
   if (
-    /^\/v1\/(lights|sensors|fobs|relays|speakers|bridges|link-stations|chimes)(\/|$)/.test(
+    /^\/v1\/(lights|sensors|relays|speakers|bridges|link-stations|chimes)(\/|$)/.test(
       path,
     )
   )
     return "protect/devices";
-  if (/^\/v1\/(users|ulp-users)(\/|$)/.test(path)) return "protect/people";
+  if (/^\/v1\/users(\/|$)/.test(path)) return "protect/people";
+  if (/^\/v1\/ulp-users(\/|$)/.test(path)) return "protect/identity";
   if (path.startsWith("/v1/files/")) return "protect/assets";
   if (path.startsWith("/v1/pos/")) return "protect/retail";
   throw new Error(`No Protect group for ${path}.`);

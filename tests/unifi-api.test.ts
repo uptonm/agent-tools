@@ -7,6 +7,7 @@ import { change, settingOf } from "../apps/mcp/access/permissions";
 import { standard } from "../apps/mcp/access/presets";
 import { toolContext } from "../apps/mcp/calls/tool-context";
 import { unifi } from "../packages/unifi";
+import { hideCredentialReplies } from "../packages/unifi/api/secrets";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { OWN_IP, startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
@@ -135,9 +136,94 @@ test("UniFi API tools stay off, then run through the machine at home", async () 
   expect(shown).not.toContain("never-show-this");
 });
 
+test("UniFi omits nested Wi-Fi credentials and keeps guest credential changes on Ask", () => {
+  for (const [method, path, reason] of [
+    ["POST", "/wifi/broadcasts", "nested passphrase"],
+    ["DELETE", "/hotspot/vouchers", "guest access code"],
+    [
+      "POST",
+      "/hotspot/guests/{guestId}/personal-wifi-password",
+      "guest webhook",
+    ],
+  ] as const) {
+    expect(generated.api.leftOut).toContainEqual({
+      method,
+      path: `/v1/sites/{siteId}${path}`,
+    });
+    expect(
+      generated.api.config.never({
+        method,
+        path: `/v1/sites/9a1b${path.replace("{guestId}", "guest")}`,
+      }),
+    ).toContain(reason);
+  }
+  const revoke = generated.byName.get(
+    "unifi_api_revoke_personal_wifi_password",
+  );
+  expect(revoke?.fromApi).toMatchObject({
+    group: "unifi/guest-access",
+    mostIs: "ask",
+  });
+});
+
+test("guest codes and VPN keys stay out of results and credential errors", async () => {
+  const context = toolContext(OWNER, unifi);
+  for (const [name, path, value] of [
+    [
+      "unifi_api_get_guests",
+      "hotspot/guests",
+      {
+        data: [
+          {
+            guestCode: "never-show-this",
+            personalWifiPassword: { password: "never-show-this" },
+          },
+        ],
+      },
+    ],
+    [
+      "unifi_api_get_site_to_site_vpn_tunnel_page",
+      "vpn/site-to-site-tunnels",
+      { data: [{ peer: { key: "never-show-this" } }] },
+    ],
+  ] as const) {
+    const tool = generated.byName.get(name);
+    if (!tool) throw new Error(`Missing ${name}.`);
+    try {
+      fake.controls.officialAnswer = (route) =>
+        route === path ? Response.json({ name: "Shown", ...value }) : undefined;
+      const read = JSON.stringify(await tool.run({ siteId: "9a1b" }, context));
+      expect(read).toContain("Shown");
+      expect(read).not.toContain("never-show-this");
+      fake.controls.officialAnswer = (route) =>
+        route === path
+          ? Response.json({ message: "never-show-this" }, { status: 403 })
+          : undefined;
+      const refused = tool.run({ siteId: "9a1b" }, context);
+      await expect(refused).rejects.toThrow("403");
+      await expect(refused).rejects.not.toThrow("never-show-this");
+    } finally {
+      fake.controls.officialAnswer = undefined;
+    }
+  }
+  for (const raw of [
+    new Response("never-show-this"),
+    new Response("never-show-this", {
+      headers: { "content-type": "application/json" },
+    }),
+    Response.json("never-show-this"),
+  ]) {
+    const unstructured = await hideCredentialReplies(
+      raw,
+      "/v1/sites/site/vpn/servers",
+    );
+    expect(await unstructured.text()).toBe("");
+  }
+});
+
 const request = async (
   path: string,
-  method: "DELETE" | "PATCH" | "PUT" = "DELETE",
+  method: "DELETE" | "PATCH" | "POST" | "PUT" = "DELETE",
   effect: "read" | "write" = "write",
   body?: object,
 ) => {
@@ -182,6 +268,18 @@ test("serve follows every device uplink and checks mutations even when marked as
 });
 
 test("Wi-Fi and shared rule, zone, order and traffic-list changes can cut off Home Connection", async () => {
+  expect(
+    await request("wifi/broadcasts", "POST", "write", {
+      broadcastingDeviceFilter: { type: "DEVICES", deviceIds: ["dev-ap"] },
+      channel2gLockedTo6: true,
+    }),
+  ).toMatchObject({ error: { code: "not_allowed" } });
+  expect(await request("hotspot/vouchers", "DELETE")).toMatchObject({
+    error: { code: "not_allowed" },
+  });
+  expect(
+    await request("hotspot/guests/guest/personal-wifi-password", "POST"),
+  ).toMatchObject({ error: { code: "not_allowed" } });
   for (const path of [
     "wifi/broadcasts/wifi-home",
     "acl-rules/rule",
@@ -196,7 +294,8 @@ test("Wi-Fi and shared rule, zone, order and traffic-list changes can cut off Ho
   }
   expect(
     await request("firewall/policies/rule", "PATCH", "write", {
-      enabled: false,
+      loggingEnabled: true,
+      settings: { action: { type: "BLOCK" } },
     }),
   ).toMatchObject({ error: { code: "not_allowed" } });
   expect(fake.changes).toEqual([]);

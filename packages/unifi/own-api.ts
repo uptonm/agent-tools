@@ -274,11 +274,24 @@ export async function cutsOffHome(
     request.effect === "read"
   )
     return false;
-  const [, version, sites, site, collection, target, item] = decodeURIComponent(
-    request.path,
-  ).split("/");
+  const [, version, sites, site, collection, target, item, detail] =
+    decodeURIComponent(request.path).split("/");
   if (version !== "v1" || sites !== "sites" || !site) return true;
-  if (collection === "hotspot" && target === "vouchers") return false;
+  if (
+    collection === "hotspot" &&
+    (target === "vouchers" ||
+      (target === "guests" &&
+        detail === "personal-wifi-password" &&
+        request.method === "POST"))
+  )
+    return true;
+  // A new broadcast can also reconfigure radios on existing access points.
+  if (
+    collection === "wifi" &&
+    target === "broadcasts" &&
+    request.method === "POST"
+  )
+    return true;
   // Reordering changes which rule wins. Existing traffic lists and DNS may
   // be referenced by shared rules or used to reach the tunnel.
   if (

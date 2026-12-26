@@ -44,6 +44,38 @@ test("Protect leaves stream-key reads and WebSocket subscriptions out", () => {
   );
 });
 
+test("Protect omits PIN changes and alarm trigger credentials, and identifies presence reads", () => {
+  for (const [method, path, resolved] of [
+    ["POST", "/v1/external/arm-profiles", "/v1/external/arm-profiles"],
+    [
+      "PATCH",
+      "/v1/external/arm-profiles/{id}",
+      "/v1/external/arm-profiles/profile",
+    ],
+    [
+      "POST",
+      "/v1/alarm-manager/webhook/{id}",
+      "/v1/alarm-manager/webhook/trigger",
+    ],
+    [
+      "POST",
+      "/v1/cameras/{id}/disable-mic-permanently",
+      "/v1/cameras/camera/disable-mic-permanently",
+    ],
+  ] as const) {
+    expect(generated.api.leftOut).toContainEqual({ method, path });
+    expect(
+      generated.api.config.never({ method, path: resolved }),
+    ).toBeDefined();
+  }
+  const fob = callFor("GET", "/v1/fobs/{id}");
+  expect(
+    generated.api.config.groups.find(({ name }) => name === fob.group)?.note,
+  ).toContain("presence");
+  const alarm = callFor("PATCH", "/v1/arm-profiles/{id}");
+  expect(generated.byName.get(alarm.name)?.fromApi?.mostIs).toBe("ask");
+});
+
 test("Protect API tools are off by default, and only the Protect key travels with a permitted call", async () => {
   const stack = await startInProcess();
   const fake = startFakeProtect();
@@ -135,12 +167,14 @@ test("Protect API tools are off by default, and only the Protect key travels wit
     );
     await resetPermissions(OWNER, id, permissions);
     const videoUrl = `rtsps://stream.example/${HIDE_ME}`;
+    const webhook = `https://protect.example/proxy/protect/integration/v1/alarm-manager/webhook/${HIDE_ME}`;
     fake.state.apiAnswer = (method, path) => {
       if (method === "GET" && path === "cameras/cam1") {
         return Response.json({
           name: "Front Door",
           streamUrl: HIDE_ME,
           note: videoUrl,
+          details: [{ pin_codes: [HIDE_ME], notification: webhook }],
           credential: PROTECT_KEY,
         });
       }
@@ -163,7 +197,7 @@ test("Protect API tools are off by default, and only the Protect key travels wit
 
     fake.state.apiAnswer = () =>
       Response.json(
-        { message: videoUrl, credential: PROTECT_KEY },
+        { message: `${videoUrl} ${webhook}`, credential: PROTECT_KEY },
         { status: 403 },
       );
     const refused = await callAs(await caller(), camera.name, { id: "cam1" });
