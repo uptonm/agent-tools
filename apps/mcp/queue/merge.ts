@@ -22,7 +22,7 @@ import {
   readersOf,
   readSettings,
   type Stops,
-  stopCordonedReader,
+  stopUnsentReader,
   takeBack,
   wrongsOf,
 } from "../db/queue";
@@ -217,7 +217,7 @@ export async function lookAtRead(
   if (last.endedAt === null) {
     if (last.state !== "waits") return undefined;
     if (pull.mergeable === "CONFLICTING") {
-      if (last.cordonedMachines !== null) await stopCordonedReader(last, now);
+      await stopUnsentReader(last, now);
       await returnConflict(run, pull.head, now);
       return undefined;
     }

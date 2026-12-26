@@ -29,7 +29,7 @@ export async function isCordoned(userId: string, machine: Destination) {
 
 export function blockedBy(
   cordons: Awaited<ReturnType<typeof listCordons>>,
-  machine: Destination,
+  machine: Pick<Destination, "id">,
 ) {
   return cordons.find(({ environment }) => environment === machine.id);
 }
@@ -78,15 +78,15 @@ export function saveCordon(
 /** Orders the outgoing request with cordon changes to this destination. */
 export async function dispatchOnMachine<T>(
   userId: string,
-  machine: Destination,
+  machine: { readonly id: string; readonly name?: string },
   send: () => Promise<T>,
 ): Promise<T> {
   let answered = false;
   try {
     return await db().transaction(async (tx) => {
       await lock(tx, ["machine-cordons", userId, machine.id], true);
-      if (blockedBy(await listCordons(userId, tx), machine))
-        throw new MachineCordoned([machine.name]);
+      const cordon = blockedBy(await listCordons(userId, tx), machine);
+      if (cordon) throw new MachineCordoned([machine.name ?? cordon.name]);
       const result = await send();
       answered = true;
       return result;

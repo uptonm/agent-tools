@@ -196,7 +196,10 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
             for (const name of error.machines) cordoned.add(name);
             continue;
           }
-          if (error instanceof CannotStartHere) continue;
+          if (error instanceof CannotStartHere) {
+            if (error.code === "upstream") unavailable ??= error;
+            continue;
+          }
           if (admitted || !(error instanceof ToolError)) throw error;
           unavailable ??= error;
         }
@@ -211,10 +214,13 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       return { ...now, link: threadLink(machine, thread) };
     },
     async write(run: string, text: string) {
-      const { thread, target } = await forRun(run);
+      const { machine, thread, target } = await forRun(run);
       const send = () => sendMessage(target, thread, text);
       if (context.dispatchOnMachine) {
-        return context.dispatchOnMachine(await readMachine(target), send);
+        // A saved destination can be cordoned while it is unreachable.
+        const destination =
+          routing && machine ? { id: machine } : await readMachine(target);
+        return context.dispatchOnMachine(destination, send);
       }
       return send();
     },

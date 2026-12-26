@@ -665,8 +665,8 @@ export async function failUnsentStart(
   });
 }
 
-/** Retires a reader blocked by a cordon, provided no launch can be outstanding. */
-export async function stopCordonedReader(
+/** Retires an unnecessary reader, provided no launch can be outstanding. */
+export async function stopUnsentReader(
   { userId, id }: Pick<Run, "userId" | "id">,
   now: Date,
 ) {
@@ -680,7 +680,6 @@ export async function stopCordonedReader(
         eq(runs.state, "waits"),
         isNull(runs.endedAt),
         isNotNull(runs.reads),
-        isNotNull(runs.cordonedMachines),
         isNull(runs.startEnvironment),
         eq(runs.pendingLaunches, 0),
       ),

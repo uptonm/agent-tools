@@ -2970,6 +2970,16 @@ const t3Result = (structuredContent: unknown) =>
     result: { structuredContent },
   });
 
+const t3Refusal = (code: string) =>
+  Response.json({
+    jsonrpc: "2.0",
+    id: 1,
+    result: {
+      isError: true,
+      content: [{ type: "text", text: JSON.stringify({ code }) }],
+    },
+  });
+
 const t3Projects = (repo?: string) =>
   t3Result({
     projects: repo
@@ -3307,6 +3317,121 @@ test("a reader waits for a cordoned peer's model while the primary starts indepe
       .filter(({ tool }) => tool === "t3_thread_launch")
       .map(({ input }) => input.environmentId),
   ).toEqual([undefined, undefined, peer.environmentId]);
+});
+
+test.each(["provider_unavailable", "no worker entry"] as const)(
+  "a temporary peer refusal keeps the original run until the worker is ready: %s",
+  async (problem) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { server, peer } = await connectWorkerMachines();
+    const target = { environment: peer.environmentId, name: peer.label };
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: ["claudeAgent/claude-haiku-5-5"],
+    });
+    let ready = false;
+    let refusals = 0;
+    server.state.instead = (_, request) => {
+      const tool = request.headers.get("mcp-name");
+      if (
+        tool !== "t3_project_list" &&
+        tool !== "orchestrator_capabilities" &&
+        tool !== "t3_thread_launch"
+      )
+        return;
+      return request
+        .clone()
+        .json()
+        .then(({ params }) => {
+          const linked = params.arguments.environmentId === peer.environmentId;
+          if (tool === "t3_project_list")
+            return t3Projects(linked ? PICKED.repo : undefined);
+          if (ready || !linked) return;
+          if (
+            problem === "no worker entry" &&
+            tool === "orchestrator_capabilities"
+          ) {
+            refusals++;
+            return t3Result({ runtimeMode: "auto", providers: [] });
+          }
+          if (
+            problem === "provider_unavailable" &&
+            tool === "t3_thread_launch"
+          ) {
+            refusals++;
+            return t3Refusal("provider_unavailable");
+          }
+        });
+    };
+    await saveCordon(OWNER, target, true);
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const original = await runOf(task);
+    expect(original).toMatchObject({
+      state: "waits",
+      cordonedMachines: [peer.label],
+    });
+    await saveCordon(OWNER, target, false);
+    for (const after of [0, HOUR + 1_000, HOUR + 2_000]) {
+      await look(after);
+      expect(await runOf(task)).toMatchObject({
+        id: original.id,
+        state: "waits",
+        startEnvironment: null,
+        pendingLaunches: 0,
+        attempt: 1,
+      });
+      expect(stateOf(task)).toBe("started");
+    }
+    expect(refusals).toBe(3);
+    expect(await app.failedTries(OWNER)).toEqual(new Map());
+    expect(
+      notices.filter((text) => text === "Its worker couldn't start."),
+    ).toHaveLength(1);
+    ready = true;
+    await look();
+    expect(await runOf(task)).toMatchObject({
+      id: original.id,
+      state: "works",
+      startEnvironment: peer.environmentId,
+      workerRun: expect.stringMatching(/^boris\//),
+      toldAt: null,
+    });
+    expect(
+      server.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+    ).toHaveLength(1);
+  },
+);
+
+test("a temporary refusal on a peer still lets the next eligible peer start the task", async () => {
+  const { server, peer } = await connectWorkerMachines();
+  const other = { ...peer, environmentId: "other", label: "Other laptop" };
+  server.state.links = [peer, other];
+  await app.saveSettings(OWNER, {
+    workers: 1,
+    models: ["claudeAgent/claude-haiku-5-5"],
+  });
+  server.state.instead = (_, request) => {
+    const tool = request.headers.get("mcp-name");
+    if (tool !== "t3_project_list" && tool !== "t3_thread_launch") return;
+    return request
+      .clone()
+      .json()
+      .then(({ params }) => {
+        const id = params.arguments.environmentId;
+        if (tool === "t3_project_list")
+          return t3Projects(id ? PICKED.repo : undefined);
+        if (id === peer.environmentId) return t3Refusal("provider_unavailable");
+      });
+  };
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  expect(await runOf(task)).toMatchObject({
+    state: "works",
+    attempt: 1,
+    startEnvironment: other.environmentId,
+  });
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
 });
 
 test.each([false, true])(
@@ -4376,6 +4501,146 @@ test("a cordoned author with a conflict leaves the laptop free for an independen
   ).toHaveLength(2);
 });
 
+test.each([
+  "approval",
+  "conflict with a paused reader",
+  "reader feedback",
+] as const)(
+  "an offline cordoned author waits for %s while the laptop picks up independent work",
+  async (message) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { listIssues } = await import("../apps/mcp/queue/linear");
+    const { server, peer } = await connectWorkerMachines();
+    const laptop = { environment: ENVIRONMENT, name: "workshop" };
+    const boris = { environment: peer.environmentId, name: peer.label };
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: ["claudeAgent/claude-haiku-5-5"],
+    });
+    await saveCordon(OWNER, laptop, true);
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const author = await runOf(task);
+    expect(author).toMatchObject({
+      state: "works",
+      startEnvironment: boris.environment,
+    });
+    await saveCordon(OWNER, laptop, false);
+
+    const report = await machine();
+    let resume: () => Promise<unknown>;
+    const submitting = { ...fine(author.id), pullRequest: pull(3) };
+    if (message === "approval") {
+      issue("In the other plan", { project: twin });
+      const request = await callThatWaits();
+      ok(await report(REPORT, waitsFor(author.id, request)));
+      resume = () => app.requests.deny(OWNER, request);
+    } else if (message === "conflict with a paused reader") {
+      await app.pauseAgents(OWNER);
+      ok(await report(REPORT, submitting));
+      expect(await readerOf(task)).toMatchObject({
+        state: "waits",
+        cordonedMachines: null,
+        pendingLaunches: 0,
+      });
+      pr(3).mergeable = "CONFLICTING";
+      resume = () => app.resumeAgents(OWNER);
+    } else {
+      ok(await report(REPORT, submitting));
+      const reader = await readerOf(task);
+      expect(reader).toMatchObject({
+        state: "works",
+        startEnvironment: laptop.environment,
+      });
+      resume = async () => ok(await report(REPORT, wrong(reader.id)));
+    }
+
+    const next = issue("Fix the latch");
+    const approved = (await listIssues(OWNER, [PICKED.id])).find(
+      ({ id }) => id === next.id,
+    );
+    if (!approved) throw new Error("The issue was not found.");
+    await app.approve(
+      OWNER,
+      [{ issueId: next.id, plan: PICKED.id, version: versionOf(approved) }],
+      new Date(),
+    );
+
+    await saveCordon(OWNER, boris, true);
+    server.state.links = [{ ...peer, status: "unreachable" }];
+    const responds = server.state.instead;
+    let callsToBoris = 0;
+    server.state.instead = (path, request) => {
+      if (path !== "/mcp") return responds?.(path, request);
+      return request
+        .clone()
+        .json()
+        .then(async ({ params }) => {
+          if (params.arguments.environmentId === boris.environment) {
+            callsToBoris++;
+            return t3Refusal("capability_denied");
+          }
+          return responds?.(path, request);
+        });
+    };
+
+    await resume();
+    await look();
+    expect(await runOf(next)).toMatchObject({
+      state: "works",
+      startEnvironment: laptop.environment,
+    });
+    await look();
+    await look();
+    const waitingState = message === "approval" ? "asks" : "read";
+    expect(await runOf(task)).toMatchObject({
+      id: author.id,
+      state: waitingState,
+      attempt: 1,
+    });
+    if (message === "conflict with a paused reader")
+      expect(await readerOf(task)).toMatchObject({
+        state: "stopped",
+        workerRun: null,
+      });
+    expect(await app.failedTries(OWNER)).toEqual(new Map());
+    expect(callsToBoris).toBe(0);
+    expect(
+      server.state.used.filter(({ tool }) => tool === "t3_thread_send"),
+    ).toEqual([]);
+
+    ok(
+      await report(REPORT, {
+        run: (await runOf(next)).id,
+        is: "done",
+        words: "Done.",
+      }),
+    );
+    server.state.instead = responds;
+    server.state.links = [peer];
+    await saveCordon(OWNER, boris, false);
+    await look();
+    await look();
+    expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+    expect(
+      server.state.used.filter(({ tool }) => tool === "t3_thread_send"),
+    ).toEqual([
+      expect.objectContaining({
+        input: expect.objectContaining({
+          environmentId: boris.environment,
+          message: expect.stringContaining(
+            message === "approval"
+              ? SAID_NO
+              : message === "reader feedback"
+                ? "It squeaks."
+                : "Your pull request has a conflict",
+          ),
+        }),
+      }),
+    ]);
+  },
+);
+
 test("if GitHub hasn't worked out whether a pull request can merge, the reader starts and the merge waits", async () => {
   pr(3).mergeable = "UNKNOWN";
   const { task, report, reader } = await reported();
@@ -4497,42 +4762,52 @@ test("a conflict waits while the owner's agents are paused", async () => {
   expect(written(author.id)).toHaveLength(1);
 });
 
-test("a reader that waited to start still waits if a conflict can't be written for now", async () => {
-  const task = issue("Fix the gate");
-  expect(await startPlan()).toBe("done");
-  const report = await machine();
-  const author = await runOf(task);
-  await app.pauseAgents(OWNER);
-  pr(3).mergeable = "UNKNOWN";
-  ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
-  expect((await readerOf(task)).state).toBe("waits");
-  pr(3).mergeable = "CONFLICTING";
-  await look();
-  expect(written(author.id)).toEqual([]);
-  await app.resumeAgents(OWNER);
+test.each([false, true])(
+  "a conflict awaiting delivery preserves only a reader with an outstanding launch: %s",
+  async (reserved) => {
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const report = await machine();
+    const author = await runOf(task);
+    await app.pauseAgents(OWNER);
+    pr(3).mergeable = "UNKNOWN";
+    ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+    const reader = await readerOf(task);
+    expect(reader.state).toBe("waits");
+    if (reserved) {
+      const { admitStart } = await import("../apps/mcp/db/cordons");
+      expect(
+        await admitStart(OWNER, reader.id, { id: "laptop", name: "Laptop" }),
+      ).toBe(true);
+    }
+    pr(3).mergeable = "CONFLICTING";
+    await look();
+    expect(written(author.id)).toEqual([]);
+    await app.resumeAgents(OWNER);
 
-  const { write } = pretend.workers;
-  pretend.workers.write = async () => {
-    throw new ToolError("upstream", "Try again.");
-  };
-  await look();
-  pretend.workers.write = write;
-  expect((await runOf(task)).state).toBe("read");
-  expect((await readerOf(task)).state).toBe("waits");
+    const { write } = pretend.workers;
+    pretend.workers.write = async () => {
+      throw new ToolError("upstream", "Try again.");
+    };
+    await look();
+    pretend.workers.write = write;
+    expect((await runOf(task)).state).toBe("read");
+    expect((await readerOf(task)).state).toBe(reserved ? "waits" : "stopped");
 
-  await look();
-  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
-  expect(written(author.id)).toHaveLength(1);
-  expect(jobs()).not.toContain("Read");
+    await look();
+    expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+    expect(written(author.id)).toHaveLength(1);
+    expect(jobs()).not.toContain("Read");
 
-  pr(3).headRefOid = MOVED;
-  pr(3).mergeable = "MERGEABLE";
-  ok(await report(REPORT, fine(author.id)));
-  expect(await readerOf(task)).toMatchObject({
-    state: "works",
-    commit: MOVED,
-  });
-});
+    pr(3).headRefOid = MOVED;
+    pr(3).mergeable = "MERGEABLE";
+    ok(await report(REPORT, fine(author.id)));
+    expect(await readerOf(task)).toMatchObject({
+      state: "works",
+      commit: MOVED,
+    });
+  },
+);
 
 test("a pull request that somebody merged while the queue asked GitHub to is no failed try: the next look reads it", async () => {
   const { task, report, reader } = await reported();

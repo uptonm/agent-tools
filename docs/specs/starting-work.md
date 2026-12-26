@@ -31,6 +31,8 @@ A linked machine that can start workers keeps its cordon while it's offline. The
 
 A cordon waits for launches and messages already being sent to that destination. Other destinations can still start work. A start already sent can be found on its original machine while it is cordoned.
 
+A worker's thread identifies its destination, so a reply to that worker waits for the cordon even if the machine is offline. A pull request conflict retires any unsent reader and frees its place while the author waits. A temporary refusal from an eligible destination keeps the same try available for retry.
+
 Build now, Spike now and Research now are planned controls. They must check the same cordon when they dispatch. Agent Tools scheduled and event dispatch is pending in [UPT-403](https://linear.app/uptonm/issue/UPT-403), and T3 Code's own scheduler is pending in [UPT-404](https://linear.app/uptonm/issue/UPT-404).
 
 ## What can take T3 Code's place

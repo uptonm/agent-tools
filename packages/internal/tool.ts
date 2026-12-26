@@ -22,7 +22,7 @@ export interface ToolContext {
   ownHosts?(): Promise<readonly string[]>;
   /** Dispatches work under the same destination lock as cordon changes. */
   dispatchOnMachine?<T>(
-    machine: { readonly id: string; readonly name: string },
+    machine: { readonly id: string; readonly name?: string },
     send: () => Promise<T>,
   ): Promise<T>;
   /**

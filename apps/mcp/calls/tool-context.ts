@@ -87,7 +87,7 @@ export function toolContext(userId: string, connector: Connector): ToolContext {
     ownHosts: () => ownHosts(userId),
     ...(connector.service === "t3-code" && {
       dispatchOnMachine: <T>(
-        machine: { id: string; name: string },
+        machine: { id: string; name?: string },
         send: () => Promise<T>,
       ) => dispatchOnMachine(userId, machine, send),
     }),
