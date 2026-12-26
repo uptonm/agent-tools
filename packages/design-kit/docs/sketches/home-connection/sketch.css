@@ -34,7 +34,7 @@ body,
 
 .connection-shell {
   --details-width: 236px;
-  --sidebar-width: 192px;
+  --sidebar-width: 200px;
   position: relative;
   display: flex;
   height: 100%;
@@ -52,6 +52,10 @@ body,
 
 .connection-shell .ls-shell > * {
   pointer-events: auto;
+}
+
+.connection-shell .ls-sidebar {
+  padding-inline: var(--space-8);
 }
 
 .connection-shell .ls-shell > .frame {
@@ -116,11 +120,33 @@ body,
   gap: var(--space-12);
 }
 
+.connection-content .ls-card,
+.connection-rail .ls-card {
+  box-shadow: none;
+}
+
+.flat-groups {
+  overflow: hidden;
+  background: var(--bg-panel);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-8);
+}
+
+.flat-groups > .ls-card {
+  border: 0;
+  border-radius: 0;
+}
+
+.flat-groups > .ls-card + .ls-card {
+  border-top: var(--hairline) solid var(--border-strong);
+}
+
 .connection-content .ls-card > .hd,
 .connection-rail .ls-card > .hd {
   min-height: 34px;
   padding-inline: var(--space-12);
   border-bottom: var(--hairline) solid var(--border-panel);
+  background: color-mix(in srgb, var(--text-strong) 5%, var(--bg-panel));
 }
 
 .connection-content .ls-card > .hd + .bd:not(.flush > .bd),

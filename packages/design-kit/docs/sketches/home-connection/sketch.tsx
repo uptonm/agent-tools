@@ -24,6 +24,7 @@ import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 
 const title = "Home Connection";
 const pageId = "/home-connection";
+const usagePage = { path: "/usage", icon: "clock", label: "Usage" };
 const machine = "Studio server";
 const scene = new URLSearchParams(location.search).get("scene");
 const setup = scene === "setup";
@@ -187,7 +188,7 @@ function ConnectorRows({
   }
 
   return (
-    <>
+    <div className="flat-groups">
       <Card
         title={<h2>Local connectors</h2>}
         actions={
@@ -264,7 +265,7 @@ function ConnectorRows({
           ))}
         </div>
       </Card>
-    </>
+    </div>
   );
 }
 
@@ -332,60 +333,62 @@ function WaitingWork() {
 function Details({ confirm }: { confirm: (change: Change) => void }) {
   return (
     <div className="connection-stack">
-      <Card title={<h2>Connection</h2>}>
-        <DescriptionList
-          items={[
-            { label: "Runs on", value: machine },
-            {
-              label: "Address",
-              value: <InlineCode>home.example.net</InlineCode>,
-            },
-            ...(!offline
-              ? [
-                  {
-                    label: "Version",
-                    value: outdated
-                      ? "Older than this app"
-                      : "Same as this app",
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </Card>
-      <Card title={<h2>Connection keys</h2>} flush>
-        <div className="connection-rows connection-key-rows">
-          <div>
-            <ListRow
-              title={
-                <span className="key-name">
-                  Cloudflare{" "}
-                  <span className="key-expiry" title="Expires in 24 days">
-                    24 days
+      <div className="flat-groups">
+        <Card title={<h2>Connection</h2>}>
+          <DescriptionList
+            items={[
+              { label: "Runs on", value: machine },
+              {
+                label: "Address",
+                value: <InlineCode>home.example.net</InlineCode>,
+              },
+              ...(!offline
+                ? [
+                    {
+                      label: "Version",
+                      value: outdated
+                        ? "Older than this app"
+                        : "Same as this app",
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </Card>
+        <Card title={<h2>Connection keys</h2>} flush>
+          <div className="connection-rows connection-key-rows">
+            <div>
+              <ListRow
+                title={
+                  <span className="key-name">
+                    Cloudflare{" "}
+                    <span className="key-expiry" title="Expires in 24 days">
+                      24 days
+                    </span>
                   </span>
-                </span>
-              }
-              subtitle={<InlineCode>••••a7f2</InlineCode>}
-              actions={
-                <Button size="sm" onClick={() => confirm("cloudflare")}>
-                  Replace…<span className="ls-sr"> Cloudflare key</span>
-                </Button>
-              }
-            />
+                }
+                subtitle={<InlineCode>••••a7f2</InlineCode>}
+                actions={
+                  <Button size="sm" onClick={() => confirm("cloudflare")}>
+                    Replace…<span className="ls-sr"> Cloudflare key</span>
+                  </Button>
+                }
+              />
+            </div>
+            <div>
+              <ListRow
+                title="Agent Tools"
+                subtitle={<InlineCode>••••9c4e</InlineCode>}
+                actions={
+                  <Button size="sm" onClick={() => confirm("agentTools")}>
+                    Replace…<span className="ls-sr"> Agent Tools key</span>
+                  </Button>
+                }
+              />
+            </div>
           </div>
-          <div>
-            <ListRow
-              title="Agent Tools"
-              subtitle={<InlineCode>••••9c4e</InlineCode>}
-              actions={
-                <Button size="sm" onClick={() => confirm("agentTools")}>
-                  Replace…<span className="ls-sr"> Agent Tools key</span>
-                </Button>
-              }
-            />
-          </div>
-        </div>
-      </Card>
+        </Card>
+      </div>
       <div>
         <Button
           variant="ghost"
@@ -492,14 +495,16 @@ export function Sketch() {
             }
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
-              items: modules.map(({ path, icon, label }) => ({
-                id: path,
-                icon,
-                label,
-                trail: path === "/approvals" && (
-                  <CountBadge count={2} label="waiting" />
-                ),
-              })),
+              items: [...modules, ...(title ? [] : [usagePage])].map(
+                ({ path, icon, label }) => ({
+                  id: path,
+                  icon,
+                  label,
+                  trail: path === "/approvals" && (
+                    <CountBadge count={2} label="waiting" />
+                  ),
+                }),
+              ),
             }))}
           />
         }
