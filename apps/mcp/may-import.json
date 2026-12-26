@@ -16,9 +16,19 @@
     "texts/hidden",
     "toolboxes"
   ],
+  "artifacts": [
+    "approvals/connection-version",
+    "calls/tool-context",
+    "db/artifact-provisioning",
+    "packages/catalog",
+    "packages/cloudflare/artifact-token",
+    "packages/vercel/artifact-variables",
+    "server/settings"
+  ],
   "auth": ["access", "db/agents", "db/machines", "server", "sign-ins"],
   "calls": [
     "access",
+    "artifacts/metadata",
     "approvals",
     "auth",
     "connect/oauth-tokens",
@@ -96,6 +106,7 @@
     "texts/in-short"
   ],
   "jobs": [
+    "artifacts/provision",
     "clock",
     "connect/renew",
     "db",
@@ -159,6 +170,7 @@
   ],
   "texts": ["notify/quoted", "server"],
   "toolboxes": [
+    "artifacts/tools",
     "inbox/tools",
     "messages/tools",
     "packages/catalog",

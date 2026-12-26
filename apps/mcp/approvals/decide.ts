@@ -103,7 +103,10 @@ async function run(
     const result = await attempt(async () => {
       if (shown !== undefined) return markOutside(shown);
       try {
-        return await runTool(allowed.caller, allowed, input, answer);
+        return await runTool(allowed.caller, allowed, input, {
+          answer,
+          approvedConnection: request.connection,
+        });
       } catch (error) {
         if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {
           undone = error;

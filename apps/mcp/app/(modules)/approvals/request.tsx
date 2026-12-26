@@ -11,6 +11,11 @@ import { mayCall } from "../../../access/may-call";
 import { offersAlwaysAllow } from "../../../access/permissions";
 import { describeRequest } from "../../../approvals/decide";
 import { actionOf } from "../../../approvals/look";
+import {
+  artifactAudit,
+  artifactSummary,
+  PROVISION_R2,
+} from "../../../artifacts/metadata";
 import { type FoundTool, findTool } from "../../../calls/run-tool";
 import { findAgent } from "../../../db/agents";
 import type { SavedRequest } from "../../../db/approvals";
@@ -426,6 +431,9 @@ async function Ended({
       ) : (
         <InlineAlert tone={tone}>
           {text}
+          {ending?.ok && tool === PROVISION_R2 && (
+            <p>{`Saved ${artifactSummary} for ${artifactAudit.environments}. Bucket ${artifactAudit.bucket}.`}</p>
+          )}
           {status === "running" &&
             ` It started ${lengthOf(Date.now() - changedAt.getTime())} ago. If the server stopped, this page will say so in a few minutes.`}
           {status === "unknown" &&

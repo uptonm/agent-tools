@@ -5,7 +5,7 @@ Two places for things to read that live longer than a chat.
 | | Specs | Artifacts |
 | --- | --- | --- |
 | What it is | How a system works, in short | Something an agent made |
-| Lives in | The repo of its system | The repo that its work is about |
+| Lives in | The repo of its system | Private Cloudflare R2 storage |
 | Changes when | The system does, in the same pull request | An agent saves it again |
 | Goes away | Never by itself | When you delete it |
 
@@ -114,7 +114,7 @@ All of that goes when this is built. Nobody builds the earlier plan any more, in
 
 ## Artifacts
 
-**Not built yet:** all of this part.
+**Not built yet:** saving and opening artifacts. The storage credentials can be provisioned separately.
 
 An agent hands over something to look at, and you get a link that opens it here. There are two kinds:
 
@@ -125,28 +125,32 @@ An agent hands over something to look at, and you get a link that opens it here.
 
 ### Where they are
 
-- **In the repo that the work is about,** in `docs/artifacts/`. The agent names the repo. There's nothing to set up and nothing to pay.
-- **On a branch of their own,** called `artifacts`, with nothing else on it. So saving one starts no tests and no deploy, and `main` doesn't change while others work on it. Workers don't get other agents' files with their copy of the repo.
-- **In a private repo or a public one** that the App can see. Public code doesn't make everything public that an agent can read, such as your mail or your home. For a public repo, the tool tells the agent before it saves that everybody can read it, and that nothing from a private connector, a private repo or memory belongs in it. The list and the artifact's page say "Public". Nothing checks the content. If you make a repo public later, its artifacts are public too.
-- **Before the first save in a repo,** Agent Tools checks that a push to `artifacts` starts no tests and no deploy. GitHub only runs the workflows that are in the pushed commit, and that branch has none. Some hosts, such as Vercel, deploy every branch from their own settings. Agent Tools reads the repo's `vercel.json` on the default branch and, when Vercel is connected, whether that project builds every branch. If a push to `artifacts` would start tests or a deploy, saving is refused, and the agent hears why. If Vercel isn't connected and the repo has no `vercel.json`, Agent Tools can't see a host that deploys every branch, and the tool says so. Claude's pick.
-- All of them are in one list, the latest on top. A public one says "Public".
+- The private Cloudflare R2 bucket `agent-tools-artifacts` holds artifacts. Specs stay in their repo.
+- All artifacts are in one list, the latest on top.
+
+### Provisioning storage credentials
+
+`artifacts_provision_r2` starts Off for every agent, independently of the Artifacts Writes column. You can set it to Ask for an agent acting at your request. Each call needs your approval in Agent Tools. A machine CLI sign-in that counts as you cannot use it.
+
+The server uses the Cloudflare connector to create one Object Read & Write token for `agent-tools-artifacts`. It saves `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` directly as write-only Secrets in the Vercel project `agent-tools`, for Production, Preview and Development. Agents never carry the secret values. Approvals and Activity show who asked, when, the bucket, and the variables' names, environments and lengths. The agent's result contains the variable names, environments and lengths.
+
+The call refuses if the variables already exist. It revokes the new token if the write fails and removes any variables from that attempt. If a provider's response is lost or a run is interrupted, Agent Tools checks and retries cleanup before another run can create a token. See [Cloudflare setup](../setup.md#provision-artifact-storage).
 
 ### Who may do what
 
 - **The row Artifacts on an agent's page decides,** with Off, Ask or Allow like any other. Reads is for listing and opening them, Writes for saving. Writes starts on Allow. When an agent makes one, it's mostly because you asked for it.
 - **One switch turns it on for all agents that are already in.** It's on the page Artifacts. One press sets Reads and Writes to Allow for each of them, so you don't go through them one by one. Until you press it, they have it Off, like any new part. Afterwards you can still change each agent on its own page. Where the switch is, and that it sets both to Allow, are Claude's picks.
-- **Saving only reaches that folder on that branch.** The agent picks the file's name and what's in it, and Agent Tools does the rest. So it can't change code, a spec, a workflow or `main` this way, whatever it sends. An agent whose Writes for GitHub are off gets nothing more in the repo than this folder. One that has them can change that branch like any other, as before.
-- **An agent with Reads can open all of them,** also those of other agents. That's intended. On GitHub, so can everybody who can open the repo.
+- **Saving only writes to private artifact storage.** The agent picks the file's name and what's in it.
+- **An agent with Reads can open all of them,** also those of other agents.
 - **On Ask, you see the whole file before it's saved,** as it's written. So it can have 20,000 characters at most, like every request. That limit only matters when you set an agent to Ask yourself.
 - **On Allow, it's saved at once.** Markdown can have 200,000 characters, as much as this site shows, and HTML 1 MB. Both are Claude's picks.
 - **From the CLI with a sign-in that counts as you, it's saved at once too.** A change to a spec is different, because others build by it: see [who may change one](#who-may-change-one).
 
 ### Versions and deleting
 
-- The link always opens the newest version, and the page says which agent saved it and when. The older ones are in Git, one tap away on GitHub.
+- The link always opens the newest version, and the page says which agent saved it and when.
 - An agent can only replace a file after it has read the version that's there. So none overwrites what it hasn't seen.
 - **It stays until you delete it,** with a button on its page. No tool for Artifacts can do that.
-- **Git keeps what you delete.** It's gone from this site, but whoever can open the repo can still get it from the history. That's fine. So a key or a password never belongs in one. The tool says that to the agent.
 
 ### The closed box
 
@@ -172,7 +176,8 @@ It can still show you something wrong, or keep the page busy until you close it.
 
 ## What it needs first
 
-- GitHub, connected, with the repos that have specs or artifacts turned on, and the right to write there.
+- GitHub, connected, with the repos that have specs turned on, and the right to write there.
+- Cloudflare and Vercel, connected for provisioning the private artifact bucket's credentials.
 - Approvals that can hold what has no clock, and a Deny that takes a sentence.
 
 ## Not decided yet

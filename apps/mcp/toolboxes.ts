@@ -1,5 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
+import { artifactTools } from "./artifacts/tools";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
 import { messageTools } from "./messages/tools";
 import { taskTools } from "./queue/tools";
@@ -88,6 +89,14 @@ const ownToolbox = ({ tools, ...entry }: OwnEntry): OwnToolbox => ({
 
 /** The parts of Agent Tools itself that have tools. A new one goes here, and nowhere else. */
 const entries: readonly OwnEntry[] = [
+  {
+    service: "artifacts",
+    label: "Artifacts",
+    about: "Set up private Cloudflare R2 storage for artifacts on Vercel",
+    icon: "file",
+    writesChange: "Cloudflare and Vercel after your approval for each call",
+    tools: () => artifactTools,
+  },
   {
     service: "approvals",
     label: "Approvals",

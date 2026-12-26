@@ -20,7 +20,8 @@ export const columnOf = ({ effect }: Pick<Tool, "effect">): Column =>
  * hosted app has them, in its `toolboxes.ts`, so a name here is all that a new
  * one adds outside of it, and the CLI needs no release.
  */
-export type OwnPart = "approvals" | "messages" | "specs" | "tasks";
+export type OwnPart =
+  "approvals" | "artifacts" | "messages" | "specs" | "tasks";
 
 /**
  * An agent's columns are saved under it. A new one is off for every agent

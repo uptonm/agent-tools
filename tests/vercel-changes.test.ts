@@ -505,17 +505,22 @@ test("set_env_var adds a variable that nobody can read again", async () => {
     }),
   });
 
-  // Vercel has no sensitive ones for development.
+  // Preserve the default for development and accept write-only variables when requested.
   const local = { ...input, environments: "development" };
   expect((await previewOf("set_env_var", local))[1]).toBe(
     "Whoever may see the project's variables on Vercel can read its value.",
   );
   const { asked: request } = await change("set_env_var", local);
   expect(request?.body).toMatchObject({ type: "encrypted" });
-  const both = { ...input, environments: "preview,development" };
-  expect(await errorOf("set_env_var", { ...both, sensitive: true })).toBe(
-    "invalid_input: Vercel has no sensitive variables for development. Set that one by itself, without sensitive.",
-  );
+  const all = {
+    ...input,
+    environments: "production,preview,development",
+    sensitive: true,
+  };
+  expect((await change("set_env_var", all)).asked?.body).toMatchObject({
+    type: "sensitive",
+    target: ["production", "preview", "development"],
+  });
   const plain = await change("set_env_var", { ...input, sensitive: false });
   expect(plain.asked?.body).toMatchObject({ type: "encrypted" });
 

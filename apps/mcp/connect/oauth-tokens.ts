@@ -31,12 +31,13 @@ export const tiedSettings = (connector: Connector, settings: Values): Values =>
 /** What to save. */
 export function withTokens(
   { redirectUri, tied }: Origin,
-  { accessToken, refreshToken, expiresIn }: Tokens,
+  { accessToken, refreshToken, expiresIn, grantedScopes }: Tokens,
 ): Values {
   return {
     redirectUri,
     tied: JSON.stringify(tied),
     accessToken,
+    ...(grantedScopes !== undefined && { grantedScopes }),
     ...(refreshToken && { refreshToken }),
     ...(expiresIn !== undefined && {
       expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
@@ -101,6 +102,7 @@ export async function readSignIn(
     return withTokens(origin, {
       ...tokens,
       refreshToken: tokens.refreshToken ?? refreshToken,
+      grantedScopes: tokens.grantedScopes ?? current.grantedScopes,
     });
   };
   const renewed = await changeConnection(userId, service, renew, options);
@@ -108,6 +110,10 @@ export async function readSignIn(
 }
 
 function forTools(saved: Values): Values {
-  const { accessToken = "" } = saved;
-  return { ...originOf(saved).tied, accessToken };
+  const { accessToken = "", grantedScopes } = saved;
+  return {
+    ...originOf(saved).tied,
+    accessToken,
+    ...(grantedScopes !== undefined && { grantedScopes }),
+  };
 }

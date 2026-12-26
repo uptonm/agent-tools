@@ -2,11 +2,7 @@ import type { OwnPart, Service } from "@agent-tools/internal";
 import { listConnections } from "../db/connections";
 import { listSavedFields } from "../db/key-store";
 
-/**
- * Changes when the owner connects the service again, disconnects it or saves
- * its settings. What was asked for one account must not run on another. A part
- * of Agent Tools itself has nothing to connect, so its version never changes.
- */
+/** Changes when the owner reconnects or edits a service the request depends on. */
 export async function connectionVersion(
   userId: string,
   service: Service | OwnPart,
@@ -16,14 +12,18 @@ export async function connectionVersion(
     listConnections(userId),
     listSavedFields(userId),
   ]);
-  const settings = saved
-    .filter((each) => each.service === service)
-    .map(({ field, updatedAt }) => `${field} ${updatedAt.toISOString()}`)
-    .sort();
   const connections = new Map<string, unknown>(connected);
+  const versionOf = (name: Service | OwnPart) => [
+    connections.get(name) ?? null,
+    ...saved
+      .filter((each) => each.service === name)
+      .map(({ field, updatedAt }) => `${field} ${updatedAt.toISOString()}`)
+      .sort(),
+  ];
+  if (service === "artifacts")
+    return JSON.stringify([versionOf("cloudflare"), versionOf("vercel")]);
   return JSON.stringify([
-    connections.get(service) ?? null,
-    ...settings,
+    ...versionOf(service),
     ...(apiVersion === undefined ? [] : [apiVersion]),
   ]);
 }

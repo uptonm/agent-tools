@@ -34,6 +34,8 @@ interface Change<Data extends z.ZodType> {
   needs: string;
   /** What Vercel refuses an integration even with those. */
   limit?: string;
+  /** Do not quote the service or follow redirects when writing generated secrets. */
+  sealed?: true;
 }
 
 export interface VercelClient {
@@ -103,17 +105,20 @@ export function createVercelClient(access: VercelAccess): VercelClient {
       response,
       needs,
       limit,
+      sealed,
     }: Change<Data>): Promise<z.output<Data>> {
       const token = await access.token();
       return requestJson({
         url: addressOf(path, query),
         headers: { authorization: `Bearer ${token}` },
         effect: "write",
+        ...(sealed && { redirect: "error" }),
         // Vercel wants a body with a POST, also when there's nothing to say.
         ...(method === "POST" ? { body: body ?? {} } : { method, body }),
         // biome-ignore lint/suspicious/noExplicitAny: nobody reads an answer without a schema.
         response: response ?? (z.unknown() as any),
         explain(refused, status) {
+          if (sealed) return undefined;
           if (status !== 403) return explain(token, refused, status);
           // It says 403 for a missing permission, and also for a domain or a
           // variable that it won't take. So its own reason always comes along.

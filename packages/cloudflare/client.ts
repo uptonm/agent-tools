@@ -83,7 +83,7 @@ export interface CloudflareClient {
 /** Every answer has what was asked for in `result`. */
 const envelopeOf = <Schema extends z.ZodType>(result: Schema) =>
   z
-    .object({ result: z.unknown() })
+    .object({ result: z.unknown(), success: z.literal(true).optional() })
     .transform((envelope) => envelope.result)
     .pipe(result);
 

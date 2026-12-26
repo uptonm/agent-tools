@@ -3,6 +3,7 @@ import type { Tool, ToolResult } from "@agent-tools/internal";
 import { apiNamed } from "../access/api-catalog";
 import { apiServiceOf } from "../access/machine-tools";
 import { isStopped } from "../access/may-call";
+import { artifactAudit, PROVISION_R2 } from "../artifacts/metadata";
 import type { Caller } from "../auth/caller";
 import { recordCall, recordStart } from "../db/activity";
 import type { Via } from "../db/schema/activity";
@@ -87,7 +88,10 @@ export async function logged(
     agentId: caller.kind === "agent" ? caller.agentId : null,
     via,
     tool: storable(name.slice(0, MOST_NAME_CHARACTERS)),
-    input: forLog(tool, apiServiceOf(name) && !tool ? undefined : input),
+    input:
+      name === PROVISION_R2
+        ? artifactAudit
+        : forLog(tool, apiServiceOf(name) && !tool ? undefined : input),
   };
   if (
     tool &&

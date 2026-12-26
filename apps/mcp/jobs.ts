@@ -25,6 +25,7 @@ const cleanUp = (name: string, run: () => Promise<unknown>): Job => ({
  * Whatever isn't a clean-up is the owner's, and no count holds it back.
  */
 export const jobs: readonly Job[] = [
+  artifactCleanup,
   // Requests are also tidied whenever one is used. This is for when nobody does.
   cleanUp("tidy-requests", tidyRequests),
   cleanUp("tidy-machine-requests", () => tidyMachineRequests()),
@@ -39,3 +40,5 @@ export const jobs: readonly Job[] = [
   queueJob,
   dailyLook,
 ];
+
+import { artifactCleanup } from "./artifacts/provision";

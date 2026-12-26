@@ -1,6 +1,11 @@
 /** OAuth's ID for each permission, and its name in Cloudflare's dashboard. */
 export type Scopes = Readonly<Record<string, string>>;
 
+export const ARTIFACT_TOKEN_SCOPE = "account-api-tokens.write";
+
+export const ARTIFACT_TOKEN_PERMISSIONS =
+  "To provision artifact storage, add Account API Tokens Write as an optional permission on the Agent Tools OAuth client in Cloudflare. On the Cloudflare connector page, turn on Artifact token provisioning, reconnect, and approve Account API Tokens Write and Workers R2 Storage Write.";
+
 /** What the tools need. Connect saves nothing when one of these is missing. */
 export const TOOL_SCOPES: Scopes = {
   // Also says which account a zone is in, so no permission on the account itself is needed.

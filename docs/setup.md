@@ -436,9 +436,9 @@ The tools look at your projects and change them. What an agent may do with them 
 | Teams                         | Show which team is connected                                    | nothing                                                                |
 
 - **A new agent starts with Writes on Ask,** so you approve every change. The page shows what is there now and what would change.
-- **The value of an environment variable never comes back.** An agent sees that there is one, and never what it says. When an agent sets one, you see its name and how long the value is, and Activity doesn't keep more either. Unless it's for development, nobody can read it on Vercel afterwards.
+- **The value of an environment variable never comes back.** An agent sees that there is one, and never what it says. When an agent sets one, you see its name and how long the value is, and Activity doesn't keep more either. Set `sensitive: true` to make it write-only on Vercel, including in Development.
 - **Agent Tools only changes the variables that it made itself.** Vercel allows an integration nothing more with [this permission](https://vercel.com/docs/integrations/install-an-integration/manage-integrations-reference). The list may also leave out the others. So a variable that you or another integration made, you change on Vercel. The permission **Global Project Environment Variables** would open all of them, with their values, in every project. Agent Tools doesn't ask for it.
-- **Agent Tools never changes the project that it runs in.** It knows that one by its own address. If it can't tell, because the setting under [Cloudflare](#cloudflare) for that is off, it changes nothing on Vercel.
+- **The Vercel connector protects the project that Agent Tools runs in.** It recognizes it by its own address. [Artifact storage provisioning](#provision-artifact-storage) is a separate tool that can add only its four variables to that project, after your approval.
 
 Nothing has to be renewed. Agent Tools saves which installation is yours, and no token. It asks Vercel for a new one with each call, and Vercel ends that one after an hour.
 
@@ -530,6 +530,15 @@ If you allowed all 83 before, there's nothing to do for the newer tools.
 An **account** is optional, under **Settings** on the same page. Only needed when you allowed more than one.
 
 **Disconnect Cloudflare** ends the sign-in at Cloudflare too. You can also end it at https://dash.cloudflare.com/profile/access-management/authorization.
+
+### Provision artifact storage
+
+1. In Cloudflare, open **Manage account**, **OAuth clients**, and the Agent Tools client. Add **Account API Tokens Write** (`account-api-tokens.write`) as an optional scope. The Cloudflare account role needs to allow account token provisioning.
+2. On the Agent Tools **Cloudflare** connector page, turn on **Artifact token provisioning** in **Settings** and reconnect. In Cloudflare's consent screen, choose the account with `agent-tools-artifacts` and approve **Account API Tokens Write** and **Workers R2 Storage Write**.
+3. In Vercel, give the Agent Tools integration access to the `agent-tools` project, with **Read and write** for **Project Environment Variables**. Enable access to **System Environment Variables** in that project's settings so the deployment can verify its own project ID.
+4. In Agent Tools, open Akira's permissions and set **Provision artifact storage** under **Artifacts** to **Ask**. Then approve its request in **Approvals**. Check the four variable names, environments and lengths there or in **Activity**.
+
+If a run is interrupted, Agent Tools checks for its token and variables and retries cleanup. Keep both connectors connected until it finishes. If a variable already exists, the tool refuses to replace it. Vercel keeps existing Secret values write-only.
 
 The six that are needed:
 

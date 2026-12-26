@@ -129,6 +129,8 @@ export const tokensSchema = z.object({
   refreshToken: z.string().optional(),
   /** In seconds. Left out when the access token doesn't expire. */
   expiresIn: z.number().optional(),
+  /** OAuth scopes that the service granted, for a connector that checks them. */
+  grantedScopes: z.string().optional(),
 });
 export type Tokens = Readonly<z.output<typeof tokensSchema>>;
 

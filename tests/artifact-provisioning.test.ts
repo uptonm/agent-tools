@@ -1,0 +1,523 @@
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { ARTIFACT_VARIABLES } from "@agent-tools/vercel/artifact-variables";
+import { startInProcess } from "./app-in-process";
+import { addAgent, requestIn } from "./discord-agent";
+import { OWNER } from "./fake-clerk";
+import { callAs, connectAs } from "./mcp-caller";
+
+const TOOL = "artifacts_provision_r2";
+const PROJECT_ID = "prj_our_app";
+const ACCOUNT_ID = "a".repeat(32);
+const ACCESS_KEY = "b".repeat(32);
+const GROUP_ID = "c".repeat(32);
+const RAW_TOKEN = "fake-r2-raw-token-never-for-an-agent";
+const SECRET = createHash("sha256").update(RAW_TOKEN).digest("hex");
+const BUCKET = "agent-tools-artifacts";
+const ACTUAL_SCOPE = `com.cloudflare.edge.r2.bucket.${ACCOUNT_ID}_default_${BUCKET}`;
+const GROUP = "Workers R2 Storage Bucket Item Write";
+const TARGETS = ["production", "preview", "development"];
+const CF_CONNECTOR = "fake-cloudflare-connector-token";
+const VERCEL_CONNECTOR = "fake-vercel-connector-token";
+const LEAK = [
+  RAW_TOKEN,
+  SECRET,
+  ACCESS_KEY,
+  ACCOUNT_ID,
+  CF_CONNECTOR,
+  VERCEL_CONNECTOR,
+  Buffer.from(SECRET).toString("base64"),
+].join(" ");
+
+const tokenPath = `/client/v4/accounts/${ACCOUNT_ID}/tokens`;
+const envPath = `/v10/projects/${PROJECT_ID}/env`;
+const CONFIRM = { confirm: true };
+
+interface Policy {
+  effect: string;
+  resources: Record<string, string>;
+  permission_groups: { id: string }[];
+}
+
+interface Variable {
+  id: string;
+  key: string;
+  value: string;
+  type: string;
+  target: string[];
+  comment?: string;
+}
+
+function fakeProviders() {
+  let token:
+    | { id: string; name: string; policies: Policy[]; value: string }
+    | undefined;
+  let variables: Variable[] = [];
+  const state = {
+    creates: [] as Policy[][],
+    writes: [] as Variable[][],
+    revoked: 0,
+    wrongScope: false,
+    wrongGroup: false,
+    dropDevelopment: false,
+    readable: false,
+    failVercel: false,
+    loseCloudflareAnswer: false,
+    failCleanup: false,
+  };
+  const envelope = (result: unknown) =>
+    Response.json({ success: true, result });
+  return {
+    state,
+    variables: () => variables,
+    token: () => token,
+    preexisting() {
+      variables.push({
+        id: "env_existing",
+        key: "R2_BUCKET",
+        value: LEAK,
+        type: "sensitive",
+        target: TARGETS,
+      });
+    },
+    async fetch(input: Parameters<typeof fetch>[0], init?: RequestInit) {
+      const { host, pathname, searchParams } = new URL(String(input));
+      const method = init?.method ?? "GET";
+      const body: unknown =
+        typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      const auth = new Headers(init?.headers).get("authorization");
+      if (host === "api.cloudflare.com" && auth === `Bearer ${CF_CONNECTOR}`) {
+        if (pathname === "/client/v4/zones" && method === "GET") {
+          return envelope([
+            {
+              id: "zone",
+              name: "example.com",
+              account: { id: ACCOUNT_ID, name: "Example" },
+            },
+          ]);
+        }
+        if (pathname.endsWith(`/r2/buckets/${BUCKET}`) && method === "GET")
+          return envelope({ name: BUCKET });
+        if (pathname === `${tokenPath}/permission_groups` && method === "GET") {
+          expect(searchParams.get("name")).toBe(GROUP);
+          return envelope([
+            {
+              id: GROUP_ID,
+              name: GROUP,
+              scopes: ["com.cloudflare.edge.r2.bucket"],
+            },
+          ]);
+        }
+        if (pathname === tokenPath && method === "GET") {
+          return envelope(token ? [{ id: token.id, name: token.name }] : []);
+        }
+        if (pathname === tokenPath && method === "POST") {
+          const { name, policies } = body as {
+            name: string;
+            policies: Policy[];
+          };
+          state.creates.push(policies);
+          token = {
+            id: ACCESS_KEY,
+            name,
+            policies: structuredClone(policies),
+            value: RAW_TOKEN,
+          };
+          if (state.wrongScope && token.policies[0])
+            token.policies[0].resources["com.cloudflare.edge.r2.bucket.*"] =
+              "*";
+          if (state.wrongGroup && token.policies[0])
+            token.policies[0].permission_groups = [{ id: "d".repeat(32) }];
+          if (state.loseCloudflareAnswer) throw new Error(LEAK);
+          return envelope(token);
+        }
+        if (pathname === `${tokenPath}/${ACCESS_KEY}` && method === "DELETE") {
+          if (state.failCleanup)
+            return Response.json(
+              { errors: [{ code: 9000, message: LEAK }] },
+              { status: 503 },
+            );
+          token = undefined;
+          state.revoked++;
+          return envelope({ id: ACCESS_KEY });
+        }
+      }
+      if (host === "api.vercel.com" && auth === `Bearer ${VERCEL_CONNECTOR}`) {
+        if (pathname === `/v9/projects/${PROJECT_ID}` && method === "GET")
+          return Response.json({
+            id: PROJECT_ID,
+            name: "agent-tools",
+            env: LEAK,
+          });
+        if (pathname === envPath && method === "GET")
+          return Response.json({ envs: variables });
+        if (pathname === envPath && method === "POST") {
+          expect(searchParams.has("upsert")).toBe(false);
+          const incoming = (body as Omit<Variable, "id">[]).map((each, i) => ({
+            ...each,
+            id: `env_${i}`,
+          }));
+          state.writes.push(structuredClone(incoming));
+          variables.push(
+            ...(state.failVercel ? incoming.slice(0, 2) : incoming),
+          );
+          if (state.dropDevelopment)
+            variables = variables.map((each) => ({
+              ...each,
+              target: ["production", "preview"],
+            }));
+          if (state.readable)
+            variables = variables.map((each) => ({
+              ...each,
+              type: "encrypted",
+            }));
+          return state.failVercel
+            ? Response.json({ error: { message: LEAK } }, { status: 400 })
+            : Response.json(
+                { created: variables, failed: [] },
+                { status: 201 },
+              );
+        }
+        if (
+          pathname.startsWith(`/v9/projects/${PROJECT_ID}/env/`) &&
+          method === "DELETE"
+        ) {
+          variables = variables.filter(
+            ({ id }) => !pathname.endsWith(`/${id}`),
+          );
+          return new Response(null, { status: 204 });
+        }
+      }
+      throw new Error(`Unexpected fake request ${method} to ${host}`);
+    },
+  };
+}
+
+type App = Awaited<ReturnType<typeof loadApp>>;
+async function loadApp() {
+  return {
+    ...(await import("../apps/mcp/access/permissions")),
+    ...(await import("../apps/mcp/approvals/answer")),
+    ...(await import("../apps/mcp/approvals/decide")),
+    ...(await import("../apps/mcp/artifacts/provision")),
+    ...(await import("../apps/mcp/calls/dispatch-tool")),
+    ...(await import("../apps/mcp/db/agents")),
+    ...(await import("../apps/mcp/db/approvals")),
+    ...(await import("../apps/mcp/db/connections")),
+    ...(await import("../apps/mcp/db/key-store")),
+    cli: await import("../apps/mcp/app/api/tools/[name]/route"),
+    cliCatalog: await import("../apps/mcp/app/api/tools/route"),
+  };
+}
+
+let app: App;
+let local: Awaited<ReturnType<typeof startInProcess>>;
+let fake: ReturnType<typeof fakeProviders>;
+let agentId: string;
+let fetchMock: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
+
+beforeAll(async () => {
+  Object.assign(process.env, {
+    CLOUDFLARE_CLIENT_ID: "fake-client",
+    CLOUDFLARE_CLIENT_SECRET: "fake-client-secret",
+    VERCEL_PROJECT_ID: PROJECT_ID,
+    VERCEL_CLIENT_ID: "",
+    VERCEL_CLIENT_SECRET: "",
+  });
+  local = await startInProcess();
+  app = await loadApp();
+  fetchMock = spyOn(globalThis, "fetch");
+}, 60_000);
+
+afterAll(async () => {
+  fetchMock?.mockRestore();
+  await local?.stop();
+});
+
+const saveCloudflare = (
+  grantedScopes = "account-api-tokens.write workers-r2.write",
+) =>
+  app.saveConnection(OWNER, "cloudflare", {
+    accessToken: CF_CONNECTOR,
+    grantedScopes,
+  });
+
+beforeEach(async () => {
+  fake = fakeProviders();
+  fetchMock.mockImplementation(
+    Object.assign(fake.fetch, { preconnect: globalThis.fetch.preconnect }),
+  );
+  await local.database.query("delete from artifact_provisioning");
+  await app.changeFields(OWNER, "cloudflare", () => ({
+    provisionArtifacts: "yes",
+  }));
+  await app.changeFields(OWNER, "vercel", () => ({
+    token: VERCEL_CONNECTOR,
+    team: "our-team",
+  }));
+  await saveCloudflare();
+  agentId = await addAgent(local.database, "Muse");
+});
+
+async function agent() {
+  const who = await app.findAgent(OWNER, agentId);
+  if (!who) throw new Error("The test agent is missing.");
+  return who;
+}
+
+const grant = (setting: "ask" | "allow" = "ask") =>
+  app.changePermissions(OWNER, agentId, { tool: TOOL, setting });
+const viaCli = async () =>
+  app.dispatchTool(await agent(), "cli", TOOL, CONFIRM);
+
+async function ask() {
+  const id = requestIn(await viaCli());
+  const request = await app.readRequest(OWNER, id);
+  if (!request) throw new Error("The approval is missing.");
+  const description = await app.describeRequest(request);
+  if (!description) throw new Error("The approval is no longer available.");
+  return { id, ...description };
+}
+
+function noCredentials(value: unknown) {
+  const text = JSON.stringify(value);
+  for (const entry of LEAK.split(" ")) expect(text).not.toContain(entry);
+}
+
+test("Off hides the tool in MCP lists and search and refuses direct calls despite column Allow", async () => {
+  await app.changePermissions(OWNER, agentId, {
+    part: "artifacts",
+    column: "writes",
+    setting: "allow",
+  });
+  const who = await agent();
+  const mcp = await connectAs(who);
+  expect((await mcp.listTools()).tools.map(({ name }) => name)).not.toContain(
+    TOOL,
+  );
+  const search = await app.dispatchTool(who, "mcp", "find_tools", {
+    query: "provision artifact",
+  });
+  expect(JSON.stringify(search)).not.toContain(TOOL);
+  const called = await callAs(who, TOOL, CONFIRM);
+  expect(called.isError).toBe(true);
+  expect(called.text).toContain("not_allowed");
+  expect(fake.state.creates).toHaveLength(0);
+  await mcp.close();
+});
+
+test("the queue's owner CLI login cannot ask or provision", async () => {
+  const token = "atm_fake-owner-machine-token";
+  const { hashOf } = await import("../apps/mcp/db/hash");
+  await local.database.query(
+    "insert into machines (user_id, name, system, token_hash) values ($1, $2, $3, $4)",
+    [OWNER, "Queue machine", "Linux", hashOf(token)],
+  );
+  const headers = { authorization: `Bearer ${token}` };
+  const req = new Request(`https://tools.example.com/api/tools/${TOOL}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(CONFIRM),
+  });
+  const response = await app.cli.POST(req, {
+    params: Promise.resolve({ name: TOOL }),
+  });
+  expect(await response.json()).toMatchObject({
+    ok: false,
+    error: { code: "not_allowed" },
+  });
+  expect(
+    await (
+      await app.cliCatalog.GET(
+        new Request("https://tools.example.com/api/tools", { headers }),
+      )
+    ).text(),
+  ).not.toContain(TOOL);
+  expect(fake.state.creates).toHaveLength(0);
+});
+
+test("even a stored Allow needs a fresh Ask approval, and only one owner press can mint", async () => {
+  await grant("allow");
+  const { id, seen, preview } = await ask();
+  expect(preview).toContain(BUCKET);
+  expect(preview).toContain("R2_SECRET_ACCESS_KEY (64 characters)");
+  expect(preview).toContain(TARGETS.join(", "));
+  noCredentials(preview);
+  expect(fake.state.creates).toHaveLength(0);
+  expect((await app.alwaysAllow(OWNER, id, seen)).status).toBe("changed");
+  expect(fake.state.creates).toHaveLength(0);
+  const approved = await Promise.all([
+    app.approve(OWNER, id, seen),
+    app.approve(OWNER, id, seen),
+  ]);
+  expect(approved.filter((each) => "result" in each)).toHaveLength(1);
+  expect(fake.state.creates).toEqual([
+    [
+      {
+        effect: "allow",
+        resources: { [ACTUAL_SCOPE]: "*" },
+        permission_groups: [{ id: GROUP_ID }],
+      },
+    ],
+  ]);
+  const values = [ACCOUNT_ID, ACCESS_KEY, SECRET, BUCKET];
+  expect(fake.state.writes[0]).toEqual(
+    ARTIFACT_VARIABLES.map((key, i) =>
+      expect.objectContaining({
+        key,
+        value: values[i],
+        type: "sensitive",
+        target: TARGETS,
+      }),
+    ),
+  );
+  const result = await app.getAnswer(await agent(), { request: id });
+  expect(result).toMatchObject({
+    ok: true,
+    output: {
+      variables: ARTIFACT_VARIABLES.map((name, i) => ({
+        name,
+        length: values[i]?.length,
+      })),
+      environments: TARGETS,
+    },
+  });
+  const history = (
+    await local.database.query(
+      "select agent_id, created_at, input, error_message from activity where approval_id = $1",
+      [id],
+    )
+  ).rows;
+  expect(history).toContainEqual(
+    expect.objectContaining({
+      agent_id: agentId,
+      created_at: expect.any(Date),
+      input: expect.objectContaining({
+        bucket: BUCKET,
+        environments: TARGETS.join(", "),
+        R2_SECRET_ACCESS_KEY: "64 characters",
+      }),
+    }),
+  );
+  noCredentials([approved, result, await app.readRequest(OWNER, id), history]);
+  await expect(viaCli()).resolves.toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining("Already on Vercel") },
+  });
+  expect(fake.state.creates).toHaveLength(1);
+});
+
+test("a denied request or a connector change after asking cannot mint", async () => {
+  await grant();
+  const first = await ask();
+  await app.deny(OWNER, first.id);
+  expect((await app.approve(OWNER, first.id, first.seen)).status).toBe(
+    "denied",
+  );
+  await app.getAnswer(await agent(), { request: first.id });
+  await saveCloudflare();
+  const second = await ask();
+  await app.changeFields(OWNER, "vercel", () => ({
+    token: VERCEL_CONNECTOR,
+    team: "changed-team",
+  }));
+  expect((await app.approve(OWNER, second.id, second.seen)).status).toBe(
+    "cancelled",
+  );
+  expect(fake.state.creates).toHaveLength(0);
+});
+
+test("missing Cloudflare consent names the grants and existing variables refuse before minting", async () => {
+  await grant();
+  await saveCloudflare("workers-r2.write");
+  const refused = await viaCli();
+  expect(refused).toMatchObject({
+    ok: false,
+    error: {
+      code: "unauthorized",
+      message: expect.stringContaining("Account API Tokens Write"),
+    },
+  });
+  await saveCloudflare();
+  fake.preexisting();
+  const conflict = await viaCli();
+  expect(conflict).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining("R2_BUCKET") },
+  });
+  noCredentials([refused, conflict]);
+  expect(fake.state.creates).toHaveLength(0);
+});
+
+for (const fault of [
+  "wrongScope",
+  "wrongGroup",
+  "dropDevelopment",
+  "readable",
+  "failVercel",
+  "loseCloudflareAnswer",
+] as const) {
+  test(`rolls back ${fault} and keeps provider credentials out of agent, approval, audit and server output`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state[fault] = true;
+    const log = spyOn(console, "error");
+    const warn = spyOn(console, "warn");
+    try {
+      const decision = await app.approve(OWNER, id, seen);
+      expect(decision).toMatchObject({ status: "done", result: { ok: false } });
+      expect(fake.state.creates).toHaveLength(1);
+      expect(fake.state.revoked).toBe(1);
+      expect(fake.token()).toBeUndefined();
+      expect(fake.variables()).toEqual([]);
+      if (
+        fault === "wrongScope" ||
+        fault === "wrongGroup" ||
+        fault === "loseCloudflareAnswer"
+      )
+        expect(fake.state.writes).toEqual([]);
+      const answer = await app.getAnswer(await agent(), { request: id });
+      const activity = (
+        await local.database.query(
+          "select input, error_message from activity where approval_id = $1",
+          [id],
+        )
+      ).rows;
+      noCredentials([
+        decision,
+        answer,
+        activity,
+        await app.readRequest(OWNER, id),
+        log.mock.calls,
+        warn.mock.calls,
+      ]);
+    } finally {
+      log.mockRestore();
+      warn.mockRestore();
+    }
+  });
+}
+
+test("a failed revocation holds subsequent runs and recovery revokes by the recorded name", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.loseCloudflareAnswer = true;
+  fake.state.failCleanup = true;
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({
+    result: {
+      ok: false,
+      error: { message: expect.stringContaining("Cleanup is pending") },
+    },
+  });
+  expect(fake.token()).toBeDefined();
+  await app.getAnswer(await agent(), { request: id });
+  expect(await viaCli()).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining("still being checked") },
+  });
+  expect(fake.state.creates).toHaveLength(1);
+  fake.state.failCleanup = false;
+  await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+  expect(fake.token()).toBeUndefined();
+  expect(await app.artifactCleanup.due()).toBeNull();
+});
