@@ -119,9 +119,15 @@ export async function changeSettings(
 /** The owner's yes for one task. */
 export type Approved = Omit<
   SavedApproval,
-  "id" | "userId" | "labels" | "encryptedApprovedBy" | "encryptedRetryBy"
+  | "id"
+  | "userId"
+  | "labels"
+  | "startNow"
+  | "encryptedApprovedBy"
+  | "encryptedRetryBy"
 > & {
   readonly labels: TaskLabelState | null;
+  readonly nowAt: Date | null;
   readonly approvedBy?: string | undefined;
   /** Null for the owner's retry. Undefined until the task gets extra tries. */
   readonly retryBy?: string | null | undefined;
@@ -146,11 +152,12 @@ export async function approvals(
 ): Promise<Map<string, Approved>> {
   const rows = await db().select().from(tasks).where(eq(tasks.userId, userId));
   return new Map(
-    rows.map(({ encryptedApprovedBy, encryptedRetryBy, ...row }) => [
+    rows.map(({ encryptedApprovedBy, encryptedRetryBy, startNow, ...row }) => [
       row.issueId,
       {
         ...row,
         labels: labelsOf(row),
+        nowAt: startNow?.version === row.version ? new Date(startNow.at) : null,
         ...(encryptedApprovedBy !== null && {
           approvedBy: unseal(
             key(),
@@ -190,7 +197,7 @@ export async function openBuilders(
 
 /** The text that a yes is for. */
 type Text = Pick<Approved, "issueId" | "version" | "plan" | "approvedBy"> &
-  Partial<Pick<Approved, "labels">>;
+  Partial<Pick<Approved, "labels" | "nowAt">>;
 
 /** Saves a yes for each of these texts, all or none. A newer one replaces the one before. */
 export async function approve(
@@ -205,9 +212,12 @@ export async function approve(
   await within
     .insert(tasks)
     .values(
-      texts.map(({ labels, approvedBy, ...text }) => ({
+      texts.map(({ labels, approvedBy, nowAt, ...text }) => ({
         ...text,
         ...said,
+        startNow: nowAt
+          ? { version: text.version, at: nowAt.toISOString() }
+          : null,
         userId,
         labels: labels ? { version: text.version, state: labels } : null,
         encryptedApprovedBy:
@@ -225,6 +235,7 @@ export async function approve(
         encryptedApprovedBy: sql`excluded.encrypted_approved_by`,
         encryptedRetryBy: null,
         labels: sql`excluded.labels`,
+        startNow: sql`excluded.start_now`,
       },
     });
 }
@@ -270,6 +281,7 @@ export async function startPlan(
   { id, name, repo, adds }: Picked & { readonly adds: boolean },
   texts: readonly Text[],
   approvedAt: Date,
+  promote: readonly Approved[] = [],
 ): Promise<boolean> {
   const picked: Picked = { id, name, repo };
   return db().transaction(async (transaction) => {
@@ -285,8 +297,8 @@ export async function startPlan(
       .for("update");
     const inQueue = saved.projects.find((one) => one.id === id);
     if (inQueue ? inQueue.repo !== repo : !adds) return false;
-    if (texts.length > 0) {
-      const issueIds = texts.map(({ issueId }) => issueId);
+    const issueIds = [...texts, ...promote].map(({ issueId }) => issueId);
+    if (issueIds.length > 0) {
       // Reservation holds this same row until its builder has a place.
       await transaction
         .select({ id: tasks.id })
@@ -296,6 +308,21 @@ export async function startPlan(
         .for("update");
       if ((await openBuilders(userId, issueIds, transaction)).size > 0)
         return false;
+    }
+    for (const previous of promote) {
+      const [current] = await transaction
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(currentApproval(userId, previous));
+      if (!current) return false;
+    }
+    for (const previous of promote) {
+      await transaction
+        .update(tasks)
+        .set({
+          startNow: { version: previous.version, at: approvedAt.toISOString() },
+        })
+        .where(currentApproval(userId, previous));
     }
     if (!inQueue) {
       await transaction
@@ -1024,6 +1051,21 @@ export async function listRuns(userId: string, since: Date): Promise<Run[]> {
     )
     .orderBy(asc(runs.createdAt), asc(runs.id));
   return rows.map(toRun);
+}
+
+export async function openTaskRun(userId: string, issueId: string) {
+  const [row] = await db()
+    .select()
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.issueId, issueId),
+        isNull(runs.reads),
+        isNull(runs.endedAt),
+      ),
+    );
+  return row && toRun(row);
 }
 
 /** The runs of a task that are over, the last one first, without their readers. */
