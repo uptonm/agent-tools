@@ -1,0 +1,14 @@
+{
+  "GET /api/badge/{}/avg-response": {"since":1,"policy":"9b4e8f4216c36e970f046ab0a3531d61c08cb45b1211ee09cc78a409a4048d1e"},
+  "GET /api/badge/{}/avg-response/{}": {"since":1,"policy":"3488f59e596a60900b4e4b821b77bf8ec860b429bee1dc4841e6dd7897072ab9"},
+  "GET /api/badge/{}/cert-exp": {"since":1,"policy":"a845c7e4ae5d6aade4ef554877469b1b909ec489e5a5adbfe45114ea3f8c6c3c"},
+  "GET /api/badge/{}/ping": {"since":1,"policy":"9b4e8f4216c36e970f046ab0a3531d61c08cb45b1211ee09cc78a409a4048d1e"},
+  "GET /api/badge/{}/ping/{}": {"since":1,"policy":"3488f59e596a60900b4e4b821b77bf8ec860b429bee1dc4841e6dd7897072ab9"},
+  "GET /api/badge/{}/response": {"since":1,"policy":"9b4e8f4216c36e970f046ab0a3531d61c08cb45b1211ee09cc78a409a4048d1e"},
+  "GET /api/badge/{}/status": {"since":1,"policy":"1867511c901ccd8c8c58c0585764c8b2a23a7f405a1e67881d492415019a5219"},
+  "GET /api/badge/{}/uptime": {"since":1,"policy":"9b4e8f4216c36e970f046ab0a3531d61c08cb45b1211ee09cc78a409a4048d1e"},
+  "GET /api/badge/{}/uptime/{}": {"since":1,"policy":"3488f59e596a60900b4e4b821b77bf8ec860b429bee1dc4841e6dd7897072ab9"},
+  "GET /api/entry-page": {"since":1,"policy":"63222087b6153d0a9799da29a018103a69d350e795df41d853ed5f15accc94d4"},
+  "GET /api/status-page/{}/badge": {"since":1,"policy":"0434471cdf50171ddc81e901f89a3eb2bacc5de019f6fde0bf17d9088578006c"},
+  "GET /api/status-page/{}/incident-history": {"since":1,"policy":"78b9776fc4d1b4d1b5f58fac759d32cd0f8cdb3748acea05676c2865e5f7a79b"}
+}

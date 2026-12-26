@@ -85,11 +85,26 @@ export async function runTool(
   caller: CalledBy,
   { toolbox, tool }: FoundTool,
   input: unknown,
-  answer?: ToolContext["answer"],
+  options?: { answer?: ToolContext["answer"]; approvedConnection?: string },
 ): Promise<unknown> {
   const { userId } = caller;
+  if (tool.mostIs === "ask" && options?.approvedConnection === undefined) {
+    tool.check(input);
+    throw new ToolError(
+      "not_allowed",
+      "The owner has to approve this call in Approvals.",
+    );
+  }
   if (isOwn(toolbox)) {
-    return markOutside(await tool.run(input, ownContext(caller)));
+    return markOutside(
+      await tool.run(input, {
+        ...ownContext(caller),
+        ...(tool.mostIs === "ask" &&
+          options?.approvedConnection !== undefined && {
+            approvedConnection: options.approvedConnection,
+          }),
+      }),
+    );
   }
   if (tool.readsOnHomeConnection) {
     tool.check(input);
@@ -107,7 +122,7 @@ export async function runTool(
       ? await callOnHomeBox(userId, toolbox, tool, input)
       : await tool.run(input, {
           ...toolContext(userId, toolbox),
-          ...(answer && { answer }),
+          ...(options?.answer && { answer: options.answer }),
         });
   return markOutside(output);
 }

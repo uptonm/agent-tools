@@ -16,9 +16,16 @@ import {
   PermissionRow,
   PermissionRows,
 } from "./permission-rows";
-import { columnsWith, fieldOf, labelOf, SETTINGS } from "./permission-words";
+import {
+  ASK_MOST,
+  columnsWith,
+  fieldOf,
+  labelOf,
+  SETTINGS,
+} from "./permission-words";
 
 const OPTIONS = SETTINGS.map(({ value, label }) => ({ value, label }));
+const ASK_OPTIONS = ASK_MOST.map(({ value, label }) => ({ value, label }));
 
 /** The permissions of a preset, and what the owner changed since. Nothing counts before it's sent. */
 export function usePermissions(
@@ -59,10 +66,10 @@ export function ChoosePermissions({
   whyNew?: string;
 }) {
   const controls: Controls = {
-    switchFor: ({ place, label, chosen }) => (
+    switchFor: ({ place, label, chosen, mostIs }) => (
       <SegmentedControl
         label={label}
-        options={OPTIONS}
+        options={mostIs === "ask" ? ASK_OPTIONS : OPTIONS}
         value={chosen}
         onChange={(value) => choose({ ...place, setting: value as Setting })}
       />

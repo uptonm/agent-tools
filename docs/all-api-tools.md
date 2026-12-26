@@ -83,7 +83,7 @@ So half it is. The plain phrases are such as "list open issues", "create a dns r
 
 ## What a line holds
 
-`packages/<service>/api/calls.json` is made by the generator and checked in, one call on each line, sorted by name. Nobody edits it by hand.
+`packages/<service>/api/calls.json` is made by the generator, one call on each line, sorted by name. Install, check and build regenerate it offline, along with `odd-reads.json`. Git ignores both.
 
 | Field            | What it is                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,6 +104,8 @@ So half it is. The plain phrases are such as "list open issues", "create a dns r
 - **A name never changes.** `api/names.json` keeps the name that each method and path got the first time, and only grows. When a service renames an operation, the tool keeps its name. So there's no migration for a rename.
 - **A change that counts** is one of the method, the path, the effect, the careful words, the group, the rights, the names of the inputs and where they go, or a shorter `leavesOut`. Then `since` becomes the number of that update. A new text or title doesn't count.
 - **`api/description.json`** says where the description is from, its version, the day, a hash of the file, and the number of the update. Where the service keeps it in a public repo, the address names the commit.
+- **`api/reviews.json`** keeps each call's approval revision and reviewed policy. The build checks the generated calls against this record. It fails when the inputs or a permission change needs a new review.
+- **`api/source.json.gz`** pins the downloaded descriptions as a gzip-compressed JSON array of their original text. Services with a local description use `api/openapi.json`. Both give fresh builds the same source without asking the service.
 
 ## Off, and how Mike turns one on
 
@@ -205,7 +207,7 @@ Nobody reads 7,476 calls. The rules are short, everything unsure is a Write, and
 2. **What that key showed on its first run:** for 97 calls the rule's words differed from ours. For 41 it had other words, such as "Deletes" where we say "Can't be undone", and that's fine. For 56 it had none: merging a pull request, pausing a project, restarting a device, arming the alarm, changing an event that others are invited to. That's why rules 7 to 10 are there. With those rules, 47 are left, and all of them need words from their group: Google 12, UniFi Protect 7, Cloudflare 5, UniFi 5, Vercel 4, Discord 4, GitHub 3, Beszel 3, Spotify 2 and Linear 2. Each connector's commit brings its own to none, and lists any that it leaves, with the reason. Arming the alarm is one for the group: its title starts with "Arm", and no kind of words fits that.
 3. **The runner holds the column.** A tool that's a Read is sent as GET or HEAD, or it's on the printed list of POSTs. Anything else is refused before it's sent.
 4. **The commit's text has the short lists:** every GET that became a Write, every POST that became a Read, every "Makes a key", every call that was left out and why, and how many tools got each of the careful words. For Cloudflare, the longest, the first three are about 23, 104 and 26 lines.
-5. **`calls.json` is in the diff,** one line for each call. A later update shows which calls came, went or changed.
+5. **The update report shows which calls came, went or changed.** The reviews in the diff show which approval revisions changed.
 6. **On GitHub, a Read runs with a key that can only read,** as the tools made by hand do. So GitHub itself refuses a change.
 7. **For GitHub, Vercel and Cloudflare,** the reviewer checks 50 calls picked by chance against the service's own pages. A miss becomes a rule, and the generator runs again.
 
@@ -362,7 +364,7 @@ Each touches **only `packages/<service>/api/`, one line in that connector's `ind
 
 What every one of them has:
 
-- `api/description.json`, `calls.json` and `names.json`, made by the generator
+- The pinned source, `api/description.json`, `api/names.json` and `api/reviews.json`
 - `api/groups.ts`, cut by trust
 - `api/never.ts`, and `api/own.ts` where the path doesn't say it
 - `api/secrets.ts`, when the service has names of its own for secrets
@@ -414,7 +416,7 @@ For whoever builds the next ones. Copy Spotify.
 
 1. **Write the four files** next to the connector: `api/config.ts`, `api/groups.ts`, `api/never.ts`, and `api/send.ts`. `ours` lists each call that a tool of ours already makes. `never` returns why a call must not exist. The generator asks `never` with the template, such as `/users/{user_id}`, and the runner asks it again with the real path, such as `/users/@me`.
 2. **Cut the groups** in `groups.ts`. A group's name is `[a-z0-9/-]`, starts with the service, and never changes. A group that must not be on Allow has `mostIs: "ask"` and a `note` that says why.
-3. **Run** `bun run api-tools <service>`. It writes `calls.json` with `leftOut` and one line for each call, plus `names.json`, `description.json` and `odd-reads.json`. Read the printed lists. Go through `oddReads` once by hand, and put what changes something in `writeGets`, each with a reason.
+3. **Run** `bun run api-tools <service>`. The first run records the source, the names, the description and the reviews. It also makes the local `calls.json` and `odd-reads.json` files. Read the printed lists. Go through `oddReads` once by hand, and put what changes something in `writeGets`, each with a reason.
 4. **Pass `leftOut` on** in `api/index.ts`, as Spotify does. A connector that forgets it does not type-check.
 5. **Leave out a GET that gives out a key,** unless `safe` lists it with a reason. Name a POST that only looks in `readPosts`, each with a reason. A POST whose title or path says `query` or `graphql` is a Write unless it stands there. A POST whose input is a command, SQL, a program or GraphQL text is a Write, and naming it in `readPosts` fails the generator. Name a GET that changes something in `writeGets`, each with a reason. A path input is a string or a number. A body the reader cannot read, or a required header without one fixed value, is left out. A required header is sent only when `headers` names it, and never `Authorization`, `Cookie`, `Host` or a method override. Several official descriptions go in `urls`. A path such as `{id}:verb` is kept as it is.
 6. **Hide a field** that is only a secret for this service with `secretField`. Plain `key` and `value` stay visible until then.

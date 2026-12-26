@@ -1,0 +1,5 @@
+{
+  "export": "cloudflare",
+  "runsOn": "hosted",
+  "order": 40
+}

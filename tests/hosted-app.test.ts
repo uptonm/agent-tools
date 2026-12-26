@@ -99,13 +99,13 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect(JSON.parse(mcp.text)).toEqual(output);
   const hintsOf = (name: string) =>
     mcp.tools.find((tool) => tool.name === name)?.annotations;
-  // Every tool but those of the services that this server has no app for,
-  // and then those of Agent Tools itself.
+  // Every machine tool from the services available on this deployment.
   expect(mcp.tools.map(({ name }) => name)).toEqual(
     EVERY_MACHINE_TOOL.map(({ name }) => name).filter(
       (name) => !/^(google|github|cloudflare)_/.test(name),
     ),
   );
+  expect(hintsOf("artifacts_provision_r2")).toBeUndefined();
   expect(hintsOf("machines_set_cordon")).toBeUndefined();
   expect(hintsOf("linear_list_my_issues")).toEqual({
     readOnlyHint: true,
