@@ -17,6 +17,8 @@ export interface ApiInput {
   readonly required: boolean;
   readonly description: string;
   readonly secret: boolean;
+  /** Schema-marked fields inside this input. Null matches an array item or map entry. */
+  readonly secretPaths?: readonly (readonly (string | null)[])[];
   readonly choices?: readonly string[];
   readonly items?: ApiInputType;
   readonly minimum?: number;

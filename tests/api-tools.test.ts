@@ -138,7 +138,12 @@ test("every generated call sends the declared method and inputs, and filters its
         call,
       );
       const values = Object.fromEntries(
-        call.inputs.map((input) => [input.name, example(input)]),
+        call.inputs.map((input) => [
+          input.name,
+          call.media === "image/jpeg" && input.whole
+            ? "/9j/2Q=="
+            : example(input),
+        ]),
       );
       const box = {
         service: "spotify",
@@ -184,6 +189,7 @@ test("every generated call sends the declared method and inputs, and filters its
         String(values[name]).replaceAll(" ", "%20"),
       );
       expect(request?.path).toBe(path);
+      if (call.media === "image/jpeg") expect(request?.body).toBe("/9j/2Q==");
       for (const { name, at, type, whole, wireName = name } of call.inputs) {
         if (at === "query" && type !== "array") {
           expect(request?.query.get(wireName)).toBe(String(values[name]));
