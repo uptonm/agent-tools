@@ -76,7 +76,7 @@ On a request in Approvals, next to Approve and Deny, **Always allow** approves t
 - **Resume agent** restores access with its saved settings. Changes already started can finish. A waiting approval can be denied while the agent is paused, or approved after it resumes if the request hasn’t expired.
 - **Pause all agents** also stops the other agents. The list distinguishes the agents paused by that control from the ones paused individually. **Resume all agents** lifts the shared pause and leaves individual pauses in place. The shared pause also holds the [task queue](tasks.md#runs).
 - **Only the owner pauses or resumes an agent, on the Agents page.** An individual pause leaves other agents, your own machine sign-ins, queue workers and scheduled runs going. A worker using that CLI sign-in can still [finish and report its run](tasks.md#runs). Machines manages sign-ins and isolation. Tasks manages queue runs.
-- **Spec reads take no run ID.** An individually paused CLI sign-in can still read approved specs with its saved setting while it has an active run of its own or there is an active run that no worker sign-in has claimed.
+- **A queue worker names its specific run.** With an individually paused CLI sign-in, use `--run` to read approved specs and retrieve that run’s approval results. The queue supplies the run ID in its instructions.
 
 ## Presets
 

@@ -17,6 +17,7 @@ import { attempt } from "../server/attempt";
 const inputSchema = z.strictObject({
   request: z.uuid().describe("The request's ID, from the call that asked."),
 });
+const cliInputSchema = inputSchema.extend({ run: z.uuid().optional() });
 
 /** What an agent asks for the answer with. It belongs to no service, so it isn't in the catalog. */
 export const ANSWER_TOOL = {
@@ -55,17 +56,20 @@ async function readAnswer(caller: Caller, input: unknown, viaCli = false) {
   if (stopped && !canReadWorkerAnswer) {
     throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));
   }
-  const parsed = inputSchema.safeParse(input);
+  const parsed = (viaCli ? cliInputSchema : inputSchema).safeParse(input);
   if (!parsed.success) {
     if (stopped)
       throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));
     throw new ToolError("invalid_input", z.prettifyError(parsed.error));
   }
   await tidyRequests();
-  const { request } = parsed.data;
+  const { request, run } = parsed.data as z.infer<typeof cliInputSchema>;
+  if (stopped && !run) {
+    throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));
+  }
   const answer =
     caller.kind === "agent" &&
-    (await fetchAnswer(caller.agentId, request, stopped));
+    (await fetchAnswer(caller.agentId, request, run, stopped));
   if (!answer) {
     if (stopped)
       throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));

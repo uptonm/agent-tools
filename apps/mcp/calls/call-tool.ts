@@ -9,7 +9,7 @@ import { AGENTS_ONLY, mayMachineCall } from "../access/machine-tools";
 import { isStopped, mayCall, mayHear, refusalFor } from "../access/may-call";
 import { requestApproval, runUnlessAsked } from "../approvals/request";
 import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
-import { workerRunFor } from "../db/queue";
+import { claimRun, workerRunFor } from "../db/queue";
 import type { Via } from "../db/schema/activity";
 import { WORKER_RUN_TOOLS, WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { attempt } from "../server/attempt";
@@ -89,21 +89,28 @@ export async function callTool(
       workerRunId?: string,
     ) {
       const { toolbox, tool } = found;
+      let values = input;
+      if (workerRunId && WORKER_SPEC_TOOLS.includes(name)) {
+        const { run: _run, ...specInput } = Object(input);
+        values = specInput;
+      }
       if (!mayHear(agent, toolbox, tool)) {
         // Its own refusal only knows the input. Everything after it may have looked something up.
-        tool.check(input);
+        tool.check(values);
         hear = (result) => heardBy(agent, found, result);
       }
       if (tool.effect !== "read" && !isConfirmed(input)) {
         // Set again, so that this can only ever be the tool's own refusal.
-        const refused = { ...Object(input), confirm: false };
+        const refused = { ...Object(values), confirm: false };
         return runTool(agent, found, refused);
       }
       if (mayCall(agent, toolbox, tool) === "ask") {
-        return waitFor(await requestApproval(agent, found, input, workerRunId));
+        return waitFor(
+          await requestApproval(agent, found, values, workerRunId),
+        );
       }
-      if (tool.effect === "read") return runTool(agent, found, input);
-      const ran = await runUnlessAsked(agent, found, input, workerRunId);
+      if (tool.effect === "read") return runTool(agent, found, values);
+      const ran = await runUnlessAsked(agent, found, values, workerRunId);
       return "output" in ran ? ran.output : waitFor(ran.request);
     }
 
@@ -120,20 +127,28 @@ export async function callTool(
         (isRunTool || isSpecTool)
           ? caller
           : undefined;
-      if (isStopped(caller) && !worker) throw notAllowed(caller, name);
+      const run = (Object(input) as { run?: unknown }).run;
+      if (isStopped(caller) && (!worker || typeof run !== "string")) {
+        const refused = notAllowed(caller, name);
+        if (worker && isSpecTool && run === undefined) {
+          throw new ToolError(
+            "not_allowed",
+            `${refused.message} A queue worker supplies its run ID with --run.`,
+          );
+        }
+        throw refused;
+      }
       const found = await findTool(caller.userId, name);
       const permission = found && mayCall(caller, found.toolbox, found.tool);
-      const run = (Object(input) as { run?: unknown }).run;
       const workerRunId =
         worker &&
         permission &&
         permission !== "refuse" &&
-        (isSpecTool || typeof run === "string")
-          ? await workerRunFor(
-              worker.userId,
-              worker.agentId,
-              typeof run === "string" ? run : undefined,
-            )
+        typeof run === "string"
+          ? ((isSpecTool
+              ? (await claimRun(worker.userId, run, worker.agentId, true))?.id
+              : undefined) ??
+            (await workerRunFor(worker.userId, worker.agentId, run)))
           : undefined;
       if (isStopped(caller) && !workerRunId) throw notAllowed(caller, name);
       if (!found) throw new ToolError("invalid_input", "No such tool.");

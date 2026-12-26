@@ -333,26 +333,24 @@ export async function findRun(
   return row && toRun(row);
 }
 
-/** The live run an agent may work on. Spec reads without a run ID prefer a run already assigned to this agent. */
+/** The named live run an agent owns or may claim. */
 export async function workerRunFor(
   userId: string,
   agentId: string,
-  id?: string,
+  id: string,
 ): Promise<string | undefined> {
-  if (id !== undefined && !UUID.test(id)) return undefined;
+  if (!UUID.test(id)) return undefined;
   const [run] = await db()
     .select({ id: runs.id })
     .from(runs)
     .where(
       and(
         eq(runs.userId, userId),
-        id === undefined ? undefined : eq(runs.id, id),
+        eq(runs.id, id),
         or(isNull(runs.agentId), eq(runs.agentId, agentId)),
         inArray(runs.state, ["works", "asks"]),
       ),
-    )
-    .orderBy(isNull(runs.agentId), asc(runs.createdAt))
-    .limit(1);
+    );
   return run?.id;
 }
 
@@ -361,6 +359,7 @@ export async function claimRun(
   userId: string,
   id: string,
   agentId: string,
+  activeOnly = false,
 ): Promise<Run | undefined> {
   if (!UUID.test(id)) return undefined;
   const [row] = await db()
@@ -371,7 +370,10 @@ export async function claimRun(
         eq(runs.userId, userId),
         eq(runs.id, id),
         isNull(runs.agentId),
-        inArray(runs.state, ["waits", "works", "asks"]),
+        inArray(
+          runs.state,
+          activeOnly ? ["works", "asks"] : ["waits", "works", "asks"],
+        ),
       ),
     )
     .returning();

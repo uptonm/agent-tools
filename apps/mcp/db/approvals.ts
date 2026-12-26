@@ -20,6 +20,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  not,
   notExists,
   or,
   type SQL,
@@ -153,26 +154,52 @@ interface SameRequest {
 /** A request for the same call that the agent has no final answer to yet. */
 async function findSame(
   database: Pick<ReturnType<typeof db>, "select">,
-  call: Pick<AskedCall, "agentId" | "tool" | "input">,
+  call: Pick<
+    AskedCall,
+    "userId" | "agentId" | "tool" | "input" | "workerRunId"
+  >,
+  retryWorker = false,
 ): Promise<SameRequest | undefined> {
+  const { userId, agentId, workerRunId } = call;
   const [same] = await database
     .select({ id: approvals.id, status: approvals.status })
     .from(approvals)
     .where(
       and(
-        eq(approvals.agentId, call.agentId),
+        eq(approvals.userId, userId),
+        eq(approvals.agentId, agentId),
         eq(approvals.digest, digestOf(call)),
+        workerRunId
+          ? or(
+              eq(approvals.workerRunId, workerRunId),
+              retryWorker
+                ? and(
+                    isWaiting,
+                    isNotNull(approvals.workerRunId),
+                    not(liveWorkerRun(userId, agentId, approvals.workerRunId)),
+                  )
+                : undefined,
+            )
+          : isNull(approvals.workerRunId),
         isNull(approvals.fetchedAt),
         gt(approvals.changedAt, ago(HOURS_KEPT, "hours")),
       ),
     )
-    .orderBy(desc(approvals.createdAt))
+    .orderBy(
+      workerRunId
+        ? desc(sql<boolean>`${approvals.workerRunId} = ${workerRunId}::uuid`)
+        : desc(approvals.createdAt),
+      desc(approvals.createdAt),
+    )
     .limit(1);
   return same;
 }
 
 export const findRequestFor = (
-  call: Pick<AskedCall, "agentId" | "tool" | "input">,
+  call: Pick<
+    AskedCall,
+    "userId" | "agentId" | "tool" | "input" | "workerRunId"
+  >,
 ) => findSame(db(), call);
 
 /**
@@ -211,7 +238,7 @@ export async function saveRequest(
     if (!agent || agent.disconnectedAt) {
       throw new ToolError("not_allowed", "The owner disconnected this agent.");
     }
-    const same = await findSame(transaction, call);
+    const same = await findSame(transaction, call, true);
     if (same) {
       // A still-waiting call can follow the worker's latest live run.
       if (workerRunId && same.status === "waiting") {
@@ -364,12 +391,18 @@ export async function findAsked(
   userId: string,
   id: string,
 ): Promise<
-  { status: ApprovalStatus; tool: string; agentId: string } | undefined
+  | {
+      status: ApprovalStatus;
+      tool: string;
+      agentId: string;
+      workerRunId: string | null;
+    }
+  | undefined
 > {
   if (!UUID.test(id)) return undefined;
-  const { status, tool, agentId } = approvals;
+  const { status, tool, agentId, workerRunId } = approvals;
   const [row] = await db()
-    .select({ status, tool, agentId })
+    .select({ status, tool, agentId, workerRunId })
     .from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
   return row;
@@ -513,6 +546,7 @@ export async function finishRequest(
 export async function fetchAnswer(
   agentId: string,
   id: string,
+  workerRunId?: string,
   onlyWorker = false,
 ): Promise<
   | { status: ApprovalStatus; tool: string; result: ToolResult | undefined }
@@ -525,7 +559,12 @@ export async function fetchAnswer(
       and(
         eq(approvals.id, id),
         eq(approvals.agentId, agentId),
-        onlyWorker ? isNotNull(approvals.workerRunId) : undefined,
+        workerRunId
+          ? or(
+              eq(approvals.workerRunId, workerRunId),
+              onlyWorker ? undefined : isNull(approvals.workerRunId),
+            )
+          : undefined,
       ),
     );
   if (!row) return undefined;

@@ -72,7 +72,9 @@ const WAITING =
  * Undefined `asked` is a request that isn't saved any more.
  */
 export function answered(
-  asked: Pick<Asked, "status" | "tool"> | undefined,
+  asked:
+    | (Pick<Asked, "status" | "tool"> & Partial<Pick<Asked, "workerRunId">>)
+    | undefined,
   request: string,
 ): string | undefined {
   const call = asked ? `your call of ${asked.tool}` : "a call of yours";
@@ -80,6 +82,9 @@ export function answered(
   if (status === "waiting" || status === "running") return undefined;
   const again = "Ask again only if it's still needed, or go on without it.";
   if (status === "done") {
+    if (asked?.workerRunId) {
+      return `The owner approved ${call}, and it ran. To get its answer: agent-tools answer ${request} --run ${asked.workerRunId}. Then go on with your task.`;
+    }
     return `The owner approved ${call}, and it ran. To get its answer: agent-tools answer ${request}. If you asked through a connector, call get_approval_result with that request. Then go on with your task.`;
   }
   if (status === "unknown") {

@@ -16,7 +16,8 @@ import type { SavedLogin } from "./saved-login";
 /** Long enough for an owner who's there. They have a day, and no command should stay open that long. */
 const LONGEST_WAIT_MS = 10 * 60_000;
 
-const laterBy = (request: string) => `agent-tools answer ${request}`;
+const laterBy = (request: string, run?: string) =>
+  `agent-tools answer ${request}${run ? ` --run ${run}` : ""}`;
 
 /** While the owner hasn't decided, and while it runs. */
 const isOpen = ({ status }: ApprovalAnswer) =>
@@ -37,12 +38,12 @@ const ENDED: Record<ApprovalAnswer["status"], ToolErrorCode> = {
 };
 
 /** The tool's own output once there is one, or what became of the request as an error. */
-function settled(answer: ApprovalAnswer, request: string) {
+function settled(answer: ApprovalAnswer, request: string, run?: string) {
   if (answer.result) return checkedResult(answer.result);
   if (isOpen(answer)) {
     throw new ToolError(
       "approval_required",
-      `${answer.message} To get the answer: ${laterBy(request)}`,
+      `${answer.message} To get the answer: ${laterBy(request, run)}`,
     );
   }
   throw new ToolError(ENDED[answer.status], answer.message);
@@ -53,44 +54,52 @@ export async function waitForApproval(
   login: SavedLogin,
   request: string,
   waitMs = LONGEST_WAIT_MS,
+  run?: string,
 ) {
   console.error(
     [
       "The owner has to approve this first. It's waiting in Approvals, and didn't run yet.",
-      `Ctrl-C stops the waiting here and loses nothing. To get the answer later: ${laterBy(request)}`,
+      `Ctrl-C stops the waiting here and loses nothing. To get the answer later: ${laterBy(request, run)}`,
       "Don't send this call again.",
     ].join("\n"),
   );
   const start = Date.now();
   for (;;) {
-    const answer = await getApprovalAnswer(login, request).catch((error) => {
-      // An answer that gets lost costs nothing: it asks again.
-      if (error instanceof ToolError && error.code === "upstream") {
-        return undefined;
-      }
-      throw error;
-    });
+    const answer = await getApprovalAnswer(login, request, run).catch(
+      (error) => {
+        // An answer that gets lost costs nothing: it asks again.
+        if (error instanceof ToolError && error.code === "upstream") {
+          return undefined;
+        }
+        throw error;
+      },
+    );
     const waited = Date.now() - start;
     if (answer && (!isOpen(answer) || waited >= waitMs)) {
-      return settled(answer, request);
+      return settled(answer, request, run);
     }
     if (!answer && waited >= waitMs) {
       throw new ToolError(
         "approval_required",
-        `The owner hasn't decided yet, as far as this machine could ask. It didn't run. To get the answer: ${laterBy(request)}`,
+        `The owner hasn't decided yet, as far as this machine could ask. It didn't run. To get the answer: ${laterBy(request, run)}`,
       );
     }
     await Bun.sleep(waited < 60_000 ? 2_000 : 5_000);
   }
 }
 
-const USAGE = "Usage: agent-tools answer <request> [--out <file>] [--stdout]";
+const USAGE =
+  "Usage: agent-tools answer <request> [--run <id>] [--out <file>] [--stdout]";
 
 function read(argv: string[]) {
   try {
     return parseArgs({
       args: argv,
-      options: { out: { type: "string" }, stdout: { type: "boolean" } },
+      options: {
+        run: { type: "string" },
+        out: { type: "string" },
+        stdout: { type: "boolean" },
+      },
       allowPositionals: true,
     });
   } catch (cause) {
@@ -115,6 +124,7 @@ export async function answer(
   const parsed = read(argv);
   const [request, ...more] = parsed.positionals;
   if (!request || more.length > 0) throw new ToolError("invalid_input", USAGE);
-  const found = await getApprovalAnswer(login, request);
-  return print(found.tool, settled(found, request), parsed.values);
+  const { run, ...to } = parsed.values;
+  const found = await getApprovalAnswer(login, request, run);
+  return print(found.tool, settled(found, request, run), to);
 }

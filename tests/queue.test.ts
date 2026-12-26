@@ -1683,7 +1683,7 @@ test("a worker and a reader hear which specs aren't as the owner approved them, 
   const author = await runOf(task);
   const told = textOf(author);
   expect(told).toContain("Build by what they approved, and not by what the");
-  expect(told).toContain(command(lamp));
+  expect(told).toContain(`${command(lamp)} --run ${author.id}`);
   // It's ours, so it's no part of the task that the owner approved, and no reader gets it as that.
   expect(taskOf(author)).toBe(
     `${task.identifier} Fix the gate\n\nHow to: Fix the gate`,
@@ -1694,8 +1694,9 @@ test("a worker and a reader hear which specs aren't as the owner approved them, 
   const report = await machine();
   const done = { run: author.id, is: "done", words: "Oiled it." };
   ok(await report(REPORT, { ...done, pullRequest: pull(3) }));
-  const read = textOf(await readerOf(task));
-  expect(read).toContain(command(gate));
+  const reader = await readerOf(task);
+  const read = textOf(reader);
+  expect(read).toContain(`${command(gate)} --run ${reader.id}`);
   expect(read).not.toContain(lamp);
   expect(specsOf).toEqual([REPO, REPO]);
   // When all of it is as they approved it, there's nothing to say.
@@ -2728,9 +2729,14 @@ test("a paused Unnamed sign-in can report as a worker and reader on its own runs
     report: undefined,
   });
   await app.resumeAgents(OWNER);
-  ok(await call("specs_list_specs", {}));
+  ok(await call("specs_list_specs", { run: worker.id }));
   expect(
-    errorOf(await call("specs_get_spec", { spec: "77/docs/specs/missing.md" })),
+    errorOf(
+      await call("specs_get_spec", {
+        spec: "77/docs/specs/missing.md",
+        run: worker.id,
+      }),
+    ),
   ).toBe("not_found");
   ok(await call(ADD, add));
   expect(issues.some(({ title }) => title === add.title)).toBe(true);
@@ -2740,7 +2746,7 @@ test("a paused Unnamed sign-in can report as a worker and reader on its own runs
     state: "read",
   });
   const reader = await readerOf(task);
-  ok(await call("specs_list_specs", {}));
+  ok(await call("specs_list_specs", { run: reader.id }));
   ok(
     await call("call_tool", {
       name: REPORT,
@@ -2778,12 +2784,14 @@ test("a paused worker's report still follows Off and Ask", async () => {
   });
   if (later.ok || !later.error.request) throw new Error("It didn't ask.");
   expect(await app.findRun(OWNER, run.id)).toEqual(run);
-  expect(ok(await call(ANSWER_TOOL.name, { request }))).toMatchObject({
+  expect(
+    ok(await call(ANSWER_TOOL.name, { request, run: run.id })),
+  ).toMatchObject({
     status: "waiting",
   });
   await app.pauseAgents(OWNER);
   expect(await approveIt(request)).toBe("paused");
-  expect(errorOf(await call(ANSWER_TOOL.name, { request }))).toBe(
+  expect(errorOf(await call(ANSWER_TOOL.name, { request, run: run.id }))).toBe(
     "not_allowed",
   );
   await app.resumeAgents(OWNER);
@@ -2792,7 +2800,9 @@ test("a paused worker's report still follows Off and Ask", async () => {
     agentId,
     state: "done",
   });
-  expect(ok(await call(ANSWER_TOOL.name, { request }))).toMatchObject({
+  expect(
+    ok(await call(ANSWER_TOOL.name, { request, run: run.id })),
+  ).toMatchObject({
     status: "done",
     result: { ok: true },
   });
@@ -2800,7 +2810,9 @@ test("a paused worker's report still follows Off and Ask", async () => {
   expect((await app.readRequest(OWNER, later.error.request))?.status).toBe(
     "waiting",
   );
-  expect(await call("specs_list_specs", {})).toEqual(await call(LIST, {}));
+  expect(await call("specs_list_specs", { run: run.id })).toEqual(
+    await call(LIST, {}),
+  );
   expect((await app.findAgent(OWNER, agentId))?.isPaused).toBe(true);
 });
 
@@ -2820,7 +2832,7 @@ test.each(["claimed", "ended"] as const)(
     if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
     const request = asked.error.request;
     expect(await app.readRequest(OWNER, request)).toMatchObject({
-      workerRunId: run.id,
+      workerRunId: null,
       status: "waiting",
     });
     if (event === "claimed") {
@@ -2860,7 +2872,7 @@ test("a paused worker can retry a waiting spec request in a new run", async () =
     setting: "ask",
   });
   await app.setAgentPaused(OWNER, agentId, true);
-  const asked = await call("specs_list_specs", {});
+  const asked = await call("specs_list_specs", { run: oldRun.id });
   if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
   const request = asked.error.request;
   const report = await machine();
@@ -2870,7 +2882,7 @@ test("a paused worker can retry a waiting spec request in a new run", async () =
   const next = issue("Oil the hinge");
   expect(await startPlan()).toBe("done");
   const newRun = await runOf(next);
-  expect(await call("specs_list_specs", {})).toMatchObject({
+  expect(await call("specs_list_specs", { run: newRun.id })).toMatchObject({
     ok: false,
     error: { request },
   });
@@ -2879,11 +2891,117 @@ test("a paused worker can retry a waiting spec request in a new run", async () =
     status: "waiting",
   });
   expect(await approveIt(request)).toBe("done");
-  expect(ok(await call(ANSWER_TOOL.name, { request }))).toMatchObject({
+  expect(
+    ok(await call(ANSWER_TOOL.name, { request, run: newRun.id })),
+  ).toMatchObject({
     status: "done",
     result: { ok: true },
   });
 });
+
+test("an unrelated paused CLI sign-in cannot infer worker access from an unclaimed run", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.setAgentPaused(OWNER, agentId, true);
+  for (const setting of ["allow", "ask"] as const) {
+    await app.changePermissions(OWNER, agentId, {
+      part: "specs",
+      column: "reads",
+      setting,
+    });
+    for (const [tool, input] of [
+      ["specs_list_specs", {}],
+      ["specs_get_spec", { spec: "77/docs/specs/queue.md" }],
+    ] as const) {
+      expect(await call(tool, input)).toMatchObject({
+        ok: false,
+        error: {
+          code: "not_allowed",
+          message: expect.stringContaining("--run"),
+        },
+      });
+      expect(errorOf(await call(tool, { ...input, run: randomUUID() }))).toBe(
+        "not_allowed",
+      );
+    }
+  }
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+});
+
+test.each(["claimed", "ended"] as const)(
+  "a paused worker can finish its spec approval when an earlier run is %s",
+  async (event) => {
+    const first = issue("Fix the gate");
+    const second = issue("Oil the hinge");
+    expect(await startPlan()).toBe("done");
+    const a = await runOf(first);
+    const b = await runOf(second);
+    const worker = await unnamed();
+    await app.changePermissions(OWNER, worker.agentId, {
+      part: "specs",
+      column: "reads",
+      setting: "ask",
+    });
+    await app.setAgentPaused(OWNER, worker.agentId, true);
+    const asked = await worker.call("specs_list_specs", { run: b.id });
+    if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+    const request = asked.error.request;
+    expect(await app.readRequest(OWNER, request)).toMatchObject({
+      workerRunId: b.id,
+      status: "waiting",
+    });
+    expect(await app.findRun(OWNER, b.id)).toMatchObject({
+      agentId: worker.agentId,
+    });
+    ok(await worker.call(REPORT, waitsFor(b.id, request)));
+
+    const other = await unnamed();
+    if (event === "claimed") {
+      ok(
+        await other.call(REPORT, {
+          run: a.id,
+          is: "question",
+          words: "Which way?",
+        }),
+      );
+      expect(await app.findRun(OWNER, a.id)).toMatchObject({
+        agentId: other.agentId,
+        state: "asks",
+      });
+      expect(
+        errorOf(await worker.call("specs_list_specs", { run: a.id })),
+      ).toBe("not_allowed");
+    } else {
+      ok(await other.call(REPORT, fine(a.id)));
+      expect(await app.findRun(OWNER, a.id)).toMatchObject({ state: "done" });
+    }
+    expect(await approveIt(request)).toBe("done");
+    await look();
+    expect(written(b.id).join("\n")).toContain(
+      `agent-tools answer ${request} --run ${b.id}`,
+    );
+    expect(errorOf(await worker.call(ANSWER_TOOL.name, { request }))).toBe(
+      "not_allowed",
+    );
+    expect(
+      errorOf(await worker.call(ANSWER_TOOL.name, { request, run: a.id })),
+    ).toBe("not_allowed");
+    expect(
+      ok(await worker.call(ANSWER_TOOL.name, { request, run: b.id })),
+    ).toMatchObject({ status: "done", result: { ok: true } });
+    ok(await worker.call(REPORT, fine(b.id)));
+    expect(await app.findRun(OWNER, b.id)).toMatchObject({
+      agentId: worker.agentId,
+      state: "done",
+    });
+    expect((await app.findAgent(OWNER, worker.agentId))?.isPaused).toBe(true);
+  },
+);
 
 test("a run's agent is the only agent that hears anything about it", async () => {
   const task = issue("Fix the gate");

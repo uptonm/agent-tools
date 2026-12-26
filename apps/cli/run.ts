@@ -197,7 +197,7 @@ export async function run(given: string[]): Promise<void> {
       tool.name,
       input,
       askPerson,
-      (request) => waitForApproval(saved, request),
+      (request, run) => waitForApproval(saved, request, undefined, run),
     );
     return output;
   });

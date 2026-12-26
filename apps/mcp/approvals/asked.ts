@@ -7,6 +7,7 @@ export interface Asked {
   /** The tool's name, which is ours. */
   readonly tool: string;
   readonly agentId: string;
+  readonly workerRunId: string | null;
 }
 
 /**

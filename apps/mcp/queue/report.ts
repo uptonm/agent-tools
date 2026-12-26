@@ -106,6 +106,7 @@ async function waits(
   const asked = await askedOf(userId, request);
   if (
     !asked ||
+    (asked.workerRunId && asked.workerRunId !== run.id) ||
     (calledBy && "agentId" in calledBy && asked.agentId !== calledBy.agentId)
   ) {
     throw new ToolError(

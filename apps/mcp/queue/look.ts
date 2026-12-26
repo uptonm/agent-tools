@@ -219,7 +219,9 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
 async function lookAtRequest(run: Run, request: string, now: Date) {
   const { userId, workerRun } = run;
   if (!workerRun) return;
-  const text = answered(await askedOf(userId, request), request);
+  const asked = await askedOf(userId, request);
+  if (asked?.workerRunId && asked.workerRunId !== run.id) return;
+  const text = answered(asked, request);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
   const going = { state: "works", heardAt: now, toldAt: null } as const;
@@ -276,7 +278,7 @@ async function begin(
   const left = before.find(
     ({ pullRequest, report, question }) => pullRequest || report || question,
   );
-  const specs = await noteOnSpecs(userId, picked.repo);
+  const specs = await noteOnSpecs(userId, picked.repo, id);
   const run = {
     ...{ userId, id, issueId: issue.id, task: issue.identifier },
     ...{ plan: picked.id, attempt: failed.length + 1, model },
