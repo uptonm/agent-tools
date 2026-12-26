@@ -21,7 +21,13 @@ import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { DEFAULT_POOLS } from "../apps/mcp/queue/pools";
 import { specsNote } from "../apps/mcp/queue/specs";
-import { MOST_TEXT, NEVER, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
+import {
+  MOST_TEXT,
+  NEVER,
+  NEVER_MAIN,
+  taskOf,
+  versionOf,
+} from "../apps/mcp/queue/text";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
@@ -1173,6 +1179,51 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
   ).toMatchObject({
     is: "no yes",
     labels: { risk: "Sensitive", raisedByScan: true },
+  });
+});
+
+test("labels from before a rollback cannot carry over to newly approved text", async () => {
+  const task = issue("Fix permissions on the gate");
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { models: [] });
+  expect(await startPlan()).toBe("done");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
+    ownerRoutine: true,
+    routing: { risk: "Routine" },
+  });
+
+  const description = "Fix permissions for a different group.";
+  task.description = description;
+  const version = versionOf({
+    id: task.id,
+    title: task.title,
+    description,
+    plan: PICKED.id,
+  });
+  // The old app saves the new yes without writing the labels column.
+  await database.query(
+    "update tasks set version = $1, approved_at = $2 where user_id = $3 and issue_id = $4",
+    [version, new Date(), OWNER, task.id],
+  );
+
+  const [plan] = await app.plansOf(OWNER);
+  expect(
+    plan?.tasks.find((line) => line.task === task.identifier),
+  ).toMatchObject({
+    is: "in line",
+    labels: { risk: "Sensitive", raisedByScan: true, builderPool: "Standard" },
+  });
+  await app.saveSettings(OWNER, { models: ["big"] });
+  await look();
+  expect((await runOf(task)).routing).toMatchObject({
+    risk: "Sensitive",
+    raisedByScan: true,
+  });
+  expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
+    ownerRoutine: false,
+    routing: { risk: "Sensitive" },
   });
 });
 
