@@ -20,9 +20,10 @@ export function loadApi(connector: Connector): Promise<LoadedApi> | undefined {
   if (!pending) {
     pending = connector.api().then(
       ({ api }) => {
-        const tools = api.calls.map((call) =>
-          apiTool(api, connector.label, call),
-        );
+        const tools = api.calls.map((call) => {
+          const tool = apiTool(api, connector.label, call);
+          return api.present?.(call, tool) ?? tool;
+        });
         return {
           api,
           tools,

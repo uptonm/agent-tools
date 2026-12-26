@@ -34,4 +34,5 @@ export const assistant: HomeBoxConnector = {
   ],
   fields,
   connection,
+  api: () => import("./api"),
 };
