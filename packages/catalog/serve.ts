@@ -3,6 +3,7 @@ import { served as beszel } from "@agent-tools/beszel/serve";
 import type { ServedConnector } from "@agent-tools/internal";
 import { served as protect } from "@agent-tools/protect/serve";
 import { served as sonos } from "@agent-tools/sonos/serve";
+import { served as t3Code } from "@agent-tools/t3-code/serve";
 import { served as unifi } from "@agent-tools/unifi/serve";
 import { served as uptimeKuma } from "@agent-tools/uptime-kuma/serve";
 
@@ -18,4 +19,5 @@ export const servedConnectors: readonly ServedConnector[] = [
   sonos,
   beszel,
   uptimeKuma,
+  t3Code,
 ];

@@ -7,6 +7,14 @@ import { homeBoxConnectors } from "@agent-tools/catalog/home-box";
 import { servedConnectors } from "@agent-tools/catalog/serve";
 import { codeIdOf } from "../apps/cli/serve/print-code-id";
 
+const T3_USAGE_FILES = [
+  "packages/t3-code/serve.ts",
+  "packages/t3-code/tools/usage-limits.ts",
+  "packages/t3-code/operations/read-usage-limits.ts",
+  "packages/t3-code/usage-address.ts",
+  "packages/t3-code/usage-client.ts",
+];
+
 /** The files that code in the CLI comes from. One with only types has none. */
 async function filesInCli(): Promise<string[]> {
   const { metafile } = await Bun.build({
@@ -30,6 +38,7 @@ const SITE_ONLY = [
   "packages/catalog/index.ts",
   "packages/catalog/home-box.ts",
   "packages/internal/access.ts",
+  "packages/internal/home-api-sender.ts",
   ...connectors.flatMap(({ service, runsOn }) =>
     runsOn === "hosted"
       ? [`packages/${service}/`]
@@ -42,16 +51,26 @@ test("the CLI has none of the files that only the site needs", async () => {
   // Or the names here would be wrong, and the next line would always pass.
   expect(files).toContain("packages/assistant/serve.ts");
   expect(
-    files.filter((file) => SITE_ONLY.some((start) => file.startsWith(start))),
+    files.filter((file) => file.startsWith("packages/t3-code/")).sort(),
+  ).toEqual(T3_USAGE_FILES.toSorted());
+  expect(
+    files.filter(
+      (file) =>
+        !T3_USAGE_FILES.includes(file) &&
+        SITE_ONLY.some((start) => file.startsWith(start)),
+    ),
   ).toEqual([]);
 });
 
 test("the machine at home runs just what the site has for it", () => {
-  expect(servedConnectors.map(({ service }) => service)).toEqual(
+  const local = servedConnectors.filter(({ service }) =>
+    homeBoxConnectors.some((connector) => connector.service === service),
+  );
+  expect(local.map(({ service }) => service)).toEqual(
     homeBoxConnectors.map(({ service }) => service),
   );
   for (const [index, site] of homeBoxConnectors.entries()) {
-    const served = servedConnectors[index];
+    const served = local[index];
     expect(site.tools).toBe(served?.tools ?? []);
     expect(site.status).toBe(served?.status as typeof site.status);
     expect(site.find).toBe(served?.find);
@@ -61,6 +80,20 @@ test("the machine at home runs just what the site has for it", () => {
     expect(connection).toMatchObject({ ...served?.signIn });
     expect(served?.signIn).toBeDefined();
   }
+  const hosted = servedConnectors.filter(
+    (connector) => !local.includes(connector),
+  );
+  expect(hosted.map(({ service, tools }) => ({ service, tools }))).toEqual(
+    connectors
+      .filter(({ runsOn }) => runsOn === "hosted")
+      .map(({ service, tools }) => ({
+        service,
+        tools: tools.filter(
+          ({ readsOnHomeConnection }) => readsOnHomeConnection,
+        ),
+      }))
+      .filter(({ tools }) => tools.length > 0),
+  );
 });
 
 test("the name of serve's code changes with what it does, and not with a comment or a type", async () => {

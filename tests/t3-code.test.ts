@@ -505,8 +505,10 @@ test("cuts a machine's name that's too long for a page", async () => {
   );
 });
 
-test("has no tools of its own", () => {
-  expect(t3Code.tools).toEqual([]);
+test("its cached usage read starts Off", () => {
+  expect(t3Code.tools).toMatchObject([
+    { name: "t3_usage_limits", effect: "read", startsOff: true },
+  ]);
   expect(t3Code.access).toBe("off");
 });
 

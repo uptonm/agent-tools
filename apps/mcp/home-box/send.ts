@@ -96,9 +96,10 @@ async function isThere(box: HomeBox): Promise<boolean> {
 
 /** Without a confirmation, the box only says what would change. */
 const isChange = (ask: HomeBoxAsk) =>
-  ask.kind === "call" &&
-  ask.effect !== "read" &&
-  (Object(ask.input) as { confirm?: unknown }).confirm === true;
+  (ask.kind === "call" &&
+    ask.effect !== "read" &&
+    (Object(ask.input) as { confirm?: unknown }).confirm === true) ||
+  (ask.kind === "api" && ask.effect !== "read");
 
 /**
  * Asks the home box something. A slow device gets its time, but a box that

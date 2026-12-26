@@ -8,6 +8,7 @@ import { ToolError } from "./errors";
  */
 
 const CHECK_TIMEOUT_MS = 8_000;
+const CHECK_MOST_BYTES = 2_000_000;
 
 /** Whether the service answers there. Must send nothing secret. Throws when nothing answers. */
 export type Recognise = (
@@ -40,7 +41,12 @@ export async function makeSure(
 }
 
 const ask = (device: Device, path: string, signal: AbortSignal) =>
-  askDevice(device, { path, signal, effect: "read" });
+  askDevice(device, {
+    path,
+    signal,
+    maxBytes: CHECK_MOST_BYTES,
+    effect: "read",
+  });
 
 /** Undefined when the body isn't JSON. */
 export function jsonIn({ bytes }: DeviceAnswer): unknown {

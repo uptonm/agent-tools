@@ -25,6 +25,15 @@ import { updateMonitorTool } from "./tools/update-monitor";
 export const served: ServedConnector = {
   service: "uptime-kuma",
   find: { addressOn: (host) => `http://${host}:3001`, isAt: isKuma },
+  homeApi: {
+    device: ({ address = "", acceptSelfSigned }) => ({
+      label: "Uptime Kuma",
+      address,
+      acceptSelfSigned,
+    }),
+    isAt: isKuma,
+    pathOf: (path) => path,
+  },
   tools: [
     getSummaryTool,
     listMonitorsTool,

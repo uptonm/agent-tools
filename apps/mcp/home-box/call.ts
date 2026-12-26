@@ -1,13 +1,18 @@
+import { homeBoxConnectors } from "@agent-tools/catalog/home-box";
 import {
   type Connector,
+  type HomeApiAnswer,
+  type HomeApiRequest,
   type HomeBoxAsk,
   readFields,
   type Tool,
   ToolError,
   type Values,
 } from "@agent-tools/internal";
+import { setHomeApiTransport } from "@agent-tools/internal/home-api-sender";
 import { ownHosts } from "../calls/own-hosts";
 import { toolContext } from "../calls/tool-context";
+import { pick, settingsOf } from "../connect/saved";
 import { markHomeBoxSeen } from "../db/home-box";
 import { note } from "../server/note";
 import { askHomeBox, openHomeBox } from "./request";
@@ -22,6 +27,14 @@ async function readSaved(connector: Connector, userId: string) {
   const context = toolContext(userId, connector);
   await readFields(service, fields, context);
   return context.keys.read(userId, service);
+}
+
+/** A hosted connector's local reads only get settings declared for Home Connection. */
+async function readLocalSettings(connector: Connector, userId: string) {
+  const names = Object.entries(connector.fields)
+    .filter(([, field]) => field.kind === "setting" && field.forHomeConnection)
+    .map(([name]) => name);
+  return pick(await settingsOf(userId, connector), names);
 }
 
 export async function runOnHomeBox(
@@ -63,7 +76,9 @@ export async function callOnHomeBox(
   const isConfirmed = checkInput(tool, input);
   const { service } = connector;
   const [saved, hosts] = await Promise.all([
-    readSaved(connector, userId),
+    tool.readsOnHomeConnection
+      ? readLocalSettings(connector, userId)
+      : readSaved(connector, userId),
     ownHostsFor(userId, tool),
   ]);
   const { name, effect } = tool;
@@ -83,6 +98,11 @@ export async function previewOnHomeBox(
   input: unknown,
 ): Promise<string | undefined> {
   if (!tool.hasPreview) return undefined;
+  if (tool.fromApi) {
+    // The site knows the generated tool and sends the preview as a read.
+    return (await tool.describe?.(input, toolContext(userId, connector)))
+      ?.preview;
+  }
   const unconfirmed = { ...Object(input), confirm: false };
   try {
     await callOnHomeBox(userId, connector, tool, unconfirmed);
@@ -94,6 +114,46 @@ export async function previewOnHomeBox(
   }
   throw new Error(`${tool.name} ran without a confirmation.`);
 }
+
+/** Sends one finished API request through the machine at home. The answer is still unfiltered. */
+async function sendApiOnHomeBox(
+  userId: string,
+  connector: Connector,
+  request: HomeApiRequest,
+  saved: Record<string, string>,
+): Promise<HomeApiAnswer> {
+  return (await runOnHomeBox(
+    userId,
+    {
+      kind: "api",
+      userId,
+      service: connector.service,
+      saved,
+      method: request.method as
+        | "GET"
+        | "HEAD"
+        | "POST"
+        | "PUT"
+        | "PATCH"
+        | "DELETE",
+      path: request.path,
+      query: request.query,
+      ...(request.body !== undefined && { body: request.body }),
+      ...(request.media && { media: request.media }),
+      ...(request.headers && { headers: { ...request.headers } }),
+      effect: request.effect,
+    },
+    { name: connector.label, isRead: request.effect === "read" },
+  )) as HomeApiAnswer;
+}
+
+setHomeApiTransport(async (userId, service, request, saved) => {
+  const connector = homeBoxConnectors.find((each) => each.service === service);
+  if (!connector) {
+    throw new ToolError("internal", `No local connector ${service}.`);
+  }
+  return sendApiOnHomeBox(userId, connector, request, saved);
+});
 
 /** Runs a home lab connector's status check on the home box, with `values` in place of what is saved. */
 export async function checkOnHomeBox(

@@ -24,6 +24,7 @@ export const unifi: HomeBoxConnector = {
   runsOn: "home-box",
   access: "ask",
   fields,
+  api: () => import("./api"),
   keyPage: {
     open: "/network/default/integrations/",
     steps: [

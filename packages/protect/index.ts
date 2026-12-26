@@ -25,6 +25,7 @@ export const protect: HomeBoxConnector = {
   runsOn: "home-box",
   access: "off",
   fields,
+  api: () => import("./api"),
   keyPage: {
     open: "/protect/integrations/",
     steps: [

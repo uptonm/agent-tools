@@ -88,6 +88,23 @@ const names = ({ trafficFilter }: Side, { mac, ip }: Machine) => {
 const includesAnswers = ({ connectionStateFilter }: Policy) =>
   !connectionStateFilter || connectionStateFilter.includes("ESTABLISHED");
 
+export function touchesOwnTraffic(
+  connection: UnifiRecord,
+  policy: Policy,
+  site: Site,
+  becomes: "on" | "off",
+): boolean | undefined {
+  const machine = machineOf(connection, site);
+  const { source, destination } = policy;
+  if ([source, destination].some((side) => names(side, machine))) return true;
+  if (isBlocking(policy) !== (becomes === "on")) return false;
+  if (!machine.networkId) return undefined;
+  return (
+    matches(source, machine, site) ||
+    (includesAnswers(policy) && matches(destination, machine, site))
+  );
+}
+
 /**
  * Refuses a policy that could stop the machine at home, once it's on or once
  * it's gone: it has to reach the internet, the controller and the other
@@ -99,22 +116,9 @@ export function guardOwnTraffic(
   site: Site,
   becomes: "on" | "off",
 ): Promise<string | undefined> {
-  const { source, destination } = policy;
-  const stops = isBlocking(policy) === (becomes === "on");
   return guardOwnMachine(
     context,
     `The rule ${policy.name} is about the machine at home`,
-    (connection) => {
-      const machine = machineOf(connection, site);
-      if ([source, destination].some((side) => names(side, machine))) {
-        return true;
-      }
-      if (!stops) return false;
-      if (!machine.networkId) return undefined;
-      return (
-        matches(source, machine, site) ||
-        (includesAnswers(policy) && matches(destination, machine, site))
-      );
-    },
+    (connection) => touchesOwnTraffic(connection, policy, site, becomes),
   );
 }
