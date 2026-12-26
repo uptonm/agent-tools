@@ -281,15 +281,15 @@ test("newer delegated spec acceptances do not displace a plan's attribution", as
   await stream.allReady;
   const detail = read(await new Response(stream).text());
   expect(detail).toMatch(/\|Answered by\|Akira\|for you\|/);
-  expect(detail).not.toContain("You started it");
+  expect(detail).not.toContain("Answered by you");
   delete kinds["start-plan"];
 });
 
 /** What the button of each action says. */
 const BUTTONS: Record<keyof typeof app.actions, RegExp> = {
-  sayYes: /\|(Approve|Pass gate)\|/,
+  sayYes: /\|(Approve|Pass gate|Approve and queue)\|/,
   choose: /\|Approve this one\|/,
-  sayNo: /\|(Deny|Deny both|Deny all|Not yet)\|/,
+  sayNo: /\|(Deny|Deny both|Deny all|Not yet|Decline plan)\|/,
   tryItAgain: /\|Try again\|/,
   dropIt: /\|Drop it\|/,
   dropUnread: /\|Drop it\|/,
@@ -437,14 +437,14 @@ test("a plan shows every task's exact text before it starts", async () => {
     },
     "yes",
   );
-  expect(text).toContain("|Plans|");
+  expect(text).toContain("|Waiting for you|1|");
   // Its row in the list says which plan it is, so two that wait are told apart.
   expect(text).toContain("|Its title|3 tasks of|Launch|");
   expect(text).not.toContain("|Its title|Task|");
-  expect(words).toContain("3 tasks of Launch , in github.com/acme/web");
+  expect(words).toContain("This project has 3 tasks awaiting your approval.");
   // What the press does, where, and what happens by itself after it.
   expect(words).toContain(
-    "Workers write in this repo. Workers merge their pull requests after the required checks pass. Owner-only merges still come here.",
+    "Workers open and may merge pull requests after the required checks pass. You can pause work that hasn’t started. Owner-only merges still come here.",
   );
   // The button says what it does, so no sentence repeats it.
   expect(words).not.toContain("Start it starts");
@@ -454,7 +454,7 @@ test("a plan shows every task's exact text before it starts", async () => {
     "Sensitive pool. Claude Opus 5.6 from Claude on Extra high , gpt-6.3-astra from Codex",
   );
   expect(words).toContain(
-    "Up to 2 workers run at once. Each one gets the text below. A second try of a task also gets what the first one left: its pull request, its report, and what it asked with your answer.",
+    "Up to 2 workers run at once. Each gets its task text. A retry also gets the previous pull request, report, and the full question with your answer.",
   );
   // The longest text that can get a yes is all there, down to its last word.
   expect(text).toContain("the very end");
@@ -465,7 +465,7 @@ test("a plan shows every task's exact text before it starts", async () => {
   expect(text).toContain("|ENG-2, after ENG-1|");
   expect(text).toContain("|Standard|Routine|Unlabeled|");
   expect(text).toContain("|It has no text.|");
-  expect(text).toMatch(/\|Not yet\|Start it\|/);
+  expect(text).toMatch(/\|Approve and queue\|.*\|Decline plan\|/);
   expect(text).toContain(
     `|${IN_A_BOX} An agent also wrote the project's name.|`,
   );
@@ -478,6 +478,7 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
     text: "",
     after: [],
     labels: UNLABELED,
+    primaryOnly: true,
   };
   const plan = { plan: "Launch", repo: "github.com/acme/web", workers: 1 };
   const { html, words, text } = await seeQueue(
@@ -485,23 +486,38 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
     {
       ...plan,
       adds: true,
-      pools: [{ name: "Sensitive", models: MODELS.slice(0, 1) }],
+      usesFleet: true,
+      pools: [
+        {
+          name: "Sensitive",
+          models: [
+            ...MODELS.slice(0, 1),
+            {
+              name: "Claude Opus 5.6",
+              provider: "Grok Build",
+              id: "grok-build-workers/claude-opus-5-6",
+            },
+          ],
+        },
+      ],
       tasks: [task],
     },
     "yes",
   );
-  expect(words).toContain("1 task of Launch , in github.com/acme/web");
+  expect(words).toContain("This project has 1 task awaiting your approval.");
   expect(words).toContain(
-    "This project isn't in your queue yet. “Start it” adds it with this repo, which an agent picked. Workers merge their pull requests after the required checks pass. Owner-only merges still come here.",
+    "An agent picked this repository for a project that is new to the queue.",
   );
-  expect(words).toContain("1 worker runs at a time.");
+  expect(words).toContain("The primary machine has 1 worker place.");
+  expect(text).toContain("Primary machine only");
   expect(words).toContain(
     "Sensitive pool. Claude Opus 5.6 from Claude on Extra high",
   );
   // The repo and the names of the project and the models are plain text that can't fool a reader.
   expect(html).toMatch(/class="own-name whole"[^>]*>Launch</);
   expect(html).toMatch(/class="own-name"[^>]*>Claude Opus 5\.6</);
-  expect(text).toMatch(/\|Not yet\|Start it\|/);
+  expect(html).toMatch(/<span class="ls-brandmark"[^>]*grok\.svg/);
+  expect(text).toMatch(/\|Approve and queue\|.*\|Decline plan\|/);
   // He decides by the name and the repo, so both are there to their end, however long.
   const long = `Launch ${"and more ".repeat(60)}the end`;
   const far = `github.com/acme/${"web-".repeat(20)}end`;
@@ -542,7 +558,7 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
     "yes",
   );
   expect(off.words).toContain(
-    "That repo is off, so nothing starts there until you turn it on, on GitHub's page . Your yes counts from then on.",
+    "The repository is off. Your approval counts once you turn it on from GitHub’s page .",
   );
   expect(off.html).toContain('href="/connectors/github"');
 });
@@ -557,7 +573,7 @@ test("a run that needs the owner shows what each worker said, in boxes", async (
     { task: "ENG-12", tries },
     "yes",
   );
-  expect(failed.text).toContain("|Failed twice|");
+  expect(failed.text).toContain("|Task that failed twice|");
   expect(failed.words).toContain(
     "ENG-12, First try: what its worker said, on big",
   );
@@ -646,13 +662,17 @@ test("shows who asks, why, and what the kind adds", async () => {
   const html = await open(id);
   const text = read(html);
   // The list, in the order of the kinds.
-  expect(text).toMatch(/\|Gates\|.*\|Try the app\|.*\|Suggestions\|/);
+  expect(text).toMatch(
+    /\|Waiting for you\|2\|Try the app\|.*\|Change Backups\|/,
+  );
   expect(text).not.toContain("|Waiting|");
-  expect(text).toContain("|Change Backups|How long copies are kept|From");
+  expect(text).toContain(
+    "|Change Backups|How long copies are kept|Suggestion|From",
+  );
   // The page.
   expect(text).toContain("|Approvals|");
   expect(text).toMatch(/\|Suggestion\|/);
-  expect(text).toContain("|Muse|Just now|");
+  expect(text).toContain("|Just now|Muse|");
   expect(text).toContain("|https://muse.example/callback|");
   expect(text).toContain("|Waits until you decide|");
   expect(text).toContain("|Why it asks|It was late on 9 nights.|");
@@ -820,7 +840,9 @@ test("says how an answer ended, and only links to GitHub", async () => {
   const id = await ask();
   await press("sayYes", id);
   const html = await open(id);
-  expect(read(html)).toContain(`|You approved. ${line}.|Open on GitHub`);
+  expect(read(html)).toContain(
+    `|You approved. ${line}.|Answered by you|Open on GitHub`,
+  );
   expect(read(html)).not.toContain("it worked");
   expect(html).toContain('class="ls-alert success"');
   expect(read(html)).not.toContain(IN_A_BOX);
@@ -888,6 +910,17 @@ test("an agent's words stay words", async () => {
   expect(html).not.toContain("<b>You");
   expect(html).not.toContain('href="javascript');
   expect(read(html)).toContain("[1 hidden character: U+202E]");
+});
+
+test("saving a decision opens the next waiting detail page", async () => {
+  const next = await ask();
+  const first = await ask("gate");
+  expect(await press("sayYes", first)).toBe(
+    `/approvals/${next}?answered=${first}`,
+  );
+  expect(await see(first)).toContain("Answered by you");
+  expect(await see(next)).toContain("|Deny|Approve|");
+  expect(done).toEqual([["yes"]]);
 });
 
 test("a yes and a no use the kind's own words", async () => {
@@ -1135,17 +1168,17 @@ test("no button takes a press at once when the page opened by itself", async () 
   const stuck = await ask("gate");
   whileDoing = fails(new NotAgain("The task is gone.", "ours"));
   await press("sayYes", stuck);
-  // On a phone, they take the place of the tabs.
+  // The waiting response panel ignores a tap during the notification jump.
   const parts = async (chosen: string) =>
     (await open(chosen)).split(
-      /<div class="[^"]*" data-action-bar="true" inert="">/,
+      /<section class="[^"]*" aria-labelledby="[^"]*" inert="">/,
     );
   expect(await parts(id)).toHaveLength(1);
   app.noteJump();
   for (const [chosen, all] of [
     [id, "|Deny|Approve|"],
     [stuck, "|Drop it|Try again|"],
-    [request, "|Deny|Always allow|Approve|"],
+    [request, "|Approve|"],
   ] as const) {
     const [before = "", buttons = "", ...more] = await parts(chosen);
     expect(more).toEqual([]);
@@ -1161,7 +1194,7 @@ test("one that can't be read has a line, and nothing to press but Drop it", asyn
   await database.query("update decisions set about = 'privately'");
   for (const html of [await open(), await open(id)]) {
     const text = read(html);
-    expect(text).toContain("|Suggestions|1|");
+    expect(text).toContain("|Waiting for you|1|");
     // In the list, and beside it.
     expect(text.match(/\|One request can't be shown\|/g)).toHaveLength(2);
     expect(text).toContain("|Agent Tools can't read this any more,");
@@ -1171,7 +1204,9 @@ test("one that can't be read has a line, and nothing to press but Drop it", asyn
     );
   }
   app.noteJump();
-  expect(await open(id)).toMatch(/data-action-bar="true" inert="">/);
+  expect(await open(id)).toMatch(
+    /<section class="[^"]*" aria-labelledby="[^"]*" inert="">/,
+  );
   app.endJump();
 
   expect(await press("dropUnread", id)).toBe(`/approvals/${id}`);

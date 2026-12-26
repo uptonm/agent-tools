@@ -39,13 +39,30 @@ const askToStartTool = defineTool({
       .describe(
         "Only for a project that isn't in the queue yet: its repo as owner/name, one that the owner switched on for Agent Tools. Its workers open and merge pull requests there.",
       ),
+    reason: text()
+      .max(2000)
+      .optional()
+      .describe("Why the plan needs a decision now."),
+    risk: text()
+      .max(2000)
+      .optional()
+      .describe("Plan-specific risks and what can be undone."),
+    recommendation: text()
+      .max(2000)
+      .optional()
+      .describe("What you recommend and why."),
+    evidence: text()
+      .max(4000)
+      .optional()
+      .describe("Evidence and links the owner can check."),
   }),
+  privateInputs: ["reason", "risk", "recommendation", "evidence"],
   action: ({ plan, repo }) =>
     repo === undefined
       ? `ask the owner to start the plan "${plan}"`
       : `ask the owner to start the plan "${plan}" in the repo ${repo}`,
-  async run({ plan, repo }, { userId, calledBy }) {
-    await askToStart(userId, calledBy, plan, repo);
+  async run({ plan, repo, ...brief }, { userId, calledBy }) {
+    await askToStart(userId, calledBy, plan, repo, brief);
     return "The owner was asked. Nothing starts before their yes.";
   },
 });

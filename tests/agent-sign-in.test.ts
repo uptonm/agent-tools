@@ -425,17 +425,16 @@ test("a connector's page says who may use it, and changes that", async () => {
     Denied: "0",
   });
   const [request] = asked.text.match(/[0-9a-f-]{36}/) ?? [];
-  /** Without its tags. */
-  const why = async () => {
-    const shown = await readPage(`/approvals/${request}`);
-    const [, value = ""] =
-      shown.match(/<dt>Why it asks<\/dt><dd>(.*?)<\/dd>/s) ?? [];
-    return value.replace(/<[^>]*>/g, "");
-  };
+  const approvalText = async () =>
+    (await readPage(`/approvals/${request}`)).replace(/<[^>]*>/g, "");
   const tool = "“Create issue” is on";
-  expect(await why()).toBe(`${tool} Ask for Allowed already. Change it`);
+  expect(await approvalText()).toContain(
+    `${tool} Ask for Allowed already. Change it`,
+  );
   await choose(agent.clientId, { "writes:linear": "allow" });
-  expect(await why()).toBe(`${tool} Allow for Allowed already now. Change it`);
+  expect(await approvalText()).toContain(
+    `${tool} Allow for Allowed already now. Change it`,
+  );
 });
 
 /** An agent that signed in and has to ask before it changes anything in Linear. */

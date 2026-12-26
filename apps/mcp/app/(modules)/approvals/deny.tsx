@@ -4,7 +4,7 @@ import { denyRequest } from "./actions";
 export const Deny = ({ id }: { id: string }) => (
   <form action={denyRequest}>
     <input type="hidden" name="id" value={id} />
-    <SubmitButton size="lg" working="Denying…">
+    <SubmitButton size="md" working="Denying…">
       Deny
     </SubmitButton>
   </form>

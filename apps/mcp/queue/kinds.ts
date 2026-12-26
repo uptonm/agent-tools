@@ -87,6 +87,7 @@ const MOST_TOLD = 300;
 
 /** A model of the owner's order, as the page names it. */
 export interface PlanModel {
+  readonly id?: string;
   /** Its name where it runs, or its ID while nobody can ask there. */
   readonly name: string;
   /** Whose it is, such as "Claude". */
@@ -96,7 +97,15 @@ export interface PlanModel {
 }
 
 /** What the owner sees of a plan before they start it. */
+export interface PlanBrief {
+  readonly reason?: string | undefined;
+  readonly risk?: string | undefined;
+  readonly recommendation?: string | undefined;
+  readonly evidence?: string | undefined;
+}
+
 export interface PlanToStart {
+  readonly brief?: PlanBrief | undefined;
   /** The project's name: as the owner picked it, or as their Linear has it now when it isn't in the queue yet. */
   readonly plan: string;
   /** Where its workers open and merge pull requests, such as `github.com/acme/web`. */
@@ -242,7 +251,7 @@ async function shownPools(
     const model = offers?.find((one) => one.id === id);
     if (!model) return { name: id };
     const { name, provider, efforts } = model;
-    return { name, provider, ...(efforts.includes(effort) && { effort }) };
+    return { id, name, provider, ...(efforts.includes(effort) && { effort }) };
   };
   return pools.map(({ name, members }) => ({
     name,
@@ -257,6 +266,7 @@ async function shownPools(
  * while it waits makes it another question.
  */
 export const startPlan: DecisionKind<PlanToStart> = {
+  keepHistory: true,
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
@@ -268,7 +278,14 @@ export const startPlan: DecisionKind<PlanToStart> = {
       ...(primaryOnly(issue) && { primaryOnly: true }),
     }));
     const isOff = (await reposOff(asked.userId))(picked.repo);
+    // Before an answer this is the request's encrypted context. After an
+    // answer it may be the snapshot already shown to the owner.
+    const context = asked.context as
+      | { brief?: PlanBrief; details?: PlanToStart }
+      | undefined;
+    const brief = context?.brief ?? context?.details?.brief;
     const details = {
+      ...(brief && { brief }),
       ...{ plan: picked.name, repo: picked.repo, adds },
       ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },
@@ -312,7 +329,7 @@ export const startPlan: DecisionKind<PlanToStart> = {
     );
     if (!isSaved) throw changedSince("This plan");
     lookSoon(asked.userId);
-    return undefined;
+    return { line: "The queue has the approved task texts and labels" };
   },
 
   // The tasks go on waiting, and anybody can ask again. Nothing was saved for a project that isn't in the queue.

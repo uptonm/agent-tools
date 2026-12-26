@@ -16,6 +16,8 @@ export interface Asked {
   readonly id: string;
   /** What it's about, by the ID that its module gave it. */
   readonly about: string;
+  /** Encrypted request context, or the shown snapshot once an answer is saved. */
+  readonly context?: unknown;
   /** `Shown.version` of what the owner answered. Left out until they did, and when nobody answered. */
   readonly version?: string;
   /** What they answered. Left out until they did, when nobody answered, and once they dropped it. */
@@ -264,6 +266,8 @@ export class NotNow extends Error {}
 export interface NewDecision {
   /** Its entry in `decision-kinds.ts`. Anybody who reads the table can read this and `about`, so nothing private is in them. */
   readonly kind: string;
+  /** Request details stored encrypted and omitted from notifications. */
+  readonly context?: unknown;
   /** The module's own ID for it, and not a name or a path. While one waits, asking about the same again changes nothing. */
   readonly about: string;
   /**

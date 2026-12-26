@@ -3,6 +3,15 @@ import { Inbox } from "./inbox";
 
 export const metadata = { title: "Approvals" };
 
-export default async function Approvals() {
-  return <Inbox userId={await requireOwner()} />;
+export default async function Approvals({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
+  return (
+    <Inbox
+      userId={await requireOwner()}
+      showRequests={(await searchParams).view === "requests"}
+    />
+  );
 }

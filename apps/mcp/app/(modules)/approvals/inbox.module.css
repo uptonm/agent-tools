@@ -1,64 +1,127 @@
-/* As high as the page, so that each side scrolls by itself. */
+:global(html):has(.split, .nothing),
+:global(body):has(.split, .nothing),
+:global(.ls-shell):has(.split) :global(.scroll) {
+  overscroll-behavior: none;
+}
+
+:global(.ls-shell):has(.split) {
+  --sidebar-width: 192px;
+}
+
 .split {
+  display: grid;
+  grid-template-columns: 278px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1 1 0;
   min-height: 0;
-  height: auto;
-  grid-template-rows: minmax(0, 1fr);
 }
 
-.one {
+.one,
+.groups {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  overscroll-behavior: none;
+}
+
+.list {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-sidebar);
+  border-inline-end: var(--hairline) solid var(--border-panel);
 }
 
-/*
- * What's at the end stands next to the first two lines, so who asks has the
- * whole width. The box of the action needs some room around it.
- */
-.list :global(.ls-lrow) {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 3px var(--space-12);
+.listHeader,
+.group h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-16);
+  border-bottom: var(--hairline) solid var(--border-panel);
 }
 
-.list :global(.ls-lrow > .main),
-.list :global(.ls-lrow > .main > .s) {
-  display: contents;
+.groups {
+  flex: 1;
 }
 
-.list :global(.ls-lrow > :first-child) {
-  grid-row: 1 / span 3;
+.updates {
+  border-top: var(--hairline) solid var(--border-panel);
 }
 
-/* Not everything comes from an agent. */
-.list :global(.ls-lrow):not(:has(.from)) > :first-child {
-  grid-row: 1 / span 2;
+.listHeader h2 {
+  font: var(--text-ui-strong);
 }
 
-.list :global(.ls-lrow > .main > .t) {
-  grid-area: 1 / 2;
+.listHeader span,
+.updates h3 span {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.group {
+  border-bottom: var(--hairline) solid var(--border-panel);
+}
+
+.group h3 {
+  color: var(--text-muted);
+  font: var(--text-caption);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.updates h3 span {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.group .waiting {
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg-panel));
+}
+
+.group :global(.ls-lrow) {
+  min-width: 0;
+  border-radius: 0;
+  padding-inline: var(--space-16);
+}
+
+.group :global(.ls-lrow.selected) {
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.group :global(.ls-lrow .main .t) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.group > div > div:not([hidden]) ~ div:not([hidden]) {
+  border-top: var(--hairline) solid var(--border-panel);
 }
 
 .about {
-  grid-area: 2 / 2;
+  display: block;
 }
 
-/* The box or the name gives way with "…", and what stands before it stays. */
-.about:has(> :global(:is(.untrusted, .own-name))) {
-  display: flex;
-  gap: var(--space-4);
-}
-
-.list :global(.ls-lrow > .trail) {
-  grid-area: 1 / 3 / span 2;
-}
-
-/* A long address gives way with "…", and a long name leaves it half of the line. */
+.rowMeta,
 .from {
-  grid-area: 3 / 2 / auto / span 2;
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-4);
-  margin-top: 3px;
+}
+
+.from {
+  flex-wrap: nowrap;
 }
 
 .from > :global(.own-name) {
@@ -66,13 +129,18 @@
   max-width: 50%;
 }
 
+.more,
+.receipt {
+  padding: var(--space-8) var(--space-16);
+}
+
 .none {
-  padding: var(--space-8);
+  padding: var(--space-8) var(--space-16);
   color: var(--text-muted);
 }
 
 .notice {
-  margin-bottom: var(--space-16);
+  margin: var(--space-8) var(--space-16);
 }
 
 .nothing > .notice {
@@ -85,45 +153,32 @@
   place-content: center;
 }
 
-/* The kit has the list alone below 768 px. A tablet has no room for both either. */
-@media (width < 1024px) {
-  .split.split {
-    display: flex;
-    flex: 1 0 auto;
-    flex-direction: column;
-  }
-
-  .split.split > .list {
-    border-right: 0;
-    overflow: visible;
-  }
-
-  .split.split > .one {
-    display: flex;
-    flex: 1;
-    width: 100%;
-    max-width: 720px;
-    margin: 0 auto;
-    overflow: visible;
-  }
-
-  /* Nothing of it is on the page then. */
-  .split:not(.alone) :global(.ls-lrow.selected):not(:hover) {
-    background: none;
-  }
-
-  .split.split:not(.alone) > .one,
-  .split.alone > .list {
-    display: none;
-  }
+.requestsLink {
+  display: none;
 }
 
-@media (width <= 768px) {
-  .list > .notice {
-    margin: var(--space-8) var(--space-8) var(--space-16);
+@media (width < 1024px) {
+  .split {
+    display: block;
+    flex: 1 0 auto;
   }
 
-  .split.split > .one {
-    padding: var(--space-24) var(--space-16) 0;
+  .groups,
+  .one {
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+
+  .list {
+    border-inline-end: 0;
+  }
+
+  .split:not(.showRequests) > .list,
+  .showRequests > .one {
+    display: none;
+  }
+
+  .requestsLink {
+    display: flex;
   }
 }

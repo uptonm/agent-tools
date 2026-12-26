@@ -59,12 +59,20 @@ export async function askIn(
   };
 }
 
-function toSave({ kind, about, notice, named, endsAt, askedBy }: NewDecision) {
+function toSave({
+  kind,
+  about,
+  notice,
+  named,
+  endsAt,
+  askedBy,
+  context,
+}: NewDecision) {
   const title =
     named === undefined
       ? notice.title
       : `${notice.title}: ${quoted(named, NAME_CHARACTERS)}`;
-  return { kind, about, title, endsAt, askedBy };
+  return { kind, about, title, endsAt, askedBy, context };
 }
 
 function tell(userId: string, { notice, endsAt }: NewDecision, id: string) {
