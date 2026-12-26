@@ -472,6 +472,17 @@ test("a plan whose repo is off says what that means, and where to turn it on", a
   expect(text).not.toContain("repo is off");
 });
 
+test("project headings show progress and start collapsed when browsing tasks", async () => {
+  for (const filter of ["open", "all"] as const) {
+    const { html } = await see(IN_USE, false, { filter });
+    const heading = html.match(
+      /<details[^>]*><summary[^>]*data-project-header="true"[^>]*>.*?<\/summary>/s,
+    )?.[0];
+    expect(heading).toStartWith("<details>");
+    expect(heading).toContain("0 of 9 loaded done");
+  }
+});
+
 test("an exact issue search keeps hierarchy and skips similar numbers, titles and projects", async () => {
   const issue = (
     identifier: string,
@@ -503,6 +514,12 @@ test("an exact issue search keeps hierarchy and skips similar numbers, titles an
     list: { ...list, exactIssueId: target.id },
     find: "uPt-35",
   });
+  expect(match.html).toMatch(
+    /<details open=""><summary[^>]*data-project-header="true"/,
+  );
+  expect(match.html).toMatch(
+    /<details open=""><summary[^>]*data-epic-header="true"/,
+  );
   expect(match.text).toContain("|Parent epic|");
   expect(match.text).toContain("|Exact issue|");
   expect(match.text).toContain("|Open|1|Ideas|0|Done|0|All|1|");
