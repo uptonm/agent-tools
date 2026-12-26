@@ -42,6 +42,7 @@ export function ProviderModel({
           src={`/logos/providers/${mark}.svg`}
           name={!provider ? instance : undefined}
           size={14}
+          mono={!mark.endsWith("-color")}
         />
       ) : (
         <Icon name="bot" size={14} />

@@ -412,7 +412,19 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
       ...plan,
       adds: true,
       usesFleet: true,
-      pools: [{ name: "Sensitive", models: MODELS.slice(0, 1) }],
+      pools: [
+        {
+          name: "Sensitive",
+          models: [
+            ...MODELS.slice(0, 1),
+            {
+              name: "Claude Opus 5.6",
+              provider: "Grok Build",
+              id: "grok-build-workers/claude-opus-5-6",
+            },
+          ],
+        },
+      ],
       tasks: [task],
     },
     "yes",
@@ -429,6 +441,7 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
   // The repo and the names of the project and the models are plain text that can't fool a reader.
   expect(html).toMatch(/class="own-name whole"[^>]*>Launch</);
   expect(html).toMatch(/class="own-name"[^>]*>Claude Opus 5\.6</);
+  expect(html).toMatch(/<span class="ls-brandmark"[^>]*grok\.svg/);
   expect(text).toMatch(/\|Approve and queue\|.*\|Decline plan\|/);
   // He decides by the name and the repo, so both are there to their end, however long.
   const long = `Launch ${"and more ".repeat(60)}the end`;
