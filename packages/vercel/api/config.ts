@@ -2,12 +2,14 @@ import type { ApiConfig } from "@agent-tools/internal/api";
 import { group, groups } from "./groups";
 import { never } from "./never";
 import ours from "./ours.json";
+import { bodySecret } from "./secrets";
 
 export const config: ApiConfig = {
   url: "https://openapi.vercel.sh/",
   groups,
   group,
   never,
+  bodySecret,
   ours: ours as ApiConfig["ours"],
   safe: [
     {

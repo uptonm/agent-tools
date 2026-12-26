@@ -114,10 +114,67 @@ test("sandbox recovery is a write and drain credential reads are left out", () =
   ).toBeDefined();
 });
 
+test("Vercel approval input hides route and proxy authentication settings", () => {
+  const route = callFor("/v1/projects/{projectId}/routes/{routeId}", "PATCH");
+  const routeTool = generated.byName.get(route.name);
+  const routing = JSON.stringify({
+    route: {
+      dest: "/dashboard",
+      headers: { "X-Backend-Grant": "opaque-header-fixture" },
+      has: [{ key: "X-Access", value: "opaque-condition-fixture" }],
+      transforms: [
+        { env: [{ key: "BACKEND_VALUE", value: "opaque-env-fixture" }] },
+      ],
+    },
+  });
+  const values = {
+    projectId: "shop",
+    routeId: "route_fixture",
+    route: routing,
+    confirm: true,
+  };
+  for (const shown of [
+    routeTool?.inputForApproval?.("route", routing, values),
+    routeTool?.apiDetails?.requestOf(values),
+  ]) {
+    expect(shown).toContain("/dashboard");
+    expect(shown).toContain("[hidden, ");
+    for (const value of [
+      "opaque-header-fixture",
+      "opaque-condition-fixture",
+      "opaque-env-fixture",
+    ])
+      expect(shown).not.toContain(value);
+  }
+
+  const policy = callFor(
+    "/v2/sandboxes/sessions/{sessionId}/network-policy",
+    "POST",
+  );
+  const policyTool = generated.byName.get(policy.name);
+  const body = JSON.stringify({
+    injectionRules: [
+      {
+        domain: "fixture.example",
+        headers: { "X-Grant": "opaque-proxy-fixture" },
+        match: {
+          queryString: [{ key: "check", value: "opaque-query-fixture" }],
+        },
+      },
+    ],
+  });
+  const shown = policyTool?.inputForApproval?.("body", body);
+  expect(shown).toContain("fixture.example");
+  expect(shown).toContain("[hidden, ");
+  expect(shown).not.toContain("opaque-proxy-fixture");
+  expect(shown).not.toContain("opaque-query-fixture");
+});
+
 test("Vercel API access, the own project, secrets and a missing group through MCP", async () => {
   const stack = await startWithOwnHosts();
   const original = globalThis.fetch;
   let sends = 0;
+  let recoveries = 0;
   let canFindOwnProject = true;
   globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
@@ -149,6 +206,10 @@ test("Vercel API access, the own project, secrets and a missing group through MC
         });
       if (url.pathname === "/v2/sandboxes/snapshots")
         return Response.json({ snapshots: [] });
+      if (url.pathname === "/v2/sandboxes") {
+        recoveries++;
+        return Response.json({ error: "busy" }, { status: 503 });
+      }
       if (url.pathname === "/v1/projects/shop/env/env_key")
         return Response.json({
           id: "env_key",
@@ -228,6 +289,14 @@ test("Vercel API access, the own project, secrets and a missing group through MC
       input: { project: "shop" },
     });
     expect(snapshots.isError).not.toBe(true);
+
+    const recovery = await callAs(await caller(), "call_tool", {
+      name: callFor("/v2/sandboxes").name,
+      input: { project: "shop", confirm: true },
+    });
+    expect(recovery.isError).toBe(true);
+    expect(recovery.text).toContain("did not confirm the recovery");
+    expect(recoveries).toBe(1);
 
     const env = callFor("/v1/projects/{idOrName}/env/{id}");
     const hidden = await callAs(await caller(), env.name, {

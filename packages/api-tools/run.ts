@@ -60,18 +60,23 @@ async function send(
   context: ToolContext,
   redactions: Redactions,
 ) {
-  const mayRetry =
-    call.effect === "read" && (call.method === "GET" || call.method === "HEAD");
   for (let tryNumber = 1; ; tryNumber++) {
     try {
       const reply = await api.send(request, context);
-      if (!mayRetry || tryNumber === READ_TRIES || reply.response.status < 500)
+      if (
+        (call.method !== "GET" && call.method !== "HEAD") ||
+        tryNumber === READ_TRIES ||
+        reply.response.status < 500
+      )
         return reply;
       await reply.response.body?.cancel();
     } catch (error) {
       if (error instanceof ToolError)
         throw new ToolError(error.code, hideApiText(error.message, redactions));
-      if (!mayRetry || tryNumber === READ_TRIES) {
+      if (
+        (call.method !== "GET" && call.method !== "HEAD") ||
+        tryNumber === READ_TRIES
+      ) {
         throw new ToolError(
           "upstream",
           call.effect === "read"

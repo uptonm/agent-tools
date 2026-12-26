@@ -9,6 +9,12 @@ const sandboxLists = new Set([
   "/v2/sandboxes/snapshots",
 ]);
 
+const unconfirmedRecovery = () =>
+  new ToolError(
+    "upstream",
+    "Vercel did not confirm the recovery. Check the sandbox before trying again.",
+  );
+
 function namesAnotherTeam(value: unknown, teamId: string): boolean {
   if (!value || typeof value !== "object") return false;
   return Object.entries(value).some(([key, child]) => {
@@ -25,11 +31,11 @@ export const send: ApiConnector["send"] = async (request, context) => {
       "This Vercel target is not available to API tools.",
     );
   }
-  if (
+  const recoversSandbox =
     request.method === "GET" &&
     /^\/v2\/sandboxes(?:\/[^/]+)?$/.test(request.path) &&
-    !sandboxLists.has(request.path)
-  ) {
+    !sandboxLists.has(request.path);
+  if (recoversSandbox) {
     const project = request.path === "/v2/sandboxes" ? "project" : "projectId";
     if (!request.query.get(project)) {
       throw new ToolError(
@@ -74,6 +80,13 @@ export const send: ApiConnector["send"] = async (request, context) => {
         request.method === "GET" || request.method === "HEAD" ? 15_000 : 30_000,
       ),
     },
-  );
+  ).catch((error: unknown) => {
+    if (recoversSandbox) throw unconfirmedRecovery();
+    throw error;
+  });
+  if (recoversSandbox && response.status >= 500) {
+    await response.body?.cancel().catch(() => {});
+    throw unconfirmedRecovery();
+  }
   return { response, secrets: access.secrets };
 };

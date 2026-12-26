@@ -83,15 +83,46 @@ test("a Pages health check gets only its Pages right and temporary addresses sta
   );
 });
 
+test("GitHub approval input hides variable values and encrypted payloads", () => {
+  for (const [method, path, name] of [
+    ["POST", "/repos/{owner}/{repo}/actions/variables", "value"],
+    [
+      "PUT",
+      "/repos/{owner}/{repo}/actions/secrets/{secret_name}",
+      "encrypted_value",
+    ],
+    ["POST", "/orgs/{org}/private-registries", "encrypted_value"],
+  ] as const) {
+    const call = callFor(path, method);
+    expect(generated.api.config.bodySecret?.(call, name)).toBe(true);
+    expect(
+      generated.byName.get(call.name)?.inputForApproval?.(name, "fixture-only"),
+    ).toBe("[hidden, 12 characters]");
+  }
+  const unrelated = callFor(
+    "/repos/{owner}/{repo}/issues/{issue_number}/issue-field-values",
+    "PUT",
+  );
+  expect(generated.api.config.bodySecret?.(unrelated, "value")).toBe(false);
+});
+
 test("GitHub API access, one right on the key, secrets and a missing group through MCP", async () => {
   const fake = startFakeGithub();
   const undo = rerouteGithub(fake.url);
   const stack = await startInProcess();
   const original = globalThis.fetch;
   let sends = 0;
+  let reports = 0;
   globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
+      if (
+        url.host === "api.github.com" &&
+        url.pathname === `/repos/${REPO}/dependency-graph/sbom/generate-report`
+      ) {
+        reports++;
+        return Response.json({ error: "busy" }, { status: 503 });
+      }
       if (
         /^\/repos\/[^/]+\/[^/]+\/languages$/.test(url.pathname) &&
         (input instanceof Request ? input.method : init?.method) !== "POST"
@@ -208,6 +239,16 @@ test("GitHub API access, one right on the key, secrets and a missing group throu
     const granted = fake.given[before + 1];
     expect(granted).toEqual({ metadata: "read" });
     expect(fake.givenTo.at(-1)).toEqual([widgets.id]);
+
+    const report = await callAs(await caller(), "call_tool", {
+      name: callFor(
+        "/repos/{owner}/{repo}/dependency-graph/sbom/generate-report",
+      ).name,
+      input: { ...input, confirm: true },
+    });
+    expect(report.isError).toBe(true);
+    expect(report.text).toContain("did not confirm the change");
+    expect(reports).toBe(1);
 
     const afterSuccess = sends;
     const publicButOff = await callAs(await caller(), "call_tool", {

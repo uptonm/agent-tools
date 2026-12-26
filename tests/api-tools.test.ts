@@ -260,7 +260,7 @@ test("a variable cannot reach a call the generator left out", async () => {
   });
 });
 
-test("only GET and HEAD reads are tried again, and a service error is marked as data", async () => {
+test("only GET and HEAD are tried again, and a service error is marked as data", async () => {
   const read = fixture.calls.find(
     ({ method, path }) => method === "GET" && path === "/things/{id}",
   );
@@ -270,7 +270,6 @@ test("only GET and HEAD reads are tried again, and a service error is marked as 
   if (!read || !post) throw new Error("Missing retry calls.");
   let reads = 0;
   let posts = 0;
-  let changes = 0;
   const reading = apiTool(
     {
       ...fixture,
@@ -306,24 +305,6 @@ test("only GET and HEAD reads are tried again, and a service error is marked as 
     code: "upstream",
   });
   expect(posts).toBe(1);
-  const changing = apiTool(
-    {
-      ...fixture,
-      async send() {
-        changes += 1;
-        return {
-          response: Response.json({ error: "busy" }, { status: 500 }),
-        };
-      },
-    },
-    "Test",
-    { ...read, effect: "write", careful: "May change something" },
-  );
-  const change = { id: "one", confirm: true };
-  await expect(changing.run(change, ctx)).rejects.toMatchObject({
-    code: "upstream",
-  });
-  expect(changes).toBe(1);
   const failing = apiTool(
     {
       ...fixture,

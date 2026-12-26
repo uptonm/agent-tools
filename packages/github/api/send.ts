@@ -87,6 +87,12 @@ const jsonHeaders = {
 };
 const repoIdentity = z.object({ id: z.int(), full_name: z.string() });
 
+const unconfirmedChange = () =>
+  new ToolError(
+    "upstream",
+    "GitHub did not confirm the change. Check whether it happened before trying again.",
+  );
+
 /** Resolves a repo name with a metadata key restricted to the enabled IDs. */
 async function enabledRepo(
   app: AppClient,
@@ -167,6 +173,10 @@ export const send: ApiConnector["send"] = async (request, context) => {
   });
   const address = new URL(request.path, "https://api.github.com");
   address.search = request.query.toString();
+  const effect = templateOf(request.method, request.path)?.effect;
+  const changingGet =
+    request.method === "GET" &&
+    (effect === "write" || effect === "destructive");
   const response = await fetch(address, {
     method: request.method,
     headers: {
@@ -181,6 +191,13 @@ export const send: ApiConnector["send"] = async (request, context) => {
     signal: AbortSignal.timeout(
       request.method === "GET" || request.method === "HEAD" ? 15_000 : 30_000,
     ),
+  }).catch((error: unknown) => {
+    if (changingGet) throw unconfirmedChange();
+    throw error;
   });
+  if (changingGet && response.status >= 500) {
+    await response.body?.cancel().catch(() => {});
+    throw unconfirmedChange();
+  }
   return { response, secrets: [token, credential.privateKey] };
 };

@@ -2,12 +2,14 @@ import type { ApiConfig } from "@agent-tools/internal/api";
 import { group, groups } from "./groups";
 import { never } from "./never";
 import ours from "./ours.json";
+import { bodySecret } from "./secrets";
 
 export const config: ApiConfig = {
   url: "https://raw.githubusercontent.com/github/rest-api-description/969698b2f8d0d511d3ed208a3868d0772d4f5df6/descriptions/api.github.com/api.github.com.json",
   groups,
   group,
   never,
+  bodySecret,
   ours: ours as ApiConfig["ours"],
   safe: [
     {
