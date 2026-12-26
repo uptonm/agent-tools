@@ -126,6 +126,10 @@ export interface Tool {
     readonly hasCurrent: boolean;
     readonly groupLabel: string;
     requestOf(input: unknown): string;
+    previewForApproval?(
+      preview: string,
+      input: Readonly<Record<string, unknown>>,
+    ): string;
   };
   /** Starts Off for agents, independently of its column. */
   readonly startsOff?: true | undefined;
@@ -141,6 +145,11 @@ export interface Tool {
   readonly returnsFile: boolean;
   readonly privateInputs?: readonly string[];
   readonly secretInputs?: readonly string[];
+  readonly inputForApproval?: (
+    name: string,
+    value: unknown,
+    values?: Readonly<Record<string, unknown>>,
+  ) => unknown;
   readonly inputSchema: z.core.JSONSchema.ObjectSchema;
   /**
    * The input as the tool reads it, for whoever approves it: spaces that it

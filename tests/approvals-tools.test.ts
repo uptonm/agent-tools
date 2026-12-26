@@ -6,6 +6,7 @@ import {
   fileInput,
   ServiceAsks,
   type Setting,
+  type Tool,
   type ToolResult,
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
@@ -14,6 +15,7 @@ import { loadApi } from "../apps/mcp/access/api-catalog";
 import { type Change, NOTHING } from "../apps/mcp/access/permissions";
 import { asLines } from "../apps/mcp/approvals/as-lines";
 import { exactCall, inputsOf } from "../apps/mcp/approvals/exact-call";
+import { fileIn } from "../apps/mcp/approvals/file-input";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import type { SavedRequest } from "../apps/mcp/db/approvals";
 import { spelledOut } from "../apps/mcp/texts/hidden";
@@ -782,7 +784,7 @@ test("of a secret there's only its length, and of a file its size", () => {
   expect(JSON.stringify(call)).not.toContain("correct horse");
 });
 
-test("an API's tool takes a file as a text, and that's told by its size too", async () => {
+test("the picture that an API's tool sends is told by its size, and never as its text", async () => {
   const spotify = connectors.find(({ service }) => service === "spotify");
   const loaded = spotify && (await loadApi(spotify));
   const tool = loaded?.tools.find(
@@ -790,7 +792,9 @@ test("an API's tool takes a file as a text, and that's told by its size too", as
   );
   if (!tool) throw new Error("Spotify's API has none for a cover.");
   const picture = Buffer.from([0xff, 0xd8, 0xff, ...Array(2997).fill(7)]);
-  const input = { playlist_id: "road", body: picture.toString("base64") };
+  const body = picture.toString("base64");
+  const input = { playlist_id: "road", body, confirm: true };
+  tool.check(input);
   const request = { service: "spotify", input } as unknown as SavedRequest;
   expect(exactCall(request, tool).input).toEqual({
     playlist_id: "road",
@@ -799,6 +803,53 @@ test("an API's tool takes a file as a text, and that's told by its size too", as
   expect(inputsOf(request, tool)).toBe(
     "playlist_id: road, body: A file of 3 KB. Its type: unknown.",
   );
+  // In lines it's no file, and nobody could tell what else it is.
+  const inLines = `${body.slice(0, 76)}\n${body.slice(76)}`;
+  expect(() => tool.check({ ...input, body: inLines })).toThrow();
+});
+
+test("the download of a request's file is no way to a secret that looks like one", () => {
+  const input = z.strictObject({
+    ...{ sound: fileInput(), password: z.string(), key: fileInput() },
+  });
+  const tool = defineTool({
+    ...{ name: "unifi_invented_change", description: "", effect: "write" },
+    ...{ careful: false, secretInputs: ["password", "key"], input },
+    action: () => "change it",
+    run: async () => "Changed.",
+  });
+  // All of them are base64 by their letters.
+  const given = { sound: btoa("a sound"), password: "Pass1234", key: "abcd" };
+  const sound = fileIn(tool, given, "sound");
+  expect(sound && Buffer.from(sound).toString()).toBe("a sound");
+  for (const name of ["password", "key", "missing", "constructor"]) {
+    expect(fileIn(tool, given, name)).toBeUndefined();
+  }
+});
+
+test("a secret inside the body of an API's call is only there with its length", async () => {
+  const thing = { name: "acme", settings: { password: "correct horse" } };
+  const tool: Tool = {
+    ...defineTool({
+      name: "cloudflare_api_update_thing",
+      description: "",
+      effect: "destructive",
+      careful: false,
+      input: z.strictObject({ body: z.string() }),
+      action: () => "change Things",
+      run: async () => "Changed.",
+    }),
+    inputForApproval: (_: string, value: unknown) =>
+      String(value).replace("correct horse", "[hidden, 13 characters]"),
+  };
+  const input = { body: JSON.stringify(thing), confirm: true };
+  const request = { service: "cloudflare", input } as unknown as SavedRequest;
+  const told = JSON.stringify([
+    exactCall(request, tool),
+    inputsOf(request, tool),
+  ]);
+  expect(told).toContain("[hidden, 13 characters]");
+  expect(told).not.toContain("correct horse");
 });
 
 test("whoever knows a run can report for it, so an agent never gets one to know", async () => {
@@ -1039,6 +1090,42 @@ test("on Ask, the owner reads each hidden character, and the agent gets what the
   expect(spelledOut(`${"\u200B".repeat(9)}a 👨‍👩‍👧`)).toBe(
     `[${Array(9).fill("U+200B").join(" ")}]a 👨‍👩‍👧`,
   );
+});
+
+test("on Ask, a gap says nothing that the owner doesn't see", () => {
+  for (const [gap, shown] of [
+    [" ".repeat(20), "[20 spaces]"],
+    ["\t \u00A0 \u2003".repeat(5), "[40 spaces]"],
+    ["\t\u00A0", "     "],
+    ["  \t\n", "\n"],
+    ["\r\n", "\n"],
+    [" \n\t\n\n  \n\n\n", "\n[5 empty lines]\n"],
+  ] as const) {
+    expect(spelledOut(`a${gap}b`)).toBe(`a${shown}b`);
+  }
+});
+
+test("on Ask, a spec's ID still opens that spec, whatever its name looks like", async () => {
+  const hidden = "docs/specs/a\u200Bb.md";
+  const written = "docs/specs/a[U+200B]b.md";
+  repo.push({ [hidden]: "# Hidden\n", [written]: "# Written, 100%\n" });
+  await later();
+  await app.changePermissions(OWNER, akira, ...reads("ask"));
+  const id = await askFor(LIST);
+  const { seen } = await shownFor(id);
+  expect((await app.approve(OWNER, id, seen)).status).toBe("done");
+  const { pending } = outputOf<{ pending: { id: string }[] }>(
+    await resultOf(id),
+  );
+  await app.changePermissions(OWNER, akira, ...reads("allow"));
+  const texts = [];
+  for (const { id } of pending) {
+    if (!id.includes("specs/a")) continue;
+    const { spec } = (await get(id)) as { spec?: { notApprovedText?: string } };
+    texts.push(spec?.notApprovedText);
+  }
+  expect(texts.toSorted()).toEqual(["# Hidden\n", "# Written, 100%\n"]);
+  await expect(get("1/%E0%A4%A")).rejects.toThrow();
 });
 
 test("on Ask, what came after the owner looked isn't let out by their yes", async () => {

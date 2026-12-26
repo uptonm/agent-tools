@@ -40,9 +40,13 @@ function forLog(tool: Tool | undefined, input: unknown): unknown {
       if (isPrivate || !known.includes(key) || !isPlain(value)) {
         return [key, hide(value)];
       }
-      return typeof value === "string" && value.length > 1_000
-        ? [key, `${value.slice(0, 100)}... ${hide(value)}`]
-        : [key, value];
+      const shown =
+        tool?.fromApi && tool.inputForApproval
+          ? tool.inputForApproval(key, value, input as Record<string, unknown>)
+          : value;
+      return typeof shown === "string" && shown.length > 1_000
+        ? [key, `${shown.slice(0, 100)}... ${hide(shown)}`]
+        : [key, shown];
     });
   return Object.fromEntries(entries);
 }
