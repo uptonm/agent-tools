@@ -9,4 +9,6 @@ Pause all applies to MCP sign-ins and keeps individual pause settings. This sket
 | Roster       | [Desktop](desktop.png)        | [Phone](phone.png)        |
 | Agent detail | [Desktop](detail-desktop.png) | [Phone](detail-phone.png) |
 
+[Scrolled phone roster](phone-scrolled.png) shows the full paused Claude card and the queue workers section.
+
 Run `bun install`, `bun run build:kit`, then `bun packages/design-kit/docs/sketches/agents/serve.ts` from the repository root. Open the address it prints. Try `/#/muse`, `/#/claude-sign-in`, or `/#/setup` for agent detail, the sign-in decision, and setup. The controls use local fixture data.

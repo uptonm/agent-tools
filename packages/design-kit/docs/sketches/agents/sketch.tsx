@@ -393,12 +393,12 @@ function Posture({
   extraReads: ExtraReads;
 }) {
   const total = services.reduce((sum, service) => sum + service.total, 0);
-  const counts = services.reduce(
+  const counts = services.reduce<[number, number, number]>(
     ([allow, ask, off], service) => {
       const count = serviceCounts(service, access, extraReads);
       return [allow + count.allow, ask + count.ask, off + count.off];
     },
-    [0, 0, 0] as [number, number, number],
+    [0, 0, 0],
   );
   return (
     <div className="posture">
