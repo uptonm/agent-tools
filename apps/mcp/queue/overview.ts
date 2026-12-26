@@ -29,7 +29,13 @@ import {
 } from "./labels";
 import { findProjects, listIssues, listProjects, readIssues } from "./linear";
 import { lookSoon } from "./look";
-import { changePool, modelPools, type PoolChange, poolProblem } from "./pools";
+import {
+  changePool,
+  modelPools,
+  type PoolChange,
+  poolProblem,
+  SEED_MODELS,
+} from "./pools";
 import { pickBuilder, pickReader, routingInputs } from "./routing";
 import {
   end,
@@ -115,12 +121,15 @@ export async function plansOf(
     reposOff(userId),
     listIssues(userId, ids),
     approvals(userId),
-    listRuns(userId, now),
+    listRuns(userId, new Date(now.getTime() - SHOWN_MS)),
     failedTries(userId),
   ]);
   // A task stands where its own run does, and never where that run's reader does.
   const own = runs.filter(({ reads, endedAt }) => !reads && endedAt === null);
   const running = new Map(own.map((run) => [run.issueId, run]));
+  const latestBuilders = new Map(
+    runs.filter(({ reads }) => !reads).map((run) => [run.issueId, run]),
+  );
   const readers = new Map(
     runs.flatMap((run) => (run.reads ? [[run.reads, run] as const] : [])),
   );
@@ -137,7 +146,7 @@ export async function plansOf(
   const lines = issues.map((issue) => ({ issue, is: standingOf(issue) }));
   const canWait = lines.some(({ is }) => is === "in line" || is === "read");
   const inputs = canWait
-    ? await (sharedInputs ?? routingInputs(userId, now))
+    ? await (sharedInputs ?? routingInputs(userId, now, settings))
     : undefined;
   return projects.map((picked) => ({
     ...{ ...picked, isRepoOff: isOff(picked.repo) },
@@ -153,7 +162,8 @@ export async function plansOf(
             ? approvedLabels
             : { ...approvedLabels, ownerRoutine: false };
         const run = running.get(issue.id);
-        const reader = run && readers.get(run.id);
+        const author = run ?? latestBuilders.get(issue.id);
+        const reader = author && readers.get(author.id);
         const routing = run?.routing ?? pickupLabels(issue, labels).routing;
         const waitingForModel =
           inputs && !isOff(picked.repo)
@@ -163,7 +173,7 @@ export async function plansOf(
                 ? pickReader(settings, inputs, run).waiting
                 : undefined
             : undefined;
-        const builder = run?.routing?.choice;
+        const builder = author?.routing?.choice;
         const reviewer = reader?.routing?.choice;
         return {
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
@@ -285,7 +295,12 @@ export async function overview(userId: string) {
   const orNothing = <Value>(read: Promise<Value>) =>
     read.catch(() => undefined);
   const done = await doneByPlan(userId);
-  const inputs = routingInputs(userId, now);
+  const inputs = routingInputs(
+    userId,
+    now,
+    settings,
+    SEED_MODELS.map(({ id }) => id),
+  );
   const [isPaused, plans, { available: models, out, usage }, runs, finished] =
     await Promise.all([
       readPause(userId).then((since) => since !== undefined),
@@ -354,7 +369,7 @@ export const set = {
 
   async pool(userId: string, pool: PoolName, change: PoolChange) {
     if (change.kind === "add" || change.kind === "effort") {
-      const offered = await workersOf(userId).models();
+      const offered = await workersOf(userId).models([change.model]);
       const model = offered.find(({ id }) => id === change.model);
       if (!model) {
         throw new ToolError(

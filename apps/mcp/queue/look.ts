@@ -382,7 +382,7 @@ async function fill(userId: string, now: Date): Promise<void> {
       hasCurrentYes(issue, yeses.get(issue.id)),
   );
   let current: Promise<SelectionInputs> | undefined;
-  const inputs = () => (current ??= routingInputs(userId, now));
+  const inputs = () => (current ??= routingInputs(userId, now, settings));
   let free =
     workers -
     open.filter(({ state }) => state === "waits" || state === "works").length;

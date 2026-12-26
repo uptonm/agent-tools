@@ -35,12 +35,26 @@ export const t3CodeWorkers = (context: ToolContext) => ({
     const [, thread] = partsOf(run);
     await stopThread(await connect(context), thread);
   },
-  async models() {
-    const { models } = await readModels(await connect(context));
-    return models.map(({ id, name, providerName: provider, effort }) => ({
-      ...{ id, name, provider },
-      efforts: effort.values,
-    }));
+  async models(requested: readonly string[] = []) {
+    const client = await connect(context);
+    const { models, ready } = await readModels(client);
+    const offered = new Map(models.map((model) => [model.id, model]));
+    // The default capabilities response can omit models that aren't favorites.
+    const omitted = requested.filter((id) => {
+      const provider = id.split("/")[0] ?? "";
+      return ready.includes(provider) && !offered.has(id);
+    });
+    const names = new Set(omitted.map((id) => id.slice(id.indexOf("/") + 1)));
+    for (const name of names) {
+      const extra = await readModels(client, name).catch(() => undefined);
+      for (const model of extra?.models ?? []) offered.set(model.id, model);
+    }
+    return [...offered.values()].map(
+      ({ id, name, providerName: provider, effort }) => ({
+        ...{ id, name, provider },
+        efforts: effort.values,
+      }),
+    );
   },
 });
 

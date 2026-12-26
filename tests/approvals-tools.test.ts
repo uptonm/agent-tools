@@ -840,6 +840,7 @@ test("whoever knows a run can report for it, so an agent never gets one to know"
   expect(withRun.map(({ name }) => name)).toEqual([
     "tasks_report",
     "tasks_add_task",
+    "tasks_raise_labels",
   ]);
   for (const tool of withRun) {
     const input = { run: "the-run-of-another", text: "Done." };

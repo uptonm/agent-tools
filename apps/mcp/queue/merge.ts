@@ -267,7 +267,7 @@ async function newReader(
   if (repo === undefined) return undefined;
   const { choice } = pickReader(
     settings,
-    await routingInputs(userId, now),
+    await routingInputs(userId, now, settings),
     run,
   );
   if (!choice) return undefined;

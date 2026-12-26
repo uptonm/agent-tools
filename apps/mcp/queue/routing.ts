@@ -11,10 +11,15 @@ export const reviewPoolOf = (run: Pick<Run, "routing">) =>
 export async function routingInputs(
   userId: string,
   now: Date,
+  settings: Settings,
+  moreModels: readonly string[] = [],
 ): Promise<SelectionInputs> {
   const workers = workersOf(userId);
+  const requested = Object.values(modelPools(settings)).flatMap((pool) =>
+    pool.map(({ model }) => model),
+  );
   const [available, out, usage] = await Promise.all([
-    workers.models().catch(() => []),
+    workers.models([...requested, ...moreModels]).catch(() => []),
     modelsOut(userId, now),
     workers.usage?.().catch(() => []) ?? [],
   ]);

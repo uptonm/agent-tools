@@ -2868,6 +2868,13 @@ test("Light Sensitive uses a Standard builder and only cross-family frontier rev
   commits[HEAD] = PASSED;
   ok(await report(REPORT, fine(reader.id)));
   expect((await runOf(task)).state).toBe("merged");
+  expect((await app.plansOf(OWNER))[0]?.tasks).toContainEqual(
+    expect.objectContaining({
+      task: task.identifier,
+      builder: expect.objectContaining({ pool: "Standard", model: SONNET }),
+      reviewer: expect.objectContaining({ pool: "Sensitive", model: ASTRA }),
+    }),
+  );
   expect(merges()).toHaveLength(1);
 });
 
