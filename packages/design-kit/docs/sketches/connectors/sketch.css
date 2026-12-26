@@ -8,9 +8,13 @@ body {
   margin: 0;
 }
 .sketch {
+  --sidebar-width: 192px;
   display: flex;
   flex-direction: column;
   height: 100dvh;
+}
+.sketch .ls-btn {
+  border-radius: var(--radius-8);
 }
 .sketch > .ls-shell {
   height: auto;
@@ -92,10 +96,29 @@ body {
   gap: var(--space-4);
   padding: 1px var(--space-8);
   border: var(--hairline) solid color-mix(in srgb, var(--tint) 30%, transparent);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-4);
   background: color-mix(in srgb, var(--tint) 9%, var(--bg-panel));
   color: var(--tint);
   font: var(--text-micro);
+}
+.status-chip {
+  border-radius: var(--radius-full);
+}
+.quiet-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding-inline: var(--space-8);
+  color: var(--text-muted);
+  font: var(--text-micro);
+}
+.quiet-state::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: var(--radius-full);
+  background: currentColor;
 }
 .chip .ls-icon {
   color: inherit;
@@ -146,7 +169,7 @@ body {
 }
 .connection {
   position: relative;
-  min-height: 42px;
+  min-height: 41px;
   padding-block: var(--space-4);
 }
 .connection[hidden] {
@@ -189,7 +212,7 @@ body {
 .connection[data-state="reauthorize"] {
   background: color-mix(in srgb, var(--danger) 9%, var(--bg-panel));
   box-shadow: inset 2px 0 var(--danger);
-  padding-bottom: var(--space-8);
+  padding-block: var(--space-4);
 }
 .connection[data-state="reauthorize"] .state {
   font-weight: 600;
@@ -317,7 +340,7 @@ body {
 }
 .detail-rows small {
   display: inline;
-  margin-left: var(--space-8);
+  margin-left: var(--space-4);
 }
 .detail-actions,
 .detail-note {
@@ -418,9 +441,13 @@ body {
   .home-connection {
     padding-block: var(--space-4);
   }
-  .detail-rows small {
-    display: block;
-    margin-left: 0;
+  .detail .facts > div,
+  .detail .detail-rows li {
+    min-height: 30px;
+    padding-block: 3px;
+  }
+  .detail .detail-rows .chip {
+    flex-shrink: 0;
   }
 }
 

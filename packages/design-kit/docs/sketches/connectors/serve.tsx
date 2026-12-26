@@ -76,6 +76,22 @@ const hosted: Connection[] = [
     lastUsed: "Yesterday",
     state: "working",
   },
+  {
+    service: "cloudflare",
+    label: "Cloudflare",
+    account: "uptonm",
+    agents: ["Claude", "Codex", "Release"],
+    lastUsed: "42 min ago",
+    state: "working",
+  },
+  {
+    service: "discord",
+    label: "Discord",
+    account: "Workshop",
+    agents: ["Claude", "Docs"],
+    lastUsed: "3 hours ago",
+    state: "working",
+  },
 ];
 
 const local: Connection[] = [
@@ -93,6 +109,38 @@ const local: Connection[] = [
     account: "—",
     agents: [],
     lastUsed: "Not lately",
+    state: "waiting",
+  },
+  {
+    service: "unifi",
+    label: "UniFi",
+    account: "—",
+    agents: ["Home"],
+    lastUsed: "Today",
+    state: "waiting",
+  },
+  {
+    service: "sonos",
+    label: "Sonos",
+    account: "—",
+    agents: ["Claude", "Home"],
+    lastUsed: "Yesterday",
+    state: "waiting",
+  },
+  {
+    service: "beszel",
+    label: "Beszel",
+    account: "—",
+    agents: ["Home", "Release"],
+    lastUsed: "35 min ago",
+    state: "waiting",
+  },
+  {
+    service: "uptime-kuma",
+    label: "Uptime Kuma",
+    account: "—",
+    agents: ["Home", "Release"],
+    lastUsed: "35 min ago",
     state: "waiting",
   },
 ];
@@ -141,18 +189,19 @@ function State({
   entry: Connection;
   disconnected?: boolean;
 }) {
+  if (!disconnected && entry.state === "working") {
+    return <span className="state quiet-state">Working</span>;
+  }
   return (
     <span
-      className="state chip"
+      className="state chip status-chip"
       data-tone={disconnected ? "neutral" : entry.state}
     >
       {disconnected
         ? "Not connected"
         : entry.state === "reauthorize"
           ? "Needs reauthorization"
-          : entry.state === "waiting"
-            ? "Waiting"
-            : "Working"}
+          : "Waiting"}
     </span>
   );
 }
@@ -378,10 +427,10 @@ function ConnectorDetail({
                     <li key={name}>
                       <span>
                         {name}
-                        <small>{access}</small>
+                        <small> · {access}</small>
                       </span>
                       <span
-                        className="chip"
+                        className="chip status-chip"
                         data-tone={
                           state === "Missing" ? "reauthorize" : "working"
                         }
