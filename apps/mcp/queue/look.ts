@@ -182,7 +182,12 @@ async function urge(run: Run, lastWords: string): Promise<void> {
     await workersOf(run.userId).write(run.workerRun, text);
   } catch (error) {
     if (!(error instanceof MachineCordoned)) throw error;
-    await changeRun(run, ["works"], { lastWords: run.lastWords }, lastWords);
+    await changeRun(
+      run,
+      ["works"],
+      { lastWords: run.lastWords },
+      { lastWords },
+    );
   }
 }
 
@@ -260,7 +265,7 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
   const going = { state: "works", heardAt: now, toldAt: null } as const;
-  if (!(await changeRun(run, ["asks"], { ...going, lastWords: null }, waits))) {
+  if (!(await changeRun(run, ["asks"], { ...going, lastWords: null }, run))) {
     return;
   }
   try {

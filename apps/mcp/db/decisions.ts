@@ -175,26 +175,35 @@ const unanswered = (now: Date) =>
     changedAt: sql`now()`,
   }) as const;
 
+/** What's saved of a new decision. */
+interface ToSave {
+  readonly kind: string;
+  readonly about: string;
+  readonly title: string;
+  readonly endsAt?: Date | undefined;
+  readonly askedBy?: AskedBy | undefined;
+}
+
 /**
  * Saves a decision, or finds the one about the same thing that still waits for
  * an answer. `save` runs in the same transaction, and only for a new one.
  */
-export async function saveDecision(
+export const saveDecision = (
   userId: string,
-  {
-    kind,
-    about,
-    title,
-    endsAt,
-    askedBy,
-  }: {
-    kind: string;
-    about: string;
-    title: string;
-    endsAt?: Date | undefined;
-    askedBy?: AskedBy | undefined;
-  },
+  decision: ToSave,
   save?: (transaction: Transaction, id: string) => Promise<void>,
+): Promise<{ id: string; isNew: boolean }> =>
+  db().transaction(async (transaction) => {
+    const saved = await saveDecisionIn(transaction, userId, decision);
+    if (saved.isNew) await save?.(transaction, saved.id);
+    return saved;
+  });
+
+/** The same, as a part of somebody else's transaction. */
+export async function saveDecisionIn(
+  transaction: Transaction,
+  userId: string,
+  { kind, about, title, endsAt, askedBy }: ToSave,
 ): Promise<{ id: string; isNew: boolean }> {
   const row = { id: randomUUID(), userId, kind, about };
   const encryptedTitle = seal(key(), labelOf(row, "title"), title);
@@ -204,33 +213,28 @@ export async function saveDecision(
     eq(decisions.about, about),
     eq(decisions.status, "waiting"),
   );
-  return db().transaction(async (transaction) => {
-    const now = new Date();
-    await transaction
-      .update(decisions)
-      .set(unanswered(now))
-      .where(and(isSame, isOver(now)));
-    // The other one can be answered between these two steps. Then the next turn saves this one.
-    for (;;) {
-      const [saved] = await transaction
-        .insert(decisions)
-        .values({
-          ...{ ...row, encryptedTitle, askedBy: askedBy ?? null },
-          endsAt: endsAt ?? null,
-        })
-        .onConflictDoNothing()
-        .returning({ id: decisions.id });
-      if (saved) {
-        await save?.(transaction, saved.id);
-        return { id: saved.id, isNew: true };
-      }
-      const [same] = await transaction
-        .select({ id: decisions.id })
-        .from(decisions)
-        .where(isSame);
-      if (same) return { id: same.id, isNew: false };
-    }
-  });
+  const now = new Date();
+  await transaction
+    .update(decisions)
+    .set(unanswered(now))
+    .where(and(isSame, isOver(now)));
+  // The other one can be answered between these two steps. Then the next turn saves this one.
+  for (;;) {
+    const [saved] = await transaction
+      .insert(decisions)
+      .values({
+        ...{ ...row, encryptedTitle, askedBy: askedBy ?? null },
+        endsAt: endsAt ?? null,
+      })
+      .onConflictDoNothing()
+      .returning({ id: decisions.id });
+    if (saved) return { id: saved.id, isNew: true };
+    const [same] = await transaction
+      .select({ id: decisions.id })
+      .from(decisions)
+      .where(isSame);
+    if (same) return { id: same.id, isNew: false };
+  }
 }
 
 /**

@@ -30,7 +30,6 @@ import { notify } from "../notify/notify";
 import { workersOf } from "../workers";
 import { hubOf, repoOf, reposOff } from "./github";
 import {
-  asksOwner,
   CLEAR_NO,
   end,
   isHeld,
@@ -39,6 +38,7 @@ import {
   MOST_TRIES,
   ownersMerge,
   PLAN_PAUSED,
+  putToOwner,
   READ_TWICE,
   SETTLING,
   TASKS,
@@ -46,6 +46,7 @@ import {
 import { noteOnSpecs } from "./specs";
 import {
   FIX_CONFLICT,
+  foundByEach,
   NEVER_MAIN,
   readersWords,
   stamp,
@@ -153,7 +154,7 @@ async function returnConflict(run: Run, head: string, now: Date) {
  * written while the owner's agents are paused.
  */
 async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
-  const { userId, id: about, task } = author;
+  const { userId, task } = author;
   const words = reader.report ?? "";
   const mark = () => changeRun(reader, [reader.state], { toldAt: now });
   if (reader.state === "done") {
@@ -168,13 +169,14 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
     return;
   }
   if (await readPause(userId)) return;
-  const told = (await wrongsOf(author)).filter(({ toldAt }) => toldAt !== null);
+  const wrongs = await wrongsOf(author);
+  const told = wrongs.filter(({ toldAt }) => toldAt !== null);
   const asks = (told.length + 1) % MOST_TRIES === 0;
   if (asks) {
-    if (!(await changeRun(author, ["read"], asksOwner(words)))) return;
     const text = "Two readers found something wrong with its pull request.";
     const notice = { title: `Task: ${task}`, text };
-    await ask(userId, { kind: READ_TWICE, about, notice });
+    const both = foundByEach(wrongs.slice(-MOST_TRIES));
+    if (!(await putToOwner(author, ["read"], READ_TWICE, both, notice))) return;
   } else {
     const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} ${readersWords(words)}`;
     if (!(await writeBack(author, text, words, now))) return;
