@@ -1,23 +1,30 @@
 import { MachineCordoned, NotSure } from "@agent-tools/internal";
 import { listCordons, resumeInPlace } from "../db/cordons";
-import { destinationOf } from "../db/fleet";
+import { destinationOf, powerStates } from "../db/fleet";
 import { changeRun, type Run } from "../db/queue";
 import { workersOf } from "../workers";
 import { isHeld } from "./runs";
 import { WORKER_RULES } from "./text";
 
 export async function drainsOf(userId: string) {
-  const draining = new Map<string, Date>();
-  for (const { environment, drainAt } of await listCordons(userId)) {
-    if (drainAt) draining.set(environment, drainAt);
-  }
-  return draining;
+  const [manual, power] = await Promise.all([
+    listCordons(userId),
+    powerStates(userId),
+  ]);
+  return new Set([
+    ...manual
+      .filter(({ drainAt }) => drainAt)
+      .map(({ environment }) => environment),
+    ...power
+      .filter(({ state }) => state === "draining")
+      .map(({ environment }) => environment),
+  ]);
 }
 
 /** A saved checkpoint holds the original thread and worktree until it can resume. */
 export async function lookAtCheckpoint(
   run: Run,
-  drains: ReadonlyMap<string, Date>,
+  drains: ReadonlySet<string>,
   now: Date,
   resumeAllowed: boolean,
 ): Promise<boolean> {

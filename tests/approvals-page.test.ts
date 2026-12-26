@@ -147,6 +147,29 @@ test("the owner sees who asks for what, approves it, and the agent gets the answ
   expect(activity).not.toContain("Hello Ada");
 });
 
+test("an answer advances to the next waiting request and links to the receipt", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const next = await agent.ask(COMMENT, { issue: "ENG-15", body: "Next" });
+  const first = await agent.ask(COMMENT, { issue: "ENG-18", body: "First" });
+  const page = await see(owner, `/approvals/${first}`);
+  const firstCount = await countComments("ENG-18");
+  const nextCount = await countComments("ENG-15");
+
+  const after = await press(owner, page, "Approve", first);
+  expect(after).toContain("Answer saved.");
+  expect(after).toMatch(
+    new RegExp(`href="/approvals/${first}"[^>]*>View answer`),
+  );
+  expect(buttonsOf(after, next)).toContain("Approve");
+  expect(buttonsOf(after, first)).toEqual([]);
+  expect(await countComments("ENG-18")).toBe(firstCount + 1);
+  expect(await countComments("ENG-15")).toBe(nextCount);
+  const last = await press(owner, after, "Deny", next);
+  expect(last).toContain("Nothing is waiting for you.");
+  expect(last).toContain("Denied. It didn't run.");
+});
+
 test("the owner says no", async () => {
   const owner = clients.createBrowser(OWNER);
   const agent = await addAgent(["linear"]);
@@ -201,7 +224,7 @@ test("a delegated Ask runs once and both pages show who answered, when, and how"
 
   const link = new RegExp(`<a[^>]*href="/approvals/${id}"[^>]*>.*?</a>`, "s");
   const list = visible(await see(owner));
-  expect(list).toContain(">Decided<");
+  expect(list).toMatch(/>Decided[\s<]/);
   const activity = visible(await see(owner, "/activity"));
   for (const [page, byline] of [
     [list, `Answered by ${name} for you`],
@@ -216,14 +239,32 @@ test("a delegated Ask runs once and both pages show who answered, when, and how"
   // The original call and the execution rows must credit the delegate as well.
   expect(activity).not.toContain("You approved");
 
-  const mixed = id.replace(/[a-f]/, (letter) => letter.toUpperCase());
-  expect(mixed).not.toBe(id);
-  const page = visible(await see(owner, `/approvals/${mixed}`));
+  const page = visible(await see(owner, `/approvals/${id}`));
   const words = page.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
   expect(words).toContain(`Answered by ${name} for you`);
   expect(page).toContain(`dateTime="${at}"`);
   expect(page).toContain(">Yes<");
   expect(words).not.toContain("You approved");
+});
+
+test("a mixed-case approval address shows the delegate and exact answer", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const delegate = await approvalDelegate(
+    stack,
+    database,
+    "Approvals URL reviewer",
+  );
+  const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Please" });
+  expect((await delegate(id, "no")).isError).toBeFalsy();
+  const mixed = id.replace(/[a-f]/, (letter) => letter.toUpperCase());
+  expect(mixed).not.toBe(id);
+  const page = visible(await see(owner, `/approvals/${mixed}`));
+  const words = page.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  expect(words).toMatch(/Answered by Approvals URL reviewer for you/);
+  expect(words).not.toContain("Answered by you");
+  expect(words).toContain("The call was denied.");
+  expect(page).toContain(">No<");
 });
 
 test("a successful artifact approval links to Cloudflare to remove the extra grant once cleanup is clear", async () => {
@@ -449,7 +490,7 @@ test("when the browser gives up meanwhile, opening the page again shows how it w
   letGo();
   while ((await statusOf(id)) !== "done") await Bun.sleep(10);
   const after = visible(await see(owner));
-  expect(after).toMatch(/>Decided<.*Approved, and done\./s);
+  expect(after).toMatch(/>Decided .*Approved, and done\./s);
   expect(after).not.toContain("<form");
   expect(stack.cloudflare.state.changes).toHaveLength(1);
 });
@@ -484,7 +525,7 @@ test("the owner sees what the agent left out, and what the tool has for it", asy
   expect(text).toMatch(/\|Name\|+Guest \|The agent left this out/);
   expect(text).toMatch(/\|Left out: [A-Z]/);
   expect(text).toContain("No limit when missing.");
-  expect(text).toContain("nobody looked up what is there now");
+  expect(text).toContain("Nobody looked up what is there now");
 });
 
 const SEND = "google_gmail_send_message";
@@ -518,7 +559,7 @@ test("a service's own question comes after Approve, with the service's own answe
   const id = await agent.ask(SEND, MAIL);
   const page = await see(owner);
   expect(page).not.toContain("asks you");
-  expect(buttonsOf(page, id)).toEqual(["Deny", "Always allow", "Approve"]);
+  expect(buttonsOf(page, id)).toEqual(["Approve", "Deny", "Always allow"]);
 
   const asked = await press(owner, page, "Approve", id);
   for (const shown of [
@@ -592,7 +633,7 @@ test("Always allow runs this one, and lets that agent use that tool from then on
   const id = await agent.ask(UPDATE, { ...RECORD, content: "e.example.net" });
   const page = await see(owner);
   expect(visible(page).replace(/<[^>]*>/g, "")).toContain(
-    "“Always allow” approves this one, and gives Muse a custom setting: “Update DNS record” on Allow.",
+    "Run this call and set “Update DNS record” to Allow for Muse.",
   );
 
   // Whatever else a form says, the agent and the tool come from the request.
@@ -627,7 +668,7 @@ test("Always allow isn't there while agents are paused, or for a tool that's on 
   expect(buttonsOf(await see(owner), id)).toEqual(["Deny"]);
   await owner.submit("/agents", ">Resume all agents<");
   await database.query("update agent_columns set writes = 'allow'");
-  expect(buttonsOf(await see(owner), id)).toEqual(["Deny", "Approve"]);
+  expect(buttonsOf(await see(owner), id)).toEqual(["Approve", "Deny"]);
 });
 
 test("a read on Ask shows what it looks for, and the agent gets what it finds", async () => {
@@ -669,10 +710,11 @@ test("a read of Approvals on Ask shows the words that the agent gets, and it get
   expect(text).toContain("| Hello Ada.\n");
   expect(text).toContain("| Deny: this is only a comment");
   expect(text).toContain(
-    "The agent gets exactly the answer above, and nobody has approved the words in it.",
+    "The agent gets exactly the answer shown here, and nobody has approved the words in it.",
   );
   expect(text).not.toContain("What it would change");
-  expect(await press(owner, page, "Approve", id)).toContain(
+  expect(await press(owner, page, "Approve", id)).toContain("Answer saved.");
+  expect(visible(await see(owner, `/approvals/${id}`))).toContain(
     "Approved, and done.",
   );
   expect(await akira.answer(id)).toMatchObject({
@@ -826,7 +868,7 @@ test("hostile text in every field stays text, and can't push the rest away", asy
 
   // What's in sight at first: everything but the folded parts.
   const inSight = visible(section.replace(/<details>.*?<\/details>/gs, ""));
-  expect(inSight.replace(/<[^>]*>/g, "").length).toBeLessThan(3_500);
+  expect(inSight.replace(/<[^>]*>/g, "").length).toBeLessThan(3_800);
   expect(inSight).toContain(
     "Not shown in full above: Wants to, Title, Description.",
   );

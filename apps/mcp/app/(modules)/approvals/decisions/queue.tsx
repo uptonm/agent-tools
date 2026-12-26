@@ -1,4 +1,7 @@
 import { TextLink } from "@agent-tools/design-kit";
+import type { ReactNode } from "react";
+import { Fold } from "../../../../design/fold";
+import { TitledCard } from "../../../../design/titled-card";
 import { repoOf } from "../../../../queue/github";
 import type {
   PausedPlan,
@@ -8,7 +11,9 @@ import type {
 } from "../../../../queue/kinds";
 import { TaskLabels } from "../../../task-labels";
 import { Address, Name, Untrusted } from "../../../untrusted";
+import { ApprovalOption, Brief } from "../brief";
 import request from "../request.module.css";
+import { ProviderModel } from "./provider-model";
 
 /** Where the owner goes to look at a pull request, or to merge it. A worker named it, so it's only a link when it leads to one on GitHub. */
 const PullRequest = ({ url }: { url: string }) =>
@@ -37,10 +42,14 @@ function Pools({ pools }: Pick<PlanToStart, "pools">) {
           {name} pool.{" "}
           {models.length === 0
             ? "Waiting for a model."
-            : models.map(({ name: model, provider, effort }, index) => (
+            : models.map(({ id, name: model, provider, effort }, index) => (
                 <span key={`${provider ?? ""}/${model}`}>
                   {index > 0 && ", "}
-                  <Name text={model} />
+                  <ProviderModel
+                    name={model}
+                    modelId={id}
+                    provider={provider}
+                  />
                   {provider && (
                     <>
                       {" "}
@@ -71,61 +80,169 @@ export const PlanLine = ({
   </>
 );
 
-/** A plan before it starts: what the one press does, and every task with its exact text, because the yes is for these words. */
-export function PlanDetails({ details }: { details: PlanToStart }) {
-  const { plan, repo, adds, isRepoOff, workers, usesFleet, pools, tasks } =
-    details;
+const planEffect = ({ adds, tasks }: PlanToStart) =>
+  `Approve the text and labels of ${count(tasks.length, "task")} for the queue.${
+    adds ? " Add this project to the queue with the repository shown." : ""
+  }`;
+
+export function PlanChoices({
+  plan,
+  approve,
+  decline,
+}: {
+  plan: PlanToStart;
+  approve: ReactNode;
+  decline: ReactNode;
+}) {
   return (
-    <>
-      <div className={request.action}>
-        <span>
-          {count(tasks.length, "task")} of <Name text={plan} isWhole />, in{" "}
-          <Address text={repo} isWhole />
-        </span>
-        <p className={request.note}>
-          {adds
-            ? "This project isn't in your queue yet. “Start it” adds it with this repo, which an agent picked. Workers merge their pull requests after the required checks pass. Owner-only merges still come here."
-            : "Workers write in this repo. Workers merge their pull requests after the required checks pass. Owner-only merges still come here."}
-        </p>
-        {isRepoOff && (
-          <p className={request.note}>
-            That repo is off, so nothing starts there until you turn it on, on{" "}
-            <TextLink href="/connectors/github">GitHub's page</TextLink>. Your
-            yes counts from then on.
-          </p>
-        )}
-        <p className={request.note}>
-          {usesFleet
-            ? `The primary machine has ${count(workers, "worker place")}. Work that can run elsewhere also uses free places on other registered machines.`
-            : workers === 1
-              ? "1 worker runs at a time."
-              : `Up to ${workers} workers run at once.`}{" "}
-          Each one gets the text below. A second try of a task also gets what
-          the first one left: its pull request, its report, and what it asked
-          with your answer.
-        </p>
-        <Pools pools={pools} />
-        <p className={request.note}>
-          Starting this plan approves the text and labels shown for each task.
-        </p>
-      </div>
-      {tasks.map(({ task, title, text, after, labels, primaryOnly }) => (
-        <div key={task} className={request.action}>
-          <span>
-            {task}
-            {after.length > 0 && `, after ${after.join(" and ")}`}
-            {primaryOnly && " · Primary machine only"}
-          </span>
-          <TaskLabels labels={labels} />
-          <div className={request.text}>
-            <Untrusted text={title} />
-          </div>
-          <div className={request.text}>
-            {text ? <Untrusted text={text} /> : <p>It has no text.</p>}
-          </div>
-        </div>
-      ))}
-    </>
+    <div className={request.options}>
+      {approve && (
+        <ApprovalOption
+          label="Approve"
+          effect={
+            plan.isRepoOff
+              ? "Approve now. Workers can start when the repository is turned on."
+              : "Workers can start the approved tasks as their dependencies clear."
+          }
+        >
+          {approve}
+        </ApprovalOption>
+      )}
+      {decline && (
+        <ApprovalOption
+          label="Decline"
+          effect="The tasks in this request stay unapproved until someone asks again."
+        >
+          {decline}
+        </ApprovalOption>
+      )}
+    </div>
+  );
+}
+
+/** A yes is for every task's exact text and labels. */
+export function PlanDetails({ details }: { details: PlanToStart }) {
+  const {
+    plan,
+    repo,
+    adds,
+    isRepoOff,
+    workers,
+    usesFleet,
+    pools,
+    tasks,
+    brief,
+  } = details;
+  return (
+    <Brief
+      facts={[
+        {
+          label: "Why",
+          value: brief?.reason ? (
+            <Untrusted text={brief.reason} whole />
+          ) : (
+            `This project has ${count(tasks.length, "task")} awaiting your approval.`
+          ),
+        },
+        { label: "Effect", value: planEffect(details) },
+        {
+          label: "Risk and undo",
+          value: (
+            <>
+              Workers open and may merge pull requests after the required checks
+              pass. You can pause work that hasn’t started. Owner-only merges
+              still come here.
+              {brief?.risk && <Untrusted text={brief.risk} whole />}
+            </>
+          ),
+        },
+        ...(brief?.recommendation
+          ? [
+              {
+                label: "Worker’s advice",
+                value: <Untrusted text={brief.recommendation} whole />,
+              },
+            ]
+          : []),
+        {
+          label: "Repository",
+          value: <Address text={repo} isWhole />,
+        },
+        ...(isRepoOff
+          ? [
+              {
+                label: "Queue",
+                value: (
+                  <>
+                    The repository is off. Your approval counts once you turn it
+                    on from{" "}
+                    <TextLink href="/connectors/github">GitHub’s page</TextLink>
+                    .
+                  </>
+                ),
+              },
+            ]
+          : []),
+      ]}
+      evidence={
+        <>
+          {brief?.evidence && (
+            <TitledCard title="Evidence">
+              <Untrusted text={brief.evidence} whole canTap />
+            </TitledCard>
+          )}
+          <TitledCard title="Tasks in this plan">
+            <p className="ls-help">
+              <Name text={plan} isWhole />
+            </p>
+            <ol>
+              {tasks.map(
+                ({ task, title, text, after, labels, primaryOnly }) => (
+                  <li key={task}>
+                    <Fold title={title}>
+                      <p>
+                        {task}
+                        {after.length > 0 && `, after ${after.join(" and ")}`}
+                        {primaryOnly && " · Primary machine only"}
+                      </p>
+                      <div className={request.text}>
+                        <Untrusted text={title} />
+                      </div>
+                      <TaskLabels labels={labels} />
+                      <div className={request.text}>
+                        {text ? (
+                          <Untrusted text={text} />
+                        ) : (
+                          <p>It has no text.</p>
+                        )}
+                      </div>
+                    </Fold>
+                  </li>
+                ),
+              )}
+            </ol>
+          </TitledCard>
+          <Fold title="How the plan runs">
+            {adds && (
+              <p>
+                An agent picked this repository for a project that is new to the
+                queue.
+              </p>
+            )}
+            <p>
+              {usesFleet
+                ? `The primary machine has ${count(workers, "worker place")}. Work that can run elsewhere also uses free places on other registered machines.`
+                : workers === 1
+                  ? "1 worker runs at a time."
+                  : `Up to ${workers} workers run at once.`}{" "}
+              Each gets its task text. A retry also gets the previous pull
+              request, report, and the full question with your answer.
+            </p>
+            <Pools pools={pools} />
+          </Fold>
+        </>
+      }
+    />
   );
 }
 
@@ -149,7 +266,7 @@ function Said({
         {tries.length === 1
           ? task
           : `${task}, ${which[index] ?? `another ${who}`}`}
-        : what its {who} said, on {model}
+        : what its {who} said, on <ProviderModel name={model} />
       </span>
       <div className={request.text}>
         {words ? <Untrusted text={words} /> : <p>It said nothing.</p>}

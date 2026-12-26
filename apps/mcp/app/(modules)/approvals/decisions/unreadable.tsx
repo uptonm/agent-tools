@@ -35,32 +35,34 @@ export function OneUnreadable({
       <Title id={titleId} className="ls-h1">
         {UNREADABLE}
       </Title>
-      <Stack>
-        {isOpen ? (
-          <InlineAlert tone="danger">
-            Agent Tools can't read this any more, so you can only drop it. That
-            takes it off your list, and what was already done stays. You can be
-            asked the same again.
-          </InlineAlert>
-        ) : (
-          <InlineAlert tone="neutral">
-            {status === "dropped" ? "You dropped this." : "This is over."} You
-            can be asked the same again.
-          </InlineAlert>
+      <div className={request.body}>
+        <Stack>
+          {isOpen ? (
+            <InlineAlert tone="danger">
+              Agent Tools can't read this any more, so you can only drop it.
+              That takes it off your list, and what was already done stays. You
+              can be asked the same again.
+            </InlineAlert>
+          ) : (
+            <InlineAlert tone="neutral">
+              {status === "dropped" ? "You dropped this." : "This is over."} You
+              can be asked the same again.
+            </InlineAlert>
+          )}
+        </Stack>
+        {isOpen && (
+          <Deciding key={id}>
+            <div className={request.buttons}>
+              <form action={dropUnread}>
+                <input type="hidden" name="id" value={id} />
+                <SubmitButton size="lg" working="Dropping…">
+                  Drop it
+                </SubmitButton>
+              </form>
+            </div>
+          </Deciding>
         )}
-      </Stack>
-      {isOpen && (
-        <Deciding key={id} isAlone={isAlone}>
-          <div className={request.buttons}>
-            <form action={dropUnread}>
-              <input type="hidden" name="id" value={id} />
-              <SubmitButton size="lg" working="Dropping…">
-                Drop it
-              </SubmitButton>
-            </form>
-          </div>
-        </Deciding>
-      )}
+      </div>
     </article>
   );
 }

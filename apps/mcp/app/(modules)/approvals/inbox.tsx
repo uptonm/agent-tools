@@ -1,9 +1,13 @@
 import {
+  Badge,
+  Button,
+  CountBadge,
   EmptyState,
   GroupedList,
-  type GroupedListProps,
+  InlineAlert,
   ListRow,
   StatusIndicator,
+  TextLink,
 } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -22,23 +26,27 @@ import {
   type SavedRequest,
   tidyRequests,
 } from "../../../db/approvals";
-import { findDecision, listAnswered, listOver } from "../../../decisions/look";
+import {
+  askerOf,
+  findDecision,
+  listAnswered,
+  listOver,
+} from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
 import { listWaiting } from "../../../inbox/list";
 import { seen } from "../../../notify/notify";
 import { agoAfter } from "../../../server/time";
-import { ToolboxTile } from "../../../services/toolbox-tile";
 import { FromAgent } from "../../agent-place";
 import { UntrustedLine } from "../../untrusted";
 import { OneDecision } from "./decisions/one";
 import type { NotSaved } from "./decisions/outcome";
-import { answeredGroups, OverRow, waitingGroups } from "./decisions/rows";
+import { AnsweredRow, OverRow, WaitingRow } from "./decisions/rows";
 import { OneUnreadable } from "./decisions/unreadable";
-import { viewOf } from "./decisions/views";
 import { DelegatedSummary, Delegation } from "./delegation";
 import styles from "./inbox.module.css";
 import { NoNotifications } from "./no-notifications";
 import { type NotRun, outcomeOf } from "./outcome";
+import { RailGroup } from "./rail-group";
 import { Request, TimeLeft } from "./request";
 
 /** As many as the list has of what's over. */
@@ -50,12 +58,16 @@ export async function Inbox({
   chosen,
   notRun,
   notSaved,
+  showRequests = false,
+  justAnswered,
 }: {
   userId: string;
   /** The request or the decision that the page is about. Without one, it's the first in the list. */
   chosen?: string;
   notRun?: NotRun | undefined;
   notSaved?: NotSaved | undefined;
+  showRequests?: boolean;
+  justAnswered?: string | undefined;
 }) {
   // With that, the owner has looked: the next notification makes a sound again.
   await Promise.all([seen(userId), tidyRequests()]);
@@ -142,17 +154,21 @@ export async function Inbox({
       key={each.id}
       href={`/approvals/${each.id}`}
       selected={each.id === id}
-      lead={<ToolboxTile service={each.service} size={32} />}
       title={titles.get(each.tool) ?? each.tool}
       subtitle={
         <>
           <span className={`ls-trunc ${styles.about}`}>{subtitle}</span>
+          <span className={styles.rowMeta}>
+            <Badge tone="info" icon="grid">
+              Tool call
+            </Badge>
+            {trail}
+          </span>
           <span className={styles.from}>
             <FromAgent name={each.agentName} place={each.agentReturnsTo} />
           </span>
         </>
       }
-      trail={trail}
     />
   );
   /** Ten of them can have the same title. */
@@ -164,51 +180,49 @@ export async function Inbox({
       <UntrustedLine text={action} />
     );
   };
-  const isEmpty = waiting.length === 0;
-  const groups: GroupedListProps["groups"] = [];
-  if (!isEmpty || decisions.length === 0) {
-    groups.push({
-      title: decisions.length === 0 ? "Waiting" : "Approvals",
-      count: waiting.length,
-      children: isEmpty ? (
-        <p className={styles.none}>Nothing is waiting for you.</p>
+  const isChosen = (each: { id: string }) => each.id === id;
+  const waitingRows = all.map((each) => ({
+    id: each.id,
+    content:
+      "request" in each ? (
+        row(each.request, {
+          subtitle: each.request.question ? (
+            <>
+              {each.request.question.from} asks you: {aboutOf(each.request)}
+            </>
+          ) : (
+            aboutOf(each.request)
+          ),
+          trail: <TimeLeft request={each.request} />,
+        })
       ) : (
-        waiting.map((each) =>
-          row(each, {
-            subtitle: each.question ? (
-              <>
-                {each.question.from} asks you: {aboutOf(each)}
-              </>
-            ) : (
-              aboutOf(each)
-            ),
-            trail: <TimeLeft request={each} />,
-          }),
-        )
+        <WaitingRow decision={each.decision} isChosen={isChosen(each)} />
       ),
-    });
-  }
-  groups.push(...waitingGroups(decisions, id), ...answeredGroups(answered, id));
-  if (unsure.length > 0) {
-    groups.push({
-      title: "No answer yet",
-      count: unsure.length,
-      children: unsure.map((each) =>
-        row(each, {
-          subtitle: aboutOf(each),
-          trail:
-            each.status === "running" ? (
-              <StatusIndicator busy>Running</StatusIndicator>
-            ) : (
-              <StatusIndicator tone="warning">Check it</StatusIndicator>
-            ),
-        }),
-      ),
-    });
-  }
+  }));
+  const inProgress = [
+    ...answered.map((each) => ({
+      id: each.id,
+      content: <AnsweredRow decision={each} isChosen={isChosen(each)} />,
+    })),
+    ...unsure.map((each) => ({
+      id: each.id,
+      content: row(each, {
+        subtitle: aboutOf(each),
+        trail:
+          each.status === "running" ? (
+            <StatusIndicator busy>Running</StatusIndicator>
+          ) : (
+            <StatusIndicator tone="warning">Check it</StatusIndicator>
+          ),
+      }),
+    })),
+  ];
+  const updates = over.filter((each) => each.status === "recorded");
   const decided = [
     ...ended.map((call) => ({ at: call.changedAt, call })),
-    ...over.map((decision) => ({ at: decision.changedAt, decision })),
+    ...over
+      .filter((decision) => decision.status !== "recorded")
+      .map((decision) => ({ at: decision.changedAt, decision })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, MOST_DECIDED);
@@ -233,47 +247,122 @@ export async function Inbox({
     const answer = byActivity.get(each.delegatedActivityId);
     return answer ? <DelegatedSummary answer={answer} /> : "Answered for you";
   };
-  if (decided.length > 0) {
-    groups.push({
-      title: "Decided",
-      count: decided.length,
-      children: decided.map((each) =>
-        "call" in each ? (
-          row(each.call, {
-            subtitle: subtitleOf(each.call),
-            trail: each.call.status === "done" && (
-              <HowItWent ending={each.call.ending} />
+  const decidedRows = decided.map((item) =>
+    "call" in item
+      ? {
+          id: item.call.id,
+          content: row(item.call, {
+            subtitle: subtitleOf(item.call),
+            trail: item.call.status === "done" && (
+              <HowItWent ending={item.call.ending} />
             ),
-          })
-        ) : (
-          <OverRow
-            key={each.decision.id}
-            decision={each.decision}
-            isChosen={each.decision.id === id}
-            delegated={byDecision.get(each.decision.id)}
-          />
-        ),
-      ),
-    });
-  }
+          }),
+        }
+      : {
+          id: item.decision.id,
+          content: (
+            <OverRow
+              decision={item.decision}
+              isChosen={isChosen(item.decision)}
+              delegated={byDecision.get(item.decision.id)}
+            />
+          ),
+        },
+  );
+  const receipt =
+    justAnswered &&
+    ([...unsure, ...ended].some(
+      (each) =>
+        each.id === justAnswered &&
+        ["done", "denied", "running", "unknown"].includes(each.status),
+    ) ||
+      [...answered, ...over].some(
+        (each) =>
+          each.id === justAnswered &&
+          !each.isUnreadable &&
+          ["yes", "no", "choice"].includes(each.saved?.answer ?? ""),
+      ))
+      ? justAnswered
+      : undefined;
   const isAlone = chosen !== undefined;
   return (
     <>
-      <PageHeader
-        title={!isAlone ? "Approvals" : nameOf(decision)}
-        {...(isAlone && {
-          parents: [{ label: "Approvals", href: "/approvals", icon: "inbox" }],
-        })}
-      />
-      <div
-        className={`ls-split ${styles.split} ${isAlone ? styles.alone : ""}`}
-      >
-        <div className={styles.list}>
-          <NoNotifications userId={userId} />
-          <GroupedList groups={groups} />
-          {acceptedSpecs}
+      <PageHeader title="Approvals" isRepeated>
+        <div className={styles.requestsLink}>
+          {!showRequests && (
+            <Button href="/approvals?view=requests" icon="inbox">
+              Requests <CountBadge count={waitingRows.length} />
+            </Button>
+          )}
         </div>
+      </PageHeader>
+      <div
+        className={`${styles.split} ${showRequests ? styles.showRequests : ""}`}
+      >
+        <aside className={styles.list} aria-label="Requests">
+          <header className={styles.listHeader}>
+            <h2>Requests</h2>
+            <span>{waitingRows.length} waiting</span>
+          </header>
+          <div className={styles.groups}>
+            <NoNotifications userId={userId} />
+            <RailGroup
+              title="Waiting for you"
+              rows={waitingRows}
+              selected={id}
+              limit={3}
+              waiting
+            />
+            {inProgress.length > 0 && (
+              <RailGroup
+                title="In progress"
+                rows={inProgress}
+                selected={id}
+                limit={2}
+              />
+            )}
+            {decided.length > 0 && (
+              <RailGroup
+                title="Decided"
+                rows={decidedRows}
+                selected={id}
+                limit={2}
+              />
+            )}
+            {acceptedSpecs}
+          </div>
+          {updates.length > 0 && (
+            <div className={styles.updates}>
+              <RailGroup
+                title="Updates"
+                note="No decision needed"
+                selected={id}
+                limit={2}
+                rows={updates.map((each) => ({
+                  id: each.id,
+                  content: (
+                    <OverRow decision={each} isChosen={isChosen(each)} />
+                  ),
+                }))}
+              />
+            </div>
+          )}
+        </aside>
         <div className={styles.one}>
+          {receipt && (
+            <div className={styles.receipt}>
+              <InlineAlert
+                tone="success"
+                actions={
+                  <TextLink href={`/approvals/${receipt}`}>
+                    View answer
+                  </TextLink>
+                }
+              >
+                Answer saved.
+              </InlineAlert>
+            </div>
+          )}
           {request && (
             <Request {...{ request, notRun, isAlone }} delegated={callAnswer} />
           )}
@@ -287,6 +376,7 @@ export async function Inbox({
             ) : (
               <OneDecision
                 {...{ decision, notSaved, isAlone }}
+                asker={await askerOf(decision)}
                 delegated={decision.status === "gone" ? undefined : last}
               />
             ))}
@@ -295,10 +385,6 @@ export async function Inbox({
     </>
   );
 }
-
-/** What the page of one thing is called. */
-const nameOf = (decision?: { kind: string }) =>
-  decision ? viewOf(decision.kind).name : "Request";
 
 /** Of one that ran. The usual says nothing. */
 function HowItWent({ ending }: Pick<SavedRequest, "ending">) {

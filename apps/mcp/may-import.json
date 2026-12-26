@@ -28,7 +28,14 @@
     "packages/vercel/artifact-variables",
     "server/settings"
   ],
-  "auth": ["access", "db/agents", "db/machines", "server", "sign-ins"],
+  "auth": [
+    "access",
+    "db/agents",
+    "db/fleet",
+    "db/machines",
+    "server",
+    "sign-ins"
+  ],
   "calls": [
     "access",
     "artifacts/metadata",

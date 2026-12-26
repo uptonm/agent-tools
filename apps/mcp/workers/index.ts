@@ -39,7 +39,15 @@ const runner = (userId: string) =>
     async eligible(machine, primary) {
       const machines = await fleet(userId);
       if (machines.length > 0) {
-        return machines.some(({ environment }) => environment === machine.id);
+        const registered = machines.find(
+          ({ environment }) => environment === machine.id,
+        );
+        return (
+          registered !== undefined &&
+          (registered.primary ||
+            machine.system !== "darwin" ||
+            registered.powerRequired)
+        );
       }
       // Preserve existing Linux and Windows destinations. A Mac link takes
       // queue work only after the owner registers it. A link listing has no

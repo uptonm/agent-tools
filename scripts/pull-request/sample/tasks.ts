@@ -104,6 +104,9 @@ export async function addTasks(place: Place) {
     "select to_regclass('public.queue_machines') as found",
   );
   if (capacity[0]?.found) {
+    const { rows: helper } = await database.query(
+      "select 1 from information_schema.columns where table_name = 'queue_machines' and column_name = 'power_required'",
+    );
     const laptop = { environmentId: id(92), label: "Studio laptop" };
     stack.t3Code.state.links = [
       { ...laptop, access: "auto", status: "unreachable" },
@@ -122,6 +125,7 @@ export async function addTasks(place: Place) {
         name: laptop.label,
         is_primary: false,
         capacity: 3,
+        ...(helper.length > 0 && { power_required: true }),
       },
     ]);
   }
@@ -174,7 +178,7 @@ export async function addTasks(place: Place) {
   });
   const [, epic] = madeEpic.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
   if (!epic) throw new Error("The release epic wasn't made.");
-  for (const name of ["Idea", "Spike", "Sensitive"]) {
+  for (const name of ["Idea", "Spike"]) {
     await call("linear_create_label", { name });
   }
   for (const issue of ISSUES) {
@@ -230,7 +234,19 @@ export async function addTasks(place: Place) {
   if (!finished) throw new Error(`${FINISHED_PLAN} wasn't made: ${made}`);
   await addRuns(place, LAUNCH, started, finished);
   // The agent asks the owner to start the plan. That waits in Approvals.
-  await call("tasks_ask_to_start", { plan: "Launch" });
+  const withBrief = await callAs(place, ASSISTANT, "tasks_ask_to_start", {
+    plan: "Launch",
+    reason:
+      "The release notes, phone fixes, and certificate warning are ready for review.",
+    risk: "The certificate warning touches the morning report. Its own task is marked Sensitive.",
+    recommendation:
+      "Queue the plan now. The release tag waits for its dependencies.",
+    evidence:
+      "Open the tasks in this request to check their exact text and labels.",
+    confirm: true,
+  });
+  // The same sample data is used to photograph older versions.
+  if (withBrief.isFailure) await call("tasks_ask_to_start", { plan: "Launch" });
   // And to start one that isn't in the queue, with its repo. That waits there too.
   await call("linear_create_project", { name: NEW_PLAN, team: "ENG" });
   for (const issue of NEW_ISSUES) {

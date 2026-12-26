@@ -1,8 +1,8 @@
 # Messages, and how anything reaches you
 
-**What works so far:** notifications, and an agent can send you a task or a question. Both wait in Approvals, and the agent asks with a tool what came of them. A clear update or acknowledgment without steps or choices goes to Decided and sends no notification.
+**What works so far:** notifications, and an agent can send you a task or a question. Both wait in Approvals, and the agent asks with a tool what came of them. A clear update or acknowledgment without steps or choices appears under Updates in Approvals and sends no notification.
 
-**Not built yet:** that you can tap [an address in a message](#an-address-in-a-message), that an agent hears your answer by itself, that the page offers the next thing after an answer, and everything between agents, with a page of its own for Messages. That last one is [an idea](../roadmap.md#ideas) for now, so nobody works on it.
+**Not built yet:** that you can tap [an address in a message](#an-address-in-a-message), that an agent hears your answer by itself, and everything between agents, with a page of its own for Messages. That last one is [an idea](../roadmap.md#ideas) for now, so nobody works on it.
 
 Agents that work on the same task write to each other, and to you. Only what needs you comes to you.
 
@@ -25,7 +25,7 @@ Agents that work on the same task write to each other, and to you. Only what nee
 - **A task has one short line, steps if it needs them, and two buttons: Done and Not doing it.** Both only tell the agent what you pressed. With Not doing it, you can say why, and the agent reads that the task is declined, with your sentence. Only your first press counts.
 - **A question has two to four answers to tap,** and you can always write something else.
 - **Both wait until you answer.** They don't run out, and no agent goes on without you. They end when you turn Messages off for the agent, or disconnect it.
-- An update or acknowledgment without steps or choices goes straight to Decided when every part matches a known update or acknowledgment. The list is short on purpose, and a form it does not recognize still waits. The daily cleanup moves older messages there under the same rule. Decided keeps the agent’s task or question, including steps and offered answers, alongside what you answered.
+- An update or acknowledgment without steps or choices goes straight to Updates when every part matches a known update or acknowledgment. The list is short on purpose, and a form it does not recognize still waits. The daily cleanup moves older messages there under the same rule. Decided keeps the agent’s task or question, including steps and offered answers, alongside what you answered.
 - **When 10 of one agent's wait for you, it can't send another yet,** and it's told that this one wasn't sent. Later, the next ones wait in line.
 
 ## A question isn't an approval
@@ -33,12 +33,12 @@ Agents that work on the same task write to each other, and to you. Only what nee
 | | Task or question | Approval |
 | --- | --- | --- |
 | For | What only you can do, or what you prefer | Something that's about to change |
-| Looks like | An agent's words and gray buttons | A blue button, and mostly a connector's logo and the time left |
+| Looks like | An agent's words and gray buttons | Decision details, the time left when it expires, and a section for choosing |
 | Your tap | Tells the agent | Makes it happen |
 
 - **Blue means that something happens.** Answers, Done and Not doing it are never blue.
 - **Approvals is the page for everything that waits for you:** approvals first, then plans to start, suggestions, questions, tasks for you, stopped conversations, and at the end work that failed twice. A question opens there too, until Messages has a page of its own.
-- After an answer, the page offers the next thing that waits, of any kind.
+- After an answer, the next waiting request opens, whatever its kind. The answer remains available under Decided.
 - **An agent can read this page too, if you let it:** see [An agent that reads Approvals](agent-identities.md#an-agent-that-reads-approvals). It reads what others ask you, and can't answer any of it.
 - Agents don't ask for permission in a message. If one does, your "yes" doesn't replace the approval.
 
