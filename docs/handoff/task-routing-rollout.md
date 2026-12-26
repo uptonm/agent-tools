@@ -4,14 +4,14 @@ The December 26 backfill for [UPT-348](https://linear.app/uptonm/issue/UPT-348/o
 
 ## Batch Mike approved
 
-| Difficulty | Risk | Issue numbers in UPT |
-| --- | --- | --- |
-| Light | Routine | 348 |
-| Standard | Routine | 346, 350–358 |
-| Standard | Sensitive | 342, 345, 359, 360, 365, 367, 369, 371 |
-| Hard | Sensitive | 347, 366 |
-| Standard | Sensitive (backlog scan) | 131, 132, 146, 147, 148, 175, 176, 181, 183, 185, 197, 243, 261, 324, 326, 327, 329, 330, 331, 332, 333, 375, 376 |
-| Hard | Sensitive (backlog scan) | 163, 194, 317 |
+| Difficulty | Risk                     | Issue numbers in UPT                                                                                              |
+| ---------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Light      | Routine                  | 348                                                                                                               |
+| Standard   | Routine                  | 346, 350–358                                                                                                      |
+| Standard   | Sensitive                | 342, 345, 359, 360, 365, 367, 369, 371                                                                            |
+| Hard       | Sensitive                | 347, 366                                                                                                          |
+| Standard   | Sensitive (backlog scan) | 131, 132, 146, 147, 148, 175, 176, 181, 183, 185, 197, 243, 261, 324, 326, 327, 329, 330, 331, 332, 333, 375, 376 |
+| Hard       | Sensitive (backlog scan) | 163, 194, 317                                                                                                     |
 
 UPT-374 still needs its own approval. The design briefs and UPT-348 mention words the pickup scan looks for, so their rows can show Raised by scan even with Routine in the reviewed list.
 
