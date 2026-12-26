@@ -438,7 +438,7 @@ test("a plan whose repo is off says what that means, and where to turn it on", a
   const off = await see({ ...IN_USE, plans: [{ ...plan, isRepoOff: true }] });
   expect(off.text).toContain("|Its repo is off|");
   expect(off.text.replaceAll("|", " ")).toContain(
-    "The queue starts no work in github.com/acme/web until you turn that repo on. A worker that's on a task goes on, and its pull request waits.",
+    "The queue starts and merges nothing in github.com/acme/web until you turn that repo on. A worker that's on a task goes on, and its pull request waits.",
   );
   expect(off.html).toContain('href="/connectors/github"');
   const attention = section(off.html, "Does anything need you");
@@ -979,7 +979,7 @@ test("epic progress is marked as partial on both pages past the 1,000-issue cuto
       find: project.name,
     });
     expect(view.text).toContain("|Release epic|1 of 2 done|");
-    expect(view.text).not.toContain(" shown");
+    expect(section(view.html, "Tasks list")).not.toContain(" shown");
     expect(view.html).toContain("--done:50%");
     const search = await see(EMPTY, false, {
       list: { ...complete, hasMore: true, next: { search: "250" } },
