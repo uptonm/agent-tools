@@ -6,6 +6,7 @@ import {
   type OAuthClient,
   type SignInStep,
   type SignInSteps,
+  sendApiAtHome,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
@@ -89,6 +90,32 @@ export async function answer(
     const run = () =>
       ask.kind === "find" ? search(find) : lookAt(ask.address, find);
     return { known: true, result: await attempt(run, logUnexpected) };
+  }
+  if (ask.kind === "api") {
+    const api = connector?.homeApi;
+    if (!api) return { known: false, result: UNKNOWN };
+    const run = async () => {
+      if (
+        ask.effect !== "read" &&
+        (await api.own?.(ask, ask.saved, ownAddresses))
+      ) {
+        throw new ToolError(
+          "not_allowed",
+          "This call would reach something Agent Tools itself uses.",
+        );
+      }
+      return sendApiAtHome(
+        api.device(ask.saved),
+        api.isAt,
+        ask,
+        api.pathOf(ask.path),
+        api.headers(ask.saved),
+      );
+    };
+    return { known: true, result: await attempt(run, logUnexpected) };
+  }
+  if (ask.kind !== "call" && ask.kind !== "check") {
+    return { known: false, result: UNKNOWN };
   }
   const context = { userId: ask.userId, keys: keysIn(ask) };
   if (ask.kind === "check") {

@@ -20,7 +20,7 @@ export async function describeCall(
   const context = () =>
     isOwn(toolbox) ? ownContext(caller) : toolContext(userId, toolbox);
   const summary =
-    !isOwn(toolbox) && toolbox.runsOn === "home-box"
+    !isOwn(toolbox) && toolbox.runsOn === "home-box" && !tool.fromApi
       ? {
           action: tool.actionOf(input),
           preview: await previewOnHomeBox(userId, toolbox, tool, input),

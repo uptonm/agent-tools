@@ -32,6 +32,7 @@ export {
   type KeyPage,
   type RunsOn,
   readFields,
+  type ServedApi,
   type ServedConnector,
 } from "./connector";
 export {
@@ -65,6 +66,13 @@ export {
   toolFile,
 } from "./file";
 export { hideSecrets, hideUrlTokens } from "./hide-secrets";
+export {
+  API_MOST_BYTES,
+  checkApiTarget,
+  type HomeApiAnswer,
+  type HomeApiRequest,
+  sendApiAtHome,
+} from "./home-api";
 export {
   type Found,
   foundSchema,

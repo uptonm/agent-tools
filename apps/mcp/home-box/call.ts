@@ -95,6 +95,58 @@ export async function previewOnHomeBox(
   throw new Error(`${tool.name} ran without a confirmation.`);
 }
 
+/** Sends one finished API request through the machine at home. The answer is still unfiltered. */
+export async function sendApiOnHomeBox(
+  userId: string,
+  connector: Connector,
+  request: {
+    method: string;
+    path: string;
+    query: string;
+    body?: string;
+    media?: string;
+    headers?: Readonly<Record<string, string>>;
+    effect: "read" | "write";
+  },
+): Promise<{
+  status: number;
+  contentType: string | null;
+  body: string;
+  cut: boolean;
+  bytes: number;
+}> {
+  const saved = await readSaved(connector, userId);
+  return (await runOnHomeBox(
+    userId,
+    {
+      kind: "api",
+      userId,
+      service: connector.service,
+      saved,
+      method: request.method as
+        | "GET"
+        | "HEAD"
+        | "POST"
+        | "PUT"
+        | "PATCH"
+        | "DELETE",
+      path: request.path,
+      query: request.query,
+      ...(request.body !== undefined && { body: request.body }),
+      ...(request.media && { media: request.media }),
+      ...(request.headers && { headers: { ...request.headers } }),
+      effect: request.effect,
+    },
+    { name: connector.label, isRead: request.effect === "read" },
+  )) as {
+    status: number;
+    contentType: string | null;
+    body: string;
+    cut: boolean;
+    bytes: number;
+  };
+}
+
 /** Runs a home lab connector's status check on the home box, with `values` in place of what is saved. */
 export async function checkOnHomeBox(
   userId: string,

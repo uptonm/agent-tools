@@ -1,4 +1,4 @@
-import type { ServedConnector } from "@agent-tools/internal";
+import { type ServedConnector, ToolError } from "@agent-tools/internal";
 import { isNetwork, isSurelyNetwork } from "./client";
 import { connect } from "./connect";
 import { checkStatus } from "./operations/controller";
@@ -10,6 +10,24 @@ export const served: ServedConnector = {
     addressOn: (host) => `https://${host}`,
     isAt: isNetwork,
     isSurelyAt: isSurelyNetwork,
+  },
+  homeApi: {
+    device: (saved) => ({
+      label: "UniFi",
+      address: saved.address ?? "",
+      acceptSelfSigned: saved.acceptSelfSigned,
+    }),
+    isAt: isNetwork,
+    pathOf: (path) => `/proxy/network/integration${path}`,
+    headers: (saved) => {
+      if (!saved.apiKey) {
+        throw new ToolError(
+          "missing_key",
+          "No unifi API key yet. Add it on the Connectors page.",
+        );
+      }
+      return { "x-api-key": saved.apiKey };
+    },
   },
   tools,
   status: async (context) => checkStatus(await connect(context)),
