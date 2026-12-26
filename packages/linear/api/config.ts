@@ -22,16 +22,12 @@ export const config: ApiConfig = {
       (path === "/mutation/pushSubscriptionCreate" &&
         (name === "data" || name === "encryptionKey")) ||
       (path === "/mutation/emailUnsubscribe" && name === "token")),
-  careful: ({ path }) => {
+  careful: (route) => {
+    const { path } = route;
     if (path.endsWith("/createCsvExportReport"))
       return "Emails a workspace export";
     if (path.endsWith("/contactCreate")) return "Sends to Linear support";
-    if (
-      /\/(?:issue|document)(?:share|unshare)$|\/resendOrganizationInvite/i.test(
-        path,
-      )
-    )
-      return "Changes who gets in";
+    if (group(route, []) === "linear/access") return "Changes who gets in";
     if (path.endsWith("/integrationGitlabRotate"))
       return "Rotates the integration token";
     if (path.endsWith("/integrationGitlabUpdateToken"))

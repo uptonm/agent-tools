@@ -110,21 +110,6 @@ export const send: ApiConnector["send"] = async (request, context) => {
     );
     if (member.user.id !== recipient) throw missing();
   }
-  if (request.path.endsWith("/permissions") && resource === "applications") {
-    const input = z
-      .object({
-        permissions: z.array(z.object({ type: z.number(), id: snowflake })),
-      })
-      .safeParse(body);
-    if (body !== undefined && !input.success) throw missing();
-    for (const permission of input.data?.permissions ?? []) {
-      if (
-        permission.type === 3 &&
-        permission.id !== String(BigInt(guildId) - 1n)
-      )
-        addIds(channels, permission.id);
-    }
-  }
   if (resource === "guilds" && rest[0] === "channels" && Array.isArray(body)) {
     for (const channel of body) addIds(channels, channel?.id);
   }

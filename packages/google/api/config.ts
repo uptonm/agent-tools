@@ -35,7 +35,17 @@ export const config: ApiConfig = {
       (name === "token" || name === "address")),
   careful: ({ method, path }) => {
     if (path.endsWith("/watch")) return "Sends changes to another address";
-    if (path.endsWith("/batchDelete")) return "Deletes";
+    if (
+      method === "PUT" &&
+      path === "/gmail/v1/users/{userId}/settings/vacation"
+    )
+      return "Sends to other people";
+    if (
+      path.endsWith("/batchDelete") ||
+      (method === "POST" &&
+        /(?:\/clear|:clear|:batchClear|:batchClearByDataFilter)$/.test(path))
+    )
+      return "Deletes";
     if (method === "POST" && path.endsWith("/delegates"))
       return "Lets somebody read and send your mail";
     if (/\/sendAs(?:\/[^/]+(?:\/verify)?)?$/.test(path))

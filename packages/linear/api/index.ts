@@ -15,11 +15,13 @@ export const api: ApiConnector = {
   config,
   update: description.update,
   send,
-  answerField({ path, effect }, name, value, object) {
+  secretField: (_path, name) =>
+    name === "calendarHash" || name === "cycleCalenderUrl",
+  answerField({ path }, name, value, object) {
     if (
-      effect !== "read" ||
-      (!/^\/query\/webhooks?$/.test(path) && object.__typename !== "Webhook") ||
-      name !== "url"
+      name !== "url" ||
+      (object.__typename !== "Webhook" &&
+        !/^\/(?:query\/webhooks?$|mutation\/webhook)/.test(path))
     )
       return value;
     if (typeof value !== "string") return "[hidden]";

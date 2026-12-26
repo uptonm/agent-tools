@@ -27,4 +27,13 @@ export const api: ApiConnector = {
           /(?:\/invites|\/vanity-url|\/widget)(?:\/|$)/.test(path)))
     );
   },
+  answerField({ path }, name, value, object) {
+    if (
+      path.endsWith("/audit-logs") &&
+      (name === "old_value" || name === "new_value") &&
+      (object.key === "code" || object.key === "vanity_url_code")
+    )
+      return "[hidden]";
+    return value;
+  },
 };

@@ -8,11 +8,17 @@ export const config: ApiConfig = {
   groups,
   group,
   never,
-  input: ({ path }, input) => {
+  input: ({ method, path }, input) => {
     if (path === "/users/@me/channels")
       return input.name === "recipient_id"
         ? { ...input, type: "string", required: true }
         : undefined;
+    if (
+      path === "/guilds/{guild_id}/members/{user_id}" &&
+      (method === "PUT" || method === "PATCH") &&
+      input.name === "roles"
+    )
+      return undefined;
     if (
       (input.name === "code" && path.startsWith("/invites/")) ||
       input.name === "override_event_webhooks_url"

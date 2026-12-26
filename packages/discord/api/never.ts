@@ -17,6 +17,10 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
     /^\/guilds\/[^/]+\/integrations\/[^/]+$/.test(path)
   )
     return "can delete the bot's own integration";
+  if (method === "PATCH" && /^\/guilds\/[^/]+\/members\/@me$/.test(path))
+    return "changes the bot's own server profile";
+  if (/^\/applications\/[^/]+\/guilds\/[^/]+\/commands(?:\/|$)/.test(path))
+    return method === "GET" ? undefined : "changes the bot's own commands";
   if (
     method === "GET" &&
     (harmless.has(path) || /^\/sticker-packs\/[^/]+$/.test(path))
@@ -25,8 +29,6 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
   if (
     /^\/(?:guilds|channels|webhooks|invites|stage-instances)\/[^/]+/.test(path)
   )
-    return undefined;
-  if (/^\/applications\/[^/]+\/guilds\/[^/]+\/commands(?:\/|$)/.test(path))
     return undefined;
   if (method === "GET" && /^\/users\/@me\/guilds\/[^/]+\/member$/.test(path))
     return undefined;

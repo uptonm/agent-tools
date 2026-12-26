@@ -25,6 +25,19 @@ const METHODS = new Set<ApiMethod>([
   "DELETE",
 ]);
 
+const deletionTitles = new Map([
+  ["calendar.calendars.clear", "Delete all events from a primary calendar"],
+  ["sheets.spreadsheets.values.clear", "Delete cell values in a range"],
+  [
+    "sheets.spreadsheets.values.batchClear",
+    "Delete cell values in multiple ranges",
+  ],
+  [
+    "sheets.spreadsheets.values.batchClearByDataFilter",
+    "Delete cell values in ranges matching data filters",
+  ],
+]);
+
 function typeOf(schema: Node): ApiInputType {
   const type = text(schema.type);
   if (type === "integer") return "integer";
@@ -122,13 +135,15 @@ function walk(
       }
       const responseRef = text(object(method.response).$ref);
       const leavesOut = secretFields(schemas, responseRef);
+      const id = text(method.id);
+      const description = plainText(text(method.description));
       operations.push({
         method: http,
         path: path.replace(/\/$/, "") || "/",
-        id: text(method.id) || `${http} ${path}`,
-        summary: plainText(text(method.description)).split(".")[0] ?? "",
-        description: plainText(text(method.description)),
-        tags: [text(method.id).split(".")[0] ?? "google"],
+        id: id || `${http} ${path}`,
+        summary: deletionTitles.get(id) ?? description.split(".")[0] ?? "",
+        description,
+        tags: [id.split(".")[0] ?? "google"],
         inputs,
         leavesOut,
         hasSecret: leavesOut.length > 0,

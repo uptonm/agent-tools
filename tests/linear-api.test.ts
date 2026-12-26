@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+import { apiTool } from "@agent-tools/api-tools";
 import { connectors } from "@agent-tools/catalog";
+import type { ToolContext } from "@agent-tools/internal";
 import type { ApiCall } from "@agent-tools/internal/api";
 import { loadApi } from "../apps/mcp/access/api-catalog";
 import { change } from "../apps/mcp/access/permissions";
@@ -25,6 +27,96 @@ function callFor(path: string, method: ApiCall["method"] = "GET") {
   if (!call) throw new Error(`No API call for ${method} ${path}.`);
   return call;
 }
+
+const context: ToolContext = {
+  userId: "test",
+  keys: {
+    async read() {
+      return {};
+    },
+  },
+};
+
+const runWithAnswer = (
+  call: ApiCall,
+  input: Record<string, unknown>,
+  data: Record<string, unknown>,
+) =>
+  apiTool(
+    {
+      ...generated.api,
+      async send() {
+        return { response: Response.json({ data }) };
+      },
+    },
+    "Linear",
+    call,
+  ).run(input, context);
+
+test("Linear groups sharing, team access, and visibility changes together", () => {
+  for (const [method, name] of [
+    ["POST", "documentUpdateGeneralAccess"],
+    ["POST", "documentUpdateWorkspaceAccess"],
+    ["POST", "customViewCreate"],
+    ["PATCH", "customViewUpdate"],
+    ["PATCH", "initiativeUpdate"],
+    ["PATCH", "issueBatchUpdate"],
+    ["POST", "projectMilestoneMove"],
+    ["POST", "teamMembershipCreate"],
+    ["DELETE", "teamMembershipDelete"],
+    ["PATCH", "teamUpdate"],
+  ] as const) {
+    const call = callFor(`/mutation/${name}`, method);
+    expect(call.group).toBe("linear/access");
+    expect(call.careful).toBe("Changes who gets in");
+  }
+});
+
+test("Linear returns only the host of a webhook in a write answer", async () => {
+  const result = await runWithAnswer(
+    callFor("/mutation/webhookUpdate", "PATCH"),
+    { id: "fixture-hook", input: '{"enabled":false}', confirm: true },
+    {
+      webhookUpdate: {
+        webhook: {
+          __typename: "Webhook",
+          url: "https://hooks.example.invalid/fixture-private-endpoint",
+        },
+      },
+    },
+  );
+  const text = JSON.stringify(result);
+  expect(text).toContain("hooks.example.invalid");
+  expect(text).not.toContain("fixture-private-endpoint");
+});
+
+test("Linear hides the secrets in user and team calendar feeds", async () => {
+  const user = await runWithAnswer(
+    callFor("/query/user"),
+    { id: "fixture-user" },
+    {
+      user: { name: "fixture-person", calendarHash: "fixture-calendar-hash" },
+    },
+  );
+  const teams = await runWithAnswer(
+    callFor("/query/administrableTeams"),
+    {},
+    {
+      administrableTeams: {
+        nodes: [
+          {
+            name: "fixture-team",
+            cycleCalenderUrl: "https://calendar.example.invalid/fixture-feed",
+          },
+        ],
+      },
+    },
+  );
+  expect(JSON.stringify(user)).toContain("fixture-person");
+  expect(JSON.stringify(user)).not.toContain("fixture-calendar-hash");
+  expect(JSON.stringify(teams)).toContain("fixture-team");
+  expect(JSON.stringify(teams)).not.toContain("fixture-feed");
+});
 
 test("Linear API tools stay Off, then run through GraphQL and hide secrets", async () => {
   const stack = await startInProcess();

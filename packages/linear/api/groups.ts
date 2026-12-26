@@ -85,6 +85,19 @@ export const groups: readonly ApiGroup[] = [
   },
 ];
 
+const accessMutations = new Set([
+  "customViewCreate",
+  "customViewUpdate",
+  "documentUpdateGeneralAccess",
+  "documentUpdateWorkspaceAccess",
+  "initiativeUpdate",
+  "issueBatchUpdate",
+  "projectMilestoneMove",
+  "teamMembershipCreate",
+  "teamMembershipDelete",
+  "teamUpdate",
+]);
+
 const rules: [RegExp, string][] = [
   [/^createCsvExportReport$/, "linear/admin"],
   [
@@ -117,6 +130,8 @@ const rules: [RegExp, string][] = [
 
 export const group: ApiConfig["group"] = ({ path }) => {
   const name = path.split("/").filter(Boolean).at(-1) ?? "";
+  if (path.startsWith("/mutation/") && accessMutations.has(name))
+    return "linear/access";
   for (const [pattern, group] of rules) {
     if (pattern.test(name)) return group;
   }

@@ -74,6 +74,41 @@ test("Sheets clear accepts encoded and literal A1 ranges on its fixed route", as
   ]);
 });
 
+test("Calendar ACL rule IDs allow account prefixes and email addresses", async () => {
+  const call = callFor("/calendar/v3/calendars/{calendarId}/acl/{ruleId}");
+  const { tool, sent } = captureRequests(call);
+  await tool.run(
+    {
+      calendarId: "fixture",
+      ruleId: "user:fixture@example.invalid",
+    },
+    context,
+  );
+  expect(sent.map(({ path }) => path)).toEqual([
+    "/calendar/v3/calendars/fixture/acl/user%3Afixture%40example.invalid",
+  ]);
+});
+
+test("Gmail warns that vacation replies send mail", () => {
+  expect(
+    callFor("/gmail/v1/users/{userId}/settings/vacation", "PUT").careful,
+  ).toBe("Sends to other people");
+});
+
+test("Calendar and Sheets identify clear calls as deletions", () => {
+  for (const path of [
+    "/calendar/v3/calendars/{calendarId}/clear",
+    "/v4/spreadsheets/{spreadsheetId}/values/{range}:clear",
+    "/v4/spreadsheets/{spreadsheetId}/values:batchClear",
+    "/v4/spreadsheets/{spreadsheetId}/values:batchClearByDataFilter",
+  ]) {
+    expect(callFor(path, "POST")).toMatchObject({
+      effect: "destructive",
+      careful: "Deletes",
+    });
+  }
+});
+
 test("Calendar watch sends every validated event type", async () => {
   const call = callFor(
     "/calendar/v3/calendars/{calendarId}/events/watch",

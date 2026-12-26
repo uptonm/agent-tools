@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+import { apiTool } from "@agent-tools/api-tools";
 import { connectors } from "@agent-tools/catalog";
+import type { ToolContext } from "@agent-tools/internal";
 import type { ApiCall } from "@agent-tools/internal/api";
 import { loadApi } from "../apps/mcp/access/api-catalog";
 import { change } from "../apps/mcp/access/permissions";
@@ -29,6 +31,136 @@ function callFor(path: string, method: ApiCall["method"] = "GET") {
   if (!call) throw new Error(`No API call for ${method} ${path}.`);
   return call;
 }
+
+const context: ToolContext = {
+  userId: "test",
+  keys: {
+    async read() {
+      return {};
+    },
+  },
+};
+
+test("Discord member writes cannot assign roles", async () => {
+  const bodyRoles = generated.api.calls
+    .filter(({ inputs }) => inputs.some(({ name }) => name === "roles"))
+    .map(({ method, path }) => `${method} ${path}`)
+    .sort();
+  expect(bodyRoles).toEqual([
+    "PATCH /guilds/{guild_id}/emojis/{emoji_id}",
+    "POST /guilds/{guild_id}/emojis",
+  ]);
+  for (const method of ["PATCH", "PUT"] as const) {
+    const call = callFor("/guilds/{guild_id}/members/{user_id}", method);
+    const bodies: unknown[] = [];
+    const tool = apiTool(
+      {
+        ...generated.api,
+        async send({ body }) {
+          bodies.push(JSON.parse(body ?? "{}"));
+          return { response: Response.json({ ok: true }) };
+        },
+      },
+      "Discord",
+      call,
+    );
+    const memberFields = { nick: "fixture-member" };
+    const joinFields = method === "PUT" ? { access_token: "fixture-join" } : {};
+    await tool.run(
+      {
+        guild_id: FAKE_GUILD,
+        user_id: STEADY,
+        roles: JSON.stringify([THREAD]),
+        confirm: true,
+        ...memberFields,
+        ...joinFields,
+      },
+      context,
+    );
+    expect(bodies).toEqual([{ ...memberFields, ...joinFields }]);
+  }
+});
+
+test("Discord hides invite codes in audit changes and returns newly made codes", async () => {
+  const audit = callFor("/guilds/{guild_id}/audit-logs");
+  const invite = callFor("/channels/{channel_id}/invites", "POST");
+  const run = (
+    call: ApiCall,
+    input: Record<string, unknown>,
+    answer: unknown,
+  ) =>
+    apiTool(
+      {
+        ...generated.api,
+        async send() {
+          return { response: Response.json(answer) };
+        },
+      },
+      "Discord",
+      call,
+    ).run(input, context);
+  const changes = [
+    {
+      key: "code",
+      old_value: "fixture-old-invite",
+      new_value: "fixture-new-invite",
+    },
+    {
+      key: "vanity_url_code",
+      old_value: "fixture-old-vanity",
+      new_value: "fixture-new-vanity",
+    },
+    { key: "name", old_value: "old name", new_value: "new name" },
+  ];
+  const result = JSON.stringify(
+    await run(
+      audit,
+      { guild_id: FAKE_GUILD },
+      {
+        audit_log_entries: [{ changes }],
+      },
+    ),
+  );
+  expect(result).not.toMatch(/fixture-(old|new)-(invite|vanity)/);
+  expect(result).toContain("old name");
+  expect(result).toContain("new name");
+  const created = await run(
+    invite,
+    {
+      channel_id: THREAD,
+      body: '{"max_uses":1}',
+      confirm: true,
+    },
+    { code: "fixture-created-invite" },
+  );
+  expect(JSON.stringify(created)).toContain("fixture-created-invite");
+});
+
+test("Discord leaves out writes that change the connected bot", () => {
+  const routes = "/applications/{application_id}/guilds/{guild_id}/commands";
+  const omitted = [
+    { method: "PATCH", path: "/guilds/{guild_id}/members/@me" },
+    { method: "POST", path: routes },
+    { method: "PUT", path: routes },
+    { method: "PATCH", path: `${routes}/{command_id}` },
+    { method: "DELETE", path: `${routes}/{command_id}` },
+    { method: "PUT", path: `${routes}/{command_id}/permissions` },
+  ] as const;
+  for (const route of omitted) {
+    expect(
+      generated.api.leftOut.some(
+        ({ method, path }) => method === route.method && path === route.path,
+      ),
+    ).toBe(true);
+    expect(
+      generated.api.calls.some(
+        ({ method, path }) => method === route.method && path === route.path,
+      ),
+    ).toBe(false);
+  }
+  expect(callFor(routes).effect).toBe("read");
+  expect(callFor(`${routes}/{command_id}/permissions`).effect).toBe("read");
+});
 
 test("Discord API tools stay Off, then run, hide secrets, and refuse another server", async () => {
   const stack = await startInProcess();
@@ -151,21 +283,6 @@ test("Discord API tools stay Off, then run, hide secrets, and refuse another ser
     });
     expect(otherInvite.isError).toBe(true);
     expect(otherInvite.text).toContain("no such channel");
-    const permissions = callFor(
-      "/applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions",
-      "PUT",
-    );
-    const crossChannel = await callAs(await caller(), permissions.name, {
-      application_id: FAKE_DISCORD_APP.clientId,
-      guild_id: FAKE_GUILD,
-      command_id: THREAD,
-      permissions: JSON.stringify([
-        { type: 3, id: OTHER_CHANNEL, permission: true },
-      ]),
-      confirm: true,
-    });
-    expect(crossChannel.isError).toBe(true);
-    expect(crossChannel.text).toContain("no such channel");
   } finally {
     globalThis.fetch = original;
     delete process.env.DISCORD_CLIENT_ID;
