@@ -91,10 +91,7 @@ function walk(
       const method = object(raw);
       const http = text(method.httpMethod).toUpperCase() as ApiMethod;
       if (!METHODS.has(http)) continue;
-      const path = `/${prefix}${text(method.path)}`
-        .replace(/\/{2,}/g, "/")
-        .replace(/:search$/g, "/searchCall")
-        .replace(/:([A-Za-z]+)$/g, "/$1");
+      const path = `/${prefix}${text(method.path)}`.replace(/\/{2,}/g, "/");
       const parameters = object(method.parameters);
       const inputs: ApiInput[] = [];
       for (const [name, paramRaw] of Object.entries(parameters).sort(

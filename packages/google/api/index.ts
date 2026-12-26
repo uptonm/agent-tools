@@ -7,7 +7,7 @@ import { send } from "./send";
 
 const file = saved as {
   calls: ApiConnector["calls"];
-  leftOut: NonNullable<ApiConnector["leftOut"]>;
+  leftOut: ApiConnector["leftOut"];
 };
 
 export const api: ApiConnector = {

@@ -176,7 +176,7 @@ Nobody reads 7,476 calls. The rules are short, everything unsure is a Write, and
 | POST, when its title starts with a reading verb **and** its path ends in one: "Query metrics" at `/query`          | **Reads**                               |
 | Everything else                                                                                                    | **Writes**                              |
 
-- **The verb counts only as the first word of the title.** The last part of a path also holds nouns: "List issue fields" and "Get a domain's transfer status" are Reads.
+- **The verb counts only as the first word of the title.** Labels in front, such as `Deprecated:`, `[Deprecated]` or `Closed -`, are skipped, and a trailing `s` is ignored, so "Generates" is `generate`. The last part of a path also holds nouns: "List issue fields" and "Get a domain's transfer status" are Reads.
 - **`effect`:** DELETE, PUT and PATCH are `destructive`. POST is `write`, unless its title starts with a verb that replaces or removes, such as "Reset", "Revoke" or "Cancel". For GraphQL, the verb in the field's name decides.
 
 **The careful words.** Every API tool that isn't a Read has some, the first that fits:
@@ -407,6 +407,19 @@ What every one of them has:
 - **The work is the groups:** 618 tags into about 31, by what somebody would be trusted with. "DNS", "Tunnels", "Access: who may open an address", "Buying domains" and "Money" each stand alone.
 - **The rest by rule:** 23 GETs that may change something, 104 POSTs that may only look, 26 calls that make a key, 179 answers with a secret, and 219 rights that we don't ask for.
 - **`api/own.ts`** refuses a DNS record or a tunnel's address of Agent Tools' own hosts, with `ownHosts()`.
+
+## Add API tools to a connector
+
+For whoever builds the next ones. Copy Spotify.
+
+1. **Write the four files** next to the connector: `api/config.ts`, `api/groups.ts`, `api/never.ts`, and `api/send.ts`. `ours` lists each call that a tool of ours already makes. `never` returns why a call must not exist. The generator asks `never` with the template, such as `/users/{user_id}`, and the runner asks it again with the real path, such as `/users/@me`.
+2. **Cut the groups** in `groups.ts`. A group's name starts with the service and never changes. A group that must not be on Allow has `mostIs: "ask"`.
+3. **Run** `bun run api-tools <service>`. It writes `calls.json` with `leftOut` and one line for each call, plus `names.json`, `description.json` and `odd-reads.json`. Read the printed lists. Go through `oddReads` once by hand, and put what changes something in `writeGets`, each with a reason.
+4. **Pass `leftOut` on** in `api/index.ts`, as Spotify does. A connector that forgets it does not type-check.
+5. **Leave out a GET that gives out a key,** unless `safe` lists it with a reason. Name a POST that only looks in `readPosts`, each with a reason. Name a GET that changes something in `writeGets`, each with a reason. A path input is a string or a number. A body the reader cannot read, or a required header without one fixed value, is left out. A required header is sent only when `headers` names it, and never `Authorization`, `Cookie`, `Host` or a method override. Several official descriptions go in `urls`. A path such as `{id}:verb` is kept as it is.
+6. **Hide a field** that is only a secret for this service with `secretField`.
+7. **Load it** from the connector with `api: () => import("./api").then(...)`.
+8. **An update** is `bun run api-tools <service> --update`. What came or changed is Off.
 
 ## Taking in an update
 

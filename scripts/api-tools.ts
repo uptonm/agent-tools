@@ -15,29 +15,25 @@ const folder = join(import.meta.dir, "..", "packages", service, "api");
 const { config }: { config: ApiConfig } = await import(
   join(folder, "config.ts")
 );
-const address = new URL(config.url);
-if (address.protocol !== "https:" || address.username || address.password) {
-  throw new Error("An API description needs a public HTTPS address.");
-}
-const response = await fetch(address, { signal: AbortSignal.timeout(30_000) });
-if (!response.ok)
-  throw new Error(`The description returned ${response.status}.`);
-let source = await response.text();
-if (service === "google") {
-  const rest = [
-    "https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest",
-    "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest",
-    "https://www.googleapis.com/discovery/v1/apis/docs/v1/rest",
-    "https://www.googleapis.com/discovery/v1/apis/sheets/v4/rest",
-  ];
-  const documents = [JSON.parse(source)];
-  for (const url of rest) {
-    const next = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-    if (!next.ok) throw new Error(`The description returned ${next.status}.`);
-    documents.push(JSON.parse(await next.text()));
+const addresses = (config.urls ?? [config.url]).map((url) => {
+  const address = new URL(url);
+  if (address.protocol !== "https:" || address.username || address.password) {
+    throw new Error("An API description needs a public HTTPS address.");
   }
-  source = JSON.stringify({ documents });
-}
+  return address;
+});
+const sources = await Promise.all(
+  addresses.map(async (address) => {
+    const response = await fetch(address, {
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok)
+      throw new Error(`The description returned ${response.status}.`);
+    return response.text();
+  }),
+);
+const source = sources.length === 1 ? sources[0] : sources;
+if (!source) throw new Error("An API description is missing.");
 
 const file = (name: string) => Bun.file(join(folder, `${name}.json`));
 const savedCalls = (await file("calls").exists())
@@ -69,6 +65,10 @@ await Bun.write(
   file("description"),
   `${JSON.stringify(result.description, null, 2)}\n`,
 );
+await Bun.write(
+  join(folder, "odd-reads.json"),
+  `${JSON.stringify(result.oddReads, null, 2)}\n`,
+);
 
 function report(heading: string, lines: readonly string[]) {
   console.log(`${heading} (${lines.length})`);
@@ -84,6 +84,7 @@ console.log(
   `${service}: ${result.calls.length} tools, update ${result.description.update}\n`,
 );
 report("GET or HEAD treated as Writes", result.writeGets);
+report("GET that stays a read with an unusual first word", result.oddReads);
 report("POST treated as Reads", result.readPosts);
 report("Makes a key", result.makesKeys);
 report("Calls left out", result.omitted);

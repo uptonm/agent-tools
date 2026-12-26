@@ -89,6 +89,42 @@ function typeOf(schema: Node): ApiInputType {
   );
 }
 
+function pathType(schema: Node): ApiInputType {
+  const type = typeOf(schema);
+  return type === "integer" || type === "number" ? type : "string";
+}
+
+function fixedHeader(schema: Node): string | undefined {
+  if (typeof schema.const === "string" || typeof schema.const === "number")
+    return String(schema.const);
+  const choices = list(schema.enum);
+  if (choices.length !== 1) return undefined;
+  const [only] = choices;
+  return typeof only === "string" || typeof only === "number"
+    ? String(only)
+    : undefined;
+}
+
+const FORBIDDEN_HEADERS = new Set([
+  "authorization",
+  "cookie",
+  "host",
+  "x-http-method-override",
+  "x-http-method",
+  "x-method-override",
+]);
+
+export const headerAllowed = (
+  name: string,
+  allowed: readonly string[] | undefined,
+) => {
+  const key = name.toLowerCase();
+  return (
+    !FORBIDDEN_HEADERS.has(key) &&
+    (allowed ?? []).some((each) => each.toLowerCase() === key)
+  );
+};
+
 function inputOf(
   resolve: Resolve,
   name: string,
@@ -98,7 +134,7 @@ function inputOf(
   description?: string,
 ): ApiInput {
   const schema = resolve(raw);
-  const type = typeOf(schema);
+  const type = at === "path" ? pathType(schema) : typeOf(schema);
   const choices = strings(schema.enum);
   const minimum = number(schema.minimum);
   const maximum = number(schema.maximum);
@@ -122,56 +158,66 @@ function inputOf(
 function bodyOf(resolve: Resolve, op: Node) {
   const body = resolve(op.requestBody);
   const content = object(body.content);
-  const media =
-    MEDIA.find((each) => each in content) ??
-    ("multipart/form-data" in content ? "application/json" : undefined);
+  const media = MEDIA.find((each) => each in content);
   if (!media) {
-    if (Object.keys(content).length > 0)
-      throw new Error("Unsupported OpenAPI request body.");
+    if (Object.keys(content).length > 0 || body.required === true)
+      return { inputs: [], skip: "the body cannot be read" };
     return { inputs: [] };
   }
-  const payload = media in content ? media : "multipart/form-data";
-  const schema = resolve(object(content[payload]).schema);
+  const schema = resolve(object(content[media]).schema);
   const props = Object.entries(object(schema.properties));
-  return {
-    media,
-    inputs:
-      props.length && !BRANCHES.some((branch) => schema[branch])
-        ? props.map(([name, raw]) =>
-            inputOf(
+  const inputs =
+    props.length && !BRANCHES.some((branch) => schema[branch])
+      ? props.map(([name, raw]) =>
+          inputOf(
+            resolve,
+            name,
+            "body",
+            raw,
+            strings(schema.required).includes(name),
+          ),
+        )
+      : [
+          {
+            ...inputOf(
               resolve,
-              name,
               "body",
-              raw,
-              strings(schema.required).includes(name),
+              "body",
+              schema,
+              body.required === true,
+              text(body.description),
             ),
-          )
-        : [
-            {
-              ...inputOf(
-                resolve,
-                "body",
-                "body",
-                schema,
-                body.required === true,
-                text(body.description),
-              ),
-              whole: true as const,
-            },
-          ],
-  };
+            whole: true as const,
+          },
+        ];
+  if (body.required === true && inputs.length === 0)
+    return { inputs: [], skip: "the body cannot be read" };
+  return { media, inputs };
 }
 
-function parametersOf(resolve: Resolve, ...parameters: unknown[]): ApiInput[] {
+function parametersOf(
+  resolve: Resolve,
+  allowed: readonly string[] | undefined,
+  ...parameters: unknown[]
+) {
   const picked = new Map<string, ApiInput>();
+  const headers: Record<string, string> = {};
   for (const raw of parameters.flatMap(list)) {
     const param = resolve(raw);
     const { name, in: at } = param;
     if (typeof name !== "string")
       throw new Error("An OpenAPI parameter has no name.");
+    if (at === "header") {
+      if (!param.required) continue;
+      const value = fixedHeader(resolve(param.schema));
+      if (value === undefined || !headerAllowed(name, allowed))
+        return { inputs: [], headers, skip: `required header ${name}` };
+      headers[name] = value;
+      continue;
+    }
     if (at !== "path" && at !== "query") {
       if (param.required)
-        throw new Error(`Unsupported required parameter ${name}.`);
+        return { inputs: [], headers, skip: `required ${String(at)} ${name}` };
       continue;
     }
     picked.set(
@@ -186,7 +232,7 @@ function parametersOf(resolve: Resolve, ...parameters: unknown[]): ApiInput[] {
       ),
     );
   }
-  return [...picked.values()];
+  return { inputs: [...picked.values()], headers };
 }
 
 function answerFields(resolve: Resolve, op: Node) {
@@ -248,9 +294,14 @@ export interface Operation extends ApiRoute, ApiRead {
   readonly old: boolean;
   readonly hasSecret: boolean;
   readonly media?: ApiMedia;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly skip?: string;
 }
 
-export function readOpenApi(source: string): {
+export function readOpenApi(
+  source: string,
+  allowedHeaders?: readonly string[],
+): {
   version: string;
   operations: Operation[];
 } {
@@ -266,6 +317,13 @@ export function readOpenApi(source: string): {
         if (!node) return [];
         const op = resolve(node);
         const body = bodyOf(resolve, op);
+        const params = parametersOf(
+          resolve,
+          allowedHeaders,
+          item.parameters,
+          op.parameters,
+        );
+        const skip = body.skip ?? params.skip;
         const security = list(op.security ?? doc.security).map((each) =>
           Object.values(object(each)).flatMap(strings).sort(),
         );
@@ -278,14 +336,15 @@ export function readOpenApi(source: string): {
             description: text(op.description),
             tags: strings(op.tags),
             ...body,
-            inputs: separateInputs([
-              ...parametersOf(resolve, item.parameters, op.parameters),
-              ...body.inputs,
-            ]),
+            inputs: separateInputs([...params.inputs, ...body.inputs]),
             ...answerFields(resolve, op),
             old: op.deprecated === true,
             needs: [...new Set(security.flat())].sort(),
             ...(security.length > 1 && { alternatives: security }),
+            ...(Object.keys(params.headers).length > 0 && {
+              headers: params.headers,
+            }),
+            ...(skip && { skip }),
           },
         ];
       });

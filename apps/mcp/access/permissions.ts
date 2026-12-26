@@ -35,6 +35,15 @@ type ToolPlace = Pick<Tool, "name" | "startsOff"> & {
   readonly fromApi?: ApiToolAccess | undefined;
 };
 
+/** Allow on a group without Allow counts as Ask, whatever is saved. */
+export const withinMost = (
+  setting: Setting,
+  mostIs: ApiToolAccess["mostIs"],
+): Setting => (mostIs === "ask" && setting === "allow" ? "ask" : setting);
+
+export const mayAlwaysAllow = (tool: Pick<Tool, "fromApi">) =>
+  tool.fromApi?.mostIs !== "ask";
+
 /** The tool's own setting, otherwise its group or column, otherwise Off. */
 export function settingOf(
   { columns, tools, toolVersions, groups }: Permissions,
@@ -49,10 +58,11 @@ export function settingOf(
     if (!validVersion(since) || !service || !group.startsWith(`${service}/`))
       return "off";
     if (own === "off") return "off";
-    if (own && toolVersions?.get(tool.name) === since) return own;
+    if (own && toolVersions?.get(tool.name) === since)
+      return withinMost(own, tool.fromApi.mostIs);
     const saved = groups?.get(group);
     return saved && validVersion(saved.upTo) && since <= saved.upTo
-      ? saved[column]
+      ? withinMost(saved[column], tool.fromApi.mostIs)
       : "off";
   }
   return (

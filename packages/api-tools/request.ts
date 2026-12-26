@@ -8,7 +8,18 @@ import type {
 import { postRead, routeShape, safeRead } from "./classify";
 import { requestValue } from "./input";
 
-const variable = /^\{([a-zA-Z0-9_.-]+)\}$/;
+const namedRead = (api: ApiConnector, call: ApiCall) =>
+  call.method === "POST" &&
+  api.config.readPosts?.some(
+    (route) => route.method === "POST" && route.path === call.path,
+  ) === true;
+
+const hasColonVerb = (api: ApiConnector) =>
+  [...api.calls, ...api.config.ours, ...api.leftOut].some((route) =>
+    /\{[a-zA-Z0-9_.-]+\}:/.test(route.path),
+  );
+
+const variable = /^\{([a-zA-Z0-9_.-]+)\}(?::([A-Za-z0-9._-]+))?$/;
 const segmentsOf = (path: string) => path.split("/").slice(1);
 
 function invalidPath(): never {
@@ -37,19 +48,43 @@ function checkPath(
 ) {
   const target = segmentsOf(given).map((part) => part.toLowerCase());
   const current = segmentsOf(template);
+  const piece = (part: string) => {
+    const match = variable.exec(part);
+    if (match) return { variable: true, suffix: match[2]?.toLowerCase() ?? "" };
+    const text = decoded(part).toLowerCase();
+    const colon = text.indexOf(":");
+    return colon > 0
+      ? {
+          variable: false,
+          text: text.slice(0, colon),
+          suffix: text.slice(colon + 1),
+        }
+      : { variable: false, text, suffix: "" };
+  };
   const alsoMatches = (route: ApiRoute) => {
     if (route.method !== method || sameRoute(route, { method, path: template }))
       return false;
     const other = segmentsOf(route.path);
     if (other.length !== target.length) return false;
     return (
-      other.every(
-        (part, i) =>
-          variable.test(part) || decoded(part).toLowerCase() === target[i],
-      ) &&
-      other.some(
-        (part, i) => !variable.test(part) && variable.test(current[i] ?? ""),
-      )
+      other.every((part, i) => {
+        const left = piece(part);
+        const given = target[i] ?? "";
+        if (left.variable)
+          return left.suffix
+            ? given.endsWith(`:${left.suffix}`)
+            : !piece(current[i] ?? "").suffix;
+        const want = left.suffix ? `${left.text}:${left.suffix}` : left.text;
+        return given === want;
+      }) &&
+      other.some((part, i) => {
+        const left = piece(part);
+        const here = piece(current[i] ?? "");
+        return (
+          (!left.variable && here.variable) ||
+          (left.suffix !== here.suffix && (left.variable || here.variable))
+        );
+      })
     );
   };
   if (
@@ -57,7 +92,7 @@ function checkPath(
     api.config.never({ method, path: given }) ||
     api.calls.some(alsoMatches) ||
     api.config.ours.some(alsoMatches) ||
-    (api.leftOut ?? []).some(alsoMatches)
+    api.leftOut.some(alsoMatches)
   )
     invalidPath();
 }
@@ -79,7 +114,12 @@ export function requestOf(
       "The request is longer than 20,000 characters.",
     );
   }
-  if (call.effect === "read" && !safeRead(call) && !postRead(call, call.title))
+  if (
+    call.effect === "read" &&
+    !safeRead(call) &&
+    !postRead(call, call.title) &&
+    !namedRead(api, call)
+  )
     invalidPath();
   if (!template.startsWith("/") || /[?#\\%]/.test(template)) invalidPath();
   const filled = segmentsOf(template).map((segment) => {
@@ -102,8 +142,12 @@ export function requestOf(
     if (typeof raw !== "string" && typeof raw !== "number")
       return invalidPath();
     const value = decoded(String(raw));
-    if (/[\\/%?#\p{Cc}]/u.test(value)) return invalidPath();
-    return { given: value, sent: pathPart(value) };
+    if (
+      (hasColonVerb(api) ? /[\\/%?#:\p{Cc}]/u : /[\\/%?#\p{Cc}]/u).test(value)
+    )
+      return invalidPath();
+    const verb = match[2] ? `:${match[2]}` : "";
+    return { given: `${value}${verb}`, sent: `${pathPart(value)}${verb}` };
   });
   const given = `/${filled.map(({ given }) => given).join("/")}`;
   const path = `/${filled.map(({ sent }) => sent).join("/")}`;
@@ -144,6 +188,7 @@ export function requestOf(
     path,
     query,
     ...(media && { media }),
+    ...(call.headers && { headers: call.headers }),
     ...(encoded !== undefined && { body: encoded }),
   };
 }

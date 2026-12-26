@@ -20,10 +20,9 @@ const LABELS = {
 };
 
 export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
-  const groupLabel = api.config.groups.find(
-    ({ name }) => name === call.group,
-  )?.label;
-  if (!groupLabel) throw new Error(`No group for ${call.name}.`);
+  const group = api.config.groups.find(({ name }) => name === call.group);
+  if (!group) throw new Error(`No group for ${call.name}.`);
+  const groupLabel = group.label;
   const action = () =>
     `${call.effect === "read" ? "Read" : LABELS[call.method]} · ${label} · ${groupLabel}`;
   const input = schemaOf(call.inputs);
@@ -63,7 +62,11 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
 
   return {
     ...tool,
-    fromApi: { group: call.group, since: call.since },
+    fromApi: {
+      group: call.group,
+      since: call.since,
+      ...(group.mostIs && { mostIs: group.mostIs }),
+    },
     secretInputs,
     apiDetails: {
       inputs: call.inputs,
@@ -83,6 +86,7 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
         ...call.before,
         effect: "read",
         method: "GET",
+        headers: call.before.headers,
       };
       const parsed = schemaOf(current.inputs).safeParse(values);
       if (!parsed.success)

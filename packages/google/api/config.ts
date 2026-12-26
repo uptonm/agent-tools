@@ -5,6 +5,13 @@ import ours from "./ours.json";
 
 export const config: ApiConfig = {
   url: "https://www.googleapis.com/discovery/v1/apis/gmail/v1/rest",
+  urls: [
+    "https://www.googleapis.com/discovery/v1/apis/gmail/v1/rest",
+    "https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest",
+    "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest",
+    "https://www.googleapis.com/discovery/v1/apis/docs/v1/rest",
+    "https://www.googleapis.com/discovery/v1/apis/sheets/v4/rest",
+  ],
   groups,
   group,
   never,
@@ -14,6 +21,29 @@ export const config: ApiConfig = {
       method: "GET",
       path: "/drive/v3/changes/startPageToken",
       reason: "A page token for listing later changes, not a secret.",
+    },
+  ],
+  readPosts: [
+    {
+      method: "POST",
+      path: "/drive/v3/files/{fileId}/download",
+      reason: "Starts a download of the file. It does not change the file.",
+    },
+    {
+      method: "POST",
+      path: "/v4/spreadsheets/{spreadsheetId}:getByDataFilter",
+      reason:
+        "Gets the spreadsheet. The body only names which parts to return.",
+    },
+    {
+      method: "POST",
+      path: "/v4/spreadsheets/{spreadsheetId}/developerMetadata:search",
+      reason: "Searches developer metadata. It does not change the sheet.",
+    },
+    {
+      method: "POST",
+      path: "/v4/spreadsheets/{spreadsheetId}/values:batchGetByDataFilter",
+      reason: "Gets cell values. The body only names which ranges to return.",
     },
   ],
 };

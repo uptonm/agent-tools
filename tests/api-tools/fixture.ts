@@ -10,6 +10,16 @@ export const config: ApiConfig = {
     { name: "test/things", label: "Things", careful: "Changes test data" },
   ],
   group: () => "test/things",
-  never: ({ path }) => (path === "/login" ? "sign-in" : undefined),
+  never: ({ path }) =>
+    path === "/login"
+      ? "sign-in"
+      : path === "/lookup/token"
+        ? "gives out a key"
+        : undefined,
   ours: [{ method: "GET", path: "/ours", tools: ["test_get_ours"] }],
+  readPosts: [
+    { method: "POST", path: "/search/run", reason: "only looks up matches" },
+    { method: "POST", path: "/lookup/{part}", reason: "only looks up a part" },
+  ],
+  headers: ["X-Api-Version"],
 };

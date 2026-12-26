@@ -60,6 +60,8 @@ export const groups: readonly ApiGroup[] = [
     name: "discord/moderation",
     label: "Auto-moderation and incidents",
     careful: "Changes protection",
+    mostIs: "ask",
+    note: "No Allow here. These calls can turn off what protects the server.",
   },
   {
     name: "discord/server",

@@ -10,40 +10,6 @@ const connectionFields = {
   },
 } as const;
 
-const CUSTOM = new Set([
-  "resolve",
-  "approve",
-  "cancel",
-  "comment",
-  "decline",
-  "reassign",
-  "start",
-  "disable",
-  "enable",
-  "obliterate",
-  "batchUpdate",
-  "searchCall",
-  "getByDataFilter",
-  "copyTo",
-  "batchClear",
-  "batchClearByDataFilter",
-  "batchGet",
-  "batchGetByDataFilter",
-  "batchUpdateByDataFilter",
-  "clear",
-  "append",
-]);
-
-function googlePath(path: string): string {
-  const parts = path.split("/");
-  const last = parts.at(-1) ?? "";
-  if (!CUSTOM.has(last) || parts.length < 2) return path;
-  parts[parts.length - 2] =
-    `${parts.at(-2)}:${last === "searchCall" ? "search" : last}`;
-  parts.pop();
-  return parts.join("/");
-}
-
 function hostOf(path: string): string {
   if (path.startsWith("/gmail/")) return "https://gmail.googleapis.com";
   if (path.startsWith("/calendar/")) return "https://www.googleapis.com";
@@ -59,11 +25,12 @@ export const send: ApiConnector["send"] = async (request, context) => {
     throw new ToolError("invalid_input", "Invalid Google API path.");
   }
   const { accessToken } = await readFields("google", connectionFields, context);
-  const address = new URL(`${hostOf(request.path)}${googlePath(request.path)}`);
+  const address = new URL(`${hostOf(request.path)}${request.path}`);
   address.search = request.query.toString();
   const response = await fetch(address, {
     method: request.method,
     headers: {
+      ...request.headers,
       authorization: `Bearer ${accessToken}`,
       ...(request.media &&
         request.body !== undefined && { "content-type": request.media }),

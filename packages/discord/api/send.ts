@@ -122,6 +122,7 @@ export const send: ApiConnector["send"] = async (request, context) => {
   const response = await fetch(address, {
     method: request.method,
     headers: {
+      ...request.headers,
       authorization: `Bot ${botToken}`,
       ...(request.media &&
         request.body !== undefined && { "content-type": request.media }),

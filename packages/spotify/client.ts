@@ -23,6 +23,7 @@ export async function sendApiRequest(
   const response = await fetch(address, {
     method: request.method,
     headers: {
+      ...request.headers,
       authorization: `Bearer ${token}`,
       ...(request.media &&
         request.body !== undefined && { "content-type": request.media }),

@@ -6,7 +6,16 @@ import type {
   ApiRead,
   ApiRoute,
 } from "@agent-tools/internal/api";
-import { classify, namesKey, routeKey, routeShape, safeRead } from "./classify";
+import {
+  classify,
+  firstWord,
+  knownWord,
+  namesKey,
+  reads,
+  routeKey,
+  routeShape,
+  safeRead,
+} from "./classify";
 import { readDescription } from "./read";
 import type { Operation } from "./read/openapi";
 
@@ -51,6 +60,7 @@ function matters(next: ApiCall, old: ApiCall): boolean {
     needs,
     alternatives,
     inputs,
+    headers,
   }: ApiCall) =>
     JSON.stringify([
       effect,
@@ -59,6 +69,9 @@ function matters(next: ApiCall, old: ApiCall): boolean {
       needs,
       alternatives,
       inputs.map(({ name, at }) => `${at}:${name}`).sort(),
+      Object.entries(headers ?? {})
+        .map(([name, value]) => `${name.toLowerCase()}:${value}`)
+        .sort(),
     ]);
   return (
     policy(next) !== policy(old) ||
@@ -77,15 +90,24 @@ const uniqueDescriptions = (calls: ApiCall[]) => {
   );
 };
 
-function previewOf(op: Operation): ApiRead {
-  const { inputs, leavesOut, needs, alternatives } = op;
-  return { inputs, leavesOut, needs, ...(alternatives && { alternatives }) };
+function previewOf(call: ApiCall): ApiRead {
+  const { inputs, leavesOut, needs, alternatives, headers } = call;
+  return {
+    inputs,
+    leavesOut,
+    needs,
+    ...(alternatives && { alternatives }),
+    ...(headers && { headers }),
+  };
 }
+
+const savedOf = ({ description: _description, ...op }: Operation) =>
+  JSON.stringify(op);
 
 export function generate(
   service: string,
   config: ApiConfig,
-  source: string,
+  source: string | readonly string[],
   date: string,
   {
     previous,
@@ -97,13 +119,31 @@ export function generate(
     handmade?: readonly Tool[];
   } = {},
 ) {
-  const hash = hashOf(source);
+  const sources = typeof source === "string" ? [source] : [...source];
+  const hash = hashOf(sources.join("\n"));
   if (previous && !update && previous.description.hash !== hash) {
     throw new Error("The description changed. Run with --update.");
   }
   const revision = (previous?.description.update ?? 0) + 1;
 
-  const { version, operations } = readDescription(source);
+  const parsed = sources.map((text) => readDescription(text, config.headers));
+  const version = parsed.map(({ version }) => version).join(", ");
+  const seen = new Map<string, Operation[]>();
+  for (const op of parsed.flatMap(({ operations }) => operations)) {
+    const shape = routeShape(op);
+    seen.set(shape, [...(seen.get(shape) ?? []), op]);
+  }
+  const operations = [...seen.values()].flatMap((group) => {
+    const [first, ...rest] = group;
+    if (!first || rest.length === 0) return group;
+    const same = rest.every((op) => savedOf(op) === savedOf(first));
+    return same
+      ? [first]
+      : group.map((op) => ({
+          ...op,
+          skip: "the same route is described more than once",
+        }));
+  });
   const history = new Map(
     previous?.calls.map((call) => [routeShape(call), call]),
   );
@@ -115,29 +155,53 @@ export function generate(
   );
   const safe = new Set((config.safe ?? []).map(routeShape));
   const ownTools = new Map(handmade.map((tool) => [tool.name, tool]));
-  const cases = operations.map((op) => {
+  for (const route of config.writeGets ?? []) {
+    if (
+      !operations.some(
+        (op) => op.method === route.method && op.path === route.path,
+      )
+    )
+      throw new Error(`No call for ${routeKey(route)}.`);
+  }
+  const skipped: string[] = [];
+  const cases = operations.flatMap((op) => {
+    if (op.skip) {
+      skipped.push(`${routeKey(op)} — ${op.skip}`);
+      return [];
+    }
     const group = config.group(op, op.tags);
     const words = groups.get(group);
     if (!words || !group.startsWith(`${service}/`))
       throw new Error(`No group for ${routeKey(op)}.`);
-    return {
-      op,
-      group,
-      ...classify(op, words.careful),
-      never: config.never(op),
-    };
+    return [
+      {
+        op,
+        group,
+        ...classify(
+          op,
+          words.careful,
+          config.readPosts?.some(
+            (route) =>
+              route.method === "POST" &&
+              op.method === "POST" &&
+              route.path === op.path,
+          ),
+          config.writeGets?.some(
+            (route) =>
+              (route.method === "GET" || route.method === "HEAD") &&
+              op.method === route.method &&
+              route.path === op.path,
+          ),
+        ),
+        never: config.never(op),
+      },
+    ];
   });
-  const reads = new Map(
-    cases
-      .filter(
-        ({ op, effect, never }) =>
-          op.method === "GET" && effect === "read" && !never,
-      )
-      .map(({ op }) => [op.path, op]),
-  );
-  const omitted: string[] = [];
+  const omitted: string[] = [...skipped];
   const keyReads: string[] = [];
-  const leftOut: ApiRoute[] = [];
+  const leftOut: ApiRoute[] = operations.flatMap((op) =>
+    op.skip ? [{ method: op.method, path: op.path }] : [],
+  );
   const calls = cases.flatMap(
     ({ op, group, title, effect, careful, never }): ApiCall[] => {
       const key = routeKey(op);
@@ -182,7 +246,6 @@ export function generate(
           );
         })?.[1] ?? nameFor(service, op, taken);
       const name = names[key];
-      const before = reads.get(op.path);
       const {
         method,
         path,
@@ -192,6 +255,7 @@ export function generate(
         needs,
         alternatives,
         media,
+        headers,
       } = op;
       const call: ApiCall = {
         name,
@@ -202,15 +266,15 @@ export function generate(
         effect,
         careful,
         group,
+        ...(headers && { headers }),
         since: revision,
         inputs,
         leavesOut,
         needs,
-        showsNow: before !== undefined,
+        showsNow: false,
         old,
         ...(alternatives && { alternatives }),
         ...(media && { media }),
-        ...(before && effect !== "read" && { before: previewOf(before) }),
       };
       const last = history.get(shape);
       return [
@@ -221,9 +285,24 @@ export function generate(
       ];
     },
   );
-  const sorted = uniqueDescriptions(calls).sort((a, b) =>
+  const kept = uniqueDescriptions(calls).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
+  const previews = new Map(
+    kept
+      .filter((call) => call.method === "GET" && call.effect === "read")
+      .map((call) => [call.path, call]),
+  );
+  const sorted = kept.map((call) => {
+    const before = previews.get(call.path);
+    return before && call.effect !== "read"
+      ? {
+          ...call,
+          showsNow: true,
+          before: previewOf(before),
+        }
+      : call;
+  });
   const added = sorted.filter((call) => !history.has(routeShape(call)));
   const changed = sorted.filter(
     (call) =>
@@ -251,6 +330,14 @@ export function generate(
     removed,
     omitted,
     keyReads,
+    oddReads: sorted
+      .filter((call) => {
+        if (call.method !== "GET" && call.method !== "HEAD") return false;
+        if (call.effect !== "read") return false;
+        const verb = firstWord(call.title);
+        return verb !== "" && !knownWord(reads, verb);
+      })
+      .map(routeKey),
     leftOut: leftOut.sort((a, b) =>
       `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`),
     ),
