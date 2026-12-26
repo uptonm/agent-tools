@@ -14,7 +14,7 @@ export const config: ApiConfig = {
       method: "GET",
       path: "/v1/global-config/{edgeConfigId}/item/{edgeConfigItemKey}",
       reason:
-        "The path names a Global Config item, not a credential. The answer is that item.",
+        "The key is the lookup name for an Edge Config item. The API returns the stored item.",
     },
   ],
   readPosts: [
@@ -32,6 +32,19 @@ export const config: ApiConfig = {
       method: "POST",
       path: "/v1/registrar/domains/search",
       reason: "only looks up whether a domain can be bought",
+    },
+  ],
+  writeGets: [
+    {
+      method: "GET",
+      path: "/v2/sandboxes/{name}",
+      reason: "Resume can create a new sandbox session from a snapshot.",
+    },
+    {
+      method: "GET",
+      path: "/v2/sandboxes",
+      reason:
+        "Listing recovers overdue sandbox sessions before returning them.",
     },
   ],
 };

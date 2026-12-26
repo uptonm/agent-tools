@@ -69,6 +69,28 @@ function callFor(path: string, method: ApiCall["method"] = "GET") {
   return call;
 }
 
+test("sandbox recovery is a write and drain credential reads are left out", () => {
+  for (const path of ["/v2/sandboxes", "/v2/sandboxes/{name}"]) {
+    expect(callFor(path).effect).toBe("write");
+  }
+  for (const path of [
+    "/v1/drains",
+    "/v1/drains/{id}",
+    "/v1/log-drains",
+    "/v1/log-drains/{id}",
+    "/v2/integrations/log-drains",
+  ]) {
+    expect(generated.api.leftOut).toContainEqual({ method: "GET", path });
+    expect(generated.api.config.never({ method: "GET", path })).toBeDefined();
+    expect(
+      generated.api.calls.some(
+        (call) => call.method === "GET" && call.path === path,
+      ),
+    ).toBe(false);
+  }
+  expect(callFor("/v1/drains/{id}", "PATCH").before).toBeUndefined();
+});
+
 test("Vercel API access, the own project, secrets and a missing group through MCP", async () => {
   const stack = await startWithOwnHosts();
   const original = globalThis.fetch;
@@ -199,6 +221,14 @@ test("Vercel API access, the own project, secrets and a missing group through MC
       slug: "agent-tools",
     });
     expect(ownByQuery.isError).toBe(true);
+    const accessGroup = callFor("/v1/access-groups", "POST");
+    const ownByBody = await callAs(await caller(), accessGroup.name, {
+      name: "new-group",
+      projects: JSON.stringify([{ projectId: "prj_agent-tools" }]),
+      confirm: true,
+    });
+    expect(ownByBody.isError).toBe(true);
+    expect(ownByBody.text).toContain("Agent Tools itself");
 
     await app.changePermissions(OWNER, id, {
       tool: user.name,
