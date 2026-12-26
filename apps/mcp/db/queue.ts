@@ -265,6 +265,8 @@ function toRun(row: Row) {
     ...plain,
     text: open("text", encryptedText) ?? "",
     question: open("question", encryptedQuestion),
+    // Sealed anew each time, so it also tells the same words from words that were asked again.
+    sealedQuestion: encryptedQuestion,
     answer: open("answer", encryptedAnswer),
     report: open("report", encryptedReport),
   };
@@ -534,13 +536,14 @@ export type RunChange = Partial<
 /**
  * Changes a run that's still in one of these states, in one step. False, and
  * nothing changed, when it isn't: then somebody else was faster. With
- * `lastWords`, it also has to have exactly those still.
+ * `asRead`, it also has to wait for the same thing still: the question and the
+ * request that it had when it was read.
  */
 export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
-  lastWords?: string,
+  asRead?: Pick<Run, "lastWords" | "sealedQuestion">,
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
     ([what, words]) =>
@@ -563,7 +566,11 @@ export async function changeRun(
         eq(runs.userId, userId),
         eq(runs.id, id),
         inArray(runs.state, [...from]),
-        lastWords === undefined ? undefined : eq(runs.lastWords, lastWords),
+        asRead &&
+          and(
+            sql`${runs.lastWords} is not distinct from ${asRead.lastWords}::text`,
+            sql`${runs.encryptedQuestion} is not distinct from ${asRead.sealedQuestion}::text`,
+          ),
       ),
     )
     .returning({ id: runs.id });

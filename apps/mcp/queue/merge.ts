@@ -46,6 +46,7 @@ import {
 import { noteOnSpecs } from "./specs";
 import {
   FIX_CONFLICT,
+  foundByEach,
   NEVER_MAIN,
   readersWords,
   stamp,
@@ -159,10 +160,13 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
     return;
   }
   if (await readPause(userId)) return;
-  const told = (await wrongsOf(author)).filter(({ toldAt }) => toldAt !== null);
+  const wrongs = await wrongsOf(author);
+  const told = wrongs.filter(({ toldAt }) => toldAt !== null);
   const asks = (told.length + 1) % MOST_TRIES === 0;
   if (asks) {
-    if (!(await changeRun(author, ["read"], asksOwner(words)))) return;
+    // Approvals shows all of them, so an answer can be about each.
+    const both = foundByEach(wrongs.slice(-MOST_TRIES));
+    if (!(await changeRun(author, ["read"], asksOwner(both)))) return;
     const text = "Two readers found something wrong with its pull request.";
     const notice = { title: `Task: ${task}`, text };
     await ask(userId, { kind: READ_TWICE, about, notice });

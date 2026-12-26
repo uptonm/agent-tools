@@ -7,6 +7,7 @@ import {
   endedRuns,
   findRun,
   type Picked,
+  type Run,
   readSettings,
   requestOf,
   type Settings,
@@ -258,9 +259,20 @@ async function asking(userId: string, about: string) {
 }
 
 /**
+ * Whose words wait: those of two readers, or the run's own. What's said last
+ * replaces what was asked before. So only one of the two waits, and an answer
+ * to the other one would be handed on under words that it was never for.
+ */
+async function isOfReaders(run: Run) {
+  const found = (await wrongsOf(run)).at(-1)?.report;
+  return !!found && !!run.question?.endsWith(found);
+}
+
+/**
  * Writes the owner's answer to the worker that waits for it. After two
- * readers, it didn't ask anything itself: then what the last one found goes
- * along, or it wouldn't know what the answer is about.
+ * readers, it didn't ask anything itself: then what they found goes along, or
+ * it wouldn't know what the answer is about. The answer is saved only while
+ * the run still waits for exactly this.
  */
 async function sendAnswer(
   { userId, about, version }: Asked,
@@ -270,7 +282,10 @@ async function sendAnswer(
   const run = await asking(userId, about);
   // Answered before, or over.
   if (!run?.workerRun) return undefined;
-  if (version !== stamp(run.id, run.question ?? ""))
+  if (
+    version !== stamp(run.id, run.question ?? "") ||
+    (await isOfReaders(run)) !== isReaders
+  )
     throw changedSince("What it asks");
   if (await readPause(userId)) {
     throw new NotNow(
@@ -280,7 +295,8 @@ async function sendAnswer(
   const now = new Date();
   const going = { state: "works", heardAt: now, toldAt: null } as const;
   const answer = wrote?.trim() ?? "";
-  if (!(await changeRun(run, ["asks"], { ...going, answer }))) {
+  if (!(await changeRun(run, ["asks"], { ...going, answer }, run))) {
+    if (await asking(userId, about)) throw changedSince("What it asks");
     return undefined;
   }
   const said = answer
@@ -289,7 +305,7 @@ async function sendAnswer(
   try {
     const never = run.reads ? NEVER : NEVER_MAIN;
     const text = isReaders
-      ? `A second reader found something wrong with your pull request again. What it found is at the end.\n\n${said}\n\n${never} ${readersWords(run.question ?? "")}`
+      ? `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${said}\n\n${never} ${readersWords(run.question ?? "")}`
       : `${said}\n\n${never}`;
     await workersOf(userId).write(run.workerRun, text);
   } catch (error) {
@@ -312,7 +328,7 @@ async function sendAnswer(
 export const runAsks: DecisionKind<RunWords> = {
   async show({ userId, about }) {
     const run = await asking(userId, about);
-    if (!run) return undefined;
+    if (!run || (await isOfReaders(run))) return undefined;
     return {
       title: `${run.task} waits for your answer`,
       line: "Task",
@@ -400,7 +416,7 @@ export const failedTwice: DecisionKind<RunWords> = {
 export const readTwice: DecisionKind<RunWords> = {
   async show({ userId, about }) {
     const run = await asking(userId, about);
-    if (!run) return undefined;
+    if (!run || !(await isOfReaders(run))) return undefined;
     const wrongs = (await wrongsOf(run)).slice(-MOST_TRIES);
     const tries = wrongs.map(({ model, report: words = "" }) => ({
       ...{ model, words },
