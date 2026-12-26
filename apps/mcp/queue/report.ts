@@ -123,12 +123,14 @@ async function waits(context: ToolContext, said: Report): Promise<string> {
     );
   }
   const told = answered(asked, request);
-  if (!asked.workerRunId && WORKER_SPEC_TOOLS.includes(asked.tool)) {
-    const text = told ?? retrySpecWithRun(run.id);
-    return `${text}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
+  if (asked.retrySpecWithRun) {
+    return `${retrySpecWithRun(run.id)}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
   }
   if (told) {
-    await claimActiveRun(run, calledBy);
+    // A finished unscoped spec may no longer have the input that named a run.
+    if (asked.workerRunId || !WORKER_SPEC_TOOLS.includes(asked.tool)) {
+      await claimActiveRun(run, calledBy);
+    }
     return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
   }
   const waiting = {

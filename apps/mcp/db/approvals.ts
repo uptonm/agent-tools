@@ -34,6 +34,7 @@ import { activity } from "./schema/activity";
 import { agents, pauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
 import { runs } from "./schema/queue";
+import { agentSignIns } from "./schema/sign-ins";
 
 /** Somebody who looks at their phone a few times a day has seen it by then. */
 export const HOURS_TO_DECIDE = 24;
@@ -480,25 +481,38 @@ export async function findAsked(
       tool: string;
       agentId: string;
       workerRunId: string | null;
+      retrySpecWithRun: boolean;
     }
   | undefined
 > {
   if (!UUID.test(id)) return undefined;
   const { status, workerRunId, encryptedInput } = approvals;
+  const specTool = inArray(approvals.tool, WORKER_SPEC_TOOLS);
   const [row] = await db()
     .select({
       ...callFields,
       status,
       workerRunId,
+      cliSignIn: exists(
+        db()
+          .select({ id: agentSignIns.agentId })
+          .from(agentSignIns)
+          .where(
+            and(
+              eq(agentSignIns.userId, approvals.userId),
+              eq(agentSignIns.agentId, approvals.agentId),
+            ),
+          ),
+      ),
       encryptedInput: sql<
         string | null
-      >`case when ${forRun !== undefined} and ${workerRunId} is null and ${inArray(approvals.tool, [...WORKER_RUN_TOOLS, ...WORKER_SPEC_TOOLS])} then ${encryptedInput} end`,
+      >`case when ${workerRunId} is null and (${specTool} or (${forRun !== undefined} and ${inArray(approvals.tool, WORKER_RUN_TOOLS)})) then ${encryptedInput} end`,
     })
     .from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
   if (!row) return undefined;
+  const run = row.workerRunId ?? savedWorkerRun(row);
   if (forRun !== undefined) {
-    const run = row.workerRunId ?? savedWorkerRun(row);
     if (
       (run || WORKER_RUN_TOOLS.includes(row.tool)) &&
       run !== forRun.toLowerCase()
@@ -510,6 +524,11 @@ export async function findAsked(
     tool: row.tool,
     agentId: row.agentId,
     workerRunId: row.workerRunId,
+    retrySpecWithRun:
+      row.status === "waiting" &&
+      row.cliSignIn === true &&
+      !run &&
+      WORKER_SPEC_TOOLS.includes(row.tool),
   };
 }
 

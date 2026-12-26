@@ -354,7 +354,10 @@ async function asMuse(tool: string, input: object = {}) {
   const agent = await app.findAgent(OWNER, muse);
   if (!agent) throw new Error("It's disconnected.");
   // A read takes no confirm.
-  const isRead = tool === LIST || tool.startsWith("approvals_");
+  const isRead =
+    tool === LIST ||
+    tool.startsWith("approvals_") ||
+    WORKER_SPEC_TOOLS.includes(tool);
   const confirm = isRead ? {} : YES;
   return app.callTool(agent, "mcp", tool, { ...input, ...confirm });
 }
@@ -3121,6 +3124,18 @@ test("an unavailable explicit spec run cannot save a request or let an old reque
     agentId: null,
     state: "works",
   });
+  // Finishing the old ordinary approval removes the encrypted input, so an
+  // answer can be announced but cannot be used to claim a different run.
+  await app.setAgentPaused(OWNER, agentId, false);
+  expect(await approveIt(legacy.id)).toBe("done");
+  await app.setAgentPaused(OWNER, agentId, true);
+  expect(ok(await call(REPORT, waitsFor(b.id, legacy.id)))).toMatchObject({
+    content: expect.stringContaining(`agent-tools answer ${legacy.id}`),
+  });
+  expect(await app.findRun(OWNER, b.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
   ok(await other.call(REPORT, fine(b.id)));
   expect(await app.findRun(OWNER, b.id)).toMatchObject({
     agentId: other.agentId,
@@ -3287,6 +3302,45 @@ test("an add for a removed plan leaves the run available to its own worker", asy
     state: "done",
   });
 });
+
+test.each([false, true])(
+  "the queue waits for an MCP spec approval with an explicit run = %s",
+  async (explicitRun) => {
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const { id: run } = await runOf(task);
+    await app.changePermissions(OWNER, muse, {
+      part: "specs",
+      column: "reads",
+      setting: "ask",
+    });
+    const asked = await asMuse("specs_list_specs", explicitRun ? { run } : {});
+    expect(errorOf(asked)).toBe("approval_required");
+    const [, request = ""] = asked.ok
+      ? []
+      : (asked.error.message.match(/request "([^"]+)"/) ?? []);
+    expect(await app.readRequest(OWNER, request)).toMatchObject({
+      workerRunId: null,
+      status: "waiting",
+    });
+    const report = await machine();
+    expect(ok(await report(REPORT, waitsFor(run, request)))).toMatchObject({
+      content:
+        "Noted. Stop now: you're told where you run once the owner has answered.",
+    });
+    await look();
+    expect(await app.findRun(OWNER, run)).toMatchObject({ state: "asks" });
+    expect(written(run)).toEqual([]);
+    expect(await approveIt(request)).toBe("done");
+    await Promise.all([look(), look()]);
+    expect(written(run)).toHaveLength(1);
+    expect(written(run)[0]).toContain(
+      `call ${ANSWER_TOOL.name} with that request`,
+    );
+    expect(written(run)[0]).toContain(request);
+    expect(await app.findRun(OWNER, run)).toMatchObject({ state: "works" });
+  },
+);
 
 test("a worker already waiting for an old spec request can ask with its run while paused", async () => {
   const task = issue("Fix the gate");

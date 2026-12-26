@@ -10,6 +10,7 @@ export interface Asked {
   readonly tool: string;
   readonly agentId: string;
   readonly workerRunId: string | null;
+  readonly retrySpecWithRun: boolean;
 }
 
 /**
