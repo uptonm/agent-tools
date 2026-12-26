@@ -33,6 +33,7 @@ const approvalResults = {
   done: "Answer recorded",
   unknown: "Completion unknown",
 };
+const usagePage = { path: "/usage", icon: "clock", label: "Usage" };
 const calls = days.flatMap(({ calls }) => calls);
 const params = new URLSearchParams(location.search);
 const actorOf = (call: SampleCall) =>
@@ -244,64 +245,48 @@ function Day({ label, calls }: { label: string; calls: SampleCall[] }) {
   );
 }
 
-function Exceptions({ calls }: { calls: SampleCall[] }) {
+function Exceptions({
+  calls,
+  selected,
+  onSelect,
+}: {
+  calls: SampleCall[];
+  selected: string;
+  onSelect: (outcome: string) => void;
+}) {
   const ranks = [
     { id: "awaiting", label: "Needs approval", icon: "clock" },
     { id: "failed", label: "Failed", icon: "error" },
     { id: "unfinished", label: "No end yet", icon: "alert" },
-  ];
-  const sections = ranks
+  ]
     .map((rank) => ({
       ...rank,
-      calls: calls.filter((call) => emphasis(call) === rank.id),
+      count: calls.filter((call) => emphasis(call) === rank.id).length,
     }))
-    .filter((rank) => rank.calls.length);
+    .filter((rank) => rank.count || rank.id === selected);
+
+  if (!ranks.length)
+    return <p className="exceptions-empty quiet">No exceptions in this view</p>;
+
   return (
-    <aside className="exceptions" aria-labelledby="exceptions-title">
-      <div className="feed-heading">
-        <h2 id="exceptions-title">Exceptions</h2>
-        <span>
-          {sections.reduce((count, rank) => count + rank.calls.length, 0)} calls
-        </span>
-      </div>
-      {sections.length ? (
-        sections.map((rank) => (
-          <section
-            className={`exception-group ${rank.id}`}
-            key={rank.id}
-            aria-label={rank.label}
+    <section className="exceptions" aria-labelledby="exceptions-title">
+      <h2 id="exceptions-title">Exceptions</h2>
+      <div className="exception-filters">
+        {ranks.map(({ id, label, icon, count }) => (
+          <Button
+            key={id}
+            size="sm"
+            variant="ghost"
+            icon={icon}
+            className={`exception-filter ${id}`}
+            aria-pressed={selected === id}
+            onClick={() => onSelect(selected === id ? "all" : id)}
           >
-            <div className="exception-band">
-              <Icon name={rank.icon} size={14} />
-              <h3>{rank.label}</h3>
-              <span>{rank.calls.length}</span>
-            </div>
-            <ul>
-              {rank.calls.map((call) => (
-                <li key={call.id}>
-                  <a href={callHref(call.id)}>
-                    <span>
-                      <bdi className="actor">{actorOf(call)}</bdi>{" "}
-                      {description(call)}
-                    </span>
-                    <time dateTime={call.createdAt.toISOString()}>
-                      {clock.format(call.createdAt)}
-                    </time>
-                    {(attributionOf(call) || call.target) && (
-                      <span className="exception-context">
-                        {attributionOf(call) ?? call.target}
-                      </span>
-                    )}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
-      ) : (
-        <p className="quiet exceptions-empty">No exceptions in this view.</p>
-      )}
-    </aside>
+            {label} <span className="exception-count">{count}</span>
+          </Button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -479,14 +464,13 @@ function ActivityList() {
   const [actor, setActor] = useState(params.get("actor") ?? "all");
   const [outcome, setOutcome] = useState(params.get("outcome") ?? "all");
   const scene = params.get("scene");
-  const groups = (scene === "empty" ? [] : days)
+  const matching = (scene === "empty" ? [] : days)
     .map(({ label, calls }) => ({
       label,
       calls: calls.filter(
         (call) =>
           (via === "all" || call.via === via) &&
           (actor === "all" || actorOf(call) === actor) &&
-          (outcome === "all" || emphasis(call) === outcome) &&
           (show === "all" ||
             (tools[call.tool].effect !== "read" &&
               call.errorCode !== "confirmation_required")) &&
@@ -496,6 +480,15 @@ function ActivityList() {
       ),
     }))
     .filter(({ calls }) => calls.length);
+  const groups =
+    outcome === "all"
+      ? matching
+      : matching
+          .map(({ label, calls }) => ({
+            label,
+            calls: calls.filter((call) => emphasis(call) === outcome),
+          }))
+          .filter(({ calls }) => calls.length);
 
   function change(key: string, value: string) {
     const url = new URL(location.href);
@@ -546,22 +539,6 @@ function ActivityList() {
           options={[{ value: "all", label: "Anyone" }, ...actors]}
         />
       </div>
-      <div className="filter">
-        <span>Outcome</span>
-        <Select
-          value={outcome}
-          onChange={(value) => {
-            setOutcome(value);
-            change("outcome", value);
-          }}
-          options={[
-            { value: "all", label: "Any outcome" },
-            { value: "awaiting", label: "Needs approval" },
-            { value: "failed", label: "Failed" },
-            { value: "unfinished", label: "No end yet" },
-          ]}
-        />
-      </div>
     </>
   );
   const filtered =
@@ -591,16 +568,25 @@ function ActivityList() {
               onClick={() => setFilterOpen(true)}
             >
               Filters
-              {via !== "all" ||
-              show !== "all" ||
-              actor !== "all" ||
-              outcome !== "all"
+              {via !== "all" || show !== "all" || actor !== "all"
                 ? " · On"
                 : ""}
             </Button>
           </div>
         </div>
       )}
+      {scene !== "empty" &&
+        scene !== "loading" &&
+        (matching.length > 0 || outcome !== "all") && (
+          <Exceptions
+            calls={matching.flatMap((group) => group.calls)}
+            selected={outcome}
+            onSelect={(value) => {
+              setOutcome(value);
+              change("outcome", value);
+            }}
+          />
+        )}
       {scene === "loading" ? (
         <div role="status" aria-label="Loading activity">
           <Card>
@@ -608,30 +594,27 @@ function ActivityList() {
           </Card>
         </div>
       ) : groups.length ? (
-        <div className="feed-layout">
-          <Exceptions calls={groups.flatMap((group) => group.calls)} />
-          <section className="timeline" aria-labelledby="timeline-title">
-            <div className="feed-heading">
-              <h1 id="timeline-title">Timeline</h1>
-              <span>
-                {groups.reduce((count, group) => count + group.calls.length, 0)}{" "}
-                calls
-              </span>
-            </div>
-            <div className="column-guide" aria-hidden="true">
-              <span>Time</span>
-              <span>Outcome</span>
-              <span>Call</span>
-            </div>
-            {groups.map((group) => (
-              <Day key={group.label} {...group} />
-            ))}
-            <p className="quiet retention">
-              The last 100 {show === "changes" ? "changes" : "calls"}. Calls are
-              kept for 30 days.
-            </p>
-          </section>
-        </div>
+        <section className="timeline" aria-labelledby="timeline-title">
+          <div className="feed-heading">
+            <h1 id="timeline-title">Timeline</h1>
+            <span>
+              {groups.reduce((count, group) => count + group.calls.length, 0)}{" "}
+              calls
+            </span>
+          </div>
+          <div className="column-guide" aria-hidden="true">
+            <span>Time</span>
+            <span>Outcome</span>
+            <span>Call</span>
+          </div>
+          {groups.map((group) => (
+            <Day key={group.label} {...group} />
+          ))}
+          <p className="quiet retention">
+            The last 100 {show === "changes" ? "changes" : "calls"}. Calls are
+            kept for 30 days.
+          </p>
+        </section>
       ) : (
         <EmptyState
           icon="activity"
@@ -684,15 +667,17 @@ export function Sketch() {
             }
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
-              items: modules.map(({ path, icon, label }) => ({
-                id: path,
-                icon,
-                label,
-                href: path === "/activity" ? "/" : undefined,
-                trail: path === "/approvals" && (
-                  <CountBadge count={waiting} label="waiting" />
-                ),
-              })),
+              items: [...modules, ...(title ? [] : [usagePage])].map(
+                ({ path, icon, label }) => ({
+                  id: path,
+                  icon,
+                  label,
+                  href: path === "/activity" ? "/" : undefined,
+                  trail: path === "/approvals" && (
+                    <CountBadge count={waiting} label="waiting" />
+                  ),
+                }),
+              ),
             }))}
           />
         }

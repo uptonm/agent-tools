@@ -1,8 +1,8 @@
 # Activity sketch
 
-UPT-352 pairs an outcome-ranked Exceptions panel with a chronological Timeline. Approval requests, failed calls, and unfinished calls have their own sections. They remain in their original position in the Timeline. Day and hour bands anchor the time rail. Routine calls carry no status chip.
+UPT-352 keeps the Timeline full width. The Exceptions band above it shows counts for approval requests, failed calls, and calls with no recorded end. Selecting a count filters the timeline, and selecting it again clears that outcome. With no exceptions, the band becomes a short status line. Day and hour bands anchor the time rail.
 
-Desktop keeps the two views side by side and exposes the call type, source, caller, and outcome filters. Phones put exceptions first and move those filters to a sheet. Each row opens a call page with the result, approval and answer, and inputs in one record, alongside call metadata. The failure example links to its original approval request. The sampled approver and receipt represent fields the live Activity response does not currently expose.
+Desktop puts call type, source, caller, and search on one toolbar. Phones keep search and open the three filters in a sheet. Each call opens a separate page with its result, approval and answer, inputs, and call metadata. The failure example links to its original approval request. The sampled approver and receipt represent fields the live Activity response does not currently expose. Usage appears in the sketch sidebar.
 
 Run `bun packages/design-kit/docs/sketches/activity/serve.ts` from the repository root. Add `?scene=empty` or `?scene=loading` to the printed address to review those states. The sketch uses made-up calls and local assets.
 

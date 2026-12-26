@@ -51,21 +51,17 @@ body,
   gap: var(--space-12);
 }
 .desktop-filters {
-  gap: var(--space-8) var(--space-20);
-  margin-inline-end: auto;
+  gap: var(--space-6) var(--space-12);
+}
+.desktop-filters .filter {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  gap: var(--space-6);
 }
 .filter > span {
   color: var(--text-muted);
   font: var(--text-control);
 }
-.filter .ls-segment {
-  border-radius: var(--radius-10);
-  flex-wrap: wrap;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.filter .ls-segment button,
 .phone-filter .ls-btn,
 .ls-sheet .ft .ls-btn,
 .ls-sheet .shut {
@@ -528,22 +524,10 @@ body,
   font: var(--text-micro);
 }
 
-.feed-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
-  grid-template-areas: "timeline exceptions";
-  align-items: start;
-  gap: var(--space-16);
-}
 .timeline {
-  grid-area: timeline;
   min-width: 0;
   display: grid;
   gap: var(--space-8);
-}
-.exceptions {
-  grid-area: exceptions;
-  min-width: 0;
 }
 .feed-heading {
   min-height: var(--bar);
@@ -558,73 +542,49 @@ body,
   color: var(--text-strong);
   font: var(--text-heading);
 }
-.exceptions .feed-heading h2 {
-  font: var(--text-ui-strong);
-}
-.exceptions .feed-heading {
-  align-items: center;
-}
-.exception-group {
-  border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-8);
-  margin-bottom: var(--space-8);
-  background: var(--bg-panel);
-}
-.exception-band {
+.exceptions {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-6) var(--space-8);
-  color: var(--text);
-  background: color-mix(in srgb, var(--event-color) 13%, var(--bg-panel));
-  border-radius: var(--radius-8) var(--radius-8) 0 0;
-  border-inline-start: 2px solid var(--event-color);
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: var(--space-4) var(--space-12);
+  padding: var(--space-4) var(--space-8);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-8);
+  background: var(--bg-panel);
 }
-.exception-band h3 {
-  font: var(--text-ui-strong);
-}
-.exception-band .ls-icon {
-  color: var(--event-color);
-  flex: none;
-}
-.exception-band > span {
-  margin-inline-start: auto;
-  font: var(--text-caption);
+.exceptions h2 {
   color: var(--text-muted);
+  font: var(--text-control);
 }
-.exception-group ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.exception-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
   min-width: 0;
 }
-.exception-group li + li {
-  border-top: var(--hairline) solid var(--border-panel);
+.exception-filters .ls-btn.exception-filter {
+  display: inline-flex;
+  gap: var(--space-4);
+  padding-inline: var(--space-6);
+  border-radius: var(--radius-8);
+  border: var(--hairline) solid transparent;
 }
-.exception-group a {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: var(--space-2) var(--space-6);
-  padding: var(--space-8);
-  color: var(--text);
-  text-decoration: none;
-  font: var(--text-ui);
+.exception-filter .ls-icon {
+  color: var(--event-color);
 }
-.exception-group a:hover {
-  background: var(--bg-hover);
+.exception-filters .ls-btn.exception-filter[aria-pressed="true"] {
+  border-color: var(--event-color);
+  background: var(--bg-control-active);
 }
-.exception-group time,
-.exception-context {
+.exception-count {
   color: var(--text-muted);
-  font: var(--text-caption);
-}
-.exception-context {
-  grid-column: 1 / -1;
+  font-variant-numeric: tabular-nums;
 }
 .exceptions-empty {
-  padding: var(--space-8);
-  font: var(--text-ui);
+  padding-inline: var(--space-4);
+  font: var(--text-caption);
 }
 .day-heading {
   background: color-mix(in srgb, var(--info) 8%, var(--bg-panel));
@@ -677,35 +637,6 @@ body,
   padding-top: var(--space-12);
 }
 
-@media (width <= 1080px) {
-  .feed-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "exceptions" "timeline";
-    gap: var(--space-8);
-  }
-  .exception-group {
-    display: grid;
-    grid-template-columns: 8.75rem minmax(0, 1fr);
-    margin-bottom: var(--space-4);
-  }
-  .exception-band {
-    border-radius: var(--radius-8) 0 0 var(--radius-8);
-  }
-  .exception-band > span {
-    display: none;
-  }
-  .exception-context {
-    display: none;
-  }
-  .exception-group a {
-    min-height: var(--touch);
-    align-items: center;
-  }
-  .feed-heading {
-    min-height: 34px;
-  }
-}
-
 @media (width <= 900px) {
   .detail-stack.call-record,
   .detail-stack.call-facts {
@@ -717,30 +648,32 @@ body,
 }
 
 @media (width <= 768px) {
-  .exception-group {
-    grid-template-columns: 6.75rem minmax(0, 1fr);
+  .exceptions {
+    min-height: var(--touch);
+    gap: var(--space-2) var(--space-6);
+    padding-inline: var(--space-6);
   }
-  .exception-band {
-    gap: var(--space-4);
-    padding: var(--space-4) var(--space-6);
-  }
-  .exception-band h3 {
-    font: var(--text-control);
-  }
-  .exception-band .ls-icon {
-    width: 12px;
-  }
-  .exception-group a {
-    font: var(--text-caption);
-  }
-  .exception-group time {
+  .exceptions h2 {
     font: var(--text-micro);
+  }
+  .exception-filters {
+    gap: var(--space-2);
+  }
+  .exception-filters .ls-btn.exception-filter {
+    padding-inline: var(--space-4);
+    font: var(--text-micro);
+  }
+  .exception-filter .ls-icon {
+    width: 11px;
+  }
+  .feed-heading {
+    min-height: 34px;
   }
 }
 
 .column-guide {
   display: grid;
-  grid-template-columns: 5.125rem 7.75rem minmax(0, 1fr);
+  grid-template-columns: 4.625rem 7.75rem minmax(0, 1fr);
   gap: var(--space-8);
   padding: 0 var(--space-12);
   color: var(--text-muted);
