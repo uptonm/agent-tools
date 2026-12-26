@@ -132,6 +132,8 @@ An agent hands over something to look at, and you get a link that opens it here.
 
 `artifacts_provision_r2` starts Off for every agent, independently of the Artifacts Writes column. You can set it to Ask for an agent acting at your request. Each call needs your approval in Agent Tools. A machine CLI sign-in that counts as you cannot use it.
 
+Turning on **Artifact token provisioning** adds two optional permissions to Cloudflare reconnect, **Account API Tokens Edit** and **Workers R2 Storage Bucket Item Edit**. The server uses the existing **Workers R2 Storage Read** permission to find the bucket. If Cloudflare refuses a requested permission before consent, the connector shows the OAuth error and any requested scope IDs Cloudflare names.
+
 The server uses the Cloudflare connector to create one Object Read & Write token for `agent-tools-artifacts`. It saves `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` directly as write-only Secrets in the Vercel project `agent-tools`, for Production, Preview and Development. Agents never carry the secret values. Approvals and Activity show who asked, when, the bucket, and the variables' names, environments and lengths. The agent's result contains the variable names, environments and lengths.
 
 The call refuses if the variables already exist. If the write fails, it removes any variables from that attempt and checks whether it can revoke the original token. If a provider's response is lost or a run is interrupted, Agent Tools checks and retries cleanup before another run can create a token. See [Cloudflare setup](../setup.md#provision-artifact-storage).
