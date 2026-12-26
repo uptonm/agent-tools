@@ -167,6 +167,25 @@ test("Google labels sharing and outbound data and masks mail credentials in appr
       { pkcs12: "fixture-smime-value" },
       "fixture-smime-value",
     ],
+    [
+      "/calendar/v3/calendars/{calendarId}/events/import",
+      {
+        conferenceData: {
+          entryPoints: [
+            {
+              pin: "fixture-pin-value",
+              uri: "https://example.invalid/fixture-pin-value",
+            },
+          ],
+        },
+      },
+      "fixture-pin-value",
+    ],
+    [
+      "/drive/v3/files/{fileId}/watch",
+      { address: "https://example.invalid/fixture-webhook-address" },
+      "fixture-webhook-address",
+    ],
   ] as const) {
     const { name } = callFor(path, "POST");
     const masked = generated.byName

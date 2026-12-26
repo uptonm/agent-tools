@@ -16,7 +16,17 @@ export const config: ApiConfig = {
   group,
   never,
   bodySecret: ({ path }, name) =>
-    path.includes("/smimeInfo") && /^(?:key|pem|pkcs12)$/i.test(name),
+    (path.includes("/smimeInfo") &&
+      /^(?:key|pem|pkcs12|encryptedKeyPassword)$/i.test(name)) ||
+    (path.includes("/settings/sendAs") && name === "password") ||
+    (path.endsWith("/settings/cse/keypairs") &&
+      name === "privateKeyMetadata") ||
+    (/^\/calendar\/v3\/calendars\/[^/]+\/events(?:\/|$)/.test(path) &&
+      /^(?:uri|accessCode|meetingCode|passcode|pin|password|signature)$/i.test(
+        name,
+      )) ||
+    (/\/(?:watch|channels\/stop)$/.test(path) &&
+      (name === "token" || name === "address")),
   careful: ({ method, path }) => {
     if (path.endsWith("/watch")) return "Sends changes to another address";
     if (path.endsWith("/batchDelete")) return "Deletes";
