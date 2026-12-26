@@ -12,6 +12,7 @@ import sys
 import tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from time import monotonic, sleep
 
 
 TIMESTAMP = re.compile(
@@ -28,7 +29,10 @@ TOKEN_FIELDS = (
     "uncachedInputTokens", "cachedInputTokens", "cacheCreationTokens", "outputTokens",
 )
 HISTORY_TTL = timedelta(minutes=15)
+HISTORY_TIMEOUT = 32
+REFRESH_PAUSE = 5
 MAX_REPLY_BYTES = 1_000_000
+HISTORY_ERRORS = (OSError, KeyError, TypeError, ValueError, OverflowError, subprocess.SubprocessError)
 
 
 def quota_timestamp(value):
@@ -150,11 +154,13 @@ def project_history(report, first, last, days):
     refreshing = False
     for source in report["sources"]:
         provider = provider_kind(source["fingerprint"]["provider"])
-        sessions[provider] = quota_count(
-            sessions.get(provider, 0) + quota_count(source["distinctSessions"])
-        )
-        incomplete += source["status"] != "ok"
-        refreshing |= source.get("refreshing") is True
+        count = quota_count(source["distinctSessions"])
+        status = source["status"]
+        is_refreshing = source.get("refreshing") is True
+        if status != "missing" or count:
+            sessions[provider] = quota_count(sessions.get(provider, 0) + count)
+        incomplete += status in ("partial", "failed") or is_refreshing
+        refreshing |= is_refreshing
 
     # Paths and fingerprints never leave this process. Combine buckets that differ
     # only by source before handing them to Home Connection.
@@ -217,16 +223,61 @@ def history_reply(snapshot, status, reason):
 
 def cached_history(path):
     try:
-        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        cached = json.loads(path.read_text(encoding="utf-8"))
+        snapshot = cached["snapshot"]
         checked = datetime.fromisoformat(snapshot["readAt"].replace("Z", "+00:00"))
         now = datetime.now(timezone.utc)
         fresh = (
-            snapshot["untilDay"] == now.date().isoformat()
+            cached["status"] == "fresh"
+            and snapshot["untilDay"] == now.date().isoformat()
             and now - HISTORY_TTL <= checked <= now
         )
         return snapshot, fresh
     except (OSError, KeyError, TypeError, ValueError):
         return None, False
+
+
+def read_history(t3, args, first, last, days, deadline):
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise TimeoutError("T3 Code usage history timed out")
+    report = json.loads(subprocess.check_output(
+        [t3, "usage", "cost", "--since", first, "--until", last, *args],
+        stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=remaining,
+    ))
+    snapshot, refreshing = project_history(report, first, last, days)
+    if not snapshot["rows"] and not refreshing and not any(
+        source["status"] in ("ok", "partial") for source in report["sources"]
+    ):
+        return None
+    checked = datetime.fromisoformat(snapshot["readAt"].replace("Z", "+00:00"))
+    if checked > datetime.now(timezone.utc) or len(json.dumps(snapshot)) > MAX_REPLY_BYTES - 128:
+        raise ValueError("Invalid history snapshot")
+    return snapshot, checked, refreshing
+
+
+def refresh_history(t3, args, first, last, days):
+    deadline = monotonic() + HISTORY_TIMEOUT
+    try:
+        current = read_history(t3, args, first, last, days, deadline)
+    except HISTORY_ERRORS:
+        return history_reply(None, "stale", "source-unavailable")
+    if current is None:
+        return history_reply(None, "stale", "no-history")
+    snapshot, checked, refreshing = current
+    if refreshing and deadline - monotonic() > REFRESH_PAUSE:
+        # T3 Code refreshes some providers in the background. Give it one chance
+        # to finish within the original request's time budget.
+        sleep(REFRESH_PAUSE)
+        try:
+            updated = read_history(t3, args, first, last, days, deadline)
+        except HISTORY_ERRORS:
+            updated = None
+        if updated is not None:
+            snapshot, checked, refreshing = updated
+    now = datetime.now(timezone.utc)
+    stale = refreshing or checked < now - HISTORY_TTL or last != now.date().isoformat()
+    return history_reply(snapshot, "stale" if stale else "fresh", None)
 
 
 def read_cached_history(t3, args, state, days):
@@ -243,26 +294,16 @@ def read_cached_history(t3, args, state, days):
         previous, fresh = cached_history(saved)
         if fresh:
             return history_reply(previous, "fresh", None)
+        report = refresh_history(t3, args, first, last, days)
+        if report["status"] == "unavailable":
+            return history_reply(previous, "stale", report["reason"])
+        # Save a provisional read for fallback, and retry it on the next request.
         try:
-            report = json.loads(subprocess.check_output(
-                [t3, "usage", "cost", "--since", first, "--until", last, *args],
-                stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=32,
-            ))
-            snapshot, refreshing = project_history(report, first, last, days)
-            if not snapshot["rows"] and not any(
-                source["status"] in ("ok", "partial") for source in report["sources"]
-            ):
-                return history_reply(previous, "stale", "no-history")
-            checked = datetime.fromisoformat(snapshot["readAt"].replace("Z", "+00:00"))
-            now = datetime.now(timezone.utc)
-            if checked > now or len(json.dumps(snapshot)) > MAX_REPLY_BYTES - 128:
-                raise ValueError("Invalid history snapshot")
-            if refreshing or checked < now - HISTORY_TTL or last != now.date().isoformat():
-                return history_reply(previous or snapshot, "stale", None)
-            write_cache(state, saved, snapshot)
-            return history_reply(snapshot, "fresh", None)
-        except (OSError, KeyError, TypeError, ValueError, OverflowError, subprocess.SubprocessError):
-            return history_reply(previous, "stale", "source-unavailable")
+            write_cache(state, saved, report)
+        except OSError:
+            # The page can still use the result if the state directory is full.
+            pass
+        return report
 
 
 def history_request():

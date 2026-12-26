@@ -40,10 +40,16 @@ with Path("calls").open("a") as calls:
 if Path("offline").exists():
     sys.exit(1)
 
+refresh_file = Path("refresh")
+refresh_mode = refresh_file.read_text() if refresh_file.exists() else ""
+if refresh_mode == "once":
+    refresh_file.unlink()
+
 account, host, session, path = ${JSON.stringify(privateText)}
 bucket = {
     "day": first, "provider": "grok", "model": "claude-opus-example",
-    "costUsd": 2.25, "records": 2, "unpricedRecords": 1, "sessions": 1,
+    "costUsd": len(Path("calls").read_text().splitlines()) if refresh_mode == "always" else 2.25,
+    "records": 2, "unpricedRecords": 1, "sessions": 1,
     "totals": {
         "uncachedInputTokens": 120, "cachedInputTokens": 75, "cacheCreationTokens": 10,
         "outputTokens": 30, "reasoningTokens": 15,
@@ -56,10 +62,20 @@ print(json.dumps({
     "cacheSavingsStatus": "partial", "cacheSavingsUsd": 0.25,
     "buckets": [bucket, dict(bucket, sourcePath=path + "/extra"),
                 dict(bucket, day=last, model=account)],
-    "sources": [{
-        "fingerprint": {"provider": "grok", "hostId": host, "resolvedHomePath": path},
-        "status": "ok", "distinctSessions": 1, "message": account,
-    }],
+    "sources": [
+        {
+            "fingerprint": {"provider": "grok", "hostId": host, "resolvedHomePath": path},
+            "status": "ok", "distinctSessions": 1, "message": account,
+        },
+        {
+            "fingerprint": {"provider": "claude", "hostId": host, "resolvedHomePath": path},
+            "status": "missing", "distinctSessions": 0,
+        },
+        *([{
+            "fingerprint": {"provider": "cursor", "hostId": host, "resolvedHomePath": path},
+            "status": "ok", "distinctSessions": 0, "refreshing": True,
+        }] if refresh_mode else []),
+    ],
     "accessRequests": [{"provider": "codex", "instanceId": account, "paths": [path]}],
 }))
 `;
@@ -69,6 +85,9 @@ test("Home Connection returns only the projected T3 usage history, with private 
   const cli = join(directory, "fake-t3");
   const calls = join(directory, "calls");
   const cache = join(directory, "history-7.json");
+  const refresh = join(directory, "refresh");
+  const callCount = async () =>
+    (await Bun.file(calls).text()).trim().split("\n").length;
   await Bun.write(cli, fakeT3);
   await chmod(cli, 0o700);
   const relay = Bun.spawn(
@@ -135,7 +154,7 @@ test("Home Connection returns only the projected T3 usage history, with private 
     }
 
     expect(await read(7)).toEqual(fresh);
-    expect((await Bun.file(calls).text()).trim().split("\n")).toHaveLength(1);
+    expect(await callCount()).toBe(1);
     const month = await read(30);
     expect(month.status).toBe("fresh");
     if (month.status !== "fresh")
@@ -146,8 +165,47 @@ test("Home Connection returns only the projected T3 usage history, with private 
     );
     expect(month.snapshot.untilDay).toBe(fresh.snapshot.untilDay);
 
-    const older = { ...fresh.snapshot, readAt: "2026-01-01T00:00:00Z" };
-    await Bun.write(cache, JSON.stringify(older));
+    const older = {
+      ...fresh.snapshot,
+      sinceDay: "2025-12-26",
+      untilDay: "2026-01-01",
+      readAt: "2026-01-01T00:00:00Z",
+    };
+    const seedOlder = () =>
+      Bun.write(cache, JSON.stringify({ status: "fresh", snapshot: older }));
+
+    await seedOlder();
+    await Bun.write(refresh, "once");
+    const refreshed = await read(7);
+    expect(refreshed).toMatchObject({
+      status: "fresh",
+      snapshot: { incompleteSources: 0, untilDay: fresh.snapshot.untilDay },
+    });
+    expect(await Bun.file(cache).json()).toEqual(refreshed);
+    expect(await read(7)).toEqual(refreshed);
+    expect(await callCount()).toBe(4);
+
+    await seedOlder();
+    await Bun.write(refresh, "always");
+    const provisional = await read(7);
+    expect(provisional).toMatchObject({
+      status: "stale",
+      snapshot: {
+        incompleteSources: 1,
+        untilDay: fresh.snapshot.untilDay,
+        rows: [expect.objectContaining({ costUsd: 12 }), expect.any(Object)],
+      },
+    });
+    expect(await Bun.file(cache).json()).toEqual(provisional);
+    expect(await callCount()).toBe(6);
+    await rm(refresh);
+    expect(await read(7)).toMatchObject({
+      status: "fresh",
+      snapshot: { incompleteSources: 0 },
+    });
+    expect(await callCount()).toBe(7);
+
+    await seedOlder();
     await Bun.write(join(directory, "offline"), "");
     expect(await read(7)).toEqual({ status: "stale", snapshot: older });
     await rm(join(directory, "history-30.json"));
@@ -165,4 +223,4 @@ test("Home Connection returns only the projected T3 usage history, with private 
     await relay.exited;
     await rm(directory, { recursive: true, force: true });
   }
-});
+}, 20_000);
