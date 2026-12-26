@@ -28,6 +28,7 @@ test("Linear API tools stay Off, then run through GraphQL and hide secrets", asy
   const stack = await startInProcess();
   const original = globalThis.fetch;
   let sends = 0;
+  let notificationSends = 0;
   globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
@@ -39,7 +40,20 @@ test("Linear API tools stay Off, then run through GraphQL and hide secrets", asy
       sends++;
       const body = JSON.parse(String(init?.body ?? "{}")) as {
         query?: string;
+        variables?: Record<string, unknown>;
       };
+      if (body.query?.includes("comments(")) {
+        expect(body.variables).toEqual({
+          first: 1,
+          includeArchived: false,
+          filter: {},
+        });
+        return Response.json({ data: { comments: { nodes: [] } } });
+      }
+      if (body.query?.includes("pushSubscriptionTest")) {
+        notificationSends++;
+        return new Response(null, { status: 503 });
+      }
       expect(body.query).toContain("organization");
       return Response.json({
         data: {
@@ -103,6 +117,23 @@ test("Linear API tools stay Off, then run through GraphQL and hide secrets", asy
     expect(success.text).toContain("Example");
     expect(success.text).not.toContain("fixture-only-private");
     expect(success.text).not.toContain(TOKEN);
+
+    const comments = callFor("/query/comments");
+    const page = await callAs(await caller(), comments.name, {
+      first: 1,
+      includeArchived: false,
+      filter: "{}",
+    });
+    expect(page.isError).not.toBe(true);
+    expect(page.text).toContain("comments");
+
+    const notify = callFor("/query/pushSubscriptionTest");
+    expect(notify.effect).toBe("write");
+    expect((await callAs(await caller(), notify.name, {})).isError).toBe(true);
+    expect(notificationSends).toBe(0);
+    const failed = await callAs(await caller(), notify.name, { confirm: true });
+    expect(failed.isError).toBe(true);
+    expect(notificationSends).toBe(1);
   } finally {
     globalThis.fetch = original;
     delete process.env.LINEAR_CLIENT_ID;

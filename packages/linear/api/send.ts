@@ -1,5 +1,10 @@
 import { readFields, ToolError } from "@agent-tools/internal";
-import type { ApiConnector, ApiRequest } from "@agent-tools/internal/api";
+import type {
+  ApiCall,
+  ApiConnector,
+  ApiRequest,
+} from "@agent-tools/internal/api";
+import saved from "./calls.json";
 import catalog from "./select.json";
 
 const API = "https://api.linear.app/graphql";
@@ -21,10 +26,22 @@ const keyFields = {
 
 const selections = catalog.selections as Record<string, string>;
 const argTypes = catalog.args as Record<string, Record<string, string>>;
+const calls = new Map(
+  (saved.calls as readonly ApiCall[]).map((call) => [call.path, call]),
+);
 
 function variablesOf(request: ApiRequest): Record<string, unknown> {
   const values: Record<string, unknown> = {};
-  for (const [name, value] of request.query) values[name] = value;
+  for (const input of calls.get(request.path)?.inputs ?? []) {
+    if (input.at !== "query") continue;
+    const given = request.query.getAll(input.name);
+    if (!given.length) continue;
+    const type = input.type === "array" ? input.items : input.type;
+    const parse = (value: string): unknown =>
+      type === "string" ? value : JSON.parse(value);
+    values[input.name] =
+      input.type === "array" ? given.map(parse) : parse(given[0] ?? "");
+  }
   if (request.body) {
     const body = JSON.parse(request.body) as Record<string, unknown>;
     Object.assign(values, body);
@@ -67,6 +84,14 @@ export const send: ApiConnector["send"] = async (request, context) => {
     );
   }
   const values = variablesOf(request);
+  // A GraphQL query can still change something. The shared runner retries GETs.
+  const writeQuery =
+    request.method === "GET" && calls.get(request.path)?.effect !== "read";
+  const uncertain = () =>
+    new ToolError(
+      "upstream",
+      "Linear did not answer. Check whether the change happened before trying again.",
+    );
   const response = await fetch(API, {
     method: "POST",
     headers: {
@@ -78,8 +103,17 @@ export const send: ApiConnector["send"] = async (request, context) => {
       variables: values,
     }),
     redirect: "manual",
-    signal: AbortSignal.timeout(request.method === "GET" ? 15_000 : 30_000),
+    signal: AbortSignal.timeout(
+      request.method === "GET" && !writeQuery ? 15_000 : 30_000,
+    ),
+  }).catch((error: unknown) => {
+    if (writeQuery) throw uncertain();
+    throw error;
   });
+  if (writeQuery && response.status >= 500) {
+    await response.body?.cancel();
+    throw uncertain();
+  }
   return {
     response,
     secrets: [authorization, accessToken, apiKey].filter(

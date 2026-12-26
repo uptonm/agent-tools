@@ -1,7 +1,7 @@
 import type { ApiConfig } from "@agent-tools/internal/api";
 
 const SIGN_IN =
-  /^(?:emailTokenUserAccountAuth|emailUserAccountAuthChallenge|googleUserAccountAuth|samlTokenUserAccountAuth|logout|logoutAllSessions|logoutOtherSessions|logoutSession|userRevokeAllSessions|userRevokeSession)$/;
+  /^(?:emailTokenUserAccountAuth|emailUserAccountAuthChallenge|googleUserAccountAuth|samlTokenUserAccountAuth|ssoUrlFromEmail|logout|logoutAllSessions|logoutOtherSessions|logoutSession|userRevokeAllSessions|userRevokeSession)$/;
 
 const APP =
   /^(?:oauthApplication|oauthApplications|oauthApplicationArchive|oauthApplicationCreate|oauthApplicationRotateSecret|oauthApplicationRotateWebhookSecret|oauthApplicationUpdate|oauthApplicationCodingSessionTrustedSource)$/;

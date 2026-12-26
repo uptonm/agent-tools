@@ -9,4 +9,11 @@ export const config: ApiConfig = {
   group,
   never,
   ours: ours as ApiConfig["ours"],
+  writeGets: [
+    {
+      method: "GET",
+      path: "/query/pushSubscriptionTest",
+      reason: "Queues a test notification for the signed-in user.",
+    },
+  ],
 };
