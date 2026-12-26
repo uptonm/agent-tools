@@ -1,41 +1,60 @@
 import { readPull } from "@agent-tools/github";
 import { type ToolContext, ToolError } from "@agent-tools/internal";
+import { askedOf } from "../approvals/asked";
 import {
   approvals,
   approve,
   changeRun,
+  claimRun,
   endedRuns,
   findRun,
   type Picked,
   type Run,
   readSettings,
+  waitingFor,
 } from "../db/queue";
-import { ask } from "../decisions/ask";
+import { ask, withdraw } from "../decisions/ask";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
-import { hubOf, isIn, isSamePull, repoPath } from "./github";
+import {
+  hubOf,
+  isIn,
+  isSamePull,
+  refuseOff,
+  repoPath,
+  reposOff,
+} from "./github";
 import { waitingIn } from "./kinds";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
-import { aboutPlan, end, needsOwner, START_PLAN } from "./runs";
-import { versionOf } from "./text";
+import {
+  aboutPlan,
+  end,
+  needsOwner,
+  READ_TWICE,
+  RUN_ASKS,
+  START_PLAN,
+} from "./runs";
+import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
 
-/**
- * The run that a worker names, by the ID that the queue made for it and wrote
- * into its text. Until workers sign in as agents, only a machine may name
- * one: from an agent it's refused, and no tool shows one.
- */
+const NO_WORKER = "The queue has no worker on that run.";
+
+/** Only the owner's CLI or the run's agent on a machine may name it. */
 async function runOf(
   { userId, calledBy }: ToolContext,
   id: string,
 ): Promise<Run> {
-  if (!calledBy || !("machineId" in calledBy)) {
+  if (!calledBy || ("agentId" in calledBy && !calledBy.onMachine)) {
     throw new ToolError(
       "not_allowed",
       "Only a worker that the queue started can say something about a run, and only with the CLI on the machine where it runs: agent-tools tasks report.",
     );
   }
-  const run = await findRun(userId, id);
+  const run =
+    "agentId" in calledBy
+      ? ((await claimRun(userId, id, calledBy.agentId)) ??
+        (await findRun(userId, id, calledBy.agentId)))
+      : await findRun(userId, id);
   if (run?.state === "waits") {
     throw new ToolError(
       "upstream",
@@ -44,7 +63,7 @@ async function runOf(
   }
   // One that asked may have gone on by itself, or with an answer where it runs.
   if (run?.state !== "works" && run?.state !== "asks") {
-    throw new ToolError("not_found", "The queue has no worker on that run.");
+    throw new ToolError("not_found", NO_WORKER);
   }
   return run;
 }
@@ -54,14 +73,64 @@ const HEARD = ["works", "asks"] as const;
 
 export interface Report {
   readonly run: string;
-  readonly is: "done" | "failed" | "question";
-  /** What it did, why it can't be done, or what it asks. */
-  readonly words: string;
+  readonly is: "done" | "failed" | "question" | "waiting";
+  /** What it did, why it can't be done, or what it asks. Not with `waiting`. */
+  readonly words?: string | undefined;
   readonly pullRequest?: string | undefined;
+  /** With `waiting`: the request in Approvals that its worker waits for. */
+  readonly request?: string | undefined;
 }
 
 const STOP =
   "The owner was asked. Stop now: their answer is written to you where you run.";
+
+/**
+ * A worker waits for the owner's answer to a call of its own, and says which
+ * request that is. Only the agent that asked can name it. The owner's CLI
+ * can name any request of theirs.
+ * The run's place is free, and it's no failed try. The next look that finds
+ * the request answered writes that to this run, and to no other.
+ *
+ * One that's answered already is said right here, and nothing is written:
+ * otherwise the run would wait for what has happened.
+ */
+async function waits(
+  run: Run,
+  said: Report,
+  calledBy: ToolContext["calledBy"],
+): Promise<string> {
+  const { userId, id } = run;
+  const { request } = said;
+  const isAlone = said.words === undefined && said.pullRequest === undefined;
+  if (request === undefined || !isAlone) {
+    throw new ToolError(
+      "invalid_input",
+      "That you wait takes the request's ID, and nothing else.",
+    );
+  }
+  const asked = await askedOf(userId, request);
+  if (
+    !asked ||
+    (calledBy && "agentId" in calledBy && asked.agentId !== calledBy.agentId)
+  ) {
+    throw new ToolError(
+      "not_found",
+      "The owner has no request with that ID. It's in the answer of the call that has to be approved.",
+    );
+  }
+  const told = answered(asked, request);
+  if (told) return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
+  const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
+  if (!(await changeRun(run, HEARD, waiting))) {
+    throw new ToolError("not_found", NO_WORKER);
+  }
+  // What it asked the owner before is no question any more: it went on by itself.
+  await withdraw(userId, RUN_ASKS, id);
+  await withdraw(userId, READ_TWICE, id);
+  // The answer can have come meanwhile, and its place is free.
+  lookSoon(userId);
+  return "Noted. Stop now: you're told where you run once the owner has answered.";
+}
 
 /**
  * What a reader says about the pull request that it was started on: fine, or
@@ -69,7 +138,7 @@ const STOP =
  * do. The next look carries it out, for the commit that the queue noted for
  * this reader, and while its author's run still waits for it.
  */
-async function verdict(reader: Run, said: Report) {
+async function verdict(reader: Run, said: Report & { words: string }) {
   const { is, words } = said;
   if (said.pullRequest !== undefined) {
     throw new ToolError("invalid_input", "A reader names no pull request.");
@@ -88,7 +157,14 @@ export async function report(
 ): Promise<string> {
   const { run: id, is, words, pullRequest } = said;
   const run = await runOf(context, id);
-  if (run.reads) return verdict(run, said);
+  if (is === "waiting") return waits(run, said, context.calledBy);
+  if (words === undefined || said.request !== undefined) {
+    throw new ToolError(
+      "invalid_input",
+      "Say it in words, and name a request only when you wait for one.",
+    );
+  }
+  if (run.reads) return verdict(run, { ...said, words });
   const { userId, issueId } = run;
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
@@ -117,7 +193,10 @@ export async function report(
     );
   }
   // The queue only merges into the repo's main branch, so nothing else is taken.
-  const hub = is === "done" && merges && (await hubOf(userId, merges));
+  // While the repo is off, that can't be looked up. The queue looks before it merges in any case, and no report gets lost.
+  const isOff = repo !== undefined && (await reposOff(userId))(repo);
+  const hub =
+    is === "done" && merges && !isOff && (await hubOf(userId, merges));
   if (hub && !(await readPull(hub.client, hub)).isIntoMain) {
     throw new ToolError(
       "invalid_input",
@@ -128,7 +207,7 @@ export async function report(
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
   } else if (is === "done" && merges) {
-    // A second reader is next. This run says nothing more until that one did.
+    // The queue looks at the pull request next.
     await changeRun(run, HEARD, { ...left, state: "read" });
   } else {
     await end(run, is === "done" ? "done" : "failed", new Date(), left);
@@ -138,7 +217,7 @@ export async function report(
   if (is === "question") return STOP;
   if (is === "failed") return "Noted. You can stop now.";
   return merges
-    ? "Noted. A second reader reads the pull request now, and the queue merges it once that's fine. Never merge it yourself. Stop now: what the reader finds is written to you where you run."
+    ? "Noted. The queue checks for a conflict before a second reader starts. Never merge the pull request yourself. Stop now. If more work is needed, the queue writes to you where you run."
     : "Noted. The task is done.";
 }
 
@@ -167,6 +246,8 @@ export async function addTask(
   task: { run: string; title: string; description: string },
 ) {
   const run = await runOf(context, task.run);
+  if (run.reads)
+    throw new ToolError("not_allowed", "A reader may only report.");
   const { userId, plan } = run;
   const { projects } = await readSettings(userId);
   if (!projects.some(({ id }) => id === plan)) {
@@ -257,9 +338,10 @@ function noticeOf(tasks: number, name: string, repo: string) {
  *
  * With a repo, the project doesn't have to be in the queue: the owner's yes
  * then puts it there. Until then nothing of it is saved in their settings.
- * The project is one of their Linear and the repo one that our App sees,
+ * The project is one of their Linear and the repo one that they switched on,
  * each matched exactly, or the owner isn't asked at all. No agent moves a
- * plan that's in the queue to another repo.
+ * plan that's in the queue to another repo, and none starts while its repo is
+ * off.
  */
 export async function askToStart(
   userId: string,
@@ -287,7 +369,8 @@ export async function askToStart(
       `That plan is in the queue already, with the repo ${picked.repo}. Only the owner moves a plan to another repo, on the Tasks page.`,
     );
   }
-  // GitHub is asked before the owner is: a repo that our App doesn't see is refused here.
+  if (picked) await refuseOff(userId, picked.repo);
+  // GitHub is asked before the owner is: a repo that's off, or that our App doesn't see, is refused here.
   const inRepo =
     picked?.repo ?? `github.com/${await repoNamed(userId, path ?? "")}`;
   const waiting = await waitingIn(userId, { id });

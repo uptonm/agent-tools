@@ -36,7 +36,7 @@ const askToStartTool = defineTool({
       .max(200)
       .optional()
       .describe(
-        "Only for a project that isn't in the queue yet: its repo as owner/name, one that Agent Tools' GitHub App sees. Its workers write there, and the queue merges there.",
+        "Only for a project that isn't in the queue yet: its repo as owner/name, one that the owner switched on for Agent Tools. Its workers write there, and the queue merges there.",
       ),
   }),
   action: ({ plan, repo }) =>
@@ -53,23 +53,36 @@ const reportTool = defineTool({
   name: "tasks_report",
   title: "Report on your run",
   description:
-    "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, or ask the owner a question. A task with a pull request counts as done once somebody else merged it: never merge it yourself. After a question, stop: the answer is written to you where you run. Needs confirm: true.",
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, ask the owner a question, or say that you wait for their yes to a call of yours. A task with a pull request counts as done once somebody else merged it: never merge it yourself. After a question, and when you wait, stop: the answer is written to you where you run. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
     run,
-    is: z.enum(["done", "failed", "question"]),
+    is: z.enum(["done", "failed", "question", "waiting"]),
     words: text()
       .max(4000)
-      .describe("What you did, why it can't be done, or what you ask."),
+      .optional()
+      .describe(
+        "What you did, why it can't be done, or what you ask. Not with waiting.",
+      ),
     pullRequest: z
       .url()
       .optional()
       .describe("The pull request's address, in the plan's repo."),
+    request: z
+      .uuid()
+      .optional()
+      .describe(
+        "Only with waiting: the request's ID, from the answer of the call that the owner has to approve.",
+      ),
   }),
   privateInputs: ["words"],
   action: ({ is }) =>
-    is === "question" ? "ask the owner a question" : `report a run as ${is}`,
+    is === "question"
+      ? "ask the owner a question"
+      : is === "waiting"
+        ? "say that a run waits for the owner's yes"
+        : `report a run as ${is}`,
   run: (input, context) => report(context, input),
 });
 

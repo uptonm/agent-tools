@@ -19,6 +19,7 @@ import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
 import type { KeptRepo } from "./fake-github-repos";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { switchReposOn } from "./switch-repos-on";
 
 // The page Specs, rendered in this process against a fake GitHub that keeps its
 // files. Its buttons are the same actions that a browser sends its forms to.
@@ -133,6 +134,13 @@ afterAll(async () => {
   await stop?.();
 });
 
+/** One more repo on GitHub, which the owner switches on. */
+async function addRepo(name: string, files?: Record<string, string>) {
+  const added = fake.repos.add(name, files);
+  await switchReposOn(database, OWNER, added);
+  return added;
+}
+
 const connectGithub = () =>
   app.saveConnection(OWNER, "github", {
     installationId: String(githubApp.id * 10),
@@ -144,11 +152,11 @@ beforeEach(async () => {
   owner = OWNER;
   spyOn(console, "error").mockImplementation(() => {});
   await database.query(
-    "delete from repo_looks; delete from repo_folders; delete from kept_approvals",
+    "delete from connection_picks; delete from repo_looks; delete from repo_folders; delete from kept_approvals",
   );
   await connectGithub();
   fake.repos.clear();
-  repo = fake.repos.add("octo/basement", {
+  repo = await addRepo("octo/basement", {
     [BACKUPS]: FIRST,
     [PHOTOS]: LIBRARY,
   });
@@ -233,6 +241,14 @@ async function press(action: keyof typeof BUTTONS, page: string) {
 
 const buttonsOn = (html: string) =>
   Object.values(BUTTONS).filter((button) => formOf(html, button));
+
+/** The words on each button that stands out. */
+const blueOn = (html: string) =>
+  [
+    ...html.matchAll(
+      /<button[^>]*class="ls-btn primary[^>]*>(.*?)<\/button>/gs,
+    ),
+  ].map(([button]) => read(button).replaceAll("|", ""));
 
 test("every file has an address, and a dot in none", () => {
   const paths = [
@@ -358,7 +374,7 @@ test("one press accepts all that waits in a repo, with what's new, changed and d
 
 test("each repo has a press of its own, and none above what a search found", async () => {
   // The same file with the same text, so only its repo tells them apart.
-  const other = fake.repos.add("octo/attic", { [BACKUPS]: FIRST });
+  const other = await addRepo("octo/attic", { [BACKUPS]: FIRST });
   await listPage();
   expect(await press("acceptIt", await specPage(PHOTOS))).toEqual({});
   const line = (name: string) =>
@@ -376,6 +392,27 @@ test("each repo has a press of its own, and none above what a search found", asy
   await later();
   await listPage();
   expect(linesIn(await listPage())).toEqual([]);
+});
+
+test("one press leaves out a repo that's off, also on a page from before", async () => {
+  const other = await addRepo("octo/attic", { [BACKUPS]: FIRST });
+  await listPage();
+  const old = await listPage({ repo: String(other.id) });
+  const isLineOf = (name: string) => expect.stringContaining(` in ${name} `);
+  const both = ["octo/attic", "octo/basement"].map(isLineOf);
+  expect(linesIn(await listPage()).toSorted()).toEqual(both);
+  await database.query("delete from connection_picks where item_id = $1", [
+    String(other.id),
+  ]);
+  const now = await listPage();
+  expect(linesIn(now)).toEqual([isLineOf("octo/basement")]);
+  expect(await pressAll(now)).toEqual({});
+  await pressAll(old);
+  // On again, all of it still waits.
+  await switchReposOn(database, OWNER, other);
+  expect(linesIn(await listPage())).toEqual([isLineOf("octo/attic")]);
+  expect(await approvedIn(BACKUPS, other)).toBeUndefined();
+  expect(await approvedIn(BACKUPS)).toBe(FIRST);
 });
 
 test("one press only counts for the versions that the page showed", async () => {
@@ -460,7 +497,7 @@ test("what the owner has to open isn't in the one press, and the list says why",
 });
 
 test("a form that somebody made up accepts nothing else", async () => {
-  const other = fake.repos.add("octo/attic", { [BACKUPS]: FIRST });
+  const other = await addRepo("octo/attic", { [BACKUPS]: FIRST });
   await listPage();
   // Somebody else has the same files, and hasn't approved them either.
   const theirs = "user_somebody";
@@ -531,7 +568,7 @@ test("the list shows what it has at once, and says when GitHub has something new
 });
 
 test("a list of several repos can be only one of them", async () => {
-  const other = fake.repos.add("octo/attic", {
+  const other = await addRepo("octo/attic", {
     "docs/specs/boxes.md": "# Boxes\n\nThe nightly ones.\n",
   });
   const all = await seeList();
@@ -592,9 +629,9 @@ test("without a spec, the list says what to do", async () => {
   const none = await listPage();
   expect(read(none)).toContain("|No specs yet|");
   expect(read(none)).toContain(
-    "GitHub is connected to 1 repo, and none has one.",
+    "Put one there, and it shows up here by itself. 1 repo is on, and it has none.",
   );
-  expect(none).toContain('href="https://github.com/settings/installations"');
+  expect(none).toContain('href="/connectors/github"');
   expect(read(none)).not.toContain("Search");
 
   await app.removeConnection(OWNER, "github");
@@ -602,6 +639,10 @@ test("without a spec, the list says what to do", async () => {
   // Right after connecting it, nobody has to wait for the next look.
   repo.push({ [BACKUPS]: FIRST });
   await connectGithub();
+  expect(await seeList()).toContain("|No repo is on|");
+  await switchReposOn(database, OWNER, repo);
+  await later();
+  await listPage();
   expect(await seeList()).toContain("|Backups|octo/basement|");
 });
 
@@ -643,7 +684,7 @@ test("says what couldn't be read, and shows the rest", async () => {
 
 test("shows one spec, with its contents and its links", async () => {
   // A link stays in its own repo.
-  fake.repos.add("octo/attic", { "docs/specs/secrets.md": "# Secrets\n" });
+  await addRepo("octo/attic", { "docs/specs/secrets.md": "# Secrets\n" });
   await begin();
   const html = await specPage();
   const text = read(html);
@@ -682,6 +723,7 @@ test("a changed spec shows who did it, what's different and both buttons", async
   expect(text).toContain("|Goes:|The nightly copy is kept for **|7|days**.|");
   expect(text).toContain("|Comes:|The nightly copy is kept for **|30|days**.|");
   expect(buttonsOn(html)).toEqual(["Put it back", "Accept it"]);
+  expect(blueOn(html)).toEqual([]);
   expect(text).toContain('|"Put it back" changes the file in octo/basement.|');
   // Somebody else's words are never the name of the page.
   expect(await app.titleOf({ params: paramsOf(BACKUPS) })).toEqual({
@@ -733,13 +775,12 @@ test("says that GitHub isn't connected, also with a copy that an older version l
   // Its disconnect doesn't know of the copy.
   await database.query("delete from connections where service = 'github'");
   await later();
-  for (const problem of [
-    await render(await app.LookAgain({ userId: OWNER })),
-    await listPage(),
-    await specPage(),
-  ]) {
-    expect(read(problem)).toContain("GitHub isn't connected.");
-  }
+  expect(read(await render(await app.LookAgain({ userId: OWNER })))).toContain(
+    "GitHub isn't connected.",
+  );
+  // Without a connection no repo is on, so nothing of the copy is shown.
+  expect(await seeList()).toContain("|Connect GitHub|");
+  await expect(specPage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
 });
 
 test("the list and the search call a spec what the owner approved", async () => {
@@ -874,6 +915,7 @@ test("a new spec can only be accepted", async () => {
   expect(read(html)).toContain("You haven't approved it yet.");
   expect(read(html)).toContain("|Agents get it once you accept it.|");
   expect(buttonsOn(html)).toEqual(["Accept it"]);
+  expect(blueOn(html)).toEqual(["Accept it"]);
   const params = paramsOf(path);
   expect(await app.titleOf({ params })).toEqual({ title: "Spec" });
   expect(await press("acceptIt", html)).toEqual({});
@@ -892,7 +934,7 @@ test("a new spec says when the owner approved the same text somewhere else", asy
   expect(await seeSpec()).not.toContain("the same text");
   await push({ "docs/specs/c.md": "B.\n" });
   expect(await seeSpec("docs/specs/c.md")).not.toContain("the same text");
-  const other = fake.repos.add("octo/attic", { [moved]: FIRST });
+  const other = await addRepo("octo/attic", { [moved]: FIRST });
   await later();
   await listPage();
   expect(await seeSpec(moved, other)).toContain("|New in the repo|");
@@ -907,6 +949,8 @@ test("a deleted spec shows what was approved, and is gone once that's accepted",
   expect(text).toContain("|Author in the commit:|dana-dev|");
   expect(text).toContain("|7 days|");
   expect(text).toContain('"Put it back" adds the file again in octo/');
+  expect(buttonsOn(html)).toEqual(["Put it back", "Accept it"]);
+  expect(blueOn(html)).toEqual([]);
   expect(html).toContain(
     'href="https://github.com/octo/basement/commits/main/docs/specs/backups.md"',
   );
@@ -926,6 +970,7 @@ test("in an archived repo, nothing can be put back", async () => {
   await listPage();
   const html = await specPage();
   expect(buttonsOn(html)).toEqual(["Accept it"]);
+  expect(blueOn(html)).toEqual([]);
   expect(read(html)).toContain("octo/basement is archived, so it can't be put");
 });
 
@@ -968,6 +1013,7 @@ test("one whose approved text GitHub doesn't have any more is shown whole, and c
   repo.push({ [BACKUPS]: SECOND, [PHOTOS]: null });
   await app.removeConnection(OWNER, "github");
   await connectGithub();
+  await switchReposOn(database, OWNER, repo);
   await listPage();
   // Nothing on top of the list offers to accept it unseen.
   const list = await listPage();

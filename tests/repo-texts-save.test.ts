@@ -17,6 +17,7 @@ import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
 import type { KeptRepo } from "./fake-github-repos";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { switchReposOn } from "./switch-repos-on";
 
 // What the owner says yes to is saved in a repo, on a real Postgres and
 // against a fake GitHub that keeps its files.
@@ -88,11 +89,24 @@ afterAll(async () => {
   await stop?.();
 });
 
+/** One more repo on GitHub, which the owner switches on. */
+async function addRepo(name: string, files?: Record<string, string>) {
+  const added = fake.repos.add(name, files);
+  await switchReposOn(database, OWNER, added);
+  return added;
+}
+
+const switchOff = ({ id }: { id: number }) =>
+  database.query("delete from connection_picks where item_id = $1", [
+    String(id),
+  ]);
+
 let repo: KeptRepo;
 let atlas: { userId: string; agentId: string };
 
 beforeEach(async () => {
   for (const table of [
+    "connection_picks",
     "repo_looks",
     "repo_folders",
     "suggestions",
@@ -106,7 +120,7 @@ beforeEach(async () => {
   fake.repos.clear();
   fake.givenTo.length = 0;
   githubApp.permissions = PERMISSIONS;
-  repo = fake.repos.add("octo/basement", {
+  repo = await addRepo("octo/basement", {
     [BACKUPS]: FIRST,
     [PHOTOS]: LIBRARY,
   });
@@ -223,7 +237,7 @@ test("a yes makes one commit, which the site has at once and an agent has no wor
   expect(fake.given.filter(({ contents }) => contents === "write")).toEqual([
     { contents: "write" },
   ]);
-  expect(fake.givenTo).toEqual([[repo.id]]);
+  expect(new Set(fake.givenTo.flat())).toEqual(new Set([repo.id]));
   expect(await statusOf(suggested)).toBe("saved");
 
   // Nobody has to look at GitHub for it.
@@ -421,7 +435,7 @@ test("the copy goes on from the site's own commit, unless a look knows more", as
 });
 
 test("nothing can be suggested for an empty repo", async () => {
-  const empty = fake.repos.add("octo/empty");
+  const empty = await addRepo("octo/empty");
   await lookAgain();
   const change = { before: undefined, after: "# New\n", why: WHY };
   await expect(
@@ -648,7 +662,7 @@ test("without a key for the repo, the owner hears why", async () => {
   githubApp.permissions = PERMISSIONS;
   repo.isListed = false;
   await expect(put()).rejects.toThrow(
-    "GitHub gave the App no key for this repo.",
+    "The GitHub App can't see the repo any more.",
   );
 });
 
@@ -1756,7 +1770,7 @@ test("GitHub's clock may be some minutes behind", async () => {
 });
 
 test("suggestions end with the repo, and with the connection", async () => {
-  const cellar = fake.repos.add("octo/cellar", { [BACKUPS]: FIRST });
+  const cellar = await addRepo("octo/cellar", { [BACKUPS]: FIRST });
   await lookAgain();
   const inCellar = await app.specs.suggest(atlas, placeOf(BACKUPS, cellar), {
     ...{ before: NIGHTLY, after: LONGER, why: WHY },
@@ -1783,6 +1797,35 @@ test("suggestions end with the repo, and with the connection", async () => {
   await disconnect("github");
   expect(await statusOf(last)).toBe("gone");
   expect(await requests()).toEqual([]);
+});
+
+test("nothing is saved in a repo that's switched off, and its suggestions leave Approvals", async () => {
+  const suggested = await suggest(NIGHTLY, LONGER);
+  // The owner has the page open, and switches the repo off next to it.
+  const [asked] = await requests();
+  await switchOff(repo);
+  const off = "isn't switched on for Agent Tools";
+  await expect(suggest(NIGHTLY, "Every hour.")).rejects.toThrow(off);
+  const put = app.putSpecBack(OWNER, placeOf(BACKUPS), "0".repeat(40));
+  await expect(put).rejects.toThrow(off);
+  fake.givenTo.length = 0;
+  const yes = { answer: "yes" } as const;
+  await app
+    .answer(OWNER, asked?.id ?? "", asked?.seen ?? "", yes)
+    .catch(() => undefined);
+  await goOn();
+  expect(commits()).toEqual([]);
+  expect(fake.givenTo).toEqual([]);
+  await lookAgain();
+  expect(await requests()).toEqual([]);
+  expect(await statusOf(suggested)).not.toBe("saved");
+
+  // Nothing that was asked before comes back by itself.
+  await switchReposOn(database, OWNER, repo);
+  await lookAgain();
+  await goOn();
+  expect(await requests()).toEqual([]);
+  expect(commits()).toEqual([]);
 });
 
 test("a spec that moved or changed ends what no longer fits, without the owner", async () => {

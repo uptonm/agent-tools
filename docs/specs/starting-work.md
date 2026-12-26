@@ -1,6 +1,6 @@
 # Starting work
 
-**It works with T3 Code 0.1.17, tried for real on December 25, 2026.** First by hand: signing in, starting a worker, sending the same start twice, looking, writing to it, stopping it in the middle, and a start in a repo, all on Supervised. Then [the queue](tasks.md) started two workers on Claude and two readers on Codex in an empty test repo, all on Auto. They reported back with our CLI, and nobody had to approve a step. Two things were only tested against a copy of T3 Code that we made: running out of usage, and a start that says how hard the model thinks. No worker has done a task in a real repo yet.
+**It works with T3 Code 0.1.17, tried for real on December 25, 2026.** First by hand: signing in, starting a worker, sending the same start twice, looking, writing to it, stopping it in the middle, and a start in a repo, all on Supervised. Then [the queue](tasks.md) started two workers on Claude and two readers on Codex in an empty test repo, all on Auto. They reported back with our CLI, and nobody had to approve a step. Two things were only tested against a copy of T3 Code that we made: running out of usage, and a start that says how hard the model thinks. Since then, workers have done real tasks in a real repo, Agent Tools' own: UPT-238 was the first and UPT-265 the second, and the queue merged both.
 
 A worker is an agent that does one task on a machine of yours. Today T3 Code runs it there. This page says what Agent Tools can do with a worker. Which task comes next, how many work at once and what happens after a failed try is in [Tasks](tasks.md).
 
@@ -30,7 +30,7 @@ Whatever can do these five things. Only one part of the code knows T3 Code, and 
 - **You sign in there every 30 days,** and pick how much every worker may do without asking: see [setup](../setup.md#t3-code). When the sign-in ends, work waits for the next one.
 - **You pick Auto.** A worker can then change files, run commands, push code and open pull requests without asking you. A check that comes with its model stops most of what looks dangerous, but not everything. On a lower level it would stop and ask you before commands, and Full access has no such check.
 - **A worker doesn't get the connectors of your Claude and ChatGPT accounts,** such as Gmail. T3 Code can't leave them out for a single start. So next to your own entry for Claude and for Codex stands one for workers, with them switched off. Every start goes there, and without that entry nothing starts. Your order of models stays as it is, and so do your own threads. T3 Code doesn't tell us what's switched off in an entry, so we only know it by its name. See [setup](../setup.md#entries-for-workers).
-- **That's no wall.** Our CLI on that machine still counts as you, with your Gmail too, until agents there have [a sign-in of their own](cli-identities.md).
+- **That's no wall.** Our CLI on that machine still counts as you, with your Gmail too, until you [guard it](../setup.md#a-machine-where-nothing-counts-as-you).
 - **A model without a check of its own asks at every step,** also on Auto. Claude and Codex have one.
 - **That sign-in can also read every thread and merge pull requests.** T3 Code has no smaller one. It's kept encrypted, in one place, and no agent gets it.
 - **A worker is a thread,** named after the first line of its text, with a short mark to find it again.

@@ -25,6 +25,7 @@ agent-tools linear list-my-issues --limit 5
 
 Some things only the user can do. Tell them, and don't work around it:
 
-- `signed_out`: they run `agent-tools login`.
+- `signed_out`: they run the command that the error names, or allow you on the page that it prints. Don't run `agent-tools login` for them: that asks for the machine's own sign-in, which can count as the user, with everything. If the error says that the call names no agent, put your name first, as it shows: `agent-tools --as <name> <command>`.
+- `approval_required`: they have to say yes to this call first, and the error says how. When the command waits for them, stopping it loses nothing: `agent-tools answer <request>` gets the answer later. Don't send the call again.
 - `missing_key` or `unauthorized`: they connect the service on the hosted app's Connectors page. `agent-tools status` shows which ones work.
 - `home_box_offline`: their machine at home doesn't answer. `agent-tools home-connection status`, run on that machine, says why.

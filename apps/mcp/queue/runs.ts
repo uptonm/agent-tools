@@ -9,9 +9,9 @@ import {
   stopping,
   takeBack,
 } from "../db/queue";
-import { ask, withdraw, withdrawFrom } from "../decisions/ask";
+import { ask, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
 import { complete, putBack } from "./linear";
-import { stamp } from "./text";
+import { stamp, withWords } from "./text";
 
 /** Their entries in `decision-kinds.ts`. */
 export const START_PLAN = "start-plan";
@@ -40,9 +40,27 @@ export async function endRequests(userId: string, id: string) {
   await withdrawFrom(userId, START_PLAN, aboutPlan(id, ""));
 }
 
+/**
+ * Ends what waits in Approvals about putting a project into the queue with
+ * this repo, such as `acme/web`, which the owner just switched off. It ends
+ * right then and not at the next look, or one that nobody looked at would come
+ * back with the repo. A plan that's in the queue keeps its request: that repo
+ * is the owner's own pick, and the page says that it's off.
+ */
+export const endRequestsIn = (userId: string, repo: string) =>
+  withdrawTo(userId, START_PLAN, aboutPlan("", `github.com/${repo}`));
+
 /** What a run that waits for the owner's own merge has in `lastWords`: for that commit, and for no other. */
-export const ownersMerge = (commit: string | null) =>
-  stamp(MERGE_YOURSELF, commit);
+export const ownersMerge = (run: Pick<Run, "commit" | "lastWords">) =>
+  withWords(run, stamp(MERGE_YOURSELF, run.commit));
+
+/**
+ * A run whose own words wait for the owner, as a question in Approvals. It
+ * waits for no request any more: every change to `asks` says which of the two
+ * it is.
+ */
+export const asksOwner = (words: string) =>
+  ({ state: "asks", question: words, answer: null, lastWords: null }) as const;
 
 /** A task is tried this often by itself. Then it's the owner's. */
 export const MOST_TRIES = 2;
@@ -120,8 +138,7 @@ export async function end(
  */
 export async function needsOwner(run: Run, words: string): Promise<void> {
   const { userId, id, task } = run;
-  const asks = { state: "asks", question: words, answer: null } as const;
-  if (!(await changeRun(run, ["works", "asks"], asks))) return;
+  if (!(await changeRun(run, ["works", "asks"], asksOwner(words)))) return;
   await ask(userId, {
     ...{ kind: RUN_ASKS, about: id },
     notice: { title: `Question: ${task}`, text: "Its worker waits for you." },

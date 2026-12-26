@@ -22,7 +22,8 @@ import { listWaiting } from "../../../inbox/list";
 import { seen } from "../../../notify/notify";
 import { agoAfter } from "../../../server/time";
 import { ToolboxTile } from "../../../services/toolbox-tile";
-import { Address, Name, UntrustedLine } from "../../untrusted";
+import { FromAgent } from "../../agent-place";
+import { UntrustedLine } from "../../untrusted";
 import { OneDecision } from "./decisions/one";
 import type { NotSaved } from "./decisions/outcome";
 import { answeredGroups, OverRow, waitingGroups } from "./decisions/rows";
@@ -120,9 +121,7 @@ export async function Inbox({
         <>
           <span className={`ls-trunc ${styles.about}`}>{subtitle}</span>
           <span className={styles.from}>
-            From <Name text={each.agentName} />{" "}
-            <span className="ls-sr">at</span>{" "}
-            <Address text={each.agentReturnsTo} />
+            <FromAgent name={each.agentName} place={each.agentReturnsTo} />
           </span>
         </>
       }

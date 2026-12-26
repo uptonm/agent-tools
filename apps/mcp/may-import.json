@@ -13,10 +13,9 @@
     "home-box/call",
     "notify",
     "server",
-    "services/words",
     "toolboxes"
   ],
-  "auth": ["access", "db/agents", "db/machines", "server"],
+  "auth": ["access", "db/agents", "db/machines", "server", "sign-ins"],
   "calls": [
     "access",
     "approvals",
@@ -27,6 +26,7 @@
     "home-box/call",
     "packages/catalog",
     "server",
+    "services/words",
     "toolboxes"
   ],
   "clock": ["db/clock", "server"],
@@ -101,12 +101,14 @@
   "proxy": ["auth/clerk"],
   "public": [],
   "queue": [
+    "approvals/asked",
     "calls/tool-context",
     "clock/daily",
     "clock/job",
     "clock/tell",
     "db/pause",
     "db/queue",
+    "db/repos-on",
     "decisions/ask",
     "decisions/kind",
     "notify/notify",
@@ -120,6 +122,7 @@
   "repo-texts": [
     "calls/tool-context",
     "db/repo-texts",
+    "db/repos-on",
     "packages/github",
     "server",
     "suggestions",
@@ -127,6 +130,7 @@
   ],
   "server": [],
   "services": ["packages/design-kit", "toolboxes"],
+  "sign-ins": [],
   "suggestions": [
     "db/suggestions",
     "decisions",

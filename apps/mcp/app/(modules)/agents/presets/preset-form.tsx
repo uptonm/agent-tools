@@ -2,11 +2,12 @@
 
 import { AppIconTile, Button } from "@agent-tools/design-kit";
 import { useActionState, useState } from "react";
-import type { Preset } from "../../../../db/presets";
 import { ActionBar } from "../../../../design/action-bar";
 import { TextField } from "../../../../design/field";
 import { Page } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
+import type { ShownPreset } from "../api-preset";
+import { ApiPresetRows } from "../api-preset-rows";
 import {
   ChoosePermissions,
   PermissionInputs,
@@ -14,6 +15,7 @@ import {
 } from "../choose-permissions";
 import { Legend, type PermissionItem } from "../permission-rows";
 import { PresetCards } from "../preset-cards";
+import { PresetInputs } from "../preset-inputs";
 import { Section, Sections } from "../sections";
 import { savePreset } from "./actions";
 import styles from "./preset-form.module.css";
@@ -28,9 +30,9 @@ export function PresetForm({
   items,
 }: {
   /** Without one, it's new. */
-  preset?: Preset;
+  preset?: ShownPreset;
   /** For a new one: those it can start from. */
-  others?: readonly Preset[];
+  others?: readonly ShownPreset[];
   items: readonly PermissionItem[];
 }) {
   const [problem, save] = useActionState(savePreset, undefined);
@@ -46,6 +48,7 @@ export function PresetForm({
   return (
     <form action={save} className={styles.form}>
       {preset && <input type="hidden" name="id" value={preset.id} />}
+      {!preset && <PresetInputs preset={start} />}
       <PermissionInputs chosen={chosen} />
       <Page>
         <header className={styles.title}>
@@ -105,6 +108,7 @@ export function PresetForm({
               whyNew="Newer than this preset, so it's off"
             />
           </Section>
+          {start && <ApiPresetRows lines={start.api.lines} />}
         </Sections>
       </Page>
       {preset && unsaved > 0 && (
@@ -135,7 +139,9 @@ export function PresetForm({
             problem ??
             (on > 0
               ? `${on} of ${items.length} turned on`
-              : "Everything is off")
+              : start?.api.lines.length
+                ? "API settings"
+                : "Everything is off")
           }
         >
           <Button size="lg" href="/agents">

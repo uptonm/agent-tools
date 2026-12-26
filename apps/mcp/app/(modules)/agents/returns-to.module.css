@@ -4,7 +4,8 @@
   color: var(--text-muted);
 }
 
-.address > :first-child {
+/* "Returns to" stays whole. The address after it is what's cut. */
+.address > :not(:global(.own-address)) {
   flex: none;
 }
 

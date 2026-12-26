@@ -2,8 +2,17 @@ import { AppRefused, pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { type AppCredential, createAppJwt } from "./app-jwt";
 import { atMost } from "./at-most";
+import { takeItems } from "./operations/pages";
 import { describeNeeded, isGranted, TO_LOOK, toLookWith } from "./permissions";
 import { nameOf, pathOf, type Repo } from "./refs";
+import {
+  isOff,
+  isSome,
+  NoneVisible,
+  nothingIsOn,
+  notToChange,
+  type Some,
+} from "./repos-on";
 import {
   CHECK_FIRST,
   queryError,
@@ -23,13 +32,33 @@ const AT_ONCE = 20;
 const LOG_STORAGE =
   /\.(blob\.core\.windows\.net|actions\.githubusercontent\.com)$/;
 
-/** Less than the App may do, for a token that only has one job. */
-export interface TokenLimits {
-  /** Left out, it's every repo that the App can see. */
-  repositories?: string[];
-  /** The same by GitHub's IDs, which stay when a repo gets another name. */
-  repository_ids?: number[];
-  permissions: Record<string, string>;
+export type Permissions = Readonly<Record<string, string>>;
+
+/**
+ * What a token is for. It always names its repos: GitHub takes a token without
+ * any as one for all that the App can see, so there's no way to leave them out.
+ */
+type TokenLimits = {
+  /** Left out, it's all that the App may do. */
+  readonly permissions?: Permissions;
+} & (
+  | {
+      /** GitHub's IDs, which stay when a repo gets another name. */
+      readonly repository_ids: Some<number>;
+      readonly repositories?: never;
+    }
+  | {
+      /** Only for the CLI's releases, whose repo the site knows by name. */
+      readonly repositories: Some<string>;
+      readonly repository_ids?: never;
+    }
+);
+
+/** The one token that isn't for a list of repos. It reads what they're called, and nothing in them. */
+interface OnlyNames {
+  readonly permissions: { readonly metadata: "read" };
+  readonly repository_ids?: never;
+  readonly repositories?: never;
 }
 
 interface Request<Schema extends z.ZodType> {
@@ -49,6 +78,8 @@ interface Change<Schema extends z.ZodType> {
   body?: object;
   /** Left out when the answer says nothing. */
   response?: Schema;
+  /** Whose change it is, where the path doesn't say. */
+  repo?: Repo;
 }
 
 const appSchema = z.object({
@@ -67,7 +98,30 @@ const installationSchema = z.object({
 const tokenSchema = z.object({
   token: z.string(),
   permissions: z.record(z.string(), z.string()).default({}),
+  /** What it can get to. GitHub's documentation only promises it "if applicable". */
+  repositories: z
+    .array(z.object({ id: z.int(), full_name: z.string() }))
+    .optional(),
 });
+
+type Token = z.output<typeof tokenSchema>;
+
+/** One page of all that a token can get to. */
+const reachableSchema = z.object({
+  repositories: z.array(
+    z.object({ id: z.int(), full_name: z.string(), archived: z.boolean() }),
+  ),
+});
+
+export type ReachableRepo = z.output<
+  typeof reachableSchema
+>["repositories"][number];
+
+/** For the owner's page. They're read in a row, 100 at a time. */
+const MOST_REACHABLE = 2000;
+
+/** To find the repos that GitHub makes no token for. Enough for a few among 500. */
+const MOST_TRIES = 60;
 
 const graphqlSchema = z.object({
   data: z.unknown(),
@@ -138,22 +192,40 @@ export function createAppClient(
     return readInstallation(response);
   }
 
-  /** Undefined when the App doesn't have one of the permissions itself. */
-  async function askToken(id: string, limits?: TokenLimits) {
-    const path = `/app/installations/${pathPart(id)}/access_tokens`;
-    const response = await ask(path, "POST", limits);
+  const askForToken = async (id: string, limits: TokenLimits | OnlyNames) =>
+    ask(`/app/installations/${pathPart(id)}/access_tokens`, "POST", limits);
+
+  /** Undefined when GitHub makes none like that: the App doesn't have one of the permissions itself, or can't see one of the repos. */
+  async function askToken(
+    id: string,
+    limits: TokenLimits,
+  ): Promise<Token | undefined> {
+    // The types say so too. GitHub would take it as all of them.
+    const named = limits.repository_ids ?? limits.repositories;
+    if (!named?.length) throw nothingIsOn();
+    const response = await askForToken(id, limits);
     if (response.status === 404) throw gone();
     // What GitHub answers for a suspended one.
     if (response.status === 403) await getInstallation(id);
-    if (response.status === 422 && limits) return undefined;
-    return read(response, tokenSchema);
+    if (response.status === 422) return undefined;
+    const token = await read(response, tokenSchema);
+    const isMore = token.repositories?.some(
+      (repo) => limits.repository_ids?.includes(repo.id) === false,
+    );
+    if (isMore) {
+      throw new ToolError(
+        "upstream",
+        "GitHub gave a key for more repos than were asked for, so it isn't used.",
+      );
+    }
+    return token;
   }
 
-  async function createToken(id: string, limits?: TokenLimits) {
+  async function createToken(id: string, limits: TokenLimits): Promise<Token> {
     const created = await askToken(id, limits);
     if (created) return created;
     const { permissions } = await getInstallation(id);
-    const needed = Object.entries(limits?.permissions ?? {})
+    const needed = Object.entries(limits.permissions ?? {})
       .map((pair) => pair.join("="))
       .filter((each) => !isGranted(each, permissions))
       .join(", ");
@@ -167,6 +239,37 @@ export function createAppClient(
       "unauthorized",
       `The GitHub App is missing a permission: ${describeNeeded(needed)}. Add it in the App's settings on GitHub, then accept it on the installation.`,
     );
+  }
+
+  /**
+   * The repos that GitHub makes a token for. It refuses a whole list because of
+   * one that the App can't see any more, and doesn't say which. So this asks
+   * for one half and the other, and never for a token without a list.
+   */
+  async function findVisible(
+    id: string,
+    asked: Some<number>,
+  ): Promise<number[]> {
+    let tries = 0;
+    const visibleOf = async (ids: Some<number>): Promise<number[]> => {
+      if (++tries > MOST_TRIES) {
+        throw new ToolError(
+          "unauthorized",
+          "GitHub gives the App no key for several of the repos that are on. The owner sees which ones on the Connectors page, under GitHub, and switches them off there.",
+        );
+      }
+      const permissions = { metadata: "read" };
+      const isMade = await askToken(id, { repository_ids: ids, permissions });
+      if (isMade) return [...ids];
+      // One alone that's refused is one that the App can't see.
+      if (ids.length === 1) return [];
+      const half = Math.ceil(ids.length / 2);
+      const halves = [ids.slice(0, half), ids.slice(half)].filter((each) =>
+        isSome(each),
+      );
+      return (await Promise.all(halves.map(visibleOf))).flat();
+    };
+    return visibleOf(asked);
   }
 
   return {
@@ -208,60 +311,82 @@ export function createAppClient(
 
     createToken,
 
-    /** One that can read what the App can, and change nothing. */
-    async createTokenToLook(id: string) {
-      const created = await askToken(id, { permissions: TO_LOOK });
+    /** One that can read these repos as far as the App can, and change nothing. Without those that it can't see any more. */
+    async createTokenToLook(id: string, repos: Some<number>): Promise<Token> {
+      const created = await askToken(id, {
+        repository_ids: repos,
+        permissions: TO_LOOK,
+      });
       if (created) return created;
       // An App with less can still do a part, so it's only asked about when that's so.
-      const { permissions } = await getInstallation(id);
-      return createToken(id, { permissions: toLookWith(permissions) });
+      const { permissions: granted } = await getInstallation(id);
+      const permissions = toLookWith(granted);
+      const isLess =
+        Object.keys(permissions).length < Object.keys(TO_LOOK).length;
+      const withLess =
+        isLess && (await askToken(id, { repository_ids: repos, permissions }));
+      if (withLess) return withLess;
+      const visible = await findVisible(id, repos);
+      if (!isSome(visible)) throw new NoneVisible(repos.length);
+      return createToken(id, { repository_ids: visible, permissions });
     },
 
     /**
      * One that sees the drafts of a repo, which GitHub only shows to who may
      * write there. It's for that repo and its files alone. Undefined when the
-     * App may only read, or isn't installed there.
+     * App may only read.
      */
-    createTokenForDrafts: (id: string, repo: Repo) =>
+    createTokenForDrafts: (id: string, repoId: number) =>
       askToken(id, {
-        repositories: [repo.name],
+        repository_ids: [repoId],
         permissions: { contents: "write" },
       }),
+
+    /**
+     * Every repo that the App can see, for the page where the owner switches
+     * them on. This is the only token that isn't for a list of repos. It can
+     * read their names and nothing in them, and never leaves this function. No
+     * tool gets to it.
+     */
+    async listReachable(id: string): Promise<ReachableRepo[]> {
+      const response = await askForToken(id, {
+        permissions: { metadata: "read" },
+      });
+      if (response.status === 404) throw gone();
+      if (response.status === 403) await getInstallation(id);
+      const { token } = await read(response, tokenSchema);
+      const { items, hasMore } = await takeItems(
+        MOST_REACHABLE,
+        async (page) => {
+          const path = `/installation/repositories?${new URLSearchParams(page)}`;
+          const headers = { authorization: `Bearer ${token}` };
+          const list = await send(path, { headers, signal });
+          if (!list.ok) throw refusedError(list, "list of the App's repos", {});
+          return (await readJson(list, reachableSchema)).repositories;
+        },
+      );
+      if (hasMore) {
+        throw new ToolError(
+          "upstream",
+          `The App can see more than ${MOST_REACHABLE} repos. Pick fewer in its settings on GitHub.`,
+        );
+      }
+      return items;
+    },
   };
 }
 
 export type AppClient = ReturnType<typeof createAppClient>;
 
-/**
- * Talks to GitHub as the App on one account, with what the user allowed there.
- * Make one for each tool call. With "look", GitHub refuses every change.
- */
-export function createGithubClient(
-  credential: AppCredential,
-  installationId: string,
-  limits?: TokenLimits | "look",
-) {
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
-  const app = createAppClient(credential, signal);
+/** Sends with a token that's there already. */
+function createSender(signal: AbortSignal) {
   const inTurn = atMost(AT_ONCE);
-
-  // Lives for this tool call only. GitHub ends it after an hour.
-  let created: ReturnType<AppClient["createToken"]> | undefined;
-  const installationToken = () => {
-    created ??=
-      limits === "look"
-        ? app.createTokenToLook(installationId)
-        : app.createToken(installationId, limits);
-    return created;
-  };
-
-  async function asInstallation(
+  return async (
+    { token, permissions }: Token,
     path: string,
     what: string,
     init: RequestInit,
-    asked = installationToken(),
-  ): Promise<Response> {
-    const { token, permissions } = await asked;
+  ): Promise<Response> => {
     const headers = { ...init.headers, authorization: `Bearer ${token}` };
     const ask = () => inTurn(() => send(path, { ...init, headers, signal }));
     let response = await ask();
@@ -270,16 +395,177 @@ export function createGithubClient(
     const isAnswer = response.ok || response.status === 302;
     if (!isAnswer) throw refusedError(response, what, permissions);
     return response;
+  };
+}
+
+/** Where GitHub sends us for a file, which it doesn't hand out itself. */
+const toFile = (accept: string): RequestInit => ({
+  headers: { accept },
+  redirect: "manual",
+});
+
+/**
+ * Reads the releases of one repo, for the CLI's own downloads. It works as the
+ * server's App and for nobody's account, so no list of anybody's repos counts.
+ */
+export async function createReleaseClient(
+  credential: AppCredential,
+  repo: Repo,
+) {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const app = createAppClient(credential, signal);
+  const ask = createSender(signal);
+  const { id } = await app.findInstallation(repo);
+  const token = await app.createToken(String(id), {
+    repositories: [repo.name],
+    permissions: { contents: "read" },
+  });
+  return {
+    async get<Schema extends z.ZodType>(request: Request<Schema>) {
+      const headers = { accept: JSON_TYPE };
+      const { path, what, response: schema } = request;
+      return readJson(await ask(token, path, what, { headers }), schema);
+    },
+    async getRedirect(path: string, what: string, accept: string) {
+      const response = await ask(token, path, what, toFile(accept));
+      return response.headers.get("location");
+    },
+  };
+}
+
+const REPO_PATH = /^\/repos\/([^/?]+)\/([^/?]+)(?=[/?]|$)/;
+
+/** What isn't in one repo. Whoever asks for it leaves out what's off: see `isOn` and `mayShow`. */
+const NOT_IN_A_REPO = /^\/(installation\/repositories|search\/code)\?/;
+
+/** Undefined for a path that isn't in one repo. */
+function repoIn(path: string): Repo | undefined {
+  const [, owner, name] = path.match(REPO_PATH) ?? [];
+  if (owner && name) return { owner, name };
+  if (NOT_IN_A_REPO.test(path)) return undefined;
+  throw new Error("Nothing says whose repo this request is for.");
+}
+
+/** What a query is asked with. Each one is about one repo. */
+export type Variables = Repo & Readonly<Record<string, unknown>>;
+
+const foundRepoSchema = z.object({
+  id: z.int(),
+  owner: z.object({ id: z.int() }),
+});
+
+export interface ClientOptions {
+  /** The IDs of the repos that the owner switched on, as they are now. */
+  reposOn: readonly number[];
+  /** With "look", GitHub refuses every change. With permissions, a change can only use those. Left out, it's all that the App may do. */
+  limits?: "look" | Permissions | undefined;
+  /** As the owner wrote it. Only to say so when it's off. */
+  defaultRepo?: string | undefined;
+}
+
+/**
+ * Talks to GitHub as the App on one account, with what the user allowed there,
+ * and only about the repos that are on. Make one for each tool call.
+ *
+ * What reads has one token for all of them. A change has one for its own repo.
+ * GitHub shows any public repo to any token, also one of the owner's that's
+ * off, so each request is checked here first.
+ */
+export function createGithubClient(
+  credential: AppCredential,
+  installationId: string,
+  { reposOn, limits, defaultRepo }: ClientOptions,
+) {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const app = createAppClient(credential, signal);
+  const ask = createSender(signal);
+  const getInstallation = () => app.getInstallation(installationId);
+
+  // These live for this tool call only. GitHub ends them after an hour.
+  let toLook: Promise<Token> | undefined;
+  const toChange = new Map<number, Promise<Token>>();
+
+  async function tokenToLook(): Promise<Token> {
+    if (!isSome(reposOn)) throw nothingIsOn();
+    toLook ??= app.createTokenToLook(installationId, reposOn);
+    return toLook;
   }
 
-  async function get<Schema extends z.ZodType>(
-    request: Request<Schema>,
-    asked?: ReturnType<AppClient["createToken"]>,
-  ): Promise<z.output<Schema>> {
-    const { path, what, accept = JSON_TYPE } = request;
-    const init = { headers: { accept } };
-    const response = await asInstallation(path, what, init, asked);
-    return readJson(response, request.response);
+  async function tokenToChange(repoId: number): Promise<Token> {
+    if (limits === "look") return tokenToLook();
+    const token =
+      toChange.get(repoId) ??
+      app.createToken(installationId, {
+        repository_ids: [repoId],
+        ...(limits && { permissions: limits }),
+      });
+    toChange.set(repoId, token);
+    return token;
+  }
+
+  let account: Promise<{ id: number; login: string } | null> | undefined;
+  /** Whose installation this is. */
+  async function readAccount() {
+    account ??= getInstallation().then((found) => found.account);
+    return account;
+  }
+
+  const isOn = (id: number) => reposOn.includes(id);
+
+  async function lookUp(repo: Repo): Promise<number | undefined> {
+    const token = await tokenToLook();
+    const name = nameOf(repo).toLowerCase();
+    const listed = token.repositories?.find(
+      (each) => each.full_name.toLowerCase() === name,
+    );
+    if (listed) return listed.id;
+    // An old name of one that's on, one that's off, or somebody else's.
+    const [owner, found] = await Promise.all([
+      readAccount(),
+      ask(token, pathOf(repo), `repo ${nameOf(repo)}`, {
+        headers: { accept: JSON_TYPE },
+      })
+        .then((response) => readJson(response, foundRepoSchema))
+        .catch(ifMissing),
+    ]);
+    if (found && isOn(found.id)) return found.id;
+    const isOwners =
+      !owner ||
+      found?.owner.id === owner.id ||
+      repo.owner.toLowerCase() === owner.login.toLowerCase();
+    if (isOwners) {
+      throw isOff(repo, defaultRepo?.trim().toLowerCase() === name);
+    }
+    return undefined;
+  }
+
+  const lookedUp = new Map<string, Promise<number | undefined>>();
+  /** The ID of a repo that's on. Undefined for somebody else's, which GitHub only shows when it's public. Throws for one of the owner's that's off. */
+  async function idOf(repo: Repo): Promise<number | undefined> {
+    const name = nameOf(repo).toLowerCase();
+    const found = lookedUp.get(name) ?? lookUp(repo);
+    lookedUp.set(name, found);
+    return found;
+  }
+
+  /** Every read goes through here. */
+  async function look(
+    path: string,
+    what: string,
+    init: RequestInit,
+    repo = repoIn(path),
+  ): Promise<Response> {
+    if (repo) await idOf(repo);
+    return ask(await tokenToLook(), path, what, init);
+  }
+
+  async function get<Schema extends z.ZodType>({
+    path,
+    what,
+    accept = JSON_TYPE,
+    response,
+  }: Request<Schema>): Promise<z.output<Schema>> {
+    return readJson(await look(path, what, { headers: { accept } }), response);
   }
 
   function ifMissing(error: unknown): undefined {
@@ -288,18 +574,46 @@ export function createGithubClient(
   }
 
   return {
-    getInstallation: () => app.getInstallation(installationId),
+    getInstallation,
 
-    get: <Schema extends z.ZodType>(request: Request<Schema>) => get(request),
+    /** How many repos the owner switched on. */
+    countOn: () => reposOn.length,
+
+    /** Whether the owner switched this repo on, for a list that GitHub makes. */
+    isOn,
+
+    /** Whether what GitHub found in a repo may be shown: one of the owner's has to be on. */
+    async mayShow(repo: z.output<typeof foundRepoSchema>): Promise<boolean> {
+      if (isOn(repo.id)) return true;
+      const owner = await readAccount();
+      return owner !== null && repo.owner.id !== owner.id;
+    },
+
+    /** Throws when it's one of the owner's that's off. */
+    async refuseOff(repo: Repo): Promise<void> {
+      await idOf(repo);
+    },
+
+    get,
 
     /** The same for the releases of a repo, with its drafts when the App may see them. Its token may write, so it stays in here and makes this one request. */
     async getWithDrafts<Schema extends z.ZodType>(
       repo: Repo,
       request: Request<Schema>,
     ) {
-      const token = await app.createTokenForDrafts(installationId, repo);
-      const answer = await get(request, token && Promise.resolve(token));
-      return { answer, hasDrafts: !!token };
+      const id = await idOf(repo);
+      const token =
+        id === undefined
+          ? undefined
+          : await app.createTokenForDrafts(installationId, id);
+      if (!token) return { answer: await get(request), hasDrafts: false };
+      const headers = { accept: JSON_TYPE };
+      const { path, what } = request;
+      const response = await ask(token, path, what, { headers });
+      return {
+        answer: await readJson(response, request.response),
+        hasDrafts: true,
+      };
     },
 
     /** Undefined when it isn't there. Look at the repo first: one that the App can't see looks the same. */
@@ -309,23 +623,12 @@ export function createGithubClient(
     /** The same for whether something is there. */
     async exists(path: string, what: string): Promise<boolean> {
       const headers = { accept: JSON_TYPE };
-      return !!(await asInstallation(path, what, { headers }).catch(ifMissing));
-    },
-
-    /** Where GitHub sends us for a file, which it doesn't hand out itself. */
-    async getRedirect(path: string, what: string, accept: string) {
-      const response = await asInstallation(path, what, {
-        headers: { accept },
-        redirect: "manual",
-      });
-      return response.headers.get("location");
+      return !!(await look(path, what, { headers }).catch(ifMissing));
     },
 
     /** The log of a build, which GitHub keeps somewhere else. Its address works without a credential, so never log it. */
     async getLog(path: string, what: string) {
-      const response = await asInstallation(path, what, {
-        redirect: "manual",
-      });
+      const response = await look(path, what, { redirect: "manual" });
       const url = URL.parse(response.headers.get("location") ?? "");
       if (url?.protocol !== "https:" || !LOG_STORAGE.test(url.hostname)) {
         throw new ToolError(
@@ -345,9 +648,7 @@ export function createGithubClient(
 
     /** The body as it is, for diffs. */
     async getBody(path: string, what: string, accept: string) {
-      const response = await asInstallation(path, what, {
-        headers: { accept },
-      });
+      const response = await look(path, what, { headers: { accept } });
       return response.body;
     },
 
@@ -358,8 +659,11 @@ export function createGithubClient(
       what,
       body,
       response: schema,
+      repo = repoIn(path),
     }: Change<Schema>): Promise<z.output<Schema>> {
-      const { token, permissions } = await installationToken();
+      const id = repo && (await idOf(repo));
+      if (!id) throw notToChange(what);
+      const { token, permissions } = await tokenToChange(id);
       const unknown = (cause: unknown) =>
         new ToolError("upstream", `GitHub did not answer.${CHECK_FIRST}`, {
           cause,
@@ -380,21 +684,24 @@ export function createGithubClient(
       });
     },
 
+    /** A look in one repo: the variables say which one, and that's checked like a path. */
     async query<Schema extends z.ZodType>(
       document: string,
-      variables: object,
+      variables: Variables,
       what: string,
       schema: Schema,
     ): Promise<z.output<Schema>> {
-      const response = await asInstallation("/graphql", what, {
+      const { owner, name } = variables;
+      const init = {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ query: document, variables }),
-      });
+      };
+      const response = await look("/graphql", what, init, { owner, name });
       const { data, errors } = await readJson(response, graphqlSchema);
       const [error] = errors ?? [];
       if (error) {
-        const { permissions } = await installationToken();
+        const { permissions } = await tokenToLook();
         throw queryError(error.type, what, permissions);
       }
       const parsed = schema.safeParse(data);

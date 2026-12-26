@@ -20,6 +20,7 @@ import {
   NOTHING,
   type Permissions,
 } from "../apps/mcp/access/permissions";
+import { apiPresetOf } from "../apps/mcp/app/(modules)/agents/api-preset";
 import type { AnyToolbox, OwnToolbox } from "../apps/mcp/toolboxes";
 import { startInProcess } from "./app-in-process";
 import { visible } from "./clients";
@@ -468,6 +469,7 @@ test("every preset has it off: the four that come with the site, and one from be
   const form = new FormData();
   form.set("id", agent.id);
   form.set("presetId", preset?.id ?? "");
+  form.set("presetApi", (await apiPresetOf([], NOTHING)).snapshot);
   expect(await app.actions.startOver(form)).toBe(true);
   expect(await agent.sees()).toEqual([]);
   expect(codeOf(await agent.call(LIST))).toBe("not_allowed");
@@ -493,6 +495,7 @@ test("starting over with a preset that has it gives it, with its custom tools", 
   const form = new FormData();
   form.set("id", agent.id);
   form.set("presetId", preset?.id ?? "");
+  form.set("presetApi", (await apiPresetOf([], NOTHING)).snapshot);
   expect(await app.actions.startOver(form)).toBe(true);
   expect(inShort((await agent.caller()).permissions)).toEqual({
     discord: "allow/allow",

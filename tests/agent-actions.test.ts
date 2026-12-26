@@ -12,10 +12,12 @@ import { join } from "node:path";
 import type { PartId } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { change, NOTHING } from "../apps/mcp/access/permissions";
+import { apiPresetOf } from "../apps/mcp/app/(modules)/agents/api-preset";
 import { startInProcess } from "./app-in-process";
 import { columnsOf, inShort } from "./columns-of";
 import { EVERY_PART } from "./every-part";
 import { FAKE_KEY } from "./fake-linear";
+import { FAKE_SPOTIFY_APP } from "./fake-spotify";
 import { FakeHome } from "./fake-text-home";
 import { callAs } from "./mcp-caller";
 
@@ -54,6 +56,7 @@ async function loadApp() {
   const { readPause } = await import("../apps/mcp/db/pause");
   const { listRequests } = await import("../apps/mcp/db/approvals");
   const { changeFields } = await import("../apps/mcp/db/key-store");
+  const { offeredConnectors } = await import("../apps/mcp/calls/offered");
   const { suggestionsFor } = await import(
     "../apps/mcp/suggestions/suggestions"
   );
@@ -64,6 +67,7 @@ async function loadApp() {
     readPause,
     listRequests,
     changeFields,
+    offeredConnectors,
     actions,
     presetActions,
   };
@@ -267,7 +271,12 @@ test("starting over replaces everything with the preset's, and ends what no long
 
   const { id: presetId } = await presetNamed("Assistant");
   // The form can't say what the preset gives.
-  const form = formOf({ id, presetId, "writes:linear": "allow" });
+  const form = formOf({
+    id,
+    presetId,
+    presetApi: (await apiPresetOf([], NOTHING)).snapshot,
+    "writes:linear": "allow",
+  });
   expect(await app.actions.startOver(form)).toBe(true);
   // Google and Spotify aren't offered here, so the page didn't show them.
   expect(await settingsOf(id)).toEqual({
@@ -285,13 +294,109 @@ test("starting over replaces everything with the preset's, and ends what no long
 test("starting over from a preset that's gone, or for an agent that waits, changes nothing", async () => {
   const id = await signIn();
   const { id: presetId } = await presetNamed("Builder");
-  await app.actions.startOver(formOf({ id, presetId }));
+  await app.actions.startOver(
+    formOf({
+      id,
+      presetId,
+      presetApi: (await apiPresetOf([], NOTHING)).snapshot,
+    }),
+  );
   expect((await callerFor(id)).isWaiting).toBe(true);
 
   await app.actions.allow(formOf({ id, "reads:linear": "allow" }));
   await app.deletePreset(me(), presetId);
   expect(await app.actions.startOver(formOf({ id, presetId }))).toBe(false);
   expect(await settingsOf(id)).toEqual({ linear: "allow/off" });
+});
+
+test("Allow and Start over copy just the API settings that were shown", async () => {
+  const group = "spotify/player";
+  const setting = { reads: "off", writes: "allow", upTo: 1 } as const;
+  const off = "spotify_api_seek_to_position_in_currently_playing_track";
+  const stale = "spotify_api_set_repeat_mode_on_users_playback";
+  await app.addPreset(me(), {
+    name: "Player",
+    about: "",
+    permissions: change(
+      NOTHING,
+      { group, setting },
+      { tool: off, setting: "off", since: 1 },
+      { tool: stale, setting: "ask", since: 2 },
+    ),
+  });
+  const preset = await presetNamed("Player");
+  const shown = async () =>
+    apiPresetOf(await app.offeredConnectors(me()), preset.permissions);
+  const hidden = await shown();
+  expect(hidden.lines).toEqual([]);
+  const id = await signIn();
+  const form = formOf({
+    id,
+    presetId: preset.id,
+    presetApi: hidden.snapshot,
+    "reads:linear": "allow",
+  });
+
+  process.env.SPOTIFY_CLIENT_ID = FAKE_SPOTIFY_APP.clientId;
+  process.env.SPOTIFY_CLIENT_SECRET = FAKE_SPOTIFY_APP.clientSecret;
+  try {
+    await expect(app.actions.allow(form)).rejects.toMatchObject({
+      digest: expect.stringContaining(`;/agents/${id}?problem=preset;`),
+    });
+    expect((await callerFor(id)).isWaiting).toBe(true);
+
+    await app.actions.allow(formOf({ id, "reads:linear": "allow" }));
+    expect(await app.actions.startOver(form)).toBe(
+      "The preset changed. Open the page again.",
+    );
+    expect(await settingsOf(id)).toEqual({ linear: "allow/off" });
+
+    const visible = await shown();
+    expect(visible.lines.map(({ title }) => title)).toEqual([
+      "Spotify · Playback and devices",
+      "Spotify · Seek To Position",
+    ]);
+    form.set("presetApi", visible.snapshot);
+    expect(await app.actions.startOver(form)).toBe(true);
+    const { groups, tools } = (await callerFor(id)).permissions;
+    expect(groups?.get(group)).toEqual(setting);
+    expect(tools.get(off)).toBe("off");
+    expect(tools.has(stale)).toBe(false);
+
+    await goesBack(
+      app.presetActions.savePreset(
+        undefined,
+        formOf({
+          id: preset.id,
+          name: "Player renamed",
+          about: "",
+        }),
+      ),
+    );
+    const edited = await presetNamed("Player renamed");
+    expect(edited.permissions.groups).toEqual(preset.permissions.groups);
+    expect(edited.permissions.tools).toEqual(preset.permissions.tools);
+    expect(edited.permissions.toolVersions).toEqual(
+      preset.permissions.toolVersions,
+    );
+    await goesBack(
+      app.presetActions.savePreset(
+        undefined,
+        formOf({
+          presetId: preset.id,
+          presetApi: visible.snapshot,
+          name: "Copy of Player",
+          about: "",
+        }),
+      ),
+    );
+    const copy = await presetNamed("Copy of Player");
+    expect(copy.permissions.groups).toEqual(groups);
+    expect(copy.permissions.tools).toEqual(tools);
+  } finally {
+    delete process.env.SPOTIFY_CLIENT_ID;
+    delete process.env.SPOTIFY_CLIENT_SECRET;
+  }
 });
 
 test("what an agent may do becomes a preset, by a name that's free", async () => {
