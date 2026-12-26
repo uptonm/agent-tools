@@ -8,7 +8,9 @@ import { workersOf } from "../workers";
 import type { WorkerNow } from "../workers/workers";
 import {
   CLEAR_NO,
+  endEmptyRun,
   HOUR_MS,
+  LOOK_MS,
   QUIET_WORKER,
   READ_TWICE,
   RUN_ASKS,
@@ -119,10 +121,6 @@ async function remind(run: Run, id: string, now: Date) {
   }
 }
 
-/** Uncertain or incomplete words still need the owner. */
-const OWNER_REQUEST =
-  /[?？]|\b(?:please|choose|decide|approve|approval|confirm|pick|select|your (?:answer|input|decision|permission|choice|help|guidance)|need you|should (?:i|we)|may i|can (?:i|we|you)|could (?:i|we|you)|would you|let me know|tell me|which|prefer|whether|you (?:need|must|should)|waiting (?:on|for) you)\b/iu;
-
 export function completedWords({
   earlierMessages = [],
   lastMessage,
@@ -130,24 +128,23 @@ export function completedWords({
   return [...earlierMessages, lastMessage ?? ""].filter(Boolean).join("\n\n");
 }
 
-function updateWords({
-  turn,
-  messageTurn,
-  lastMessage,
-  earlierMessages = [],
-  messageTruncated,
-}: WorkerNow): string | undefined {
+function updateWords(worker: WorkerNow): string | undefined {
+  const {
+    turn,
+    messageTurn,
+    lastMessage,
+    earlierMessages = [],
+    messageTruncated,
+  } = worker;
   if (
     turn &&
     turn === messageTurn &&
     !messageTruncated &&
     lastMessage !== undefined &&
     isOwnerUpdate(lastMessage) &&
-    !earlierMessages.some(
-      (words) => !isOwnerUpdate(words) && OWNER_REQUEST.test(words),
-    )
+    earlierMessages.every(isOwnerUpdate)
   ) {
-    return lastMessage;
+    return completedWords(worker);
   }
 }
 
@@ -160,6 +157,26 @@ export async function handleCompletedTurn(
   const { workerTurn } = run;
   const { turn, isWatching } = worker;
   if (turn === undefined) return false;
+  const queueWrote =
+    workerTurn?.kind === "answer" ||
+    workerTurn?.kind === "sending" ||
+    workerTurn?.kind === "reminded";
+  const empty =
+    !worker.messageTruncated &&
+    (!completedWords(worker).trim() ||
+      (queueWrote &&
+        worker.messageTurn !== undefined &&
+        worker.messageTurn !== turn));
+  if (empty) {
+    if (workerTurn?.kind !== "reminded") await remind(run, turn, now);
+    else if (
+      workerTurn.id !== turn ||
+      now.getTime() - (run.heardAt ?? now).getTime() >= LOOK_MS
+    ) {
+      await endEmptyRun(run, now);
+    }
+    return true;
+  }
   const words = updateWords(worker);
   if (words === undefined) return false;
   if (workerTurn?.kind === "reminded") {
@@ -200,7 +217,7 @@ export async function handleCompletedTurn(
 export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
   if (
     !run.workerRun ||
-    run.workerTurn !== null ||
+    (run.workerTurn !== null && run.workerTurn.kind !== "unreported") ||
     (run.lastWords !== null && run.lastWords !== RUN_ASKS)
   )
     return;
@@ -213,7 +230,6 @@ export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
     turn &&
     turn === messageTurn &&
     lastMessage !== undefined &&
-    isOwnerUpdate(lastMessage) &&
     (run.question === lastMessage || run.question === allWords)
   ) {
     const since = await lastAnswerAt(run.userId, run.id, [
@@ -227,7 +243,9 @@ export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
             question: allWords,
             lastWords: RUN_ASKS,
           }),
-          workerTurn: { kind: "question" },
+          ...(!worker.messageTruncated && {
+            workerTurn: { kind: "question" },
+          }),
         });
         return;
       }
@@ -251,6 +269,7 @@ export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
         return;
       }
     }
+    // A question report takes precedence over any observed status.
+    await changeObservedRun(run, { workerTurn: { kind: "question" } });
   }
-  await changeObservedRun(run, { workerTurn: { kind: "question" } });
 }

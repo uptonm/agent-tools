@@ -1,11 +1,13 @@
 /** Only complete statements with no action for the owner belong in Decided. */
 const UPDATE_SENTENCES = [
   /^(?:thanks|thank you|noted|understood|acknowledged|received|got it|will do)$/u,
-  /^(?:(?:thanks|thank you|noted),? )?(?:received|noted|acknowledged|continuing|i received (?:it|the approval|your answer)|i(?:'m| am| will|'ll) (?:continue|continuing|keep working|keep going))$/u,
-  /^(?:still working(?: on it)?|in progress|waiting for (?:ci|(?:the )?(?:pr checks|checks|tests)))$/u,
+  /^(?:continuing|i received (?:it|the approval|your answer)|i(?:'m| am| will|'ll) (?:continue|continuing|keep working|keep going))$/u,
+  /^(?:(?:i'm |i am )?still working(?: on it)?|in progress|waiting for (?:ci|(?:the )?(?:pr checks|checks|tests)))$/u,
+  /^i(?:'ll| will) run (?:the )?(?:full suite|tests|checks)(?: now)?$/u,
   /^(?:the )?(?:ci|(?:pr )?checks|tests|build) (?:is |are )?(?:(?:still )?running|in progress|pending|passed|finished|complete)$/u,
   /^(?:the )?(?:pull request|pr) is (?:open|up)$/u,
   /^fixed(?:,? (?:watching|waiting for) (?:the )?(?:pr checks|checks|tests))?$/u,
+  /^watching (?:the )?(?:pr checks|checks|tests)$/u,
   /^t3 code will wake me when (?:they|the checks|the tests) finish$/u,
 ];
 
@@ -16,7 +18,7 @@ export function isOwnerUpdate(text: string): boolean {
     .toLowerCase()
     .replaceAll("’", "'")
     .replace(/^(?:fyi|status(?: update)?):\s*/u, "")
-    .split(/[.!](?:\s+|$)|\r?\n/u)
+    .split(/,|[.!](?:\s+|$)|\r?\n/u)
     .map((sentence) => sentence.trim().replace(/\s+/gu, " "))
     .filter(Boolean);
   return (

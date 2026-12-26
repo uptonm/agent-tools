@@ -237,6 +237,8 @@ const UPDATES = [
   "The checks are running.",
   "Thanks, continuing.",
   "Thanks, noted.",
+  "Thanks, got it.",
+  "I’m still working on it.",
 ];
 
 test.each(UPDATES)(
@@ -258,7 +260,7 @@ test.each(UPDATES)(
 
     // A thank-you cannot hide a task, and choices still make a question.
     const mixed = outputOf(
-      await agent.ask({ text: "Thanks. Please plug in the cable." }),
+      await agent.ask({ text: "Thanks, but which date?" }),
     );
     const question = outputOf(
       await agent.ask({ text, answers: "Okay\nLater" }),

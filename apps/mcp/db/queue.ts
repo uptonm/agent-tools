@@ -231,8 +231,12 @@ export async function failedTries(
 }
 
 /** Takes a yes back: the task is done, or it starts only with the next yes. */
-export async function takeBack(userId: string, issueId: string): Promise<void> {
-  await db()
+export async function takeBack(
+  userId: string,
+  issueId: string,
+  within: Pick<Transaction, "delete"> = db(),
+): Promise<void> {
+  await within
     .delete(tasks)
     .where(and(eq(tasks.userId, userId), eq(tasks.issueId, issueId)));
 }
@@ -620,6 +624,15 @@ export async function reportedQuestion(
       and(
         eq(activity.userId, userId),
         eq(activity.tool, "tasks_report"),
+        or(
+          isNull(activity.errorCode),
+          inArray(activity.errorCode, [
+            "approval_required",
+            "unfinished",
+            "upstream",
+            "internal",
+          ]),
+        ),
         since && gte(activity.createdAt, since),
         sql`${activity.input}->>'run' = ${id}`,
         sql`${activity.input}->>'is' = 'question'`,
@@ -631,7 +644,7 @@ export async function reportedQuestion(
 
 const unclassifiedQuestion = and(
   eq(runs.state, "asks"),
-  isNull(runs.workerTurn),
+  or(isNull(runs.workerTurn), sql`${runs.workerTurn}->>'kind' = 'unreported'`),
   or(isNull(runs.lastWords), eq(runs.lastWords, "run-asks")),
 );
 
