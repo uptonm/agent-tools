@@ -2,14 +2,14 @@
 
 import { partsOf } from "@agent-tools/internal";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
-import { change, NOTHING, onlyFor } from "../../../access/permissions";
+import { onlyFor } from "../../../access/permissions";
 import { requireOwner } from "../../../auth/clerk";
 import { offeredToolboxes } from "../../../calls/run-tool";
 import {
   allowAgent,
   changePermissions,
-  disconnectAgent,
   findAgent,
   resetPermissions,
   setToolList,
@@ -18,8 +18,12 @@ import { pauseAgents, resumeAgents } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
 import { lookSoon } from "../../../queue/look";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
+import { isOwn } from "../../../toolboxes";
+import { apiPresetOf, PRESET_CHANGED } from "./api-preset";
+import { disconnect as disconnectFor } from "./disconnect";
 import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
+import { startWith } from "./start-with";
 
 const idIn = (form: FormData) => z.uuid().parse(form.get("id"));
 
@@ -39,29 +43,40 @@ export async function choose(form: FormData) {
   show();
 }
 
-/**
- * Gives what the form shows, as it is there: a preset that changed since
- * doesn't count. What the form doesn't name is off.
- */
+/** Gives what the form shows: see `startWith`. */
 export async function allow(form: FormData) {
   const userId = await requireOwner();
   const agentId = idIn(form);
-  const changes = readChanges(form);
-  if (changes.length === 0) throw new Error("The form has no settings.");
-  const permissions = change(NOTHING, ...changes);
+  const permissions = await startWith(userId, form);
+  if (!permissions) redirect(`/agents/${agentId}?problem=preset`);
   await withdrawEmpty(await allowAgent(userId, agentId, permissions));
   show();
 }
 
-/** The form only says which agent and which preset. Says whether there still is such a preset. */
-export async function startOver(form: FormData): Promise<boolean> {
+/** Says whether the preset was applied, or what changed while the dialog was open. */
+export async function startOver(
+  form: FormData,
+): Promise<boolean | typeof PRESET_CHANGED> {
   const userId = await requireOwner();
   const agentId = idIn(form);
   const preset = await findPreset(userId, z.uuid().parse(form.get("presetId")));
   if (preset) {
     // What the page doesn't show stays off, as when an agent is let in.
-    const shown = (await offeredToolboxes(userId)).flatMap(partsOf);
-    const permissions = onlyFor(shown, preset.permissions);
+    const shown = await offeredToolboxes(userId);
+    const api = await apiPresetOf(
+      shown.filter((box) => !isOwn(box)),
+      preset.permissions,
+    );
+    if (api.snapshot !== form.get("presetApi")) return PRESET_CHANGED;
+    const { columns, tools } = onlyFor(
+      shown.flatMap(partsOf),
+      preset.permissions,
+    );
+    const permissions = {
+      ...api.permissions,
+      columns,
+      tools: new Map([...tools, ...api.permissions.tools]),
+    };
     await withdrawEmpty(await resetPermissions(userId, agentId, permissions));
   }
   show();
@@ -98,6 +113,6 @@ export async function resume() {
 }
 
 export async function disconnect(form: FormData) {
-  await withdrawEmpty(await disconnectAgent(await requireOwner(), idIn(form)));
+  await disconnectFor(await requireOwner(), idIn(form));
   show();
 }

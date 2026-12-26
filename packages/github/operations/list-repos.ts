@@ -14,13 +14,17 @@ export async function listRepos(
     const { repositories } = await client.get({
       path: `/installation/repositories?${new URLSearchParams(page)}`,
       what: "list of the App's repos",
-      response: z.object({ repositories: z.array(repoSchema) }),
+      response: z.object({
+        repositories: z.array(repoSchema.extend({ id: z.int() })),
+      }),
     });
     return repositories;
   });
   const found = items
-    .filter(({ full_name }) =>
-      full_name.toLowerCase().includes(name.toLowerCase()),
+    // The key is only for those that are on, but GitHub doesn't promise that its list is too.
+    .filter(
+      ({ id, full_name }) =>
+        client.isOn(id) && full_name.toLowerCase().includes(name.toLowerCase()),
     )
     .toSorted((one, other) =>
       (other.pushed_at ?? "").localeCompare(one.pushed_at ?? ""),

@@ -7,7 +7,7 @@ import {
 } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { findToolIn } from "../../../calls/run-tool";
+import { findShownTool, titleShown } from "../../../calls/run-tool";
 import {
   listEnded,
   listRequests,
@@ -22,9 +22,8 @@ import { listWaiting } from "../../../inbox/list";
 import { seen } from "../../../notify/notify";
 import { agoAfter } from "../../../server/time";
 import { ToolboxTile } from "../../../services/toolbox-tile";
-import { titleOf } from "../../../services/words";
-import { toolboxes } from "../../../toolboxes";
-import { Address, Name, UntrustedLine } from "../../untrusted";
+import { FromAgent } from "../../agent-place";
+import { UntrustedLine } from "../../untrusted";
 import { OneDecision } from "./decisions/one";
 import type { NotSaved } from "./decisions/outcome";
 import { answeredGroups, OverRow, waitingGroups } from "./decisions/rows";
@@ -68,6 +67,22 @@ export async function Inbox({
     listOver(userId),
     readPause(userId),
   ]);
+  const foundTools = new Map(
+    await Promise.all(
+      [...waiting, ...unsure, ...ended].map(
+        async (each) =>
+          [each.tool, (await findShownTool(each.tool))?.tool] as const,
+      ),
+    ),
+  );
+  const titles = new Map(
+    await Promise.all(
+      [...waiting, ...unsure, ...ended].map(
+        async (each) =>
+          [each.tool, await titleShown(each.service, each.tool)] as const,
+      ),
+    ),
+  );
   const id =
     chosen ?? [...all, ...answered, ...unsure, ...ended, ...over][0]?.id;
   const request = id ? await readRequest(userId, id) : undefined;
@@ -101,14 +116,12 @@ export async function Inbox({
       href={`/approvals/${each.id}`}
       selected={each.id === id}
       lead={<ToolboxTile service={each.service} size={32} />}
-      title={titleOf(each.service, each.tool)}
+      title={titles.get(each.tool) ?? each.tool}
       subtitle={
         <>
           <span className={`ls-trunc ${styles.about}`}>{subtitle}</span>
           <span className={styles.from}>
-            From <Name text={each.agentName} />{" "}
-            <span className="ls-sr">at</span>{" "}
-            <Address text={each.agentReturnsTo} />
+            <FromAgent name={each.agentName} place={each.agentReturnsTo} />
           </span>
         </>
       }
@@ -117,7 +130,7 @@ export async function Inbox({
   );
   /** Ten of them can have the same title. */
   const aboutOf = (each: SavedRequest) => {
-    const action = actionOf(each, findToolIn(toolboxes, each.tool)?.tool);
+    const action = actionOf(each, foundTools.get(each.tool));
     return action === undefined ? (
       `Asked ${agoAfter(each.createdAt)}`
     ) : (

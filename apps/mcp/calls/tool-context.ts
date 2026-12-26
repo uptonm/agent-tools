@@ -4,10 +4,12 @@ import {
   ToolError,
   type Values,
 } from "@agent-tools/internal";
+import type { AgentCaller, MachineCaller } from "../auth/caller";
 import { readSignIn } from "../connect/oauth-tokens";
 import { pick, serverAppOf, settingsOf } from "../connect/saved";
 import { readConnection } from "../db/connections";
 import { neonKeyStore } from "../db/key-store";
+import { listPicks } from "../db/picks";
 import { ownHosts } from "./own-hosts";
 
 /** What the user approved. Of a sign-in, tools get only its access token. */
@@ -60,7 +62,21 @@ async function readConnected(
     );
   }
   const app = serverAppOf(connector);
-  return { ...pick(app, connection.app?.forTools ?? []), ...approved };
+  return {
+    ...pick(app, connection.app?.forTools ?? []),
+    ...approved,
+    ...(await readPicks(userId, connector)),
+  };
+}
+
+/** What the user switched on, for a service where they do that. Read for each call, also one that they approved long before it runs. */
+async function readPicks(
+  userId: string,
+  { service, connection }: Connector,
+): Promise<Values> {
+  if (connection?.kind !== "installed" || !connection.picks) return {};
+  const on = await listPicks(userId, service);
+  return { [connection.picks.field]: on.map(({ id }) => id).join(",") };
 }
 
 /** What one connector's tools get to work with: this user's values for this service, to read. */
@@ -85,16 +101,7 @@ export function toolContext(userId: string, connector: Connector): ToolContext {
 
 /** Whose call it is, and which agent or machine makes it. */
 export type CalledBy =
-  | {
-      readonly kind: "agent";
-      readonly userId: string;
-      readonly agentId: string;
-    }
-  | {
-      readonly kind: "machine";
-      readonly userId: string;
-      readonly machineId: string;
-    };
+  Pick<AgentCaller, "kind" | "userId" | "agentId" | "machine"> | MachineCaller;
 
 /**
  * What the tools of a part of Agent Tools itself get to work with: who calls
@@ -105,7 +112,10 @@ export function ownContext(caller: CalledBy): ToolContext {
     userId: caller.userId,
     calledBy:
       caller.kind === "agent"
-        ? { agentId: caller.agentId }
+        ? {
+            agentId: caller.agentId,
+            ...(caller.machine && { onMachine: true }),
+          }
         : { machineId: caller.machineId },
     keys: {
       async read() {

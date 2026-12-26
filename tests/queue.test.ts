@@ -5,6 +5,7 @@ import {
   expect,
   mock,
   setSystemTime,
+  spyOn,
   test,
 } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
@@ -15,10 +16,11 @@ import {
   type ToolResult,
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
-import { type Change, NOTHING } from "../apps/mcp/access/permissions";
+import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
+import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
-import { MOST_TEXT, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
+import { MOST_TEXT, NEVER, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
@@ -33,6 +35,7 @@ import {
   prs,
   REPO,
   revert,
+  repo as widgets,
 } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { FAKE_KEY } from "./fake-linear";
@@ -45,6 +48,7 @@ import {
   states,
 } from "./fake-linear-data";
 import { pretendWorkers } from "./pretend-workers";
+import { switchAllOn, switchReposOn } from "./switch-repos-on";
 
 // The queue, on the site's own code in this process: a real Postgres, the
 // fake Linear, the fake GitHub, and workers that nobody runs.
@@ -112,6 +116,15 @@ let specsOf: string[] = [];
 let seen = [REPO];
 const sameName = (one: string, other: string) =>
   one.toLowerCase() === other.toLowerCase();
+/** The one of this name that our App sees, unless the owner switched it off. */
+async function seenAndOn(name: string) {
+  const found = seen.find((repo) => sameName(repo, name));
+  const { rows } = await database.query(
+    "select item_id from connection_picks where item_id = $1",
+    [String(widgets.id)],
+  );
+  return found === REPO && rows.length === 0 ? undefined : found;
+}
 /** What the site does after it answered. A test waits for it with `settle`. */
 const later: Promise<unknown>[] = [];
 /** The words of every notification so far, and the title of each. */
@@ -163,13 +176,12 @@ async function loadApp() {
     },
     // The real ones are in `specs-tools.test.ts`.
     repoNamed: async (_: string, name: string) => {
-      const found = seen.find((repo) => sameName(repo, name));
+      const found = await seenAndOn(name);
       if (found) return found;
       const none = `Agent Tools' GitHub App sees no repo ${name} that isn't archived.`;
       throw new ToolError("not_found", none);
     },
-    knownRepo: async (_: string, name: string) =>
-      seen.find((repo) => sameName(repo, name)),
+    knownRepo: async (_: string, name: string) => seenAndOn(name),
   }));
   const notifying = await import("../apps/mcp/notify/notify");
   type Write = () => Promise<{ title: string; text: string } | undefined>;
@@ -190,19 +202,34 @@ async function loadApp() {
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { saveConnection } = await import("../apps/mcp/db/connections");
   const { callTool } = await import("../apps/mcp/calls/call-tool");
+  const requests = await import("../apps/mcp/approvals/decide");
+  const { readRequest } = await import("../apps/mcp/db/approvals");
   const { answer } = await import("../apps/mcp/decisions/decide");
   const { findDecision } = await import("../apps/mcp/decisions/look");
   const { look, queueJob, dailyLook } = await import("../apps/mcp/queue/look");
   const { patience } = await import("../apps/mcp/queue/patience");
   const kinds = await import("../apps/mcp/queue/kinds");
-  const { askToStart } = await import("../apps/mcp/queue/report");
+  const { addTask, askToStart } = await import("../apps/mcp/queue/report");
+  const { POST: postTool } = await import(
+    "../apps/mcp/app/api/tools/[name]/route"
+  );
+  const { endRequestsIn } = await import("../apps/mcp/queue/runs");
   const page = await import("../apps/mcp/queue/overview");
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
   return {
     ...{ ...agents, ...queue, ...pause, ...kinds, ...page },
     ...{ changeFields, saveConnection, callTool, answer, findDecision },
-    ...{ look, queueJob, dailyLook, askToStart, ownToolboxes, savePlan },
-    patience,
+    ...{
+      look,
+      queueJob,
+      dailyLook,
+      addTask,
+      askToStart,
+      ownToolboxes,
+      savePlan,
+    },
+    ...{ patience, requests, readRequest, endRequestsIn },
+    postTool,
   };
 }
 
@@ -220,6 +247,7 @@ beforeAll(async () => {
   await app.saveConnection(OWNER, "github", {
     installationId: String(githubApp.id * 10),
   });
+  await switchAllOn(database, OWNER);
 }, 60_000);
 
 afterAll(async () => {
@@ -261,7 +289,7 @@ beforeEach(async () => {
   pretend = pretendWorkers();
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
-    "activity",
+    ...["activity", "approvals"],
   ]) {
     await database.query(`delete from ${table}`);
   }
@@ -330,6 +358,43 @@ async function machine() {
     await settle();
     return result;
   };
+}
+
+async function machineSignIn() {
+  const name = `machine-${randomUUID()}`;
+  const token = `atm_${randomUUID()}`;
+  const hash = createHash("sha256").update(token).digest("hex");
+  const { rows } = await database.query(
+    "insert into machines (user_id, name, system, token_hash) values ($1, $2, 'linux', $3) returning id",
+    [OWNER, name, hash],
+  );
+  const id = String(rows[0].id);
+  return {
+    async guard(writes: Setting = "allow") {
+      const picked = change(NOTHING, ...tasks("allow", writes));
+      const counted = await app.countAsUnnamed(OWNER, name, [id], null, picked);
+      if (counted === "changed") throw new Error("The sign-in changed.");
+      return counted.agentId;
+    },
+    async call(tool: string, input: object): Promise<ToolResult> {
+      const request = new Request(`http://localhost/api/tools/${tool}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...input, ...YES }),
+      });
+      const response = await app.postTool(request, {
+        params: Promise.resolve({ name: tool }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      await settle();
+      return response.json();
+    },
+  };
+}
+
+async function unnamed(writes: Setting = "allow") {
+  const { call, guard } = await machineSignIn();
+  return { call, agentId: await guard(writes) };
 }
 
 /** What waits for the owner, of one kind. */
@@ -869,6 +934,7 @@ test("one yes starts the plan: two at once, in Linear's order, each with the ver
     `report --run ${run.id} --is done --pull-request https://${IN_REPO}/pull/NUMBER --words - --confirm`,
     `report --run ${run.id} --is failed --words - --confirm`,
     `report --run ${run.id} --is question --words - --confirm`,
+    `report --run ${run.id} --is waiting --request REQUEST --confirm`,
     `add-task --run ${run.id} --title "A FEW WORDS" --description - --confirm`,
   ]) {
     expect(job?.text).toContain(`: agent-tools tasks ${command}\n`);
@@ -1058,7 +1124,7 @@ test("a run's ID for the runner only comes from the queue's own table", async ()
   expect(pretend.state.runs.size).toBe(2);
 });
 
-test("only a machine may say something about a run, until workers sign in as agents", async () => {
+test("a connector is told to use the CLI to say something about a run", async () => {
   const gate = issue("Fix the gate");
   expect(await startPlan()).toBe("done");
   const run = await runOf(gate);
@@ -1071,6 +1137,7 @@ test("only a machine may say something about a run, until workers sign in as age
   );
   const added = { run: run.id, title: "More", description: "Do more." };
   expect(errorOf(await asMuse(ADD, added))).toBe("not_allowed");
+  expect((await runOf(gate)).agentId).toBeNull();
   expect(await statesOf()).toEqual(["works"]);
   expect(issues.some(({ title }) => title === "More")).toBe(false);
 });
@@ -1942,6 +2009,248 @@ test("an answer only counts for the question that the owner saw, and none is wri
   expect(written()).toEqual([`The owner answered:\n\nNo.\n\n${NEVER_MAIN}`]);
 });
 
+// A worker's own call that waits for the owner's yes in Approvals.
+
+/** A call of Muse's that the owner has to approve first, and its request's ID. Each needs other inputs: the same call makes no second request. */
+async function callThatWaits(repo = REPO) {
+  await app.changePermissions(OWNER, muse, ...tasks("allow", "ask"));
+  const waits = await asMuse(ASK, { plan: "Twin", repo });
+  expect(errorOf(waits)).toBe("approval_required");
+  const message = waits.ok ? "" : waits.error.message;
+  const [, request = ""] = message.match(/request "([^"]+)"/) ?? [];
+  return request;
+}
+
+/** The owner's yes on the request's page, to what it shows right now. */
+async function approveIt(request: string) {
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  const { seen = "" } = shown ?? {};
+  const { status } = await app.requests.approve(OWNER, request, seen);
+  await settle();
+  return status;
+}
+
+const waitsFor = (run: string, request: string) => ({
+  ...{ run, is: "waiting", request },
+});
+const CALL = "your call of tasks_ask_to_start";
+const SAID_NO = `The owner said no to ${CALL}. It didn't run. Don't ask for the same again. Go on without it, or report that the task can't be done.`;
+const RAN_OUT = `The request for ${CALL} ended without the owner's answer: they didn't decide in time. It didn't run. Ask again only if it's still needed, or go on without it.`;
+
+test("a worker that waits for the owner's yes to a call of its own hears their answer: only the run that named the request, once, and in the queue's own words", async () => {
+  const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
+  issue("In the other plan", { project: twin });
+  expect(await startPlan()).toBe("done");
+  const [asking, other] = [await runOf(gate), await runOf(fence)];
+  const request = await callThatWaits();
+  const report = await machine();
+  expect(ok(await report(REPORT, waitsFor(asking.id, request)))).toMatchObject({
+    content:
+      "Noted. Stop now: you're told where you run once the owner has answered.",
+  });
+  // It waits for the owner, its place is free, and it's no failed try. The request is all that's in Approvals.
+  expect(await statesOf()).toEqual(["asks", "works"]);
+  expect(await waiting(RUN_ASKS)).toEqual([]);
+  const { plans } = await app.overview(OWNER);
+  const standing = plans?.[0]?.tasks.map(({ task, is }) => `${task} ${is}`);
+  expect(standing).toContain(`${gate.identifier} asks`);
+  // No tool shows which request a run waits for.
+  await app.changePermissions(OWNER, muse, ...tasks("allow", "allow"));
+  expect(JSON.stringify(ok(await asMuse(LIST)))).not.toContain(request);
+  // Its worker stopped, as it was told. That's no question to the owner, and nothing is written while they haven't answered.
+  pretend.set(asking.workerRun ?? "", { state: "done", lastMessage: "Bye." });
+  await look();
+  await look();
+  expect(await statesOf()).toEqual(["asks", "works"]);
+  expect(await waiting(RUN_ASKS)).toEqual([]);
+  expect([written(asking.id), written(other.id)]).toEqual([[], []]);
+  // The request's own notification is all that the owner got about it.
+  expect(titles.filter((title) => /^(Task|Question):/.test(title))).toEqual([]);
+  // The net looks for as long as it waits: the request runs out by itself.
+  const now = new Date();
+  expect(await app.queueJob.due(now)).toEqual(now);
+  expect(await approveIt(request)).toBe("done");
+  // Two looks at once write it once.
+  await Promise.all([app.look(OWNER, now), app.look(OWNER, now)]);
+  await settle();
+  // That they approved it, which tool, and how to get what came of it. Nothing of the call, and nothing of its answer.
+  expect(written(asking.id)).toEqual([
+    `The owner approved ${CALL}, and it ran. To get its answer: agent-tools answer ${request}. If you asked through a connector, call ${ANSWER_TOOL.name} with that request. Then go on with your task.\n\n${NEVER_MAIN}`,
+  ]);
+  expect(written(other.id)).toEqual([]);
+  expect(await statesOf()).toEqual(["works", "works"]);
+  await look();
+  expect(written(asking.id)).toHaveLength(1);
+});
+
+test("a no and a request that ran out are answers too, a reader hears them as well, and one that's answered already is said to the worker right away", async () => {
+  const { task, report, author, reader } = await reported();
+  const [first, second] = [
+    await callThatWaits(),
+    await callThatWaits(`${REPO}.git`),
+  ];
+  // The author's run waits for its reader, and the reader for the owner.
+  ok(await report(REPORT, waitsFor(reader.id, first)));
+  expect(await readerOf(task)).toMatchObject({ state: "asks" });
+  await app.requests.deny(OWNER, first);
+  await look();
+  expect(written(reader.id)).toEqual([`${SAID_NO}\n\n${NEVER}`]);
+  expect(written(author.id)).toEqual([]);
+  expect(await readerOf(task)).toMatchObject({ state: "works" });
+  expect((await runOf(task)).state).toBe("read");
+  // A day went by without the owner: that ends it, and the worker goes on.
+  ok(await report(REPORT, waitsFor(reader.id, second)));
+  await database.query(
+    "update approvals set created_at = created_at - interval '25 hours' where id = $1",
+    [second],
+  );
+  await look();
+  expect(written(reader.id)).toEqual([
+    `${SAID_NO}\n\n${NEVER}`,
+    `${RAN_OUT}\n\n${NEVER}`,
+  ]);
+  // It reports one that's over: it hears that as the answer to its report, and nothing is written to it.
+  const late = ok(await report(REPORT, waitsFor(reader.id, first)));
+  expect(late).toMatchObject({ content: `${SAID_NO}\n\n${NEVER}` });
+  expect(await readerOf(task)).toMatchObject({ state: "works" });
+  await look();
+  expect(written(reader.id)).toHaveLength(2);
+});
+
+test("only the owner's own request counts, and a run is only written to while it's open and still waits for that request", async () => {
+  const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
+  const yard = issue("Sweep the yard");
+  await app.saveSettings(OWNER, { workers: 3 });
+  expect(await startPlan()).toBe("done");
+  const [over, asks] = [await runOf(gate), await runOf(fence)];
+  const stopped = await runOf(yard);
+  const request = await callThatWaits();
+  const report = await machine();
+  // A request that nobody made, somebody else's, and a report that says more than which request.
+  const unknown = waitsFor(over.id, randomUUID());
+  expect(errorOf(await report(REPORT, unknown))).toBe("not_found");
+  await database.query("update approvals set user_id = 'user_somebody_else'");
+  const theirs = await report(REPORT, waitsFor(over.id, request));
+  expect(errorOf(theirs)).toBe("not_found");
+  await database.query("update approvals set user_id = $1", [OWNER]);
+  for (const wrong of [
+    { run: over.id, is: "waiting" },
+    { ...waitsFor(over.id, request), words: "Please." },
+    { ...waitsFor(over.id, request), pullRequest: pull(4) },
+    { run: over.id, is: "done", words: "Done.", request },
+    { run: over.id, is: "question" },
+  ]) {
+    expect(errorOf(await report(REPORT, wrong))).toBe("invalid_input");
+  }
+  expect(await statesOf()).toEqual(["works", "works", "works"]);
+  // Three runs wait for the same request. One reports that it failed, one asks the owner something, and the owner stops one.
+  for (const { id } of [over, asks, stopped]) {
+    ok(await report(REPORT, waitsFor(id, request)));
+  }
+  expect(await statesOf()).toEqual(["asks", "asks", "asks"]);
+  ok(await report(REPORT, { run: over.id, is: "failed", words: "No." }));
+  const question = { run: asks.id, is: "question", words: "Blue or green?" };
+  ok(await report(REPORT, question));
+  await app.stopRun(OWNER, stopped.id);
+  await app.requests.deny(OWNER, request);
+  await look();
+  expect([over, asks, stopped].map(({ id }) => written(id))).toEqual([
+    [],
+    [],
+    [],
+  ]);
+  // The question still waits for the owner, as a question.
+  const [asked] = await waiting(RUN_ASKS);
+  expect(asked?.about).toBe(asks.id);
+  expect((await decisionOf(asked?.id)).shown.title).toBe(
+    `${fence.identifier} waits for your answer`,
+  );
+  // And the other way round: a run that asked something went on, and waits for a request now. Its question is none any more.
+  const next = await callThatWaits(`${REPO}.git`);
+  ok(await report(REPORT, waitsFor(asks.id, next)));
+  expect(await waiting(RUN_ASKS)).toEqual([]);
+  const press = { userId: OWNER, id: asked?.id ?? "", about: asks.id };
+  await app.runAsks.no?.({ ...press, version: "" }, "Blue.");
+  expect(written(asks.id)).toEqual([]);
+  expect((await runOf(fence)).state).toBe("asks");
+  // A look that still has the request from before can't let it go on: the run waits for another one by now.
+  const earlier = app.waitingFor(request);
+  const going = { state: "works" } as const;
+  expect(await app.changeRun(asks, ["asks"], going, earlier)).toBe(false);
+  expect((await runOf(fence)).state).toBe("asks");
+});
+
+test("the net looks for as long as a run waits for a request, which runs out by itself, and not for one that asked a question", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  const now = new Date();
+  ok(await report(REPORT, { run: run.id, is: "question", words: "Blue?" }));
+  expect(await app.queueJob.due(now)).toBeNull();
+  ok(await report(REPORT, waitsFor(run.id, await callThatWaits())));
+  expect(await app.queueJob.due(now)).toEqual(now);
+});
+
+test("an answer that comes while the agents are paused, while every place is taken, or to a worker that can't be written to", async () => {
+  const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
+  const yard = issue("Sweep the yard");
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  const first = await callThatWaits();
+  const second = await callThatWaits(`${REPO}.git`);
+  const third = await callThatWaits(`https://github.com/${REPO}`);
+  // Its place is free while it waits, so the next task starts.
+  ok(await report(REPORT, waitsFor(run.id, first)));
+  expect(await statesOf()).toEqual(["asks", "works"]);
+  // Nothing is written while the owner's agents are paused. It's written once they go on.
+  await app.pauseAgents(OWNER);
+  await app.requests.deny(OWNER, first);
+  await look();
+  expect([written(run.id), await statesOf()]).toEqual([[], ["asks", "works"]]);
+  await app.resumeAgents(OWNER);
+  await look();
+  expect(written(run.id)).toEqual([`${SAID_NO}\n\n${NEVER_MAIN}`]);
+  // It goes on though the one place is taken: one worker more than the owner set, and nothing new starts until that's over.
+  expect(await statesOf()).toEqual(["works", "works"]);
+  ok(await report(REPORT, { run: run.id, is: "failed", words: "No." }));
+  expect(await statesOf()).toEqual(["failed", "works"]);
+  expect(stateOf(yard)).toBe("unstarted");
+  // An answer that got lost on the way: nobody knows whether it arrived, so it's never written twice.
+  const other = await runOf(fence);
+  ok(await report(REPORT, waitsFor(other.id, second)));
+  await app.requests.deny(OWNER, second);
+  pretend.state.losesAnswers = true;
+  await look();
+  pretend.state.losesAnswers = false;
+  await look();
+  expect(written(other.id)).toHaveLength(1);
+  expect((await runOf(fence)).state).toBe("works");
+  // One that couldn't be written is written by the next look.
+  ok(await report(REPORT, waitsFor(other.id, third)));
+  await app.requests.deny(OWNER, third);
+  const { write } = pretend.workers;
+  const refuse = (code: "upstream" | "not_found") => {
+    pretend.workers.write = async () => {
+      throw new ToolError(code, "No.");
+    };
+  };
+  refuse("upstream");
+  await look();
+  expect(await runOf(fence)).toMatchObject({ state: "asks" });
+  // And a worker that's gone for good is a failed try, so its task goes on.
+  refuse("not_found");
+  await look();
+  pretend.workers.write = write;
+  expect(await firstOf(fence)).toMatchObject({
+    state: "failed",
+    report: "Its worker was gone when the owner had answered.",
+  });
+});
+
 test("a plan that's taken out keeps no yes, ends its runs without a worker, and takes no new tasks", async () => {
   const [gate, fence, yard] = [
     issue("Fix the gate"),
@@ -2162,16 +2471,301 @@ function pr(number: number) {
   return found;
 }
 
-/** A task whose worker reported a pull request, and whose reader has started. */
-async function reported(number = 3, title = "Fix the gate") {
+/** A task whose worker reported a pull request. */
+async function submitted(number = 3, title = "Fix the gate") {
   const task = issue(title);
   expect(await startPlan()).toBe("done");
   const report = await machine();
   const author = await runOf(task);
   const done = { run: author.id, is: "done", words: "Oiled it." };
   ok(await report(REPORT, { ...done, pullRequest: pull(number) }));
-  return { task, report, author, reader: await readerOf(task) };
+  return { task, report, author };
 }
+
+/** A task whose reader has started. */
+async function reported(number = 3, title = "Fix the gate") {
+  const sent = await submitted(number, title);
+  return { ...sent, reader: await readerOf(sent.task) };
+}
+
+test("a run's agent can report as the worker and as its reader", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: worker } = await runOf(task);
+  const { call, agentId } = await unnamed();
+  ok(await call(REPORT, { ...fine(worker), pullRequest: pull(3) }));
+  const { id: reader } = await readerOf(task);
+  expect(await app.findRun(OWNER, worker)).toMatchObject({
+    agentId,
+    state: "read",
+  });
+  expect(await app.findRun(OWNER, reader)).toMatchObject({ agentId: null });
+  ok(await call(REPORT, wrong(reader)));
+  expect(await app.findRun(OWNER, reader)).toMatchObject({
+    agentId,
+    state: "failed",
+  });
+});
+
+test("a run's agent is the only agent that hears anything about it", async () => {
+  const task = issue("Fix the gate");
+  issue("In the other plan", { project: twin });
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const ours = await unnamed();
+  const other = await unnamed();
+  ok(await ours.call(REPORT, { run, is: "question", words: "Which way?" }));
+  const before = await app.findRun(OWNER, run);
+  expect(before).toMatchObject({ agentId: ours.agentId, state: "asks" });
+  await app.changePermissions(OWNER, other.agentId, {
+    tool: ASK,
+    setting: "ask",
+  });
+  const asked = await other.call(ASK, { plan: "Twin", repo: REPO });
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const more = { run, title: "Oil the hinge", description: "It squeaks." };
+  const issuesBefore = issues.length;
+  const missing = randomUUID();
+  const noRun: ToolResult = {
+    ok: false,
+    error: {
+      code: "not_found",
+      message: "The queue has no worker on that run.",
+    },
+  };
+  const question = { run, is: "question", words: "What now?" };
+  const attempts = [
+    [REPORT, question],
+    [ADD, more],
+    [REPORT, waitsFor(run, asked.error.request)],
+  ] as const;
+  const refusals = [];
+  for (const [tool, input] of attempts) {
+    refusals.push(await other.call(tool, { ...input, run: missing }));
+    refusals.push(await other.call(tool, input));
+  }
+  expect(refusals).toEqual(attempts.flatMap(() => [noRun, noRun]));
+  expect(await app.findRun(OWNER, run)).toEqual(before);
+  expect(issues).toHaveLength(issuesBefore);
+
+  ok(await ours.call(REPORT, fine(run)));
+  const ended = await app.findRun(OWNER, run);
+  expect(ended).toMatchObject({ agentId: ours.agentId, state: "done" });
+  expect(await other.call(REPORT, fine(run))).toEqual(noRun);
+  expect(await app.findRun(OWNER, run)).toEqual(ended);
+});
+
+test("a run's agent is picked once when two agents name it together", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const agents = [await unnamed(), await unnamed()];
+  const locker = await database.connect();
+  let calls: Promise<ToolResult[]>;
+  let waiting = 0;
+  try {
+    await locker.query("begin");
+    await locker.query("lock table runs in share mode");
+    calls = Promise.all(
+      agents.map(({ call }, index) =>
+        call(REPORT, { run, is: "question", words: `Question ${index + 1}.` }),
+      ),
+    );
+    // Both calls reach their updates before either one can write.
+    const until = Date.now() + 5_000;
+    while (waiting < agents.length && Date.now() < until) {
+      const { rows } = await database.query(
+        "select count(*)::int as waiting from pg_locks where relation = 'runs'::regclass and mode = 'RowExclusiveLock' and not granted",
+      );
+      waiting = rows[0].waiting;
+      if (waiting < agents.length) await Bun.sleep(10);
+    }
+  } finally {
+    await locker.query("rollback");
+    locker.release();
+  }
+  const results = await calls;
+  expect(waiting).toBe(2);
+  expect(results.map(errorOf).sort()).toEqual(["not_found", undefined]);
+  const winner = results.findIndex((result) => result.ok);
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: agents[winner]?.agentId,
+    question: `Question ${winner + 1}.`,
+  });
+});
+
+test("a run's agent cannot add a task as a reader and a connector cannot report", async () => {
+  const { reader } = await reported();
+  const { call, agentId } = await unnamed();
+  const said = { run: reader.id, is: "question", words: "Which way?" };
+  const refused = await asMuse(REPORT, said);
+  expect(refused).toMatchObject({
+    ok: false,
+    error: {
+      code: "not_allowed",
+      message: expect.stringContaining("with the CLI"),
+    },
+  });
+  expect(await app.findRun(OWNER, reader.id)).toEqual(reader);
+
+  ok(await call(REPORT, said));
+  const before = await app.findRun(OWNER, reader.id);
+  expect(before).toMatchObject({ agentId, state: "asks" });
+  const more = {
+    run: reader.id,
+    title: "Oil the hinge",
+    description: "It squeaks.",
+  };
+  expect(errorOf(await call(ADD, more))).toBe("not_allowed");
+  await expect(
+    app.addTask(
+      {
+        userId: OWNER,
+        calledBy: { machineId: "owner" },
+        keys: {
+          async read() {
+            throw new Error("Tasks has no keys.");
+          },
+        },
+      },
+      more,
+    ),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  expect(await app.findRun(OWNER, reader.id)).toEqual(before);
+  expect(issues.some(({ title }) => title === more.title)).toBe(false);
+});
+
+test("a run's agent can report with the same sign-in after its machine is guarded", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const mine = await machineSignIn();
+  ok(await mine.call(REPORT, { run, is: "question", words: "Which way?" }));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: null,
+    state: "asks",
+  });
+
+  const agentId = await mine.guard();
+  ok(await mine.call(REPORT, fine(run)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "done",
+  });
+});
+
+test("an approved report of Unnamed on a guarded machine arrives, and the run is Unnamed's", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed("ask");
+  const asked = await call(REPORT, fine(run));
+  expect(errorOf(asked)).toBe("approval_required");
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  expect(await approveIt(asked.error.request)).toBe("done");
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "done",
+  });
+});
+
+test("an approved task that Unnamed adds on a guarded machine arrives, and the run is Unnamed's", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed("ask");
+  const more = {
+    run,
+    title: "Oil the hinge",
+    description: "It squeaks.",
+  };
+  const asked = await call(ADD, more);
+  expect(errorOf(asked)).toBe("approval_required");
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  expect(issues.some(({ title }) => title === more.title)).toBe(false);
+  expect(await approveIt(asked.error.request)).toBe("done");
+  expect(issues.some(({ title }) => title === more.title)).toBe(true);
+  expect(await app.findRun(OWNER, run)).toMatchObject({ agentId });
+});
+
+test("an approved call of an agent that came in through a connector is still refused for a run", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const before = await runOf(task);
+  await app.changePermissions(OWNER, muse, ...tasks("allow", "ask"));
+  const asked = await asMuse(REPORT, fine(before.id));
+  expect(errorOf(asked)).toBe("approval_required");
+  const message = asked.ok ? "" : asked.error.message;
+  const [, request = ""] = message.match(/request "([^"]+)"/) ?? [];
+  if (!request) throw new Error("It didn't ask.");
+  expect(await approveIt(request)).toBe("done");
+  expect(await app.findRun(OWNER, before.id)).toEqual(before);
+});
+
+test("a run's agent does not replace the owner's right to report", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed();
+  ok(await call(REPORT, { run, is: "question", words: "Which way?" }));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "asks",
+  });
+  const owner = await machineSignIn();
+  ok(await owner.call(REPORT, fine(run)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "done",
+  });
+});
+
+test("a run's agent can wait only for its own request", async () => {
+  const task = issue("Fix the gate");
+  issue("In the other plan", { project: twin });
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed();
+  ok(await call(REPORT, { run, is: "question", words: "Which way?" }));
+  const before = await app.findRun(OWNER, run);
+  const theirs = await callThatWaits();
+  const missing = await call(REPORT, waitsFor(run, randomUUID()));
+  expect(errorOf(missing)).toBe("not_found");
+  expect(await call(REPORT, waitsFor(run, theirs))).toEqual(missing);
+  expect(await app.findRun(OWNER, run)).toEqual(before);
+
+  await app.changePermissions(OWNER, agentId, { tool: ASK, setting: "ask" });
+  const asked = await call(ASK, { plan: "Twin", repo: REPO });
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  ok(await call(REPORT, waitsFor(run, request)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "asks",
+    lastWords: app.waitingFor(request),
+  });
+
+  const owner = await machineSignIn();
+  ok(await owner.call(REPORT, waitsFor(run, theirs)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "asks",
+    lastWords: app.waitingFor(theirs),
+  });
+});
+
+test("a run's agent with Tasks writes off never reaches the queue", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const before = await runOf(task);
+  const { call } = await unnamed("off");
+  expect(errorOf(await call(REPORT, fine(before.id)))).toBe("not_allowed");
+  expect(await app.findRun(OWNER, before.id)).toEqual(before);
+});
 
 /** The same, read and found fine, and merged by the queue. The main branch's checks haven't said anything yet. */
 async function merged() {
@@ -2242,7 +2836,9 @@ test("a second reader reads the pull request, and then the queue merges exactly 
     "Only read, and don't install or run any of it.",
     "never read that on the author's branch",
     "on the main branch, or the way that this text says next.",
-    "and the task doesn't ask for that, it's wrong",
+    "If the pull request changes what the repo's checks do, and the task doesn't ask for that, it's wrong",
+    "A change to a spec is right when it only says what this pull request makes true",
+    "Any other change to a spec that the task doesn't ask for is wrong",
     `${task.identifier} Fix the gate\n\nHow to: Fix the gate`,
   ]) {
     expect(text).toContain(part);
@@ -2285,7 +2881,7 @@ test("a second reader reads the pull request, and then the queue merges exactly 
   };
   expect(merges()).toEqual([{ method: "PUT", path: "pulls/3/merge", body }]);
   // With a key for that one repo.
-  expect(fake.givenFor.at(-1)).toEqual(["widgets"]);
+  expect(fake.givenTo.at(-1)).toEqual([widgets.id]);
   expect(await runOf(task)).toMatchObject({ state: "merged", commit: MERGED });
   expect(stateOf(task)).toBe("started");
   // Done once the main branch's checks passed after it.
@@ -2339,7 +2935,8 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
   ok(await report(REPORT, again));
   const second = await readerOf(task);
   expect(second).toMatchObject({ attempt: 2, state: "works", commit: HEAD });
-  const rusty = { run: second.id, is: "failed", words: "The hinge is rusty." };
+  const rust = "The hinge is rusty.\n\nThe owner answered:\nLeave it.";
+  const rusty = { run: second.id, is: "failed", words: rust };
   ok(await report(REPORT, rusty));
   expect((await runOf(task)).state).toBe("asks");
   expect(written(author.id)).toHaveLength(1);
@@ -2349,15 +2946,19 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
     task: task.identifier,
     tries: [
       { model: "small", words: squeaks },
-      { model: "small", words: "The hinge is rusty." },
+      { model: "small", words: rust },
     ],
   });
-  // The owner's sentence goes to the author, which goes on. Then two more readers may find something.
+  // The owner's sentence goes to the author with what the reader found, which it hasn't seen yet. It goes on, and then two more readers may find something.
   expect(await say(asked?.id, "no", "Change the hinge.")).toBe("done");
   expect((await runOf(task)).state).toBe("works");
-  expect(written(author.id)[1]).toContain(
-    "The owner answered:\n\nChange the hinge.",
+  const [answered, found] = (written(author.id)[1] ?? "").split(
+    "the reader's own words",
   );
+  expect(answered).toContain("The owner answered:\n\nChange the hinge.");
+  expect(answered).toContain(NEVER_MAIN);
+  expect(answered).not.toContain("rusty");
+  expect(found?.endsWith(rust)).toBe(true);
   ok(await report(REPORT, again));
   const third = await readerOf(task);
   ok(await report(REPORT, { ...rusty, run: third.id }));
@@ -2511,19 +3112,182 @@ test("GitHub's no to a merge isn't a failed try the first time: only the same no
   expect((await runOf(task)).state).toBe("merged");
 });
 
-test("a pull request with a conflict is a failed try, and one that GitHub hasn't worked out yet waits", async () => {
-  const { task, report, reader } = await reported();
-  commits[HEAD] = PASSED;
+test("a conflict goes back to the same worker before a reader starts", async () => {
+  pr(3).mergeable = "CONFLICTING";
+  const { task, author } = await submitted();
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+  expect(await readers()).toEqual([]);
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
+  const [text] = written(author.id);
+  for (const words of [
+    "Your pull request has a conflict with the main branch.",
+    "Merge the main branch into your own branch.",
+    "Keep what both sides want.",
+    "Never rebase or force-push.",
+    "Run the tests again",
+    "report again",
+  ]) {
+    expect(text).toContain(words);
+  }
+  expect(written(author.id)).toHaveLength(1);
+});
+
+test("if GitHub hasn't worked out whether a pull request can merge, the reader starts and the merge waits", async () => {
   pr(3).mergeable = "UNKNOWN";
+  const { task, report, reader } = await reported();
+  expect(reader.state).toBe("works");
+  commits[HEAD] = PASSED;
   ok(await report(REPORT, fine(reader.id)));
   expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
+});
+
+test.each([false, true])(
+  "a conflict after fine goes back to the author (merge already asked: %s)",
+  async (asked) => {
+    const { task, report, author, reader } = await reported();
+    commits[HEAD] = PASSED;
+    let tried = 0;
+    if (asked) {
+      githubSays = ({ method }: Request) => {
+        if (method !== "PUT") return;
+        tried++;
+        main.refuses = "Pull Request is not mergeable";
+        pr(3).mergeable = "CONFLICTING";
+      };
+    } else {
+      pr(3).mergeable = "CONFLICTING";
+    }
+    ok(await report(REPORT, fine(reader.id)));
+    expect(tried).toBe(Number(asked));
+    expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+    expect(written(author.id)).toHaveLength(1);
+    expect(await readers()).toHaveLength(1);
+    expect(await app.failedTries(OWNER)).toEqual(new Map());
+    expect(merges()).toEqual([]);
+  },
+);
+
+test.each([false, true])(
+  "the same head with a conflict is a failed try (GitHub had to work it out: %s)",
+  async (unknown) => {
+    pr(3).mergeable = "CONFLICTING";
+    const { task, report, author } = await submitted();
+    // A look at the worker has words of its own to keep.
+    pretend.set(author.workerRun ?? "", {
+      state: "works",
+      lastMessage: "Still here.",
+    });
+    await look();
+    if (unknown) pr(3).mergeable = "UNKNOWN";
+    ok(await report(REPORT, { run: author.id, is: "done", words: "Again." }));
+    if (unknown) {
+      const reader = await readerOf(task);
+      pr(3).mergeable = "CONFLICTING";
+      ok(await report(REPORT, fine(reader.id)));
+    }
+    expect(await firstOf(task)).toMatchObject({
+      state: "failed",
+      report: "Its pull request has a conflict with the main branch.",
+    });
+    expect(written(author.id)).toHaveLength(1);
+    expect(await readers()).toHaveLength(Number(unknown));
+  },
+);
+
+test("a conflict on a new head goes back again, and a reader reads the fix", async () => {
+  pr(3).mergeable = "CONFLICTING";
+  const { task, report, author } = await submitted();
+  const again = { run: author.id, is: "done", words: "Again." };
+  pr(3).headRefOid = MOVED;
+  ok(await report(REPORT, again));
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+  expect(written(author.id)).toHaveLength(2);
+  expect(await readers()).toEqual([]);
+  pr(3).headRefOid = FOURTH;
+  pr(3).mergeable = "MERGEABLE";
+  ok(await report(REPORT, again));
+  expect(await readerOf(task)).toMatchObject({
+    reads: author.id,
+    state: "works",
+    commit: FOURTH,
+  });
+});
+
+test("a worker that got a conflict back and then waits for the owner's yes to a call still hears the answer", async () => {
+  issue("In the other plan", { project: twin });
+  pr(3).mergeable = "CONFLICTING";
+  const { task, report, author } = await submitted();
+  expect(written(author.id)).toHaveLength(1);
+  const request = await callThatWaits();
+  ok(await report(REPORT, waitsFor(author.id, request)));
+  expect((await runOf(task)).lastWords).toBe(`request ${request}`);
+  expect(await approveIt(request)).toBe("done");
+  await look();
+  expect(written(author.id)).toHaveLength(2);
+  expect(written(author.id)[1]).toStartWith(`The owner approved ${CALL}`);
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+});
+
+test("two looks at a conflict write to the author once", async () => {
+  const { task, report, author, reader } = await reported();
+  ok(await report(REPORT, fine(reader.id)));
+  pr(3).mergeable = "CONFLICTING";
+  const now = new Date();
+  await Promise.all([app.look(OWNER, now), app.look(OWNER, now)]);
+  await settle();
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+  expect(written(author.id)).toHaveLength(1);
+});
+
+test("a conflict waits while the owner's agents are paused", async () => {
+  const { task, report, author, reader } = await reported();
+  await app.pauseAgents(OWNER);
+  pr(3).mergeable = "CONFLICTING";
+  ok(await report(REPORT, fine(reader.id)));
+  await look();
+  expect(written(author.id)).toEqual([]);
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
+  await app.resumeAgents(OWNER);
+  await look();
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+  expect(written(author.id)).toHaveLength(1);
+});
+
+test("a reader that waited to start still waits if a conflict can't be written for now", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const author = await runOf(task);
+  await app.pauseAgents(OWNER);
+  pr(3).mergeable = "UNKNOWN";
+  ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+  expect((await readerOf(task)).state).toBe("waits");
   pr(3).mergeable = "CONFLICTING";
   await look();
-  expect(await firstOf(task)).toMatchObject({
-    state: "failed",
-    report: "Its pull request has a conflict with the main branch.",
+  expect(written(author.id)).toEqual([]);
+  await app.resumeAgents(OWNER);
+
+  const { write } = pretend.workers;
+  pretend.workers.write = async () => {
+    throw new ToolError("upstream", "Try again.");
+  };
+  await look();
+  pretend.workers.write = write;
+  expect((await runOf(task)).state).toBe("read");
+  expect((await readerOf(task)).state).toBe("waits");
+
+  await look();
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+  expect(written(author.id)).toHaveLength(1);
+  expect(jobs()).not.toContain("Read");
+
+  pr(3).headRefOid = MOVED;
+  pr(3).mergeable = "MERGEABLE";
+  ok(await report(REPORT, fine(author.id)));
+  expect(await readerOf(task)).toMatchObject({
+    state: "works",
+    commit: MOVED,
   });
-  expect(merges()).toEqual([]);
 });
 
 test("a pull request that somebody merged while the queue asked GitHub to is no failed try: the next look reads it", async () => {
@@ -3292,6 +4056,33 @@ test("a reader takes a worker's place, and with one model it's the same one in a
   expect(jobs()).toEqual([task.identifier, "Read", fence.identifier]);
 });
 
+test("a reader goes before a task that waited for a place longer, and what runs already keeps its own", async () => {
+  await app.saveSettings(OWNER, { workers: 2 });
+  const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
+  expect(await startPlan()).toBe("done");
+  // A third one has begun, and there's no place for it any more.
+  const yard = issue("Sweep the yard");
+  expect(await startPlan()).toBe("done");
+  await app.saveSettings(OWNER, { workers: 3 });
+  pretend.state.losesAnswers = true;
+  await look();
+  pretend.state.losesAnswers = false;
+  await app.saveSettings(OWNER, { workers: 2 });
+  await look();
+  const states = async () =>
+    Promise.all([gate, fence, yard].map(async (t) => (await runOf(t)).state));
+  expect(await states()).toEqual(["works", "works", "waits"]);
+  const report = await machine();
+  const done = { run: (await runOf(gate)).id, is: "done", words: "Oiled it." };
+  ok(await report(REPORT, { ...done, pullRequest: pull(3) }));
+  const reader = await readerOf(gate);
+  expect(reader.state).toBe("works");
+  expect(await states()).toEqual(["read", "works", "waits"]);
+  // Its place is the next one's as soon as it's done.
+  ok(await report(REPORT, fine(reader.id)));
+  expect((await states()).slice(1)).toEqual(["works", "works"]);
+});
+
 test("a reader that broke off or couldn't start found nothing: the next one reads, an hour later at the earliest", async () => {
   const { task, report, author, reader } = await reported();
   const there = (run: { id: string }) =>
@@ -3507,6 +4298,338 @@ test("the list of files is asked for by the commit that gets merged, so no push 
   expect(asked).toEqual([`${main.head}...${MOVED}`, `${MOVED}...${main.head}`]);
   expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
   expect(await waiting(MERGE_YOURSELF)).toHaveLength(1);
+});
+
+/** The owner switches the plan's repo off on GitHub's page, or on again. */
+async function flipRepo(isOn: boolean) {
+  if (isOn) return switchReposOn(database, OWNER, widgets);
+  await database.query("delete from connection_picks where item_id = $1", [
+    String(widgets.id),
+  ]);
+}
+
+const WIDGETS_ARE_OFF = `${REPO} isn't switched on for Agent Tools. The owner does that on the Connectors page, under GitHub.`;
+
+/** What GitHub was asked for since the last time. */
+const askedGithub = () => fake.asked.splice(0);
+
+test("in a repo that's off the queue starts nothing and merges nothing, its worker goes on, and nothing is a failed try", async () => {
+  const [gate, fence, yard] = [
+    issue("Fix the gate"),
+    issue("Paint the fence"),
+    issue("Sweep the yard"),
+  ];
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  expect(jobs()).toHaveLength(2);
+  await flipRepo(false);
+  try {
+    askedGithub();
+    const { id: run } = await runOf(gate);
+    // The report of a worker that was on it is taken, though GitHub can't be asked about it.
+    const done = { run, is: "done", words: "Oiled it." };
+    ok(await report(REPORT, { ...done, pullRequest: pull(3) }));
+    const working = await runOf(fence);
+    const asks = { run: working.id, is: "question", words: "Which colour?" };
+    ok(await report(REPORT, asks));
+    await look();
+    await look(61 * MINUTE);
+    // No reader, no third task in the free place, and no word to the owner about it.
+    expect(await runOf(gate)).toMatchObject({ state: "read" });
+    expect(await readers()).toEqual([]);
+    expect(await firstOf(yard)).toBeUndefined();
+    expect(jobs()).toHaveLength(2);
+    expect(notices).not.toContain("The queue runs low.");
+    expect((await app.failedTries(OWNER)).size).toBe(0);
+    expect(askedGithub()).toEqual([]);
+    expect(stateOf(gate)).toBe("started");
+    // The page says why.
+    expect(await app.plansOf(OWNER)).toMatchObject([{ isRepoOff: true }]);
+  } finally {
+    await flipRepo(true);
+  }
+  // Then it goes on where it was.
+  await look();
+  expect(await app.plansOf(OWNER)).toMatchObject([{ isRepoOff: false }]);
+  expect(await readerOf(gate)).toMatchObject({ state: "works", commit: HEAD });
+  expect((await app.failedTries(OWNER)).size).toBe(0);
+});
+
+test("a pull request that's read and fine is merged once its repo is on again, and a merged one is done then", async () => {
+  const { task, report, reader } = await reported();
+  ok(await report(REPORT, fine(reader.id)));
+  expect((await runOf(task)).state).toBe("merging");
+  commits[HEAD] = PASSED;
+  await flipRepo(false);
+  try {
+    askedGithub();
+    await look();
+    await look(61 * MINUTE);
+    expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
+    expect([waited(), askedGithub()]).toEqual([[], []]);
+  } finally {
+    await flipRepo(true);
+  }
+  await look();
+  expect((await runOf(task)).state).toBe("merged");
+  expect(merges()).toHaveLength(1);
+
+  // The same after the merge: what the main branch's checks say is read later.
+  Object.assign(main, { head: MERGED });
+  commits[BEFORE] = PASSED;
+  breakMain(1);
+  await flipRepo(false);
+  try {
+    askedGithub();
+    await look();
+    expect([(await runOf(task)).state, askedGithub()]).toEqual(["merged", []]);
+    expect(fake.made).toHaveLength(1);
+  } finally {
+    await flipRepo(true);
+  }
+  commits[MERGED] = { parent: BEFORE, ...PASSED };
+  build(MERGED, { conclusion: "success" });
+  await look();
+  expect((await runOf(task)).state).toBe("done");
+  expect(stateOf(task)).toBe("completed");
+});
+
+test("no look stays for the main branch's checks in a repo that's off", async () => {
+  const { task } = await merged();
+  Object.assign(app.patience, { stayMs: 10_000, everyMs: 20 });
+  const wrong = spyOn(console, "error").mockImplementation(() => {});
+  await flipRepo(false);
+  try {
+    askedGithub();
+    await app.queueJob.run(new Date());
+    await settle();
+    expect(wrong).not.toHaveBeenCalled();
+    expect([(await runOf(task)).state, askedGithub()]).toEqual(["merged", []]);
+  } finally {
+    wrong.mockRestore();
+    await flipRepo(true);
+  }
+  commits[MERGED] = { parent: BEFORE, ...PASSED };
+  await look();
+  expect((await runOf(task)).state).toBe("done");
+});
+
+test("a plan whose repo is off isn't taken for finished: nothing of it is read, so it leaves the queue once the repo is on again", async () => {
+  await withLaunchAlone(async () => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const report = await machine();
+    await flipRepo(false);
+    try {
+      const { id: run } = await runOf(gate);
+      ok(await report(REPORT, { run, is: "done", words: "Done." }));
+      await look();
+      expect((await runOf(gate)).state).toBe("done");
+      expect((await settings()).projects).toEqual([PICKED]);
+    } finally {
+      await flipRepo(true);
+    }
+    await look();
+    expect((await settings()).projects).toEqual([]);
+  });
+});
+
+test("a merge that's under way when its repo is switched off isn't made, and it's no failed try", async () => {
+  const { task, report, reader } = await reported();
+  commits[HEAD] = PASSED;
+  // Right after the queue saw that the repo is on.
+  githubSays = async (request: Request) => {
+    if (await asksFor(request, "PullToMerge")) await flipRepo(false);
+    return undefined;
+  };
+  ok(await report(REPORT, fine(reader.id)));
+  githubSays = undefined;
+  expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
+  expect((await app.failedTries(OWNER)).size).toBe(0);
+  await flipRepo(true);
+  await look();
+  expect(merges()).toHaveLength(1);
+});
+
+test("a repo that's off can't be picked for a project, and the refusal names the page", async () => {
+  const before = await app.readSettings(OWNER);
+  for (const repo of ["octo/nope", "https://github.com/octo/nope"]) {
+    await expect(app.set.pick(OWNER, twin.id, repo)).rejects.toMatchObject({
+      code: "not_allowed",
+      message:
+        "octo/nope isn't switched on for Agent Tools. The owner does that on the Connectors page, under GitHub.",
+    });
+  }
+  expect((await app.readSettings(OWNER)).projects).toEqual(before.projects);
+  await app.set.pick(OWNER, twin.id, "OCTO/Widgets");
+  expect((await app.readSettings(OWNER)).projects).toHaveLength(2);
+});
+
+test("nobody is asked to start a plan in a repo that's off, whether or not the project is in the queue", async () => {
+  issue("Fix the gate");
+  issue("Fix the door", { project: twin });
+  await flipRepo(false);
+  try {
+    // In the queue, also when the agent names the repo.
+    for (const input of [{ plan: "Launch" }, { plan: "Launch", repo: REPO }]) {
+      expect(await asMuse(ASK, input)).toMatchObject({
+        ok: false,
+        error: { code: "not_allowed", message: WIDGETS_ARE_OFF },
+      });
+    }
+    // The owner's own button isn't on the page then. A page from before still has it.
+    await expect(app.askToStart(OWNER, launch.id)).rejects.toThrow(
+      WIDGETS_ARE_OFF,
+    );
+    // Not in the queue: what the agent hears then is in `specs-tools.test.ts`.
+    expect(errorOf(await asMuse(ASK, NEW))).toBe("not_found");
+    await settle();
+    expect([await waiting(START_PLAN), notices]).toEqual([[], []]);
+    expect((await settings()).projects).toEqual([PICKED]);
+  } finally {
+    await flipRepo(true);
+  }
+  // Both can be asked for once it's on.
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  ok(await asMuse(ASK, NEW));
+  expect(await waiting(START_PLAN)).toHaveLength(2);
+});
+
+test("a yes to a new project does nothing when its repo was switched off meanwhile", async () => {
+  issue("Fix the gate", { project: twin });
+  ok(await asMuse(ASK, NEW));
+  const [asked] = await waiting(START_PLAN);
+  const id = asked?.id ?? "";
+  const { seen: page = "", shown } = await decisionOf(id);
+  await flipRepo(false);
+  try {
+    // At the very moment of the press: the answer is being carried out, and the repo is off by then.
+    const pressed = { userId: OWNER, id, about: ABOUT_NEW };
+    await app.startPlan.yes?.({ ...pressed, version: shown.version });
+    // A press on a page from before.
+    expect(await app.answer(OWNER, id, page, { answer: "yes" })).not.toBe(
+      "done",
+    );
+    await look();
+    expect((await settings()).projects).toEqual([PICKED]);
+    expect((await app.approvals(OWNER)).size).toBe(0);
+    expect([await runs(), jobs()]).toEqual([[], []]);
+    expect(await app.findDecision(OWNER, id)).toMatchObject({
+      ...{ status: "gone", shown: undefined },
+    });
+  } finally {
+    await flipRepo(true);
+  }
+});
+
+test("a request for a new project is over when its repo is switched off, and doesn't come back with it", async () => {
+  issue("Fix the gate", { project: twin });
+  issue("Paint the fence");
+  seen = [REPO, "octo/other"];
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  ok(await asMuse(ASK, NEW));
+  ok(await asMuse(ASK, { plan: "Twin", repo: "octo/other" }));
+  const abouts = async () =>
+    (await waiting(START_PLAN)).map(({ about }) => about);
+  const other = `${twin.id} github.com/octo/other`;
+  expect(await abouts()).toEqual([launch.id, ABOUT_NEW, other]);
+  // Nobody opened Approvals between the two presses. One in another repo stays, and so does the plan that's in the queue.
+  await flipRepo(false);
+  await app.endRequestsIn(OWNER, REPO);
+  await flipRepo(true);
+  expect(await abouts()).toEqual([launch.id, other]);
+  // Anybody can ask again, and that one counts.
+  ok(await asMuse(ASK, NEW));
+  const again = (await waiting(START_PLAN)).find(
+    ({ about }) => about === ABOUT_NEW,
+  );
+  expect(await say(again?.id, "yes")).toBe("done");
+  expect((await settings()).projects).toHaveLength(2);
+});
+
+test("a repo that's gone doesn't count as on, also when a new one has its name", async () => {
+  issue("Fix the gate");
+  issue("Paint the fence");
+  const yard = issue("Sweep the yard");
+  expect(await startPlan()).toBe("done");
+  expect(jobs()).toHaveLength(2);
+  expect(await firstOf(yard)).toBeUndefined();
+  // The copy is there, then GitHub doesn't list the repo. A new one with the same name isn't switched on.
+  await database.query(
+    "insert into repo_folders (user_id, folder, repo_id, name, branch, is_archived) values ($1, 'docs/specs', $2, $3, 'main', false)",
+    [OWNER, widgets.id, REPO],
+  );
+  await database.query(
+    "update repo_folders set gone_since = now() where repo_id = $1",
+    [widgets.id],
+  );
+  try {
+    // A free place, which would start the third if the name still counted as on.
+    await app.saveSettings(OWNER, {
+      ...{ workers: 3, models: ["big", "small"], projects: [PICKED] },
+    });
+    await look();
+    expect(await firstOf(yard)).toBeUndefined();
+    expect(await app.plansOf(OWNER)).toMatchObject([{ isRepoOff: true }]);
+    const { listReposOn } = await import("../apps/mcp/db/repos-on");
+    const offered = (await listReposOn(OWNER))
+      ?.filter(({ isArchived, isGone }) => !isArchived && !isGone)
+      .map(({ name }) => name);
+    expect(offered).not.toContain(REPO);
+    // After 30 days the copy and the pick go, and the name still isn't on.
+    await database.query(
+      "update repo_folders set gone_since = now() - interval '31 days' where gone_since is not null",
+    );
+    const { tidyRepoTexts } = await import("../apps/mcp/db/repo-texts");
+    await tidyRepoTexts();
+    await look();
+    expect(await firstOf(yard)).toBeUndefined();
+    expect(await app.plansOf(OWNER)).toMatchObject([{ isRepoOff: true }]);
+    const { rows } = await database.query(
+      "select item_id from connection_picks where item_id = $1",
+      [String(widgets.id)],
+    );
+    expect(rows).toEqual([]);
+  } finally {
+    await database.query("delete from repo_folders where repo_id = $1", [
+      widgets.id,
+    ]);
+    await switchReposOn(database, OWNER, widgets);
+  }
+});
+
+test("a plan in the queue keeps its request while its repo is off, which says so, and a yes counts once it's on", async () => {
+  const task = issue("Fix the gate");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [asked] = await waiting(START_PLAN);
+  const id = asked?.id ?? "";
+  const isRepoOff = async () =>
+    ((await decisionOf(id)).shown.details as PlanToStart).isRepoOff;
+  const { seen: page = "" } = await decisionOf(id);
+  expect(await isRepoOff()).toBeUndefined();
+  await flipRepo(false);
+  try {
+    await app.endRequestsIn(OWNER, REPO);
+    expect(await isRepoOff()).toBe(true);
+    // A page from before didn't say that, so its press doesn't count.
+    expect(await app.answer(OWNER, id, page, { answer: "yes" })).toBe(
+      "changed",
+    );
+    expect((await app.approvals(OWNER)).size).toBe(0);
+    // On again before the owner answered: it's the same question as at first.
+    await flipRepo(true);
+    expect((await decisionOf(id)).seen).toBe(page);
+    await flipRepo(false);
+    // The yes is saved, and no worker starts.
+    expect(await say(id, "yes")).toBe("done");
+    expect([...(await app.approvals(OWNER)).keys()]).toEqual([task.id]);
+    await look();
+    expect(jobs()).toEqual([]);
+  } finally {
+    await flipRepo(true);
+  }
+  await look();
+  expect(jobs()).toEqual([task.identifier]);
 });
 
 /** The plans that Tasks shows as finished, without when. */

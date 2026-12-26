@@ -15,6 +15,8 @@ export {
   type OAuthClient,
   type OAuthSignIn,
   type PasswordSignIn,
+  type Pickable,
+  type Picks,
   type ServerApp,
   type SignedIn,
   type SignInSteps,
@@ -85,8 +87,13 @@ export {
   sealRequest,
 } from "./home-box";
 export {
+  type AgentAnswer,
   type AnsweredCall,
+  type ApprovalAnswer,
+  agentAnswerSchema,
+  agentNameSchema,
   answeredCallSchema,
+  approvalAnswerSchema,
   type CatalogTool,
   type CliPlatform,
   type ConnectorStatus,
@@ -99,14 +106,23 @@ export {
   type HomeBoxStatus,
   homeBoxStatusSchema,
   homeBoxTokenSchema,
+  isUnnamedName,
   type MachineAnswer,
   machineAnswerSchema,
   machineCodeSchema,
+  machineNameOf,
+  type NewAgent,
   type NewMachine,
+  newAgentSchema,
   newMachineSchema,
+  ROOT_BY,
+  type RootBy,
   type TerminalQuestion,
   type ToolResult,
   toolResultSchema,
+  UNNAMED_AGENT,
+  type Who,
+  whoSchema,
 } from "./hosted-api";
 export { requestJson } from "./http";
 export { readClaims } from "./jwt";
@@ -135,6 +151,7 @@ export {
 export { seal, unseal } from "./seal";
 export { soundTypeOf } from "./sound-type";
 export {
+  type ApiToolAccess,
   defineTool,
   type PreviewedTool,
   type Tool,

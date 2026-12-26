@@ -1,13 +1,16 @@
-import { ToolError, type ToolResult } from "@agent-tools/internal";
+import {
+  type ApprovalAnswer,
+  ToolError,
+  type ToolResult,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import { isStopped, refusalFor } from "../access/may-call";
 import type { Caller } from "../auth/caller";
 import { heardBy } from "../calls/heard";
-import { findToolIn } from "../calls/run-tool";
+import { findShownTool } from "../calls/run-tool";
 import { fetchAnswer, HOURS_TO_DECIDE, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { attempt } from "../server/attempt";
-import { toolboxes } from "../toolboxes";
 
 const inputSchema = z.strictObject({
   request: z.uuid().describe("The request's ID, from the call that asked."),
@@ -37,31 +40,52 @@ const EXPLANATIONS: Record<ApprovalStatus, string> = {
     "The owner approved it, but the server stopped before it had an answer. It may have run, so check before you ask again.",
 };
 
+/** What became of a request, and the tool's own result once there is one. Throws what an agent hears instead. */
+async function readAnswer(caller: Caller, input: unknown) {
+  if (isStopped(caller)) {
+    throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));
+  }
+  const parsed = inputSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new ToolError("invalid_input", z.prettifyError(parsed.error));
+  }
+  await tidyRequests();
+  const { request } = parsed.data;
+  const answer =
+    caller.kind === "agent" && (await fetchAnswer(caller.agentId, request));
+  if (!answer) {
+    throw new ToolError("not_found", "You have no request with this ID.");
+  }
+  const { status, tool } = answer;
+  const found = await findShownTool(tool);
+  // What it may read can have changed since it asked.
+  const result =
+    found && answer.result ? heardBy(caller, found, answer.result) : undefined;
+  return { status, tool, result };
+}
+
 /** An agent sees its own requests only. A machine never has any. */
 export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
   return attempt(async () => {
-    if (isStopped(caller)) {
-      throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));
-    }
-    const parsed = inputSchema.safeParse(input);
-    if (!parsed.success) {
-      throw new ToolError("invalid_input", z.prettifyError(parsed.error));
-    }
-    await tidyRequests();
-    const { request } = parsed.data;
-    const answer =
-      caller.kind === "agent" && (await fetchAnswer(caller.agentId, request));
-    if (!answer) {
-      throw new ToolError("not_found", "You have no request with this ID.");
-    }
-    const { status, tool } = answer;
-    const found = findToolIn(toolboxes, tool);
-    // What it may read can have changed since it asked.
-    const result =
-      found && answer.result && heardBy(caller, found, answer.result);
+    const { status, result } = await readAnswer(caller, input);
     if (!result) return { status, message: EXPLANATIONS[status] };
     if (result.ok) return result.output;
     const { code, message, preview } = result.error;
     throw new ToolError(code, message, { preview });
+  });
+}
+
+/**
+ * The same for a CLI, which waits for the owner and has to know when to stop:
+ * always the status, and the tool's own result next to it once there is one.
+ */
+export function getAnswerInParts(
+  caller: Caller,
+  input: unknown,
+): Promise<ToolResult> {
+  return attempt(async (): Promise<ApprovalAnswer> => {
+    const { status, tool, result } = await readAnswer(caller, input);
+    const message = EXPLANATIONS[status];
+    return { status, message, tool, ...(result && { result }) };
   });
 }

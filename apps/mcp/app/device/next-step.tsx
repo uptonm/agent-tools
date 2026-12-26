@@ -10,5 +10,12 @@ export const readNext = (value: unknown): Next =>
 export const NextField = ({ next }: { next: Next }) =>
   next && <input type="hidden" name="for" value={next} />;
 
+/** Where the owner lets in an agent that asks, instead of a machine. */
+export const agentPathOf = (requestId: string) => `/agents/add/${requestId}`;
+
 export const pathOf = (requestId: string, next: Next) =>
   `/device?request=${requestId}${next ? `&for=${next}` : ""}`;
+
+/** The same question again, after a press that connected nothing because the machine changed. */
+export const changedPathOf = (requestId: string, next: Next) =>
+  `${pathOf(requestId, next)}&after=changed`;

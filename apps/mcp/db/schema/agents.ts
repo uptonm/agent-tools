@@ -1,5 +1,12 @@
 import type { OwnPart, PartId, Service, Setting } from "@agent-tools/internal";
-import { pgTable, primaryKey, text, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import type { Level } from "../../access/older-levels";
 import type { ToolList } from "../../access/tool-list";
 import { time } from "./time";
@@ -68,6 +75,7 @@ export const agentTools = pgTable(
       .references(() => agents.id),
     tool: text("tool").notNull(),
     setting: text("setting").$type<Setting>().notNull(),
+    since: integer("since"),
   },
   (table) => [primaryKey({ columns: [table.agentId, table.tool] })],
 );

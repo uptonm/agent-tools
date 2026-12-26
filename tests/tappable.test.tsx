@@ -284,6 +284,7 @@ test("everything else stays text", () => {
     "https://google.com＠example.com",
     // What nobody can see, or what turns it around.
     "https://exam\u200Bple.com",
+    "https://example.com/a\uFEFFb",
     "https://example.com/\u202Emoc.elgoog",
     "https://example.com/a\u0336",
     "https://example.com:99999",

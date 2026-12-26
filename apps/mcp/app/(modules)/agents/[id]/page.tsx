@@ -2,32 +2,46 @@ import {
   Card,
   DescriptionList,
   InlineAlert,
+  InlineCode,
   StatusIndicator,
 } from "@agent-tools/design-kit";
+import { agentNameSchema } from "@agent-tools/internal";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { loadApi } from "../../../../access/api-catalog";
 import { requireOwner } from "../../../../auth/clerk";
 import { countWeek } from "../../../../db/activity";
-import { listAgents } from "../../../../db/agents";
+import { isCliClient, listAgents } from "../../../../db/agents";
 import { readPause } from "../../../../db/pause";
-import { listPresets, type Preset } from "../../../../db/presets";
+import { listPresets } from "../../../../db/presets";
 import { Choice } from "../../../../design/choice";
-import { PageWithRail } from "../../../../design/page";
+import { Page, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
-import { Address } from "../../../untrusted";
+import { placeRow } from "../../../agent-place";
 import { type Entry, listEntries } from "../../connectors/entries";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
 import { SaveAsPreset, StartOver } from "../agent-presets";
+import {
+  apiPresetOf,
+  PRESET_CHANGED,
+  type ShownPreset,
+  showPresets,
+} from "../api-preset";
+import { groupsFor, pathFor, settingFor } from "../api-tools/model";
 import { LetIn } from "../let-in";
 import { Legend } from "../permission-rows";
 import { type Agent, isIn, itemsOf, TOOL_LISTS } from "../permissions";
 import { Section, Sections } from "../sections";
 import { Title } from "../title";
 import styles from "./page.module.css";
+
+/** Only a name that could be one from the CLI goes into a command for the owner to copy. */
+const safeName = (name: string) =>
+  agentNameSchema.safeParse(name).success ? name : "<name>";
 
 // Not its name, which an agent can choose so that it looks like another page.
 export const metadata = { title: "Agent" };
@@ -41,7 +55,7 @@ export default async function AgentPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ open?: string; tool?: string }>;
+  searchParams: Promise<{ open?: string; tool?: string; problem?: string }>;
 }) {
   const userId = await requireOwner();
   const { data: id } = z.uuid().safeParse((await params).id);
@@ -51,7 +65,13 @@ export default async function AgentPage({
     listEntries(userId),
     listPresets(userId),
   ]);
-  const known = { agent, entries, presets };
+  const offered = entries.map(({ connector }) => connector);
+  const known = {
+    agent,
+    entries,
+    presets: await showPresets(offered, presets),
+  };
+  const wanted = await searchParams;
   return (
     <>
       <PageHeader
@@ -59,9 +79,11 @@ export default async function AgentPage({
         parents={[{ label: "Agents", href: "/agents", icon: "bot" }]}
       />
       {isIn(agent) ? (
-        <Allowed {...known} userId={userId} wanted={await searchParams} />
+        <Allowed {...known} userId={userId} wanted={wanted} />
+      ) : isCliClient(agent.clientId) ? (
+        <OutOfItsMachine agent={agent} />
       ) : (
-        <NotIn {...known} />
+        <NotIn {...known} problem={wanted.problem} />
       )}
     </>
   );
@@ -70,11 +92,47 @@ export default async function AgentPage({
 interface Known {
   agent: Agent;
   entries: Entry[];
-  presets: Preset[];
+  presets: ShownPreset[];
+}
+
+/**
+ * One that signed in with the CLI on a machine, and is out. Nothing here lets
+ * it back in: its sign-in was deleted with it, because nobody knows who has
+ * that token by now. It asks again from its machine, as the first time.
+ */
+function OutOfItsMachine({ agent }: { agent: Agent }) {
+  const { name, disconnectedAt, approvedAt } = agent;
+  return (
+    <Page>
+      <Title
+        agent={agent}
+        status={
+          <span className="ls-time">
+            {disconnectedAt
+              ? `Disconnected ${agoAfter(disconnectedAt)}`
+              : `Asked ${agoAfter(approvedAt)}`}
+          </span>
+        }
+      />
+      <div className={styles.alert}>
+        <InlineAlert tone="neutral" title="It's out, and its sign-in is gone">
+          To let it in again, run{" "}
+          <InlineCode>{`agent-tools agent add ${safeName(name)}`}</InlineCode>{" "}
+          where it runs. It then asks you with a new sign-in, and you pick what
+          it may do. Its old one never works again.
+        </InlineAlert>
+      </div>
+    </Page>
+  );
 }
 
 /** One that waits, or that the owner disconnected. */
-function NotIn({ agent, entries, presets }: Known) {
+function NotIn({
+  agent,
+  entries,
+  presets,
+  problem,
+}: Known & { problem?: string | undefined }) {
   const { id, approvedAt, disconnectedAt } = agent;
   return (
     <LetIn
@@ -95,6 +153,9 @@ function NotIn({ agent, entries, presets }: Known) {
             }
           />
           <div className={styles.alert}>
+            {problem === "preset" && (
+              <InlineAlert tone="danger">{PRESET_CHANGED}</InlineAlert>
+            )}
             {disconnectedAt ? (
               <InlineAlert tone="neutral">
                 It stays out until you let it back in, even if you approve it at
@@ -122,12 +183,41 @@ async function Allowed({
   wanted: { open, tool },
 }: Known & { userId: string; wanted: { open?: string; tool?: string } }) {
   const { id, returnsTo, allowedAt, lastSeenAt, permissions } = agent;
-  const [week, pausedSince] = await Promise.all([
+  const [week, pausedSince, { lines, snapshot }] = await Promise.all([
     countWeek(userId, id),
     readPause(userId),
+    apiPresetOf(
+      entries.map(({ connector }) => connector),
+      permissions,
+    ),
   ]);
   const isPaused = pausedSince !== undefined;
-  const items = itemsOf(entries);
+  const apiItems = await Promise.all(
+    entries.map(async ({ connector }) => {
+      const loaded = await loadApi(connector)?.catch(() => undefined);
+      if (!loaded) return undefined;
+      const groups = groupsFor(loaded, permissions);
+      return {
+        service: connector.service,
+        href: pathFor(id, connector.service),
+        tools: loaded.tools.length,
+        groups: groups.length,
+        on: groups.filter((group) =>
+          group.calls.some(
+            (call) => settingFor(permissions, call, group.mostIs) !== "off",
+          ),
+        ).length,
+        pending: groups.reduce((sum, { pending }) => sum + pending.length, 0),
+      };
+    }),
+  );
+  const items = itemsOf(entries).map((item) => ({
+    ...item,
+    api:
+      item.id === item.service
+        ? apiItems.find((api) => api?.service === item.service)
+        : undefined,
+  }));
   const status = isPaused ? (
     <StatusIndicator hollow>Paused</StatusIndicator>
   ) : (
@@ -184,6 +274,7 @@ async function Allowed({
                   permissions={permissions}
                   items={items}
                   presets={presets}
+                  apiBefore={{ lines, snapshot }}
                 />
               </Card>
             </Section>
@@ -197,10 +288,7 @@ async function Allowed({
               labelWidth={88}
               items={[
                 { label: "Status", value: status },
-                {
-                  label: "Returns to",
-                  value: <Address text={returnsTo} isWhole />,
-                },
+                placeRow(returnsTo),
                 {
                   label: "Allowed",
                   value: allowedAt ? dayOf(allowedAt) : "Never",

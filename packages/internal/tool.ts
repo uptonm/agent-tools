@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { OwnPart } from "./access";
+import type { ApiInput } from "./api";
 import { ToolError } from "./errors";
 import type { KeyStore, Service } from "./key-store/key-store";
 
@@ -33,12 +34,13 @@ export interface ToolContext {
    * learns who calls it.
    */
   readonly calledBy?:
-    | { readonly agentId: string }
+    | { readonly agentId: string; readonly onMachine?: true }
     | { readonly machineId: string };
 }
 
 interface ToolBasics<Input extends z.ZodObject, Context> {
   readonly name: `${Service | OwnPart}_${string}`;
+  readonly startsOff?: true;
   /** What a person calls it, where its name in plain words would be wrong or say too little: "Reply to a mail". */
   readonly title?: string;
   readonly description: string;
@@ -106,8 +108,25 @@ export interface ToolSummary {
   readonly preview: string | undefined;
 }
 
+/** A generated tool belongs to one group and one version of its call. */
+export interface ApiToolAccess {
+  readonly group: string;
+  readonly since: number;
+  readonly mostIs?: "ask";
+}
+
 /** What the apps see: input arrives unchecked and `run` validates it. */
 export interface Tool {
+  readonly fromApi?: ApiToolAccess | undefined;
+  readonly apiDetails?: {
+    readonly inputs: readonly ApiInput[];
+    readonly missing: readonly string[];
+    readonly hasCurrent: boolean;
+    readonly groupLabel: string;
+    requestOf(input: unknown): string;
+  };
+  /** Starts Off for agents, independently of its column. */
+  readonly startsOff?: true | undefined;
   readonly name: string;
   readonly title: string | undefined;
   readonly description: string;
@@ -236,6 +255,7 @@ export function defineTool<Input extends z.ZodObject>(
 
   return {
     name,
+    ...(definition.startsOff && { startsOff: definition.startsOff }),
     title: definition.title,
     description,
     effect,

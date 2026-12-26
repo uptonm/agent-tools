@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { createAgents } from "./agent";
 import { MCP_ADDRESS } from "./agent-client";
-import { createClients, findForm, visible } from "./clients";
+import { createClients, findForm, machinePage, visible } from "./clients";
 import { OWNER, type SessionOptions } from "./fake-clerk";
 import { approve, LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -190,9 +190,22 @@ test.each(Object.entries(POSERS))(
   "%s can't press a button",
   async (_, session) => {
     const machine = await clients.createSignedInMachine();
-    const to = await press(visitAs(session), "/machines", [">Revoke<"]);
-    expect((await machine.run("--help")).exitCode).toBe(0);
-    expect(to).toBe("/not-allowed");
+    // With two sign-ins, the page has a button for all of them.
+    await clients.createSignedInMachine();
+    const here = machinePage();
+    const guard = here.replace("/one?", "/one/guard?");
+    for (const [path, button] of [
+      [here, ">Revoke<"],
+      [here, "Sign out everything on"],
+      [guard, 'name="machine"'],
+    ] as const) {
+      const to = await press(visitAs(session), path, [button]);
+      expect([button, to]).toEqual([button, "/not-allowed"]);
+      // It's still signed in, and still counts as the owner.
+      expect((await machine.run("--help")).exitCode).toBe(0);
+      const page = await (await owner().open(here)).text();
+      expect(page).toContain(">Revoke<");
+    }
   },
 );
 

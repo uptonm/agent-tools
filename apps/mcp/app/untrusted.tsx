@@ -69,12 +69,18 @@ export const Name = ({
   </span>
 );
 
-/** Where the approval of an agent went, or another address that's only there to read. */
+/**
+ * An address that's only there to read. For where an agent is, it's
+ * `AgentPlace`, which says whether that's proven.
+ */
 export const Address = ({
   text,
   isWhole,
+  says,
 }: {
   text: string;
+  /** Our words in front, in the same box: whose claim the text is. */
+  says?: string;
   /**
    * For where the owner decides about it: on as many lines as it takes. Its end
    * says whose it is, and an agent can have a second one after the first.
@@ -82,6 +88,7 @@ export const Address = ({
   isWhole?: boolean;
 }) => (
   <span className={isWhole ? "own-address whole" : "own-address"} dir="ltr">
+    {says !== undefined && <span className="own-says">{says} </span>}
     {isWhole ? markUp(text) : lineOf(text)}
   </span>
 );
@@ -121,17 +128,20 @@ function withAddresses(
 export function Untrusted({
   text,
   shown,
+  whole = false,
   canTap,
 }: {
   text: string;
   /** How many characters to show before the rest is folded. For lists, where the usual is a lot. */
   shown?: number;
+  /** For values already checked against the request length limit. */
+  whole?: boolean;
   /** Whether the owner can tap an address in it, and then sees all of it. Only for a message to them. */
   canTap?: boolean;
 }) {
   const lines = text.replaceAll("\r\n", "\n");
   const addresses = canTap ? tappableIn(lines) : [];
-  const usual = foldAt(lines, shown);
+  const usual = whole ? lines.length : foldAt(lines, shown);
   // Never in the middle of one, or a part of it would look like all of it.
   const cut = addresses.find(({ start, end }) => start < usual && usual < end);
   const fold = cut?.start ?? usual;

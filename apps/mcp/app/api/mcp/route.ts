@@ -11,7 +11,7 @@ const maxRequestBodySize = 4_500_000;
 
 /** There are no sessions: each request gets its own server, which suits Vercel. */
 export async function POST(request: Request): Promise<Response> {
-  const caller = await resolveMcpCaller(request);
+  const caller = await resolveMcpCaller("POST /api/mcp", request);
   if (caller instanceof Response) return caller;
 
   // Clients from before MCP 2026-07-28. The handler below would take them too,
@@ -35,7 +35,7 @@ export async function POST(request: Request): Promise<Response> {
 
 /** Some agents look here first to find out how to sign in. There's nothing else to get. */
 export async function GET(request: Request): Promise<Response> {
-  const caller = await resolveMcpCaller(request);
+  const caller = await resolveMcpCaller("GET /api/mcp", request);
   return caller instanceof Response
     ? caller
     : new Response(null, { status: 405, headers: { allow: "POST" } });

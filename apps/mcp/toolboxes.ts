@@ -48,7 +48,7 @@ export type AnyToolbox = Connector | OwnToolbox;
 export type Toolbox = Pick<
   AnyToolbox,
   "service" | "label" | "access" | "tools"
->;
+> & { readonly apiTools?: readonly Tool[] };
 
 /** Every connector has a place where its tools run, and nothing else has one. */
 export const isOwn = (toolbox: AnyToolbox): toolbox is OwnToolbox =>

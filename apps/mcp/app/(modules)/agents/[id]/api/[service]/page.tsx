@@ -1,0 +1,38 @@
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { loadApi } from "../../../../../../access/api-catalog";
+import { requireOwner } from "../../../../../../auth/clerk";
+import { offeredConnectors } from "../../../../../../calls/offered";
+import { findAgent } from "../../../../../../db/agents";
+import type { Wanted } from "../../../api-tools/model";
+import { ApiToolsView } from "../../../api-tools/view";
+
+export const metadata = { title: "API tools" };
+
+export default async function ApiToolsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; service: string }>;
+  searchParams: Promise<Wanted>;
+}) {
+  const user = await requireOwner();
+  const { id, service } = await params;
+  if (!z.uuid().safeParse(id).success) notFound();
+  const [agent, connectors] = await Promise.all([
+    findAgent(user, id),
+    offeredConnectors(user),
+  ]);
+  const connector = connectors.find((each) => each.service === service);
+  if (!agent || agent.isWaiting || !connector) notFound();
+  const loaded = await loadApi(connector);
+  if (!loaded) notFound();
+  return (
+    <ApiToolsView
+      agent={id}
+      loaded={loaded}
+      permissions={agent.permissions}
+      wanted={await searchParams}
+    />
+  );
+}

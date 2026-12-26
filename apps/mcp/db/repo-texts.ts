@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
   and,
+  count,
   eq,
   inArray,
+  isNotNull,
   isNull,
   notInArray,
   or,
@@ -10,6 +12,8 @@ import {
   sql,
 } from "drizzle-orm";
 import { db } from "./client";
+import { isOn } from "./repos-on";
+import { connectionPicks } from "./schema/connections";
 import {
   keptApprovals,
   repoFolders,
@@ -21,7 +25,7 @@ import { digestOf, openValues, sealValues } from "./sealed-values";
 /** Every Markdown file in this folder of a repo is a spec. `kind` is what `suggestions` call them. */
 export const SPECS = { kind: "specs", folder: "docs/specs" } as const;
 
-/** How long the owner can still read the copy of a repo that's gone. */
+/** How long there's still a copy of a repo that's gone, or off. */
 export const DAYS_GONE = 30;
 /** For `blob`, when only the ID of what the owner approved was kept. It's no file's, so a look has to read this one. */
 export const NOT_READ = "";
@@ -104,6 +108,13 @@ const onShelf = (
     | typeof keptApprovals,
   { userId, folder }: Shelf,
 ) => and(eq(table.userId, userId), eq(table.folder, folder));
+
+/** The files that anybody gets to see: those of the repos that are on. */
+const shownTexts = (shelf: Shelf) =>
+  and(onShelf(repoTexts, shelf), isOn(repoTexts));
+
+const shownRepos = (shelf: Shelf) =>
+  and(onShelf(repoFolders, shelf), isOn(repoFolders));
 
 const inRepo = (shelf: Shelf, repoId: number) =>
   and(onShelf(repoTexts, shelf), eq(repoTexts.repoId, repoId));
@@ -270,19 +281,17 @@ const inTurn = <Result>(
     return own ? run(transaction) : undefined;
   });
 
-/** Of one user's repos, all that were there so far. Those that are gone too. */
+/** Of one user's repos that are on, all that were there so far. Those that are gone too. */
 export async function listFolders(shelf: Shelf): Promise<Folder[]> {
-  const rows = await db()
-    .select()
-    .from(repoFolders)
-    .where(onShelf(repoFolders, shelf));
+  const rows = await db().select().from(repoFolders).where(shownRepos(shelf));
   return rows.map(({ userId, folder, ...rest }) => rest);
 }
 
 /**
- * Saves GitHub's whole list of repos. Says how each one was before, and which
- * ones are gone. Another main branch is only noted once it's read, because
- * that's how the next look knows that there's something to read.
+ * Saves GitHub's whole list of the repos that are on. Says how each one was
+ * before, and which ones are gone: switched off, or not on GitHub's list.
+ * Another main branch is only noted once it's read, because that's how the next
+ * look knows that there's something to read.
  */
 export const noteRepos = (turn: Turn, repos: readonly RepoNow[]) =>
   inTurn(turn, async (transaction) => {
@@ -555,12 +564,12 @@ export const noteProblem = (turn: Turn, repoId: number, problem: string) =>
     return true;
   });
 
-/** All files, without their texts. */
+/** All files of the repos that are on, without their texts. */
 export async function listAbout(shelf: Shelf): Promise<(About & FilePlace)[]> {
   const rows = await db()
     .select(aboutColumns)
     .from(repoTexts)
-    .where(onShelf(repoTexts, shelf));
+    .where(shownTexts(shelf));
   return rows.map((row) => ({ ...toAbout(row), repoId: row.repoId }));
 }
 
@@ -596,7 +605,7 @@ export async function readCopy(shelf: Shelf, { repoId, path }: FilePlace) {
         eq(repoTexts.path, path),
       ),
     )
-    .where(isFolder(shelf, repoId));
+    .where(and(isFolder(shelf, repoId), isOn(repoFolders)));
   const { commit = null, row } = found ?? {};
   if (!row) return { commit, copy: undefined };
   const { blob, approvedBlob, encryptedText, encryptedApproved } = row;
@@ -617,7 +626,7 @@ export async function countUnapproved(
   return db().$count(
     repoTexts,
     and(
-      onShelf(repoTexts, shelf),
+      shownTexts(shelf),
       inArray(repoTexts.repoId, [...repoIds]),
       isNull(repoTexts.approvedBlob),
     ),
@@ -651,7 +660,7 @@ export async function readTexts(
     .from(repoTexts)
     .where(
       and(
-        onShelf(repoTexts, shelf),
+        shownTexts(shelf),
         or(
           ...[...byRepo].map(([id, inIt]) =>
             and(
@@ -682,7 +691,11 @@ export async function acceptCopy(
   { repoId, path }: FilePlace,
   blob: string | null,
 ): Promise<boolean> {
-  const isFile = and(inRepo(shelf, repoId), eq(repoTexts.path, path));
+  const isFile = and(
+    inRepo(shelf, repoId),
+    isOn(repoTexts),
+    eq(repoTexts.path, path),
+  );
   const accepted =
     blob === null
       ? await db()
@@ -695,6 +708,49 @@ export async function acceptCopy(
           .where(and(isFile, eq(repoTexts.blob, blob)))
           .returning({ path: repoTexts.path });
   return accepted.length > 0;
+}
+
+/**
+ * Right after the owner switched a repo on or off, so the next look doesn't
+ * wait. One that's on again is as it was before, and that look brings it up to
+ * date.
+ */
+export const noteSwitched = (
+  shelf: Shelf,
+  repoId: number,
+  isOnNow: boolean,
+): Promise<void> =>
+  db().transaction(async (transaction) => {
+    await overtake(transaction, shelf, { lookedAt: LONG_AGO });
+    if (!isOnNow) return;
+    await transaction
+      .update(repoFolders)
+      .set({ goneSince: null, pushedAt: null })
+      .where(isFolder(shelf, repoId));
+  });
+
+/** How many files the owner approved in each repo, also in those that are off. Nothing else about those. */
+export async function countApproved(
+  shelf: Shelf,
+): Promise<ReadonlyMap<number, number>> {
+  const [inCopies, kept] = await Promise.all([
+    db()
+      .select({ repoId: repoTexts.repoId, many: count() })
+      .from(repoTexts)
+      .where(and(onShelf(repoTexts, shelf), isNotNull(repoTexts.approvedBlob)))
+      .groupBy(repoTexts.repoId),
+    // Those of a copy that was deleted, which count again once there's a new one.
+    db()
+      .select({ repoId: keptApprovals.repoId, many: count() })
+      .from(keptApprovals)
+      .where(onShelf(keptApprovals, shelf))
+      .groupBy(keptApprovals.repoId),
+  ]);
+  const all = new Map<number, number>();
+  for (const { repoId, many } of [...inCopies, ...kept]) {
+    all.set(repoId, (all.get(repoId) ?? 0) + many);
+  }
+  return all;
 }
 
 /** Everybody who ever looked at such a folder. */
@@ -764,10 +820,19 @@ export async function forgetRepoTexts(
   await deleteCopies(transaction, eq(repoFolders.userId, userId));
 }
 
-/** Deletes the copy of repos that are gone for long enough. */
+/** Deletes the copy of repos that are gone or off for long enough. */
 export async function tidyRepoTexts(): Promise<void> {
   const isLongGone = sql`${repoFolders.goneSince} < now() - make_interval(days => ${DAYS_GONE})`;
-  await db().transaction((transaction) =>
-    deleteCopies(transaction, isLongGone),
-  );
+  await db().transaction(async (transaction) => {
+    // The pick goes with the copy. Without the copy, its old name would count as on again.
+    await transaction
+      .delete(connectionPicks)
+      .where(
+        and(
+          eq(connectionPicks.service, "github"),
+          sql`(${connectionPicks.userId}, ${connectionPicks.itemId}) in (select ${repoFolders.userId}, ${repoFolders.repoId}::text from ${repoFolders} where ${isLongGone})`,
+        ),
+      );
+    await deleteCopies(transaction, isLongGone);
+  });
 }
