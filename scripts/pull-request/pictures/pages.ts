@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { ENVIRONMENT } from "../../../tests/fake-t3-code-data";
 import {
   ASSISTANT,
   CODER,
@@ -346,6 +347,13 @@ export const PAGES: readonly PagePlan[] = [
   })),
   { name: "Home Connection", path: "/home-connection", state: "in use" },
   { name: "Machines", path: "/machines", state: "in use" },
+  {
+    name: "A cordoned T3 Code machine",
+    path: withMachines(
+      `/machines/one?${new URLSearchParams({ name: "workshop", environment: ENVIRONMENT })}`,
+    ),
+    state: "in use",
+  },
   {
     name: "A machine whose agents are apart",
     path: machine("little-server"),

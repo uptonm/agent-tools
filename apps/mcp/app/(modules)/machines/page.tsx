@@ -40,13 +40,20 @@ export default async function Machines() {
           {machines.length > 0 && (
             <section>
               <SectionHeader
-                title="Signed in"
+                title="Worker and signed-in machines"
                 count={machines.length}
-                description="Open a machine to see who's on it, and to revoke a sign-in there. It loses access right away."
+                description="Open a machine to manage new work and see who's signed in."
               />
               <Card flush>
                 {machines.map((machine) => (
-                  <SignedIn key={machine.name} machine={machine} />
+                  <SignedIn
+                    key={
+                      machine.environment
+                        ? `t3:${machine.environment}`
+                        : `name:${machine.name}`
+                    }
+                    machine={machine}
+                  />
                 ))}
               </Card>
             </section>
@@ -127,20 +134,35 @@ function whoIsOn({
 
 /** A machine, by the name that its sign-ins have. Its page has each of them, with a button of its own. */
 function SignedIn({ machine }: { machine: OnMachine }) {
-  const { name, system, kind, lastSeenAt, agents } = machine;
+  const { name, environment, system, kind, lastSeenAt, agents, cordoned } =
+    machine;
   const { label, tone } = badgeOf(kind, agents.length);
+  const who = whoIsOn(machine);
   return (
     <ListRow
-      href={pageOf(name)}
+      href={pageOf(name, environment ? { environment } : undefined)}
       lead={<AppIconTile name={name} icon="laptop" size={28} />}
       title={<Name text={name} />}
-      subtitle={`${whoIsOn(machine)}. ${systemName(system)}`}
+      subtitle={
+        environment ? (
+          <>
+            T3 Code · <InlineCode>{environment}</InlineCode>
+          </>
+        ) : (
+          [who, systemName(system)].filter(Boolean).join(". ")
+        )
+      }
       trail={
         <>
-          <span className="ls-time">
-            {lastSeenAt ? ago(lastSeenAt) : "Never used"}
-          </span>
-          <Badge tone={tone}>{label}</Badge>
+          {who && (
+            <>
+              <span className="ls-time">
+                {lastSeenAt ? ago(lastSeenAt) : "Never used"}
+              </span>
+              <Badge tone={tone}>{label}</Badge>
+            </>
+          )}
+          {cordoned && <Badge tone="warning">Cordoned</Badge>}
         </>
       }
     />

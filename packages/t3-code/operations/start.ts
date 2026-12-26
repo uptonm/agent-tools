@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
-import { noEntryForWorkers, noSuchModel } from "../refusals";
+import { type Level, levelsUpTo } from "../levels";
+import { constrainedModel, noEntryForWorkers, noSuchModel } from "../refusals";
 import { short } from "../shown";
 import { readModels } from "./models";
 import { findProject } from "./projects";
@@ -74,9 +75,13 @@ const identitySchema = z.object({
 
 async function modelFor(client: T3CodeClient, id: string) {
   const slash = id.indexOf("/");
-  const { models, ready } = await readModels(client, id.slice(slash + 1));
+  const { models, ready, unavailable } = await readModels(
+    client,
+    id.slice(slash + 1),
+  );
   const picked = models.find((model) => model.id === id);
   if (picked) return picked;
+  if (unavailable.includes(id)) throw constrainedModel();
   throw ready.includes(id.slice(0, slash))
     ? noSuchModel()
     : noEntryForWorkers();
@@ -174,17 +179,30 @@ export async function findStartedThread(
 export async function startThread(
   client: T3CodeClient,
   job: NewThread,
-  { launch }: { launch: Launch },
+  {
+    launch,
+    recover = launch,
+    beforePrepare,
+    maxLevel,
+  }: {
+    launch: Launch;
+    recover?: Launch;
+    beforePrepare?: () => Promise<void>;
+    maxLevel?: Level;
+  },
 ): Promise<string> {
   const { requestId, text, model: id, effort = "", repo } = job;
   const message = checkText(text);
   const mark = markOf(requestId);
   const found = await findStartedThread(client, job);
-  if (found) return launch(async () => found);
+  if (found) return recover(async () => found);
+  await beforePrepare?.();
 
   // The provider's name comes before the first slash, and a model's can have more.
   const picked = await modelFor(client, id);
   const { provider, model, level } = picked;
+  const runtimeMode =
+    maxLevel && !levelsUpTo(maxLevel).includes(level) ? maxLevel : level;
   const { option, values } = picked.effort;
   // Without a branch, T3 Code takes the project's default one at its host.
   const place = repo
@@ -211,7 +229,7 @@ export async function startThread(
           ...{ instanceId: provider, model },
           ...(values.includes(effort) && { options: { [option]: effort } }),
         },
-        ...{ runtimeMode: level, interactionMode: "default" },
+        ...{ runtimeMode, interactionMode: "default" },
         clientRequestId: requestId,
       },
       startedSchema,

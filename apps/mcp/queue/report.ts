@@ -11,6 +11,7 @@ import {
   type Difficulty,
   endedRuns,
   findRun,
+  isSending,
   type Picked,
   type Run,
   raiseRunLabels,
@@ -38,6 +39,7 @@ import { waitingIn } from "./kinds";
 import { poolsOf, raiseRouting, reviewedLabels } from "./labels";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
+import { checkWorkerPull } from "./merge";
 import { modelPools } from "./pools";
 import { builderNeedsHandoff } from "./routing";
 import {
@@ -51,11 +53,11 @@ import {
 import {
   answered,
   NEVER,
-  NEVER_MAIN,
   retrySpecWithRun,
   taskContext,
   versionOf,
   withApprovalContext,
+  WORKER_RULES,
 } from "./text";
 import { WORKER_SPEC_TOOLS } from "./tool-names";
 
@@ -148,7 +150,7 @@ async function waits(context: ToolContext, said: Report): Promise<string> {
     );
   }
   if (asked.retrySpecWithRun) {
-    return `${retrySpecWithRun(run.id)}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
+    return `${retrySpecWithRun(run.id)}\n\n${run.reads ? NEVER : WORKER_RULES}`;
   }
   if (asked.status !== "waiting" && asked.status !== "running") {
     // A finished unscoped spec may no longer have the input that named a run.
@@ -182,10 +184,8 @@ async function waits(context: ToolContext, said: Report): Promise<string> {
 }
 
 /**
- * What a reader says about the pull request that it was started on: fine, or
- * what's wrong. It only ends the reader's own run, which no other run can
- * do. The next look carries it out, for the commit that the queue noted for
- * this reader, and while its author's run still waits for it.
+ * Records a final report from a reader that was already running.
+ * Its report changes only that reader's run.
  */
 async function verdict(
   reader: Run,
@@ -204,7 +204,7 @@ async function verdict(
   return "Noted. You can stop now.";
 }
 
-/** What a worker says about its own run. Done with a pull request means done once that's read, and merged by the queue. */
+/** What a worker says about its own run. An open pull request is checked so the worker knows who merges it. */
 export async function report(
   context: ToolContext,
   said: Report,
@@ -252,7 +252,7 @@ export async function report(
       `The pull request has to be one in the plan's repo: https://${repo ?? "github.com/owner/name"}/pull/ and its number.`,
     );
   }
-  // One that the queue merged for this task before, and took back: merged as it is, it would count as done.
+  // A pull request that was taken back cannot be reported as done.
   const before =
     is === "done" && candidate ? await endedRuns(userId, issueId) : [];
   const wasMerged = before.some(
@@ -264,22 +264,19 @@ export async function report(
   if (wasMerged) {
     throw new ToolError(
       "invalid_input",
-      "The queue merged that pull request before, so it can't be reported again. Open a new one.",
+      "That pull request was already taken back or its revert was unconfirmed. Open a new one.",
     );
   }
-  // The queue only merges into the repo's main branch, so nothing else is taken.
-  // While the repo is off, that can't be looked up. The queue looks before it merges in any case, and no report gets lost.
-  const isOff = repo !== undefined && (await reposOff(userId))(repo);
   const hub =
     is === "done" &&
     candidate &&
     repo !== undefined &&
-    !isOff &&
+    !(await reposOff(userId))(repo) &&
     (await hubOf(userId, candidate));
   const pull = hub && (await readPull(hub.client, hub));
-  const merges =
-    earlier && pull && pull.state !== "OPEN" ? undefined : candidate;
-  if (merges && pull && (!pull.isIntoMain || pull.isFromFork)) {
+  const url =
+    earlier && pull && pull.state === "CLOSED" ? undefined : candidate;
+  if (url && pull && (!pull.isIntoMain || pull.isFromFork)) {
     throw new ToolError(
       "invalid_input",
       "The pull request has to go into the repo's main branch, from a branch of the repo itself.",
@@ -289,34 +286,76 @@ export async function report(
   if (is === "question") {
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
-  } else {
-    const left = { report: words, ...(merges && { pullRequest: merges }) };
-    const state = is === "failed" || !merges ? "reported" : "read";
-    const reported = {
-      ...left,
-      state,
-      workerTurn: null,
-      ...(is === "failed" && { lastWords: REPORTED_FAILED }),
-    } as const;
-    const saved =
-      state === "read"
-        ? await changeApprovedRun(run, HEARD, reported)
-        : await changeRun(run, HEARD, reported);
-    if (!saved) {
-      if (merges && state === "read" && !(await runIsApproved(run)))
-        return stopWithPull(merges);
-      throw new ToolError("not_found", NO_WORKER);
-    }
-    if (state === "reported") {
-      await end({ ...run, state }, is, new Date());
-    }
+    lookSoon(userId);
+    return STOP;
   }
-  // Its place is free, so the next task starts at once.
+  const left = {
+    report: words,
+    workerTurn: null,
+    ...(url && { pullRequest: url }),
+  };
+  if (is === "done" && url) {
+    const waitForReply =
+      "An approval reply is still being delivered. Report the pull request again once it settles.";
+    if (isSending(run, new Date())) return waitForReply;
+    if (!hub || !pull || pull.state === "OPEN") {
+      if (
+        !(await changeApprovedRun(run, HEARD, { ...left, state: "works" }, {
+          lastWords: run.lastWords,
+        }))
+      ) {
+        if (!(await runIsApproved(run))) return stopWithPull(url);
+        const current = await findRun(userId, run.id);
+        if (current && isSending(current, new Date())) return waitForReply;
+        throw new ToolError("not_found", NO_WORKER);
+      }
+      if (!hub || !pull)
+        return "The queue can't read this repo. Wait until the owner enables it before merging, then report the pull request again.";
+    }
+    if (pull.state === "CLOSED") {
+      await end(run, "failed", new Date(), left, HEARD);
+      lookSoon(userId);
+      return "This pull request was closed. The next try needs a new one.";
+    }
+    if (pull.state === "OPEN") {
+      const answer = await checkWorkerPull(run, url, words, hub, pull);
+      if (answer) {
+        lookSoon(userId);
+        return answer;
+      }
+    } else if (pull.mergeCommit) {
+      const merged = {
+        ...left,
+        state: "merged",
+        commit: pull.mergeCommit,
+        heardAt: new Date(),
+        toldAt: null,
+      } as const;
+      if (await changeApprovedRun(run, HEARD, merged)) {
+        lookSoon(userId);
+        return "Noted. The pull request is merged. The queue is watching the main branch checks. Verify the deploy.";
+      }
+    } else {
+      throw new ToolError(
+        "upstream",
+        "GitHub hasn't shown the merge commit yet. Report again in a moment.",
+      );
+    }
+    if (!(await runIsApproved(run))) return stopWithPull(url);
+    throw new ToolError("not_found", NO_WORKER);
+  }
+  const reported = {
+    ...left,
+    state: "reported",
+    ...(is === "failed" && { lastWords: REPORTED_FAILED }),
+  } as const;
+  if (!(await changeRun(run, HEARD, reported))) {
+    throw new ToolError("not_found", NO_WORKER);
+  }
+  await end({ ...run, ...reported }, is, new Date());
   lookSoon(userId);
-  if (is === "question") return STOP;
-  if (is === "failed") return "Noted. You can stop now.";
-  return merges
-    ? "Noted. The queue checks for a conflict before a second reader starts. Never merge the pull request yourself. Stop now. If more work is needed, the queue writes to you where you run."
+  return is === "failed"
+    ? "Noted. You can stop now."
     : "Noted. The task is done.";
 }
 
@@ -471,12 +510,9 @@ const NAME_CHARACTERS = 60;
  * in quotes that it can't end.
  */
 function noticeOf(tasks: number, name: string, repo: string) {
-  const [them, each] =
-    tasks === 1
-      ? ["1 task", "starts it, and it's"]
-      : [`${tasks} tasks`, "starts them, and each is"];
+  const count = tasks === 1 ? "1 task" : `${tasks} tasks`;
   const where = `${quoted(name, NAME_CHARACTERS)}, in ${repo.replace("github.com/", "")}`;
-  return `${them} of ${where}. One press ${each} merged by itself once a second reader and its checks pass.`;
+  return `Start ${count} from ${where}. Workers merge their own pull requests after the required checks pass.`;
 }
 
 /**

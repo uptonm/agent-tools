@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   index,
   integer,
   json,
@@ -181,6 +182,16 @@ export const runs = pgTable(
     routing: json("routing").$type<RunRouting>(),
     /** What the runner calls it. Only this table says it: never a caller, a page or an address. */
     workerRun: text("worker_run"),
+    /** The destination of a launch that might already have been sent. */
+    startEnvironment: text("start_environment"),
+    /** Admitted launches without a definite refusal. Null for runs from before reservations. */
+    pendingLaunches: integer("pending_launches"),
+    /** The latest admission time, also used to recognize a reservation after a thread lookup. */
+    startAdmittedAt: time("start_admitted_at"),
+    /** Destinations that blocked the last launch. An unsent start gives up its worker place. */
+    cordonedMachines: text("cordoned_machines").array(),
+    /** A temporary refusal left the run unsent and its worker place free. */
+    startDeferred: boolean("start_deferred").notNull().default(false),
     state: text("state").$type<RunState>().notNull(),
     /** The text that the owner said yes to, as the worker got it. */
     encryptedText: text("encrypted_text").notNull(),

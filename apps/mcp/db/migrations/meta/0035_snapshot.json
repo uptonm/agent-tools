@@ -1,5 +1,5 @@
 {
-  "id": "5ed757a0-c438-4cfe-863c-44e3e0431095",
+  "id": "d726adf0-df3e-4ecc-83a2-617a21117f12",
   "prevId": "df68a17b-2b7a-483c-8b82-01f0537c4f11",
   "version": "7",
   "dialect": "postgresql",
@@ -522,84 +522,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.approval_answers": {
-      "name": "approval_answers",
-      "schema": "",
-      "columns": {
-        "activity_id": {
-          "name": "activity_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "item_id": {
-          "name": "item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "encrypted_answer": {
-          "name": "encrypted_answer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "answered_at": {
-          "name": "answered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "approval_answers_user_id_item_id_answered_at_index": {
-          "name": "approval_answers_user_id_item_id_answered_at_index",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "answered_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.approvals": {
       "name": "approvals",
       "schema": "",
@@ -677,12 +599,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "delegated_activity_id": {
-          "name": "delegated_activity_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -699,12 +615,6 @@
         },
         "fetched_at": {
           "name": "fetched_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "worker_fetch_until": {
-          "name": "worker_fetch_until",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -1428,6 +1338,42 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.machine_cordons": {
+      "name": "machine_cordons",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "environment": {
+          "name": "environment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "machine_cordons_user_id_environment_pk": {
+          "name": "machine_cordons_user_id_environment_pk",
+          "columns": ["user_id", "environment"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.machine_requests": {
       "name": "machine_requests",
       "schema": "",
@@ -2033,6 +1979,37 @@
           "primaryKey": false,
           "notNull": false
         },
+        "start_environment": {
+          "name": "start_environment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pending_launches": {
+          "name": "pending_launches",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_admitted_at": {
+          "name": "start_admitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cordoned_machines": {
+          "name": "cordoned_machines",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_deferred": {
+          "name": "start_deferred",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "state": {
           "name": "state",
           "type": "text",
@@ -2060,18 +2037,6 @@
         "encrypted_answer": {
           "name": "encrypted_answer",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "encrypted_answer_agent": {
-          "name": "encrypted_answer_agent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "answer_decision_id": {
-          "name": "answer_decision_id",
-          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -2277,18 +2242,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "encrypted_approved_by": {
-          "name": "encrypted_approved_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "encrypted_retry_by": {
-          "name": "encrypted_retry_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "added_by_run_id": {
           "name": "added_by_run_id",

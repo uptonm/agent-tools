@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { MachineCordoned, ToolError } from "@agent-tools/internal";
 import {
   type Job,
   NotSure,
@@ -33,7 +33,13 @@ interface Run extends Now {
  */
 export function pretendWorkers() {
   const runs = new Map<string, Run>();
-  const state = { runs, losesAnswers: false, usage: [] as ProviderUsage[] };
+  const state = {
+    runs,
+    losesAnswers: false,
+    usage: [] as ProviderUsage[],
+    blockedMachines: [] as string[],
+    cordonedFor: (_job: Job): readonly string[] | undefined => undefined,
+  };
   const runOf = (id: string) => {
     const run = runs.get(id);
     if (!run) throw new Error(`Nobody runs ${id} any more.`);
@@ -43,9 +49,11 @@ export function pretendWorkers() {
     if (state.losesAnswers) throw new NotSure();
   };
 
-  const workers: Workers = {
+  const workers: Workers & { blockedMachines(): Promise<readonly string[]> } = {
     async start(job, dispatch = (launch) => launch()) {
       const id = `run-${job.requestId}`;
+      const cordoned = state.cordonedFor(job);
+      if (cordoned) throw new MachineCordoned(cordoned);
       const { models } = workers;
       if (!(await models()).some((model) => model.id === job.model)) {
         throw new Error("There's no such model.");
@@ -99,6 +107,7 @@ export function pretendWorkers() {
       { id: OPUS, name: "Claude Opus", provider: "Claude", efforts },
       { id: ASTRA, name: "GPT Astra", provider: "Codex", efforts },
     ],
+    blockedMachines: async () => state.blockedMachines,
     usage: async () => state.usage,
   };
 

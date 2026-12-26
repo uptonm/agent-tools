@@ -2,6 +2,7 @@ import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
 import { machineToolboxes } from "./machine-permissions";
+import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
 import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
@@ -106,6 +107,14 @@ const entries: readonly OwnEntry[] = [
       "answers what waits for you and can run calls or put a tool on Allow",
     answerToShow: (...call) => approvalAnswer(...call),
     tools: () => approvalTools,
+  },
+  {
+    service: "machines",
+    label: "Machines",
+    about: "Cordon a machine for maintenance or let it start work again",
+    icon: "laptop",
+    writesChange: "which machines may start new work",
+    tools: () => machineTools,
   },
   {
     service: "messages",

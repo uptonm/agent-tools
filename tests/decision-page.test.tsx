@@ -444,7 +444,7 @@ test("a plan shows every task's exact text before it starts", async () => {
   expect(words).toContain("3 tasks of Launch , in github.com/acme/web");
   // What the press does, where, and what happens by itself after it.
   expect(words).toContain(
-    "Workers write in this repo. The queue merges each pull request there by itself, once a second reader found it fine and its checks passed.",
+    "Workers write in this repo. Workers merge their pull requests after the required checks pass. Owner-only merges still come here.",
   );
   // The button says what it does, so no sentence repeats it.
   expect(words).not.toContain("Start it starts");
@@ -492,7 +492,7 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
   );
   expect(words).toContain("1 task of Launch , in github.com/acme/web");
   expect(words).toContain(
-    "This project isn't in your queue yet. “Start it” adds it with this repo, which an agent picked. Workers write there, and the queue merges each pull request by itself, once a second reader found it fine and its checks passed.",
+    "This project isn't in your queue yet. “Start it” adds it with this repo, which an agent picked. Workers merge their pull requests after the required checks pass. Owner-only merges still come here.",
   );
   expect(words).toContain("1 worker runs at a time.");
   expect(words).toContain(

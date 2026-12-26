@@ -2,12 +2,15 @@ import { readPause } from "../db/pause";
 import {
   changeRunWith,
   endRun,
+  failUnsentStart,
   findRun,
   type Run,
   type RunChange,
   type RunRead,
   type RunState,
   stopping,
+  stopReservedReader,
+  stopUnsentReader,
   type Transaction,
   withWorkingRun,
 } from "../db/queue";
@@ -196,6 +199,46 @@ export async function end(
   await endRun(still, from, { state, now, more }, () => move(userId, issueId));
 }
 
+/** Linear only gets a task back once no outstanding launch can own it. */
+export function refuseStart(
+  run: Pick<Run, "userId" | "id">,
+  now: Date,
+  report: string,
+) {
+  return failUnsentStart(run, now, report, (issueId) =>
+    putBack(run.userId, issueId),
+  );
+}
+
+/** Retires an obsolete reader without sending a replacement launch. */
+export async function retireWaitingReader(
+  run: Pick<Run, "userId" | "id">,
+  now: Date,
+): Promise<boolean> {
+  if (await stopUnsentReader(run, now)) return true;
+  const { userId, id } = run;
+  const saved = await findRun(userId, id);
+  if (saved?.state !== "waits" || saved.endedAt !== null || !saved.reads)
+    return false;
+  const workers = workersOf(userId);
+  const found = await workers.find({
+    requestId: id,
+    model: saved.model,
+    text: saved.text,
+    ...(saved.startEnvironment && { environment: saved.startEnvironment }),
+  });
+  if (found) {
+    const { state } = await workers.look(found);
+    if (state === "works" || state === "asks") await workers.stop(found);
+  } else if (
+    now.getTime() - (saved.startAdmittedAt ?? saved.createdAt).getTime() <=
+    LOOK_MS
+  ) {
+    // A launch can still be arriving. Give its thread time to appear.
+    return false;
+  }
+  return stopReservedReader(saved, now);
+}
 /** A terminal builder report reserves the run before anything changes in Linear. */
 export const REPORTED_FAILED = "reported failed";
 

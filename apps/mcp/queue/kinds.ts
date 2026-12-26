@@ -56,13 +56,13 @@ import {
   foundByEach,
   hasCurrentYes,
   NEVER,
-  NEVER_MAIN,
   readersWords,
   stamp,
   taskContext,
   taskOf,
   versionOf,
   withOriginalContext,
+  WORKER_RULES,
 } from "./text";
 import { deliverAnswer, sendingAnswer } from "./worker-turn";
 
@@ -91,7 +91,7 @@ export interface PlanModel {
 export interface PlanToStart {
   /** The project's name: as the owner picked it, or as their Linear has it now when it isn't in the queue yet. */
   readonly plan: string;
-  /** Where its workers write and the queue merges, such as `github.com/acme/web`. */
+  /** Where its workers open and merge pull requests, such as `github.com/acme/web`. */
   readonly repo: string;
   /**
    * Whether the yes also puts the project into the queue, with this repo. An
@@ -410,7 +410,7 @@ async function sendAnswer(
             `${firstLine ? `This answer is for the question beginning ${JSON.stringify(firstLine)}. ` : ""}The owner has seen nothing you wrote after that question. If anything is still open, send the whole question using the question report.`,
           ]
         : []),
-      run.reads ? NEVER : NEVER_MAIN,
+      run.reads ? NEVER : WORKER_RULES,
       `Task context:\n${context}`,
     ],
     isReaders ? readersWords("") : "Original question from this run:\n",
@@ -466,8 +466,7 @@ async function sendAnswer(
       throw error;
     }
   }
-  // A PR report leaves this mark in place so the reader sees the reply.
-  // A new question replaces it and must never inherit the old reply.
+  // Keep the delivery receipt across reports. A new question replaces the reply.
   await changeRun(
     run,
     RUN_STATES,
@@ -632,7 +631,7 @@ export type PausedPlan = { readonly why: Stops } & Readonly<
 >;
 
 /**
- * The main branch's checks failed after the queue's merge. Nothing of that
+ * The main branch's checks failed after a merge. Nothing of that
  * plan starts or is merged until the owner says to go on, whether the merge
  * was taken back or not.
  */
@@ -677,8 +676,7 @@ export type ToMerge = Readonly<Record<"task" | "pullRequest", string>> & {
 
 /**
  * A pull request that changes what decides over the repo's checks and its
- * deploy, or one for a task that a worker added. A reader found it fine and
- * its checks passed, and the queue never merges it. The owner's yes is their
+ * deploy, or one for a task that a worker added. The owner's yes is their
  * own merge on GitHub, which the next look finds. No ends the run: the task
  * only starts again with a new yes.
  */

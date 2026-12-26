@@ -71,6 +71,23 @@ export class NotSure extends ToolError {
   }
 }
 
+/** The destination is closed to new work. The caller can leave it waiting. */
+export class MachineCordoned extends ToolError {
+  constructor(readonly machines: readonly string[] = []) {
+    super(
+      "not_allowed",
+      "The machine is cordoned. New work waits until it is uncordoned.",
+    );
+  }
+}
+
+/** This attempt sent no launch and can be retried when a destination is ready. */
+export class StartDeferred extends ToolError {
+  constructor(message: string) {
+    super("upstream", message);
+  }
+}
+
 /** One answer to a service's own question, in the service's own words. */
 export interface QuestionChoice {
   readonly value: string;
