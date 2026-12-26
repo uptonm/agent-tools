@@ -4,6 +4,8 @@ The inventory follows the [Graphite command reference](https://graphite.com/docs
 
 The [Graphite reference fixture](../tests/fixtures/graphite-command-reference.json) and [eSpeak NG 1.52 help fixture](../tests/fixtures/espeak-ng-1.52-reference.json) were captured on December 26, 2026. The inventory test checks that each documented option has an implementation or a native workflow. CLI tests check program arguments and behavior for representative options.
 
+Graphite writes on Ask check the preview again on the calling machine after approval. The final Git and working-copy reads follow the Graphite lookups. There is still an interval between the final check and the start of the write.
+
 ## Graphite
 
 | Command or option                                                                                           | Tool or equivalent                                                                                                                                                                                                                                                                     | Native workflow                                                                                                                                                 |

@@ -103,7 +103,7 @@ export const resubmitStackTool = withSubmitPreview(
 function updateExisting(
   branch: string | undefined,
   targetTrunk: string | undefined,
-  option: string,
+  ...options: string[]
 ) {
   return act(
     [
@@ -114,7 +114,7 @@ function updateExisting(
       "--no-ai",
       ...(branch ? [`--branch=${branch}`] : []),
       ...submitTargetArgs(targetTrunk),
-      option,
+      ...options,
     ],
     120,
   );
@@ -169,8 +169,19 @@ export const pullRequestTools = [
     }),
     action: () =>
       "push updates to existing downstack pull requests and request review from these teams",
-    run: ({ branch, targetTrunk, teams }) =>
-      updateExisting(branch, targetTrunk, `--team-reviewers=${teams}`),
+    run: ({ branch, targetTrunk, teams }) => {
+      const slugs: string[] = [];
+      const qualified: string[] = [];
+      for (const team of teams.split(",")) {
+        (team.includes("/") ? qualified : slugs).push(team);
+      }
+      return updateExisting(
+        branch,
+        targetTrunk,
+        ...(qualified.length ? [`--reviewers=${qualified.join(",")}`] : []),
+        ...(slugs.length ? [`--team-reviewers=${slugs.join(",")}`] : []),
+      );
+    },
   }),
   defineTool({
     name: "graphite_rerequest_review",

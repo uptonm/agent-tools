@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { ToolError } from "@agent-tools/internal";
-import { git, gt } from "../client";
+import { git, gt, repoConfigPath } from "../client";
 
 // Binds complete rewritten URLs within this invocation without revealing credentials.
 const fingerprintKey = randomBytes(32);
@@ -35,8 +36,16 @@ function safePushLabel(address: string) {
     : host;
 }
 
+function unavailable() {
+  // Git or Graphite errors may include an unredacted address.
+  return new ToolError(
+    "invalid_input",
+    "The effective Graphite repository and Git push destinations could not be verified.",
+  );
+}
+
 /** Use Graphite's resolved values, including the repo owner and name overrides. */
-export async function repositoryDestination() {
+export async function repositoryIdentity() {
   try {
     const [remote, owner, name] = await Promise.all(
       ["remote", "owner", "name"].map(async (key) =>
@@ -53,6 +62,30 @@ export async function repositoryDestination() {
     ) {
       throw new Error("Graphite returned an unreadable destination.");
     }
+    return { remote, owner, name };
+  } catch {
+    throw unavailable();
+  }
+}
+
+export async function repositoryConfig(): Promise<Record<string, unknown>> {
+  try {
+    const config: unknown = JSON.parse(
+      await readFile(await repoConfigPath(), "utf8"),
+    );
+    if (!config || typeof config !== "object" || Array.isArray(config))
+      throw unavailable();
+    return config as Record<string, unknown>;
+  } catch {
+    throw unavailable();
+  }
+}
+
+export async function repositoryDestination(
+  { remote, owner, name }: Awaited<ReturnType<typeof repositoryIdentity>>,
+  config: Record<string, unknown>,
+) {
+  try {
     // get-url applies Git's insteadOf and pushInsteadOf rules and includes every push URL.
     const [fetch, push] = await Promise.all([
       git(["remote", "get-url", "--all", "--", remote]),
@@ -61,18 +94,19 @@ export async function repositoryDestination() {
     const destinations = push.split(/\r?\n/).filter(Boolean).map(safePushLabel);
     if (!destinations.length || !fetch)
       throw new Error("Git returned no destination.");
+    // Graphite can refresh these caches during read-only commands.
+    const settings = { ...config };
+    delete settings.lastFetchedPRInfoMs;
+    delete settings.lastSuccessfullyFetchedPRInfoMs;
+    delete settings.lastFetchedFeatureFlagsInMs;
     return {
       label: `Repository: ${owner}/${name}, remote ${remote} (${destinations.join(", ")})`,
       fingerprint: createHmac("sha256", fingerprintKey)
-        .update(JSON.stringify([remote, owner, name, fetch, push]))
+        .update(JSON.stringify([remote, owner, name, fetch, push, settings]))
         .digest("hex"),
     };
   } catch {
-    // Git or Graphite errors may include an unredacted address.
-    throw new ToolError(
-      "invalid_input",
-      "The effective Graphite repository and Git push destinations could not be verified.",
-    );
+    throw unavailable();
   }
 }
 

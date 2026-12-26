@@ -45,14 +45,21 @@ export async function checkoutRevision(
   return head;
 }
 
-/** Compare the same plan before and after the slower lookups. */
-export async function checkedPreview<Plan>(
-  readPlan: () => Promise<Plan>,
-  show: (plan: Plan) => Promise<string>,
+/** Finish the Graphite lookups before taking the final Git and file snapshot. */
+export async function checkedPreview<Graph, Snapshot>(
+  readGraph: () => Promise<Graph>,
+  readSnapshot: (graph: Graph) => Promise<Snapshot>,
+  show: (snapshot: Snapshot) => Promise<string>,
 ) {
-  const plan = await readPlan();
+  const graph = await readGraph();
+  const plan = await readSnapshot(graph);
   const preview = await show(plan);
-  if (!isDeepStrictEqual(plan, await readPlan())) changed();
+  const latest = await readGraph();
+  if (
+    !isDeepStrictEqual(graph, latest) ||
+    !isDeepStrictEqual(plan, await readSnapshot(latest))
+  )
+    changed();
   return { plan, preview };
 }
 

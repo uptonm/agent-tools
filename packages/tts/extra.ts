@@ -194,6 +194,29 @@ function spokenText(stdin: string, args: string[]) {
   });
 }
 
+function listMacDevices() {
+  return spokenText("", ["-a", "?"]);
+}
+
+async function macDeviceId(device: string) {
+  if (device === "?")
+    throw new ToolError(
+      "invalid_input",
+      "Choose an exact audio device name or ID.",
+    );
+  const matches = (await listMacDevices()).split(/\r?\n/).flatMap((line) => {
+    const [, id, name] = /^\s*(\d+)\s+(.+?)\s*$/.exec(line) ?? [];
+    return id && (id === device || name === device) ? [id] : [];
+  });
+  const [id] = matches;
+  if (matches.length !== 1 || !id)
+    throw new ToolError(
+      "invalid_input",
+      "Choose a unique exact audio device name or ID from tts_list_audio_devices.",
+    );
+  return id;
+}
+
 async function requireEspeakOptions(options: string[]) {
   if (!options.length) return;
   const supported = new Set(
@@ -264,7 +287,7 @@ export const ttsExtraTools: readonly Tool[] = [
     input: z.strictObject({}),
     async run() {
       onMac();
-      return { devices: (await spokenText("", ["-a", "?"])).trim() };
+      return { devices: (await listMacDevices()).trim() };
     },
   }),
   defineTool({
@@ -510,7 +533,10 @@ export const ttsExtraTools: readonly Tool[] = [
     async run(values) {
       const { text, device } = values;
       const args = isMac ? macArgs(values) : linuxArgs(values);
-      if (device) args.push(isMac ? `--audio-device=${device}` : `-d${device}`);
+      if (device)
+        args.push(
+          isMac ? `--audio-device=${await macDeviceId(device)}` : `-d${device}`,
+        );
       await spokenText(text, args);
       return { played: true };
     },

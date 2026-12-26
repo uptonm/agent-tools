@@ -1,5 +1,5 @@
 import { type Tool, ToolError } from "@agent-tools/internal";
-import { git } from "../client";
+import { act, git } from "../client";
 import {
   branchAt,
   branchRevisions,
@@ -8,11 +8,15 @@ import {
 } from "../operations/branch-revisions";
 import { pullRequestLine } from "../operations/get-branch";
 import { insertionPoint, listBranches } from "../operations/list-branches";
+import { navigationPath } from "../operations/navigation";
 import {
   destinationLines,
+  repositoryConfig,
   repositoryDestination,
+  repositoryIdentity,
 } from "../operations/repository-destination";
 import { workingCopy } from "../operations/working-copy";
+import { branch as branchInput } from "./inputs";
 
 type Target = "branch" | "onto" | "source" | "parent" | "trunk";
 type Change = {
@@ -23,6 +27,7 @@ type Change = {
   pr?: true;
   remote?: true;
   insert?: true;
+  navigation?: "up" | "down";
 };
 
 const worktree = { worktree: true } as const;
@@ -34,10 +39,10 @@ const branchAndPr = { ...branch, pr: true } as const;
 const changes: Readonly<Record<string, Change>> = {
   graphite_checkout_branch: { ...worktree, ...branch },
   graphite_checkout_trunk: worktree,
-  graphite_go_to_bottom: worktree,
-  graphite_go_to_top: worktree,
-  graphite_go_down: worktree,
-  graphite_go_up: worktree,
+  graphite_go_to_bottom: { ...worktree, navigation: "down" },
+  graphite_go_to_top: { ...worktree, navigation: "up" },
+  graphite_go_down: { ...worktree, navigation: "down" },
+  graphite_go_up: { ...worktree, navigation: "up" },
   graphite_abort_operation: repository,
   graphite_continue_operation: repository,
   graphite_undo_operation: repository,
@@ -111,11 +116,9 @@ async function trackedBranches() {
 }
 
 async function readBranchPlan(input: Record<string, unknown>, change: Change) {
-  const destination =
-    change.pr || change.remote ? await repositoryDestination() : undefined;
+  const identity =
+    change.pr || change.remote ? await repositoryIdentity() : undefined;
   const { current, branches } = await trackedBranches();
-  const refs = await branchRevisions();
-  const head = await checkoutRevision(current, refs);
   const insert = change.insert
     ? insertionPoint({ current, branches })
     : undefined;
@@ -123,7 +126,16 @@ async function readBranchPlan(input: Record<string, unknown>, change: Change) {
   const targets = (change.targets ?? [])
     .map((key) => input[key])
     .filter((name): name is string => typeof name === "string");
-  const names = new Set(change.all ? refs.keys() : targets);
+  const path = change.navigation
+    ? navigationPath(
+        { current, branches },
+        change.navigation,
+        typeof input.steps === "number" ? input.steps : Infinity,
+        typeof input.toward === "string" ? input.toward : undefined,
+      )
+    : undefined;
+  const names = new Set(path ?? targets);
+  if (change.all) for (const { name } of branches) names.add(name);
   if (current) names.add(current);
   // Include ancestry plus any descendants that can be restacked. Stop at a
   // trunk instead of following every other stack based on that trunk.
@@ -137,14 +149,13 @@ async function readBranchPlan(input: Record<string, unknown>, change: Change) {
   }
   return {
     current,
-    head,
-    destination,
-    insert: insert && { ...insert, revision: branchAt(refs, insert.child) },
+    identity,
+    insert,
+    path,
     affected: [...names].sort().map((name) => {
       const entry = byName.get(name);
       return {
         name,
-        revision: branchAt(refs, name),
         parent: entry?.parent,
         isTrunk: entry?.isTrunk,
         showPr:
@@ -157,33 +168,76 @@ async function readBranchPlan(input: Record<string, unknown>, change: Change) {
 }
 
 async function branchPreview(input: Record<string, unknown>, change: Change) {
-  const { preview } = await checkedPreview(
+  const file =
+    change.workingCopy && typeof input.path === "string"
+      ? {
+          name: input.path,
+          includeUntracked: change.workingCopy === "with-untracked",
+        }
+      : undefined;
+  const { plan, preview } = await checkedPreview(
     () => readBranchPlan(input, change),
-    async ({ current, head, insert, affected, destination }) => {
+    async ({ current, identity, insert, path, affected }) => {
+      const files = change.worktree ? await workingCopy(file) : [];
+      const destination = identity
+        ? await repositoryDestination(identity, await repositoryConfig())
+        : undefined;
+      const refs = await branchRevisions();
+      const head = await checkoutRevision(current, refs);
+      const tracked = new Set(affected.map(({ name }) => name));
+      const untracked = change.all
+        ? [...refs.keys()]
+            .filter((name) => !tracked.has(name))
+            .sort()
+            .map((name) => branchAt(refs, name))
+        : [];
+      return {
+        current,
+        head,
+        destination,
+        files,
+        insert: insert && { ...insert, revision: branchAt(refs, insert.child) },
+        target: path && branchInput.parse(path.at(-1)),
+        route: path?.map((name) => branchAt(refs, name)),
+        affected: affected.map((entry) => ({
+          ...entry,
+          revision: branchAt(refs, entry.name),
+        })),
+        untracked,
+      };
+    },
+    async ({
+      current,
+      head,
+      insert,
+      route,
+      affected,
+      untracked,
+      destination,
+      files,
+    }) => {
       const lines = [`Checked out: ${current ?? "(detached HEAD)"} @ ${head}`];
       if (destination) lines.push(...destinationLines(destination));
       if (insert)
         lines.push(
           `Insert before: ${insert.revision} (child of ${insert.parent})`,
         );
+      if (route) {
+        lines.push(`Checkout destination: ${route.at(-1)}`);
+        lines.push(
+          "Checkout path:",
+          ...route.map((revision) => `  ${revision}`),
+        );
+      }
       for (const { name, revision, parent, showPr } of affected) {
         lines.push(`${revision}${parent ? ` (parent: ${parent})` : ""}`);
         if (showPr) lines.push(`  ${await pullRequestLine(name)}`);
       }
-      if (change.worktree) {
-        const path =
-          change.workingCopy && typeof input.path === "string"
-            ? {
-                name: input.path,
-                includeUntracked: change.workingCopy === "with-untracked",
-              }
-            : undefined;
-        lines.push(...(await workingCopy(path)));
-      }
+      lines.push(...untracked, ...files);
       return lines.join("\n");
     },
   );
-  return preview;
+  return { preview, target: plan.target, current: plan.current };
 }
 
 export function withBranchApproval(
@@ -197,10 +251,16 @@ export function withBranchApproval(
     async localChangePreview(raw) {
       tool.check(raw);
       const input = tool.clean(raw);
+      const { preview, target, current } = await branchPreview(input, change);
       return {
         input,
-        preview: await branchPreview(input, change),
-        ...(execute && { execute: () => execute(input) }),
+        preview,
+        execute: target
+          ? async () =>
+              target === current
+                ? { output: `Already checked out ${target}.` }
+                : act(["checkout", target])
+          : execute && (() => execute(input)),
       };
     },
   };

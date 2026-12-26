@@ -59,6 +59,11 @@ let repo: string;
 
 /** Programs that note how they were called, and answer like the real ones. */
 const sayFormats = `
+  if (args[0] === "-a" && args[1] === "?") {
+    console.log("47 Built-in Output\\n54 USB Speakers\\n58 USB Speakers");
+    process.exit(0);
+  }
+  if (args.some((arg) => arg.startsWith("--audio-device="))) process.exit(0);
   if (args.includes("--file-format=?") || args.includes("--data-format=?")) {
     console.log("Fixture Formats");
     process.exit(0);
@@ -75,9 +80,24 @@ const sayFormats = `
 `;
 const FAKES: Record<string, string> = {
   gt: `
+    async function pauseLookup(kind) {
+      const path = import.meta.dir + "/../pause-" + kind;
+      const pause = Bun.file(path);
+      if (!(await pause.exists())) return;
+      const remaining = Number(await pause.text());
+      if (remaining > 1) {
+        await Bun.write(path, String(remaining - 1));
+        return;
+      }
+      await Bun.write(import.meta.dir + "/../" + kind + "-entered", "");
+      for (let i = 0; i < 1000 && await pause.exists(); i++) await Bun.sleep(10);
+      if (await pause.exists()) fail("The paused " + kind + " fixture timed out.");
+    }
     if (args[0] === "state") {
       const state = Bun.file(import.meta.dir + "/../graphite-state");
-      console.log((await state.exists()) ? await state.text() : ${JSON.stringify(STATE)});
+      const snapshot = (await state.exists()) ? await state.text() : ${JSON.stringify(STATE)};
+      await pauseLookup("state");
+      console.log(snapshot);
     }
     else if (args[0] === "repo") {
       const config = await Bun.file(".git/.graphite_repo_config").json();
@@ -95,12 +115,7 @@ const FAKES: Record<string, string> = {
       console.log(await Bun.file("graphite-output").text());
     }
     else if (args[0] === "info") {
-      const pause = Bun.file(import.meta.dir + "/../pause-info");
-      if (await pause.exists()) {
-        await Bun.write(import.meta.dir + "/../info-entered", "");
-        for (let i = 0; i < 1000 && await pause.exists(); i++) await Bun.sleep(10);
-        if (await pause.exists()) fail("The paused info fixture timed out.");
-      }
+      await pauseLookup("info");
       console.log(await Bun.file(import.meta.dir + "/../no-pr-info").exists() ? "No PR yet" : ${JSON.stringify(INFO)});
     }
     else if (args[0] === "restack") { console.log(${JSON.stringify(CONFLICT)}); process.exit(1); }
@@ -513,20 +528,22 @@ test("new machine tools require an agent grant, including for CLI search, and As
     "graphite_insert_branch",
     "graphite_pop_branch",
     "graphite_fold_branch_and_close_pr",
+    "graphite_go_up",
+    "graphite_go_to_top",
   ];
   const prCommands = [
-    ["comment-on-pr", ["--message=--draft"], "--comment=--draft"],
+    ["comment-on-pr", ["--message=--draft"], ["--comment=--draft"]],
     [
       "request-reviewers",
       ["--reviewers=octo,hub-ot"],
-      "--reviewers=octo,hub-ot",
+      ["--reviewers=octo,hub-ot"],
     ],
     [
       "request-team-reviewers",
       ["--teams=org/team,other"],
-      "--team-reviewers=org/team,other",
+      ["--reviewers=org/team", "--team-reviewers=other"],
     ],
-    ["rerequest-review", [], "--rerequest-review"],
+    ["rerequest-review", [], ["--rerequest-review"]],
   ] as const;
   const ownerToken = "atm_local_tools_fixture";
   const machine = await database.query<{ id: string }>(
@@ -561,23 +578,25 @@ test("new machine tools require an agent grant, including for CLI search, and As
     }
     throw new Error(`No waiting request for ${name}.`);
   };
-  const pauseInfo = join(folder, "pause-info");
-  const infoEntered = join(folder, "info-entered");
   const duringRecheck = async (
     id: string,
     seen: string,
     change: () => Promise<unknown>,
+    lookup: "info" | "state" = "info",
   ) => {
-    await rm(infoEntered, { force: true });
-    await writeFile(pauseInfo, "");
+    const pause = join(folder, `pause-${lookup}`);
+    const entered = join(folder, `${lookup}-entered`);
+    await rm(entered, { force: true });
+    // Wait on the fourth state read overall, the second after approval.
+    await writeFile(pause, lookup === "state" ? "2" : "1");
     try {
       expect((await approve(OWNER, id, seen)).status).toBe("done");
-      for (let i = 0; i < 300 && !(await Bun.file(infoEntered).exists()); i++)
+      for (let i = 0; i < 300 && !(await Bun.file(entered).exists()); i++)
         await Bun.sleep(20);
-      expect(await Bun.file(infoEntered).exists()).toBe(true);
+      expect(await Bun.file(entered).exists()).toBe(true);
       await change();
     } finally {
-      await rm(pauseInfo, { force: true });
+      await rm(pause, { force: true });
     }
   };
 
@@ -770,7 +789,19 @@ test("new machine tools require an agent grant, including for CLI search, and As
       message: "It worked. The owner has restricted this tool's output.",
     });
 
-    for (const [command, flags, option] of prCommands) {
+    for (const [command, flags, options] of [
+      ...prCommands,
+      [
+        "request-team-reviewers",
+        ["--teams=team,other"],
+        ["--team-reviewers=team,other"],
+      ],
+      [
+        "request-team-reviewers",
+        ["--teams=org/team,another/other"],
+        ["--reviewers=org/team,another/other"],
+      ],
+    ] as const) {
       const result = await as(
         "allow",
         "graphite",
@@ -789,7 +820,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
           "--no-edit",
           "--no-ai",
           "--branch=feat/a",
-          option,
+          ...options,
           "--no-interactive",
         ],
       ]);
@@ -1124,6 +1155,36 @@ test("new machine tools require an agent grant, including for CLI search, and As
 
     const mac = (...args: string[]) =>
       run(["--as", "with-allow", "tts", ...args], { home, mac: true });
+    for (const device of ["?", "Built-in", "USB Speakers", "99"]) {
+      const rejected = await mac(
+        "play-speech",
+        "--text=Quiet",
+        `--device=${device}`,
+        "--confirm",
+      );
+      expect(rejected.exitCode).toBe(1);
+      expect(rejected.calls).toEqual(
+        device === "?" ? [] : [["say", "-a", "?"]],
+      );
+    }
+    for (const device of ["47", "Built-in Output", "54"]) {
+      const result = await mac(
+        "play-speech",
+        "--text=Hello",
+        `--device=${device}`,
+        "--confirm",
+      );
+      expect(result.exitCode).toBe(0);
+      expect(result.calls).toEqual([
+        ["say", "-a", "?"],
+        [
+          "say",
+          "--rate=175",
+          "--input-file=-",
+          `--audio-device=${device === "54" ? 54 : 47}`,
+        ],
+      ]);
+    }
     for (const [format, identifier] of [
       ["aiff", "AIFF"],
       ["wav", "WAVE"],
@@ -1521,6 +1582,60 @@ test("new machine tools require an agent grant, including for CLI search, and As
     );
 
     const graphFile = join(folder, "graphite-state");
+    await Bun.$`git -C ${repo} switch -q main`;
+    const childOfTrunk = { trunk: false, parents: [{ ref: "main" }] };
+    const trunkWithChild = (name: string) =>
+      writeFile(
+        graphFile,
+        JSON.stringify({ main: { trunk: true }, [name]: childOfTrunk }),
+      );
+    const aRevision = (
+      await Bun.$`git -C ${repo} rev-parse feat/a`.text()
+    ).trim();
+    try {
+      for (const command of ["go-up", "go-to-top"]) {
+        await trunkWithChild("feat/a");
+        const call = as("ask", "graphite", command, "--confirm");
+        const request = await waitFor(
+          `graphite_${command.replaceAll("-", "_")}`,
+        );
+        const review = await describeRequest(request);
+        if (!review) throw new Error("Missing navigation preview.");
+        expect(review.preview).toContain(
+          `Checkout destination: feat/a @ ${aRevision}`,
+        );
+        await trunkWithChild("other");
+        expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+          "done",
+        );
+        const refused = await call;
+        expect(refused.stderr).toContain(
+          "state changed while waiting for approval",
+        );
+        expect(
+          refused.calls.some((args) =>
+            ["up", "top", "checkout"].includes(args[1] ?? ""),
+          ),
+        ).toBe(false);
+      }
+      await trunkWithChild("feat/a");
+      const call = as("ask", "graphite", "go-up", "--confirm");
+      const request = await waitFor("graphite_go_up");
+      const review = await describeRequest(request);
+      if (!review) throw new Error("Missing navigation preview.");
+      expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+        "done",
+      );
+      expect((await call).calls.at(-1)).toEqual([
+        "gt",
+        "checkout",
+        "feat/a",
+        "--no-interactive",
+      ]);
+    } finally {
+      await rm(graphFile, { force: true });
+      await Bun.$`git -C ${repo} switch -q c`;
+    }
     const childOfA = { trunk: false, parents: [{ ref: "feat/a" }] };
     const childOfB = { trunk: false, parents: [{ ref: "b" }] };
     for (const [command, branch, operation, change] of [
@@ -1666,11 +1781,15 @@ test("new machine tools require an agent grant, including for CLI search, and As
     const otherUrl = "https://github.com/acme/replacement.git";
     await writeFile(noPr, "");
     try {
-      for (const change of [
-        () => Bun.$`git -C ${repo} remote set-url origin ${otherUrl}`,
-        () => Bun.$`git -C ${repo} config remote.origin.pushurl ${otherUrl}`,
-        () => target("main", { owner: "replacement-owner" }),
-      ]) {
+      const changePush = () =>
+        Bun.$`git -C ${repo} config remote.origin.pushurl ${otherUrl}`;
+      for (const [change, late] of [
+        [() => Bun.$`git -C ${repo} remote set-url origin ${otherUrl}`, false],
+        [changePush, false],
+        [changePush, true],
+        [() => target("main", { owner: "replacement-owner" }), false],
+        [() => target("main", { owner: "replacement-owner" }), true],
+      ] as const) {
         await target("main");
         await Bun.$`git -C ${repo} remote set-url origin ${credentialUrl}`;
         await Bun.$`git -C ${repo} config remote.origin.pushurl ${credentialUrl}`;
@@ -1690,10 +1809,14 @@ test("new machine tools require an agent grant, including for CLI search, and As
         ]) {
           expect(review.preview).not.toContain(secret);
         }
-        await change();
-        expect((await approve(OWNER, request.id, review.seen)).status).toBe(
-          "done",
-        );
+        if (late) {
+          await duringRecheck(request.id, review.seen, change, "state");
+        } else {
+          await change();
+          expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+            "done",
+          );
+        }
         const refused = await call;
         expect(refused.stderr).toContain(
           "state changed while waiting for approval",
@@ -1773,9 +1896,11 @@ test("new machine tools require an agent grant, including for CLI search, and As
     await Bun.$`git -C ${repo} -c user.name=Test -c user.email=test@example.com commit -qm tracked`;
     await mkdir(join(repo, "new folder"));
     const untracked = "new folder/unstaged.txt";
-    for (const [command, path, changedFile] of [
-      ["restore-file", tracked, tracked],
-      ["stage-file", "new folder", untracked],
+    for (const [command, path, changedFile, late] of [
+      ["restore-file", tracked, tracked, false],
+      ["restore-file", tracked, tracked, true],
+      ["stage-file", "new folder", untracked, false],
+      ["stage-file", "new folder", untracked, true],
     ] as const) {
       await writeFile(join(repo, changedFile), "First edit");
       const before = await Bun.$`git -C ${repo} status --short`.text();
@@ -1794,11 +1919,18 @@ test("new machine tools require an agent grant, including for CLI search, and As
       );
       expect(review.preview).toContain(JSON.stringify(changedFile));
       expect(review.preview).not.toContain("First edit");
-      await writeFile(join(repo, changedFile), "Later edit");
-      expect(await Bun.$`git -C ${repo} status --short`.text()).toBe(before);
-      expect((await approve(OWNER, request.id, review.seen)).status).toBe(
-        "done",
-      );
+      const edit = async () => {
+        await writeFile(join(repo, changedFile), "Later edit");
+        expect(await Bun.$`git -C ${repo} status --short`.text()).toBe(before);
+      };
+      if (late) {
+        await duringRecheck(request.id, review.seen, edit, "state");
+      } else {
+        await edit();
+        expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+          "done",
+        );
+      }
       const refused = await call;
       expect(refused.stderr).toContain(
         "state changed while waiting for approval",

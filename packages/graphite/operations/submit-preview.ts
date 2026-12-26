@@ -1,7 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
-import { git, repoConfigPath } from "../client";
+import { git } from "../client";
 import {
   branchAt,
   branchRevisions,
@@ -12,7 +11,9 @@ import { pullRequestLine } from "./get-branch";
 import { listBranches, pickBranch } from "./list-branches";
 import {
   destinationLines,
+  repositoryConfig,
   repositoryDestination,
+  repositoryIdentity,
 } from "./repository-destination";
 import { workingCopy } from "./working-copy";
 
@@ -27,13 +28,15 @@ const repoConfig = z.object({
     .optional(),
 });
 
-async function remoteTrunk(localTrunk: string, asked: string | undefined) {
+async function remoteTrunk(
+  localTrunk: string,
+  asked: string | undefined,
+  config: Record<string, unknown>,
+) {
   let target = asked;
   if (!target) {
     // Graphite 1.8 stores each local trunk's remote base in the common Git dir.
-    const { trunks } = repoConfig.parse(
-      JSON.parse(await readFile(await repoConfigPath(), "utf8")),
-    );
+    const { trunks } = repoConfig.parse(config);
     const matches = trunks?.filter(({ name }) => name === localTrunk) ?? [];
     if (matches.length > 1)
       throw new ToolError(
@@ -49,9 +52,8 @@ async function remoteTrunk(localTrunk: string, asked: string | undefined) {
 async function readSubmitPlan(
   asked: string | undefined,
   scope: "stack" | "downstack",
-  targetTrunk: string | undefined,
 ) {
-  const destination = await repositoryDestination();
+  const identity = await repositoryIdentity();
   const { current, branches } = await listBranches();
   const branch = pickBranch(asked, current);
   const byName = new Map(branches.map((each) => [each.name, each]));
@@ -97,19 +99,13 @@ async function readSubmitPlan(
     pending.push(...(children.get(name) ?? []));
   }
 
-  const remoteTarget = await remoteTrunk(trunk, targetTrunk);
-  const revisions = await branchRevisions();
-  const head = await checkoutRevision(current, revisions);
   return {
     current,
-    head,
     branch,
-    remoteTarget,
-    destination,
-    trunk: branchAt(revisions, trunk),
+    identity,
+    trunk,
     affected: [...affected].sort().map((name) => ({
       name,
-      revision: branchAt(revisions, name),
       parent: byName.get(name)?.parent,
     })),
   };
@@ -122,7 +118,28 @@ export async function submitPreview(
   targetTrunk: string | undefined,
 ) {
   const { plan, preview } = await checkedPreview(
-    () => readSubmitPlan(asked, scope, targetTrunk),
+    () => readSubmitPlan(asked, scope),
+    async ({ current, branch, trunk, identity, affected }) => {
+      const files = await workingCopy();
+      const config = await repositoryConfig();
+      const remoteTarget = await remoteTrunk(trunk, targetTrunk, config);
+      const destination = await repositoryDestination(identity, config);
+      const revisions = await branchRevisions();
+      const head = await checkoutRevision(current, revisions);
+      return {
+        current,
+        head,
+        branch,
+        trunk: branchAt(revisions, trunk),
+        remoteTarget,
+        destination,
+        affected: affected.map((entry) => ({
+          ...entry,
+          revision: branchAt(revisions, entry.name),
+        })),
+        files,
+      };
+    },
     async ({
       current,
       head,
@@ -131,6 +148,7 @@ export async function submitPreview(
       remoteTarget,
       destination,
       affected,
+      files,
     }) => {
       const lines = [
         `Checked out: ${current ?? "(detached HEAD)"} @ ${head}`,
@@ -146,7 +164,7 @@ export async function submitPreview(
           `    ${await pullRequestLine(name)}`,
         );
       }
-      lines.push(...(await workingCopy()));
+      lines.push(...files);
       return lines.join("\n");
     },
   );
