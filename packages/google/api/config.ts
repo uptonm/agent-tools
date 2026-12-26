@@ -15,6 +15,23 @@ export const config: ApiConfig = {
   groups,
   group,
   never,
+  bodySecret: ({ path }, name) =>
+    path.includes("/smimeInfo") && /^(?:key|pem|pkcs12)$/i.test(name),
+  careful: ({ method, path }) => {
+    if (path.endsWith("/watch")) return "Sends changes to another address";
+    if (path.endsWith("/batchDelete")) return "Deletes";
+    if (method === "POST" && path.endsWith("/delegates"))
+      return "Lets somebody read and send your mail";
+    if (/\/sendAs(?:\/[^/]+(?:\/verify)?)?$/.test(path))
+      return "Changes who your mail comes from";
+    if (
+      path.endsWith(":resolve") ||
+      path.endsWith("/transferOwnership") ||
+      (method === "PATCH" && /\/revisions\/[^/]+$/.test(path))
+    )
+      return "Changes who gets in";
+    return undefined;
+  },
   ours: ours as ApiConfig["ours"],
   safe: [
     {

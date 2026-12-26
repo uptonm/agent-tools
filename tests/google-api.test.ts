@@ -40,6 +40,13 @@ test("Google API tools stay Off, then run and hide secrets", async () => {
         historyId: "2",
         history: [{ id: "1", note: "An invented change" }],
         privateKey: "fixture-only-private",
+        conference: {
+          pin: "sample-pin",
+          accessCode: "sample-code",
+          meetingCode: "sample-meeting",
+          passcode: "sample-passcode",
+          uri: "https://meet.example.invalid/join?pwd=sample-url-value",
+        },
         token,
       });
     },
@@ -98,6 +105,15 @@ test("Google API tools stay Off, then run and hide secrets", async () => {
     expect(success.text).toContain("An invented change");
     expect(success.text).not.toContain("fixture-only-private");
     expect(success.text).not.toContain(token);
+    expect(success.text).not.toContain("meet.example.invalid");
+    for (const value of [
+      "sample-pin",
+      "sample-code",
+      "sample-meeting",
+      "sample-passcode",
+      "sample-url-value",
+    ])
+      expect(success.text).not.toContain(value);
   } finally {
     globalThis.fetch = original;
     delete process.env.GOOGLE_CLIENT_ID;
@@ -105,3 +121,58 @@ test("Google API tools stay Off, then run and hide secrets", async () => {
     await stack.stop();
   }
 }, 60_000);
+
+test("Google labels sharing and outbound data and masks mail credentials in approvals", () => {
+  const base = "/gmail/v1/users/{userId}";
+  for (const [path, method, careful] of [
+    [
+      `${base}/settings/delegates`,
+      "POST",
+      "Lets somebody read and send your mail",
+    ],
+    [`${base}/settings/sendAs`, "POST", "Changes who your mail comes from"],
+    [`${base}/messages/batchDelete`, "POST", "Deletes"],
+    [`${base}/watch`, "POST", "Sends changes to another address"],
+  ] as const)
+    expect(callFor(path, method).careful).toBe(careful);
+  for (const [path, method, group] of [
+    [
+      "/drive/v3/files/{fileId}/accessproposals/{proposalId}:resolve",
+      "POST",
+      "google/drive/sharing",
+    ],
+    [
+      "/drive/v3/files/{fileId}/revisions/{revisionId}",
+      "PATCH",
+      "google/drive/sharing",
+    ],
+    [
+      "/calendar/v3/calendars/{calendarId}/transferOwnership",
+      "POST",
+      "google/calendar/sharing",
+    ],
+  ] as const) {
+    const call = callFor(path, method);
+    expect(call.group).toBe(group);
+    expect(call.careful).toBe("Changes who gets in");
+  }
+  for (const [path, body, hidden] of [
+    [
+      `${base}/settings/sendAs`,
+      { smtpMsa: { password: "fixture-mail-value" } },
+      "fixture-mail-value",
+    ],
+    [
+      `${base}/settings/sendAs/{sendAsEmail}/smimeInfo`,
+      { pkcs12: "fixture-smime-value" },
+      "fixture-smime-value",
+    ],
+  ] as const) {
+    const { name } = callFor(path, "POST");
+    const masked = generated.byName
+      .get(name)
+      ?.inputForApproval?.("body", JSON.stringify(body));
+    expect(masked).toContain("characters");
+    expect(masked).not.toContain(hidden);
+  }
+});

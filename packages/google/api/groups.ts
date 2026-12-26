@@ -66,7 +66,7 @@ export const groups: readonly ApiGroup[] = [
   },
 ];
 
-export const group: ApiConfig["group"] = ({ path }) => {
+export const group: ApiConfig["group"] = ({ method, path }) => {
   if (path.startsWith("/gmail/")) {
     if (
       /\/settings\/(?:autoForwarding|forwardingAddresses|delegates)(?:\/|$)/.test(
@@ -79,7 +79,8 @@ export const group: ApiConfig["group"] = ({ path }) => {
     return "google/gmail/mail";
   }
   if (path.startsWith("/calendar/")) {
-    if (path.includes("/acl")) return "google/calendar/sharing";
+    if (path.includes("/acl") || path.endsWith("/transferOwnership"))
+      return "google/calendar/sharing";
     if (path.includes("/events") || path.includes("/freeBusy"))
       return "google/calendar/events";
     return "google/calendar/calendars";
@@ -87,7 +88,12 @@ export const group: ApiConfig["group"] = ({ path }) => {
   if (path.startsWith("/v1/documents")) return "google/drive/docs";
   if (path.startsWith("/v4/spreadsheets")) return "google/drive/sheets";
   if (path.startsWith("/drive/")) {
-    if (path.includes("/permissions")) return "google/drive/sharing";
+    if (
+      path.includes("/permissions") ||
+      path.includes("/accessproposals") ||
+      (method === "PATCH" && /\/revisions\/[^/]+$/.test(path))
+    )
+      return "google/drive/sharing";
     if (path.includes("/comments") || path.includes("/replies"))
       return "google/drive/comments";
     if (path.includes("/revisions")) return "google/drive/revisions";
