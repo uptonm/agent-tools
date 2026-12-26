@@ -211,6 +211,7 @@ export async function handleCompletedTurn(
   const { workerTurn } = run;
   const { turn, messageTurn, isWatching } = worker;
   if (turn === undefined) return false;
+  const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
   const words = updateWords(worker);
   const sameUpdate =
     (workerTurn?.kind === "watching" ||
@@ -234,22 +235,18 @@ export async function handleCompletedTurn(
     if (workerTurn.kind === "reminded") {
       if (
         run.toldAt === null &&
-        now.getTime() - (run.heardAt ?? now).getTime() >= HOUR_MS &&
+        quietFor >= HOUR_MS &&
         (await changeObservedRun(run, { toldAt: now }))
       )
         tellWorker(run, QUIET_WORKER);
-    } else if (
-      workerTurn.kind === "acknowledged" ||
-      now.getTime() - (run.heardAt ?? now).getTime() >= WAIT_MS
-    ) {
+    } else if (workerTurn.kind === "acknowledged" || quietFor >= WAIT_MS) {
       await remind(run, turn, undefined, now);
     }
     return true;
   }
   // A look can still see the completed, handled turn before the runner starts the next one.
-  if (empty && workerTurn?.heard === turn) return true;
+  if (empty && workerTurn?.heard === turn && quietFor < LOOK_MS) return true;
   if (empty) {
-    const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
     if (workerTurn?.kind === "reminded") {
       if (workerTurn.retryTurn === turn || quietFor >= LOOK_MS) {
         await end(run, run.reads ? "stopped" : "failed", now, {
@@ -284,7 +281,7 @@ export async function handleCompletedTurn(
       await recordUpdate(run, turn, messageTurn, words, "reminded", now);
     } else if (
       run.toldAt === null &&
-      now.getTime() - (run.heardAt ?? now).getTime() >= HOUR_MS &&
+      quietFor >= HOUR_MS &&
       (await changeObservedRun(run, { toldAt: now }))
     ) {
       tellWorker(run, QUIET_WORKER);
@@ -296,7 +293,7 @@ export async function handleCompletedTurn(
     return true;
   }
   if (workerTurn?.kind === "watching" && workerTurn.id === turn) {
-    if (now.getTime() - (run.heardAt ?? now).getTime() >= WAIT_MS) {
+    if (quietFor >= WAIT_MS) {
       await remind(run, turn, messageTurn, now);
     }
     return true;

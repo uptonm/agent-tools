@@ -11,6 +11,7 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
+  NotSure,
   type Setting,
   ToolError,
   type ToolResult,
@@ -2902,6 +2903,87 @@ test.each([false, true])(
     });
   },
 );
+
+test.each(["lost reader feedback", "same-turn conflict"])(
+  "a handled turn that has not gone on gets one reminder: %s",
+  async (scenario) => {
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const author = await runOf(task);
+    const report = await machine();
+    await withT3History(author.workerRun ?? "", async (thread) => {
+      t3Turn(
+        thread,
+        "authoring",
+        "running",
+        "The gate opens after replacing the hinge.",
+      );
+      const { write } = pretend.workers;
+      try {
+        if (scenario === "same-turn conflict") {
+          pr(3).mergeable = "CONFLICTING";
+          pretend.workers.write = async (id, words) => {
+            await write(id, words);
+            return "authoring";
+          };
+        }
+        ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+        t3Turn(thread, "authoring", "completed", "Reported PR #3.");
+        if (scenario === "lost reader feedback") {
+          const reader = await readerOf(task);
+          pretend.workers.write = async () => {
+            throw new NotSure();
+          };
+          ok(await report(REPORT, wrong(reader.id)));
+        }
+      } finally {
+        pretend.workers.write = write;
+      }
+      const before = written(author.id);
+      expect(before).toHaveLength(scenario === "same-turn conflict" ? 1 : 0);
+      expect(await runOf(task)).toMatchObject({
+        state: "works",
+        workerTurn: { heard: "authoring" },
+      });
+      await look(4 * MINUTE);
+      expect(written(author.id)).toEqual(before);
+      await Promise.all([look(6 * MINUTE), look(6 * MINUTE)]);
+      await look(8 * MINUTE);
+      expect(written(author.id)).toHaveLength(before.length + 1);
+      expect(written(author.id).at(-1)).toContain(
+        "This reminder comes from the queue.",
+      );
+      expect(await app.countWaiting(OWNER)).toBe(0);
+    });
+  },
+);
+
+test("a waiting report for an already approved call keeps its current turn open", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  const request = await callThatWaits();
+  const report = await machine();
+  expect(await approveIt(request)).toBe("done");
+  await withT3History(run.workerRun ?? "", async (thread, fake) => {
+    t3Turn(thread, "reporting", "running");
+    const before = (await runOf(task)).workerTurn;
+    expect(ok(await report(REPORT, waitsFor(run.id, request)))).toMatchObject({
+      content: expect.stringContaining("The owner approved"),
+    });
+    expect((await runOf(task)).workerTurn).toEqual(before);
+    expect(
+      fake.state.used.filter(({ tool }) => tool === "t3_thread_read"),
+    ).toHaveLength(0);
+    const words = "Which region should I deploy to?";
+    t3Turn(thread, "reporting", "completed", words);
+    await look();
+    const [question] = await waiting(RUN_ASKS);
+    expect((await decisionOf(question?.id)).shown.details).toMatchObject({
+      tries: [{ words }],
+    });
+  });
+});
 
 test("two explicit questions close their own turns before each acknowledgment", async () => {
   const task = issue("Fix the gate");

@@ -126,15 +126,11 @@ async function waits(
     );
   }
   const told = answered(asked, request);
-  const workerTurn = await reportedTurn(run);
-  if (told) {
-    if (workerTurn) await changeRun(run, [run.state], { workerTurn }, run);
-    return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
-  }
+  if (told) return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
   const waiting = {
     state: "asks",
     lastWords: waitingFor(request),
-    workerTurn,
+    workerTurn: await reportedTurn(run),
   } as const;
   // What it asked the owner before is no question any more: it went on by itself.
   const isNoted = await changeRunWith(run, HEARD, waiting, (transaction) =>
