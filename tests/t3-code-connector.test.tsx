@@ -139,6 +139,9 @@ test("T3 Code API tools are Off until the owner turns them on", async () => {
         name.startsWith("t3-code/"),
       ),
     ).toBe(false);
+    // The one made by hand starts Off too: how much of each plan is left.
+    expect(permissions.columns.get("t3-code")?.reads ?? "off").toBe("off");
+    expect(permissions.tools.has("t3_usage_limits")).toBe(false);
   }
   await app.connectDiscord();
   await app.connectT3Code(fake.signIn());
@@ -187,6 +190,7 @@ test("the connector explains how its tools can be used", async () => {
   ).toContain("|T3 Code|Starts agents on your machine.|");
   const before = await showOne("t3-code");
   expect(before).toContain("What agents can do");
+  expect(before).toContain("See how much of each plan is left");
   expect(before).toContain("T3 Code has one sign-in");
   expect(before).toContain("Pick Auto.");
 
@@ -195,6 +199,7 @@ test("the connector explains how its tools can be used", async () => {
   expect(after).toContain("|workshop|");
   expect(after).toContain("Last used");
   expect(after).toContain("Example agent");
+  expect(after).toContain("1 new, off");
 });
 
 test("the list shows whether agents use the connector", async () => {

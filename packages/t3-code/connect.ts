@@ -1,5 +1,6 @@
 import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
 import { createT3CodeClient, type T3CodeClient } from "./client";
+import { usageAddress } from "./usage-address";
 
 export const fields = {
   address: {
@@ -9,6 +10,7 @@ export const fields = {
     isAddress: true,
     help: "In T3 Code, turn on T3 Connect. Then copy it from Settings, Sharing & access, MCP URL. It starts with https:// and ends in /mcp.",
   },
+  usageAddress,
 } as const;
 
 /** Tools get it once the user has signed in. Nobody is asked for it. */
