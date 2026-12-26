@@ -42,6 +42,8 @@ export interface SavedAnswer {
   readonly words?: string | undefined;
   /** Which version of it they were shown. Undefined when nobody answered. */
   readonly version?: string | undefined;
+  /** A snapshot for kinds that keep what the owner saw. */
+  readonly context?: unknown;
 }
 
 /** Why something didn't work, for the owner. */
@@ -76,13 +78,15 @@ export interface Decision {
   readonly endsAt: Date | undefined;
   /** Undefined when nobody noted that. */
   readonly askedBy: AskedBy | undefined;
+  /** An encrypted snapshot kept for the owner's history. */
+  readonly context?: unknown;
   readonly createdAt: Date;
   readonly changedAt: Date;
   /** See `Unreadable`. */
   readonly isUnreadable?: never;
 }
 
-type Sealed = "title" | "words" | "version" | "problem" | "ending";
+type Sealed = "title" | "words" | "version" | "problem" | "ending" | "context";
 
 /**
  * One that doesn't open any more, such as after a change by hand. Nobody knows
@@ -111,6 +115,7 @@ function openRow(row: Row): Decision {
   const { id, userId, kind, about, status, tries, createdAt, changedAt } = row;
   const problem = open("problem", row.encryptedProblem);
   const ending = open("ending", row.encryptedEnding);
+  const context = open("context", row.encryptedContext);
   return {
     id,
     userId,
@@ -133,7 +138,69 @@ function openRow(row: Row): Decision {
     ending: ending === undefined ? undefined : JSON.parse(ending),
     endsAt: row.endsAt ?? undefined,
     askedBy: row.askedBy ?? undefined,
+    ...(context !== undefined && { context: JSON.parse(context) }),
   };
+}
+
+/** Saves a worker update in history and, when identified, closes its old waiting row. */
+export async function recordDecision(
+  userId: string,
+  {
+    kind,
+    about,
+    title,
+    context,
+    replaces,
+  }: {
+    kind: string;
+    about: string;
+    title: string;
+    context: unknown;
+    replaces?: string | undefined;
+  },
+  save: (transaction: Transaction) => Promise<boolean>,
+): Promise<boolean> {
+  return db().transaction(async (transaction) => {
+    const waiting =
+      replaces === undefined
+        ? undefined
+        : (
+            await transaction
+              .select()
+              .from(decisions)
+              .where(
+                and(
+                  eq(decisions.userId, userId),
+                  eq(decisions.kind, replaces),
+                  eq(decisions.about, about),
+                  eq(decisions.status, "waiting"),
+                ),
+              )
+              .for("update")
+          )[0];
+    if (replaces !== undefined && !waiting) return false;
+    if (!(await save(transaction))) return false;
+    const row = { id: waiting?.id ?? randomUUID(), userId, kind, about };
+    const update = {
+      kind,
+      status: "recorded" as const,
+      encryptedTitle: seal(key(), labelOf(row, "title"), title),
+      encryptedContext: seal(
+        key(),
+        labelOf(row, "context"),
+        JSON.stringify(context),
+      ),
+    };
+    if (waiting) {
+      await transaction
+        .update(decisions)
+        .set({ ...update, changedAt: sql`now()` })
+        .where(one(userId, waiting.id));
+    } else {
+      await transaction.insert(decisions).values({ ...row, ...update });
+    }
+    return true;
+  });
 }
 
 /** Opens it if it can be read. One that can't doesn't stop the others. */
@@ -452,6 +519,13 @@ export const saveAnswer = (
       status: "answered",
       answer: saved.answer,
       ...sealAnswer(decision, saved),
+      ...(saved.context !== undefined && {
+        encryptedContext: seal(
+          key(),
+          labelOf(decision, "context"),
+          JSON.stringify(saved.context),
+        ),
+      }),
       nextTryAt: now,
     },
     or(isNull(decisions.endsAt), gt(decisions.endsAt, now)),
@@ -569,7 +643,14 @@ export async function endAnswered(
   return move(
     decision,
     ["answered", "stuck"],
-    { status, ...OVER, ...(encryptedEnding && { encryptedEnding }) },
+    {
+      status,
+      ...OVER,
+      ...(status === "done" && decision.context !== undefined && decision.saved
+        ? sealAnswer(decision, decision.saved)
+        : { encryptedContext: null }),
+      ...(encryptedEnding && { encryptedEnding }),
+    },
     decision.saved
       ? eq(decisions.answer, decision.saved.answer)
       : isNull(decisions.answer),
@@ -680,7 +761,13 @@ export async function tidyDecisions(): Promise<void> {
     .delete(decisions)
     .where(
       and(
-        inArray(decisions.status, ["done", "dropped", "late", "gone"]),
+        inArray(decisions.status, [
+          "done",
+          "dropped",
+          "late",
+          "gone",
+          "recorded",
+        ]),
         sql`${decisions.changedAt} < now() - ${`${DAYS_LISTED} days`}::interval`,
       ),
     );

@@ -211,6 +211,13 @@
       "when": 1798253463139,
       "tag": "0029_who_asked_for_it",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798275037934,
+      "tag": "0030_worker_updates",
+      "breakpoints": true
     }
   ]
 }

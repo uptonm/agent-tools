@@ -15,12 +15,16 @@ const threadSchema = z.object({
     status: z.string(),
     latestRunId: z.string().nullable(),
     pendingRequestCount: z.number(),
+    pullRequests: z
+      .array(z.object({ watching: z.boolean().optional() }))
+      .optional(),
   }),
   items: z.array(
     z.object({
       type: z.string(),
       text: z.string().nullable(),
       textTruncated: z.boolean(),
+      runId: z.string().nullable().optional(),
     }),
   ),
 });
@@ -53,6 +57,9 @@ export interface Thread {
   readonly backAt?: Date;
   /** Markdown that an agent wrote. It may be from before the last thing that was sent. */
   readonly lastMessage?: string;
+  readonly turn?: string;
+  readonly messageTurn?: string;
+  readonly isWatching?: boolean;
 }
 
 const isGone = (error: unknown) =>
@@ -74,11 +81,12 @@ export async function readThread(
     });
   if (!read) return { state: "gone" };
   const { thread, items } = read;
-  const last = items.findLast(
+  const last = items.find(
     ({ type, text }) => type === "assistant_message" && text,
   );
   const said = last && {
     lastMessage: `${last.text}${last.textTruncated ? " […]" : ""}`,
+    ...(last.runId && { messageTurn: last.runId }),
   };
   if (thread.pendingRequestCount > 0) return { state: "asks", ...said };
   const state = Object.hasOwn(STATES, thread.status) && STATES[thread.status];
@@ -90,5 +98,12 @@ export async function readThread(
       : undefined;
   return usedUp
     ? { state: "out-of-usage", ...usedUp, ...said }
-    : { state, ...said };
+    : {
+        state,
+        ...said,
+        ...(thread.latestRunId && { turn: thread.latestRunId }),
+        ...(thread.pullRequests?.some(({ watching }) => watching) && {
+          isWatching: true,
+        }),
+      };
 }

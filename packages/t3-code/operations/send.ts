@@ -13,8 +13,8 @@ export async function sendMessage(
   client: T3CodeClient,
   threadId: string,
   text: string,
-): Promise<void> {
-  await client.change(
+): Promise<string> {
+  const { runId } = await client.change(
     "t3_thread_send",
     {
       ...{ threadId, message: checkText(text), mode: "auto" },
@@ -22,6 +22,7 @@ export async function sendMessage(
     },
     z.object({ runId: z.string() }),
   );
+  return runId;
 }
 
 /**

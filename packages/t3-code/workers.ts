@@ -29,7 +29,7 @@ export const t3CodeWorkers = (context: ToolContext) => ({
   },
   async write(run: string, text: string) {
     const [, thread] = partsOf(run);
-    await sendMessage(await connect(context), thread, text);
+    return sendMessage(await connect(context), thread, text);
   },
   async stop(run: string) {
     const [, thread] = partsOf(run);

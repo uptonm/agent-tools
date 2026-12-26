@@ -433,6 +433,8 @@ test("reads a thread's state and the agent's last message", async () => {
   expect(await workers.look(on("done-1"))).toEqual({
     state: "done",
     lastMessage: "Fixed. The pull request is open.",
+    turn: "run-1",
+    messageTurn: "run-1",
     link: linkTo("done-1"),
   });
   const states = {
@@ -449,6 +451,17 @@ test("reads a thread's state and the agent's last message", async () => {
   const { lastMessage = "" } = await workers.look(on("long-1"));
   expect(lastMessage).toEndWith(" […]");
   expect(LONG).toStartWith(lastMessage.slice(0, -" […]".length));
+});
+
+test("reads the active pull request watch and the turn that wrote the worker's update", async () => {
+  const thread = threadOf("done-1");
+  thread.pullRequests = [{ watching: false }, { watching: true }];
+  expect(await signedIn().look(on(thread.id))).toMatchObject({
+    state: "done",
+    isWatching: true,
+    turn: "run-1",
+    messageTurn: "run-1",
+  });
 });
 
 test("a link only ever leads to T3 Code's app", async () => {

@@ -3,6 +3,7 @@ import { readPause } from "../db/pause";
 import {
   approvals,
   approve,
+  changeObservedRun,
   changeRun,
   endedRuns,
   findRun,
@@ -40,6 +41,7 @@ import {
   taskOf,
   versionOf,
 } from "./text";
+import { deliverAnswer, sendingAnswer } from "./worker-turn";
 
 // What the queue puts in front of the owner. No tool answers any of them: only
 // the page does, with the owner's own sign-in.
@@ -232,6 +234,8 @@ export const startPlan: DecisionKind<PlanToStart> = {
 /** What the owner sees of a run that needs them: which task, and what each worker said. */
 export interface RunWords {
   readonly task: string;
+  /** The approval whose answer this worker update followed. */
+  readonly approvalId?: string;
   /** In the order of the tries. The words are the worker's, and nobody approved them. */
   readonly tries: readonly { readonly model: string; readonly words: string }[];
 }
@@ -263,7 +267,7 @@ async function asking(userId: string, about: string) {
  * along, or it wouldn't know what the answer is about.
  */
 async function sendAnswer(
-  { userId, about, version }: Asked,
+  { userId, id, about, version }: Asked,
   wrote: string | undefined,
   isReaders: boolean,
 ) {
@@ -278,7 +282,12 @@ async function sendAnswer(
     );
   }
   const now = new Date();
-  const going = { state: "works", heardAt: now, toldAt: null } as const;
+  const going = {
+    state: "works",
+    heardAt: now,
+    toldAt: null,
+    workerTurn: sendingAnswer(),
+  } as const;
   const answer = wrote?.trim() ?? "";
   if (!(await changeRun(run, ["asks"], { ...going, answer }))) {
     return undefined;
@@ -291,11 +300,14 @@ async function sendAnswer(
     const text = isReaders
       ? `A second reader found something wrong with your pull request again. What it found is at the end.\n\n${said}\n\n${never} ${readersWords(run.question ?? "")}`
       : `${said}\n\n${never}`;
-    await workersOf(userId).write(run.workerRun, text);
+    await deliverAnswer({ ...run, ...going }, run.workerRun, id, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
-      await changeRun(run, ["works"], { state: "asks" });
+      await changeObservedRun(
+        { ...run, ...going },
+        { state: "asks", workerTurn: run.workerTurn },
+      );
       throw error;
     }
   }
@@ -310,6 +322,7 @@ async function sendAnswer(
  * named here, by the ID in our own row.
  */
 export const runAsks: DecisionKind<RunWords> = {
+  keepHistory: true,
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run) return undefined;

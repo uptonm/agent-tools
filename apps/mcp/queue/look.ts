@@ -11,6 +11,7 @@ import {
   type Approved,
   addRun,
   approvals,
+  changeObservedRun,
   changeRun,
   doneByPlan,
   endedRuns,
@@ -74,6 +75,12 @@ import {
   versionOf,
   withWords,
 } from "./text";
+import {
+  clearOldUpdate,
+  deliverAnswer,
+  handleCompletedTurn,
+  sendingAnswer,
+} from "./worker-turn";
 
 const HOUR_MS = 3_600_000;
 /** After this much silence a worker is asked not to wait any longer. Longer than any of its own steps should take. */
@@ -180,14 +187,15 @@ async function hear(run: Run, words: string, asks: boolean, now: Date) {
 async function lookAtWorker(run: Run, now: Date): Promise<void> {
   if (!run.workerRun) return;
   const { userId, issueId } = run;
-  const { state, lastMessage, backAt } = await workersOf(userId).look(
-    run.workerRun,
-  );
+  const worker = await workersOf(userId).look(run.workerRun);
+  const { state, lastMessage, backAt } = worker;
   if (state === "works" || state === "asks") {
     await hear(run, lastMessage ?? "", state === "asks", now);
   } else if (state === "done") {
     // It ended by itself and reported nothing, or what it asked there ran out.
-    await needsOwner(run, lastMessage ?? "");
+    if (!(await handleCompletedTurn(run, worker, now))) {
+      await needsOwner(run, lastMessage ?? "", true);
+    }
   } else if (state === "failed") {
     // Only a reader's own report says what it found. One that broke off found nothing, and the next one reads.
     await end(run, run.reads ? "stopped" : "failed", now, {
@@ -222,22 +230,36 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   const text = answered(await askedOf(userId, request), request);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
-  const going = { state: "works", heardAt: now, toldAt: null } as const;
+  const going = {
+    state: "works",
+    heardAt: now,
+    toldAt: null,
+    workerTurn: sendingAnswer(),
+  } as const;
   if (!(await changeRun(run, ["asks"], { ...going, lastWords: null }, waits))) {
     return;
   }
   try {
     const never = run.reads ? NEVER : NEVER_MAIN;
-    await workersOf(userId).write(workerRun, `${text}\n\n${never}`);
+    await deliverAnswer(
+      { ...run, ...going },
+      workerRun,
+      request,
+      `${text}\n\n${never}`,
+    );
   } catch (error) {
-    const works = { ...run, state: "works" } as const;
+    const works = { ...run, ...going };
     if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
       // Its worker is gone for good. A failed try, and after a reader, the next one reads.
       const report = "Its worker was gone when the owner had answered.";
       await end(works, run.reads ? "stopped" : "failed", now, { report });
     } else if (!(error instanceof NotSure)) {
       // The next look writes it again. When nobody knows whether it arrived, twice would arrive twice.
-      await changeRun(works, ["works"], { state: "asks", lastWords: waits });
+      await changeObservedRun(works, {
+        state: "asks",
+        lastWords: waits,
+        workerTurn: run.workerTurn,
+      });
       throw error;
     }
   }
@@ -425,6 +447,7 @@ export async function look(userId: string, now: Date): Promise<void> {
       if (repo !== undefined && isOff(repo)) {
         // A worker that's there goes on. All else waits, and is no failed try.
         if (listed.state === "works") await lookAtWorker(listed, now);
+        if (listed.state === "asks") await clearOldUpdate(listed, now);
         continue;
       }
       const reader = listed.state === "read" && (await lookAtRead(listed, now));
@@ -436,6 +459,7 @@ export async function look(userId: string, now: Date): Promise<void> {
         listed.state === "read" && (await findRun(userId, listed.id));
       const run = read || listed;
       if (run.state === "works") await lookAtWorker(run, now);
+      if (run.state === "asks") await clearOldUpdate(run, now);
       const request = requestOf(run);
       if (request !== undefined) await lookAtRequest(run, request, now);
       if (run.state === "landing") await lookAtLanding(run, now);

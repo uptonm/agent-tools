@@ -36,6 +36,7 @@ export interface FakeThread {
   project: string;
   runs: string[];
   isArchived?: boolean;
+  pullRequests?: { watching: boolean }[];
   /** What an agent that it started runs with. */
   helperLevel?: FakeThread["level"];
 }
@@ -218,7 +219,7 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
       updatedAt: at,
     };
   });
-  const run = found.status === "idle" ? null : "run-1";
+  const run = found.status === "idle" ? null : (found.runs.at(-1) ?? null);
   return {
     success: {
       thread: {
@@ -240,12 +241,13 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
         readOnly: false,
         ...{ runCount: run ? 1 : 0, itemCount: items.length },
         pendingRequestCount: found.pendingRequests,
+        ...(found.pullRequests && { pullRequests: found.pullRequests }),
         ...{ archived: false, settled: false, settledAt: null },
         ...{ snoozed: false, snoozedUntil: null },
         ...{ createdAt: AT, updatedAt: AT },
       },
       recentRuns: [],
-      items: all.slice(-Number(limit)),
+      items: all.slice(-Number(limit)).reverse(),
       nextPosition: null,
       hasMore: false,
       earlierPosition: null,

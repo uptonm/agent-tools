@@ -9,8 +9,8 @@ export interface Workers {
    */
   start(job: Job): Promise<string>;
   look(run: string): Promise<WorkerNow>;
-  /** One that has ended goes on, and still knows all that it did. */
-  write(run: string, text: string): Promise<void>;
+  /** One that has ended goes on. Returns the turn started by this message. */
+  write(run: string, text: string): Promise<string>;
   /** Twice does no harm. */
   stop(run: string): Promise<void>;
   /** What a worker can run on right now, for the user to pick from. */
@@ -56,6 +56,11 @@ export interface WorkerNow {
   readonly backAt?: Date;
   /** What the agent wrote last. It's never the user's word, whatever it says. */
   readonly lastMessage?: string;
+  /** The latest turn, and the turn that produced lastMessage if known. */
+  readonly turn?: string;
+  readonly messageTurn?: string;
+  /** The runner will wake the worker for a watched pull request. */
+  readonly isWatching?: boolean;
   /** Opens it where it runs. */
   readonly link: string;
 }

@@ -3,6 +3,7 @@ import {
   index,
   integer,
   json,
+  jsonb,
   pgTable,
   text,
   uniqueIndex,
@@ -88,6 +89,19 @@ export type Stops =
   | ("taken back" | "red before" | "merged after" | "not run again")
   | ("only yours" | "no revert" | "not known");
 
+/** What the queue knows about the worker's turn, independently of its words. */
+export type WorkerTurn =
+  | { readonly kind: "question" | "unreported" }
+  | {
+      readonly kind: "sending" | "watching" | "acknowledged" | "reminded";
+      readonly id: string;
+    }
+  | {
+      readonly kind: "answer";
+      readonly id: string;
+      readonly approvalId: string;
+    };
+
 /** One try of one worker at one task, or one read of that try's pull request. */
 export const runs = pgTable(
   "runs",
@@ -144,6 +158,7 @@ export const runs = pgTable(
      * `reverting`: when that began.
      */
     lastWords: text("last_words"),
+    workerTurn: jsonb("worker_turn").$type<WorkerTurn>(),
     heardAt: time("heard_at"),
     /**
      * When the owner was told that it's quiet, that it asks where it runs, or

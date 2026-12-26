@@ -22,7 +22,7 @@ import type {
   TaskLine,
 } from "../../../queue/overview";
 import { ago, agoAfter } from "../../../server/time";
-import { Address, Name } from "../../untrusted";
+import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
 import { QueueCard, type QueuePresses } from "./queue-card";
@@ -100,7 +100,7 @@ function TaskRow({ line }: { line: TaskLine }) {
  * the queue watches it to its end.
  */
 function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
-  const { id, task, state, isReader, model, since } = run;
+  const { id, task, state, isReader, model, since, update } = run;
   return (
     <ListRow
       href={
@@ -112,6 +112,7 @@ function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
       subtitle={
         <>
           On <Name text={model} />, since {ago(since).toLowerCase()}
+          {update && <Untrusted text={update} />}
         </>
       }
       actions={

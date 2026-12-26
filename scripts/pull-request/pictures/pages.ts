@@ -239,6 +239,13 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   { name: "A request that's done", path: request("done"), state: "in use" },
+  {
+    name: "A worker update",
+    path: async (database) =>
+      (await decision("worker-update")(database)) ??
+      decision("run-asks")(database),
+    state: "in use",
+  },
   { name: "Tasks", path: "/tasks", state: "in use" },
   {
     name: "A plan that waits to start",

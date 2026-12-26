@@ -1,6 +1,7 @@
 import { readPause } from "../db/pause";
 import {
   approvals,
+  changeObservedRun,
   changeRun,
   findRun,
   type Run,
@@ -16,6 +17,7 @@ import { stamp, withWords } from "./text";
 /** Their entries in `decision-kinds.ts`. */
 export const START_PLAN = "start-plan";
 export const RUN_ASKS = "run-asks";
+export const WORKER_UPDATE = "worker-update";
 export const FAILED_TWICE = "task-failed-twice";
 export const READ_TWICE = "read-twice";
 export const PLAN_PAUSED = "plan-paused";
@@ -60,7 +62,13 @@ export const ownersMerge = (run: Pick<Run, "commit" | "lastWords">) =>
  * it is.
  */
 export const asksOwner = (words: string) =>
-  ({ state: "asks", question: words, answer: null, lastWords: null }) as const;
+  ({
+    state: "asks",
+    question: words,
+    answer: null,
+    lastWords: null,
+    workerTurn: { kind: "question" },
+  }) as const;
 
 /** A task is tried this often by itself. Then it's the owner's. */
 export const MOST_TRIES = 2;
@@ -136,9 +144,20 @@ export async function end(
  * place is free, and the task is no failed try. The words are the worker's.
  * An answer to an earlier question goes: it was never one to this.
  */
-export async function needsOwner(run: Run, words: string): Promise<void> {
+export async function needsOwner(
+  run: Run,
+  words: string,
+  unreported = false,
+): Promise<void> {
   const { userId, id, task } = run;
-  if (!(await changeRun(run, ["works", "asks"], asksOwner(words)))) return;
+  const question = asksOwner(words);
+  const saved = unreported
+    ? await changeObservedRun(run, {
+        ...question,
+        workerTurn: { kind: "unreported" },
+      })
+    : await changeRun(run, ["works", "asks"], question);
+  if (!saved) return;
   await ask(userId, {
     ...{ kind: RUN_ASKS, about: id },
     notice: { title: `Question: ${task}`, text: "Its worker waits for you." },

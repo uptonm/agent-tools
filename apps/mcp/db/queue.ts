@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm";
 import { settings } from "../server/settings";
 import { db } from "./client";
+import { activity } from "./schema/activity";
 import {
   type Picked,
   queueSettings,
@@ -22,6 +23,7 @@ import {
   runs,
   type Stops,
   tasks,
+  type WorkerTurn,
 } from "./schema/queue";
 
 export type { Picked, RunState, Stops };
@@ -541,6 +543,10 @@ export async function changeRun(
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
   lastWords?: string,
+  observed?: {
+    turn: WorkerTurn | null;
+    database: Pick<ReturnType<typeof db>, "update">;
+  },
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
     ([what, words]) =>
@@ -555,7 +561,7 @@ export async function changeRun(
             ],
           ],
   );
-  const changed = await db()
+  const changed = await (observed?.database ?? db())
     .update(runs)
     .set({ ...change, ...Object.fromEntries(sealed) })
     .where(
@@ -564,11 +570,52 @@ export async function changeRun(
         eq(runs.id, id),
         inArray(runs.state, [...from]),
         lastWords === undefined ? undefined : eq(runs.lastWords, lastWords),
+        observed &&
+          (observed.turn === null
+            ? isNull(runs.workerTurn)
+            : eq(runs.workerTurn, observed.turn)),
       ),
     )
     .returning({ id: runs.id });
   return changed.length > 0;
 }
+
+/** A worker observation cannot replace a report or a newer observation. */
+export const changeObservedRun = (
+  run: Pick<Run, "userId" | "id" | "state" | "workerTurn">,
+  change: RunChange,
+  database: Pick<ReturnType<typeof db>, "update"> = db(),
+): Promise<boolean> =>
+  changeRun(run, [run.state], change, undefined, {
+    turn: run.workerTurn,
+    database,
+  });
+
+/** Older asks have no source saved. Keep them if a worker reported a question. */
+export async function reportedQuestion({
+  userId,
+  id,
+}: Pick<Run, "userId" | "id">): Promise<boolean> {
+  const [reported] = await db()
+    .select({ id: activity.id })
+    .from(activity)
+    .where(
+      and(
+        eq(activity.userId, userId),
+        eq(activity.tool, "tasks_report"),
+        sql`${activity.input}->>'run' = ${id}`,
+        sql`${activity.input}->>'is' = 'question'`,
+      ),
+    )
+    .limit(1);
+  return reported !== undefined;
+}
+
+const unclassifiedQuestion = and(
+  eq(runs.state, "asks"),
+  isNull(runs.workerTurn),
+  isNull(runs.lastWords),
+);
 
 /**
  * The owners with a run that has a worker, or waits for one, for a reader,
@@ -586,6 +633,7 @@ export async function ownersWithRuns(): Promise<string[]> {
           ...(["merging", "landing", "merged", "reverting"] as const),
         ]),
         and(eq(runs.state, "asks"), like(runs.lastWords, `${REQUEST}%`)),
+        unclassifiedQuestion,
       ),
     );
   return rows.map(({ userId }) => userId);

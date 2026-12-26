@@ -3,6 +3,7 @@ import { somethingIsDue } from "../clock/tell";
 import {
   hasUnfinished,
   readDecision,
+  recordDecision,
   saveDecision,
   type Transaction,
   withdrawDecision,
@@ -11,7 +12,7 @@ import {
 } from "../db/decisions";
 import { notify } from "../notify/notify";
 import { quoted } from "../notify/quoted";
-import type { NewDecision } from "./kind";
+import type { NewDecision, Shown } from "./kind";
 
 /**
  * What the parts of the site use that need the owner. It doesn't know the
@@ -54,6 +55,29 @@ export async function ask(
     return { ...notice, path, ...(endsAt && { endsAt }) };
   });
   return id;
+}
+
+/** Adds to Decided in the same transaction as the module's update. */
+export function record(
+  userId: string,
+  {
+    kind,
+    about,
+    shown,
+    replaces,
+  }: {
+    kind: string;
+    about: string;
+    shown: Shown;
+    replaces?: string | undefined;
+  },
+  save: (transaction: Transaction) => Promise<boolean>,
+): Promise<boolean> {
+  return recordDecision(
+    userId,
+    { kind, about, title: shown.title, context: shown, replaces },
+    save,
+  );
 }
 
 /**

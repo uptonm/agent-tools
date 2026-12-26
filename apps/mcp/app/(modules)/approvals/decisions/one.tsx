@@ -257,6 +257,7 @@ function HowItIs({ decision }: { decision: LookedUp }) {
   return (
     <InlineAlert tone={tone}>
       {text}
+      {theirWords}
       {link && (
         <p className={request.next}>
           <TextLink href={link} external>

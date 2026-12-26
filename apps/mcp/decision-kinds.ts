@@ -15,6 +15,7 @@ import {
   READ_TWICE,
   RUN_ASKS,
   START_PLAN,
+  WORKER_UPDATE,
 } from "./queue/runs";
 import { specs } from "./repo-texts/specs";
 
@@ -35,4 +36,5 @@ export const decisionKinds: Readonly<Record<string, DecisionKind>> = {
   [READ_TWICE]: readTwice as DecisionKind,
   [PLAN_PAUSED]: planPaused as DecisionKind,
   [MERGE_YOURSELF]: mergeYourself as DecisionKind,
+  [WORKER_UPDATE]: { show: async () => undefined },
 };
