@@ -2,22 +2,24 @@ import {
   Card,
   DescriptionList,
   InlineAlert,
+  InlineCode,
   StatusIndicator,
 } from "@agent-tools/design-kit";
+import { agentNameSchema } from "@agent-tools/internal";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
 import { countWeek } from "../../../../db/activity";
-import { listAgents } from "../../../../db/agents";
+import { isCliClient, listAgents } from "../../../../db/agents";
 import { readPause } from "../../../../db/pause";
 import { listPresets, type Preset } from "../../../../db/presets";
 import { Choice } from "../../../../design/choice";
-import { PageWithRail } from "../../../../design/page";
+import { Page, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
-import { Address } from "../../../untrusted";
+import { placeRow } from "../../../agent-place";
 import { type Entry, listEntries } from "../../connectors/entries";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
@@ -28,6 +30,10 @@ import { type Agent, isIn, itemsOf, TOOL_LISTS } from "../permissions";
 import { Section, Sections } from "../sections";
 import { Title } from "../title";
 import styles from "./page.module.css";
+
+/** Only a name that could be one from the CLI goes into a command for the owner to copy. */
+const safeName = (name: string) =>
+  agentNameSchema.safeParse(name).success ? name : "<name>";
 
 // Not its name, which an agent can choose so that it looks like another page.
 export const metadata = { title: "Agent" };
@@ -60,6 +66,8 @@ export default async function AgentPage({
       />
       {isIn(agent) ? (
         <Allowed {...known} userId={userId} wanted={await searchParams} />
+      ) : isCliClient(agent.clientId) ? (
+        <OutOfItsMachine agent={agent} />
       ) : (
         <NotIn {...known} />
       )}
@@ -71,6 +79,37 @@ interface Known {
   agent: Agent;
   entries: Entry[];
   presets: Preset[];
+}
+
+/**
+ * One that signed in with the CLI on a machine, and is out. Nothing here lets
+ * it back in: its sign-in was deleted with it, because nobody knows who has
+ * that token by now. It asks again from its machine, as the first time.
+ */
+function OutOfItsMachine({ agent }: { agent: Agent }) {
+  const { name, disconnectedAt, approvedAt } = agent;
+  return (
+    <Page>
+      <Title
+        agent={agent}
+        status={
+          <span className="ls-time">
+            {disconnectedAt
+              ? `Disconnected ${agoAfter(disconnectedAt)}`
+              : `Asked ${agoAfter(approvedAt)}`}
+          </span>
+        }
+      />
+      <div className={styles.alert}>
+        <InlineAlert tone="neutral" title="It's out, and its sign-in is gone">
+          To let it in again, run{" "}
+          <InlineCode>{`agent-tools agent add ${safeName(name)}`}</InlineCode>{" "}
+          where it runs. It then asks you with a new sign-in, and you pick what
+          it may do. Its old one never works again.
+        </InlineAlert>
+      </div>
+    </Page>
+  );
 }
 
 /** One that waits, or that the owner disconnected. */
@@ -197,10 +236,7 @@ async function Allowed({
               labelWidth={88}
               items={[
                 { label: "Status", value: status },
-                {
-                  label: "Returns to",
-                  value: <Address text={returnsTo} isWhole />,
-                },
+                placeRow(returnsTo),
                 {
                   label: "Allowed",
                   value: allowedAt ? dayOf(allowedAt) : "Never",

@@ -96,6 +96,9 @@ jobs:
       - run: bun ci
       - if: matrix.part == 1
         run: bun run check:code
+      # Whoever may use Docker is as good as root. The CLI says so about the
+      # machine it's on, and its tests need one where it finds nothing.
+      - run: sudo chmod 600 /var/run/docker.sock
       # timings.json says how long each file took here, so that all parts take
       # equally long. A file that isn't in it runs too. When the parts drift
       # apart, take the times from the logs of a run.

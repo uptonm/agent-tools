@@ -67,12 +67,18 @@ export const Name = ({
   </span>
 );
 
-/** Where the approval of an agent went, or another address that's only there to read. */
+/**
+ * An address that's only there to read. For where an agent is, it's
+ * `AgentPlace`, which says whether that's proven.
+ */
 export const Address = ({
   text,
   isWhole,
+  says,
 }: {
   text: string;
+  /** Our words in front, in the same box: whose claim the text is. */
+  says?: string;
   /**
    * For where the owner decides about it: on as many lines as it takes. Its end
    * says whose it is, and an agent can have a second one after the first.
@@ -80,6 +86,7 @@ export const Address = ({
   isWhole?: boolean;
 }) => (
   <span className={isWhole ? "own-address whole" : "own-address"} dir="ltr">
+    {says !== undefined && <span className="own-says">{says} </span>}
     {isWhole ? markUp(text) : lineOf(text)}
   </span>
 );

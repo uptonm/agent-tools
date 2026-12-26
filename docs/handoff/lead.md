@@ -41,11 +41,11 @@ Mike's standing word: "You don't need my approval. Just keep merging as you go, 
 
 ## 2. What's on this machine
 
-T3 Code's machine: 8 cores, 12 GB of memory, a disk of 96 GB that's 86% full. Many threads share it.
+T3 Code's machine: 8 cores, 12 GB of memory, a disk of 96 GB that's 75% full. Many threads share it.
 
 ### Rules for sharing
 
-- **Heavy commands** (the site, Postgres, the compiled CLI, pictures) go through `/home/t3code/.cache/att/heavy <command>`. It has two places and waits for one. The second is only given out while 4 GB of memory are free. The queue's workers use the same two.
+- **Heavy commands** (the site, Postgres, the compiled CLI, pictures) go through `/home/t3code/.cache/att/heavy <command>`. It has two places and waits for one. The second is only given out while 4 GB of memory are free. The queue's workers use the same two. What runs in it is what the system ends first when memory runs out, before any agent, and it gets 4 GB at most.
 - **`export TMPDIR=/home/t3code/.cache/att`,** always. `/tmp` is memory, and it ran full once.
 - **Bun** is at `/home/t3code/.bun/bin`. In a new checkout, run `bun install --frozen-lockfile`, and link Postgres once (`tests/link-postgres.ts`).
 - **Tests that start `serve` or a local connector run without a network,** or they search Mike's real home network. `closed.sh` does that.
@@ -57,8 +57,8 @@ T3 Code's machine: 8 cores, 12 GB of memory, a disk of 96 GB that's 86% full. Ma
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `~/.t3/scratch/2026-12-23-repo-uptonm-agent-tools-context-fc43f8a4`                                  | My thread's own folder. It's linked to the Vercel project: run `vercel` there. Leave its branch as it is |
 | `~/.cache/att/press`                                                                                 | `next-up`, pull request 85, which is live. Free                                                          |
-| `~/.cache/att/repos`                                                                                 | `github-repos`, the next pull request                                                                    |
-| `~/.cache/att/sign-ins`                                                                              | `run-agent`, the one after it                                                                            |
+| `~/.cache/att/repos`                                                                                 | `github-repos`, pull request 92, which is live. Free                                                     |
+| `~/.cache/att/sign-ins`                                                                              | `run-agent`, the next pull request                                                                       |
 | `~/.cache/att/next-words`                                                                            | `faster-tasks`, which is live                                                                            |
 | `~/.cache/att/api-tools`                                                                             | `api-tools`, the notes and base for the generated tools                                                  |
 | `~/.cache/att/handoff`                                                                               | This text                                                                                                |
@@ -75,6 +75,7 @@ In `~/.cache/att/lead/scratchpad`. They're not in the repo. Read one before you 
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `merge-when-green.sh <pr> <commit>`                                          | Merges at that commit once all checks passed. Stops at a red check or a moved branch                    |
 | `merge-and-watch.sh <pr> <commit>`                                           | The same, then watches the deploy, goes back if it's broken, and looks at the live site                 |
+| `merge-near-main.sh <pr> <commit> <main>`                                    | The same as the one above, as long as `main` has only got new texts under `docs/` since that commit     |
 | `gap-merge.sh <pr> <commit> <task branch> <next task>`                       | Waits until the queue merged that task and `main` is green, then merges mine before the next one starts |
 | `light.sh`, `slow.sh <test>…`, `closed.sh <commit> <test>…`                  | All light tests in two halves, heavy ones one by one, and heavy ones without a network                  |
 | `health/check.sh`, `health/after-83.sh`, `health/levels.sh`, `health/via.sh` | The live checks from part 1                                                                             |
@@ -101,23 +102,27 @@ Where secrets are: the site's own are settings of the Vercel project, and what u
 
 ## 3. What's in the air right now
 
-**Live:** `main` at `10e7ea3e` (pull request 88) since about 6:20 PM ET on December 25, CLI v37. All live checks passed. The way back is the deployment `agent-tools-6oxvnxef7-mike-uptons-projects.vercel.app`, from pull request 87. The switches for GitHub's repos (UPT-278) go out with the pull request that this text is in. After it, the way back is `agent-tools-a6wqh27ff-mike-uptons-projects.vercel.app`.
+**Live:** `main` at `c40f43be` (pull request 92, the switches for GitHub's repos) since 8:16 PM ET on December 25, CLI v37. All live checks passed. The way back is the deployment `agent-tools-g1q4qldiq-mike-uptons-projects.vercel.app`, from pull request 93. The sign-ins (UPT-118) go out with the pull request that this text is in. After it, the way back is `agent-tools-m8tn2nmdy-mike-uptons-projects.vercel.app`, or a newer one if the queue merged something in between.
 
 ### The queue's plans
 
 **Never do the queue's work by hand:** a merge by you would hide what's wrong with it. Watch it, and write down what happened in `first-plan-report.md`. Your own pull requests go out between its merges, with `gap-merge.sh`.
 
-- **"Agent Tools: First tasks from the queue"** has UPT-238, 265 and 264. The first two are live. The reader of 264 found two real mistakes, and its worker fixed them in pull request 89.
-- **"Agent Tools: tools for Akira"** has UPT-340 to 344. Akira wrote it, and Mike said yes to each. 340 and 341 have the pull requests 90 and 91, and their readers sent both back with fair points. Two workers at once is Mike's setting.
+- **"Agent Tools: First tasks from the queue"** has UPT-238, 265 and 264. The first two are live. 264 is pull request 89: three readers each found something true, and the fourth reads it now.
+- **"Agent Tools: tools for Akira"** has UPT-340 to 344. Akira wrote it, and Mike said yes to each. 343 is live, 340 and 344 are the pull requests 90 and 94. Mike's answer for another task closed 341, so ask Claude whether it comes back. Its branch stays. 342 waits for the ground, below.
+- **"Agent Tools: right model for each task"** has UPT-345 to 348, with Mike's yes. They change the queue itself.
+- **A conflict with `main` goes back to the task's worker by itself** since pull request 92. The first one did, 34 seconds after the deploy.
 
 ### In the order they go live
 
-| #   | Branch                                    | What's in it                                                                                                                                                                                                                                         | What it waits for                                                                                                                                                             |
-| --- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `run-agent` `652b12aa`, UPT-118, 250, 241 | Agents on the command line sign in as themselves. What gives no name is "Unnamed". A run belongs to its agent. Migrations 0026 and 0027                                                                                                              | The review and Claude said yes, and the full run is green. After UPT-278: merge `main`, one test for a run that had a conflict and then waits for a yes, a full run, pictures |
-| 2   | `api-tools-ground` `1ebf0ebd`, UPT-302    | The ground for tools generated from a service's API, with Spotify. Its `since` column takes the next free migration number                                                                                                                           | Two security reviews said yes. The builder does eleven small points and the pictures, and Claude reads it                                                                     |
-| 3   | `platform-agent`                          | T3 Code as a normal connector, and Agent Tools as an agent with its own fixed access                                                                                                                                                                 | Part 1 goes right after 2. Its thread says when it's ready, then a security review                                                                                            |
-| 4   | Connectors in bundles                     | Discord, Linear and Google (`api-tools-discord-linear-google`). Vercel and GitHub (`api-tools-vercel-github`). Cloudflare (`api-tools-cloudflare`). Later UniFi, Protect, Sonos, Beszel, Home Assistant and Uptime Kuma, with one release of the CLI | 2. The first three are generated again from `1ebf0ebd`, then a security review for each bundle. The six for home may start. One commit for each connector                     |
+| #   | Branch                                 | What's in it                                                                                                                                                                                                                                                                                   | What it waits for                                                                                                      |
+| --- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 1   | `run-agent`, UPT-118, 250, 241         | Agents on the command line sign in as themselves. What gives no name is "Unnamed". A run belongs to its agent. Two migrations                                                                                                                                                                  | This pull request                                                                                                      |
+| 2   | `api-tools-ground` `b8c08fb3`, UPT-302 | The ground for tools generated from a service's API, with Spotify. Its `since` column takes the next free migration number, and a new time                                                                                                                                                     | 1. Alone in its pull request. `apps/mcp/activity/list.ts` of UPT-341 has to use `findShownTool` if that comes back     |
+| 3   | `platform-agent`                       | T3 Code as a normal connector, and Agent Tools as an agent with its own fixed access                                                                                                                                                                                                           | Part 1 goes right after 2. Its thread says when it's ready, then a security review                                     |
+| 4   | Connectors in bundles                  | Discord, Linear and Google (`api-tools-discord-linear-google`). Vercel and GitHub (`api-tools-vercel-github`). Cloudflare (`api-tools-cloudflare`). UniFi and Protect (`api-tools-unifi-protect`), and on top of it Sonos, Beszel, Home Assistant and Uptime Kuma, with one release of the CLI | 2 and 3, or January 1. A security review by a model that hasn't seen it for each bundle. One commit for each connector |
+
+**GitHub's minutes decide the order until January 1.** 2,482 of 3,000 were used at 8:17 PM ET on December 25, and 200 stay back. A pull request costs 26 to 31, and twice that when something else was merged since its checks. Claude decided: 1 goes alone, so that it can go back alone. Then the queue gets the minutes, except for 2. Testing something here first saves none: a merge into `main` runs all tests there unless the pull request did.
 
 Clerk's own connector (UPT-317) waits for Mike's yes to its spec and for a key. Graphite and text to speech wait for 1. `boris-runners` and `next-repo-texts-allow` are on hold: leave them.
 
@@ -127,9 +132,7 @@ Clerk's own connector (UPT-317) waits for Mike's yes to its spec and for a key. 
 
 - He makes a call with his own sign-in, now that 85 is live. If one of Mike's agents is refused with "Refused a session of" in the log, go back first.
 - The report on the first plan: for each task when it started, its worker, reader, checks, merge and second tries. Put in that the second reader found in 56 seconds what Claude and I had both missed.
-- The commit of 2 for his read, before it goes live. He has read UPT-278 and 1.
-- Which places are free when the builders for the connectors start, and whether they need fewer minutes than thought.
-- For `github-repos`: only `agent-tools` and `agent-tools-test` should be on. If another one would be, tell Claude and not Mike.
+- Look at a thread a minute after it started, and then every 20 minutes. All Grok threads ended at once twice on December 25: first because memory ran out, then because Cursor's weekly limit did. Read the error in the thread before you say which. GPT-6.2 Sol builds the connectors since then.
 
 **Each new tool's first call is its try.** They can't be tried from here before that, because our apps' keys are only on the site. A refusal is the answer, with no way around it. One more yes of Mike's: **one pull request in `uptonm/agent-tools-test`** for the four GitHub calls that need one, once those tools exist: draft and ready, update the branch, answer a comment on a line, resolve a thread. Close it without merging. The results go into `next-tasks.md`.
 

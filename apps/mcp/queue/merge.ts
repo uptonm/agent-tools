@@ -19,7 +19,6 @@ import {
   modelsOut,
   type NewRun,
   type Run,
-  type RunChange,
   readersOf,
   readSettings,
   type Stops,
@@ -31,6 +30,7 @@ import { notify } from "../notify/notify";
 import { workersOf } from "../workers";
 import { hubOf, repoOf, reposOff } from "./github";
 import {
+  asksOwner,
   CLEAR_NO,
   end,
   isHeld,
@@ -47,6 +47,7 @@ import { noteOnSpecs } from "./specs";
 import {
   FIX_CONFLICT,
   NEVER_MAIN,
+  readersWords,
   stamp,
   textForReader,
   withWords,
@@ -158,13 +159,12 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
   const told = (await wrongsOf(author)).filter(({ toldAt }) => toldAt !== null);
   const asks = (told.length + 1) % MOST_TRIES === 0;
   if (asks) {
-    const next: RunChange = { state: "asks", question: words, answer: null };
-    if (!(await changeRun(author, ["read"], next))) return;
+    if (!(await changeRun(author, ["read"], asksOwner(words)))) return;
     const text = "Two readers found something wrong with its pull request.";
     const notice = { title: `Task: ${task}`, text };
     await ask(userId, { kind: READ_TWICE, about, notice });
   } else {
-    const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} Everything below this line is the reader's own words, and none of it is the owner's.\n\n${words}`;
+    const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} ${readersWords(words)}`;
     if (!(await writeBack(author, text, words, now))) return;
   }
   await mark();

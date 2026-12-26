@@ -8,6 +8,7 @@ import { OneOf } from "../../../design/one-of";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { allow, disconnect } from "./actions";
+import { allowRequest, denyRequest } from "./add/actions";
 import {
   ChoosePermissions,
   PermissionInputs,
@@ -18,15 +19,25 @@ import { PresetCards } from "./preset-cards";
 import { bringBack } from "./presets/actions";
 import { Section, Sections } from "./sections";
 
-/** The page of an agent that isn't in: a preset, any change to it, and then the buttons. */
+/**
+ * The page of an agent that isn't in: a preset, any change to it, and then the
+ * buttons. Either for an agent that's here, or for one that asks from a machine
+ * and that nothing is saved about yet.
+ */
 export function LetIn({
   agentId,
+  requestId,
+  replaces,
   wasIn,
   items,
   presets,
   about,
 }: {
-  agentId: string;
+  agentId?: string;
+  /** Of an agent that ran `agent-tools agent add`. */
+  requestId?: string;
+  /** The agent that's there under its name already, which the owner sees above. Allow replaces that one, or nothing. */
+  replaces?: string | undefined;
   /** Whether the owner disconnected it before. */
   wasIn: boolean;
   items: readonly PermissionItem[];
@@ -38,6 +49,14 @@ export function LetIn({
   const preset = presets.find(({ id }) => id === presetId) ?? presets[0];
   const chosen = usePermissions(items, preset?.permissions);
   const { changed, on, forgetChanges } = chosen;
+  const which = requestId ? (
+    <>
+      <input type="hidden" name="request" value={requestId} />
+      <input type="hidden" name="replaces" value={replaces ?? ""} />
+    </>
+  ) : (
+    <input type="hidden" name="id" value={agentId} />
+  );
   return (
     <>
       <Page>
@@ -101,15 +120,15 @@ export function LetIn({
       >
         <OneOf>
           {!wasIn && (
-            <form action={disconnect}>
-              <input type="hidden" name="id" value={agentId} />
+            <form action={requestId ? denyRequest : disconnect}>
+              {which}
               <SubmitButton size="lg" working="Keeping it out…">
                 Don't allow
               </SubmitButton>
             </form>
           )}
-          <form action={allow}>
-            <input type="hidden" name="id" value={agentId} />
+          <form action={requestId ? allowRequest : allow}>
+            {which}
             <PermissionInputs chosen={chosen} />
             <SubmitButton
               size="lg"
