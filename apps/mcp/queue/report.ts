@@ -203,7 +203,12 @@ export async function report(
     await needsOwner(run, words);
   } else if (is === "done" && merges) {
     // The worker reported. A later turn after a review can get its own reminder.
-    await changeRun(run, HEARD, { ...left, state: "read", workerTurn: null });
+    const heard = run.workerTurn?.heard;
+    await changeRun(run, HEARD, {
+      ...left,
+      state: "read",
+      workerTurn: heard ? { kind: "reported", heard } : null,
+    });
   } else {
     await end(run, is === "done" ? "done" : "failed", new Date(), left);
   }

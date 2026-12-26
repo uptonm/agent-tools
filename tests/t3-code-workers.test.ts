@@ -544,6 +544,59 @@ test("keeps earlier messages when the last item has no run ID", async () => {
   });
 });
 
+test("reads unanswered messages from every turn after the last handled turn", async () => {
+  const thread = threadOf("done-1");
+  thread.runs.push("run-2", "run-3", "run-4");
+  thread.items = [
+    { type: "assistant_message", run: "run-2", text: "Already answered." },
+    {
+      type: "assistant_message",
+      run: "run-3",
+      text: "Which region should I deploy to?",
+    },
+    { type: "assistant_message", run: "run-3", text: "The checks passed." },
+    { type: "assistant_message", run: "run-4", text: "The checks passed." },
+  ];
+  expect(await signedIn().look(on(thread.id), { afterTurn: "run-2" })).toEqual({
+    state: "done",
+    turn: "run-4",
+    messageTurn: "run-4",
+    earlierMessages: ["Which region should I deploy to?", "The checks passed."],
+    lastMessage: "The checks passed.",
+    link: linkTo(thread.id),
+  });
+});
+
+test("reads legacy history from the last answer when no handled turn is saved", async () => {
+  const thread = threadOf("done-1");
+  thread.runs.push("run-2");
+  thread.items = [
+    {
+      type: "assistant_message",
+      run: "run-1",
+      text: "Already answered.",
+      at: "2026-12-24T20:00:00Z",
+    },
+    {
+      type: "assistant_message",
+      run: "run-2",
+      text: "The checks passed.",
+      at: "2026-12-24T20:02:00Z",
+    },
+  ];
+  expect(
+    await signedIn().look(on(thread.id), {
+      since: new Date("2026-12-24T20:01:00Z"),
+    }),
+  ).toEqual({
+    state: "done",
+    turn: "run-2",
+    messageTurn: "run-2",
+    lastMessage: "The checks passed.",
+    link: linkTo(thread.id),
+  });
+});
+
 test("bounds recovery reads and marks the visible part of an unfinished history", async () => {
   const thread = threadOf("done-1");
   thread.runs.push("run-2");

@@ -4,7 +4,7 @@ import { readMachine } from "./operations/machine";
 import { readModels } from "./operations/models";
 import { sendMessage, stopThread } from "./operations/send";
 import { type NewThread, startThread } from "./operations/start";
-import { readThread } from "./operations/thread";
+import { readThread, type ThreadHistory } from "./operations/thread";
 import { threadLink } from "./shown";
 
 export { MOST_LETTERS } from "./operations/start";
@@ -24,9 +24,9 @@ export const t3CodeWorkers = (context: ToolContext) => ({
     const { id } = await readMachine(client);
     return `${id}/${await startThread(client, thread)}`;
   },
-  async look(run: string) {
+  async look(run: string, history?: ThreadHistory) {
     const [machine, thread] = partsOf(run);
-    const now = await readThread(await connect(context), thread);
+    const now = await readThread(await connect(context), thread, history);
     return { ...now, link: threadLink(machine, thread) };
   },
   async write(run: string, text: string) {

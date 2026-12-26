@@ -18,6 +18,7 @@ const itemSchema = z.object({
   runId: z.string().nullish(),
   itemId: z.string().optional(),
   nextTextOffset: z.number().int().nonnegative().nullish(),
+  updatedAt: z.string().optional(),
 });
 type Item = z.infer<typeof itemSchema>;
 
@@ -71,6 +72,11 @@ export interface Thread {
   readonly isWatching?: boolean;
 }
 
+export interface ThreadHistory {
+  readonly afterTurn?: string | undefined;
+  readonly since?: Date | undefined;
+}
+
 const isGone = (error: unknown) =>
   error instanceof ToolError && error.code === "not_found";
 
@@ -108,14 +114,36 @@ function earlierInTurn(items: readonly Item[], latest: string | null) {
 
 type Page = z.infer<typeof threadSchema>;
 
+function historySince(
+  items: readonly Item[],
+  latest: string | null,
+  history?: ThreadHistory,
+) {
+  if (!history || history.afterTurn === latest)
+    return earlierInTurn(items, latest);
+  const { afterTurn, since } = history;
+  const boundary = items.findLastIndex(({ runId, updatedAt }) =>
+    afterTurn
+      ? runId === afterTurn
+      : since !== undefined &&
+        updatedAt !== undefined &&
+        new Date(updatedAt) <= since,
+  );
+  const messages = items
+    .slice(boundary + 1)
+    .filter(({ type }) => type === "assistant_message");
+  return { messages, foundStart: boundary >= 0 };
+}
+
 async function completedTurn(
   first: Page,
   readMore: (input: Record<string, unknown>) => Promise<Page | undefined>,
+  history?: ThreadHistory,
 ) {
   const { latestRunId } = first.thread;
   let page = first;
   let items = first.items;
-  let group = earlierInTurn(items, latestRunId);
+  let group = historySince(items, latestRunId, history);
   let before: number | undefined;
   let incomplete = false;
   while (
@@ -136,9 +164,14 @@ async function completedTurn(
     before = cursor;
     page = older;
     items = [...older.items, ...items];
-    group = earlierInTurn(items, latestRunId);
+    group = historySince(items, latestRunId, history);
   }
 
+  // A cursor from an earlier look is no proof that the remaining history is complete.
+  incomplete ||= Boolean(
+    history?.afterTurn &&
+      !items.some(({ runId }) => runId === history.afterTurn),
+  );
   incomplete ||= items
     .slice(lastAssistant(items) + 1)
     .some(({ type, text }) => type === "assistant_message" && text === null);
@@ -177,6 +210,7 @@ async function completedTurn(
 export async function readThread(
   client: T3CodeClient,
   threadId: string,
+  history?: ThreadHistory,
 ): Promise<Thread> {
   const input = {
     ...{ threadId, view: "messages" },
@@ -203,12 +237,17 @@ export async function readThread(
   let reads = HISTORY_READS;
   const messages =
     state === "done"
-      ? await completedTurn(read, (more) =>
-          reads-- > 0
-            ? client
-                .look("t3_thread_read", { ...input, ...more }, threadSchema)
-                .catch(() => undefined)
-            : Promise.resolve(undefined),
+      ? await completedTurn(
+          read,
+          (more) =>
+            reads-- > 0
+              ? client.look(
+                  "t3_thread_read",
+                  { ...input, ...more },
+                  threadSchema,
+                )
+              : Promise.resolve(undefined),
+          history,
         )
       : said;
   // Asked only then, because the reason isn't among the messages.

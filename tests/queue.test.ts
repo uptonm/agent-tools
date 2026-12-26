@@ -2474,6 +2474,8 @@ test("an old watched update leaves Waiting in place, and a reported question sta
 
 test.each([
   [null, "Thanks, got it."],
+  [null, "Thanks for the approval. I’ll continue."],
+  [RUN_ASKS, "Thanks, I’ll keep working on it."],
   [RUN_ASKS, "OK, thanks."],
   ["unreported", "I’m working on it."],
 ])(
@@ -2562,7 +2564,7 @@ test.each([
     "when an acknowledgment also asks for approval",
     false,
     true,
-    "Thanks. I need your approval to deploy.",
+    "Thanks. Should I deploy?",
   ],
 ] as const)(
   "a worker question waits immediately %s",
@@ -2651,7 +2653,7 @@ test.each([false, true])(
 
 test.each([
   "Please choose blue or green before I proceed.",
-  "Thanks. I need your approval to deploy.",
+  "Thanks. Should I deploy?",
 ])(
   "an old pending request stays in Waiting when its worker wrote %s",
   async (words) => {
@@ -2685,20 +2687,38 @@ test.each([
   },
 );
 
-test.each(["fresh request", "legacy request", "legacy update"])(
-  "paged and cut-off messages reach queue history: %s",
-  async (which) => {
+test.each([
+  ["fresh request", false, true, false, false, "page"],
+  ["legacy request", true, true, false, false, "page"],
+  ["fresh update", false, false, false, false, "text"],
+  ["legacy update", true, false, false, false, "text"],
+  ["fresh watched turn", false, true, true, true, undefined],
+  ["fresh unwatched turn", false, true, true, false, undefined],
+  ["legacy watched turn", true, true, true, true, undefined],
+  ["legacy unwatched turn", true, true, true, false, undefined],
+] as const)(
+  "the full unread window reaches queue history: %s",
+  async (_, legacy, asks, laterTurn, watching, failure) => {
     const gate = issue("Fix the gate");
+    await app.saveSettings(OWNER, { workers: 1 });
     expect(await startPlan()).toBe("done");
     const run = await runOf(gate);
     const worker = run.workerRun ?? "";
     const latest = "The checks passed.";
-    const first = `Noted. ${"Still working. ".repeat(1_600)}${which === "legacy update" ? "Thanks." : "Which region should I deploy to?"}`;
+    const first = `Noted. ${"Still working. ".repeat(1_600)}${asks ? "Which region should I deploy to?" : "Thanks."}`;
     const middle = Array<string>(20).fill("Continuing.");
-    const all = [first, ...middle, latest].join("\n\n");
+    const all = [first, ...middle, latest, ...(laterTurn ? [latest] : [])].join(
+      "\n\n",
+    );
     let legacyId: string | undefined;
-    if (which !== "fresh request") {
-      pretend.set(worker, { state: "done", lastMessage: latest });
+    if (legacy) {
+      const saved =
+        failure === "page"
+          ? [...middle, latest].join("\n\n")
+          : failure === "text"
+            ? `${first.slice(0, 20_000)} […]`
+            : latest;
+      pretend.set(worker, { state: "done", lastMessage: saved });
       await look();
       const [old] = await waiting(RUN_ASKS);
       legacyId = old?.id;
@@ -2717,14 +2737,51 @@ test.each(["fresh request", "legacy request", "legacy update"])(
     try {
       const thread = fake.state.threads.find(({ id }) => id === "done-1");
       if (!thread) throw new Error("Missing fake completed thread.");
-      thread.runs.push("run-2");
-      thread.items.push(
+      thread.pullRequests = watching ? [{ watching: true }] : [];
+      thread.runs = ["run-2"];
+      thread.items = [
         ...[first, ...middle, latest].map((text) => ({
           type: "assistant_message" as const,
           run: "run-2",
           text,
         })),
-      );
+      ];
+      if (laterTurn) {
+        thread.runs.push("run-3");
+        thread.items.push({
+          type: "assistant_message",
+          run: "run-3",
+          text: latest,
+        });
+      }
+      let failed = false;
+      fake.state.instead = async (_, request) => {
+        if (
+          request.headers.get("mcp-name") !== "t3_thread_read" ||
+          !failure ||
+          failed
+        )
+          return;
+        const { params } = await request.clone().json();
+        const input = params.arguments;
+        if (
+          failure === "page"
+            ? input.beforePosition === undefined
+            : input.textOffset === undefined
+        )
+          return;
+        failed = true;
+        return new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            error: { code: -32602, message: "The history read failed." },
+          }),
+          {
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      };
       const runner = t3CodeWorkers({
         userId: OWNER,
         keys: {
@@ -2734,12 +2791,28 @@ test.each(["fresh request", "legacy request", "legacy update"])(
           }),
         },
       });
-      pretend.workers.look = (id) =>
-        id === worker ? runner.look(`${ENVIRONMENT}/done-1`) : original(id);
+      pretend.workers.look = (id, history) =>
+        id === worker
+          ? runner.look(`${ENVIRONMENT}/done-1`, history)
+          : original(id, history);
+      if (failure) {
+        const before = await app.findRun(OWNER, run.id);
+        const beforeTitles = [...titles];
+        await look();
+        expect(failed).toBe(true);
+        expect(await app.findRun(OWNER, run.id)).toEqual(before);
+        expect(await app.countWaiting(OWNER)).toBe(legacy ? 1 : 0);
+        expect(titles).toEqual(beforeTitles);
+      }
       await look();
-      if (which === "legacy update") {
+      if (!asks) {
         expect(await app.countWaiting(OWNER)).toBe(0);
-        expect(await app.findDecision(OWNER, legacyId ?? "")).toMatchObject({
+        const { rows } = await database.query<{ id: string }>(
+          "select id from decisions where status = 'recorded' and kind = 'worker-update'",
+        );
+        expect(rows).toHaveLength(1);
+        if (legacy) expect(rows[0]?.id).toBe(legacyId);
+        expect(await app.findDecision(OWNER, rows[0]?.id ?? "")).toMatchObject({
           status: "recorded",
           shown: { details: { tries: [{ words: all }] } },
         });
@@ -2848,10 +2921,10 @@ test.each([true, false])(
     const beforeAck = [...titles];
     const beforeNotices = [...notices];
     const beforePaths = [...paths];
-    await endTurn("OK, thanks.");
+    await endTurn("Thanks for the approval. I’ll continue.");
     expect(await app.countWaiting(OWNER)).toBe(0);
     expect(titles).toEqual(beforeAck);
-    await endTurn("I’m working on it.", isWatching);
+    await endTurn("Thanks, I’ll keep working on it.", isWatching);
     await look(59 * MINUTE);
     expect(await app.countWaiting(OWNER)).toBe(0);
     expect(await waiting(RUN_ASKS)).toEqual([]);
@@ -2899,7 +2972,10 @@ test.each([true, false])(
               approvalId: question?.id,
               tries: [
                 {
-                  words: index === 0 ? "OK, thanks." : "I’m working on it.",
+                  words:
+                    index === 0
+                      ? "Thanks for the approval. I’ll continue."
+                      : "Thanks, I’ll keep working on it.",
                 },
               ],
             },
@@ -4191,10 +4267,10 @@ test.each(["reader", "worker"])(
     const author = await runOf(task);
     const report = await machine();
     const request = "Should I deploy to production?";
-    const earlierMessages = Array.from(
-      { length: 7 },
-      (_, index) =>
-        `Log ${index}: ${"x".repeat(18_000)}${index === 3 ? request : ""}`,
+    const earlierMessages = Array.from({ length: 7 }, (_, index) =>
+      index === 3
+        ? `Log ${index}: ${"x".repeat(9_000)}\n${request}\n${"x".repeat(9_000)}`
+        : `Log ${index}: ${"x".repeat(18_000)}`,
     );
     const lastMessage = `Latest finding: ${"y".repeat(18_000)}`;
     const allWords = [...earlierMessages, lastMessage].join("\n\n");

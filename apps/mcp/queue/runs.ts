@@ -195,16 +195,23 @@ export async function end(
 export async function needsOwner(
   run: Run,
   words: string,
-  source: "report" | "turn" = "report",
+  observation?: {
+    heard?: string | undefined;
+    incomplete?: boolean | undefined;
+  },
 ): Promise<void> {
   const notice = {
     title: `Question: ${run.task}`,
     text: "Its worker waits for you.",
   };
-  const from = source === "report" ? (["works", "asks"] as const) : [run.state];
-  const kind = source === "turn" ? "unreported" : "question";
+  const from = observation ? [run.state] : (["works", "asks"] as const);
+  const heard = observation?.heard ?? run.workerTurn?.heard;
+  const kind =
+    observation && !observation.heard && !observation.incomplete
+      ? "unreported"
+      : "question";
   await putToOwner(run, from, RUN_ASKS, words, notice, {
-    workerTurn: { kind },
-    ...(source !== "report" && { asRead: run }),
+    workerTurn: { kind, ...(heard && { heard }) },
+    ...(observation && { asRead: run }),
   });
 }

@@ -8,13 +8,19 @@ export interface Workers {
    * first: the same one again gives the same run, and never a second worker.
    */
   start(job: Job): Promise<string>;
-  look(run: string): Promise<WorkerNow>;
+  look(run: string, history?: WorkerHistory): Promise<WorkerNow>;
   /** One that has ended goes on. Returns the turn started by this message. */
   write(run: string, text: string): Promise<string>;
   /** Twice does no harm. */
   stop(run: string): Promise<void>;
   /** What a worker can run on right now, for the user to pick from. */
   models(): Promise<readonly WorkerModel[]>;
+}
+
+/** For decisions, read all messages after the last turn that was handled. */
+export interface WorkerHistory {
+  readonly afterTurn?: string | undefined;
+  readonly since?: Date | undefined;
 }
 
 export interface Job {
@@ -59,7 +65,7 @@ export interface WorkerNow {
   /** The latest turn, and the turn that produced lastMessage if known. */
   readonly turn?: string;
   readonly messageTurn?: string;
-  /** Other assistant messages in the same completed turn, in the order they were written. */
+  /** Other assistant messages in the history that was requested, in the order they were written. */
   readonly earlierMessages?: readonly string[];
   /** Some of the completed turn's words may be missing. */
   readonly messageTruncated?: boolean;

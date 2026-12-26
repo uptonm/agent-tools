@@ -85,6 +85,7 @@ import {
   handleCompletedTurn,
   sendingAnswer,
   WAIT_MS,
+  workerHistory,
 } from "./worker-turn";
 
 // The queue gives out the work: it looks how each run is doing, and starts
@@ -190,14 +191,20 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
   const recent = now.getTime() - (run.heardAt ?? now).getTime() < LOOK_MS;
   if (run.workerTurn?.kind === "sending" && recent) return;
   const { userId, issueId } = run;
-  const worker = await workersOf(userId).look(run.workerRun);
+  const worker = await workersOf(userId).look(
+    run.workerRun,
+    await workerHistory(run),
+  );
   const { state, lastMessage, backAt } = worker;
   if (state === "works" || state === "asks") {
     await hear(run, lastMessage ?? "", state === "asks", now);
   } else if (state === "done") {
     // It ended by itself and reported nothing, or what it asked there ran out.
     if (!(await handleCompletedTurn(run, worker, now))) {
-      await needsOwner(run, completedWords(worker), "turn");
+      await needsOwner(run, completedWords(worker), {
+        heard: worker.messageTruncated ? undefined : worker.messageTurn,
+        incomplete: worker.messageTruncated,
+      });
     }
   } else if (state === "failed") {
     // Only a reader's own report says what it found. One that broke off found nothing, and the next one reads.
@@ -237,7 +244,7 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
     state: "works",
     heardAt: now,
     toldAt: null,
-    workerTurn: sendingAnswer(),
+    workerTurn: sendingAnswer(run.workerTurn?.heard),
     lastWords: null,
   } as const;
   if (!(await changeObservedRun(run, going))) {

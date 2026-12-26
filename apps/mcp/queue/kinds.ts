@@ -315,7 +315,7 @@ async function sendAnswer(
     state: "works",
     heardAt: now,
     toldAt: null,
-    workerTurn: sendingAnswer(),
+    workerTurn: sendingAnswer(run.workerTurn?.heard),
     lastWords: null,
     answer,
   } as const;

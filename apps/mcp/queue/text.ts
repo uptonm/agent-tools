@@ -123,6 +123,7 @@ const safePrefix = (text: string, length: number) =>
 
 /** Room for the runner's last message in full, including its truncation mark. */
 const LAST_MESSAGE_ROOM = 20_004;
+const QUESTION_LINES_ROOM = 4_000;
 const CUT_ANSWER_GUIDANCE =
   "Apply the answer only to a request you can see here. If it is missing, a reader says so in its report and a worker asks again.";
 
@@ -155,30 +156,61 @@ export function withOriginalContext(
 function latestContext(original: string, available: number) {
   const startOfLast = original.length - Math.min(available, LAST_MESSAGE_ROOM);
   const last = original.slice(startOfLast).replace(/^[\uDC00-\uDFFF]/u, "");
-  const earlier = original.slice(0, startOfLast).split("\n\n");
-  // Give each earlier part room so a short question between long messages still reaches the reader.
-  const each = Math.floor((available - last.length) / earlier.length) - 2;
-  if (each < 3) {
-    const prefix = safePrefix(original, available - last.length - 2);
-    return {
-      text: prefix ? `${prefix}\n\n${last}` : last,
-      kept: prefix.length + last.length,
-    };
-  }
-  let kept = last.length + 2 * (earlier.length - 1);
-  const excerpts = earlier.map((part) => {
-    if (part.length <= each) {
+  const earlierText = original.slice(0, startOfLast);
+  const earlier = earlierText.split("\n\n");
+  const remaining = available - last.length;
+  if (remaining < 3) return { text: last, kept: last.length };
+  const questionRoom = earlierText.includes("?")
+    ? Math.min(QUESTION_LINES_ROOM, Math.floor(remaining / 2))
+    : 0;
+  const questions: string[] = [];
+  let roomForQuestions = Math.max(0, questionRoom - 4);
+  const each = Math.floor((remaining - questionRoom) / earlier.length) - 2;
+  const parts = each < 3 ? [earlierText] : earlier;
+  const space = each < 3 ? remaining - questionRoom - 2 : each;
+  let kept = last.length + 2 * (parts.length - 1);
+  const excerpts = parts.map((part) => {
+    if (part.length <= space) {
       kept += part.length;
       return part;
     }
-    const front = safePrefix(part, Math.floor((each - 1) / 2));
-    const back = part
-      .slice(-(each - front.length - 1))
-      .replace(/^[\uDC00-\uDFFF]/u, "");
+    const front = safePrefix(part, Math.floor((space - 1) / 2));
+    const backRoom = space - front.length - 1;
+    const back =
+      backRoom > 0
+        ? part.slice(-backRoom).replace(/^[\uDC00-\uDFFF]/u, "")
+        : "";
     kept += front.length + back.length;
+    let offset = 0;
+    for (const line of part.split("\n")) {
+      const start = offset;
+      offset += line.length + 1;
+      const mark = line.indexOf("?");
+      if (
+        mark < 0 ||
+        roomForQuestions === 0 ||
+        offset - 1 <= front.length ||
+        start >= part.length - back.length
+      )
+        continue;
+      const from = Math.max(0, mark - Math.floor(roomForQuestions / 2));
+      const excerpt = safePrefix(line.slice(from), roomForQuestions);
+      questions.push(excerpt);
+      roomForQuestions = Math.max(0, roomForQuestions - excerpt.length - 1);
+      kept += Math.max(
+        0,
+        Math.min(start + from + excerpt.length, part.length - back.length) -
+          Math.max(start + from, front.length),
+      );
+    }
     return `${front}…${back}`;
   });
-  return { text: `${excerpts.join("\n\n")}\n\n${last}`, kept };
+  return {
+    text: questions.length
+      ? `${last}\n\n${questions.join("\n")}\n\n${excerpts.join("\n\n")}`
+      : `${excerpts.join("\n\n")}\n\n${last}`,
+    kept,
+  };
 }
 /**
  * All that a worker gets. `specs` is from `noteOnSpecs`. The issue's title and text are the ones that the
