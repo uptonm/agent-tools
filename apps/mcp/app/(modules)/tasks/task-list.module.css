@@ -15,12 +15,22 @@
   margin-bottom: var(--space-12);
 }
 
+.tools > search {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .search {
   flex-wrap: nowrap;
   max-width: 100%;
 }
 
 .search :global(.ls-field-box) {
+  flex: 1;
+  min-width: 0;
+}
+
+.search :global(.ls-field-box input) {
   min-width: 0;
 }
 
