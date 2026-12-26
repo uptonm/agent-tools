@@ -995,8 +995,28 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
   );
   await chmod(fakeT3, 0o700);
   const reports: string[] = [];
+  const historyRequests: string[] = [];
   let unfilteredReply: string | undefined;
   const socket = createServer(async (client) => {
+    // Like the relay, wait for a history request. Limits readers send no bytes.
+    const request = await new Promise<string>((resolve) => {
+      let line = "";
+      client.once("close", () => resolve(""));
+      client.setTimeout(250, () => resolve(""));
+      client.on("data", (chunk) => {
+        line += chunk.toString();
+        if (line.endsWith("\n")) resolve(line);
+      });
+    });
+    client.setTimeout(0);
+    if (client.destroyed) return;
+    if (request) {
+      historyRequests.push(request);
+      client.end(
+        JSON.stringify({ status: "unavailable", reason: "no-history" }),
+      );
+      return;
+    }
     if (unfilteredReply !== undefined) {
       reports.push(unfilteredReply);
       client.end(unfilteredReply);
@@ -1042,6 +1062,7 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     );
     expect(await readPage("/usage")).toContain("Plan limits need");
     expect(reports).toEqual([]);
+    expect(historyRequests).toEqual([]);
     await clients.saveSettings(owner, "t3-code", {
       usageAddress: "203.0.113.42:12345",
     });
@@ -1202,6 +1223,7 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     );
     expect(reports).toHaveLength(8);
     expect(reports[3]).toBe("");
+    expect(historyRequests).toEqual(["history 30\n", "history 30\n"]);
   } finally {
     socket.close();
   }
