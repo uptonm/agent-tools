@@ -1,6 +1,6 @@
 import { readPull } from "@agent-tools/github";
 import { type ToolContext, ToolError } from "@agent-tools/internal";
-import { answerForRequester, askedOf } from "../approvals/asked";
+import { answerForWorker, askedOf } from "../approvals/asked";
 import {
   approvals,
   approve,
@@ -113,16 +113,13 @@ async function waits(
       "The owner has no request with that ID. It's in the answer of the call that has to be approved.",
     );
   }
-  const delegated = await answerForRequester(userId, asked, run.agentId);
-  const by = delegated
-    ? `${quoted(delegated.agentName, 100)} for the owner`
-    : undefined;
-  const told = answered(asked, request, by);
+  const delegated = await answerForWorker(userId, asked, run.agentId);
+  const told = answered(asked, request, delegated);
   if (told) {
     const task = delegated
       ? await taskContext(run, (id) => findRun(userId, id))
       : "";
-    return withApprovalContext(told, run, delegated, task);
+    return withApprovalContext(told, run, delegated, task, request);
   }
   const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
   // What it asked the owner before is no question any more: it went on by itself.

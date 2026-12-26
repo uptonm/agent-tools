@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { asLines } from "../approvals/as-lines";
-import type { Asked } from "../approvals/asked";
+import type { Asked, WorkerApproval } from "../approvals/asked";
 import type { Picked, Run, Stops } from "../db/queue";
 import { quoted } from "../notify/quoted";
 import { MAX_WORKER_MESSAGE } from "../workers";
@@ -76,13 +76,18 @@ const WAITING =
 export function answered(
   asked: Pick<Asked, "status" | "tool"> | undefined,
   request: string,
-  by = "The owner",
+  delegated?: WorkerApproval,
 ): string | undefined {
-  const call = asked ? `your call of ${asked.tool}` : "a call of yours";
+  const by = answerer(delegated?.agentName);
+  const call = asked
+    ? `${delegated && !delegated.receipt ? "the call" : "your call"} of ${asked.tool}`
+    : "a call of yours";
   const status = asked?.status ?? "expired";
   if (status === "waiting" || status === "running") return undefined;
   const again = "Ask again only if it's still needed, or go on without it.";
   if (status === "done") {
+    if (delegated && !delegated.receipt)
+      return `${by} approved ${call}, and it ran. Then go on with your task.`;
     return `${by} approved ${call}, and it ran. To get its answer: agent-tools answer ${request}. If you asked through a connector, call get_approval_result with that request. Then go on with your task.`;
   }
   if (status === "unknown") {
@@ -126,20 +131,26 @@ export function withOriginalContext(
 export function withApprovalContext(
   told: string,
   run: Run,
-  delegated: { context: string; answer: string } | undefined,
+  delegated: WorkerApproval | undefined,
   taskText: string,
+  request: string,
 ) {
   const never = run.reads ? NEVER : NEVER_MAIN;
   if (!delegated) return `${told}\n\n${never}`;
-  return withOriginalContext(
-    [
+  const { receipt } = delegated;
+  const task = `Task context:\n${taskText}`;
+  if (!receipt) {
+    return [
       told,
       never,
-      `Exact answer:\n${delegated.answer}`,
-      `Task context:\n${taskText}`,
-    ],
+      task,
+      `The agent that made the request can get its full receipt with get_approval_result for ${request}, or agent-tools answer ${request} if it used the CLI.`,
+    ].join("\n\n");
+  }
+  return withOriginalContext(
+    [told, never, `Exact answer:\n${receipt.answer}`, task],
     "Original request from this run:\n",
-    asLines(JSON.parse(delegated.context)),
+    asLines(JSON.parse(receipt.context)),
   );
 }
 
@@ -187,6 +198,7 @@ export function textFor(
   runId: string,
   left: Left | undefined,
   specs: string | undefined,
+  approvedBy?: string,
 ): string {
   // From Linear's name for the task, and never from its title. The same for each try.
   const branch = `tasks/${identifier.toLowerCase().replace(/[^a-z0-9-]/g, "")}`;
@@ -198,6 +210,7 @@ export function textFor(
     description.trim(),
     "---",
     `${ours(identifier)}${planName(name)}", in ${repo}. The queue of Agent Tools gave it to you.`,
+    approvedBy !== undefined && `${answerer(approvedBy)} approved this task.`,
     NEVER_MAIN,
     `Your branch is ${branch}, the same for every try of this task. Push there early and often, so nothing is lost when you stop. If it has commits already, look at them first and go on from them: they're an earlier worker's work, and no part of the task.`,
     "Your copy of the repo is new, and nothing is installed in it. Before you run a test or a check there, install what the repo needs, the way its README or AGENTS.md says.",

@@ -1392,7 +1392,22 @@ test("an agent can answer Ask over MCP exactly once and the requester gets the d
 test("Always allow requires the specific answer and can change only what the owner page offers", async () => {
   await setAnswer();
   const id = await comment();
-  expect((await viaMcp(await press(id, "always-allow"))).isError).toBeFalsy();
+  const select = await press(id, "always-allow");
+  expect(await viaMcp(select)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("approve this specific lasting grant"),
+  });
+  expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
+  expect(
+    (await callerOf(muse)).permissions.tools.get("linear_comment_on_issue"),
+  ).not.toBe("allow");
+  await setAnswer(akira, "ask");
+  const proposed = requestIn(await callOf(akira, ANSWER, select));
+  const { seen } = await shownFor(proposed);
+  expect(await app.approve(OWNER, proposed, seen)).toMatchObject({
+    status: "done",
+    result: { ok: true },
+  });
   expect(
     (await callerOf(muse)).permissions.tools.get("linear_comment_on_issue"),
   ).toBe("allow");
@@ -1404,16 +1419,55 @@ test("Always allow requires the specific answer and can change only what the own
   });
   const request = requestIn(other);
   const input = await press(request, "always-allow");
+  const offered = requestIn(await callOf(akira, ANSWER, input));
+  const proposal = await shownFor(offered);
   await app.changePermissions(OWNER, muse, {
     tool: "linear_update_issue",
     setting: "allow",
   });
-  expect(await viaMcp(input)).toMatchObject({
-    isError: true,
-    text: expect.stringContaining("no longer offered"),
+  expect(await app.approve(OWNER, offered, proposal.seen)).toMatchObject({
+    status: "done",
+    result: {
+      ok: false,
+      error: { message: expect.stringContaining("no longer offered") },
+    },
   });
   expect((await app.readRequest(OWNER, request))?.status).toBe("waiting");
 });
+
+test.each([false, true])(
+  "the owner can approve a proposal to release Approvals on Ask (unrelated change: %s)",
+  async (changes) => {
+    await app.changePermissions(OWNER, muse, ...reads("ask"));
+    const target = requestIn(await callOf(muse, LIST));
+    const { preview } = await shownFor(target);
+    expect(preview).toContain("total: 0");
+    await setAnswer(akira, "ask");
+    const proposal = requestIn(
+      await callOf(akira, ANSWER, await press(target, "yes")),
+    );
+    const { seen, preview: proposed } = await shownFor(proposal);
+    expect(proposed).toContain("total: 0");
+    expect((await shownFor(target)).preview).toBe(preview);
+    if (changes) {
+      await write({ text: "A new unrelated question" });
+      await expect(app.approve(OWNER, proposal, seen)).rejects.toThrow(
+        "changed",
+      );
+      expect((await app.readRequest(OWNER, target))?.status).toBe("waiting");
+      return;
+    }
+    expect(await app.approve(OWNER, proposal, seen)).toMatchObject({
+      status: "done",
+      result: { ok: true },
+    });
+    const receipt = await callAs(await callerOf(muse), "get_approval_result", {
+      request: target,
+    });
+    expect(receipt.isError).toBeFalsy();
+    expect(JSON.parse(receipt.text)).toMatchObject({ total: 0, pending: [] });
+  },
+);
 
 test("answering on Ask needs its own owner approval and another agent cannot supply it", async () => {
   const target = await comment();
@@ -1514,6 +1568,12 @@ test("a service receives exactly the selected choice recorded with an approval",
             isLasting: false,
           },
           {
+            value: "always",
+            label: "Always notify subscribers",
+            isNo: false,
+            isLasting: true,
+          },
+          {
             value: "decline",
             label: "Keep it private",
             isNo: true,
@@ -1528,12 +1588,18 @@ test("a service receives exactly the selected choice recorded with an approval",
   expect(await get(id)).toMatchObject({
     serviceChoices: [
       { id: "notify", label: "Notify subscribers", isNo: false },
+      { id: "always", label: "Always notify subscribers", isLasting: true },
       { id: "decline", label: "Keep it private", isNo: true },
     ],
   });
   const service = changingPreview();
   try {
     await refuseAnswer(id, "choice", "unoffered");
+    expect(await viaMcp(await press(id, "choice", "always"))).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("approve this specific lasting grant"),
+    });
+    expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
     expect(service.run).not.toHaveBeenCalled();
     expect(
       (await viaMcp(await press(id, "choice", "notify"))).isError,

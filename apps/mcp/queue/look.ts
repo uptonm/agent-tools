@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NotSure, ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
-import { answerForRequester, askedOf } from "../approvals/asked";
+import { answerForWorker, askedOf } from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
@@ -35,7 +35,6 @@ import {
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
-import { quoted } from "../notify/quoted";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
@@ -222,11 +221,8 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   const { userId, workerRun } = run;
   if (!workerRun) return;
   const asked = await askedOf(userId, request);
-  const delegated = await answerForRequester(userId, asked, run.agentId);
-  const by = delegated
-    ? `${quoted(delegated.agentName, 100)} for the owner`
-    : undefined;
-  const text = answered(asked, request, by);
+  const delegated = await answerForWorker(userId, asked, run.agentId);
+  const text = answered(asked, request, delegated);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
   const going = { state: "works", heardAt: now, toldAt: null } as const;
@@ -239,11 +235,15 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
       : "";
     await workersOf(userId).write(
       workerRun,
-      withApprovalContext(text, run, delegated, task),
+      withApprovalContext(text, run, delegated, task, request),
     );
   } catch (error) {
     const works = { ...run, state: "works" } as const;
-    if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
+    if (
+      error instanceof ToolError &&
+      error.code !== "invalid_input" &&
+      CLEAR_NO.includes(error.code)
+    ) {
       // Its worker is gone for good. A failed try, and after a reader, the next one reads.
       const report = "Its worker was gone when the owner had answered.";
       await end(works, run.reads ? "stopped" : "failed", now, { report });
@@ -293,7 +293,7 @@ async function begin(
     ...{ userId, id, issueId: issue.id, task: issue.identifier },
     ...{ plan: picked.id, attempt: failed.length + 1, model },
     // The very text that the owner's yes was just compared with.
-    text: textFor(issue, picked, id, left, specs),
+    text: textFor(issue, picked, id, left, specs, yes.approvedBy),
     ...{ version: yes.version, addedBy: yes.addedByRunId },
   };
   // The run is saved before anything starts, and Linear says no to a second taker.

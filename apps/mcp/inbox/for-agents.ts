@@ -202,7 +202,8 @@ interface Row {
 /**
  * All that waits for the owner, in the order of their page, and then the specs
  * that they haven't accepted. `after` is the place where the page before ended.
- * `without` is a request that isn't in it, because this is the answer to it.
+ * `without` leaves out the request and proposals to answer it. Approving a
+ * snapshot of the list must not change that snapshot by itself.
  */
 export async function listPending(
   userId: string,
@@ -228,7 +229,13 @@ export async function listPending(
     }
     const { request } = each;
     const { id, createdAt: at } = request;
-    if (isLate(request) || id === without) return [];
+    const target: unknown = Object(request.input).id;
+    const answersIt =
+      without !== undefined &&
+      request.tool === DELEGATED_ANSWER_TOOL &&
+      typeof target === "string" &&
+      target.toLowerCase() === without;
+    if (isLate(request) || id === without || answersIt) return [];
     const place = placeFor(0, 0, { id, at });
     const item = async () =>
       requestItem(request, (await findShownTool(request.tool))?.tool);

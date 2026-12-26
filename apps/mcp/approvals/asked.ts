@@ -27,21 +27,28 @@ export async function askedOf(
   return findAsked(userId, request);
 }
 
-/** The original call goes only to the run whose agent actually made it. */
-export async function answerForRequester(
+const original = (context: string) => JSON.stringify(originalRequest(context));
+
+export interface WorkerApproval {
+  readonly agentName: string;
+  readonly receipt?: { readonly context: string; readonly answer: string };
+}
+
+/** Attribution goes to the worker. The exact receipt requires the requester's identity. */
+export async function answerForWorker(
   userId: string,
   asked: Asked | undefined,
   agentId: string | null,
-) {
+): Promise<WorkerApproval | undefined> {
   const activityId = asked?.delegatedActivityId;
-  const answer =
-    activityId && asked.agentId === agentId
-      ? await delegatedAnswer(userId, activityId)
-      : undefined;
-  return (
-    answer && {
-      ...answer,
-      context: JSON.stringify(originalRequest(answer.context)),
-    }
-  );
+  const saved = activityId
+    ? await delegatedAnswer(userId, activityId)
+    : undefined;
+  if (!saved) return undefined;
+  return {
+    agentName: saved.agentName,
+    ...(asked?.agentId === agentId && {
+      receipt: { context: original(saved.context), answer: saved.answer },
+    }),
+  };
 }

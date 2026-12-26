@@ -106,7 +106,7 @@ const answerTool = defineTool({
   name: DELEGATED_ANSWER_TOOL,
   title: "Answer an approval for the owner",
   description:
-    "Answer one waiting approval for the owner. Read it with approvals_get_approval and send its id and seen unchanged. To deny a tool call, send seenToDeny as seen. Use yes, no, a choice ID, or a free-text answer as offered. Use always-allow only when the owner explicitly asked you to put the requested tool on Allow. You cannot answer a request you made or a request to use this tool.",
+    "Answer one waiting approval for the owner. Read it with approvals_get_approval and send its id and seen unchanged. To deny a tool call, send seenToDeny as seen. Use yes, no, a choice ID, or a free-text answer as offered. Always allow requires the owner's approval of this exact answer on Ask and must be offered for the target. You cannot answer a request you made or a request to use this tool.",
   effect: "destructive",
   startsOff: true,
   careful: "Answers for you",

@@ -55,6 +55,8 @@ export const tasks = pgTable(
     /** Linear's ID of the project that it was in. In another one, the yes doesn't count. */
     plan: text("plan").notNull(),
     approvedAt: time("approved_at").notNull(),
+    /** The name of the agent that approved this task for the owner. */
+    encryptedApprovedBy: text("encrypted_approved_by"),
     /** The run whose worker added it, inside its own plan. Null when the owner said yes themselves. */
     addedByRunId: uuid("added_by_run_id"),
   },

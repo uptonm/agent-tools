@@ -7,7 +7,7 @@ import type { Description } from "../approvals/describe-call";
 import { findShownTool } from "../calls/run-tool";
 import { findAgent, findAgentWithName, holdPermissions } from "../db/agents";
 import { recordDelegation, type SaveDelegation } from "../db/approval-answers";
-import { findAsked } from "../db/approvals";
+import { readRequest } from "../db/approvals";
 import { answer, type Said } from "../decisions/decide";
 import {
   askedByAgent,
@@ -179,19 +179,23 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
   const [found, agent, approved] = await Promise.all([
     findShownTool(DELEGATED_ANSWER_TOOL),
     findAgentWithName(userId, agentId),
-    approvedRequest ? findAsked(userId, approvedRequest) : undefined,
+    approvedRequest ? readRequest(userId, approvedRequest) : undefined,
   ]);
   if (!found || !agent || isStopped(agent)) throw notGranted();
+  const saved = Object(approved?.input);
   const ownerApproved =
     approved?.status === "running" &&
     approved.agentId === agentId &&
-    approved.tool === DELEGATED_ANSWER_TOOL;
+    approved.tool === DELEGATED_ANSWER_TOOL &&
+    saved.id === input.id &&
+    saved.seen === input.seen &&
+    saved.decision === input.decision &&
+    saved.text === input.text;
   const permitted = (access: Parameters<typeof mayCall>[0]) => {
     const verdict = mayCall(access, found.toolbox, found.tool);
     return verdict === "run" || (verdict === "ask" && ownerApproved);
   };
   if (!permitted(agent)) throw notGranted();
-
   let item = await readExact(userId, input, agentId);
   if (item.source === "spec") {
     await refreshUnaccepted(userId, item.spec.repoId);
@@ -239,6 +243,16 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
     const choice = request.question?.choices.find(
       ({ value }) => value === text,
     );
+    if (
+      !ownerApproved &&
+      (decision === "always-allow" ||
+        (decision === "choice" && choice?.isLasting && !choice.isNo))
+    ) {
+      throw new ToolError(
+        "not_allowed",
+        "The owner must approve this specific lasting grant. Choose an offered one-time answer, or let the owner decide in Approvals.",
+      );
+    }
     if (
       (decision === "choice" && !choice) ||
       decision === "answer" ||

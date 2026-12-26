@@ -16,6 +16,7 @@ import {
   type ToolResult,
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
+import { renderToReadableStream } from "react-dom/server";
 import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import { asLines } from "../apps/mcp/approvals/as-lines";
@@ -2234,6 +2235,72 @@ test("a worker that waits for the owner's yes to a call of its own hears their a
   await look();
   expect(written(asking.id)).toHaveLength(1);
 });
+
+test.each([
+  ["yes", true],
+  ["no", true],
+  ["yes", false],
+  ["no", false],
+] as const)(
+  "the owner's machine hears Akira's %s and the task without private call inputs (waits first: %s)",
+  async (decision, waitsFirst) => {
+    const gate = issue("Fix the gate");
+    issue("A step of the other plan", { project: twin });
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const request = await callThatWaits();
+    const report = await machine();
+    if (waitsFirst) ok(await report(REPORT, waitsFor(run.id, request)));
+    const akira = await addAgent(database, "Akira");
+    await app.changePermissions(
+      OWNER,
+      akira,
+      { tool: "approvals_answer", setting: "allow" },
+      { tool: "approvals_get_approval", setting: "allow" },
+    );
+    const delegate = await app.findAgent(OWNER, akira);
+    if (!delegate) throw new Error("No delegated agent.");
+    const target = await callAs(delegate, "approvals_get_approval", {
+      id: request,
+    });
+    const { seen, seenToDeny } = JSON.parse(target.text).approval;
+    const result = await callAs(delegate, "approvals_answer", {
+      id: request,
+      seen: decision === "yes" ? seen : seenToDeny,
+      decision,
+      confirm: true,
+    });
+    expect(result).toMatchObject({ isError: false });
+    let delivered: string;
+    if (waitsFirst) {
+      await look();
+      expect(written(run.id)).toHaveLength(1);
+      delivered = written(run.id)[0] ?? "";
+    } else {
+      delivered = (
+        ok(await report(REPORT, waitsFor(run.id, request))) as {
+          content: string;
+        }
+      ).content;
+      expect(written(run.id)).toEqual([]);
+    }
+    expect(delivered).toContain(
+      decision === "yes"
+        ? "“Akira” for the owner approved"
+        : "“Akira” for the owner said no",
+    );
+    expect(delivered).toContain(`Task context:\n${taskOf(run)}`);
+    expect(delivered).toContain(`get_approval_result for ${request}`);
+    expect(delivered).not.toContain("Twin");
+    expect(delivered).not.toContain("Exact answer:");
+    expect((await runOf(gate)).agentId).toBeNull();
+    const requester = await app.findAgent(OWNER, muse);
+    if (!requester) throw new Error("No requesting agent.");
+    const receipt = await callAs(requester, ANSWER_TOOL.name, { request });
+    expect(receipt.text).toContain("Twin");
+    expect(receipt.text).toContain("Akira");
+  },
+);
 
 test("a no and a request that ran out are answers too, a reader hears them as well, and one that's answered already is said to the worker right away", async () => {
   const { task, report, author, reader } = await reported();
@@ -5383,13 +5450,71 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   expect(await statesOf()).toEqual([]);
   expect((await press(delegate, fresh.seen)).isError).toBeFalsy();
   await settle();
-  expect(taskOf(await runOf(gate))).toContain("Use the new hinge.");
+  const run = await runOf(gate);
+  expect(taskOf(run)).toContain("Use the new hinge.");
+  expect(run.text).toContain("“Akira” for the owner approved this task.");
   const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
   const [audit] = await delegatedAnswers(OWNER, id);
   expect(audit?.answer).toBe("Yes");
   expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({
     details: { tasks: [expect.objectContaining({ text: gate.description })] },
   });
+});
+
+test("Activity identifies and links two different delegated plans with the same answer", async () => {
+  issue("Fix the gate");
+  issue("Paint the shed", { project: twin });
+  await app.saveSettings(OWNER, {
+    workers: 2,
+    models: ["big"],
+    projects: [PICKED, { id: twin.id, name: twin.name, repo: IN_REPO }],
+  });
+  const akira = await addAgent(database, "Akira");
+  await app.changePermissions(OWNER, akira, {
+    tool: "approvals_answer",
+    setting: "allow",
+  });
+  const delegate = await app.findAgent(OWNER, akira);
+  if (!delegate) throw new Error("No delegated agent.");
+  const { CallRow } = await import(
+    "../apps/mcp/app/(modules)/activity/call-row"
+  );
+  const { listCalls } = await import("../apps/mcp/db/activity");
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  const ids = new Set<string>();
+  for (const plan of ["Launch", twin.name]) {
+    ok(await asMuse(ASK, { plan }));
+    const [pending] = await waiting(START_PLAN);
+    if (!pending) throw new Error("No pending plan.");
+    const { id } = pending;
+    ids.add(id);
+    const { seen } = await toldOf(id);
+    expect(
+      (
+        await callAs(delegate, "approvals_answer", {
+          id,
+          seen,
+          decision: "yes",
+          confirm: true,
+        })
+      ).isError,
+    ).toBeFalsy();
+    const [audit] = await delegatedAnswers(OWNER, id);
+    const call = (await listCalls(OWNER)).find(
+      ({ id }) => id === audit?.activityId,
+    );
+    if (!call || !audit) throw new Error("Missing Activity row.");
+    const stream = await renderToReadableStream(
+      await CallRow({ call, answered: audit }),
+    );
+    await stream.allReady;
+    const html = await new Response(stream).text();
+    expect(html).toContain(`href="/approvals/${id}"`);
+    expect(html).toContain(`Start the plan “${plan}”`);
+    expect(html).toContain(">Yes<");
+    expect(html).toContain("Akira");
+  }
+  expect(ids.size).toBe(2);
 });
 
 test("a delegated agent resumes a worker with the original question, task, and exact answer", async () => {
@@ -5655,6 +5780,15 @@ test.each([
           })
         ).isError,
       ).toBeFalsy();
+      if (tool === "google_drive_replace_in_doc") {
+        checked.mockRejectedValueOnce(
+          new ToolError("invalid_input", "The worker message was refused."),
+        );
+        await look();
+        expect((await runOf(gate)).state).toBe("asks");
+        expect(written(run.id)).toEqual([]);
+        checked.mockClear();
+      }
       await look();
       expect((await runOf(gate)).state).toBe("works");
       expect(checked).toHaveBeenCalledTimes(1);

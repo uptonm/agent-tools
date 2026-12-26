@@ -90,18 +90,38 @@ export async function changeSettings(
 }
 
 /** The owner's yes for one task. */
-export type Approved = Omit<typeof tasks.$inferSelect, "id" | "userId">;
+export type Approved = Omit<
+  typeof tasks.$inferSelect,
+  "id" | "userId" | "encryptedApprovedBy"
+> & { readonly approvedBy?: string | undefined };
+
+const taskApprover = (userId: string, issueId: string) =>
+  JSON.stringify(["task-approver", userId, issueId]);
 
 /** Every yes of this owner, by Linear's ID of the issue. */
 export async function approvals(
   userId: string,
 ): Promise<Map<string, Approved>> {
   const rows = await db().select().from(tasks).where(eq(tasks.userId, userId));
-  return new Map(rows.map((row) => [row.issueId, row]));
+  return new Map(
+    rows.map(({ encryptedApprovedBy, ...row }) => [
+      row.issueId,
+      {
+        ...row,
+        ...(encryptedApprovedBy !== null && {
+          approvedBy: unseal(
+            key(),
+            taskApprover(userId, row.issueId),
+            encryptedApprovedBy,
+          ),
+        }),
+      },
+    ]),
+  );
 }
 
 /** The text that a yes is for. */
-type Text = Pick<Approved, "issueId" | "version" | "plan">;
+type Text = Pick<Approved, "issueId" | "version" | "plan" | "approvedBy">;
 
 /** Saves a yes for each of these texts, all or none. A newer one replaces the one before. */
 export async function approve(
@@ -115,13 +135,24 @@ export async function approve(
   const said = { approvedAt, addedByRunId };
   await within
     .insert(tasks)
-    .values(texts.map((text) => ({ ...text, ...said, userId })))
+    .values(
+      texts.map(({ approvedBy, ...text }) => ({
+        ...text,
+        ...said,
+        userId,
+        encryptedApprovedBy:
+          approvedBy === undefined
+            ? null
+            : seal(key(), taskApprover(userId, text.issueId), approvedBy),
+      })),
+    )
     .onConflictDoUpdate({
       target: [tasks.userId, tasks.issueId],
       set: {
         ...said,
         version: sql`excluded.version`,
         plan: sql`excluded.plan`,
+        encryptedApprovedBy: sql`excluded.encrypted_approved_by`,
       },
     });
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "tasks" ADD COLUMN "encrypted_approved_by" text;

@@ -215,9 +215,11 @@ export const startPlan: DecisionKind<PlanToStart> = {
     if (!now) return undefined;
     if (now.version !== asked.version) throw changedSince("This plan");
     const { picked, adds, waiting } = now;
+    const [delegated] = await delegatedAnswers(asked.userId, asked.id);
     const texts = waiting.map((issue) => ({
       ...{ issueId: issue.id, version: versionOf(issue) },
       plan: picked.id,
+      approvedBy: delegated?.agentName,
     }));
     // In one step, and only while the queue is as they saw it.
     const isSaved = await savePlan(
@@ -478,7 +480,13 @@ export const failedTwice: DecisionKind<RunWords> = {
     if (!now) return undefined;
     if (now.version !== asked.version) throw changedSince("The task");
     const { version, plan, addedByRunId } = now.yes;
-    const text = { issueId: asked.about, version, plan };
+    const [delegated] = await delegatedAnswers(asked.userId, asked.id);
+    const text = {
+      issueId: asked.about,
+      version,
+      plan,
+      approvedBy: delegated?.agentName,
+    };
     // After every try so far, also in the same millisecond: none of them counts for the new ones.
     const last = now.tries.at(-1)?.endedAt?.getTime() ?? 0;
     const at = new Date(Math.max(Date.now(), last + 1));

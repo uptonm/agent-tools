@@ -56,6 +56,25 @@ const describeInput = (input: unknown): string =>
     .map(([name, value]) => `${wordsOf(name)}: ${value}`)
     .join(", ");
 
+/** The stored call can have private inputs. Use only its tool name as the label. */
+function answeredItem({ context, itemId }: DelegatedAnswer) {
+  const snapshot = Object(context && JSON.parse(context));
+  const spec = itemId.includes("/");
+  const label: unknown = spec
+    ? Object(snapshot.spec).path
+    : snapshot.kind === "tool-call"
+      ? Object(snapshot.call).tool
+      : snapshot.summary;
+  const address =
+    typeof snapshot.link === "string" ? URL.parse(snapshot.link) : null;
+  const href = spec
+    ? address?.pathname.startsWith("/specs/")
+      ? address.pathname
+      : undefined
+    : `/approvals/${itemId}`;
+  return { href, text: typeof label === "string" && label ? label : itemId };
+}
+
 /** Who did what, which way it came in, and how it went. */
 export async function CallRow({
   call,
@@ -72,6 +91,7 @@ export async function CallRow({
   const asked = errorCode === "approval_required" ? approval : null;
   const failure = asked ? null : errorMessage;
   const isUnfinished = errorCode === "unfinished";
+  const target = answered && answeredItem(answered);
   const { toolbox, tool } = (await findShownTool(call.tool)) ?? {};
   // Which one was read says little, and which one was changed says it all.
   const given = tool && tool.effect !== "read" ? describeInput(call.input) : "";
@@ -84,7 +104,9 @@ export async function CallRow({
       : { verb: "call", past: "called", what: "an unknown tool" };
   return (
     <ListRow
-      {...(asked === "waiting" && { href: `/approvals/${approvalId}` })}
+      {...(target?.href
+        ? { href: target.href }
+        : asked === "waiting" && { href: `/approvals/${approvalId}` })}
       lead={
         toolbox ? (
           <ToolboxTile service={toolbox.service} size={32} />
@@ -144,7 +166,10 @@ export async function CallRow({
           </span>
           {!toolbox && <Untrusted text={call.tool} />}
           {answered ? (
-            <Text text={answered.answer} />
+            <>
+              {target && <Text text={target.text} />}
+              <Text text={answered.answer} />
+            </>
           ) : (
             given && <Text text={given} />
           )}
