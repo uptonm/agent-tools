@@ -1168,8 +1168,8 @@ test("labels from before a rollback cannot carry over to newly approved text", a
   });
   // The old app saves the new yes without writing the labels column.
   await database.query(
-    "update tasks set version = $1, approved_at = now() where user_id = $2 and issue_id = $3",
-    [version, OWNER, task.id],
+    "update tasks set version = $1, approved_at = $2 where user_id = $3 and issue_id = $4",
+    [version, new Date(), OWNER, task.id],
   );
 
   const [plan] = await app.plansOf(OWNER);
