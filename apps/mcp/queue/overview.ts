@@ -398,7 +398,7 @@ export async function overview(userId: string) {
   const [
     isPaused,
     planRead,
-    { available: models, out, usage },
+    selection,
     runs,
     finished,
     cordonedMachines,
@@ -447,7 +447,13 @@ export async function overview(userId: string) {
     ];
   });
   return {
-    ...{ settings, isPaused, plans: planRead?.plans, models, runs: stoppable },
+    ...{
+      settings,
+      isPaused,
+      plans: planRead?.plans,
+      models: selection.available,
+      runs: stoppable,
+    },
     pickupHasMore: planRead?.pickupHasMore ?? false,
     finishedUnavailable: finished === undefined,
     heldPlans,
@@ -456,8 +462,9 @@ export async function overview(userId: string) {
       ({ capacity }) => capacity !== undefined,
     ),
     /** The models that are out of usage, each with when it has some again. */
-    out,
-    remaining: remainingUsage({ usage, now }),
+    out: selection.out,
+    remaining: remainingUsage(selection),
+    selection,
     /** How many tasks of each picked project are done. */
     done: new Map(
       [...done].map(([plan, { tasks }]) => [plan, tasks]),
@@ -520,6 +527,7 @@ async function stopOpenRun(run: Run, from: readonly RunState[], now: Date) {
 export const set = {
   async workers(userId: string, workers: number) {
     await saveSettings(userId, { workers });
+    lookSoon(userId);
   },
 
   async activatePools(userId: string) {
@@ -529,10 +537,20 @@ export const set = {
     lookSoon(userId);
   },
 
-  async pool(userId: string, pool: PoolName, change: PoolChange) {
-    if (change.kind === "add" || change.kind === "effort") {
-      const offered = await workersOf(userId).models([change.model]);
-      const model = offered.find(({ id }) => id === change.model);
+  async pool(
+    userId: string,
+    pool: PoolName,
+    change: PoolChange | { kind: "reset" },
+  ) {
+    if (
+      change.kind === "add" ||
+      change.kind === "effort" ||
+      change.kind === "replace"
+    ) {
+      const wanted =
+        change.kind === "replace" ? change.withModel : change.model;
+      const offered = await workersOf(userId).models([wanted]);
+      const model = offered.find(({ id }) => id === wanted);
       if (!model) {
         throw new ToolError(
           "invalid_input",
@@ -549,7 +567,10 @@ export const set = {
     }
     await changeSettings(userId, (saved) => {
       const pools = saved.pools ?? DEFAULT_POOLS;
-      const members = changePool(pools[pool], change);
+      const members =
+        change.kind === "reset"
+          ? DEFAULT_POOLS[pool]
+          : changePool(pools[pool], change);
       const problem = poolProblem(pool, members);
       if (problem) throw new ToolError("invalid_input", problem);
       return members === pools[pool]
