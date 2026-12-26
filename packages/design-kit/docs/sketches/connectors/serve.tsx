@@ -427,7 +427,11 @@ function ConnectorList() {
                   <h2>
                     <a href="/connectors/github">GitHub</a>
                   </h2>
-                  <p>Needs reauthorization</p>
+                  <p className="incident-state">
+                    <span className="chip status-chip" data-tone="reauthorize">
+                      Needs reauthorization
+                    </span>
+                  </p>
                 </div>
                 <Coverage total={grants.length} missing={2} />
               </header>
@@ -463,7 +467,12 @@ function ConnectorList() {
                     Home Connection
                   </a>
                 </h2>
-                <p>Offline · last seen 25 min ago</p>
+                <p className="incident-state">
+                  <span className="chip status-chip" data-tone="waiting">
+                    Offline
+                  </span>
+                  <span>Last seen 25 min ago</span>
+                </p>
               </div>
             </header>
             <div className="home-waiting">
@@ -600,7 +609,12 @@ function HomeDetail() {
         </span>
         <div>
           <h1>Home Connection</h1>
-          <p>Offline · last seen 25 min ago</p>
+          <p className="incident-state">
+            <span className="chip status-chip" data-tone="waiting">
+              Offline
+            </span>
+            <span>Last seen 25 min ago</span>
+          </p>
         </div>
       </header>
       <section className="detail-card">
