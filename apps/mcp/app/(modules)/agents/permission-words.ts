@@ -9,6 +9,10 @@ export const SETTINGS: (Option & { value: Setting })[] = [
   { value: "allow", label: "Allow", about: "Runs at once" },
 ];
 
+export const ASK_MOST = SETTINGS.filter(({ value }) => value !== "allow");
+
+export const NO_ALLOW = "No Allow here.";
+
 export const COLUMNS: { column: Column; label: string }[] = [
   { column: "reads", label: "Reads" },
   { column: "writes", label: "Writes" },

@@ -18,17 +18,23 @@ export function loadApi(connector: Connector): Promise<LoadedApi> | undefined {
   if (!connector.api) return undefined;
   let pending = loaded.get(connector);
   if (!pending) {
-    pending = connector.api().then(({ api }) => {
-      const tools = api.calls.map((call) =>
-        apiTool(api, connector.label, call),
-      );
-      return {
-        api,
-        tools,
-        byName: new Map(tools.map((tool) => [tool.name, tool])),
-        toolbox: { ...connector, apiTools: tools },
-      };
-    });
+    pending = connector.api().then(
+      ({ api }) => {
+        const tools = api.calls.map((call) =>
+          apiTool(api, connector.label, call),
+        );
+        return {
+          api,
+          tools,
+          byName: new Map(tools.map((tool) => [tool.name, tool])),
+          toolbox: { ...connector, apiTools: tools },
+        };
+      },
+      (error) => {
+        loaded.delete(connector);
+        throw error;
+      },
+    );
     loaded.set(connector, pending);
   }
   return pending;

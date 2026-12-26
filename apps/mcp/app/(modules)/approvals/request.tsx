@@ -8,6 +8,7 @@ import {
 } from "@agent-tools/design-kit";
 import { type ReactNode, useId } from "react";
 import { mayCall } from "../../../access/may-call";
+import { offersAlwaysAllow } from "../../../access/permissions";
 import { describeRequest } from "../../../approvals/decide";
 import { type FoundTool, findTool } from "../../../calls/run-tool";
 import { findAgent } from "../../../db/agents";
@@ -113,7 +114,7 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
             <Decide
               request={request}
               seen={isPaused ? undefined : seen}
-              canAlways={setting === "ask"}
+              canAlways={offersAlwaysAllow(setting, found.tool)}
               toolTitle={found.tool.title}
             />
           )}
@@ -186,6 +187,9 @@ const Decide = ({
         “Always allow” approves this one, and gives <Name text={agentName} /> a
         custom setting: “{toolTitle ?? titleOf(service, tool)}” on Allow. It
         then runs at once.
+        {tool.includes("_api_")
+          ? " Always allow counts for this version only."
+          : ""}
       </p>
     )}
     <div className={styles.buttons}>

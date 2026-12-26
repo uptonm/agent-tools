@@ -6,6 +6,8 @@ Every pull request shows what it changes and that it works. `bun run pull-reques
 
 **Never push to `main`.** Open a pull request. The lead merges it on GitHub. A worker that the queue started never merges one.
 
+API tools: [docs/all-api-tools.md](docs/all-api-tools.md#add-api-tools-to-a-connector).
+
 ## What it's for
 
 Mike's agents read and change things in every service that Mike uses. Agent Tools is the layer in between: it decides for each agent what that one may do. Every tool is on Off, Ask or Allow for it, by the tool's column, Reads or Writes, or by itself.
