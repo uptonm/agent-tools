@@ -126,6 +126,12 @@ export const labels = [
   label(75, "Area", null, { isGroup: true }),
   label(76, "api", null, { parent: { name: "Area" } }),
 ];
+export const taskLabels = {
+  light: label(77, "Light", eng, { parent: { name: "Difficulty" } }),
+  standard: label(78, "Standard", eng, { parent: { name: "Difficulty" } }),
+  hard: label(79, "Hard", eng, { parent: { name: "Difficulty" } }),
+  sensitive: label(80, "Sensitive", eng),
+};
 export type Label = (typeof labels)[number];
 
 interface Link {

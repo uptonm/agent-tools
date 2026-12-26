@@ -179,5 +179,5 @@
     "queue/tools",
     "repo-texts/tools"
   ],
-  "workers": ["calls/tool-context", "packages/t3-code"]
+  "workers": ["calls/tool-context", "home-box/call", "packages/t3-code"]
 }

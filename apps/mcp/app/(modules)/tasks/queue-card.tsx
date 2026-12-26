@@ -210,21 +210,6 @@ function OutOfUsage({ backAt }: { backAt: string }) {
   );
 }
 
-/**
- * What a model does right now, as the queue picks them: the first one with
- * usage left writes, and the next one of those reads. With one left, that one
- * does both.
- */
-function markOf(rows: readonly ModelRow[], { id, backAt }: ModelRow) {
-  if (backAt) return <OutOfUsage backAt={backAt} />;
-  const [writes, reads] = rows.filter((row) => !row.backAt);
-  if (writes?.id === id) {
-    return <Badge tone="accent">{reads ? "Writes" : "Writes and reads"}</Badge>;
-  }
-  if (reads?.id === id) return <Badge tone="info">Reads</Badge>;
-  return <Badge>Next in line</Badge>;
-}
-
 function Effort({
   row: { name, efforts, effort },
   onPick,
@@ -352,7 +337,7 @@ function Models({
   return (
     <Part
       title="Models"
-      help="The first one with usage left writes. The next one reads its pull request."
+      help="The queue chooses from the task’s pools and uses this order to break ties. Review waits for an eligible model from a different family."
       side={
         more &&
         more.length > 0 && <AddModel models={more} press={press.addModel} />
@@ -367,7 +352,7 @@ function Models({
                 lead={<span className={styles.place}>{at + 1}</span>}
                 title={row.shown}
                 subtitle={row.provider}
-                trail={markOf(rows, row)}
+                trail={row.backAt && <OutOfUsage backAt={row.backAt} />}
                 actions={
                   <>
                     <span className={styles.below} />

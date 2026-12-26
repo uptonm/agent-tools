@@ -653,10 +653,10 @@ ExecCondition=/usr/bin/test "${REMOTE_ADDR}" = <CLIENT_IP>
 ExecStart=/usr/bin/python3 /usr/local/libexec/agent-tools-t3-usage.py /absolute/path/to/t3
 StateDirectory=agent-tools-t3-usage
 StateDirectoryMode=0700
-StandardInput=null
+StandardInput=socket
 StandardOutput=socket
 StandardError=null
-RuntimeMaxSec=20s
+RuntimeMaxSec=38s
 NoNewPrivileges=yes
 ```
 
@@ -664,6 +664,12 @@ NoNewPrivileges=yes
 2. On the machine at home, run `agent-tools home-connection upgrade` once the release with this tool is available.
 3. On **Connectors → T3 Code**, connect T3 Code as above and save `<SERVER_IP>:<PORT>` under **Usage socket address**, using the values from the socket unit.
 4. On **Agents**, open the agent that you choose, expand **T3 Code**, and set **Read cached usage limits** to **Allow**.
+
+### T3 Code usage history
+
+For the owner's Usage page, the same relay runs `t3 usage cost` for the selected 7 or 30 days in UTC, using the command's temporary one-minute `diagnostics:read` session. The command revokes the session when it finishes. The relay saves only the aggregate report in its private state directory and reuses a fresh report for 15 minutes. When T3 Code is still refreshing a source, the relay tries once more after five seconds if there is time. The page shows any provisional report as stale and the next request checks again. If the command fails, the relay returns the last report for that range with its original dates and checked time. To extend an existing limits install, replace the script, apply the service settings above and run `sudo systemctl daemon-reload`.
+
+The history covers providers allowed under **Show in Usage** in that T3 Code environment. It contains distinct session counts by provider, daily model and provider totals, and cache savings where T3 Code could price them. Costs are API-equivalent USD estimates. Daily and model buckets omit session counts because a session can appear in several of them. Other T3 Code environments are outside this socket's coverage.
 
 ## Home Connection
 

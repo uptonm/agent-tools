@@ -6,6 +6,8 @@ import { readMachine } from "./operations/machine";
 import { readModels } from "./operations/models";
 import { usageLimits } from "./tools/usage-limits";
 
+export { usageLimits };
+
 /**
  * Worker scheduling uses the separate adapter in `workers.ts`.
  */

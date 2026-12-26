@@ -7,7 +7,11 @@ export const EVERY_PART = toolboxes.flatMap(partsOf).map(({ id }) => id);
 /** Those of Agent Tools itself. Each came after the presets that an owner had by then. */
 export const OWN_PARTS = ownToolboxes.map(({ service }) => service);
 
-/** Every tool that an owner-signed machine can get from the site. */
-export const MACHINE_TOOLS = toolboxes.flatMap(({ tools }) =>
-  tools.filter(({ name }) => name !== "artifacts_provision_r2"),
+/** Every tool from the site's boxes. */
+export const EVERY_TOOL = toolboxes.flatMap(({ tools }) => tools);
+
+/** Tools the owner's machine can call. */
+export const EVERY_MACHINE_TOOL = EVERY_TOOL.filter(
+  ({ name }) =>
+    name !== "artifacts_provision_r2" && name !== "tasks_raise_labels",
 );

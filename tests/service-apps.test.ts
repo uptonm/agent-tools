@@ -3,7 +3,7 @@ import { connectors } from "@agent-tools/catalog";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createClients, factsOn, stateOn, visible } from "./clients";
-import { MACHINE_TOOLS, OWN_PARTS } from "./every-part";
+import { EVERY_MACHINE_TOOL, OWN_PARTS } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { CLOUDFLARE_CLIENT } from "./fake-cloudflare-server";
 import { FAKE_DISCORD_APP } from "./fake-discord";
@@ -96,7 +96,7 @@ const withApp = connectors.filter(({ connection }) => connection?.app);
 const onlyWithApp = withApp.filter(({ connection }) => !connection?.byHand);
 const servicesIn = (names: string[]) =>
   new Set(names.map((name) => name.split("_")[0]));
-const machineServices = servicesIn(MACHINE_TOOLS.map(({ name }) => name));
+const machineServices = servicesIn(EVERY_MACHINE_TOOL.map(({ name }) => name));
 const ownMachineParts = OWN_PARTS.filter((part) => machineServices.has(part));
 
 test("a service whose app isn't set is nowhere, and can't be called by name", async () => {
@@ -183,7 +183,7 @@ test("with their apps set, every service is offered, and no page asks for one", 
   }
   const machine = await clients.createSignedInMachine();
   const { tools } = await clients.callMcp(await machine.token(), "x", {});
-  expect(tools).toHaveLength(MACHINE_TOOLS.length);
+  expect(tools).toHaveLength(EVERY_MACHINE_TOOL.length);
   expect(tools.some(({ name }) => name === "artifacts_provision_r2")).toBe(
     false,
   );

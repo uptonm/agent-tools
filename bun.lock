@@ -19,6 +19,7 @@
       "dependencies": {
         "@agent-tools/catalog": "workspace:*",
         "@agent-tools/internal": "workspace:*",
+        "@agent-tools/t3-code": "workspace:*",
         "zod": "4.6.7",
       },
     },

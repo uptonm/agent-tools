@@ -17,7 +17,7 @@ import {
   waysOn,
 } from "./clients";
 import { appsOfCases, CONNECTOR_CASES } from "./connector-cases";
-import { MACHINE_TOOLS } from "./every-part";
+import { EVERY_MACHINE_TOOL } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -101,7 +101,7 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
     mcp.tools.find((tool) => tool.name === name)?.annotations;
   // Every machine tool from the services available on this deployment.
   expect(mcp.tools.map(({ name }) => name)).toEqual(
-    MACHINE_TOOLS.map(({ name }) => name).filter(
+    EVERY_MACHINE_TOOL.map(({ name }) => name).filter(
       (name) => !/^(google|github|cloudflare)_/.test(name),
     ),
   );
