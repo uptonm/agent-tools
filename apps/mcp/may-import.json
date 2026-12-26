@@ -93,7 +93,6 @@
     "repo-texts/read",
     "repo-texts/unaccepted",
     "server",
-    "services/words",
     "texts/in-short"
   ],
   "jobs": [

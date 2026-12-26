@@ -30,7 +30,7 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 - Every section has its own link, for a task or a message.
 - **A diagram written in Mermaid is drawn,** in its place in the text. **Not built yet:** today you see how it's written.
 - You can't type in a spec here. Ask an agent, or change the file in the repo.
-- **An agent gets the same text as you:** the one on the main branch. If a change to it waits for you, the agent hears that, and not what. Only an agent that you let [read Approvals](agent-identities.md#an-agent-that-reads-approvals) sees the change there, and it still builds by the main branch.
+- **An agent gets the same text as you:** the one on the main branch. If a change to it waits for you, the agent hears that, and not what. Only an agent that you let [read Approvals](agent-identities.md#an-agent-that-reads-approvals) sees the change there, next to the text on the main branch, and hears that it isn't approved. That's for telling you what waits: it still builds by the main branch. Those Reads start Off, and on Ask you see the whole answer first.
 - **When the App can't see a repo any more,** its specs leave the list.
 
 ### How a change becomes true

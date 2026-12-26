@@ -101,9 +101,15 @@ afterAll(async () => {
   await stop?.();
 });
 
-const reads = (setting: Setting): Change => ({
+const column = (setting: Setting): Change => ({
   ...{ part: "approvals", column: "reads", setting },
 });
+
+/** The column, and then "Turn on these 2" in its row: neither tool goes by the column alone. */
+const reads = (setting: Setting): Change[] => [
+  column(setting),
+  ...TOOLS.map((tool) => ({ tool, setting })),
+];
 
 beforeEach(async () => {
   for (const table of [
@@ -119,7 +125,7 @@ beforeEach(async () => {
   akira = await addAgent(database, "Akira");
   muse = await addAgent(database, "Muse");
   await app.resetPermissions(OWNER, akira, NOTHING);
-  await app.changePermissions(OWNER, akira, reads("allow"));
+  await app.changePermissions(OWNER, akira, ...reads("allow"));
   await app.changePermissions(
     ...([OWNER, muse] as const),
     ...columnsOf("linear", "allow", "ask"),
@@ -259,7 +265,8 @@ async function getThrough(waitsFor: string): Promise<string[]> {
   // Every tool by its name, however many it has.
   await app.setToolList(OWNER, stranger, "all");
   await app.setToolList(OWNER, onOff, "all");
-  await app.changePermissions(OWNER, onOff, reads("off"));
+  // A column by itself turns on neither of them.
+  await app.changePermissions(OWNER, onOff, column("allow"));
   for (const [who, id] of Object.entries({ stranger, onOff })) {
     const client = await connectAs(await callerOf(id));
     const { tools } = await client.listTools();
@@ -308,11 +315,11 @@ test("the check above finds it when the permissions are passed by", async () => 
 
 test("on Ask the owner is asked first, one tool can be allowed alone, and a pause stops both", async () => {
   await comment();
-  await app.changePermissions(OWNER, akira, reads("ask"));
+  await app.changePermissions(OWNER, akira, ...reads("ask"));
   expect(await callOf(akira, LIST)).toMatchObject({
     error: { code: "approval_required" },
   });
-  await app.changePermissions(OWNER, akira, reads("off"), {
+  await app.changePermissions(OWNER, akira, ...reads("off"), {
     ...{ tool: LIST, setting: "allow" },
   });
   expect((await list()).pending).toMatchObject([
@@ -343,7 +350,7 @@ test("a call that waits: who asked, what it would do, since when, and the exact 
   expect(one).toEqual({
     ...{ id, kind: "tool-call", state: "waiting", askedBy: [MUSE] },
     summary:
-      "Comment on issue: “comment on issue ENG-18”, with “body: 40 characters”",
+      "Comment on issue: “comment on issue ENG-18” With: “issue: ENG-18, body: 40 characters”",
     since: expect.any(String),
     waitingFor: "3 hours",
     endsAt: expect.any(String),
@@ -622,7 +629,7 @@ test("when a service asks the owner itself, the line says who that is and what i
     id: saved?.id,
     askedBy: [{ name: "Linear" }, MUSE],
     summary:
-      "Linear asks: “Let them all read it? 40 people get a mail.” About: Comment on issue: “comment on issue ENG-18”, with “body: 40 characters”",
+      "Linear asks: “Let them all read it? 40 people get a mail.” About: Comment on issue: “comment on issue ENG-18” With: “issue: ENG-18, body: 40 characters”",
   });
   expect(await get(saved?.id)).toMatchObject({
     call: { serviceAsks: { from: "Linear", answers: ["Yes", "No"] } },
@@ -643,6 +650,49 @@ test("a change to a text is told by what's different, also far into a long parag
   );
   expect(changeInShort("One.\n", "One.\n\n")).toBe(
     "Only empty lines or spaces are different.",
+  );
+});
+
+test("two changes to the same thing are told apart by what they change", async () => {
+  const changes = [
+    { assignee: "Ada" },
+    { priority: "urgent" },
+    { title: "“Hi” ".repeat(40), state: "Done" },
+  ];
+  for (const change of changes) {
+    requestIn(
+      await callOf(muse, "linear_update_issue", {
+        ...{ issue: "ENG-18", ...change, confirm: true },
+      }),
+    );
+  }
+  const { pending } = await list();
+  const summaries = pending.map(({ summary }) => summary);
+  expect(new Set(summaries).size).toBe(3);
+  const does = "Update issue: “update issue ENG-18” With: “issue: ENG-18, ";
+  expect(summaries[2]).toBe(`${does}assignee: Ada”`);
+  expect(summaries[1]).toBe(`${does}priority: urgent”`);
+  // A long value takes no other's place, and can't end the quotes.
+  expect(summaries[0]).toStartWith(`${does}title: 'Hi' 'Hi'`);
+  expect(summaries[0]).toEndWith("…, state: Done”");
+});
+
+test("with many long inputs, each is still named, with less of it", () => {
+  const names = Array.from({ length: 12 }, (_, at) => `input${at}`);
+  const tool = defineTool({
+    name: "discord_invented_change",
+    description: "",
+    effect: "write",
+    careful: false,
+    input: z.strictObject(
+      Object.fromEntries(names.map((name) => [name, z.string()])),
+    ),
+    action: () => "change it",
+    run: async () => "Changed.",
+  });
+  const input = Object.fromEntries(names.map((name) => [name, "x".repeat(99)]));
+  expect(inputsOf({ input }, tool)).toBe(
+    names.map((name) => `${name}: ${"x".repeat(30)}…`).join(", "),
   );
 });
 
@@ -897,6 +947,41 @@ test("a suggestion for a repo that goes away between two reads is left out, and 
   }
 });
 
+test("a repo that goes away while several read at once leaves nothing behind", async () => {
+  const { id, decision } = await suggestion();
+  await app.settleSpecs.run(new Date());
+  await later();
+  repo.isListed = false;
+  // Agents, and the owner's own look among them. Only one of them asks GitHub.
+  await Promise.all([list(), list(), app.lookAtSpecs(OWNER), list(), list()]);
+  const { pending } = await list();
+  expect(pending.map((each) => each.id)).not.toContain(decision);
+  await app.settleSpecs.run(new Date());
+  expect(await statusIn("suggestions", id)).toBe("gone");
+  expect(await statusIn("decisions", decision)).toBe("gone");
+});
+
+test("when what no longer fits can't be taken out, the next look does it", async () => {
+  const { id, decision } = await suggestion();
+  await app.settleSpecs.run(new Date());
+  await later();
+  repo.isListed = false;
+  // The owner's look finds that the repo is gone, and then the database fails.
+  await database.query("alter table suggestions rename to suggestions_away");
+  try {
+    await expect(app.lookAtSpecs(OWNER)).rejects.toThrow();
+  } finally {
+    await database.query("alter table suggestions_away rename to suggestions");
+  }
+  expect(await statusIn("suggestions", id)).toBe("waiting");
+  expect((await list()).pending).toEqual([]);
+  // As the clock does, also within the minute in which nobody asks GitHub again.
+  expect(await app.settleSpecs.due(new Date())).not.toBeNull();
+  await app.settleSpecs.run(new Date());
+  expect(await statusIn("suggestions", id)).toBe("gone");
+  expect(await statusIn("decisions", decision)).toBe("gone");
+});
+
 // On Ask, the owner says yes to the words themselves.
 
 /** What the owner's page shows of a request. */
@@ -915,7 +1000,7 @@ const askFor = async (tool: string, input: object = {}) =>
 
 test("on Ask, the owner sees the whole answer first, and the agent gets exactly that", async () => {
   const mail = await comment();
-  await app.changePermissions(OWNER, akira, reads("ask"));
+  await app.changePermissions(OWNER, akira, ...reads("ask"));
   const asked = await callOf(akira, GET, { id: mail });
   // Nothing of it before the yes, and only that it waits.
   expect(JSON.stringify(asked)).not.toContain("plumber");
@@ -942,7 +1027,7 @@ test("on Ask, the owner reads each hidden character, and the agent gets what the
     String.fromCodePoint(0xe0000 + letter.charCodeAt(0)),
   );
   const mail = await comment(`Pay the plumber.${unseen.join("")}`);
-  await app.changePermissions(OWNER, akira, reads("ask"));
+  await app.changePermissions(OWNER, akira, ...reads("ask"));
   const id = await askFor(GET, { id: mail });
   const { seen, preview } = await shownFor(id);
   const codes = "[U+E006F U+E0062 U+E0065 U+E0079]";
@@ -958,7 +1043,7 @@ test("on Ask, the owner reads each hidden character, and the agent gets what the
 
 test("on Ask, what came after the owner looked isn't let out by their yes", async () => {
   await write({ text: "Plug in the cable" });
-  await app.changePermissions(OWNER, akira, reads("ask"));
+  await app.changePermissions(OWNER, akira, ...reads("ask"));
   const id = await askFor(LIST);
   const before = await shownFor(id);
   expect(before.preview).toContain("Plug in the cable");
@@ -986,19 +1071,55 @@ test("on Ask, what came after the owner looked isn't let out by their yes", asyn
   expect(asLines(got)).toBe(preview);
 });
 
-test("on Ask, what's too long for the owner to read isn't asked, and says nothing of it", async () => {
-  const short = await write({ text: "Plug in the cable" });
+test("on Ask, the agent can't tell what waits, what doesn't and what's too long to read", async () => {
+  const there = await write({ text: "Plug in the cable" });
   repo.push({
     "docs/specs/long.md": `# Long\n\n${"secret words ".repeat(3_000)}`,
   });
   await later();
-  await app.changePermissions(OWNER, akira, reads("ask"));
-  const refused = await callOf(akira, GET, {
-    id: `${repo.id}/docs/specs/long.md`,
-  });
-  expect(refused).toMatchObject({ error: { code: "invalid_input" } });
-  expect(JSON.stringify(refused)).not.toContain("secret words");
-  requestIn(await callOf(akira, GET, { id: short }));
+  const before = await saved();
+  await app.changePermissions(OWNER, akira, ...reads("ask"));
+  const wanted = [
+    there,
+    crypto.randomUUID(),
+    `${repo.id}/docs/specs/long.md`,
+    `${repo.id}/docs/specs/none.md`,
+  ];
+  const asked: string[] = [];
+  const heard = new Set<string>();
+  for (const id of wanted) {
+    const result = await callOf(akira, GET, { id });
+    const request = requestIn(result);
+    asked.push(request);
+    heard.add(JSON.stringify(result).replaceAll(request, "its ID"));
+    heard.add(JSON.stringify(await resultOf(request)));
+  }
+  // The same words for all of them: that it waits, and how to ask for the answer.
+  expect(heard.size).toBe(2);
+  // Nothing was looked up yet that a time could tell either.
+  const { rows } = await database.query("select looked_at from repo_looks");
+  expect(Date.now() - rows[0].looked_at.getTime()).toBeGreaterThan(3_000_000);
+  expect((await saved()).slice(1)).toEqual(before.slice(1));
+
+  // Only the owner sees why there's nothing to say yes to, and a yes made up for it lets nothing out.
+  const why = ["Nothing with this ID waits", "characters are too many"];
+  for (const [at, words] of [
+    [1, why[0]],
+    [2, why[1]],
+    [3, why[0]],
+  ] as const) {
+    const id = asked[at] ?? "";
+    await expect(shownFor(id)).rejects.toThrow(words);
+    await expect(app.approve(OWNER, id, "made up")).rejects.toThrow(words);
+    expect(JSON.stringify(await resultOf(id))).not.toMatch(
+      /Nothing with|too many|secret words/,
+    );
+    expect(await statusIn("approvals", id)).toBe("waiting");
+    expect((await app.deny(OWNER, id)).status).toBe("denied");
+    expect(await resultOf(id)).toMatchObject({ output: { status: "denied" } });
+  }
+  const { seen } = await shownFor(asked[0] ?? "");
+  expect((await app.approve(OWNER, asked[0] ?? "", seen)).status).toBe("done");
 });
 
 test("in what the owner reads, no text can look like the next thing in the answer", () => {

@@ -50,35 +50,42 @@ function givenIn(input: unknown, tool: Tool): [string, unknown][] {
   });
 }
 
-/** As many characters of one input as a line has room for, so that a long one leaves room for the others. */
-const MOST_OF_ONE = 80;
+/** As many characters of one input as a line has room for. With many inputs, each gets less, so that none is missing. */
+const MOST_OF_ONE = [80, 30, 10];
+const MOST_OF_ALL = 600;
 
-const cut = (text: string) => {
+const cut = (text: string, most: number) => {
   const characters = Array.from(text);
-  return characters.length > MOST_OF_ONE
-    ? `${characters.slice(0, MOST_OF_ONE).join("")}…`
+  return characters.length > most
+    ? `${characters.slice(0, most).join("")}…`
     : text;
 };
 
 /**
- * "issue: ENG-18, limit: 5". A private text is only there with its length, as
- * in the activity log. What the tool's `action` says already is left out.
- * Undefined when nothing is left.
+ * "issue: ENG-18, priority: 1": every input by its name. A tool's `action` can
+ * leave out what the call changes, and a read has none. A private text is only
+ * there with its length, as in the activity log. Undefined without any input.
  */
 export function inputsOf(
   { input }: Pick<SavedRequest, "input">,
   tool: Tool,
-  action = "",
 ): string | undefined {
-  const parts = givenIn(input, tool).flatMap(([key, value]) => {
-    const { notShown } = Object(value) as { notShown?: string };
-    const isPrivate = tool.privateInputs?.includes(key);
-    const text = textOf(value);
-    if (notShown) return [`${key}: ${notShown}`];
-    if (isPrivate) return [`${key}: ${text.length} characters`];
-    return ` ${action} `.includes(` ${text} `) ? [] : [`${key}: ${cut(text)}`];
-  });
-  return parts.length > 0 ? parts.join(", ") : undefined;
+  const given = givenIn(input, tool);
+  if (given.length === 0) return undefined;
+  const lines = MOST_OF_ONE.map((most) =>
+    given
+      .map(([key, value]) => {
+        const { notShown } = Object(value) as { notShown?: string };
+        const isPrivate = tool.privateInputs?.includes(key);
+        const { length } = textOf(value);
+        const shown = isPrivate
+          ? `${length} characters`
+          : cut(textOf(value), most);
+        return `${key}: ${notShown ?? shown}`;
+      })
+      .join(", "),
+  );
+  return lines.find(({ length }) => length <= MOST_OF_ALL) ?? lines.at(-1);
 }
 
 /**

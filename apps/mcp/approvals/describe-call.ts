@@ -26,6 +26,21 @@ function inPlainSight(value: unknown): unknown {
 }
 
 /**
+ * What makes the answer that the owner sees before their yes. Only for a read
+ * that hands out words that they have approved nowhere.
+ */
+const answerToShow = ({ toolbox, tool }: FoundTool) =>
+  isOwn(toolbox) && tool.effect === "read" ? toolbox.answerToShow : undefined;
+
+/**
+ * Whether describing the call looks up what its agent may only have after the
+ * owner's yes. Then nobody may do that while the agent waits for a reply: that
+ * something isn't there, or is too long, would already say something about it.
+ */
+export const isForOwnerFirst = (found: FoundTool): boolean =>
+  answerToShow(found) !== undefined;
+
+/**
  * What a write would do as things are now, for whoever approves it. Throws when
  * it couldn't run. Nothing is looked up for a read, and there's nothing to say:
  * the page shows its name and what it asks for. Only a read that hands out
@@ -34,15 +49,15 @@ function inPlainSight(value: unknown): unknown {
  */
 export async function describeCall(
   caller: CalledBy,
-  { toolbox, tool }: FoundTool,
+  found: FoundTool,
   input: unknown,
   request?: string,
 ): Promise<CallSummary> {
-  if (isOwn(toolbox) && toolbox.answerToShow && tool.effect === "read") {
+  const { toolbox, tool } = found;
+  const makeAnswer = answerToShow(found);
+  if (makeAnswer) {
     const about = { userId: caller.userId, request };
-    const answer = inPlainSight(
-      await toolbox.answerToShow(tool.name, input, about),
-    );
+    const answer = inPlainSight(await makeAnswer(tool.name, input, about));
     const preview = asLines(answer);
     refuseUnreadable(preview);
     return { preview, answer };

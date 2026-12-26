@@ -2,7 +2,7 @@ import { type Tool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { exactCall, inputsOf } from "../approvals/exact-call";
 import { actionOf, findWaiting, isLate } from "../approvals/look";
-import { findShownTool } from "../calls/run-tool";
+import { findShownTool, titleShown } from "../calls/run-tool";
 import { isCliPlace } from "../db/sign-ins";
 import {
   askerOf,
@@ -22,7 +22,6 @@ import {
 } from "../repo-texts/unaccepted";
 import { ownAddress } from "../server/own-address";
 import { lengthOf } from "../server/time";
-import { titleOf } from "../services/words";
 import { beginningOf, changeInShort } from "../texts/in-short";
 import { listWaiting, type Request } from "./list";
 import { inOrder, nameOfPlace, type Place, placeFor, placeIn } from "./place";
@@ -73,18 +72,25 @@ const waitingSince = (since: Date | null) => ({
 
 const pageOf = (id: string) => `${ownAddress()}/approvals/${id}`;
 
-function requestItem(request: Request, tool: Tool | undefined): Item {
+/** What a call would do, and with which inputs: an action such as "update issue ENG-18" doesn't say what changes. */
+async function callInShort(request: Request, tool: Tool | undefined) {
+  const { service, tool: name } = request;
+  const title = (await titleShown(service, name)) ?? name;
+  const action = actionOf(request, tool);
+  // All of them are there, however long the line gets by that.
+  const inputs = tool && inputsOf(request, tool);
+  const given = inputs && quoted(inputs, Number.POSITIVE_INFINITY);
+  if (!action) return given ? `${title}: ${given}` : title;
+  const does = `${title}: ${quoted(action, MOST_ACTION)}`;
+  return given ? `${does} With: ${given}` : does;
+}
+
+async function requestItem(
+  request: Request,
+  tool: Tool | undefined,
+): Promise<Item> {
   const { id, agentName, agentReturnsTo, createdAt, expiresAt } = request;
-  // The action of an API's tool only names its group.
-  const fromApi = tool?.fromApi && tool;
-  const title = fromApi?.title ?? titleOf(request.service, request.tool);
-  const action = fromApi ? undefined : actionOf(request, tool);
-  // "update issue ENG-18" alone doesn't say what would change.
-  const given = tool && inputsOf(request, tool, action);
-  const said = [action, given].flatMap((text) =>
-    text ? [quoted(text, MOST_ACTION)] : [],
-  );
-  const call = said.length > 0 ? `${title}: ${said.join(", with ")}` : title;
+  const call = await callInShort(request, tool);
   const agent = agentAt(agentName, agentReturnsTo);
   // Then the owner decides about the service's question, and not only about the call.
   const { question, changedAt } = request;
@@ -285,7 +291,10 @@ async function inFull(userId: string, id: string) {
   const found = await findWaiting(userId, id);
   if (found) {
     const { request, tool } = found;
-    return { ...requestItem(request, tool), call: exactCall(request, tool) };
+    return {
+      ...(await requestItem(request, tool)),
+      call: exactCall(request, tool),
+    };
   }
   const decision = await findDecision(userId, id, LOOKS);
   return decision && ["waiting", "stuck"].includes(decision.status)

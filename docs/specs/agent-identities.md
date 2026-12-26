@@ -104,11 +104,12 @@ One of your agents can look after the others for you, such as Akira, which check
 | `approvals_list_pending` | Everything that waits for you: calls on Ask, plans to start, workers' questions, agents' tasks and questions, suggested changes to specs, specs that you haven't accepted, and what the queue needs you for. Each with who asked, what it is in plain words, since when it waits, and its link |
 | `approvals_get_approval` | One of them in full, such as the exact call, or a plan with the text of each task |
 
-- **They start on Off** for every agent and in every preset, like any new part. You turn them on for one agent on its page.
+- **They start on Off** for every agent and in every preset, like any new part. You turn them on for one agent on its page. The row's Reads alone turns on neither: open the row and set each one, or press **Turn on these 2**, which gives both what Reads is on.
 - **It reads others' words that you haven't approved,** also where its own Reads are off: a mail that another agent wants to send, or a spec that somebody pushed. The row says so. They're marked as data, and that's no protection. So give it to an agent that may do little by itself.
 - **It gets no more than you see:** of a secret only its length, and of a file only its size. What's there now, which a request shows you next to the call, it doesn't get.
-- **On Ask, you say yes to the words themselves.** The request shows you the whole answer, and the agent gets exactly that one. If something changes in between, you're shown the new answer first. What's too long for you to read there, it can't ask for.
-- **The list says what you have to decide:** the service and its question, what a change to a spec takes out and puts in, and what a suggestion would change and why. Long texts are cut there, and are whole in the second tool.
+- **On Ask, you say yes to the words themselves.** The request shows you the whole answer, and the agent gets exactly that one. If something changes in between, you're shown the new answer first.
+- **Until your yes, the agent hears only that it waits.** That's the same for something that waits, something that doesn't, and something too long to read. Your page says when there's nothing to say yes to, and then you can only deny it.
+- **The list says what you have to decide:** what a call would change, the service and its question, what a change to a spec takes out and puts in, and what a suggestion would change and why. Long texts are cut there, and are whole in the second tool.
 - **No tool answers.** There's none to approve, deny, or answer with, on MCP or the CLI, and there won't be one: an agent could say yes to its own call.
 - **Reading changes nothing of what waits.** What's over by then, such as a call whose connection is another one now, is only left out of the answer. It ends when you open Approvals, or by itself in the background.
 - **When a plan waits, it says who asked first:** an agent, a machine, or you with the button on Tasks. For one that has waited since before that was kept, it says that nobody noted it.
