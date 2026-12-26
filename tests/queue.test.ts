@@ -304,6 +304,7 @@ beforeEach(async () => {
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
     ...["activity", "approvals"],
+    ...["repo_texts", "repo_looks", "repo_folders"],
   ]) {
     await database.query(`delete from ${table}`);
   }
@@ -2710,6 +2711,9 @@ test("a paused Unnamed sign-in can report as a worker and reader on its own runs
   });
   await app.resumeAgents(OWNER);
   ok(await call("specs_list_specs", {}));
+  expect(
+    errorOf(await call("specs_get_spec", { spec: "77/docs/specs/missing.md" })),
+  ).toBe("not_found");
   ok(await call(ADD, add));
   expect(issues.some(({ title }) => title === add.title)).toBe(true);
   ok(await call(REPORT, { ...fine(worker.id), pullRequest: pull(3) }));
