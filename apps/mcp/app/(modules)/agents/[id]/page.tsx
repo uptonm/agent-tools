@@ -139,8 +139,10 @@ async function Allowed({
         href: pathFor(id, connector.service),
         tools: loaded.tools.length,
         groups: groups.length,
-        on: groups.filter(({ calls }) =>
-          calls.some((call) => settingFor(permissions, call) !== "off"),
+        on: groups.filter((group) =>
+          group.calls.some(
+            (call) => settingFor(permissions, call, group.mostIs) !== "off",
+          ),
         ).length,
         pending: groups.reduce((sum, { pending }) => sum + pending.length, 0),
       };

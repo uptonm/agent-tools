@@ -173,7 +173,7 @@ Nobody reads 7,476 calls. The rules are short, everything unsure is a Write, and
 | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
 | GET or HEAD, or a GraphQL query                                                                                    | **Reads**                               |
 | The same, when the first word of its title is a verb that changes something: "Activate", "Generate", "Run", "Send" | **Writes,** with "May change something" |
-| POST, when its title starts with a reading verb **and** its path ends in one: "Query metrics" at `/query`          | **Reads**                               |
+| POST, when its title starts with a reading verb **and** its path ends in one: "Search metrics" at `/search`        | **Reads**                               |
 | Everything else                                                                                                    | **Writes**                              |
 
 - **The verb counts only as the first word of the title.** Labels in front, such as `Deprecated:`, `[Deprecated]` or `Closed -`, are skipped, and a trailing `s` is ignored, so "Generates" is `generate`. The last part of a path also holds nouns: "List issue fields" and "Get a domain's transfer status" are Reads.
@@ -413,11 +413,11 @@ What every one of them has:
 For whoever builds the next ones. Copy Spotify.
 
 1. **Write the four files** next to the connector: `api/config.ts`, `api/groups.ts`, `api/never.ts`, and `api/send.ts`. `ours` lists each call that a tool of ours already makes. `never` returns why a call must not exist. The generator asks `never` with the template, such as `/users/{user_id}`, and the runner asks it again with the real path, such as `/users/@me`.
-2. **Cut the groups** in `groups.ts`. A group's name starts with the service and never changes. A group that must not be on Allow has `mostIs: "ask"`.
+2. **Cut the groups** in `groups.ts`. A group's name is `[a-z0-9/-]`, starts with the service, and never changes. A group that must not be on Allow has `mostIs: "ask"`.
 3. **Run** `bun run api-tools <service>`. It writes `calls.json` with `leftOut` and one line for each call, plus `names.json`, `description.json` and `odd-reads.json`. Read the printed lists. Go through `oddReads` once by hand, and put what changes something in `writeGets`, each with a reason.
 4. **Pass `leftOut` on** in `api/index.ts`, as Spotify does. A connector that forgets it does not type-check.
-5. **Leave out a GET that gives out a key,** unless `safe` lists it with a reason. Name a POST that only looks in `readPosts`, each with a reason. Name a GET that changes something in `writeGets`, each with a reason. A path input is a string or a number. A body the reader cannot read, or a required header without one fixed value, is left out. A required header is sent only when `headers` names it, and never `Authorization`, `Cookie`, `Host` or a method override. Several official descriptions go in `urls`. A path such as `{id}:verb` is kept as it is.
-6. **Hide a field** that is only a secret for this service with `secretField`.
+5. **Leave out a GET that gives out a key,** unless `safe` lists it with a reason. Name a POST that only looks in `readPosts`, each with a reason. A POST whose title or path says `query` or `graphql` is a Write unless it stands there. A `readPosts` call whose input is a command, SQL, a program or GraphQL text fails the generator. Name a GET that changes something in `writeGets`, each with a reason. A path input is a string or a number. A body the reader cannot read, or a required header without one fixed value, is left out. A required header is sent only when `headers` names it, and never `Authorization`, `Cookie`, `Host` or a method override. Several official descriptions go in `urls`. A path such as `{id}:verb` is kept as it is.
+6. **Hide a field** that is only a secret for this service with `secretField`. Plain `key` and `value` stay visible until then.
 7. **Load it** from the connector with `api: () => import("./api").then(...)`.
 8. **An update** is `bun run api-tools <service> --update`. What came or changed is Off.
 

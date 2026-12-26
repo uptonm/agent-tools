@@ -14,7 +14,7 @@ import { Choice } from "../../../../design/choice";
 import { Page, PageTitle, Stack } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
-import { SETTINGS } from "../permission-words";
+import { ASK_MOST, NO_ALLOW, SETTINGS } from "../permission-words";
 import { setApiPermission } from "./action";
 import { ApiBulk } from "./bulk";
 import { customFor, pathFor, settingFor, toolsFor, type Wanted } from "./model";
@@ -43,6 +43,7 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
       <input type="hidden" name="agent" value={agent} />
       <input type="hidden" name="service" value={service} />
       <input type="hidden" name="version" value={loaded.api.update} />
+      <input type="hidden" name="upTo" value={loaded.api.update} />
     </>
   );
   const form = (children: ReactNode) => (
@@ -140,8 +141,18 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
                   />
                   <div className={styles.groupDetails}>
                     {group.note && <p>{group.note}</p>}
+                    {group.mostIs === "ask" && <p>{NO_ALLOW}</p>}
                     {group.carefulWords.length > 0 && (
                       <p>{group.carefulWords.join(" · ")}</p>
+                    )}
+                    {group.pending.length > 0 && (
+                      <ul>
+                        {group.pending.map((call) => (
+                          <li key={call.name}>
+                            {call.title} <InlineCode>{call.name}</InlineCode>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                     {group.needs.length > 0 && (
                       <p>Needs {group.needs.join(", ")}</p>
@@ -167,7 +178,9 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
                               <Choice
                                 label={`${column} of ${group.label}`}
                                 name="setting"
-                                options={SETTINGS}
+                                options={
+                                  group.mostIs === "ask" ? ASK_MOST : SETTINGS
+                                }
                                 chosen={group.chosen[column]}
                               />
                             </>,
@@ -231,8 +244,20 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
                           <Choice
                             label={call.title}
                             name="setting"
-                            options={SETTINGS}
-                            chosen={settingFor(permissions, call)}
+                            options={
+                              loaded.api.config.groups.find(
+                                ({ name }) => name === call.group,
+                              )?.mostIs === "ask"
+                                ? ASK_MOST
+                                : SETTINGS
+                            }
+                            chosen={settingFor(
+                              permissions,
+                              call,
+                              loaded.api.config.groups.find(
+                                ({ name }) => name === call.group,
+                              )?.mostIs,
+                            )}
                           />
                         </>,
                       )}

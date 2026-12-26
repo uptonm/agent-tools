@@ -5,12 +5,21 @@ import {
   OFF,
   type Permissions,
   settingOf,
+  withinMost,
 } from "../../../../access/permissions";
 
-export const settingFor = (permissions: Permissions, call: ApiCall) =>
+export const settingFor = (
+  permissions: Permissions,
+  call: ApiCall,
+  mostIs?: "ask",
+) =>
   settingOf(permissions, undefined, columnOf(call), {
     name: call.name,
-    fromApi: call,
+    fromApi: {
+      group: call.group,
+      since: call.since,
+      ...(mostIs && { mostIs }),
+    },
   });
 
 export const customFor = (permissions: Permissions, call: ApiCall) =>
@@ -37,7 +46,11 @@ export function groupsFor({ api }: LoadedApi, permissions: Permissions) {
         pending,
         reads,
         writes: calls.length - reads,
-        chosen: chosen ?? OFF,
+        chosen: {
+          reads: withinMost((chosen ?? OFF).reads, group.mostIs),
+          writes: withinMost((chosen ?? OFF).writes, group.mostIs),
+          upTo: chosen?.upTo ?? 0,
+        },
         carefulWords: [
           ...new Set(
             calls.flatMap(({ careful }) => (careful ? [careful] : [])),
@@ -84,7 +97,15 @@ export function toolsFor(
   const tools = groupTools.filter((call) => {
     if (query && !`${call.name} ${call.title}`.toLowerCase().includes(query))
       return false;
-    if (wanted.filter === "on") return settingFor(permissions, call) !== "off";
+    if (wanted.filter === "on")
+      return (
+        settingFor(
+          permissions,
+          call,
+          loaded.api.config.groups.find(({ name }) => name === call.group)
+            ?.mostIs,
+        ) !== "off"
+      );
     if (wanted.filter === "new")
       return pending.has(call.name) || call.since === loaded.api.update;
     if (wanted.filter === "rights")

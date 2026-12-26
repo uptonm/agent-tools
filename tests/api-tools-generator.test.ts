@@ -108,11 +108,51 @@ paths:
       { name: "id", at: "path", required: true },
       { name: "values", at: "body", required: true, type: "array" },
       { name: "backupCode", at: "body", required: false, secret: true },
+      { name: "note", at: "body", required: false, secret: false },
     ],
   });
   expect(() =>
     generate("test", { ...config, group: () => "" }, source, date),
   ).toThrow("No group");
+  expect(() =>
+    generate(
+      "test",
+      {
+        ...config,
+        groups: [{ name: "test/Things", label: "Things" }],
+        group: () => "test/Things",
+      },
+      source,
+      date,
+    ),
+  ).toThrow("[a-z0-9/-]");
+  expect(
+    generate("test", config, source, date).calls.find(
+      ({ title }) => title === "Look",
+    )?.effect,
+  ).toBe("read");
+});
+
+test("an input that stops being a secret raises since", () => {
+  const first = generate("test", config, source, date);
+  const opened = source.replace(
+    "note: { type: string }",
+    "note: { type: string, format: password }",
+  );
+  const secret = generate("test", config, opened, date, {
+    previous: first,
+    update: true,
+  });
+  const plain = generate("test", config, source, date, {
+    previous: secret,
+    update: true,
+  });
+  expect(
+    secret.calls.find(({ name }) => name === "test_api_change_thing")?.since,
+  ).toBe(1);
+  expect(
+    plain.calls.find(({ name }) => name === "test_api_change_thing")?.since,
+  ).toBe(3);
 });
 
 test("readPosts, colon verbs, headers, duplicates and fixed values stay strict", () => {
@@ -633,4 +673,62 @@ test("a rerun is stable and changing a call keeps its name but invalidates old p
   expect(renamed.omitted).toContain(
     "GET /things/{id} — already made by test_get_ours",
   );
+});
+
+test("a POST that can run free text is a Write unless readPosts names a safe one", () => {
+  const yaml = `
+openapi: 3.0.3
+info: { title: Query, version: "1" }
+paths:
+  /d1/database/{id}/query:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: queryDatabase
+      summary: Query a database
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sql: { type: string }
+              required: [sql]
+      responses:
+        "200": { description: Rows }
+  /metrics/search:
+    post:
+      operationId: searchMetrics
+      summary: Search metrics
+      responses:
+        "200": { description: Found }
+`;
+  const made = generate("test", config, yaml, date);
+  expect(
+    made.calls.find(({ path }) => path === "/d1/database/{id}/query")?.effect,
+  ).not.toBe("read");
+  expect(
+    made.calls.find(({ path }) => path === "/metrics/search")?.effect,
+  ).toBe("read");
+  expect(() =>
+    generate(
+      "test",
+      {
+        ...config,
+        readPosts: [
+          {
+            method: "POST",
+            path: "/d1/database/{id}/query",
+            reason: "only looks",
+          },
+        ],
+      },
+      yaml,
+      date,
+    ),
+  ).toThrow("runs free text");
 });

@@ -5,7 +5,11 @@ const HIDDEN = "[hidden]";
 const KEY =
   /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)|(?:OpenVPN Static key|PrivateKey\s*=)[^\n]*(?:\n[0-9a-f]+)*/gi;
 const SERVICE_TOKEN =
-  /\b(?:gh[pousr]_[\w]+|github_pat_[\w]+|(?:sk|pk)_(?:test|live)_[\w]+|xox[a-z]-[\w-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b/g;
+  /\b(?:gh[pousr]_[\w]+|github_pat_[\w]+|(?:sk|pk)_(?:test|live)_[\w]+|xox[a-z]-[\w-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+|lin_api_[\w]+|ya29\.[\w.-]+|AIza[\w-]{20,}|[\w-]{24}\.[\w-]{6}\.[\w-]{27,})\b/g;
+const DISCORD_WEBHOOK =
+  /https?:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+/gi;
+const ADDRESS_PASSWORD = /([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+:[^\s/@]+@/gi;
+const QUERY_SECRET = /^(?:sig|signature|x-amz-signature)$/i;
 const ASSIGNMENT =
   /(["']?)([\w-]+)\1(\s*[:=]\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;}&<>"']+)/g;
 const QUERY = /([?&])([\w%.-]+)=([^&\s"'<>]+)/g;
@@ -31,8 +35,10 @@ export function hideApiText(text: string, redactions: Redactions): string {
   const safe = text
     .replace(KEY, HIDDEN)
     .replace(SERVICE_TOKEN, HIDDEN)
+    .replace(DISCORD_WEBHOOK, HIDDEN)
     .replace(/\b(Bearer|Basic)\s+[\w.+/=-]+/gi, `$1 ${HIDDEN}`)
-    .replace(/(https?:\/\/)[^\s/@]+@/gi, `$1${HIDDEN}@`)
+    .replace(ADDRESS_PASSWORD, `$1${HIDDEN}@`)
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, `$1${HIDDEN}@`)
     .replace(ASSIGNMENT, (all, quote, name, delimiter) =>
       isSecretName(name) ||
       redactions.marks.has(name) ||
@@ -42,6 +48,7 @@ export function hideApiText(text: string, redactions: Redactions): string {
     )
     .replace(QUERY, (all, sep, name, value) =>
       isSecretName(decoded(name)) ||
+      QUERY_SECRET.test(decoded(name)) ||
       redactions.marks.has(decoded(name)) ||
       redactions.secretField?.(decoded(name)) ||
       hideApiTextValue(decoded(value)) !== decoded(value)

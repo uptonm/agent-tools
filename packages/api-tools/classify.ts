@@ -8,7 +8,7 @@ const changes = set(
   "create add delete remove update set revoke rotate regenerate reset start stop restart trigger run execute send generate accept approve cancel activate deactivate enable disable purge sync refresh renew logout unsubscribe redeliver retry rerun dismiss move transfer import publish deploy confirm join leave claim issue mint sign roll merge promote disarm close open connect disconnect request acquire release clear archive restore reboot upload reload apply rollback lock unlock block unblock subscribe register install uninstall",
 );
 export const reads = set(
-  "list get search query find lookup check validate preview render count compare diff resolve simulate trace fetch retrieve read describe show view download export calculate estimate evaluate inspect analyze detect graphql",
+  "list get search query find lookup check validate preview render count compare diff simulate trace fetch retrieve read describe show view download export calculate estimate evaluate inspect analyze detect",
 );
 const destructive = set(
   "reset revoke cancel delete remove replace purge disable stop",
@@ -64,18 +64,38 @@ export const namesKey = (title: string, path: string) =>
 export const safeRead = ({ method }: ApiRoute) =>
   method === "GET" || method === "HEAD";
 
+/** A POST whose path or title says query or GraphQL may run free text. */
+const openPost = set("query graphql");
+
 export const postRead = (
   { method, path }: ApiRoute,
   title: string,
 ): boolean => {
   const verb = staticParts(path).at(-1)?.toLowerCase() ?? "";
+  const first = wordsOf(title)[0] ?? "";
   return (
     method === "POST" &&
-    reads.has(wordsOf(title)[0] ?? "") &&
+    reads.has(first) &&
     reads.has(verb) &&
-    !changes.has(verb)
+    !changes.has(verb) &&
+    !openPost.has(first) &&
+    !openPost.has(verb)
   );
 };
+
+const runsText = set(
+  "sql query command commands program programs graphql statement statements script scripts",
+);
+
+/** True when an input can carry a command, SQL, a program or GraphQL text. */
+export const runsFreeText = (
+  inputs: readonly { readonly name: string; readonly wireName?: string }[],
+) =>
+  inputs.some(({ name, wireName }) =>
+    [name, wireName ?? name].some((each) =>
+      wordsOf(each).some((word) => runsText.has(word)),
+    ),
+  );
 
 const namedVerbs = set(
   "create add delete remove update get list set send search fetch",

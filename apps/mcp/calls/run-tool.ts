@@ -1,7 +1,7 @@
 import type { Tool, ToolContext } from "@agent-tools/internal";
 import { apiNamed } from "../access/api-catalog";
 import { callOnHomeBox } from "../home-box/call";
-import { type AnyToolbox, isOwn, ownToolboxes } from "../toolboxes";
+import { type AnyToolbox, isOwn, ownToolboxes, toolboxes } from "../toolboxes";
 import { offeredConnectors } from "./offered";
 import { markOutside } from "./outside-text";
 import { type CalledBy, ownContext, toolContext } from "./tool-context";
@@ -16,9 +16,26 @@ export function findToolIn(
   name: string,
 ): FoundTool | undefined {
   for (const toolbox of toolboxes) {
-    const tool = toolbox.tools.find((each) => each.name === name);
+    const extra =
+      "apiTools" in toolbox
+        ? (toolbox as { apiTools?: readonly Tool[] }).apiTools
+        : undefined;
+    const tool =
+      toolbox.tools.find((each) => each.name === name) ??
+      extra?.find((each) => each.name === name);
     if (tool) return { toolbox, tool };
   }
+}
+
+/** A handmade tool, or an API tool loaded from its connector. */
+export async function findShownTool(
+  name: string,
+): Promise<FoundTool | undefined> {
+  const handmade = findToolIn(toolboxes, name);
+  if (handmade) return handmade;
+  const api = await apiNamed(toolboxes, name);
+  const tool = api?.byName.get(name);
+  return tool && api ? { toolbox: api.toolbox, tool } : undefined;
 }
 
 /** What this user can have tools of: the connectors that this server offers them, and every part of Agent Tools itself. */
