@@ -8,9 +8,9 @@ import {
   endedRuns,
   findRun,
   type Picked,
+  type PoolName,
   readSettings,
   requestOf,
-  type Settings,
   type Stops,
   startPlan as savePlan,
   takeBack,
@@ -27,11 +27,16 @@ import {
 import { quoted } from "../notify/quoted";
 import { knownRepo } from "../repo-texts/for-agents";
 import { workersOf } from "../workers";
-import { effortOf } from "./effort";
 import { reposOff } from "./github";
-import { labelChips, reviewedLabels, type TaskLabelChips } from "./labels";
+import {
+  labelChips,
+  poolsOf,
+  reviewedLabels,
+  type TaskLabelChips,
+} from "./labels";
 import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
+import { modelPools } from "./pools";
 import { end, MOST_TRIES, ownersMerge } from "./runs";
 import {
   couldStart,
@@ -83,8 +88,10 @@ export interface PlanToStart {
   readonly isRepoOff?: boolean;
   /** How many workers run at once. */
   readonly workers: number;
-  /** In the owner's order: the first one with usage left writes, and the next one reads. */
-  readonly models: readonly PlanModel[];
+  readonly pools: readonly {
+    readonly name: PoolName;
+    readonly models: readonly PlanModel[];
+  }[];
   /** Each task with its exact text and the labels the owner will approve. */
   readonly tasks: readonly {
     readonly task: string;
@@ -155,36 +162,45 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
     };
   });
   const adds = !inQueue;
-  const { workers, models } = settings;
-  const efforts = models.map((model) => effortOf(settings, model));
+  const { workers } = settings;
+  const configured = modelPools(settings);
+  const names = new Set(
+    waiting.flatMap(({ labels }) => {
+      const { builderPool, reviewerPool } = poolsOf(labels.routing);
+      return [builderPool, reviewerPool];
+    }),
+  );
+  const pools = [...names].map((name) => ({ name, members: configured[name] }));
   // All that the page shows and that a yes depends on. What a model is called isn't part of it.
   const version = stamp(
     ...[about, picked.name, picked.repo, adds],
     ...[
       workers,
-      models,
-      efforts,
+      pools,
       waiting.map(({ version, labels }) => [version, labels]),
     ],
   );
-  return { picked, adds, settings, waiting, version };
+  return { picked, adds, settings, waiting, version, pools };
 }
 
 /** The owner's models in their order, as the page names them. While nobody can ask where they run, each is only its ID. */
-async function modelsOf(
+async function shownPools(
   userId: string,
-  settings: Settings,
-): Promise<PlanModel[]> {
+  pools: NonNullable<Awaited<ReturnType<typeof planOf>>>["pools"],
+): Promise<PlanToStart["pools"]> {
   const offers = await workersOf(userId)
     .models()
     .catch(() => undefined);
-  return settings.models.map((id) => {
+  const describe = (id: string, effort: string): PlanModel => {
     const model = offers?.find((one) => one.id === id);
     if (!model) return { name: id };
     const { name, provider, efforts } = model;
-    const effort = effortOf(settings, id);
     return { name, provider, ...(efforts.includes(effort) && { effort }) };
-  });
+  };
+  return pools.map(({ name, members }) => ({
+    name,
+    models: members.map(({ model, effort }) => describe(model, effort)),
+  }));
 }
 
 /**
@@ -197,7 +213,7 @@ export const startPlan: DecisionKind<PlanToStart> = {
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
-    const { picked, adds, settings, waiting, version } = now;
+    const { picked, adds, settings, waiting, version, pools } = now;
     const tasks = waiting.map(({ issue, labels }) => ({
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
@@ -208,7 +224,7 @@ export const startPlan: DecisionKind<PlanToStart> = {
       ...{ plan: picked.name, repo: picked.repo, adds },
       ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },
-      models: await modelsOf(asked.userId, settings),
+      pools: await shownPools(asked.userId, pools),
     };
     // The project's name is Linear's, so it's in the details and not here.
     return { title: "Start this plan?", line: "Plan", version, details };
@@ -381,7 +397,7 @@ export const failedTwice: DecisionKind<RunWords> = {
     if (!now || task === undefined) return undefined;
     return {
       title: `${task} failed twice`,
-      line: "Task",
+      line: "Raise its difficulty or split the work into smaller tasks.",
       version: now.version,
       details: {
         task,

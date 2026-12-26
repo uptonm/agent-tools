@@ -40,7 +40,7 @@ export function raiseRouting(
   },
 ): TaskRouting {
   return {
-    ...current,
+    raisedByScan: current.raisedByScan,
     difficulty: harder(
       current.difficulty,
       raise.difficulty ?? current.difficulty,
@@ -126,10 +126,15 @@ export function pickupLabels(
   };
 }
 
-export function labelChips(linear: LinearTaskLabels, routing: TaskRouting) {
+export function labelChips(
+  linear: LinearTaskLabels,
+  { difficulty, risk, raisedByScan }: TaskRouting,
+) {
   return {
-    ...routing,
-    ...poolsOf(routing),
+    difficulty,
+    risk,
+    raisedByScan,
+    ...poolsOf({ difficulty, risk, raisedByScan }),
     unlabeled: linear.difficulty === null && !linear.sensitive,
   };
 }

@@ -29,37 +29,34 @@ const effortName = (effort: string) =>
     ? "Extra high"
     : effort.charAt(0).toUpperCase() + effort.slice(1);
 
-/** The owner's models in their order, each with whose it is and how hard it thinks. */
-function Models({ models }: { models: PlanToStart["models"] }) {
-  if (models.length === 0) {
-    return (
-      <p className={request.note}>
-        No model is set, so nothing starts yet. Add one on the Tasks page.
-      </p>
-    );
-  }
+function Pools({ pools }: Pick<PlanToStart, "pools">) {
   return (
-    <p className={request.note}>
-      {models.length === 1 ? "Your model: " : "Your models, in their order: "}
-      {models.map(({ name, provider, effort }, index) => (
-        // They stay in this order.
-        <span key={`${name} ${provider}`}>
-          {index > 0 && ", then "}
-          <Name text={name} />
-          {provider !== undefined && (
-            <>
-              {" "}
-              from <Name text={provider} />
-            </>
-          )}
-          {effort !== undefined && ` on ${effortName(effort)}`}
-        </span>
+    <div className={request.note}>
+      {pools.map(({ name, models }) => (
+        <p key={name}>
+          {name} pool.{" "}
+          {models.length === 0
+            ? "Waiting for a model."
+            : models.map(({ name: model, provider, effort }, index) => (
+                <span key={`${provider ?? ""}/${model}`}>
+                  {index > 0 && ", "}
+                  <Name text={model} />
+                  {provider && (
+                    <>
+                      {" "}
+                      from <Name text={provider} />
+                    </>
+                  )}
+                  {effort && ` on ${effortName(effort)}`}
+                </span>
+              ))}
+        </p>
       ))}
-      .{" "}
-      {models.length === 1
-        ? "It writes, and it reads each pull request once more."
-        : "The first one with usage left writes, and the next one reads its pull request."}
-    </p>
+      <p>
+        The queue picks models with capacity. A pull request always has a reader
+        from another model family.
+      </p>
+    </div>
   );
 }
 
@@ -76,7 +73,7 @@ export const PlanLine = ({
 
 /** A plan before it starts: what the one press does, and every task with its exact text, because the yes is for these words. */
 export function PlanDetails({ details }: { details: PlanToStart }) {
-  const { plan, repo, adds, isRepoOff, workers, models, tasks } = details;
+  const { plan, repo, adds, isRepoOff, workers, pools, tasks } = details;
   return (
     <>
       <div className={request.action}>
@@ -104,7 +101,7 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
           the first one left: its pull request, its report, and what it asked
           with your answer.
         </p>
-        <Models models={models} />
+        <Pools pools={pools} />
         <p className={request.note}>
           Starting this plan approves the text and labels shown for each task.
         </p>

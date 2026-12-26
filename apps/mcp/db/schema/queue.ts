@@ -28,6 +28,28 @@ export interface TaskRouting {
   readonly raisedByScan: boolean;
 }
 
+export interface ModelChoice {
+  readonly pool: PoolName;
+  readonly model: string;
+  readonly family: "claude" | "codex" | "gemini" | "xai";
+  readonly effort: string | null;
+  readonly reason: "order" | "headroom" | "retry";
+}
+
+export type PoolName = Difficulty | TaskRouting["risk"];
+
+export interface PoolMember {
+  /** The worker runner's provider/model ID. */
+  readonly model: string;
+  readonly effort: string;
+}
+
+export type ModelPools = Readonly<Record<PoolName, readonly PoolMember[]>>;
+
+interface RunRouting extends TaskRouting {
+  readonly choice?: ModelChoice;
+}
+
 export interface TaskLabelState {
   /** The highest Linear labels seen since the last owner approval. */
   readonly linear: {
@@ -51,6 +73,7 @@ export const queueSettings = pgTable("queue_settings", {
     .$type<Readonly<Record<string, string>>>()
     .notNull()
     .default({}),
+  pools: json("pools").$type<ModelPools>(),
   projects: json("projects").$type<readonly Picked[]>().notNull(),
   /** When they were told that the queue runs low. Emptied once there's work again. */
   toldLowAt: time("told_low_at"),
@@ -124,7 +147,7 @@ export const runs = pgTable(
     attempt: integer("attempt").notNull(),
     model: text("model").notNull(),
     /** Routing as picked for this run, including any raise from its worker. */
-    routing: json("routing").$type<TaskRouting>(),
+    routing: json("routing").$type<RunRouting>(),
     /** What the runner calls it. Only this table says it: never a caller, a page or an address. */
     workerRun: text("worker_run"),
     state: text("state").$type<RunState>().notNull(),

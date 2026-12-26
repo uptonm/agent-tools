@@ -16,7 +16,6 @@ import {
   approvals,
   changeRun,
   listRuns,
-  modelsOut,
   type NewRun,
   type Run,
   readersOf,
@@ -29,6 +28,7 @@ import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
 import { workersOf } from "../workers";
 import { hubOf, repoOf, reposOff } from "./github";
+import { pickReader, reviewPoolOf, routingInputs } from "./routing";
 import {
   asksOwner,
   CLEAR_NO,
@@ -43,6 +43,7 @@ import {
   SETTLING,
   TASKS,
 } from "./runs";
+import { eligibleReader } from "./selection";
 import { noteOnSpecs } from "./specs";
 import {
   FIX_CONFLICT,
@@ -156,7 +157,10 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
     return;
   }
   if (await readPause(userId)) return;
-  const told = (await wrongsOf(author)).filter(({ toldAt }) => toldAt !== null);
+  const told = (await wrongsOf(author)).filter(
+    (wrong) =>
+      wrong.lastWords === "review sent back" && qualified(author, wrong),
+  );
   const asks = (told.length + 1) % MOST_TRIES === 0;
   if (asks) {
     if (!(await changeRun(author, ["read"], asksOwner(words)))) return;
@@ -167,17 +171,28 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
     const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} ${readersWords(words)}`;
     if (!(await writeBack(author, text, words, now))) return;
   }
-  await mark();
+  await changeRun(reader, [reader.state], {
+    toldAt: now,
+    lastWords: "review sent back",
+  });
 }
 
 type ReaderToStart = NewRun & Pick<Run, "startedAt" | "toldAt">;
 
+function qualified(author: Run, reader: Run): boolean {
+  const pool = reviewPoolOf(author);
+  const choice = reader.routing?.choice;
+  return (
+    choice?.pool === pool &&
+    choice.model === reader.model &&
+    eligibleReader(pool, author.model, reader.model)
+  );
+}
+
 /**
  * A run that waits for a reader. What its last one found counts for the
- * commit that it read, and is carried out here. Otherwise it gets a reader:
- * on the next model in the owner's order that isn't the author's, or on the
- * same one when that's the only one. The head as GitHub has it now is the
- * reader's commit. Returns the reader for the look to start, like any run.
+ * commit that it read. Otherwise it gets an eligible reader from its risk
+ * pool, with the head as GitHub has it now.
  */
 export async function lookAtRead(
   run: Run,
@@ -197,6 +212,15 @@ export async function lookAtRead(
   const readers = await readersOf(run);
   const last = readers.at(-1);
   if (!last) return newReader(run, pull, 1, now);
+  if (!qualified(run, last)) {
+    // A reader that started before pool routing cannot clear the pull request.
+    if (last.endedAt === null) {
+      const stopped = { state: "stopped", endedAt: now } as const;
+      if (!(await changeRun(last, [last.state], stopped))) return undefined;
+      if (last.workerRun) await workersOf(userId).stop(last.workerRun);
+    }
+    return newReader(run, pull, readers.length + 1, now);
+  }
   if (last.endedAt === null) {
     if (last.state !== "waits") return undefined;
     if (pull.mergeable === "CONFLICTING") {
@@ -238,20 +262,32 @@ async function newReader(
     return undefined;
   }
   const { userId, pullRequest } = run;
-  const { models, projects } = await readSettings(userId);
-  const out = await modelsOut(userId, now);
-  const free = models.filter((id) => !out.has(id));
-  const model = free.find((id) => id !== run.model) ?? free[0];
-  const repo = projects.find(({ id }) => id === run.plan)?.repo;
-  if (model === undefined || repo === undefined) return undefined;
+  const settings = await readSettings(userId);
+  const repo = settings.projects.find(({ id }) => id === run.plan)?.repo;
+  if (repo === undefined) return undefined;
+  const { choice } = pickReader(
+    settings,
+    await routingInputs(userId, now),
+    run,
+  );
+  if (!choice) return undefined;
+  const { model, pool } = choice;
+  const routing = {
+    ...(run.routing ?? {
+      difficulty: "Standard" as const,
+      raisedByScan: false,
+    }),
+    risk: pool === "Routine" ? ("Routine" as const) : ("Sensitive" as const),
+    choice,
+  };
   const id = randomUUID();
   const specs = await noteOnSpecs(userId, repo);
   const reader = {
     ...{ id, issueId: run.issueId, task: run.task, plan: run.plan, model },
     ...{ attempt, version: run.version, startedAt: now },
     ...{ reads: run.id, commit, pullRequest },
-    routing: run.routing,
-    text: textForReader(run, repo, id, commit, specs),
+    routing,
+    text: textForReader({ ...run, routing }, repo, id, commit, specs),
   };
   return (await addRun(userId, reader))
     ? { ...reader, toldAt: null }
@@ -325,6 +361,18 @@ async function merge(noted: Run, now: Date): Promise<string | undefined> {
   if (await isOver(run, pull, now)) return undefined;
   if (pull.head !== commit) {
     // The head has moved, so that "fine" doesn't count. A new reader starts.
+    await changeRun(run, ["merging"], { state: "read", commit: null });
+    return undefined;
+  }
+  const readers = await readersOf(run);
+  if (
+    !readers.some(
+      (reader) =>
+        reader.state === "done" &&
+        reader.commit === commit &&
+        qualified(run, reader),
+    )
+  ) {
     await changeRun(run, ["merging"], { state: "read", commit: null });
     return undefined;
   }

@@ -50,6 +50,8 @@ import {
   lookAtRevert,
 } from "./merge";
 import { patience } from "./patience";
+import { modelPools } from "./pools";
+import { pickBuilder, routingInputs } from "./routing";
 import {
   CLEAR_NO,
   end,
@@ -63,6 +65,7 @@ import {
   pausedPlans,
   TASKS,
 } from "./runs";
+import type { SelectionInputs } from "./selection";
 import { noteOnSpecs } from "./specs";
 import {
   answered,
@@ -99,16 +102,24 @@ async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
 async function send(
   run: Pick<Run, "userId" | "id" | "issueId" | "task" | "text" | "model"> &
     Pick<Run, "plan" | "state" | "startedAt" | "toldAt"> &
-    Partial<Pick<Run, "reads">>,
+    Partial<Pick<Run, "reads" | "routing">>,
   repo: string | undefined,
   now: Date,
 ): Promise<void> {
   if (repo === undefined || !(await mayStart(run))) return;
   const { userId, id: requestId, text, model } = run;
   const workers = workersOf(userId);
-  const effort = effortOf(await readSettings(userId), model);
+  const effort = run.routing?.choice
+    ? (run.routing.choice.effort ?? undefined)
+    : effortOf(await readSettings(userId), model);
   const job = { requestId, text, model, effort, repo };
   const workerRun = await workers.start(job).catch(async (error) => {
+    if (error instanceof ToolError && error.code === "rate_limited") {
+      await end(run, "stopped", now, {
+        modelBackAt: new Date(now.getTime() + HOUR_MS),
+      });
+      return undefined;
+    }
     // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
     // A reader has no tries: it waits, and the owner hears of it.
     const isClear = error instanceof ToolError && CLEAR_NO.includes(error.code);
@@ -195,7 +206,7 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
       ...(lastMessage && { report: lastMessage }),
     });
   } else if (state === "out-of-usage") {
-    // The next model in the owner's order takes the task over.
+    // A model in the same pool with capacity can take the task over.
     const modelBackAt = backAt ?? new Date(now.getTime() + HOUR_MS);
     await end(run, "stopped", now, { modelBackAt });
   } else {
@@ -245,17 +256,18 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
 }
 
 /**
- * Takes one task. False when it didn't: it failed twice and is the owner's
- * now, it has a run, or somebody changed it in Linear meanwhile.
+ * Takes one task, leaves it waiting for its pool, or takes it out of the line
+ * when it failed twice or another look has it.
  */
 async function begin(
   userId: string,
   issue: PlanIssue,
   yes: Approved,
   picked: Picked,
-  model: string,
+  settings: Awaited<ReturnType<typeof readSettings>>,
+  inputs: () => Promise<SelectionInputs>,
   now: Date,
-): Promise<boolean> {
+): Promise<"started" | "waiting" | "passed"> {
   const before = await endedRuns(userId, issue.id);
   const failed = before.filter(
     ({ state, endedAt }) =>
@@ -271,38 +283,46 @@ async function begin(
         },
       });
     }
-    return false;
+    return "passed";
   }
+  const labels = pickupLabels(issue, yes.labels);
+  const { choice } = pickBuilder(
+    settings,
+    await inputs(),
+    labels.routing,
+    failed[0],
+  );
+  if (!choice) return "waiting";
   const id = randomUUID();
   const left = before.find(
     ({ pullRequest, report, question }) => pullRequest || report || question,
   );
   const specs = await noteOnSpecs(userId, picked.repo);
-  const labels = pickupLabels(issue, yes.labels);
   const run = {
     ...{ userId, id, issueId: issue.id, task: issue.identifier },
-    ...{ plan: picked.id, attempt: failed.length + 1, model },
+    ...{ plan: picked.id, attempt: failed.length + 1, model: choice.model },
     // The very text that the owner's yes was just compared with.
     text: textFor(issue, picked, id, left, specs, labels.routing),
     ...{ version: yes.version, addedBy: yes.addedByRunId },
+    routing: { ...labels.routing, choice },
   };
   // The run is saved before anything starts, and Linear says no to a second taker.
-  if (!(await addTaskRun(userId, yes, labels, run))) return false;
+  if (!(await addTaskRun(userId, yes, labels, run))) return "passed";
   if (!(await start(userId, issue.id))) {
     await removeRun(run);
-    return false;
+    return "passed";
   }
   // Only a run that Linear knows of gets a worker.
   if (!(await changeRun(run, ["waits"], { startedAt: now }))) {
     await putBack(userId, issue.id);
-    return false;
+    return "passed";
   }
   // It has its place, and the next look sends it again.
   const saved = { ...run, startedAt: now, toldAt: null };
   await send({ ...saved, state: "waits" }, picked.repo, now).catch((error) =>
     console.error(`The queue couldn't start a worker: ${codeOf(error)}`),
   );
-  return true;
+  return "started";
 }
 
 /**
@@ -340,7 +360,7 @@ async function letGo(
 async function fill(userId: string, now: Date): Promise<void> {
   const paused = await pausedPlans(userId);
   const settings = await readSettings(userId);
-  const { workers, models, toldLowAt, restsSince } = settings;
+  const { workers, toldLowAt, restsSince } = settings;
   const isOff = await reposOff(userId);
   const projects = settings.projects.filter(({ repo }) => !isOff(repo));
   const day = new Date(now.getTime() - 24 * HOUR_MS);
@@ -361,20 +381,36 @@ async function fill(userId: string, now: Date): Promise<void> {
       !paused.has(issue.plan ?? "") &&
       hasCurrentYes(issue, yeses.get(issue.id)),
   );
-  const out = await modelsOut(userId, now);
-  const model = models.find((id) => !out.has(id));
+  let current: Promise<SelectionInputs> | undefined;
+  const inputs = () => (current ??= routingInputs(userId, now));
   let free =
     workers -
     open.filter(({ state }) => state === "waits" || state === "works").length;
-  if (model !== undefined && !(await readPause(userId))) {
+  if (!(await readPause(userId))) {
     for (const issue of line.filter((issue) => !isBlocked(issue))) {
       if (free <= 0) break;
       const yes = yeses.get(issue.id);
       const picked = projects.find(({ id }) => id === issue.plan);
       if (!yes || !picked) continue;
-      // Whatever comes of it, it's in line no more: it has a place, or it's the owner's.
-      line = line.filter(({ id }) => id !== issue.id);
-      if (await begin(userId, issue, yes, picked, model, now)) free--;
+      const result = await begin(
+        userId,
+        issue,
+        yes,
+        picked,
+        settings,
+        inputs,
+        now,
+      );
+      if (result !== "waiting") line = line.filter(({ id }) => id !== issue.id);
+      if (result === "started") free--;
+      // A refused start may have just updated the rate-limit record.
+      if (result === "started" && current) {
+        const previous = current;
+        current = previous.then(async (data) => ({
+          ...data,
+          out: await modelsOut(userId, now),
+        }));
+      }
     }
   }
   // "The queue runs low": a place is free and nothing can start. Said once,
@@ -382,7 +418,9 @@ async function fill(userId: string, now: Date): Promise<void> {
   // low or has no model rests, whether anything ran or not: the net has
   // nothing to look for then.
   const isLow = free > 0 && line.every(isBlocked);
-  const rests = isLow || models.length === 0;
+  const rests =
+    isLow ||
+    Object.values(modelPools(settings)).every((pool) => pool.length === 0);
   // They know why nothing starts where they switched all of the repos off.
   const isAllOff = projects.length === 0 && settings.projects.length > 0;
   const tells = isLow && !toldLowAt && runs.length > 0 && !isAllOff;

@@ -9,6 +9,7 @@ import {
   failedTries,
   findRun,
   listRuns,
+  type ModelChoice,
   modelsOut,
   type Picked,
   type Run,
@@ -28,6 +29,7 @@ import {
 } from "./labels";
 import { findProjects, listIssues, listProjects, readIssues } from "./linear";
 import { lookSoon } from "./look";
+import { pickBuilder, pickReader, routingInputs } from "./routing";
 import {
   end,
   endRequests,
@@ -36,6 +38,7 @@ import {
   ownersMerge,
   SETTLING,
 } from "./runs";
+import type { WaitingForModel } from "./selection";
 import {
   couldStart,
   hasCurrentYes,
@@ -63,6 +66,7 @@ export type Standing =
   | "asks"
   | ("read" | "merging" | "merged" | "your merge")
   | "in line"
+  | "waiting for model"
   | "blocked"
   | "no yes"
   | "failed twice"
@@ -82,6 +86,9 @@ export interface TaskLine {
   readonly after: readonly string[];
   readonly labels: TaskLabelChips;
   readonly kind: "Task" | "Idea";
+  readonly waitingForModel?: WaitingForModel;
+  readonly builder?: ModelChoice;
+  readonly reviewer?: ModelChoice;
 }
 
 export interface PlanLine extends Picked {
@@ -92,18 +99,23 @@ export interface PlanLine extends Picked {
 
 /** The picked projects with their open tasks, in the queue's order. Throws when Linear can't be read. */
 export async function plansOf(userId: string): Promise<PlanLine[]> {
-  const { projects } = await readSettings(userId);
+  const settings = await readSettings(userId);
+  const { projects } = settings;
+  const now = new Date();
   const ids = projects.map(({ id }) => id);
   const [isOff, issues, yeses, runs, failed] = await Promise.all([
     reposOff(userId),
     listIssues(userId, ids),
     approvals(userId),
-    listRuns(userId, new Date()),
+    listRuns(userId, now),
     failedTries(userId),
   ]);
   // A task stands where its own run does, and never where that run's reader does.
   const own = runs.filter(({ reads, endedAt }) => !reads && endedAt === null);
   const running = new Map(own.map((run) => [run.issueId, run]));
+  const readers = new Map(
+    runs.flatMap((run) => (run.reads ? [[run.reads, run] as const] : [])),
+  );
   const standingOf = (issue: (typeof issues)[number]): Standing => {
     const run = running.get(issue.id);
     const stands = run && standOf(run);
@@ -114,11 +126,14 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     if ((failed.get(issue.id) ?? 0) >= MOST_TRIES) return "failed twice";
     return isBlocked(issue) ? "blocked" : "in line";
   };
+  const lines = issues.map((issue) => ({ issue, is: standingOf(issue) }));
+  const canWait = lines.some(({ is }) => is === "in line" || is === "read");
+  const inputs = canWait ? await routingInputs(userId, now) : undefined;
   return projects.map((picked) => ({
     ...{ ...picked, isRepoOff: isOff(picked.repo) },
-    tasks: issues
-      .filter(({ plan }) => plan === picked.id)
-      .map((issue) => {
+    tasks: lines
+      .filter(({ issue }) => issue.plan === picked.id)
+      .map(({ issue, is }) => {
         const yes = yeses.get(issue.id);
         const sameText = yes?.version === versionOf(issue);
         const isApproved = yes?.addedByRunId === null && sameText;
@@ -127,13 +142,31 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
           sameText || !approvedLabels
             ? approvedLabels
             : { ...approvedLabels, ownerRoutine: false };
-        const routing =
-          running.get(issue.id)?.routing ?? pickupLabels(issue, labels).routing;
+        const run = running.get(issue.id);
+        const reader = run && readers.get(run.id);
+        const routing = run?.routing ?? pickupLabels(issue, labels).routing;
+        const waitingForModel =
+          inputs && !isOff(picked.repo)
+            ? is === "in line"
+              ? pickBuilder(settings, inputs, routing).waiting
+              : is === "read" && run && (!reader || reader.endedAt !== null)
+                ? pickReader(settings, inputs, run).waiting
+                : undefined
+            : undefined;
+        const builder = run?.routing?.choice;
+        const reviewer = reader?.routing?.choice;
         return {
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
-          ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
+          ...{
+            isApproved,
+            is: waitingForModel ? "waiting for model" : is,
+            after: issue.waitsFor,
+          },
           labels: labelChips(linearLabelsOf(issue), routing),
           kind: isIdea(issue) ? "Idea" : "Task",
+          ...(waitingForModel && { waitingForModel }),
+          ...(builder && { builder }),
+          ...(reviewer && { reviewer }),
         };
       }),
   }));
