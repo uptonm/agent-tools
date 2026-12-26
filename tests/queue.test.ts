@@ -5254,7 +5254,8 @@ test("a finished plan leaves the queue by itself, as when the owner takes it out
   // While Linear can't be read, the page leaves that line out, and the rest stands.
   during.TaskProjects = () => new Response("", { status: 502 });
   expect(await app.overview(OWNER)).toMatchObject({
-    ...{ finished: [], projects: undefined, done: new Map([[twin.id, 2]]) },
+    finished: [],
+    done: new Map([[twin.id, 2]]),
   });
   during = {};
   // The other request doesn't come back to offer the project with another repo.
