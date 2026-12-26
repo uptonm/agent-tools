@@ -58,6 +58,7 @@ export {
   type Question,
   type QuestionChoice,
   ServiceAsks,
+  StartDeferred,
   TOOL_ERROR_CODES,
   ToolError,
   type ToolErrorCode,

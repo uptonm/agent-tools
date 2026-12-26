@@ -50,6 +50,7 @@ const count = (number: number, one: string, many = `${one}s`) =>
 const STANDS: Record<Standing, string> = {
   starts: "Its worker starts",
   cordoned: "Waits for an eligible machine",
+  retrying: "Waits to retry its worker",
   works: "A worker is on it",
   asks: "Its worker waits for your answer",
   read: "A second reader reads its pull request",
@@ -67,6 +68,7 @@ const STANDS: Record<Standing, string> = {
 const ICONS: Record<Standing, ReactNode> = {
   starts: <StatusIcon status="progress" label="Starts" />,
   cordoned: <StatusIcon status="todo" label="Waits" />,
+  retrying: <StatusIcon status="todo" label="Waits" />,
   works: <StatusIcon status="progress" label="Works" />,
   asks: <Icon name="user" size={16} color="var(--accent)" />,
   read: <StatusIcon status="review" label="In review" />,
@@ -203,8 +205,8 @@ function FirstLine({ overview }: { overview: Overview }) {
         <h2>{title}</h2>
         <p>
           {working} of {count(settings.workers, "worker")} busy,{" "}
-          {of("in line") + of("blocked") + of("cordoned")} in line,{" "}
-          {of("read") + of("merging") + of("merged")} waiting for a merge
+          {of("in line") + of("blocked") + of("cordoned") + of("retrying")} in
+          line, {of("read") + of("merging") + of("merged")} waiting for a merge
         </p>
       </div>
       {answers > 0 && (

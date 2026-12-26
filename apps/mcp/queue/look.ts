@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { MachineCordoned, NotSure, ToolError } from "@agent-tools/internal";
+import {
+  MachineCordoned,
+  NotSure,
+  StartDeferred,
+  ToolError,
+} from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
 import { askedOf } from "../approvals/asked";
 import { daily } from "../clock/daily";
@@ -12,6 +17,7 @@ import {
   addRun,
   approvals,
   changeRun,
+  deferUnsentStart,
   doneByPlan,
   endedRuns,
   findRun,
@@ -61,6 +67,7 @@ import {
   OPEN,
   pausedPlans,
   refuseStart,
+  retireWaitingReader,
   TASKS,
 } from "./runs";
 import { noteOnSpecs } from "./specs";
@@ -92,17 +99,22 @@ async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
 }
 
 /** A known unsent start can wait without holding a worker place. */
-const waitsForMachine = ({
+const waitsForDestination = ({
   state,
   cordonedMachines,
   startEnvironment,
   pendingLaunches,
+  startDeferred,
 }: Pick<
   Run,
-  "state" | "cordonedMachines" | "startEnvironment" | "pendingLaunches"
+  | "state"
+  | "cordonedMachines"
+  | "startEnvironment"
+  | "pendingLaunches"
+  | "startDeferred"
 >) =>
   state === "waits" &&
-  cordonedMachines !== null &&
+  (cordonedMachines !== null || startDeferred) &&
   startEnvironment === null &&
   pendingLaunches === 0;
 
@@ -110,7 +122,7 @@ const waitsForMachine = ({
  * Starts the worker of a run that has none yet. After an answer that got
  * lost, the next look sends the same again: it's the same request, so never a
  * second worker. The text is the one in our own row, and nobody else's.
- * Returns false when no launch went out and the cordon freed this worker place.
+ * Returns false when the run waits for an eligible destination without a place.
  */
 async function send(
   run: Pick<Run, "userId" | "id" | "issueId" | "task" | "text" | "model"> &
@@ -136,6 +148,7 @@ async function send(
     if (error instanceof MachineCordoned) {
       await changeRun(run, ["waits"], {
         cordonedMachines: [...error.machines],
+        startDeferred: false,
       });
       return undefined;
     }
@@ -145,6 +158,8 @@ async function send(
     if (isClear && !run.reads && (await refuseStart(run, now, error.message))) {
       return undefined;
     }
+    const deferred =
+      error instanceof StartDeferred && (await deferUnsentStart(run));
     const since = run.startedAt?.getTime() ?? now.getTime();
     if (
       !run.toldAt &&
@@ -157,16 +172,18 @@ async function send(
         path: TASKS,
       }));
     }
+    if (deferred) return undefined;
     throw error;
   });
   if (workerRun === undefined) {
     const latest = await findRun(userId, requestId);
-    return !latest || !waitsForMachine(latest);
+    return !latest || !waitsForDestination(latest);
   }
   const works = {
     state: "works",
     workerRun,
     pendingLaunches: 0,
+    startDeferred: false,
     heardAt: now,
     toldAt: null,
     cordonedMachines: null,
@@ -310,7 +327,7 @@ async function begin(
   picked: Picked,
   model: string,
   now: Date,
-): Promise<"taken" | "cordoned" | undefined> {
+): Promise<"taken" | "deferred" | undefined> {
   const before = await endedRuns(userId, issue.id);
   const failed = before.filter(
     ({ state, endedAt }) =>
@@ -361,7 +378,7 @@ async function begin(
     console.error(`The queue couldn't start a worker: ${codeOf(error)}`);
     return true;
   });
-  return hasPlace ? "taken" : "cordoned";
+  return hasPlace ? "taken" : "deferred";
 }
 
 /**
@@ -410,8 +427,8 @@ async function fill(userId: string, now: Date): Promise<void> {
   const runs = await listRuns(userId, day);
   const open = runs.filter(({ endedAt }) => endedAt === null);
   const repoByPlan = new Map(projects.map(({ id, repo }) => [id, repo]));
-  const cordonedJobs = new Set(
-    open.filter(waitsForMachine).flatMap(({ plan, model }) => {
+  const blockedJobs = new Set(
+    open.filter(waitsForDestination).flatMap(({ plan, model }) => {
       if (paused.has(plan)) return [];
       const repo = repoByPlan.get(plan);
       return repo ? [dispatchKey(repo, model)] : [];
@@ -439,7 +456,7 @@ async function fill(userId: string, now: Date): Promise<void> {
     open.filter(
       (run) =>
         run.state === "works" ||
-        (run.state === "waits" && !waitsForMachine(run)),
+        (run.state === "waits" && !waitsForDestination(run)),
     ).length;
   if (
     model !== undefined &&
@@ -456,19 +473,19 @@ async function fill(userId: string, now: Date): Promise<void> {
       const job = dispatchKey(picked.repo, model);
       // A run already waits for this repo and model. Jobs that can use another
       // destination still get a turn.
-      if (cordonedJobs.has(job)) continue;
+      if (blockedJobs.has(job)) continue;
       // Whatever comes of it, it's in line no more: it has a place, or it's the owner's.
       line = line.filter(({ id }) => id !== issue.id);
       const pickup = await begin(userId, issue, yes, picked, model, now);
       if (pickup === "taken") free--;
-      if (pickup === "cordoned") cordonedJobs.add(job);
+      if (pickup === "deferred") blockedJobs.add(job);
     }
   }
   // "The queue runs low": a place is free and nothing can start. Said once,
   // until it has been filled again, and only if something ran. A queue that's
   // low or has no model rests, whether anything ran or not: the net has
   // nothing to look for then.
-  const isLow = free > 0 && cordonedJobs.size === 0 && line.every(isBlocked);
+  const isLow = free > 0 && blockedJobs.size === 0 && line.every(isBlocked);
   const rests = isLow || models.length === 0;
   // They know why nothing starts where they switched all of the repos off.
   const isAllOff = projects.length === 0 && settings.projects.length > 0;
@@ -507,8 +524,12 @@ export async function look(userId: string, now: Date): Promise<void> {
       if (author && (author.state !== "read" || !isReading)) {
         // Its author doesn't wait for it any more, so it has nothing to say.
         // Or the version before this one took its "fine" for a task's own, and nothing of a reader's is ever merged.
-        if (listed.workerRun) await workersOf(userId).stop(listed.workerRun);
-        await end(listed, "stopped", now, {}, OPEN);
+        if (listed.state === "waits") {
+          await retireWaitingReader(listed, now);
+        } else {
+          if (listed.workerRun) await workersOf(userId).stop(listed.workerRun);
+          await end(listed, "stopped", now, {}, OPEN);
+        }
         continue;
       }
       if (repo !== undefined && isOff(repo)) {

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   index,
   integer,
   json,
@@ -111,6 +112,8 @@ export const runs = pgTable(
     pendingLaunches: integer("pending_launches"),
     /** Destinations that blocked the last launch. An unsent start gives up its worker place. */
     cordonedMachines: text("cordoned_machines").array(),
+    /** A temporary refusal left the run unsent and its worker place free. */
+    startDeferred: boolean("start_deferred").notNull().default(false),
     state: text("state").$type<RunState>().notNull(),
     /** The text that the owner said yes to, as the worker got it. */
     encryptedText: text("encrypted_text").notNull(),

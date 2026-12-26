@@ -47,6 +47,7 @@ import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
 export type Standing =
   | "starts"
   | "cordoned"
+  | "retrying"
   | "works"
   | "asks"
   | ("read" | "merging" | "merged" | "your merge")
@@ -139,7 +140,7 @@ export interface RunLine {
   readonly id: string;
   readonly task: string;
   readonly state:
-    | ("starts" | "cordoned" | "works" | "asks")
+    | ("starts" | "cordoned" | "retrying" | "works" | "asks")
     | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
   readonly isReader: boolean;
@@ -152,8 +153,10 @@ export interface RunLine {
 /** Where a run stands that isn't over, as the page says it. */
 function standOf(run: Run): RunLine["state"] | undefined {
   const { state, lastWords } = run;
-  if (state === "waits")
+  if (state === "waits") {
+    if (run.startDeferred) return "retrying";
     return run.cordonedMachines === null ? "starts" : "cordoned";
+  }
   // It's on the main branch, or about to be, until the revert is.
   if (state === "landing" || state === "reverting") return "merged";
   const isTheirs = state === "merging" && lastWords === ownersMerge(run);

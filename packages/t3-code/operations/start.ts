@@ -3,7 +3,7 @@ import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
 import { type Level, levelsUpTo } from "../levels";
-import { noEntryForWorkers, noSuchModel } from "../refusals";
+import { constrainedModel, noEntryForWorkers, noSuchModel } from "../refusals";
 import { short } from "../shown";
 import { readModels } from "./models";
 import { findProject } from "./projects";
@@ -57,6 +57,19 @@ const listSchema = z.object({
 });
 const startedSchema = z.object({ threadId: z.string() });
 
+/** Looks for the original launch without starting a replacement. */
+export async function findStartedThread(
+  client: T3CodeClient,
+  requestId: string,
+) {
+  const { threads } = await client.look(
+    "t3_thread_list",
+    { allProjects: true, titleContains: markOf(requestId) },
+    listSchema,
+  );
+  return threads[0]?.threadId;
+}
+
 /**
  * Starts a thread, unless this start has made one already. T3 Code itself also
  * knows a request again, but only one that came with the same sign-in, and it
@@ -75,20 +88,19 @@ export async function startThread(
 ): Promise<string> {
   const message = checkText(text);
   const mark = markOf(requestId);
-  const { threads } = await client.look(
-    "t3_thread_list",
-    { allProjects: true, titleContains: mark },
-    listSchema,
-  );
-  const [found] = threads;
-  if (found) return found.threadId;
+  const found = await findStartedThread(client, requestId);
+  if (found) return found;
   await dispatch?.beforePrepare();
 
   // The provider's name comes before the first slash, and a model's can have more.
   const slash = id.indexOf("/");
-  const { models, ready } = await readModels(client, id.slice(slash + 1));
+  const { models, ready, unavailable } = await readModels(
+    client,
+    id.slice(slash + 1),
+  );
   const picked = models.find((model) => model.id === id);
   if (!picked) {
+    if (unavailable.includes(id)) throw constrainedModel();
     throw ready.includes(id.slice(0, slash))
       ? noSuchModel()
       : noEntryForWorkers();

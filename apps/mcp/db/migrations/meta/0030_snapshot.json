@@ -1,5 +1,5 @@
 {
-  "id": "4bb73718-c8c5-41a2-9568-30dd7b2b0273",
+  "id": "75e3cfb4-50bb-4c0b-8fa6-03391265e362",
   "prevId": "ed8508ac-e978-4031-853e-0d3143ee32a0",
   "version": "7",
   "dialect": "postgresql",
@@ -1966,6 +1966,13 @@
           "type": "text[]",
           "primaryKey": false,
           "notNull": false
+        },
+        "start_deferred": {
+          "name": "start_deferred",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "state": {
           "name": "state",

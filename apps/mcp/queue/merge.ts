@@ -22,7 +22,6 @@ import {
   readersOf,
   readSettings,
   type Stops,
-  stopUnsentReader,
   takeBack,
   wrongsOf,
 } from "../db/queue";
@@ -41,6 +40,7 @@ import {
   PLAN_PAUSED,
   putToOwner,
   READ_TWICE,
+  retireWaitingReader,
   SETTLING,
   TASKS,
 } from "./runs";
@@ -217,13 +217,15 @@ export async function lookAtRead(
   if (last.endedAt === null) {
     if (last.state !== "waits") return undefined;
     if (pull.mergeable === "CONFLICTING") {
-      await stopUnsentReader(last, now);
-      await returnConflict(run, pull.head, now);
+      try {
+        await returnConflict(run, pull.head, now);
+      } finally {
+        await retireWaitingReader(last, now);
+      }
       return undefined;
     }
     if (last.commit === pull.head) return last;
-    const stopped = { state: "stopped", endedAt: now } as const;
-    if (!(await changeRun(last, ["waits"], stopped))) return undefined;
+    if (!(await retireWaitingReader(last, now))) return undefined;
     return newReader(run, pull, readers.length + 1, now);
   }
   const { state, toldAt } = last;

@@ -1,6 +1,7 @@
 import {
   MachineCordoned,
   NotSure,
+  StartDeferred,
   type ToolContext,
   ToolError,
 } from "@agent-tools/internal";
@@ -14,9 +15,18 @@ import {
 } from "./operations/machine";
 import { readModels } from "./operations/models";
 import { sendMessage, stopThread } from "./operations/send";
-import { type NewThread, startThread } from "./operations/start";
+import {
+  findStartedThread,
+  type NewThread,
+  startThread,
+} from "./operations/start";
 import { readThread } from "./operations/thread";
-import { CannotStartHere, Refused, UnrecognizedCall } from "./refusals";
+import {
+  CannotStartHere,
+  ConstrainedModel,
+  Refused,
+  UnrecognizedCall,
+} from "./refusals";
 import { threadLink } from "./shown";
 
 export type { WorkerMachine } from "./operations/machine";
@@ -144,6 +154,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       const cordoned = new Set<string>();
       let primaryRefusal: CannotStartHere | MachineCordoned;
       let unavailable: ToolError | undefined;
+      let discoveryError: ToolError | undefined;
       try {
         if (await routing.isCordoned(primary))
           throw new MachineCordoned([primary.name]);
@@ -164,7 +175,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
           (error instanceof Refused && error.code === "not_allowed")
         )
           return [];
-        unavailable = new ToolError(
+        discoveryError = new ToolError(
           "upstream",
           "T3 Code couldn't list its linked machines. The queue will check again.",
         );
@@ -175,7 +186,14 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
           cordoned.add(peer.name);
           continue;
         }
-        if (!peer.launchLevel) continue;
+        if (!peer.launchLevel) {
+          if (peer.canLaunchWhenReachable)
+            unavailable ??= new ToolError(
+              "upstream",
+              "A linked worker machine is unreachable.",
+            );
+          continue;
+        }
         let admitted = false;
         try {
           const machine = await readMachine(atEnvironment(client, peer.id));
@@ -197,7 +215,8 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
             continue;
           }
           if (error instanceof CannotStartHere) {
-            if (error.code === "upstream") unavailable ??= error;
+            if (error.code === "upstream" || error instanceof ConstrainedModel)
+              unavailable ??= error;
             continue;
           }
           if (admitted || !(error instanceof ToolError)) throw error;
@@ -205,8 +224,24 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         }
       }
       if (cordoned.size > 0) throw new MachineCordoned([...cordoned]);
-      if (unavailable) throw new ToolError("upstream", unavailable.message);
+      if (unavailable) throw new StartDeferred(unavailable.message);
+      if (discoveryError) throw discoveryError;
+      if (primaryRefusal.code === "upstream")
+        throw new StartDeferred(primaryRefusal.message);
       throw primaryRefusal;
+    },
+    async findStart({
+      requestId,
+      environment,
+    }: {
+      readonly requestId: string;
+      readonly environment?: string;
+    }) {
+      const client = await connect(context);
+      const target = environment ? atEnvironment(client, environment) : client;
+      const destination = environment ?? (await readMachine(client)).id;
+      const thread = await findStartedThread(target, requestId);
+      return thread && `${destination}/${thread}`;
     },
     async look(run: string) {
       const { machine, thread, target } = await forRun(run);

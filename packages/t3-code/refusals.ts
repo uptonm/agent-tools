@@ -10,6 +10,9 @@ export class Refused extends ToolError {}
 /** This destination answered but cannot start this repo or model. */
 export class CannotStartHere extends Refused {}
 
+/** The host lists this model, but its provider is constrained. */
+export class ConstrainedModel extends CannotStartHere {}
+
 /** This version of T3 Code doesn't recognize the tool or its arguments. */
 export class UnrecognizedCall extends Refused {}
 
@@ -70,6 +73,9 @@ export const notUnderstood = () =>
 /** For a model that T3 Code doesn't list, or not as one that can be used. */
 export const noSuchModel = () =>
   new CannotStartHere("invalid_input", NO_CHOICE);
+
+export const constrainedModel = () =>
+  new ConstrainedModel("invalid_input", NO_CHOICE);
 
 /**
  * For a provider that only has the user's own entry. It's no fault of the

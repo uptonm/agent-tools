@@ -474,7 +474,7 @@ export async function placeOf(
             or(
               isNotNull(runs.startEnvironment),
               sql`${runs.pendingLaunches} is distinct from 0`,
-              isNull(runs.cordonedMachines),
+              and(isNull(runs.cordonedMachines), eq(runs.startDeferred, false)),
               eq(runs.id, id),
             ),
             sql`(${runs.startEnvironment} is null and ${runs.pendingLaunches} is not distinct from 0, ${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <=
@@ -665,12 +665,34 @@ export async function failUnsentStart(
   });
 }
 
+/** Sets a temporary wait only while this run has no outstanding launch. */
+export async function deferUnsentStart({
+  userId,
+  id,
+}: Pick<Run, "userId" | "id">) {
+  const [run] = await db()
+    .update(runs)
+    .set({ startDeferred: true, cordonedMachines: null })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        eq(runs.state, "waits"),
+        isNull(runs.endedAt),
+        isNull(runs.startEnvironment),
+        eq(runs.pendingLaunches, 0),
+      ),
+    )
+    .returning({ id: runs.id });
+  return run !== undefined;
+}
+
 /** Retires an unnecessary reader, provided no launch can be outstanding. */
 export async function stopUnsentReader(
   { userId, id }: Pick<Run, "userId" | "id">,
   now: Date,
 ) {
-  await db()
+  const [reader] = await db()
     .update(runs)
     .set({ state: "stopped", endedAt: now })
     .where(
@@ -683,7 +705,9 @@ export async function stopUnsentReader(
         isNull(runs.startEnvironment),
         eq(runs.pendingLaunches, 0),
       ),
-    );
+    )
+    .returning({ id: runs.id });
+  return reader !== undefined;
 }
 
 /**

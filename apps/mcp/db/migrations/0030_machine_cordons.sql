@@ -10,3 +10,5 @@ ALTER TABLE "runs" ADD COLUMN "start_environment" text;
 ALTER TABLE "runs" ADD COLUMN "pending_launches" integer;
 --> statement-breakpoint
 ALTER TABLE "runs" ADD COLUMN "cordoned_machines" text[];
+--> statement-breakpoint
+ALTER TABLE "runs" ADD COLUMN "start_deferred" boolean DEFAULT false NOT NULL;

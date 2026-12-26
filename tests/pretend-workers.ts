@@ -50,6 +50,10 @@ export function pretendWorkers() {
       answer();
       return id;
     },
+    async findStart({ requestId }) {
+      const id = `run-${requestId}`;
+      return runs.has(id) ? id : undefined;
+    },
     async look(id) {
       const { job, written, ...now } = runs.get(id) ?? { state: "gone" };
       return { ...now, link: `https://workers.example.com/${id}` };

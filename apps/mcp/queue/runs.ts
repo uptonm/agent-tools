@@ -9,10 +9,12 @@ import {
   type RunChange,
   type RunState,
   stopping,
+  stopUnsentReader,
   type Transaction,
   takeBack,
 } from "../db/queue";
 import { askIn, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
+import { workersOf } from "../workers";
 import { complete, putBack } from "./linear";
 import { stamp, withWords } from "./text";
 
@@ -177,6 +179,31 @@ export function refuseStart(
   return failUnsentStart(run, now, report, (issueId) =>
     putBack(run.userId, issueId),
   );
+}
+
+/** Retires an obsolete reader without sending a replacement launch. */
+export async function retireWaitingReader(
+  run: Pick<Run, "userId" | "id">,
+  now: Date,
+): Promise<boolean> {
+  if (await stopUnsentReader(run, now)) return true;
+  const { userId, id } = run;
+  const saved = await findRun(userId, id);
+  if (saved?.state !== "waits" || saved.endedAt !== null || !saved.reads)
+    return false;
+  const workers = workersOf(userId);
+  const found = await workers.findStart({
+    requestId: id,
+    ...(saved.startEnvironment && { environment: saved.startEnvironment }),
+  });
+  if (!found) return false;
+  const { state } = await workers.look(found);
+  if (state === "works" || state === "asks") await workers.stop(found);
+  return changeRun(run, ["waits"], {
+    state: "stopped",
+    endedAt: now,
+    pendingLaunches: 0,
+  });
 }
 
 /**

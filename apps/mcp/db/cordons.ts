@@ -138,6 +138,7 @@ export function admitStart(
         startEnvironment: machine.id,
         pendingLaunches: sql`coalesce(${runs.pendingLaunches}, 1) + 1`,
         cordonedMachines: null,
+        startDeferred: false,
       })
       .where(waiting);
     return true;

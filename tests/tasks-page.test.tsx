@@ -140,6 +140,32 @@ test("a cordon that only blocks one task appears on that task", async () => {
   expect(text).toContain("A worker is on it");
 });
 
+test("a temporarily unavailable worker leaves its place free and shows a retry", async () => {
+  const { text } = await see({
+    ...EMPTY,
+    runs: [
+      {
+        id: "run",
+        task: "ENG-1",
+        state: "retrying",
+        isReader: false,
+        model: "Claude",
+        since: new Date(),
+      },
+    ],
+    plans: [
+      {
+        ...LAUNCH,
+        isRepoOff,
+        tasks: [line(1, "Fix repo A", "retrying")],
+      },
+    ],
+  });
+  expect(text).toContain("Waits to retry its worker");
+  expect(text).toContain("0 of 2 workers busy, 1 in line");
+  expect(text).not.toContain("Cordoned");
+});
+
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
   const { text, html } = await see(IN_USE);
   // A task that failed twice is the owner's too, and so is a merge that only they can make.

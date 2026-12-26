@@ -81,6 +81,13 @@ export class MachineCordoned extends ToolError {
   }
 }
 
+/** This attempt sent no launch and can be retried when a destination is ready. */
+export class StartDeferred extends ToolError {
+  constructor(message: string) {
+    super("upstream", message);
+  }
+}
+
 /** One answer to a service's own question, in the service's own words. */
 export interface QuestionChoice {
   readonly value: string;
