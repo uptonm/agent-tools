@@ -33,7 +33,8 @@ body,
 }
 
 .connection-shell {
-  --details-width: 268px;
+  --details-width: 236px;
+  --sidebar-width: 192px;
   position: relative;
   display: flex;
   height: 100%;
@@ -101,6 +102,10 @@ body,
   display: none;
 }
 
+.connection-shell .ls-btn {
+  border-radius: var(--radius-8);
+}
+
 .connection-shell .ls-badge {
   border-radius: var(--radius-full);
 }
@@ -122,6 +127,10 @@ body,
 .connection-rail .ls-card > .hd + .bd:not(.flush > .bd) {
   padding-top: var(--space-8);
   padding-bottom: var(--space-8);
+}
+
+.path-short-name {
+  display: none;
 }
 
 .connection-path {
@@ -209,6 +218,12 @@ body,
   padding: var(--space-4) var(--space-8);
 }
 
+.connector-scope {
+  margin-inline-start: var(--space-8);
+  font: var(--text-caption);
+  color: var(--text-muted);
+}
+
 .connection-rows .ls-lrow .trail {
   text-align: right;
 }
@@ -216,6 +231,19 @@ body,
 .connection-rows .needs-attention {
   border-radius: var(--radius-8);
   background: var(--warning-tint);
+}
+
+.key-name {
+  display: inline-flex;
+  gap: var(--space-4);
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.key-expiry {
+  color: var(--text-muted);
+  font: var(--text-caption);
+  font-size: 11px;
 }
 
 .ls-btn.remove-connection {
@@ -259,10 +287,6 @@ body,
     max-height: calc(100% - 16px);
   }
 
-  .key-expiry {
-    font-size: 11px;
-  }
-
   .connection-shell.show-rail .ls-shell > .frame {
     margin-right: var(--details-width);
   }
@@ -292,7 +316,7 @@ body,
 
   .rail-scroll {
     min-height: 0;
-    padding: var(--space-4) var(--space-12) var(--space-16);
+    padding: var(--space-4) var(--space-8) var(--space-16);
     overflow-y: auto;
     overflow-wrap: anywhere;
   }
@@ -344,25 +368,41 @@ body,
   }
 
   .connection-path {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(
-        0,
-        0.7fr
-      );
+    justify-content: space-between;
     padding: var(--space-8);
     gap: var(--space-4);
   }
 
   .path-node {
-    flex-direction: column;
-    text-align: center;
+    white-space: nowrap;
     font: var(--text-caption);
     color: var(--text);
+  }
+
+  .path-node svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .path-short-name {
+    display: inline;
+  }
+
+  .path-full-name,
+  .path-qualifier,
+  .connector-scope {
+    display: none;
   }
 
   .path-edge:has(.ls-badge)::before,
   .path-edge:has(.ls-badge)::after {
     width: var(--space-4);
+  }
+}
+
+@media (max-width: 360px) {
+  .path-node svg {
+    display: none;
   }
 }
 
@@ -374,4 +414,13 @@ body,
 
 .connection-rows .ls-lrow .s {
   white-space: normal;
+}
+
+.connection-key-rows .ls-lrow {
+  gap: var(--space-4);
+  padding-inline: var(--space-4);
+}
+
+.connection-key-rows .ls-btn {
+  padding-inline: var(--space-8);
 }

@@ -34,10 +34,28 @@ const connected = [
   {
     name: "Home Assistant",
     logo: "assistant",
+    scope: "Home automation",
+    address: "http://homeassistant.local:8123",
     problem: "The server timed out.",
   },
-  { name: "Sonos", logo: "sonos" },
-  { name: "Beszel", logo: "beszel" },
+  {
+    name: "Sonos",
+    logo: "sonos",
+    scope: "Speakers",
+    address: "192.168.1.0/24",
+  },
+  {
+    name: "Beszel",
+    logo: "beszel",
+    scope: "Server metrics",
+    address: "http://beszel.local:8090",
+  },
+  {
+    name: "Uptime Kuma",
+    logo: "uptime-kuma",
+    scope: "Uptime checks",
+    address: "http://uptime.local:3001",
+  },
 ];
 const discoverable = [
   { name: "UniFi", logo: "unifi" },
@@ -53,12 +71,6 @@ function ConnectorDetail({
 }: {
   connector: (typeof connected)[number];
 }) {
-  const addresses: Record<string, string> = {
-    assistant: "http://homeassistant.local:8123",
-    sonos: "192.168.1.0/24",
-    beszel: "http://beszel.local:8090",
-  };
-
   return (
     <>
       <BackLink href="/">Home Connection</BackLink>
@@ -75,7 +87,7 @@ function ConnectorDetail({
             { label: "Machine", value: machine },
             {
               label: connector.logo === "sonos" ? "Network" : "Address",
-              value: <InlineCode>{addresses[connector.logo] ?? ""}</InlineCode>,
+              value: <InlineCode>{connector.address}</InlineCode>,
             },
           ]}
         />
@@ -101,11 +113,26 @@ function Ring({ done, total }: { done: number; total: number }) {
   );
 }
 
-function PathNode({ icon, name }: { icon: string; name: string }) {
+function PathNode({
+  icon,
+  name,
+  shortName,
+}: {
+  icon: string;
+  name: string;
+  shortName?: string;
+}) {
   return (
     <span className="path-node">
       <Icon name={icon} size={16} />
-      <span>{name}</span>
+      {shortName ? (
+        <>
+          <span className="path-full-name">{name}</span>
+          <span className="path-short-name">{shortName}</span>
+        </>
+      ) : (
+        <span>{name}</span>
+      )}
     </span>
   );
 }
@@ -116,10 +143,16 @@ function Path() {
       <PathNode icon="cloud" name="Agent Tools" />
       <span className={offline ? "path-edge failed" : "path-edge"}>
         <Badge tone={offline ? "danger" : "info"} icon={offline ? "x" : "lock"}>
-          {offline ? "Tunnel down" : "Private tunnel"}
+          {offline ? (
+            "Tunnel down"
+          ) : (
+            <>
+              Tunnel<span className="path-qualifier"> · private</span>
+            </>
+          )}
         </Badge>
       </span>
-      <PathNode icon="server" name={machine} />
+      <PathNode icon="server" name={machine} shortName="Server" />
       <span
         className={offline ? "path-edge unavailable" : "path-edge"}
         aria-hidden="true"
@@ -166,7 +199,7 @@ function ConnectorRows({
         flush
       >
         <div className="connection-rows">
-          {connected.map(({ name, logo, problem }) => (
+          {connected.map(({ name, logo, scope, problem }) => (
             <div key={logo} className={problem ? "needs-attention" : undefined}>
               <ListRow
                 lead={
@@ -177,7 +210,12 @@ function ConnectorRows({
                   />
                 }
                 href={`/?connector=${logo}`}
-                title={name}
+                title={
+                  <>
+                    {name}
+                    <span className="connector-scope">{scope}</span>
+                  </>
+                }
                 trail={
                   <>
                     <Badge tone={problem ? "warning" : "success"}>
@@ -316,16 +354,18 @@ function Details({ confirm }: { confirm: (change: Change) => void }) {
         />
       </Card>
       <Card title={<h2>Connection keys</h2>} flush>
-        <div className="connection-rows">
+        <div className="connection-rows connection-key-rows">
           <div>
             <ListRow
-              title="Cloudflare"
-              subtitle={
-                <>
-                  <InlineCode>••••a7f2</InlineCode>{" "}
-                  <span className="key-expiry">· 24 days left</span>
-                </>
+              title={
+                <span className="key-name">
+                  Cloudflare{" "}
+                  <span className="key-expiry" title="Expires in 24 days">
+                    24 days
+                  </span>
+                </span>
               }
+              subtitle={<InlineCode>••••a7f2</InlineCode>}
               actions={
                 <Button size="sm" onClick={() => confirm("cloudflare")}>
                   Replace…<span className="ls-sr"> Cloudflare key</span>
@@ -398,8 +438,8 @@ export function Sketch() {
       <Path />
       {offline && (
         <InlineAlert tone="danger" title="Home Connection is offline">
-          Local connectors are waiting. Cloud connectors still work. Check that{" "}
-          {machine} and its Cloudflare Tunnel are running, then use Check now.
+          Local work is waiting. Cloud connectors still work. Check the tunnel
+          on {machine}.
         </InlineAlert>
       )}
       {outdated && (
