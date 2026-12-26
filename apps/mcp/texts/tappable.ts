@@ -15,10 +15,11 @@ export interface Tappable {
  * A kind starts with a letter, so "1.https://" isn't one. After its colon, it
  * can't go on with a sign that no address has there, as in
  * "Here:[a](https://a.example)", so that's a word. Only some kinds are often
- * written with such signs anyway.
+ * written with such signs anyway. U+FEFF counts as a gap in JavaScript, and
+ * nobody sees it, so it belongs to the address and makes it stay text.
  */
 const START =
-  /(?:(?:blob|data|feed|filesystem|jar|javascript|mailto|sms|tel|view-source):|[a-z][a-z\d+.-]*:(?![<["`“‘«]))\S+/giu;
+  /(?:(?:blob|data|feed|filesystem|jar|javascript|mailto|sms|tel|view-source):|[a-z][a-z\d+.-]*:(?![<["`“‘«]))[\S\uFEFF]+/giu;
 const WEB = /^https?:\/\//i;
 /**
  * "https://google.com@example.com" goes to example.com. Some programs read

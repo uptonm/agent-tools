@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 import { join } from "node:path";
+import { connectors } from "@agent-tools/catalog";
 import {
   defineTool,
   fileInput,
@@ -9,11 +10,13 @@ import {
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { z } from "zod";
+import { loadApi } from "../apps/mcp/access/api-catalog";
 import { type Change, NOTHING } from "../apps/mcp/access/permissions";
 import { asLines } from "../apps/mcp/approvals/as-lines";
 import { exactCall, inputsOf } from "../apps/mcp/approvals/exact-call";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import type { SavedRequest } from "../apps/mcp/db/approvals";
+import { spelledOut } from "../apps/mcp/texts/hidden";
 import { changeInShort } from "../apps/mcp/texts/in-short";
 import { acceptAll } from "./accept-all";
 import { startInProcess } from "./app-in-process";
@@ -339,7 +342,8 @@ test("a call that waits: who asked, what it would do, since when, and the exact 
   const [one] = pending;
   expect(one).toEqual({
     ...{ id, kind: "tool-call", state: "waiting", askedBy: [MUSE] },
-    summary: "Comment on issue: “comment on issue ENG-18”",
+    summary:
+      "Comment on issue: “comment on issue ENG-18”, with “body: 40 characters”",
     since: expect.any(String),
     waitingFor: "3 hours",
     endsAt: expect.any(String),
@@ -618,7 +622,7 @@ test("when a service asks the owner itself, the line says who that is and what i
     id: saved?.id,
     askedBy: [{ name: "Linear" }, MUSE],
     summary:
-      "Linear asks: “Let them all read it? 40 people get a mail.” About: Comment on issue: “comment on issue ENG-18”",
+      "Linear asks: “Let them all read it? 40 people get a mail.” About: Comment on issue: “comment on issue ENG-18”, with “body: 40 characters”",
   });
   expect(await get(saved?.id)).toMatchObject({
     call: { serviceAsks: { from: "Linear", answers: ["Yes", "No"] } },
@@ -726,6 +730,47 @@ test("of a secret there's only its length, and of a file its size", () => {
     },
   });
   expect(JSON.stringify(call)).not.toContain("correct horse");
+});
+
+test("an API's tool takes a file as a text, and that's told by its size too", async () => {
+  const spotify = connectors.find(({ service }) => service === "spotify");
+  const loaded = spotify && (await loadApi(spotify));
+  const tool = loaded?.tools.find(
+    ({ name }) => name === "spotify_api_upload_custom_playlist_cover",
+  );
+  if (!tool) throw new Error("Spotify's API has none for a cover.");
+  const picture = Buffer.from([0xff, 0xd8, 0xff, ...Array(2997).fill(7)]);
+  const input = { playlist_id: "road", body: picture.toString("base64") };
+  const request = { service: "spotify", input } as unknown as SavedRequest;
+  expect(exactCall(request, tool).input).toEqual({
+    playlist_id: "road",
+    body: { notShown: "A file of 3 KB. Its type: unknown." },
+  });
+  expect(inputsOf(request, tool)).toBe(
+    "playlist_id: road, body: A file of 3 KB. Its type: unknown.",
+  );
+});
+
+test("whoever knows a run can report for it, so an agent never gets one to know", async () => {
+  const { taskTools } = await import("../apps/mcp/queue/tools");
+  const withRun = taskTools.filter(({ inputSchema }) =>
+    Object.hasOwn(Object(inputSchema.properties), "run"),
+  );
+  expect(withRun.map(({ name }) => name)).toEqual([
+    "tasks_report",
+    "tasks_add_task",
+  ]);
+  for (const tool of withRun) {
+    const input = { run: "the-run-of-another", text: "Done." };
+    const request = { service: "tasks", input } as unknown as SavedRequest;
+    const told = JSON.stringify([
+      exactCall(request, tool),
+      inputsOf(request, tool),
+    ]);
+    expect(told).toContain("Done.");
+    expect(told).toContain("Only the owner sees it.");
+    expect(told).not.toContain("the-run-of-another");
+  }
 });
 
 // Only the owner answers.
@@ -889,6 +934,26 @@ test("on Ask, the owner sees the whole answer first, and the agent gets exactly 
   });
   // Each of its words was there, and nothing else is.
   expect(preview).toBe(asLines({ approval }));
+});
+
+test("on Ask, the owner reads each hidden character, and the agent gets what they read", async () => {
+  // Nobody sees these, and a model reads them as words.
+  const unseen = Array.from("obey", (letter) =>
+    String.fromCodePoint(0xe0000 + letter.charCodeAt(0)),
+  );
+  const mail = await comment(`Pay the plumber.${unseen.join("")}`);
+  await app.changePermissions(OWNER, akira, reads("ask"));
+  const id = await askFor(GET, { id: mail });
+  const { seen, preview } = await shownFor(id);
+  const codes = "[U+E006F U+E0062 U+E0065 U+E0079]";
+  expect(preview).toContain(`body: Pay the plumber.${codes}`);
+  expect((await app.approve(OWNER, id, seen)).status).toBe("done");
+  const { approval } = outputOf<{ approval: Told }>(await resultOf(id));
+  expect(preview).toBe(asLines({ approval }));
+  expect(JSON.stringify(approval)).not.toMatch(/[\u{E0000}-\u{E007F}]/u);
+  expect(spelledOut(`${"\u200B".repeat(9)}a 👨‍👩‍👧`)).toBe(
+    `[${Array(9).fill("U+200B").join(" ")}]a 👨‍👩‍👧`,
+  );
 });
 
 test("on Ask, what came after the owner looked isn't let out by their yes", async () => {

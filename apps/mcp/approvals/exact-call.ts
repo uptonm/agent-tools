@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { soundTypeOf, type Tool } from "@agent-tools/internal";
 import type { SavedRequest } from "../db/approvals";
 import { isFileInput } from "./file-input";
@@ -20,15 +21,31 @@ function fileOf(base64: string) {
 const textOf = (value: unknown): string =>
   typeof value === "string" ? value : JSON.stringify(value);
 
+/** Shorter than this, it's no file. */
+const LEAST_OF_A_FILE = 100;
+
+/** An API's tool takes a file, such as a picture, as a plain text. So only what's in it says that it's one. */
+const isFileText = ({ fromApi }: Tool, value: unknown): value is string =>
+  !!fromApi &&
+  typeof value === "string" &&
+  value.length >= LEAST_OF_A_FILE &&
+  /^[\w+/-]+=*\s*$/.test(value) &&
+  !isUtf8(Buffer.from(value, "base64"));
+
+/** Whoever names a run first can report for it, so another agent never gets to know one. The owner's own page has it. */
+const isRun = ({ name }: Tool, key: string) =>
+  name.startsWith("tasks_") && key === "run";
+
 /** What the caller gave, without what nobody may see. */
-function givenIn(
-  input: unknown,
-  { inputSchema, secretInputs }: Tool,
-): [string, unknown][] {
+function givenIn(input: unknown, tool: Tool): [string, unknown][] {
+  const { inputSchema, secretInputs } = tool;
   const { confirm: _, ...given } = Object(input) as Record<string, unknown>;
   return Object.entries(given).map(([key, value]) => {
     if (secretInputs?.includes(key)) return [key, secretOf(textOf(value))];
-    if (isFileInput(inputSchema, key)) return [key, fileOf(textOf(value))];
+    if (isRun(tool, key)) return [key, hidden("Only the owner sees it.")];
+    if (isFileInput(inputSchema, key) || isFileText(tool, value)) {
+      return [key, fileOf(textOf(value))];
+    }
     return [key, value];
   });
 }
@@ -44,20 +61,22 @@ const cut = (text: string) => {
 };
 
 /**
- * "issue: ENG-18, limit: 5", for a tool that has no `action`, such as every
- * read. A private text is only there with its length, as in the activity log.
- * Undefined without any input.
+ * "issue: ENG-18, limit: 5". A private text is only there with its length, as
+ * in the activity log. What the tool's `action` says already is left out.
+ * Undefined when nothing is left.
  */
 export function inputsOf(
   { input }: Pick<SavedRequest, "input">,
   tool: Tool,
+  action = "",
 ): string | undefined {
-  const parts = givenIn(input, tool).map(([key, value]) => {
+  const parts = givenIn(input, tool).flatMap(([key, value]) => {
     const { notShown } = Object(value) as { notShown?: string };
     const isPrivate = tool.privateInputs?.includes(key);
-    const { length } = textOf(value);
-    const shown = isPrivate ? `${length} characters` : cut(textOf(value));
-    return `${key}: ${notShown ?? shown}`;
+    const text = textOf(value);
+    if (notShown) return [`${key}: ${notShown}`];
+    if (isPrivate) return [`${key}: ${text.length} characters`];
+    return ` ${action} `.includes(` ${text} `) ? [] : [`${key}: ${cut(text)}`];
   });
   return parts.length > 0 ? parts.join(", ") : undefined;
 }

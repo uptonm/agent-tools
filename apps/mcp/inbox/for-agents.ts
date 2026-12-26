@@ -75,13 +75,16 @@ const pageOf = (id: string) => `${ownAddress()}/approvals/${id}`;
 
 function requestItem(request: Request, tool: Tool | undefined): Item {
   const { id, agentName, agentReturnsTo, createdAt, expiresAt } = request;
-  // The action of an API's tool only names its group, so what it asks for says more.
+  // The action of an API's tool only names its group.
   const fromApi = tool?.fromApi && tool;
   const title = fromApi?.title ?? titleOf(request.service, request.tool);
-  const action =
-    (fromApi ? undefined : actionOf(request, tool)) ??
-    (tool && inputsOf(request, tool));
-  const call = action ? `${title}: ${quoted(action, MOST_ACTION)}` : title;
+  const action = fromApi ? undefined : actionOf(request, tool);
+  // "update issue ENG-18" alone doesn't say what would change.
+  const given = tool && inputsOf(request, tool, action);
+  const said = [action, given].flatMap((text) =>
+    text ? [quoted(text, MOST_ACTION)] : [],
+  );
+  const call = said.length > 0 ? `${title}: ${said.join(", with ")}` : title;
   const agent = agentAt(agentName, agentReturnsTo);
   // Then the owner decides about the service's question, and not only about the call.
   const { question, changedAt } = request;

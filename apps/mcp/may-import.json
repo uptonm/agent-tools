@@ -13,6 +13,7 @@
     "home-box/call",
     "notify",
     "server",
+    "texts/hidden",
     "toolboxes"
   ],
   "auth": ["access", "db/agents", "db/machines", "server", "sign-ins"],
