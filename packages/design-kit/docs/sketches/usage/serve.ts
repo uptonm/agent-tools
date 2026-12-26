@@ -4,7 +4,6 @@ const kit = join(import.meta.dir, "../../../built");
 const files: Record<string, string> = {
   "/kit.css": join(kit, "kit.css"),
   "/sketch.css": join(import.meta.dir, "sketch.css"),
-  "/mark.svg": join(import.meta.dir, "../../../../../apps/mcp/public/mark.svg"),
 };
 
 const html = `<!doctype html>

@@ -4,6 +4,7 @@ import {
   BottomTabBar,
   Breadcrumb,
   Button,
+  CountBadge,
   Icon,
   ListRow,
   PageHeader,
@@ -34,17 +35,21 @@ import {
   tokens,
 } from "./data";
 
-const usage = { path: "/", icon: "receipt", label: "Usage" };
+const usage = { path: "/", icon: "clock", label: "Usage" };
+const waiting = 2;
 const sections = SECTIONS.map(({ title, modules }) => ({
   title,
-  items: modules
-    .flatMap((item) => (item.path === "/tasks" ? [item, usage] : [item]))
-    .map(({ path, icon, label }) => ({
+  items: [...modules, ...(title ? [] : [usage])].map(
+    ({ path, icon, label }) => ({
       id: path,
       icon,
       label,
       href: path === "/" ? path : undefined,
-    })),
+      trail: path === "/approvals" && (
+        <CountBadge count={waiting} label="waiting" />
+      ),
+    }),
+  ),
 }));
 const moreItems = sections
   .flatMap(({ items }) => items)
@@ -59,6 +64,25 @@ const providerHref = (provider: Provider, range: Range) =>
 const modelHref = (model: Model, range: Range) =>
   `/models/${model.id}${query(range)}`;
 
+/** The site's own mark, as the account menu has it. */
+const WorkspaceMark = () => (
+  <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true">
+    <path
+      fill="#f4f4f6"
+      d="M4 0h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4Z"
+    />
+    <path fill="#0f0f11" d="M4 3h2v5H4ZM10 3h2v4h-2ZM6 10h4v1a2 2 0 0 1-4 0Z" />
+  </svg>
+);
+
+const Account = () => (
+  <button type="button" className="ls-reset ls-ws">
+    <WorkspaceMark />
+    <span className="ls-trunc">Agent Tools</span>
+    <Icon name="chevron-down" size={12} color="text-muted" />
+  </button>
+);
+
 function Shell({
   trail,
   children,
@@ -72,16 +96,7 @@ function Shell({
       <AppShell
         height="100%"
         sidebar={
-          <Sidebar
-            account={
-              <div className="workspace">
-                <img src="/mark.svg" alt="" width="20" height="20" />
-                Agent Tools
-              </div>
-            }
-            active="/"
-            sections={sections}
-          />
+          <Sidebar account={<Account />} active="/" sections={sections} />
         }
         header={
           <PageHeader
@@ -96,7 +111,12 @@ function Shell({
         <BottomTabBar
           active="more"
           items={[
-            ...TABS.map(({ path, label, icon }) => ({ id: path, label, icon })),
+            ...TABS.map(({ path, label, icon }) => ({
+              id: path,
+              label,
+              icon,
+              count: path === "/approvals" ? waiting : 0,
+            })),
             { id: "more", label: "More", icon: "menu" },
           ]}
           onChange={(id) => {
@@ -227,7 +247,10 @@ function PlanGroup({
     </span>
   );
   return (
-    <li className="plan">
+    <li
+      className="plan"
+      style={{ "--provider": providers[provider].color } as CSSProperties}
+    >
       {detail ? (
         <div className="plan-heading">
           {name}
@@ -242,7 +265,10 @@ function PlanGroup({
       )}
       <ul className="windows">
         {windows.map(({ label, used, pace, reset }) => (
-          <li className="window" key={label}>
+          <li
+            className={used >= 85 ? "window near-limit" : "window"}
+            key={label}
+          >
             <div className="window-label">
               <span>{label}</span>
               <time>{reset}</time>
@@ -484,7 +510,7 @@ function Spend({
         <p className="estimate-note">
           <Icon name="info" size={14} />
           {all
-            ? "API estimate excludes 3.9% unpriced records"
+            ? "API estimate excludes 4.6% unpriced records"
             : "API estimate for this selection"}
         </p>
       </div>
@@ -790,25 +816,34 @@ export function Sketch() {
             </div>
           </div>
         )}
-        {!model && <Limits range={range} plan={plan} />}
-        <Spend
-          range={range}
-          setRange={setRange}
-          dates={dates}
-          records={records}
-          all={!detail}
-        />
-        {!detail && <ProviderList range={range} records={records} />}
-        {detail && plan && !model && (
-          <Sources provider={plan.provider} sessions={add(records).sessions} />
+        {!model && (
+          <aside className="usage-rail" aria-label="Provider usage">
+            <Limits range={range} plan={plan} />
+            {!detail && <ProviderList range={range} records={records} />}
+            {detail && plan && (
+              <Sources
+                provider={plan.provider}
+                sessions={add(records).sessions}
+              />
+            )}
+          </aside>
         )}
-        <Breakdown
-          key={range}
-          range={range}
-          dates={dates}
-          selection={selection}
-          dayOnly={Boolean(model)}
-        />
+        <div className="usage-main">
+          <Spend
+            range={range}
+            setRange={setRange}
+            dates={dates}
+            records={records}
+            all={!detail}
+          />
+          <Breakdown
+            key={range}
+            range={range}
+            dates={dates}
+            selection={selection}
+            dayOnly={Boolean(model)}
+          />
+        </div>
       </div>
     </Shell>
   );
