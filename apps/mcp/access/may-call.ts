@@ -26,16 +26,6 @@ const VERDICTS = {
 export const isStopped = (caller: Caller): boolean =>
   caller.kind === "agent" && (caller.isWaiting || caller.isPaused);
 
-/** A saved worker call can survive an individual pause. The queue still checks its run before starting it. */
-export const pausesRequest = (
-  caller: AgentCaller,
-  workerRunId?: string | null,
-) =>
-  caller.isPaused &&
-  (!workerRunId ||
-    !caller.isIndividuallyPaused ||
-    caller.isGloballyPaused === true);
-
 const partWith = (toolbox: Toolbox, name: string) =>
   partsOf(toolbox).find(({ tools }) =>
     tools.some((tool) => tool.name === name),

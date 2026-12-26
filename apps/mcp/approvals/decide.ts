@@ -7,7 +7,6 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
-import { pausesRequest } from "../access/may-call";
 import { logged } from "../calls/log-call";
 import { markOutside } from "../calls/outside-text";
 import { type FoundTool, runTool } from "../calls/run-tool";
@@ -26,7 +25,7 @@ import { isCliPlace } from "../db/sign-ins";
 import { attempt } from "../server/attempt";
 import { note } from "../server/note";
 import { type CallSummary, describeCall } from "./describe-call";
-import { type Allowed, findAllowed } from "./look";
+import { type Allowed, findAllowed, pausesRequest } from "./look";
 
 /** The one place where the owner's decisions are carried out. Whoever calls this has checked that it's the owner. */
 
@@ -88,7 +87,7 @@ async function whyNotStarted({
   const decision = await statusOf(userId, id);
   if (decision.status !== "waiting") return decision;
   const agent = await findAgent(userId, agentId);
-  const isPaused = agent && pausesRequest(agent, workerRunId);
+  const isPaused = agent && (await pausesRequest(agent, workerRunId));
   return { status: isPaused ? "paused" : "changed" };
 }
 
@@ -156,7 +155,7 @@ async function decide(
     await endRequest(userId, id, "cancelled");
     return statusOf(userId, id);
   }
-  if (pausesRequest(allowed.caller, request.workerRunId))
+  if (await pausesRequest(allowed.caller, request.workerRunId))
     return { status: "paused" };
   const { seen: now, answer: shown } = await describe(request, allowed);
   if (now !== seen) return { status: "changed" };

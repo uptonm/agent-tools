@@ -23,6 +23,7 @@ import {
   notExists,
   or,
   type SQL,
+  type SQLWrapper,
   sql,
 } from "drizzle-orm";
 import { settings } from "../server/settings";
@@ -82,6 +83,25 @@ const labelOf = (
 const now = sql`now()`;
 
 const key = () => settings().KEY_ENCRYPTION_KEY;
+
+const liveWorkerRun = (
+  userId: string,
+  agentId: string | SQLWrapper,
+  runId: string | SQLWrapper,
+) =>
+  exists(
+    db()
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.id, runId),
+          eq(runs.userId, userId),
+          or(isNull(runs.agentId), eq(runs.agentId, agentId)),
+          inArray(runs.state, ["works", "asks"]),
+        ),
+      ),
+  );
 
 const open = (row: Row, what: What, sealed: string): unknown =>
   JSON.parse(unseal(key(), labelOf(row, what), sealed));
@@ -193,8 +213,7 @@ export async function saveRequest(
     }
     const same = await findSame(transaction, call);
     if (same) {
-      // The same still-waiting call may be retried through a live worker run.
-      // Keep its request and decision history, and leave another run's scope alone.
+      // A still-waiting call can follow the worker's latest live run.
       if (workerRunId && same.status === "waiting") {
         await transaction
           .update(approvals)
@@ -203,7 +222,7 @@ export async function saveRequest(
             and(
               eq(approvals.id, same.id),
               isWaiting,
-              isNull(approvals.workerRunId),
+              liveWorkerRun(userId, agentId, workerRunId),
             ),
           );
       }
@@ -445,33 +464,15 @@ export const startRequest = (
       sql`${approvals.encryptedQuestion} is not distinct from ${encryptedQuestion}::text`,
       notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
       or(
-        and(
-          isNull(approvals.workerRunId),
-          notExists(
-            db()
-              .select({ id: agents.id })
-              .from(agents)
-              .where(
-                and(
-                  eq(agents.id, approvals.agentId),
-                  isNotNull(agents.pausedAt),
-                ),
-              ),
-          ),
-        ),
-        exists(
+        notExists(
           db()
-            .select({ id: runs.id })
-            .from(runs)
+            .select({ id: agents.id })
+            .from(agents)
             .where(
-              and(
-                eq(runs.id, approvals.workerRunId),
-                eq(runs.userId, userId),
-                or(isNull(runs.agentId), eq(runs.agentId, approvals.agentId)),
-                inArray(runs.state, ["works", "asks"]),
-              ),
+              and(eq(agents.id, approvals.agentId), isNotNull(agents.pausedAt)),
             ),
         ),
+        liveWorkerRun(userId, approvals.agentId, approvals.workerRunId),
       ),
     ),
     database,

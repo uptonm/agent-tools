@@ -2778,9 +2778,93 @@ test("a paused worker's report still follows Off and Ask", async () => {
     status: "done",
     result: { ok: true },
   });
-  expect(await approveIt(later.error.request)).toBe("cancelled");
+  expect(await approveIt(later.error.request)).toBe("paused");
+  expect((await app.readRequest(OWNER, later.error.request))?.status).toBe(
+    "waiting",
+  );
   expect(await call("specs_list_specs", {})).toEqual(await call(LIST, {}));
   expect((await app.findAgent(OWNER, agentId))?.isPaused).toBe(true);
+});
+
+test.each(["claimed", "ended"] as const)(
+  "an ordinary spec request stays valid when an unclaimed run is %s",
+  async (event) => {
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(task);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      part: "specs",
+      column: "reads",
+      setting: "ask",
+    });
+    const asked = await call("specs_list_specs", {});
+    if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+    const request = asked.error.request;
+    expect(await app.readRequest(OWNER, request)).toMatchObject({
+      workerRunId: run.id,
+      status: "waiting",
+    });
+    if (event === "claimed") {
+      const other = await unnamed();
+      ok(
+        await other.call(REPORT, {
+          run: run.id,
+          is: "question",
+          words: "Which way?",
+        }),
+      );
+      expect(await app.findRun(OWNER, run.id)).toMatchObject({
+        agentId: other.agentId,
+        state: "asks",
+      });
+    } else {
+      const report = await machine();
+      ok(await report(REPORT, fine(run.id)));
+      expect(await app.findRun(OWNER, run.id)).toMatchObject({ state: "done" });
+    }
+    expect(await approveIt(request)).toBe("done");
+    expect(ok(await call(ANSWER_TOOL.name, { request }))).toMatchObject({
+      status: "done",
+      result: { ok: true },
+    });
+  },
+);
+
+test("a paused worker can retry a waiting spec request in a new run", async () => {
+  const first = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const oldRun = await runOf(first);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "ask",
+  });
+  await app.setAgentPaused(OWNER, agentId, true);
+  const asked = await call("specs_list_specs", {});
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  const report = await machine();
+  ok(await report(REPORT, fine(oldRun.id)));
+  expect(await approveIt(request)).toBe("paused");
+
+  const next = issue("Oil the hinge");
+  expect(await startPlan()).toBe("done");
+  const newRun = await runOf(next);
+  expect(await call("specs_list_specs", {})).toMatchObject({
+    ok: false,
+    error: { request },
+  });
+  expect(await app.readRequest(OWNER, request)).toMatchObject({
+    workerRunId: newRun.id,
+    status: "waiting",
+  });
+  expect(await approveIt(request)).toBe("done");
+  expect(ok(await call(ANSWER_TOOL.name, { request }))).toMatchObject({
+    status: "done",
+    result: { ok: true },
+  });
 });
 
 test("a run's agent is the only agent that hears anything about it", async () => {

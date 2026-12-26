@@ -26,6 +26,17 @@ function isAsShown({ clean }: Tool, input: unknown): boolean {
 
 export type Allowed = FoundTool & { caller: AgentCaller };
 
+/** A live worker run can lift an individual pause for its own request. */
+export async function pausesRequest(
+  caller: AgentCaller,
+  workerRunId?: string | null,
+): Promise<boolean> {
+  if (!caller.isPaused) return false;
+  if (caller.isGloballyPaused || !caller.isIndividuallyPaused || !workerRunId)
+    return true;
+  return !(await workerRunFor(caller.userId, caller.agentId, workerRunId));
+}
+
 /** What still allows a request to run, or undefined when something changed since it was asked. */
 export async function findAllowed(
   request: SavedRequest,
@@ -36,12 +47,6 @@ export async function findAllowed(
   if (!found || !caller) return undefined;
   if (!isAsShown(found.tool, request.input)) return undefined;
   if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
-    return undefined;
-  }
-  if (
-    request.workerRunId &&
-    !(await workerRunFor(userId, agentId, request.workerRunId))
-  ) {
     return undefined;
   }
   const isSame =
