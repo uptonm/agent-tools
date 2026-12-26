@@ -6,6 +6,11 @@ import type {
   ApiRequest,
 } from "@agent-tools/internal/api";
 import { hideApiAnswer, hideApiText, type Redactions } from "./answer";
+import {
+  bodySecretValues,
+  secretValues,
+  structuredInput,
+} from "./body-secrets";
 import { requestOf } from "./request";
 
 const MOST_BYTES = 2_000_000;
@@ -21,12 +26,29 @@ export function redactionsFor(
   api: ApiConnector,
   call: ApiCall,
   values: Readonly<Record<string, unknown>>,
+  extra?: Pick<Redactions, "marks" | "values">,
 ): Redactions {
+  const secretInputs = call.inputs.filter(({ secret }) => secret);
   return {
-    marks: new Set(call.leavesOut),
-    values: call.inputs
-      .filter(({ secret }) => secret)
-      .map(({ name }) => String(values[name] ?? "")),
+    marks: new Set([
+      ...call.leavesOut,
+      ...secretInputs.flatMap(({ name, wireName }) => [name, wireName ?? name]),
+      ...(extra?.marks ?? []),
+    ]),
+    values: [
+      ...(extra?.values ?? []),
+      ...call.inputs.flatMap(({ name, secret, at, type }) => {
+        const value = values[name];
+        if (type === "object" || type === "array") {
+          const parsed = structuredInput(value);
+          if (secret) return [String(value ?? ""), ...secretValues(parsed)];
+          return at === "body"
+            ? bodySecretValues(api.config, call, parsed)
+            : [];
+        }
+        return secret ? secretValues(value) : [];
+      }),
+    ],
     secretField: (name) => api.secretField?.(call.path, name) === true,
   };
 }
@@ -144,6 +166,7 @@ export async function runApi(
   call: ApiCall,
   values: Readonly<Record<string, unknown>>,
   context: ToolContext,
+  extraRedactions?: Pick<Redactions, "marks" | "values">,
 ): Promise<unknown> {
   const request = requestOf(api, call, values);
   if (await api.own?.(request, context)) {
@@ -152,7 +175,7 @@ export async function runApi(
       "This call would reach something Agent Tools itself uses.",
     );
   }
-  const redactions = redactionsFor(api, call, values);
+  const redactions = redactionsFor(api, call, values, extraRedactions);
   const { response, secrets = [] } = await send(
     api,
     call,

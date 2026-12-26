@@ -95,6 +95,8 @@ export interface ApiConfig {
   readonly writeGets?: readonly (ApiNamedRoute & {
     readonly method: "GET" | "HEAD";
   })[];
+  /** Additional secret names inside this call’s body. */
+  bodySecret?(route: ApiRoute, name: string): boolean;
   /** Header names from the description that this connector may send. */
   readonly headers?: readonly string[];
 }

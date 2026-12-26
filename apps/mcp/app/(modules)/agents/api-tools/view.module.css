@@ -4,6 +4,11 @@
   flex-wrap: wrap;
   gap: var(--space-12);
 }
+.search :global(.ls-field-box) {
+  flex: 1;
+  min-width: 0;
+}
+
 .controls + .controls {
   margin-top: var(--space-12);
 }
@@ -16,4 +21,46 @@
 }
 .groupDetails p {
   margin-block: 0 var(--space-8);
+}
+.bulk,
+.sentence,
+.phrase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.bulk {
+  padding: var(--space-12) var(--space-16);
+  gap: var(--space-12);
+}
+
+.sentence,
+.phrase {
+  gap: var(--space-8);
+}
+
+.phrase > :global(.ls-pop-wrap.block) {
+  width: auto;
+}
+
+.entry :global(.ls-lrow .ls-trunc) {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.groupDetails :global(.ls-status) {
+  color: var(--text-muted);
+  font: var(--text-caption);
+  white-space: normal;
+}
+
+@media (width <= 768px) {
+  .entry :global(.ls-choice),
+  .bulk :global(.ls-field-box),
+  .bulk :global(.ls-btn),
+  .search :is(:global(.ls-field-box), :global(.ls-btn)) {
+    min-height: var(--touch);
+  }
 }

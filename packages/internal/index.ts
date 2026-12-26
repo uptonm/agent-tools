@@ -103,6 +103,7 @@ export {
   cliPlatformSchema,
   cliReleaseSchema,
   connectorStatusesSchema,
+  foundToolsSchema,
   type HomeBoxStatus,
   homeBoxStatusSchema,
   homeBoxTokenSchema,

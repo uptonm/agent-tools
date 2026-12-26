@@ -3,7 +3,7 @@ import { z } from "zod";
 import { loadApi } from "../../../../../../access/api-catalog";
 import { requireOwner } from "../../../../../../auth/clerk";
 import { offeredConnectors } from "../../../../../../calls/offered";
-import { findAgent } from "../../../../../../db/agents";
+import { findAgentWithName } from "../../../../../../db/agents";
 import type { Wanted } from "../../../api-tools/model";
 import { ApiToolsView } from "../../../api-tools/view";
 
@@ -20,7 +20,7 @@ export default async function ApiToolsPage({
   const { id, service } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const [agent, connectors] = await Promise.all([
-    findAgent(user, id),
+    findAgentWithName(user, id),
     offeredConnectors(user),
   ]);
   const connector = connectors.find((each) => each.service === service);
@@ -30,6 +30,7 @@ export default async function ApiToolsPage({
   return (
     <ApiToolsView
       agent={id}
+      agentName={agent.name}
       loaded={loaded}
       permissions={agent.permissions}
       wanted={await searchParams}

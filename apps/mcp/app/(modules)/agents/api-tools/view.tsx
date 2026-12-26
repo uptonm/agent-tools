@@ -5,8 +5,10 @@ import {
   InlineCode,
   ListRow,
   SearchField,
+  StatusIndicator,
   TextLink,
 } from "@agent-tools/design-kit";
+import { count } from "@agent-tools/internal";
 import type { ReactNode } from "react";
 import type { LoadedApi } from "../../../../access/api-catalog";
 import type { Permissions } from "../../../../access/permissions";
@@ -14,7 +16,8 @@ import { Choice } from "../../../../design/choice";
 import { Page, PageTitle, Stack } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
-import { ASK_MOST, NO_ALLOW, SETTINGS } from "../permission-words";
+import { Name } from "../../../untrusted";
+import { ASK_MOST, COLUMNS, NO_ALLOW, SETTINGS } from "../permission-words";
 import { setApiPermission } from "./action";
 import { ApiBulk } from "./bulk";
 import { customFor, pathFor, settingFor, toolsFor, type Wanted } from "./model";
@@ -22,12 +25,19 @@ import styles from "./view.module.css";
 
 interface Props {
   readonly agent: string;
+  readonly agentName: string;
   readonly loaded: LoadedApi;
   readonly permissions: Permissions;
   readonly wanted: Wanted;
 }
 
-export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
+export function ApiToolsView({
+  agent,
+  agentName,
+  loaded,
+  permissions,
+  wanted,
+}: Props) {
   const { service, label } = loaded.toolbox;
   const base = pathFor(agent, service);
   const result = toolsFor(loaded, permissions, wanted);
@@ -57,9 +67,14 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
     <>
       <PageHeader
         title={title}
+        wrapBreadcrumb
         parents={[
           { label: "Agents", href: "/agents", icon: "bot" },
-          { label: "Agent", href: `/agents/${agent}?open=${service}` },
+          {
+            label: "",
+            lead: <Name text={agentName} isWhole />,
+            href: `/agents/${agent}?open=${service}`,
+          },
         ]}
       />
       <Page>
@@ -73,7 +88,10 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
             }
           />
           <Card>
-            <form action={base} className={styles.controls}>
+            <form
+              action={base}
+              className={`${styles.controls} ${styles.search}`}
+            >
               {wanted.group && (
                 <input type="hidden" name="group" value={wanted.group} />
               )}
@@ -122,7 +140,9 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
                         form={bulk}
                         name="group"
                         value={group.name}
-                        label={`Select ${group.label}`}
+                        label={
+                          <span className="ls-sr">Select {group.label}</span>
+                        }
                       />
                     }
                     title={
@@ -130,7 +150,16 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
                         {group.label}
                       </TextLink>
                     }
-                    subtitle={`${group.calls.length} tools: ${group.reads} look, ${group.writes} change`}
+                    subtitle={[
+                      count(group.calls.length, "tool"),
+                      ...COLUMNS.filter(({ column }) => group[column] > 0).map(
+                        ({ column }) =>
+                          count(
+                            group[column],
+                            column === "reads" ? "read" : "write",
+                          ),
+                      ),
+                    ].join(" · ")}
                     trail={
                       group.pending.length > 0 && (
                         <Badge tone="warning">
@@ -158,35 +187,35 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
                       <p>Needs {group.needs.join(", ")}</p>
                     )}
                     <div className={styles.controls}>
-                      {(["reads", "writes"] as const).map((column) => (
-                        <div key={column}>
-                          <span className="ls-help">
-                            {column === "reads" ? "Reads" : "Writes"}
-                          </span>
-                          {form(
-                            <>
-                              <input
-                                type="hidden"
-                                name="group"
-                                value={group.name}
-                              />
-                              <input
-                                type="hidden"
-                                name="column"
-                                value={column}
-                              />
-                              <Choice
-                                label={`${column} of ${group.label}`}
-                                name="setting"
-                                options={
-                                  group.mostIs === "ask" ? ASK_MOST : SETTINGS
-                                }
-                                chosen={group.chosen[column]}
-                              />
-                            </>,
-                          )}
-                        </div>
-                      ))}
+                      {COLUMNS.filter(({ column }) => group[column] > 0).map(
+                        ({ column, label }) => (
+                          <div key={column}>
+                            <span className="ls-help">{label}</span>
+                            {form(
+                              <>
+                                <input
+                                  type="hidden"
+                                  name="group"
+                                  value={group.name}
+                                />
+                                <input
+                                  type="hidden"
+                                  name="column"
+                                  value={column}
+                                />
+                                <Choice
+                                  label={`${label} of ${group.label}`}
+                                  name="setting"
+                                  options={
+                                    group.mostIs === "ask" ? ASK_MOST : SETTINGS
+                                  }
+                                  chosen={group.chosen[column]}
+                                />
+                              </>,
+                            )}
+                          </div>
+                        ),
+                      )}
                       {group.pending.length > 0 &&
                         form(
                           <>
@@ -214,10 +243,7 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
             </Card>
           )}
           {result.showingTools && (
-            <Card
-              flush
-              title={`${result.total} ${result.total === 1 ? "tool" : "tools"}`}
-            >
+            <Card flush title={count(result.total, "tool")}>
               {result.tools.map((call) => (
                 <div className={styles.entry} id={call.name} key={call.name}>
                   <ListRow
@@ -232,9 +258,11 @@ export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
                   <div className={styles.groupDetails}>
                     {call.careful && (
                       <p>
-                        {call.careful}
+                        <StatusIndicator tone="warning">
+                          {call.careful}
+                        </StatusIndicator>
                         {call.careful === "Makes a key" &&
-                          ". The key is hidden."}
+                          " The key is hidden."}
                       </p>
                     )}
                     <div className={styles.controls}>
