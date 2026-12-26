@@ -7,7 +7,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { cloudflare } from "@agent-tools/cloudflare";
 import { ARTIFACT_VARIABLES } from "@agent-tools/vercel/artifact-variables";
@@ -20,6 +20,7 @@ const TOOL = "artifacts_provision_r2";
 const PROJECT_ID = "prj_our_app";
 const ACCOUNT_ID = "a".repeat(32);
 const ACCESS_KEY = "b".repeat(32);
+const REPLACEMENT_KEY = "f".repeat(32);
 const GROUP_ID = "c".repeat(32);
 const RAW_TOKEN = "cfat_fake_r2_token_value_never_for_an_agent_1234567890";
 const SECRET = createHash("sha256").update(RAW_TOKEN).digest("hex");
@@ -40,6 +41,7 @@ const LEAK = [
   RAW_TOKEN,
   SECRET,
   ACCESS_KEY,
+  REPLACEMENT_KEY,
   ACCOUNT_ID,
   CF_CONNECTOR,
   REAUTHORIZED_CF_CONNECTOR,
@@ -81,6 +83,9 @@ function fakeProviders() {
     missingTokenGrant: false,
     wrongGroup: false,
     wrongName: false,
+    omitName: false,
+    duplicateName: false,
+    otherMemberCanManageTokens: false,
     tokenValue: RAW_TOKEN,
     dropDevelopment: false,
     readable: false,
@@ -100,6 +105,17 @@ function fakeProviders() {
     state,
     variables: () => variables,
     token: () => token,
+    renameToken(name: string) {
+      if (!token) throw new Error("Expected an existing fake token.");
+      token.name = name;
+    },
+    replaceToken(name: string) {
+      if (!token) throw new Error("Expected an existing fake token.");
+      token = { ...token, id: REPLACEMENT_KEY, name };
+    },
+    removeToken() {
+      token = undefined;
+    },
     preexisting() {
       variables.push({
         id: "env_existing",
@@ -112,6 +128,11 @@ function fakeProviders() {
     async fetch(input: Parameters<typeof fetch>[0], init?: RequestInit) {
       const { host, pathname, searchParams } = new URL(String(input));
       const method = init?.method ?? "GET";
+      const tokenDeletion =
+        method === "DELETE" &&
+        [ACCESS_KEY, REPLACEMENT_KEY].some(
+          (id) => pathname === `${tokenPath}/${id}`,
+        );
       const body: unknown =
         typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
       const auth = new Headers(init?.headers).get("authorization");
@@ -130,10 +151,11 @@ function fakeProviders() {
       }
       if (
         host === "api.cloudflare.com" &&
-        auth === `Bearer ${REAUTHORIZED_CF_CONNECTOR}`
+        auth === `Bearer ${REAUTHORIZED_CF_CONNECTOR}` &&
+        !state.otherMemberCanManageTokens
       ) {
         if (pathname === tokenPath && method === "GET") return envelope([]);
-        if (pathname === `${tokenPath}/${ACCESS_KEY}` && method === "DELETE") {
+        if (tokenDeletion) {
           state.deletes.push(pathname);
           return Response.json(
             { errors: [{ code: 10000, message: LEAK }] },
@@ -180,6 +202,8 @@ function fakeProviders() {
         if (pathname === tokenPath && method === "GET") {
           if (state.hideTokens) return envelope([]);
           const result = token ? [{ id: token.id, name: token.name }] : [];
+          if (token && state.duplicateName)
+            result.push({ id: REPLACEMENT_KEY, name: token.name });
           if (!state.paginateTokens || !token) return envelope(result);
           const page = Number(searchParams.get("page"));
           const result_info = { page, per_page: 1, total_count: 2 };
@@ -225,9 +249,13 @@ function fakeProviders() {
           if (state.wrongGroup && token.policies[0])
             token.policies[0].permission_groups = [{ id: "d".repeat(32) }];
           if (state.loseCloudflareAnswer) throw new Error(LEAK);
+          if (state.omitName) {
+            const { name: _, ...answer } = token;
+            return envelope(answer);
+          }
           return envelope(token);
         }
-        if (pathname === `${tokenPath}/${ACCESS_KEY}` && method === "DELETE") {
+        if (tokenDeletion) {
           state.deletes.push(pathname);
           if (state.denyDelete)
             return Response.json(
@@ -239,10 +267,16 @@ function fakeProviders() {
               { errors: [{ code: 9000, message: LEAK }] },
               { status: 503 },
             );
+          if (!token || pathname !== `${tokenPath}/${token.id}`)
+            return Response.json(
+              { errors: [{ code: 7003, message: LEAK }] },
+              { status: 404 },
+            );
+          const { id } = token;
           token = undefined;
           state.revoked++;
           if (state.loseDeleteReply) throw new Error(LEAK);
-          return envelope({ id: ACCESS_KEY });
+          return envelope({ id });
         }
       }
       if (host === "api.vercel.com" && auth === `Bearer ${VERCEL_CONNECTOR}`) {
@@ -739,7 +773,7 @@ for (const [initialFailure, listFault] of [
   });
 }
 
-test("a failed revocation holds subsequent runs and recovery revokes by the recorded name", async () => {
+test("a failed revocation holds subsequent runs and recovers the saved token ID after a rename", async () => {
   await grant();
   const { id, seen } = await ask();
   fake.state.loseCloudflareAnswer = true;
@@ -758,8 +792,19 @@ test("a failed revocation holds subsequent runs and recovery revokes by the reco
     error: { message: expect.stringContaining("still being checked") },
   });
   expect(fake.state.creates).toHaveLength(1);
+  const journal = await local.database.query(
+    "select encrypted_token_id from artifact_provisioning where project_id = $1",
+    [PROJECT_ID],
+  );
+  expect(journal.rows).toEqual([{ encrypted_token_id: expect.any(String) }]);
+  noCredentials(journal.rows);
+  fake.renameToken("Renamed after the first DELETE");
   fake.state.failCleanup = false;
   await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+  expect(fake.state.deletes).toEqual([
+    `${tokenPath}/${ACCESS_KEY}`,
+    `${tokenPath}/${ACCESS_KEY}`,
+  ]);
   expect(fake.token()).toBeUndefined();
   expect(await app.artifactCleanup.due()).toBeNull();
 });
@@ -797,12 +842,179 @@ test("recovery revokes the encrypted token ID when Cloudflare returned an unexpe
   expect(await app.artifactCleanup.due()).toBeNull();
 });
 
+test("a create reply with an ID and no name revokes only that token and leaves existing variables intact", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.omitName = true;
+  fake.state.wrongName = true;
+  fetchMock.mockImplementation(
+    Object.assign(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const response = await fake.fetch(input, init);
+        if (
+          init?.method === "POST" &&
+          new URL(String(input)).pathname === tokenPath
+        )
+          fake.preexisting();
+        return response;
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ),
+  );
+  const decision = await app.approve(OWNER, id, seen);
+  expect(decision).toMatchObject({
+    result: {
+      ok: false,
+      error: { message: expect.stringContaining("The new token was revoked") },
+    },
+  });
+  expect(fake.state.writes).toEqual([]);
+  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  expect(fake.token()).toBeUndefined();
+  expect(fake.variables()).toMatchObject([
+    { id: "env_existing", key: "R2_BUCKET" },
+  ]);
+  expect(await app.artifactCleanup.due()).toBeNull();
+  noCredentials(decision);
+});
+
+test("a rediscovered and revoked token does not block cleanup after a reconnect", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.loseCloudflareAnswer = true;
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({
+    result: { ok: false },
+  });
+  expect(fake.token()).toBeUndefined();
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+  const journal = await local.database.query(
+    "select revoked, encrypted_token_id from artifact_provisioning where project_id = $1",
+    [PROJECT_ID],
+  );
+  expect(journal.rows).toEqual([
+    { revoked: true, encrypted_token_id: expect.any(String) },
+  ]);
+  noCredentials(journal.rows);
+  await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
+  await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  expect(await app.artifactCleanup.due()).toBeNull();
+});
+
+test("another member of the account can recover the exact token from the second page", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.loseCloudflareAnswer = true;
+  fake.state.hideTokens = true;
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({
+    result: { ok: false },
+  });
+  expect(fake.state.deletes).toEqual([]);
+  expect(fake.token()).toBeDefined();
+  await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
+  fake.state.hideTokens = false;
+  fake.state.otherMemberCanManageTokens = true;
+  fake.state.paginateTokens = true;
+  await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  expect(fake.token()).toBeUndefined();
+  expect(await app.artifactCleanup.due()).toBeNull();
+});
+
+test("more than one token with the attempt name leaves cleanup pending without a deletion", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.loseCloudflareAnswer = true;
+  fake.state.duplicateName = true;
+  const decision = await app.approve(OWNER, id, seen);
+  expect(decision).toMatchObject({
+    result: {
+      ok: false,
+      error: { message: expect.stringContaining("more than one token") },
+    },
+  });
+  await expect(
+    app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
+  ).rejects.toThrow("more than one token");
+  expect(fake.state.deletes).toEqual([]);
+  expect(fake.token()).toBeDefined();
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+  noCredentials(decision);
+});
+
+for (const fault of [
+  "receipt write fails",
+  "receipt changes before delete",
+  "queued attempt was replaced",
+] as const) {
+  test(`cleanup cannot delete a token when its ${fault}`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state.loseCloudflareAnswer = true;
+    fake.state.hideTokens = true;
+    expect(await app.approve(OWNER, id, seen)).toMatchObject({
+      result: { ok: false },
+    });
+    fake.state.hideTokens = false;
+    const replacement = randomUUID();
+    const { db } = await import("../apps/mcp/db/client");
+    const pool = db().$client;
+    const original = pool.query.bind(pool);
+    const query = spyOn(pool, "query");
+    let injected = false;
+    query.mockImplementation(((...args: unknown[]) => {
+      const [statement] = args as [string | { text: string }];
+      const text = typeof statement === "string" ? statement : statement.text;
+      const matched =
+        fault === "queued attempt was replaced"
+          ? text.startsWith("select") && text.includes('"check_after" <=')
+          : text.startsWith(
+              'update "artifact_provisioning" set "encrypted_token_id"',
+            );
+      if (!matched || injected) return Reflect.apply(original, pool, args);
+      injected = true;
+      if (fault === "receipt write fails")
+        return Promise.reject(new Error(LEAK));
+      return Promise.resolve(Reflect.apply(original, pool, args)).then(
+        async (answer) => {
+          await local.database.query(
+            "update artifact_provisioning set attempt_id = $2, encrypted_token_id = null where project_id = $1",
+            [PROJECT_ID, replacement],
+          );
+          fake.replaceToken(`Agent Tools artifacts ${replacement}`);
+          return answer;
+        },
+      );
+    }) as typeof pool.query);
+    const retryAt = new Date(Date.now() + 10 * 60_000);
+    try {
+      const running = app.artifactCleanup.run(retryAt);
+      if (fault === "queued attempt was replaced") await running;
+      else await expect(running).rejects.toThrow("cleanup still needs access");
+    } finally {
+      query.mockRestore();
+    }
+    expect(injected).toBe(true);
+    expect(fake.state.deletes).toEqual([]);
+    expect(fake.token()?.id).toBe(
+      fault === "receipt write fails" ? ACCESS_KEY : REPLACEMENT_KEY,
+    );
+    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+    if (fault === "receipt write fails") {
+      await app.artifactCleanup.run(retryAt);
+      expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+      expect(await app.artifactCleanup.due()).toBeNull();
+    }
+  });
+}
+
 for (const initialFailure of ["failVercel", "loseCloudflareAnswer"] as const) {
   test(`a different Cloudflare sign-in cannot clear ${initialFailure} with an empty token list`, async () => {
     await grant();
     const { id, seen } = await ask();
     fake.state[initialFailure] = true;
     fake.state.failCleanup = true;
+    fake.state.hideTokens = initialFailure === "loseCloudflareAnswer";
     expect(await app.approve(OWNER, id, seen)).toMatchObject({
       result: {
         ok: false,
@@ -850,10 +1062,10 @@ test("a reconnect during token listing cannot confirm absence", async () => {
   const { id, seen } = await ask();
   fake.state.loseCloudflareAnswer = true;
   fake.state.failCleanup = true;
+  fake.state.hideTokens = true;
   expect(await app.approve(OWNER, id, seen)).toMatchObject({
     result: { ok: false },
   });
-  fake.state.hideTokens = true;
   const fetchWithReconnect: typeof fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const response = await fake.fetch(input, init);
@@ -907,10 +1119,12 @@ test("refreshing Cloudflare preserves the creating sign-in's ability to confirm 
   await grant();
   const { id, seen } = await ask();
   fake.state.loseCloudflareAnswer = true;
+  fake.state.failCleanup = true;
   expect(await app.approve(OWNER, id, seen)).toMatchObject({
     result: { ok: false },
   });
-  expect(fake.token()).toBeUndefined();
+  expect(fake.token()).toBeDefined();
+  fake.removeToken();
   expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
   await app.changeConnection(OWNER, "cloudflare", async (current) => ({
     ...current,

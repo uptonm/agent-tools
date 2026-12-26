@@ -25,7 +25,7 @@ const policy = z.object({
 // Keep the ID even if the policy or the value is missing. The caller can still revoke it.
 const createdToken = z.object({
   id,
-  name: z.unknown(),
+  name: z.unknown().optional(),
   value: z
     .string()
     .min(40)
@@ -209,29 +209,33 @@ export async function artifactAccount(context: Parameters<typeof connect>[0]) {
   };
 }
 
-/** Only the creating sign-in can use an empty list as proof of absence. */
-export async function revokeArtifactToken(
+export async function artifactTokenRecovery(
   context: Parameters<typeof connect>[0],
   accountId: string,
-  attempt: string,
-  mayConfirmAbsence: () => Promise<boolean>,
-  createdId?: string,
 ) {
   const { client } = await cloudflare(
     () => connect(context),
     "Connect Cloudflare to finish cleaning up the artifact token.",
   );
   const tokens = accountTokens(client, accountId);
-  const ids = createdId
-    ? [createdId]
-    : (await tokens.list())
-        .filter(({ name }) => name === TOKEN_PREFIX + attempt)
-        .map(({ id }) => id);
-  if (ids.length === 0 && !(await mayConfirmAbsence())) {
-    throw new ToolError(
-      "upstream",
-      "Cloudflare's current sign-in couldn't confirm whether the earlier token exists.",
-    );
-  }
-  await Promise.all(ids.map((id) => tokens.revoke(id, mayConfirmAbsence)));
+  return {
+    async find(attempt: string, mayConfirmAbsence: () => Promise<boolean>) {
+      const matches = (await tokens.list()).filter(
+        ({ name }) => name === TOKEN_PREFIX + attempt,
+      );
+      if (matches.length > 1)
+        throw new ToolError(
+          "ambiguous",
+          "Cloudflare lists more than one token with this provisioning attempt's name. Cleanup didn't revoke any of them.",
+        );
+      const [match] = matches;
+      if (!match && !(await mayConfirmAbsence()))
+        throw new ToolError(
+          "upstream",
+          "Cloudflare's current sign-in couldn't confirm whether the earlier token exists.",
+        );
+      return match?.id;
+    },
+    revoke: tokens.revoke,
+  };
 }

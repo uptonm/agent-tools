@@ -125,7 +125,10 @@ export async function provisionArtifacts(
       storing = true;
       await variables.store(attempt.attemptId, values);
     } catch (error) {
-      const cleaned = await cleanUpArtifactAttempt(attempt, createdId);
+      const { cleaned, ambiguity } = await cleanUpArtifactAttempt(
+        attempt,
+        createdId,
+      );
       // After a lost write response, give the providers time to settle and check again.
       if (cleaned && createdId && !storing) await finishProvisioning(attempt);
       const failure =
@@ -134,7 +137,7 @@ export async function provisionArtifacts(
           : "Artifact provisioning couldn't finish.";
       throw new ToolError(
         "upstream",
-        `${failure} ${cleaned && createdId ? "The new token was revoked." : "Cleanup is pending. Agent Tools will check again before any new token can be created."}`,
+        `${ambiguity ?? failure} ${cleaned && createdId ? "The new token was revoked." : "Cleanup is pending. Agent Tools will check again before any new token can be created."}`,
       );
     }
     await completeProvisioning(attempt);

@@ -1,5 +1,5 @@
 import { seal, ToolError, unseal } from "@agent-tools/internal";
-import { and, eq, lte, min, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, min, sql } from "drizzle-orm";
 import { settings } from "../server/settings";
 import { db } from "./client";
 import { artifactProvisioning } from "./schema/artifact-provisioning";
@@ -62,7 +62,7 @@ export async function startProvisioning(attempt: ProvisioningAttempt) {
   }
 }
 
-/** Commit the ID before checking the rest of the reply or writing to Vercel. */
+/** Write an empty receipt before using or revoking a new token. */
 export async function rememberArtifactToken(
   attempt: ProvisioningAttempt,
   tokenId: string,
@@ -76,7 +76,14 @@ export async function rememberArtifactToken(
     const [saved] = await db()
       .update(artifactProvisioning)
       .set({ encryptedTokenId })
-      .where(attemptRow(attempt))
+      .where(
+        and(
+          attemptRow(attempt),
+          isNull(artifactProvisioning.encryptedTokenId),
+          eq(artifactProvisioning.verified, false),
+          eq(artifactProvisioning.revoked, false),
+        ),
+      )
       .returning({ projectId: artifactProvisioning.projectId });
     if (saved) return;
   } catch {
@@ -142,7 +149,10 @@ export async function nextProvisioningCleanup() {
 
 export async function dueProvisioning(now: Date) {
   return db()
-    .select({ projectId: artifactProvisioning.projectId })
+    .select({
+      projectId: artifactProvisioning.projectId,
+      attemptId: artifactProvisioning.attemptId,
+    })
     .from(artifactProvisioning)
     .where(lte(artifactProvisioning.checkAfter, now));
 }
