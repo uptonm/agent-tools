@@ -20,7 +20,7 @@ import { startLocalStack, toSettings } from "../../../tests/local-stack";
 import { freePort } from "../../../tests/postgres";
 import { withoutPaths } from "../chance";
 import { CLOCK } from "./clock";
-import { fillWithData, samplePlanLimits } from "./data";
+import { fillWithData, samplePlanLimits, sampleUsageHistory } from "./data";
 import type { State } from "./states";
 import { addTasks } from "./tasks";
 
@@ -140,7 +140,20 @@ export async function startSample(repo: string) {
     if (existsSync(join(repo, "apps/mcp/app/(modules)/usage/page.tsx"))) {
       const usage = createServer((client) => {
         client.on("error", () => client.destroy());
-        client.end(JSON.stringify(samplePlanLimits(CLOCK.shows)));
+        // As with the relay, readers of plan limits send no request.
+        const timer = setTimeout(() => {
+          client.end(JSON.stringify(samplePlanLimits(CLOCK.shows)));
+        }, 250);
+        client.on("close", () => clearTimeout(timer));
+        let request = "";
+        client.on("data", (chunk) => {
+          request += chunk.toString();
+          if (request === "history 7\n" || request === "history 30\n") {
+            clearTimeout(timer);
+            const days = request === "history 7\n" ? 7 : 30;
+            client.end(JSON.stringify(sampleUsageHistory(CLOCK.shows, days)));
+          }
+        });
       });
       const port = await freePort();
       await new Promise<void>((resolve, reject) => {

@@ -5,7 +5,6 @@ import {
   type UsageHistory,
   usageHistoryResult,
 } from "@agent-tools/t3-code/usage-history";
-import { requireOwner } from "../../../auth/clerk";
 import { settingsOf } from "../../../connect/saved";
 import { runOnHomeBox } from "../../../home-box/call";
 
@@ -22,9 +21,9 @@ export type PageUsageHistory =
 
 /** The Usage page reads this on the server. It isn't a CLI or MCP tool. */
 export async function readPageUsageHistory(
+  userId: string,
   days: UsageDays,
 ): Promise<PageUsageHistory> {
-  const userId = await requireOwner();
   try {
     const { usageAddress } = await settingsOf(userId, t3Code);
     if (!usageAddress) return { status: "unavailable", reason: "no-address" };
