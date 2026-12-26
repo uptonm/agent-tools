@@ -270,6 +270,7 @@ const request = async (
   method: "DELETE" | "PATCH" | "POST" | "PUT" = "DELETE",
   effect: "read" | "write" = "write",
   body?: object,
+  query = "",
 ) => {
   const reply = await answer(
     {
@@ -279,7 +280,7 @@ const request = async (
       saved: { apiKey: UNIFI_KEY, address: fake.address },
       path: `/v1/sites/9a1b/${path}`,
       method,
-      query: "",
+      query,
       effect,
       ...(body && { body: JSON.stringify(body) }),
     },
@@ -324,6 +325,100 @@ test("the official network range still protects updates to the home network", as
   expect(fake.changes.splice(0)).toMatchObject([
     { path: expect.stringContaining("/networks/net-default") },
   ]);
+});
+
+test("network updates protect both ranges for the console and uplink management addresses", async () => {
+  const network = (hostIpAddress: string) => ({
+    id: "net-default",
+    management: "GATEWAY",
+    ipv4Configuration: { hostIpAddress, prefixLength: 24 },
+  });
+  const consoleHost = new URL(fake.address).hostname;
+  for (const protectedRange of [consoleHost, "192.0.2.2", "198.51.100.3"]) {
+    for (const previous of [true, false]) {
+      fake.controls.officialAnswer = (path) => {
+        if (path === "networks/net-default" && previous)
+          return Response.json(network(protectedRange));
+        if (path === "devices/dev-ap")
+          return Response.json({
+            id: "dev-ap",
+            macAddress: "02:00:00:00:00:01",
+            ipAddress: "192.0.2.2",
+            uplink: { deviceId: "dev-switch" },
+          });
+        if (path === "devices/dev-switch")
+          return Response.json({
+            id: "dev-switch",
+            macAddress: "02:00:00:00:00:02",
+            ipAddress: "198.51.100.3",
+            uplink: { deviceId: "dev-gateway" },
+          });
+      };
+      try {
+        expect(
+          await request(
+            "networks/net-default",
+            "PUT",
+            "write",
+            network(previous ? "203.0.113.1" : protectedRange),
+          ),
+        ).toMatchObject({
+          error: {
+            code: "not_allowed",
+            message: expect.stringContaining("Agent Tools itself uses"),
+          },
+        });
+      } finally {
+        fake.controls.officialAnswer = undefined;
+      }
+    }
+  }
+  expect(fake.changes).toEqual([]);
+});
+
+test("Wi-Fi broadcast deletion uses the console's default safety checks", async () => {
+  const tool = generated.byName.get("unifi_api_delete_wifi_broadcast");
+  expect(Object.keys(tool?.inputSchema.properties ?? {}).sort()).toEqual([
+    "confirm",
+    "siteId",
+    "wifiBroadcastId",
+  ]);
+  fake.controls.officialAnswer = (path) => {
+    if (path === "clients")
+      return Response.json({
+        offset: 0,
+        count: 1,
+        limit: 200,
+        totalCount: 1,
+        data: [
+          {
+            id: "wired-client",
+            type: "WIRED",
+            macAddress: PHONE,
+            ipAddress: OWN_IP,
+            uplinkDeviceId: "dev-switch",
+            access: { type: "DEFAULT" },
+          },
+        ],
+      });
+  };
+  try {
+    expect(
+      await request(
+        "wifi/broadcasts/wifi-home",
+        "DELETE",
+        "write",
+        undefined,
+        "force=true",
+      ),
+    ).toMatchObject({ error: { code: "not_allowed" } });
+    expect(await request("wifi/broadcasts/wifi-home")).toMatchObject({
+      ok: true,
+    });
+    expect(fake.changes.splice(0)).toMatchObject([{ method: "DELETE" }]);
+  } finally {
+    fake.controls.officialAnswer = undefined;
+  }
 });
 
 test("serve follows every device uplink and checks mutations even when marked as reads", async () => {

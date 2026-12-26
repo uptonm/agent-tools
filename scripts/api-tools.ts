@@ -12,9 +12,13 @@ if (!service || !connector || options.some((flag) => flag !== "--update")) {
 
 // The configuration lives beside the generated files so the first run can create them.
 const folder = join(import.meta.dir, "..", "packages", service, "api");
-const { config }: { config: ApiConfig } = await import(
-  join(folder, "config.ts")
-);
+const {
+  config,
+  prepareSource,
+}: {
+  config: ApiConfig;
+  prepareSource?: (source: string) => string;
+} = await import(join(folder, "config.ts"));
 const addresses = (config.urls ?? [config.url]).map((url) => {
   const address = new URL(url);
   if (address.protocol !== "https:" || address.username || address.password) {
@@ -37,7 +41,8 @@ const sources = (await local.exists())
         return response.text();
       }),
     );
-const source = sources.length === 1 ? sources[0] : sources;
+const prepared = prepareSource ? sources.map(prepareSource) : sources;
+const source = prepared.length === 1 ? prepared[0] : prepared;
 if (!source) throw new Error("An API description is missing.");
 
 const file = (name: string) => Bun.file(join(folder, `${name}.json`));

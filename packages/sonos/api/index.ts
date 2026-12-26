@@ -2,6 +2,7 @@ import type { ApiConnector } from "@agent-tools/internal/api";
 import saved from "./calls.json";
 import { config } from "./config";
 import description from "./description.json";
+import { present } from "./present";
 import { send } from "./send";
 
 const file = saved as {
@@ -15,6 +16,7 @@ export const api: ApiConnector = {
   config,
   update: description.update,
   send,
+  present,
   secretField: (_path, name) =>
     /^(?:SessionId|WebCode|AccountKey|AccountToken|AuthorizationCode|UserIdHashCode)$/i.test(
       name,

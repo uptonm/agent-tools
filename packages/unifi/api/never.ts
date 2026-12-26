@@ -4,6 +4,9 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
   if (/\/(login|oauth|authorize|api-keys?)(\/|$)/i.test(path)) {
     return "UniFi sign-in or an account key";
   }
+  if (method === "POST" && /^\/v1\/sites\/[^/]+\/devices$/i.test(path)) {
+    return "Adoption can reconfigure the network and requires an explicit device limit override input.";
+  }
   if (
     method === "DELETE" &&
     /^\/v1\/sites\/[^/]+\/networks\/[^/]+$/i.test(path)

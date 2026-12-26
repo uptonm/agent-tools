@@ -157,38 +157,24 @@ function localIps(own: readonly Client[]) {
   });
 }
 
-async function onUplink(
+async function uplinkDevices(
   read: Reader,
   own: readonly Client[],
-  target: string,
-  ownAddresses: readonly string[],
   consoleHost: string | undefined,
 ) {
-  const nodes = new Map<string, Promise<z.output<typeof device>>>();
-  const get = (id: string) => {
-    const pending =
-      nodes.get(id) ?? read.get(`devices/${pathPart(id)}`, device);
-    nodes.set(id, pending);
-    return pending;
-  };
-  const selected = await get(target);
-  if (selected.id !== target) throw unreadable();
-  if (
-    isOwn({ ownAddresses }, selected.macAddress) ||
-    isOwn({ ownAddresses }, selected.ipAddress) ||
-    selected.ipAddress === consoleHost
-  )
-    return true;
+  const nodes = new Map<string, z.output<typeof device>>();
   for (const connection of own) {
     if (!("uplinkDeviceId" in connection)) throw unreadable();
     const seen = new Set<string>();
     let upstream: string | undefined = connection.uplinkDeviceId;
     while (upstream) {
-      if (upstream === target) return true;
       if (seen.has(upstream)) throw unreadable();
       seen.add(upstream);
-      const node = await get(upstream);
+      const node: z.output<typeof device> =
+        nodes.get(upstream) ??
+        (await read.get(`devices/${pathPart(upstream)}`, device));
       if (node.id !== upstream) throw unreadable();
+      nodes.set(upstream, node);
       upstream = node.uplink?.deviceId;
       if (!upstream && node.ipAddress !== consoleHost) {
         // The Network app and the gateway can run on different devices.
@@ -217,7 +203,26 @@ async function onUplink(
       }
     }
   }
-  return false;
+  return [...nodes.values()];
+}
+
+async function onUplink(
+  read: Reader,
+  own: readonly Client[],
+  target: string,
+  ownAddresses: readonly string[],
+  consoleHost: string | undefined,
+) {
+  const selected = await read.get(`devices/${pathPart(target)}`, device);
+  if (selected.id !== target) throw unreadable();
+  return (
+    isOwn({ ownAddresses }, selected.macAddress) ||
+    isOwn({ ownAddresses }, selected.ipAddress) ||
+    selected.ipAddress === consoleHost ||
+    (await uplinkDevices(read, own, consoleHost)).some(
+      ({ id }) => id === target,
+    )
+  );
 }
 
 async function policyTouchesHome(
@@ -295,7 +300,8 @@ export async function cutsOffHome(
   if (
     collection === "wifi" &&
     target === "broadcasts" &&
-    request.method === "POST"
+    (request.method === "POST" ||
+      (request.method === "DELETE" && request.query !== ""))
   )
     return true;
   // Reordering changes which rule wins. Existing traffic lists and DNS may
@@ -343,23 +349,23 @@ export async function cutsOffHome(
   const own = all.filter((client) => ownClient(ownAddresses, client));
   if (own.length === 0) throw unreadable();
 
+  const consoleHost = URL.parse(saved.address ?? "")?.hostname;
   switch (collection) {
     case "clients":
       if (!target || !all.some(({ id }) => id === target)) throw unreadable();
       return own.some(({ id }) => id === target);
     case "devices":
-      return (
-        !target ||
-        onUplink(
-          read,
-          own,
-          target,
-          ownAddresses,
-          URL.parse(saved.address ?? "")?.hostname,
-        )
-      );
+      return !target || onUplink(read, own, target, ownAddresses, consoleHost);
     case "networks": {
+      // The official ranges checked below are IPv4, so each management
+      // address must be comparable to them.
+      const consoleIp = checked(z.ipv4(), consoleHost);
+      const uplinkIps = (await uplinkDevices(read, own, consoleIp)).map(
+        ({ ipAddress }) => checked(z.ipv4(), ipAddress),
+      );
       const ips = [
+        consoleIp,
+        ...uplinkIps,
         ...localIps(own),
         ...ownAddresses.filter((ip) => ipToNumber(ip) !== null),
       ];

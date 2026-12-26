@@ -31,7 +31,7 @@ test("Sonos hides opaque speaker configuration in the approval", () => {
   expect(details).not.toContain(HIDE_ME);
 });
 
-test("Sonos keeps open-ended setup out and treats supplied media links as private inputs", () => {
+test("Sonos keeps open-ended setup out and supplied media links on Ask", () => {
   for (const path of [
     "/soap/DeviceProperties/EnterConfigMode",
     "/soap/ZoneGroupTopology/BeginSoftwareUpdate",

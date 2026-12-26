@@ -112,6 +112,7 @@ const mediaLinks = new Set([
   "/soap/AVTransport/RunAlarm",
   "/soap/AVTransport/SetNextAVTransportURI",
   "/soap/AVTransport/StartAutoplay",
+  "/soap/ContentDirectory/CreateObject",
   "/soap/Queue/AddMultipleURIs",
   "/soap/Queue/AddURI",
   "/soap/Queue/ReplaceAllTracks",

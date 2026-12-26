@@ -1,4 +1,4 @@
-import type { ToolContext, ToolEffect } from "./tool";
+import type { Tool, ToolContext, ToolEffect } from "./tool";
 
 export type ApiMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type ApiInputType =
@@ -111,6 +111,8 @@ export interface ApiConnector {
   readonly update: number;
   readonly scopes?: readonly string[];
   send(request: ApiRequest, context: ToolContext): Promise<ApiReply>;
+  /** Presents connector-specific input formats while preserving the generated call. */
+  present?(call: ApiCall, tool: Tool): Tool;
   own?(request: ApiRequest, context: ToolContext): Promise<boolean>;
   secretField?(path: string, name: string): boolean;
 }
