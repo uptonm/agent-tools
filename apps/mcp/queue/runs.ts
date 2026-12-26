@@ -10,10 +10,18 @@ import {
   stopping,
   type Transaction,
   takeBack,
+  withWorkingRun,
 } from "../db/queue";
 import { askIn, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
+import { workersOf } from "../workers";
 import { complete, putBack } from "./linear";
 import { stamp, withWords } from "./text";
+
+/** Deliver only while this worker can still go on. */
+export const writeWorker = (
+  run: Pick<Run, "userId" | "id" | "workerRun">,
+  text: string,
+) => withWorkingRun(run, (worker) => workersOf(run.userId).write(worker, text));
 
 /** Their entries in `decision-kinds.ts`. */
 export const START_PLAN = "start-plan";

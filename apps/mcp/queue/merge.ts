@@ -48,6 +48,7 @@ import {
   READ_TWICE,
   SETTLING,
   TASKS,
+  writeWorker,
 } from "./runs";
 import { noteOnSpecs } from "./specs";
 import {
@@ -101,7 +102,7 @@ async function writeBack(
   now: Date,
   lastWords = run.lastWords,
 ): Promise<boolean> {
-  const { userId, workerRun } = run;
+  const { workerRun } = run;
   const next = {
     state: "works",
     heardAt: now,
@@ -115,7 +116,7 @@ async function writeBack(
     return true;
   }
   try {
-    await workersOf(userId).write(workerRun, text);
+    await writeWorker(works, text);
   } catch (error) {
     if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
       await end(works, "failed", now, { report });

@@ -570,6 +570,72 @@ export async function stopAndWithdraw(
   });
 }
 
+/** Stop targets the run on the page. True means its handoff still needs cleanup. */
+export async function stopTaskRun(
+  run: Run,
+  now: Date,
+  stoppable: readonly RunState[],
+  release: (
+    author: Run,
+    reader: Run | undefined,
+    handoff: boolean,
+  ) => Promise<void>,
+) {
+  return db().transaction(async (transaction) => {
+    const approval = and(
+      eq(tasks.userId, run.userId),
+      eq(tasks.issueId, run.issueId),
+      eq(tasks.version, run.version),
+    );
+    const [yes] = await transaction
+      .select({ at: tasks.approvedAt })
+      .from(tasks)
+      .where(approval)
+      .for("update");
+    const openRun = async (id: string, states: readonly RunState[]) => {
+      const [row] = await transaction
+        .select()
+        .from(runs)
+        .where(
+          and(
+            eq(runs.userId, run.userId),
+            eq(runs.id, id),
+            isNull(runs.endedAt),
+            inArray(runs.state, [...states]),
+          ),
+        )
+        .for("update");
+      return row && toRun(row);
+    };
+    const author = await openRun(run.reads ?? run.id, [
+      ...stoppable,
+      "handoff",
+    ]);
+    if (!author) return false;
+    const reader = run.reads ? await openRun(run.id, stoppable) : undefined;
+    if (run.reads && !reader) return false;
+    const handoff =
+      author.state === "handoff" ||
+      (author.state === "waits" && author.heardAt !== null);
+    await release(author, reader, handoff);
+    await transaction.delete(tasks).where(approval);
+    const endedAt = yes && yes.at > now ? yes.at : now;
+    const stopped = { state: "stopped", endedAt } as const;
+    if (reader)
+      await changeRun(reader, [reader.state], stopped, undefined, transaction);
+    // A handoff can still have a start or a Linear move in flight. Its own
+    // cleanup finishes it. The withdrawn approval prevents a replacement.
+    await changeRun(
+      author,
+      [author.state],
+      handoff ? { state: "handoff" } : stopped,
+      undefined,
+      transaction,
+    );
+    return handoff;
+  });
+}
+
 /** Takes a run away that never had a worker, because Linear didn't let it start. */
 export async function removeRun({ userId, id }: Pick<Run, "userId" | "id">) {
   await db()
@@ -878,6 +944,29 @@ export const changeRunWith = (
     if (isChanged) await also(transaction);
     return isChanged;
   });
+
+/** Keep a handoff or Stop from overtaking a delivery that could resume a worker. */
+export async function withWorkingRun(
+  { userId, id, workerRun }: Pick<Run, "userId" | "id" | "workerRun">,
+  use: (worker: string) => Promise<void>,
+) {
+  if (!workerRun) return;
+  await db().transaction(async (transaction) => {
+    const [current] = await transaction
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.userId, userId),
+          eq(runs.id, id),
+          eq(runs.state, "works"),
+          eq(runs.workerRun, workerRun),
+        ),
+      )
+      .for("update");
+    if (current) await use(workerRun);
+  });
+}
 
 /**
  * The owners with a run that has a worker, or waits for one, for a reader,

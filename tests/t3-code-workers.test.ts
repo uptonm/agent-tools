@@ -309,9 +309,16 @@ test("finds a lost start also with a new sign-in, which T3 Code itself wouldn't"
   expect(await errorOf(signedIn().start(job))).toBe(NOT_SURE);
   fake.state.losesAnswers = false;
   const [thread] = started();
+  expect(await signedIn().find(job.requestId)).toBe(on(thread?.id ?? ""));
   expect(await signedIn().start(job)).toBe(on(thread?.id ?? ""));
   expect(started()).toHaveLength(1);
   expect(usedFor("t3_thread_launch")).toHaveLength(1);
+});
+
+test("looking for an absent launch does not create a thread", async () => {
+  expect(await signedIn().find(JOB.requestId)).toBeUndefined();
+  expect(started()).toEqual([]);
+  expect(usedFor("t3_thread_launch")).toEqual([]);
 });
 
 test("a start that never arrived can be sent again", async () => {

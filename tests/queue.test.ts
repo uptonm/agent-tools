@@ -1461,7 +1461,12 @@ test("a raise after picking a builder makes the same look pick again", async () 
   expect(pretend.state.runs.get(`run-${run.id}`)?.job.model).toBe(SONNET);
 });
 
-test.each(["before launch", "during launch", "after a lost reply"] as const)(
+test.each([
+  "before launch",
+  "during launch",
+  "after a lost reply",
+  "after a refusal before creation",
+] as const)(
   "a second pickup raises the reserved builder's floor %s",
   async (when) => {
     const offered = await pretend.workers.models();
@@ -1501,9 +1506,16 @@ test.each(["before launch", "during launch", "after a lost reply"] as const)(
       const start = pretend.workers.start;
       let first = true;
       pretend.workers.start = async (job) => {
-        const worker = await start(job);
-        if (job.model !== HAIKU || !first) return worker;
+        if (job.model !== HAIKU || !first) return start(job);
         first = false;
+        if (when === "after a refusal before creation") {
+          launch.read.resolve();
+          throw new ToolError(
+            "upstream",
+            "The runner couldn't start the thread.",
+          );
+        }
+        const worker = await start(job);
         launch.read.resolve();
         if (when === "after a lost reply") throw new NotSure();
         await launch.reply.promise;
@@ -1520,15 +1532,31 @@ test.each(["before launch", "during launch", "after a lost reply"] as const)(
       await higher.read.promise;
       lower.reply.resolve();
       await launch.read.promise;
-      if (when === "after a lost reply") await first;
+      if (when.startsWith("after")) await first;
       expect(await statesOf()).toEqual(["waits"]);
       higher.reply.resolve();
       await second;
+      if (when === "during launch") {
+        await settle();
+        expect(await statesOf()).toEqual(["handoff"]);
+        expect(jobs()).toHaveLength(1);
+      }
     } finally {
       lower.reply.resolve();
       higher.reply.resolve();
       launch.reply.resolve();
       await Promise.allSettled([first, second]);
+    }
+    if (when.startsWith("after")) {
+      await app.pauseAgents(OWNER);
+      await look(6 * 60_000);
+      expect(await statesOf()).toEqual(["stopped"]);
+      expect(
+        [...pretend.state.runs.values()]
+          .filter(({ job }) => job.model === HAIKU)
+          .map(({ state }) => state),
+      ).toEqual(when === "after a lost reply" ? ["stopped"] : []);
+      await app.resumeAgents(OWNER);
     }
     await look();
     expect(await statesOf()).toEqual(["stopped", "works"]);
@@ -1541,7 +1569,11 @@ test.each(["before launch", "during launch", "after a lost reply"] as const)(
       [...pretend.state.runs.values()]
         .filter(({ job }) => job.model === HAIKU)
         .map(({ state }) => state),
-    ).toEqual(when === "before launch" ? [] : ["stopped"]);
+    ).toEqual(
+      when === "before launch" || when === "after a refusal before creation"
+        ? []
+        : ["stopped"],
+    );
     expect(
       [...pretend.state.runs.values()].filter(({ state }) => state === "works"),
     ).toHaveLength(1);
@@ -1609,6 +1641,115 @@ test("a delayed stopped observation cannot withdraw a handoff's yes", async () =
     pool: "Standard",
     model: SONNET,
   });
+});
+
+test.each(["reminder", "owner answer"] as const)(
+  "a handoff stops the old builder after its delayed %s",
+  async (delivery) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    await app.saveSettings(OWNER, { models: [HAIKU, SONNET] });
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    expect(await startPlan()).toBe("done");
+    const old = await runOf(task);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      tool: RAISE,
+      setting: "allow",
+    });
+    let send: () => Promise<unknown>;
+    if (delivery === "reminder") {
+      await look();
+      send = () => app.look(OWNER, new Date(Date.now() + 31 * 60_000));
+    } else {
+      ok(
+        await call(REPORT, {
+          run: old.id,
+          is: "question",
+          words: "What color?",
+        }),
+      );
+      const [asked] = await waiting(RUN_ASKS);
+      send = () => say(asked?.id, "no", "Blue.");
+    }
+    const sending = Promise.withResolvers<void>();
+    const deliver = Promise.withResolvers<void>();
+    const { write } = pretend.workers;
+    pretend.workers.write = async (worker, text) => {
+      sending.resolve();
+      await deliver.promise;
+      await write(worker, text);
+    };
+    const writing = send();
+    let raised: ReturnType<typeof call> | undefined;
+    try {
+      await sending.promise;
+      raised = call(RAISE, { run: old.id, sensitive: true });
+      await locked(1);
+      expect(await statesOf()).toEqual(["works"]);
+      expect(jobs()).toHaveLength(1);
+    } finally {
+      deliver.resolve();
+      await writing;
+    }
+    if (!raised) throw new Error("The worker did not request a raise.");
+    expect(ok(await raised)).toMatchObject({ risk: "Sensitive" });
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+    expect(written(old.id)).toHaveLength(1);
+    expect(
+      [...pretend.state.runs.values()]
+        .filter(({ state }) => state === "works")
+        .map(({ job }) => job.model),
+    ).toEqual([SONNET]);
+  },
+);
+
+test("an owner's delayed Stop wins before a concurrent raise can replace the builder", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  await app.saveSettings(OWNER, { models: [HAIKU, SONNET] });
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  const old = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    tool: RAISE,
+    setting: "allow",
+  });
+  const stopping = Promise.withResolvers<void>();
+  const respond = Promise.withResolvers<void>();
+  const { stop } = pretend.workers;
+  pretend.workers.stop = async (worker) => {
+    await stop(worker);
+    stopping.resolve();
+    await respond.promise;
+  };
+  const stopped = app.stopRun(OWNER, old.id);
+  let raised: ReturnType<typeof call> | undefined;
+  try {
+    await stopping.promise;
+    raised = call(RAISE, { run: old.id, sensitive: true });
+    await locked(1);
+    expect(await statesOf()).toEqual(["works"]);
+  } finally {
+    respond.resolve();
+    await stopped;
+  }
+  if (!raised) throw new Error("The worker did not request a raise.");
+  expect(errorOf(await raised)).toBe("not_found");
+  await look();
+  expect(await statesOf()).toEqual(["stopped"]);
+  expect(stateOf(task)).toBe("unstarted");
+  expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+  expect(jobs()).toHaveLength(1);
 });
 
 test("overlapping pickups of the same classification dispatch one builder", async () => {
@@ -4460,11 +4601,14 @@ test("an answer that couldn't be written doesn't undo a later one", async () => 
   try {
     const answered = say(first, "no", "Blue.");
     await isWriting.promise;
-    // Meanwhile the worker asks something else, and hears the answer to that.
-    expect(await say(await asks("And the fence?"), "no", "Yes.")).toBe("done");
+    // A new question waits while the previous delivery is in flight.
+    const next = asks("And the fence?");
+    await locked(1);
     breaks.resolve();
+    expect(await say(await next, "no", "Yes.")).toBe("done");
     await answered;
   } finally {
+    breaks.resolve();
     pretend.workers.write = write;
   }
   expect(await runOf(task)).toMatchObject({ state: "works", answer: "Yes." });

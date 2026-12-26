@@ -56,6 +56,19 @@ const listSchema = z.object({
 });
 const startedSchema = z.object({ threadId: z.string() });
 
+/** Looks up a launch by its request without starting anything. */
+export async function findStartedThread(
+  client: T3CodeClient,
+  requestId: string,
+) {
+  const { threads } = await client.look(
+    "t3_thread_list",
+    { allProjects: true, titleContains: markOf(requestId) },
+    listSchema,
+  );
+  return threads[0]?.threadId;
+}
+
 /**
  * Starts a thread, unless this start has made one already. T3 Code itself also
  * knows a request again, but only one that came with the same sign-in, and it
@@ -67,13 +80,8 @@ export async function startThread(
 ): Promise<string> {
   const message = checkText(text);
   const mark = markOf(requestId);
-  const { threads } = await client.look(
-    "t3_thread_list",
-    { allProjects: true, titleContains: mark },
-    listSchema,
-  );
-  const [found] = threads;
-  if (found) return found.threadId;
+  const found = await findStartedThread(client, requestId);
+  if (found) return found;
 
   // The provider's name comes before the first slash, and a model's can have more.
   const slash = id.indexOf("/");

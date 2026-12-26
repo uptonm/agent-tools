@@ -3,7 +3,11 @@ import { connect } from "./connect";
 import { readMachine } from "./operations/machine";
 import { readModels } from "./operations/models";
 import { sendMessage, stopThread } from "./operations/send";
-import { type NewThread, startThread } from "./operations/start";
+import {
+  findStartedThread,
+  type NewThread,
+  startThread,
+} from "./operations/start";
 import { readThread } from "./operations/thread";
 import { threadLink } from "./shown";
 
@@ -21,6 +25,12 @@ export const t3CodeWorkers = (context: ToolContext) => ({
     // First, because nothing may fail any more once the thread is there.
     const { id } = await readMachine(client);
     return `${id}/${await startThread(client, thread)}`;
+  },
+  async find(requestId: string) {
+    const client = await connect(context);
+    const thread = await findStartedThread(client, requestId);
+    if (!thread) return undefined;
+    return `${(await readMachine(client)).id}/${thread}`;
   },
   async look(run: string) {
     const [machine, thread] = partsOf(run);

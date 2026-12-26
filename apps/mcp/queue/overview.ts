@@ -16,7 +16,7 @@ import {
   type RunState,
   readSettings,
   saveSettings,
-  takeBack,
+  stopTaskRun,
   takeBackPlan,
 } from "../db/queue";
 import { workersOf } from "../workers";
@@ -27,7 +27,13 @@ import {
   pickupLabels,
   type TaskLabelChips,
 } from "./labels";
-import { findProjects, listIssues, listProjects, readIssues } from "./linear";
+import {
+  findProjects,
+  listIssues,
+  listProjects,
+  putBack,
+  readIssues,
+} from "./linear";
 import { lookSoon } from "./look";
 import {
   pickBuilder,
@@ -335,18 +341,20 @@ const STOPPABLE = OPEN.filter(
 export async function stopRun(userId: string, id: string): Promise<void> {
   const run = await findRun(userId, id);
   if (!run || run.endedAt !== null) return;
-  if (run.state === "handoff") {
-    await takeBack(userId, run.issueId);
-    lookSoon(userId);
-    return;
-  }
-  if (!STOPPABLE.includes(run.state)) return;
-  // When this fails, nobody knows. The next look sees whether it still runs.
-  if (run.workerRun) await workersOf(userId).stop(run.workerRun);
-  await takeBack(userId, run.issueId);
-  await end(run, "stopped", new Date(), {}, STOPPABLE);
-  const author = run.reads && (await findRun(userId, run.reads));
-  if (author) await end(author, "stopped", new Date(), {}, STOPPABLE);
+  const needsCleanup = await stopTaskRun(
+    run,
+    new Date(),
+    STOPPABLE,
+    async (author, reader, handoff) => {
+      const workers = workersOf(userId);
+      // When this fails, nobody knows. The next look sees whether it still runs.
+      if (reader?.workerRun) await workers.stop(reader.workerRun);
+      if (handoff) return;
+      if (author.workerRun) await workers.stop(author.workerRun);
+      await putBack(userId, author.issueId);
+    },
+  );
+  if (needsCleanup) lookSoon(userId);
 }
 
 /**

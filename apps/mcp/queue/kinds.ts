@@ -39,7 +39,13 @@ import { listIssues, listProjects, type PlanIssue, putBack } from "./linear";
 import { lookSoon } from "./look";
 import { modelPools } from "./pools";
 import { sentBackWrongs } from "./routing";
-import { MOST_TRIES, ownersMerge, READ_TWICE, RUN_ASKS } from "./runs";
+import {
+  MOST_TRIES,
+  ownersMerge,
+  READ_TWICE,
+  RUN_ASKS,
+  writeWorker,
+} from "./runs";
 import {
   couldStart,
   foundByEach,
@@ -370,7 +376,7 @@ async function sendAnswer(
         : (run.question ?? "");
       text = `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${text} ${readersWords(findings)}`;
     }
-    await workersOf(userId).write(run.workerRun, text);
+    await writeWorker(run, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {

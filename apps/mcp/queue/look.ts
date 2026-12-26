@@ -68,6 +68,7 @@ import {
   pausedPlans,
   TASKS,
   unreviewedReportOf,
+  writeWorker,
 } from "./runs";
 import type { SelectionInputs } from "./selection";
 import { noteOnSpecs } from "./specs";
@@ -111,11 +112,7 @@ async function jobOf(
   return { requestId, text, model, effort, repo };
 }
 
-async function releaseHandoff(
-  run: Pick<Run, "userId" | "id">,
-  repo: string | undefined,
-  now: Date,
-) {
+async function releaseHandoff(run: Pick<Run, "userId" | "id">, now: Date) {
   await finishHandoff(run, now, async (pending) => {
     const { userId, issueId, startedAt, createdAt, heardAt } = pending;
     // The look that reserved it can still be moving the issue in Linear.
@@ -124,18 +121,10 @@ async function releaseHandoff(
     const workers = workersOf(userId);
     let worker = pending.workerRun;
     if (!worker && heardAt) {
-      try {
-        // A start in flight or with a lost reply still has this request ID.
-        worker = await workers.start(await jobOf(pending, repo));
-      } catch (error) {
-        if (
-          !(
-            error instanceof ToolError &&
-            [...CLEAR_NO, "rate_limited"].includes(error.code)
-          )
-        )
-          throw error;
-      }
+      // Give an outstanding start time to settle. After a lost reply only
+      // look for an existing worker. This run must never launch again.
+      if (now.getTime() - heardAt.getTime() <= LOOK_MS) return false;
+      worker = (await workers.find(pending.id)) ?? null;
     }
     if (worker) {
       await workers.stop(worker).catch((error: unknown) => {
@@ -161,15 +150,18 @@ async function send(
   now: Date,
 ): Promise<"holds" | "released"> {
   if (!run.reads && (await findRun(run.userId, run.id))?.state === "handoff") {
-    await releaseHandoff(run, repo, now);
+    await releaseHandoff(run, now);
     return "released";
   }
   if (repo === undefined || !(await mayStart(run))) return "holds";
   const { userId, id: requestId } = run;
   const workers = workersOf(userId);
   const job = await jobOf(run, repo);
-  if (!run.reads && !(await changeRun(run, ["waits"], { heardAt: now }))) {
-    await releaseHandoff(run, repo, now);
+  if (
+    !run.reads &&
+    !(await changeRun(run, ["waits"], { heardAt: new Date() }))
+  ) {
+    await releaseHandoff(run, now);
     return "released";
   }
   const workerRun = await workers.start(job).catch(async (error) => {
@@ -201,7 +193,7 @@ async function send(
   const works = { state: "works", workerRun, heardAt: now, toldAt: null };
   if (await changeRun(run, ["waits"], works as RunChange)) return "holds";
   if (await changeRun(run, ["handoff"], { workerRun })) {
-    await releaseHandoff(run, repo, now);
+    await releaseHandoff(run, now);
     return "released";
   }
   // The owner stopped it while it started: then this worker is nobody's. After
@@ -223,7 +215,7 @@ async function urge(run: Run, lastWords: string): Promise<void> {
   if (!run.workerRun || (await readPause(run.userId))) return;
   if (!(await changeRun(run, ["works"], { lastWords }))) return;
   const text = `You've said nothing for half an hour. If you're waiting for GitHub's checks on your pull request, stop waiting and report it now, and say that they weren't over: the queue only merges it once they passed. If you're working on something else, go on. ${NEVER_MAIN}`;
-  await workersOf(run.userId).write(run.workerRun, text);
+  await writeWorker(run, text);
 }
 
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
@@ -305,7 +297,7 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   }
   try {
     const never = run.reads ? NEVER : NEVER_MAIN;
-    await workersOf(userId).write(workerRun, `${text}\n\n${never}`);
+    await writeWorker(run, `${text}\n\n${never}`);
   } catch (error) {
     const works = { ...run, state: "works" } as const;
     if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
@@ -571,7 +563,7 @@ export async function look(userId: string, now: Date): Promise<void> {
     try {
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
       if (listed.state === "handoff") {
-        await releaseHandoff(listed, repo, now);
+        await releaseHandoff(listed, now);
         continue;
       }
       const unreviewed = unreviewedReportOf(listed);

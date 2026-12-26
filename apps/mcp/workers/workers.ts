@@ -8,6 +8,8 @@ export interface Workers {
    * first: the same one again gives the same run, and never a second worker.
    */
   start(job: Job): Promise<string>;
+  /** Finds an existing worker by its start request. Does not start one. */
+  find(requestId: string): Promise<string | undefined>;
   look(run: string): Promise<WorkerNow>;
   /** One that has ended goes on, and still knows all that it did. */
   write(run: string, text: string): Promise<void>;
