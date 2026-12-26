@@ -1,27 +1,28 @@
 import {
   AppShell,
-  BottomSheet,
   BottomTabBar,
+  Breadcrumb,
   Button,
   Card,
+  ConfirmDialog,
   CopyField,
   CountBadge,
   DescriptionList,
-  Dialog,
   Icon,
   InlineAlert,
   InlineCode,
   PageHeader,
+  Select,
   Sidebar,
   SkeletonRows,
-  TextLink,
 } from "@agent-tools/design-kit";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 
 const endpoint = "https://tools.example.com/mcp";
 
 type Agent = {
+  id: string;
   name: string;
   returnsTo: string;
   state: string;
@@ -29,6 +30,7 @@ type Agent = {
 };
 
 const waiting: Agent = {
+  id: "claude",
   name: "Claude",
   returnsTo: "https://claude.ai/api/mcp/auth_callback",
   state: "Signed in 8m ago",
@@ -36,32 +38,51 @@ const waiting: Agent = {
 };
 const allowed: Agent[] = [
   {
+    id: "chatgpt",
     name: "ChatGPT",
     returnsTo: "https://chatgpt.com/connector/oauth/callback",
     state: "Used 12m ago",
     access: "Reads 12 Allow · Writes 2 Allow, 10 Ask",
   },
   {
+    id: "muse",
     name: "Muse",
     returnsTo: "https://muse.example.com/oauth/agent-tools/callback",
     state: "Used 2h ago",
     access: "Reads 8 Allow · Writes 5 Ask",
   },
   {
+    id: "calendar",
     name: "Calendar assistant",
     returnsTo:
       "https://calendar.example.com/integrations/agent-tools/oauth/callback",
     state: "Never used",
     access: "Reads 4 Allow · Writes Off",
   },
+  {
+    id: "projects",
+    name: "Project assistant",
+    returnsTo: "https://projects.example.com/oauth/callback",
+    state: "Used yesterday",
+    access: "Reads 6 Allow · Writes 1 Allow, 4 Ask",
+  },
+  {
+    id: "notes",
+    name: "Notes assistant",
+    returnsTo: "https://notes.example.com/oauth/callback",
+    state: "Used Dec 23",
+    access: "Reads 9 Allow · Writes Off",
+  },
 ];
 const disconnected: Agent = {
+  id: "workspace",
   name: "Workspace helper",
   returnsTo: "https://workspace.example.com/oauth/callback",
   state: "Disconnected Dec 18",
   access: "Access removed",
 };
 const refusal = {
+  id: "notebook",
   name: "Research notebook",
   returnsTo: "https://notebook.example.com/connectors/oauth/callback",
   clientId: "notebook-client-024",
@@ -95,27 +116,12 @@ const presets = [
   },
 ];
 
-type Preset = (typeof presets)[number];
-type Selection =
-  | { agent: Agent }
-  | { preset: Preset }
-  | "new-preset"
-  | "connect"
-  | "setup"
-  | null;
-
-const viewport = matchMedia("(min-width: 1120px)");
-function watchWidth(update: () => void) {
-  viewport.addEventListener("change", update);
-  return () => viewport.removeEventListener("change", update);
-}
-
 function Progress({ complete, total }: { complete: number; total: number }) {
   return (
     <svg
       className="progress"
-      width="24"
-      height="24"
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
@@ -131,327 +137,279 @@ function Progress({ complete, total }: { complete: number; total: number }) {
   );
 }
 
-function Kind({
-  icon,
-  tone = "info",
-  children,
-}: {
-  icon: string;
-  tone?: string;
-  children: ReactNode;
-}) {
-  return (
-    <span className={`kind ${tone}`}>
-      <Icon name={icon} size={13} /> {children}
-    </span>
-  );
-}
+const agents = [waiting, ...allowed, disconnected];
+const settings = ["Off", "Ask", "Allow"];
+const services = [
+  {
+    name: "Google Calendar",
+    icon: "calendar",
+    reads: "Allow",
+    writes: "Ask",
+    tools: [
+      { name: "List events", column: "Reads", setting: "Allow" },
+      { name: "Create an event", column: "Writes", setting: "Ask" },
+      { name: "Delete an event", column: "Writes", setting: "Off" },
+    ],
+  },
+  {
+    name: "GitHub",
+    icon: "code",
+    reads: "Allow",
+    writes: "Ask",
+    tools: [
+      { name: "List pull requests", column: "Reads", setting: "Allow" },
+      { name: "Open a pull request", column: "Writes", setting: "Ask" },
+    ],
+  },
+  {
+    name: "Linear",
+    icon: "checklist",
+    reads: "Allow",
+    writes: "Allow",
+    tools: [
+      { name: "Find issues", column: "Reads", setting: "Allow" },
+      { name: "Create an issue", column: "Writes", setting: "Allow" },
+    ],
+  },
+  {
+    name: "Tasks",
+    icon: "layers",
+    reads: "Off",
+    writes: "Off",
+    tools: [
+      { name: "List tasks", column: "Reads", setting: "Off" },
+      { name: "Start a task", column: "Writes", setting: "Off" },
+    ],
+  },
+];
+const linkTo = (id: string) => `#/${id}`;
 
-function Identity({
-  agent,
-  details,
-  onOpen,
-}: {
-  agent: Agent;
-  details?: boolean;
-  onOpen?: () => void;
-}) {
-  return (
-    <div className="identity">
-      <span className="own-name whole">
-        {onOpen ? (
-          <TextLink inline onClick={onOpen}>
-            {agent.name}
-          </TextLink>
-        ) : (
-          agent.name
-        )}
-      </span>
-      <span className={details ? "own-address whole" : "agent-access"}>
-        {details ? `Returns to ${agent.returnsTo}` : agent.access}
-      </span>
-    </div>
-  );
-}
-
-function AgentRow({
-  agent,
+function CompactRow({
+  id,
+  name,
+  access,
+  state,
   action,
-  primary,
-  pauseControl,
-}: {
-  agent: Agent;
-  action: () => void;
-  primary?: boolean;
-  pauseControl?: {
-    paused: boolean;
-    blocked: boolean;
-    toggle: () => void;
-  };
+}: Pick<Agent, "id" | "name" | "state"> & {
+  access?: string;
+  action?: ReactNode;
 }) {
   return (
-    <li className="agent-row">
-      <div className="agent-kind">
-        <Kind icon="bot">Agent</Kind>
-      </div>
-      <Identity agent={agent} onOpen={pauseControl ? action : undefined} />
-      <div className="row-end">
-        <span className="state" aria-live="polite">
-          {pauseControl?.blocked
-            ? "Paused for all"
-            : pauseControl?.paused
-              ? "Paused"
-              : agent.state}
-        </span>
-        {pauseControl ? (
-          <Button
-            size="sm"
-            icon={pauseControl.paused ? "play" : "pause"}
-            onClick={pauseControl.toggle}
-            disabled={pauseControl.blocked}
-            aria-label={`${pauseControl.paused ? "Resume" : "Pause"} ${agent.name}`}
-          >
-            {pauseControl.paused ? "Resume" : "Pause"}
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            variant={primary ? "primary" : "ghost"}
-            onClick={action}
-          >
-            {primary ? "Choose settings" : "View settings"}
-          </Button>
-        )}
-      </div>
+    <li className="compact-row">
+      <a className="agent-link" href={linkTo(id)}>
+        <span className="own-name whole">{name}</span>
+      </a>
+      {access && <span className="access">{access}</span>}
+      <span className="state" aria-live="polite">
+        {state}
+      </span>
+      {action ? (
+        <span className="row-action">{action}</span>
+      ) : (
+        <Icon name="chevron-right" size={14} />
+      )}
     </li>
   );
 }
 
-function Connect({ first, onAdd }: { first?: boolean; onAdd: () => void }) {
+function Connect({ first }: { first?: boolean }) {
   return (
     <section className="connect">
       <h2>{first ? "Connect your first agent" : "Connect an agent"}</h2>
-      <p>Give Claude, ChatGPT, Muse or another MCP client this address.</p>
       <CopyField label="MCP address" value={endpoint} />
-      <Button size="sm" icon="link" onClick={onAdd}>
+      <Button
+        size="sm"
+        icon="external"
+        href="https://claude.ai/settings/connectors"
+      >
         Add to Claude
       </Button>
-      <ol>
-        <li>Sign in and approve the client.</li>
-        <li>Come back to choose what it may do, then press Allow.</li>
-      </ol>
       <p>
-        The agent chooses its name. Check where it returns to before you let it
-        in.
+        In your MCP client, add this address and approve sign-in. Return here to
+        choose permissions.
       </p>
     </section>
   );
 }
 
-function Setup({
-  onSelect,
-  empty,
-}: {
-  onSelect: (selection: Selection) => void;
-  empty: boolean;
-}) {
+function Setup() {
   return (
-    <div className="setup-content">
-      <section className="presets">
+    <div className="page setup">
+      <Connect />
+      <section>
         <div className="section-head">
           <h2>Presets</h2>
-          <Button size="sm" icon="plus" onClick={() => onSelect("new-preset")}>
+          <Button size="sm" icon="plus" href="#/new-preset">
             New preset
           </Button>
         </div>
-        <p>
-          Choose what a new agent starts with. Changes to a preset affect future
-          copies.
+        <p className="subtle">
+          Presets are copied when applied. Editing one affects future copies.
         </p>
         <Card flush>
-          <ul className="preset-list">
+          <ul className="rows">
             {presets.map((preset) => (
-              <li key={preset.name}>
-                <button
-                  type="button"
-                  className="ls-reset preset"
-                  onClick={() => onSelect({ preset })}
-                >
-                  <Kind icon="layers" tone="violet">
-                    Preset
-                  </Kind>
-                  <span className="preset-name">{preset.name}</span>
-                  <Icon name="chevron-right" size={14} />
-                  <span className="preset-description">{preset.about}</span>
-                  <span className="preset-access">
-                    Reads {preset.reads} · Writes {preset.writes}
-                  </span>
-                </button>
-              </li>
+              <CompactRow
+                key={preset.name}
+                id={`preset/${preset.name}`}
+                name={preset.name}
+                access={preset.about}
+                state={`Reads ${preset.reads} · Writes ${preset.writes}`}
+              />
             ))}
           </ul>
         </Card>
       </section>
-      {!empty && <Connect onAdd={() => onSelect("connect")} />}
     </div>
   );
 }
 
-function Refusal() {
+function Permissions({ startOff = false }: { startOff?: boolean }) {
+  const [service, setService] = useState(services[0]?.name);
+  const selected = services.find(({ name }) => name === service);
   return (
-    <section aria-labelledby="refusals">
-      <h2 id="refusals">
-        Couldn't connect <span className="section-count">1</span>
-      </h2>
-      <Card flush>
-        <details className="refusal" open>
-          <summary className="agent-row">
-            <div className="agent-kind">
-              <Kind icon="bot">Agent</Kind>
-            </div>
-            <Identity agent={refusal} />
-            <div className="row-end">
-              <span className="state">{refusal.state}</span>
-              <span className="refusal-action">
-                Details <Icon name="chevron-down" size={14} />
-              </span>
-            </div>
-          </summary>
-          <div className="refusal-details">
-            <DescriptionList
-              items={[
-                {
-                  label: "Returns to",
-                  value: (
-                    <span className="own-address whole">
-                      {refusal.returnsTo}
-                    </span>
-                  ),
-                },
-                {
-                  label: "Client ID",
-                  value: (
-                    <span className="own-address whole">
-                      {refusal.clientId}
-                    </span>
-                  ),
-                },
-                {
-                  label: "Why",
-                  value: (
-                    <span>
-                      Its sign-in doesn't say which server it's for. The agent
-                      has to send this server's address as{" "}
-                      <InlineCode>resource</InlineCode> when it signs in.
-                    </span>
-                  ),
-                },
-              ]}
-            />
+    <div className="permission-grid">
+      <section>
+        <h2>By service</h2>
+        <Card flush>
+          <div className="service-grid column-labels">
+            <span>Service</span>
+            <span>Reads</span>
+            <span>Writes</span>
           </div>
-        </details>
-      </Card>
-    </section>
+          {services.map((item) => (
+            <div
+              className={`service-grid service-line ${item.name === service ? "selected" : ""}`}
+              key={item.name}
+            >
+              <Button
+                size="sm"
+                icon={item.icon}
+                variant="ghost"
+                aria-pressed={item.name === service}
+                onClick={() => setService(item.name)}
+              >
+                {item.name}
+              </Button>
+              <Select
+                options={settings}
+                defaultValue={startOff ? "Off" : item.reads}
+              />
+              <Select
+                options={settings}
+                defaultValue={startOff ? "Off" : item.writes}
+              />
+            </div>
+          ))}
+        </Card>
+      </section>
+      {selected && (
+        <section key={selected.name}>
+          <h2>By tool · {selected.name}</h2>
+          <Card flush>
+            <div className="tool-grid column-labels">
+              <span>Tool</span>
+              <span>Access</span>
+            </div>
+            {selected.tools.map((item) => (
+              <div className="tool-grid service-line" key={item.name}>
+                <span>
+                  {item.name}
+                  <small>{item.column}</small>
+                </span>
+                <Select
+                  options={settings}
+                  defaultValue={startOff ? "Off" : item.setting}
+                />
+              </div>
+            ))}
+          </Card>
+        </section>
+      )}
+    </div>
   );
 }
 
 export function Sketch() {
-  const wide = useSyncExternalStore(watchWidth, () => viewport.matches);
-  const [showUnder, setShowUnder] = useState(true);
-  const [selection, select] = useState<Selection>(null);
+  const [route, setRoute] = useState(() =>
+    decodeURIComponent(location.hash.slice(2)),
+  );
+  useEffect(() => {
+    function updateRoute() {
+      setRoute(decodeURIComponent(location.hash.slice(2)));
+    }
+    window.addEventListener("hashchange", updateRoute);
+    return () => window.removeEventListener("hashchange", updateRoute);
+  }, []);
   const view = new URLSearchParams(location.search).get("view");
+  const [allPaused, setAllPaused] = useState(view === "paused");
+  const [paused, setPaused] = useState(() => new Set(["muse"]));
+  const [removed, setRemoved] = useState(() => new Set<string>());
+  const [confirmAgent, setConfirmAgent] = useState<Agent | null>(null);
+  const [approvedWaiting, setApprovedWaiting] = useState(false);
+  const waitingWithAccess = {
+    ...waiting,
+    access: "Reads Off · Writes Off",
+    state: "Never used",
+  };
+  const available = approvedWaiting ? [waitingWithAccess, ...allowed] : allowed;
+  const connected = available.filter(({ id }) => !removed.has(id));
+  const former = [
+    ...available.filter(({ id }) => removed.has(id)),
+    disconnected,
+  ];
+  const hasWaiting = !approvedWaiting && !removed.has(waiting.id);
+  const activeAgent =
+    connected.find(({ id }) => id === route) ??
+    agents.find(({ id }) => id === route);
+  const failed = route === refusal.id;
+  const preset = presets.find(({ name }) => route === `preset/${name}`);
+  const setup = route === "setup";
+  const title = activeAgent
+    ? "Agent settings"
+    : failed
+      ? "Connection details"
+      : setup
+        ? "Setup"
+        : preset || route === "new-preset"
+          ? "Preset"
+          : "Agents";
+  const onRoster = title === "Agents";
   const empty = view === "empty";
   const loading = view === "loading";
-  const [paused, setPaused] = useState(view === "paused");
-  const [pausedAgents, setPausedAgents] = useState(() => new Set(["Muse"]));
-  const toggleAgent = (name: string) => {
-    setPausedAgents((current) => {
-      const next = new Set(current);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
+  const stateFor = (agent: Agent) =>
+    allPaused
+      ? "Paused for all"
+      : paused.has(agent.id)
+        ? "Paused"
+        : agent.state;
+  function toggle(id: string) {
+    setPaused((before) => {
+      const next = new Set(before);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
-  };
-  const [waitingVisible, setWaitingVisible] = useState(true);
-  const close = () => select(null);
-  const openSetup = () => (wide ? setShowUnder(!showUnder) : select("setup"));
-  const chooseAgent = (agent: Agent) => select({ agent });
-  const selectedAgent =
-    selection && typeof selection === "object" && "agent" in selection
-      ? selection.agent
-      : null;
-  const selectedPreset =
-    selection && typeof selection === "object" && "preset" in selection
-      ? selection.preset
-      : null;
-  const canPause = !loading && !empty;
-  const modalTitle =
-    selection === "setup"
-      ? "Presets and setup"
-      : selection === "new-preset"
-        ? "New preset"
-        : selection === "connect"
-          ? "Connection setup"
-          : (selectedPreset?.name ?? "Agent settings");
-  const modal = (
-    <div className="modal-content">
-      {selection === "setup" && <Setup onSelect={select} empty={empty} />}
-      {selection === "connect" && (
-        <p>Claude shows you what it adds before you approve the connection.</p>
-      )}
-      {selection === "new-preset" && (
-        <p>A new preset starts with every tool off.</p>
-      )}
-      {selectedPreset && (
-        <DescriptionList
-          items={[
-            { label: "Reads", value: selectedPreset.reads },
-            { label: "Writes", value: selectedPreset.writes },
-          ]}
-        />
-      )}
-      {selectedAgent && (
-        <>
-          <Identity agent={selectedAgent} details />
-          <p>{selectedAgent.access}</p>
-          <p className="state">
-            {allowed.includes(selectedAgent) && paused
-              ? "Paused for all"
-              : pausedAgents.has(selectedAgent.name)
-                ? "Paused"
-                : selectedAgent.state}
-          </p>
-          {selectedAgent === waiting && (
-            <>
-              <InlineAlert tone="warning">
-                Check the return address before you allow this agent.
-              </InlineAlert>
-              <div className="modal-actions">
-                <Button
-                  variant="danger"
-                  onClick={() => {
-                    setWaitingVisible(false);
-                    close();
-                  }}
-                >
-                  Don't allow
-                </Button>
-                <Button onClick={close}>Back to agents</Button>
-              </div>
-            </>
-          )}
-        </>
-      )}
-    </div>
-  );
+  }
+  function pauseButton(agent: Agent) {
+    const resume = paused.has(agent.id);
+    return (
+      <Button
+        size="sm"
+        icon={resume ? "play" : "pause"}
+        disabled={allPaused}
+        aria-label={`${resume ? "Resume" : "Pause"} ${agent.name}`}
+        onClick={() => toggle(agent.id)}
+      >
+        {resume ? "Resume" : "Pause"}
+      </Button>
+    );
+  }
+  const permitted = activeAgent && connected.includes(activeAgent);
+  const pending = activeAgent === waiting && hasWaiting;
 
   return (
-    <div className={`sketch ${wide && showUnder ? "uncovered" : ""}`}>
-      {wide && showUnder && (
-        <aside className="under" aria-label="Presets and setup">
-          <Setup onSelect={select} empty={empty} />
-        </aside>
-      )}
+    <div className="sketch">
       <AppShell
         height="auto"
         sidebar={
@@ -461,7 +419,7 @@ export function Sketch() {
               <div className="ls-ws">
                 <span className="brand">
                   <Icon name="bot" size={14} />
-                </span>{" "}
+                </span>
                 Agent Tools
               </div>
             }
@@ -481,149 +439,299 @@ export function Sketch() {
         }
         header={
           <PageHeader
-            title="Agents"
+            title={onRoster ? title : undefined}
+            breadcrumb={
+              onRoster ? undefined : (
+                <Breadcrumb
+                  items={[{ label: "Agents", href: "#/" }, { label: title }]}
+                />
+              )
+            }
             actions={
-              <>
-                {canPause && (
-                  <Button
-                    size="sm"
-                    icon={paused ? "play" : "pause"}
-                    onClick={() => setPaused(!paused)}
-                  >
-                    {paused ? "Resume all agents" : "Pause all agents"}
+              onRoster && (
+                <>
+                  {!empty && !loading && connected.length > 0 && (
+                    <Button
+                      size="sm"
+                      icon={allPaused ? "play" : "pause"}
+                      onClick={() => setAllPaused(!allPaused)}
+                    >
+                      {allPaused ? "Resume all agents" : "Pause all agents"}
+                    </Button>
+                  )}
+                  <Button size="sm" icon="settings" href="#/setup">
+                    Setup
                   </Button>
-                )}
-                <span className="setup-trigger">
-                  <Button size="sm" icon="settings" onClick={openSetup}>
-                    Presets and setup
-                  </Button>
-                </span>
-              </>
+                </>
+              )
             }
           />
         }
       >
-        <div className="roster">
-          {loading ? (
-            <Card>
-              <div role="status" aria-label="Loading agents" aria-busy="true">
-                <SkeletonRows rows={6} />
-              </div>
-            </Card>
-          ) : empty ? (
-            <Card>
-              <div className="first">
-                <Connect first onAdd={() => select("connect")} />
-              </div>
-            </Card>
-          ) : (
-            <>
-              {paused && (
-                <InlineAlert tone="warning" title="All agents are paused">
-                  Agents can't start tool calls until you resume all agents.
-                  Each agent keeps its own pause setting. Changes already
-                  running continue.
-                </InlineAlert>
-              )}
-              {waitingVisible && (
-                <section className="waiting" aria-labelledby="waiting">
-                  <div className="waiting-head">
-                    <h2 id="waiting">
-                      Waiting for you <span className="section-count">1</span>
+        {onRoster && (
+          <div className="page roster" key="roster">
+            {loading ? (
+              <Card>
+                <div role="status" aria-label="Loading agents">
+                  <SkeletonRows rows={6} />
+                </div>
+              </Card>
+            ) : empty ? (
+              <Connect first />
+            ) : (
+              <>
+                {allPaused && (
+                  <InlineAlert tone="warning" title="All agents are paused">
+                    Resume all to restore each agent’s own pause setting.
+                  </InlineAlert>
+                )}
+                {hasWaiting && (
+                  <section className="waiting">
+                    <h2>
+                      Waiting for you <span className="count">1</span>
                     </h2>
-                    <p>
-                      {paused
-                        ? "You can let it in now. It starts once you resume."
-                        : "This agent can use tools once you allow it."}
+                    <ul className="rows">
+                      <CompactRow
+                        {...waiting}
+                        action={
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            href={linkTo(waiting.id)}
+                          >
+                            Choose settings
+                          </Button>
+                        }
+                      />
+                    </ul>
+                  </section>
+                )}
+                <section>
+                  <div className="section-head">
+                    <h2>Allowed</h2>
+                    <span className="progress-stat">
+                      {connected.length + Number(hasWaiting) > 0 && (
+                        <Progress
+                          complete={connected.length}
+                          total={connected.length + Number(hasWaiting)}
+                        />
+                      )}
+                      {connected.length} of{" "}
+                      {connected.length + Number(hasWaiting)} sign-ins allowed
+                    </span>
+                  </div>
+                  <Card flush>
+                    <ul className="rows">
+                      {connected.map((agent) => (
+                        <CompactRow
+                          key={agent.id}
+                          {...agent}
+                          state={stateFor(agent)}
+                          action={pauseButton(agent)}
+                        />
+                      ))}
+                    </ul>
+                  </Card>
+                  <p className="subtle scope">
+                    T3 workers use machine access and keep running.
+                  </p>
+                </section>
+                <section>
+                  <h2>
+                    Disconnected <span className="count">{former.length}</span>
+                  </h2>
+                  <Card flush>
+                    <ul className="rows">
+                      {former.map((agent) => (
+                        <CompactRow
+                          key={agent.id}
+                          id={agent.id}
+                          name={agent.name}
+                          state={
+                            removed.has(agent.id)
+                              ? "Disconnected just now"
+                              : agent.state
+                          }
+                        />
+                      ))}
+                    </ul>
+                  </Card>
+                </section>
+                <section>
+                  <h2>
+                    Couldn’t connect <span className="count">1</span>
+                  </h2>
+                  <Card flush>
+                    <ul className="rows">
+                      <CompactRow
+                        id={refusal.id}
+                        name={refusal.name}
+                        state={refusal.state}
+                      />
+                    </ul>
+                  </Card>
+                </section>
+              </>
+            )}
+          </div>
+        )}
+        {activeAgent && (
+          <div className="page" key={activeAgent.id}>
+            <section>
+              <div className="section-head detail-head">
+                <h1 className="own-name whole">{activeAgent.name}</h1>
+                <span className="detail-actions">
+                  {permitted && (
+                    <>
+                      {pauseButton(activeAgent)}
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => setConfirmAgent(activeAgent)}
+                      >
+                        Disconnect
+                      </Button>
+                    </>
+                  )}
+                </span>
+              </div>
+              <p className="subtle detail-meta">
+                {permitted
+                  ? stateFor(activeAgent)
+                  : removed.has(activeAgent.id)
+                    ? "Disconnected just now"
+                    : activeAgent.state}
+              </p>
+              <p className="own-address whole">
+                Returns to {activeAgent.returnsTo}
+              </p>
+            </section>
+            {(permitted || pending) && (
+              <>
+                <section className="preset-picker">
+                  <div>
+                    <h2>Preset</h2>
+                    <p className="subtle">
+                      Copy a starting set of permissions.
                     </p>
                   </div>
-                  <ul className="agent-list">
-                    <AgentRow
-                      agent={waiting}
-                      action={() => chooseAgent(waiting)}
-                      primary
-                    />
-                  </ul>
+                  <Select
+                    options={["Custom", ...presets.map(({ name }) => name)]}
+                    defaultValue={pending ? "Custom" : "Standard"}
+                  />
                 </section>
-              )}
-              <section aria-labelledby="allowed">
-                <div className="section-head allowed-head">
-                  <h2 id="allowed">Allowed</h2>
-                  <span className="progress-stat">
-                    <Progress complete={3} total={waitingVisible ? 4 : 3} />{" "}
-                    {waitingVisible
-                      ? "3 of 4 current sign-ins allowed"
-                      : "3 of 3 current sign-ins allowed"}
-                  </span>
-                </div>
-                <p className="pause-scope">
-                  T3 workers use machine access through the queue. Pausing
-                  agents leaves those workers running.
-                </p>
-                <Card flush>
-                  <ul className="agent-list">
-                    {allowed.map((agent) => (
-                      <AgentRow
-                        key={agent.name}
-                        agent={agent}
-                        pauseControl={{
-                          paused: pausedAgents.has(agent.name),
-                          blocked: paused,
-                          toggle: () => toggleAgent(agent.name),
-                        }}
-                        action={() => chooseAgent(agent)}
-                      />
-                    ))}
-                  </ul>
-                </Card>
-              </section>
-              <section aria-labelledby="disconnected">
-                <h2 id="disconnected">
-                  Disconnected <span className="section-count">1</span>
-                </h2>
-                <Card flush>
-                  <ul className="agent-list">
-                    <AgentRow
-                      agent={disconnected}
-                      action={() => chooseAgent(disconnected)}
-                    />
-                  </ul>
-                </Card>
-              </section>
-              <Refusal />
-            </>
-          )}
-        </div>
+                <Permissions startOff={pending} />
+                {pending && (
+                  <div className="detail-actions">
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => setConfirmAgent(activeAgent)}
+                    >
+                      Don’t allow
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => {
+                        setApprovedWaiting(true);
+                        location.hash = "/";
+                      }}
+                    >
+                      Allow
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+            {!permitted && !pending && (
+              <Card>
+                <p>This agent stays out until you choose to let it back in.</p>
+              </Card>
+            )}
+            {allPaused && permitted && (
+              <InlineAlert tone="warning">
+                Resume all from Agents to restore individual pause settings.
+              </InlineAlert>
+            )}
+          </div>
+        )}
+        {failed && (
+          <div className="page diagnosis" key="diagnosis">
+            <h1 className="own-name whole">{refusal.name}</h1>
+            <Card>
+              <DescriptionList
+                items={[
+                  { label: "Tried", value: "22m ago" },
+                  {
+                    label: "Returns to",
+                    value: (
+                      <span className="own-address whole">
+                        {refusal.returnsTo}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: "Client ID",
+                    value: (
+                      <span className="own-address whole">
+                        {refusal.clientId}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: "Why",
+                    value: (
+                      <span>
+                        Its sign-in doesn’t name a server. The client must send
+                        this server’s address as{" "}
+                        <InlineCode>resource</InlineCode>.
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </Card>
+          </div>
+        )}
+        {setup && <Setup />}
+        {(preset || route === "new-preset") && (
+          <div className="page">
+            <h1>{preset?.name ?? "New preset"}</h1>
+            <Permissions />
+          </div>
+        )}
       </AppShell>
-      {wide && showUnder && (
-        <div className="corner">
-          <Button size="sm" icon="settings" onClick={openSetup}>
-            Hide presets and setup
-          </Button>
-        </div>
-      )}
       <BottomTabBar
         active="/agents"
         items={[
           ...TABS.map(({ path, icon, label }) => ({
             id: path,
-            icon,
             label,
+            icon,
             count: path === "/approvals" ? 2 : undefined,
           })),
-          { id: "more", icon: "menu", label: "More" },
+          { id: "more", label: "More", icon: "menu" },
         ]}
       />
-      {selection &&
-        (wide ? (
-          <Dialog title={modalTitle} open onClose={close}>
-            {modal}
-          </Dialog>
-        ) : (
-          <BottomSheet title={modalTitle} open onClose={close}>
-            {modal}
-          </BottomSheet>
-        ))}
+      {confirmAgent && (
+        <ConfirmDialog
+          title={
+            confirmAgent === waiting
+              ? "Keep this agent out?"
+              : "Disconnect this agent?"
+          }
+          description="It will lose access to Agent Tools."
+          confirmLabel={confirmAgent === waiting ? "Don’t allow" : "Disconnect"}
+          destructive
+          onCancel={() => setConfirmAgent(null)}
+          onConfirm={() => {
+            setRemoved((before) => new Set([...before, confirmAgent.id]));
+            setConfirmAgent(null);
+            location.hash = "/";
+          }}
+        />
+      )}
     </div>
   );
 }
