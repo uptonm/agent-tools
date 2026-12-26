@@ -4,6 +4,7 @@ import type { ApiCall } from "@agent-tools/internal/api";
 import { loadApi } from "../apps/mcp/access/api-catalog";
 import { change } from "../apps/mcp/access/permissions";
 import { standard } from "../apps/mcp/access/presets";
+import { limitsOf } from "../packages/github/api/send";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
@@ -23,6 +24,39 @@ function callFor(path: string, method: ApiCall["method"] = "GET") {
   if (!call) throw new Error(`No API call for ${method} ${path}.`);
   return call;
 }
+
+test("a Pages health check gets only its Pages right and temporary addresses stay out", () => {
+  expect(callFor("/repos/{owner}/{repo}/pages/health").effect).toBe("write");
+  expect(limitsOf("GET", "/repos/octo/widgets/pages/health")).toEqual({
+    permissions: { pages: "write" },
+    repositories: ["widgets"],
+  });
+  expect(
+    callFor("/repos/{owner}/{repo}/dependency-graph/sbom/generate-report")
+      .effect,
+  ).toBe("write");
+  for (const path of [
+    "/orgs/{org}/copilot/metrics/reports/organization-1-day",
+    "/repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}",
+    "/repos/{owner}/{repo}/contents/{path}",
+    "/repos/{owner}/{repo}/dependency-graph/sbom/fetch-report/{sbom_uuid}",
+    "/user/emails",
+  ]) {
+    expect(generated.api.leftOut).toContainEqual({ method: "GET", path });
+    expect(generated.api.config.never({ method: "GET", path })).toBeDefined();
+    expect(
+      generated.api.calls.some(
+        (call) => call.method === "GET" && call.path === path,
+      ),
+    ).toBe(false);
+  }
+  expect(
+    callFor("/repos/{owner}/{repo}/contents/{path}", "DELETE").before,
+  ).toBeUndefined();
+  expect(generated.api.calls.some(({ path }) => path === "/graphql")).toBe(
+    false,
+  );
+});
 
 test("GitHub API access, one right on the key, secrets and a missing group through MCP", async () => {
   const fake = startFakeGithub();

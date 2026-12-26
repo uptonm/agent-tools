@@ -1,5 +1,5 @@
 import { readFields, ToolError } from "@agent-tools/internal";
-import type { ApiConnector, ApiRoute } from "@agent-tools/internal/api";
+import type { ApiCall, ApiConnector } from "@agent-tools/internal/api";
 import { createAppClient } from "../client";
 import { appFields, fields } from "../connect";
 import saved from "./calls.json";
@@ -14,7 +14,10 @@ const connectionFields = {
   },
 } as const;
 
-const calls = (saved as { calls: readonly ApiRoute[] }).calls;
+const calls = saved.calls as readonly Pick<
+  ApiCall,
+  "method" | "path" | "effect"
+>[];
 const table = rights as Record<
   string,
   {
@@ -51,7 +54,7 @@ const repoOf = (path: string) => {
 export function limitsOf(method: string, path: string) {
   const call = templateOf(method, path);
   const listed = call ? table[`${call.method} ${call.path}`] : undefined;
-  const read = method === "GET" || method === "HEAD";
+  const read = call?.effect === "read" || !call;
   const chosen = listed
     ? listed.any
       ? listed.needs.slice(0, 1)

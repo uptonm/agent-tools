@@ -172,5 +172,21 @@ const found = new Map(
   NEVER.map((entry) => [`${entry.method} ${entry.path}`, entry.why]),
 );
 
-export const never: ApiConfig["never"] = ({ method, path }) =>
-  found.get(`${method} ${path}`);
+const temporaryDownloads = [
+  /^\/(?:enterprises|orgs)\/[^/]+\/copilot\/metrics\/reports\//,
+  /^\/repos\/[^/]+\/[^/]+\/actions\/(?:artifacts\/[^/]+\/[^/]+|jobs\/[^/]+(?:\/steps\/[^/]+)?\/logs|runs\/[^/]+(?:\/attempts\/[^/]+)?\/logs)$/,
+  /^\/repos\/[^/]+\/[^/]+\/dependency-graph\/sbom\/fetch-report\/[^/]+$/,
+  /^\/(?:orgs\/[^/]+|user)\/migrations\/[^/]+\/archive$/,
+  /^\/repos\/[^/]+\/[^/]+\/(?:tarball|zipball)\/[^/]+$/,
+  /^\/repos\/[^/]+\/[^/]+\/(?:contents\/[^/]+|readme(?:\/[^/]+)?|license)$/,
+];
+
+export const never: ApiConfig["never"] = ({ method, path }) => {
+  if (method === "GET") {
+    if (/^\/user(?:\/(?:emails|public_emails))?$/.test(path))
+      return "mail addresses of the signed-in account";
+    if (temporaryDownloads.some((pattern) => pattern.test(path)))
+      return "can return a temporary download address";
+  }
+  return found.get(`${method} ${path}`);
+};

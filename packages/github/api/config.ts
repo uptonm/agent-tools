@@ -13,18 +13,30 @@ export const config: ApiConfig = {
     {
       method: "GET",
       path: "/users/{username}/keys",
-      reason: "Public SSH keys that GitHub already shows on the user's page.",
+      reason: "GitHub publishes these public SSH keys for that user.",
     },
     {
       method: "GET",
       path: "/users/{username}/gpg_keys",
-      reason: "Public GPG keys that GitHub already shows on the user's page.",
+      reason: "GitHub publishes these public GPG keys for that user.",
     },
     {
       method: "GET",
       path: "/users/{username}/ssh_signing_keys",
+      reason: "GitHub publishes these public SSH signing keys for that user.",
+    },
+  ],
+  writeGets: [
+    {
+      method: "GET",
+      path: "/repos/{owner}/{repo}/dependency-graph/sbom/generate-report",
+      reason: "Starts a job to generate an SBOM report.",
+    },
+    {
+      method: "GET",
+      path: "/repos/{owner}/{repo}/pages/health",
       reason:
-        "Public SSH signing keys that GitHub already shows on the user's page.",
+        "The first request starts a Pages DNS health check in the background.",
     },
   ],
 };

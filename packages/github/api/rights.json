@@ -2541,8 +2541,8 @@
   "GET /repos/{owner}/{repo}/pages/health": {
     "any": true,
     "needs": [
-      { "access": "write", "permission": "administration" },
-      { "access": "write", "permission": "pages" }
+      { "access": "write", "permission": "pages" },
+      { "access": "write", "permission": "administration" }
     ]
   },
   "GET /repos/{owner}/{repo}/planning-statuses": {
