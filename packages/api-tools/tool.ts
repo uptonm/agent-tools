@@ -77,7 +77,7 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
     return withBodySecretLengths(api.config, call, value, (inner) => {
       if (typeof inner === "string") return hideApiText(inner, redactions);
       return redactions.values.includes(String(inner)) ? "[hidden]" : inner;
-    });
+    }, field.secretPaths);
   }
 
   return {

@@ -12,6 +12,7 @@ const QUERY_SECRET = /^(?:sig|signature|x-amz-signature)$/i;
 const ASSIGNMENT =
   /(["']?)(?<![\w-])([\w-]+)\1(\s*[:=]\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;}&<>"']+)/g;
 const QUERY = /([?&])([\w%.-]+)=([^&\s"'<>]+)/g;
+const QUERY_NAME = /[?&]([\w%.-]+)=/g;
 
 export interface Redactions {
   readonly marks: ReadonlySet<string>;
@@ -23,15 +24,22 @@ const decoded = (value: string): string => {
   try {
     return decodeURIComponent(value);
   } catch {
-    return value;
+    return value.replace(/(?:%[\da-f]{2})+/gi, (bytes) =>
+      Buffer.from(bytes.replaceAll("%", ""), "hex").toString("utf8"),
+    );
   }
 };
 
 const encoded = (value: string) =>
   new URLSearchParams({ value }).toString().slice("value=".length);
 
-export function hideApiText(text: string, redactions: Redactions): string {
-  const safe = text
+function secretQueryName(name: string, redactions: Redactions) {
+  return isSecretName(name) || QUERY_SECRET.test(name) ||
+    redactions.marks.has(name) || redactions.secretField?.(name) === true;
+}
+
+function filterText(text: string, redactions: Redactions) {
+  return text
     .replace(KEY, HIDDEN)
     .replace(SERVICE_TOKEN, HIDDEN)
     .replace(DISCORD_WEBHOOK, HIDDEN)
@@ -48,14 +56,29 @@ export function hideApiText(text: string, redactions: Redactions): string {
         : all,
     )
     .replace(QUERY, (all, sep, name, value) =>
-      isSecretName(decoded(name)) ||
-      QUERY_SECRET.test(decoded(name)) ||
-      redactions.marks.has(decoded(name)) ||
-      redactions.secretField?.(decoded(name)) ||
-      hideApiTextValue(decoded(value)) !== decoded(value)
+      secretQueryName(decoded(name), redactions)
         ? `${sep}${name}=${HIDDEN}`
         : all,
     );
+}
+
+export function hideApiText(text: string, redactions: Redactions): string {
+  const decodedSecrets = text.includes("%")
+    ? text.replace(/[^\s"'<>]+/g, (part) => {
+        if (!part.includes("%")) return part;
+        const expanded = decoded(decoded(part));
+        if (expanded === part) return part;
+        // An encoded URL can itself be a query value. Look at its inner names too.
+        const hasSecretQuery = [...expanded.matchAll(QUERY_NAME)].some(([, name]) =>
+          name !== undefined && secretQueryName(name, redactions),
+        );
+        return hasSecretQuery || filterText(expanded, redactions) !== expanded ||
+          redactions.values.some((value) => value && expanded.includes(value))
+          ? HIDDEN
+          : part;
+      })
+    : text;
+  const safe = filterText(decodedSecrets, redactions);
   return redactions.values
     .filter(Boolean)
     .sort((a, b) => b.length - a.length)
@@ -72,9 +95,6 @@ export function hideApiText(text: string, redactions: Redactions): string {
       safe,
     );
 }
-
-const hideApiTextValue = (text: string) =>
-  text.replace(SERVICE_TOKEN, HIDDEN).replace(KEY, HIDDEN);
 
 /** Filters every level of returned data, whether or not the description names its fields. */
 export function hideApiAnswer(value: unknown, redactions: Redactions): unknown {
