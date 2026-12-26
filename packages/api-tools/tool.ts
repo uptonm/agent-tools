@@ -4,8 +4,17 @@ import {
   type ToolContext,
   ToolError,
 } from "@agent-tools/internal";
-import type { ApiCall, ApiConnector } from "@agent-tools/internal/api";
-import { hideApiText } from "./answer";
+import type {
+  ApiCall,
+  ApiConnector,
+  ApiInput,
+} from "@agent-tools/internal/api";
+import { hideApiAnswer, hideApiText, type Redactions } from "./answer";
+import {
+  secretLength,
+  structuredInput,
+  withBodySecretLengths,
+} from "./body-secrets";
 import { schemaOf } from "./input";
 import { requestOf } from "./request";
 import { missingScopes, redactionsFor, runApi } from "./run";
@@ -51,18 +60,44 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
   function requestText(raw: unknown) {
     tool.check(raw);
     const values = tool.clean(raw);
-    const { path, query, body } = requestOf(api, call, values);
-    // Use the same filter as the answer, including path and query secrets.
     const redactions = redactionsFor(api, call, values);
+    const { path, query, body } = requestOf(api, call, values, (field, value) =>
+      shownInput(field, value, redactions),
+    );
     const params = query.toString();
-    return hideApiText(
-      `${call.method} ${path}${params ? `?${params}` : ""}${body ? `\n${body}` : ""}`,
+    const address = hideApiText(
+      `${call.method} ${path}${params ? `?${params}` : ""}`,
       redactions,
     );
+    return body === undefined ? address : `${address}\n${body}`;
+  }
+
+  function shownInput(field: ApiInput, value: unknown, redactions: Redactions) {
+    if (field.secret) return secretLength(value);
+    return withBodySecretLengths(api.config, call, value, (inner) => {
+      if (typeof inner === "string") return hideApiText(inner, redactions);
+      return redactions.values.includes(String(inner)) ? "[hidden]" : inner;
+    });
   }
 
   return {
     ...tool,
+    inputForApproval(name, value, values = { [name]: value }) {
+      const field = call.inputs.find((input) => input.name === name);
+      if (!field) return value;
+      try {
+        if (field.secret) return secretLength(value);
+        const redactions = redactionsFor(api, call, values);
+        if (field.type !== "object" && field.type !== "array")
+          return shownInput(field, value, redactions);
+        const parsed = structuredInput(value);
+        return parsed === undefined
+          ? "[hidden, invalid JSON]"
+          : JSON.stringify(shownInput(field, parsed, redactions));
+      } catch {
+        return "[hidden]";
+      }
+    },
     fromApi: {
       group: call.group,
       since: call.since,
@@ -75,6 +110,17 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
       hasCurrent: Boolean(call.before),
       groupLabel,
       requestOf: requestText,
+      previewForApproval(preview, values) {
+        try {
+          const redactions = redactionsFor(api, call, values);
+          const parsed = structuredInput(preview);
+          return parsed === undefined
+            ? hideApiText(preview, redactions)
+            : JSON.stringify(hideApiAnswer(parsed, redactions), null, 2);
+        } catch {
+          return "[hidden]";
+        }
+      },
     },
     hasPreview: Boolean(call.before),
     // A refusal for missing confirmation must never send a request, even to preview it.
@@ -101,7 +147,13 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
           preview: "The API needs other inputs to show what is there now.",
         };
       try {
-        const before = await runApi(api, current, parsed.data, context);
+        const before = await runApi(
+          api,
+          current,
+          parsed.data,
+          context,
+          redactionsFor(api, call, values),
+        );
         const names = new Set(
           call.inputs
             .filter(({ at }) => at === "body")
