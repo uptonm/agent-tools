@@ -1,0 +1,5 @@
+{
+  "export": "sonos",
+  "runsOn": "home-box",
+  "order": 40
+}

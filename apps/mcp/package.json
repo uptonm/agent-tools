@@ -6,8 +6,8 @@
     "node": "26.x"
   },
   "scripts": {
-    "dev": "next dev --hostname localhost",
-    "build": "NEXT_PUBLIC_SERVE_CODE_ID=$(bun ../cli/serve/print-code-id.ts) && export NEXT_PUBLIC_SERVE_CODE_ID && next build",
+    "dev": "bun ../../scripts/generate.ts && next dev --hostname localhost",
+    "build": "bun ../../scripts/generate.ts && NEXT_PUBLIC_SERVE_CODE_ID=$(bun ../cli/serve/print-code-id.ts) && export NEXT_PUBLIC_SERVE_CODE_ID && next build",
     "start": "next start --hostname localhost",
     "check-clerk": "bun server/check-clerk.ts",
     "check-keys": "bun notify/check-keys.ts",

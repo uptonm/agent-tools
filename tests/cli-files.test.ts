@@ -38,6 +38,8 @@ const SITE_ONLY = [
   ...connectors.map(({ service }) => `packages/${service}/api/`),
   "packages/catalog/index.ts",
   "packages/catalog/home-box.ts",
+  "packages/catalog/home-box.generated.ts",
+  "packages/catalog/hosted.generated.ts",
   "packages/internal/access.ts",
   "packages/internal/home-api-sender.ts",
   ...connectors.flatMap(({ service, runsOn }) =>
