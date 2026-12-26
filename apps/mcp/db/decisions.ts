@@ -573,7 +573,7 @@ export const markStuck = (
  */
 export async function endAnswered(
   decision: Decision,
-  status: "done" | "dropped" | "late",
+  status: "done" | "dropped" | "late" | "gone",
   ending?: SavedEnding,
 ): Promise<boolean> {
   const encryptedEnding =

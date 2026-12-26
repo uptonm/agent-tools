@@ -5,12 +5,15 @@ import { answerDelegatedRequest } from "../approvals/decide";
 import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
 import type { Description } from "../approvals/describe-call";
 import { findShownTool } from "../calls/run-tool";
-import { findAgentWithName, holdPermissions } from "../db/agents";
+import { findAgent, findAgentWithName, holdPermissions } from "../db/agents";
 import { recordDelegation, type SaveDelegation } from "../db/approval-answers";
 import { findAsked } from "../db/approvals";
-import { readPause } from "../db/pause";
 import { answer, type Said } from "../decisions/decide";
-import { askedByAgent } from "../decisions/look";
+import {
+  askedByAgent,
+  delegatedChoices,
+  type LookedUp,
+} from "../decisions/look";
 import { accept } from "../repo-texts/read";
 import { specsOf } from "../repo-texts/specs";
 import { refreshUnaccepted } from "../repo-texts/unaccepted";
@@ -123,6 +126,10 @@ export async function previewAnswer(
 ) {
   if (!calledBy || !("agentId" in calledBy)) throw notGranted();
   const item = await readExact(userId, input, calledBy.agentId);
+  if (item.source === "decision") {
+    if (item.decision.isUnreadable) throw changed();
+    decisionPress(item.decision, input);
+  }
   const exact = { ...item.exact };
   if (item.source === "call" && !deniesCall(item, input)) {
     const current = await describeApproval(item);
@@ -136,18 +143,29 @@ export async function previewAnswer(
   });
 }
 
-function decisionPress(input: AnswerInput): Said {
+function decisionPress(current: LookedUp, input: AnswerInput): Said {
   const text = textOf(input);
+  const offered = delegatedChoices(current);
+  if (input.decision === "always-allow" || !offered[input.decision]) {
+    throw notOffered();
+  }
   switch (input.decision) {
     case "yes":
       return { answer: "yes" };
     case "no":
+      if (text !== undefined && (!offered.reason || !text.trim())) {
+        throw notOffered();
+      }
+      return { answer: "no", why: text };
     case "answer":
       return { answer: "no", why: text };
-    case "choice":
-      return { answer: "choice", choice: text ?? "" };
-    default:
-      throw notOffered();
+    case "choice": {
+      const choice = current.shown?.choices?.find(
+        ({ value }) => value === text,
+      );
+      if (!choice) throw notOffered();
+      return { answer: "choice", choice: choice.value };
+    }
   }
 }
 
@@ -194,7 +212,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
       if (
         !permissions ||
         !permitted({ kind: "agent", isWaiting: false, permissions }) ||
-        (await readPause(userId))
+        (await findAgent(userId, agentId))?.isPaused !== false
       ) {
         throw notGranted();
       }
@@ -265,7 +283,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
 
   const current = item.decision;
   if (current.isUnreadable || current.seen === undefined) throw changed();
-  const pressed = decisionPress(input);
+  const pressed = decisionPress(current, input);
   const choice = current.shown?.choices?.find(({ value }) => value === text);
   const exactAnswer =
     decision === "answer"
@@ -282,6 +300,6 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
     pressed,
     audit(exactAnswer ?? BUTTONS[decision]),
   );
-  if (status === "changed") throw changed();
+  if (status === "changed" || status === "gone") throw changed();
   return { id: input.id, status };
 }

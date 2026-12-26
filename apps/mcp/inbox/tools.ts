@@ -121,7 +121,9 @@ const answerTool = defineTool({
       .string()
       .max(LONGEST_SENTENCE)
       .optional()
-      .describe("The choice ID, free-text answer, or reason for a no."),
+      .describe(
+        "The offered choice ID, free-text answer, or reason if the item offers one.",
+      ),
   }),
   action: ({ id }) => `answer approval ${id} for the owner`,
   preview: previewAnswer,

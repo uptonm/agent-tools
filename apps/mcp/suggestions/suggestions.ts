@@ -628,6 +628,7 @@ export function suggestionsFor(home: Home) {
   }
 
   const decision = {
+    noWords: "reason",
     async askedByAgent(asked: Asked, agentId: string) {
       return (await listRequest(requestOf(asked, kind))).some(
         (suggestion) => suggestion.agentId === agentId,
@@ -674,10 +675,7 @@ export function suggestionsFor(home: Home) {
     async no(asked, why) {
       const ids = seen(asked);
       if (ids.length === 0) throw new NotAgain(NOT_THERE, "ours");
-      await noteDenied(
-        await listAnswered(asked, { answer: "no" }),
-        why?.trim(),
-      );
+      await noteDenied(await listAnswered(asked, { answer: "no" }), why);
       await askAboutRest(asked);
       // By this try, or by an earlier one.
       const request = requestOf(asked, kind);

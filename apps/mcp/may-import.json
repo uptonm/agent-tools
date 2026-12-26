@@ -96,7 +96,6 @@
     "db/agents",
     "db/approval-answers",
     "db/approvals",
-    "db/pause",
     "db/sealed-values",
     "db/sign-ins",
     "decisions/decide",

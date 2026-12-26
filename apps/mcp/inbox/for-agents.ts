@@ -13,6 +13,7 @@ import { digestOf } from "../db/sealed-values";
 import { isCliPlace } from "../db/sign-ins";
 import {
   askerOf,
+  delegatedChoices,
   findDecision,
   type LookedUp,
   placeOfKind,
@@ -352,11 +353,7 @@ async function inFull(userId: string, id: string) {
           ...decisionInFull(decision),
           ...(!decision.isUnreadable &&
             decision.status === "waiting" && {
-              offered: {
-                yes: decision.can.yes,
-                no: decision.can.no,
-                choice: decision.can.choose,
-              },
+              offered: delegatedChoices(decision),
             }),
         },
       }

@@ -244,6 +244,7 @@ const WORDS = {
   text: "encryptedText",
   question: "encryptedQuestion",
   answer: "encryptedAnswer",
+  answerAgent: "encryptedAnswerAgent",
   report: "encryptedReport",
 } as const;
 type Words = keyof typeof WORDS;
@@ -255,8 +256,14 @@ const labelOf = (userId: string, id: string, what: Words) =>
 type Row = typeof runs.$inferSelect;
 
 function toRun(row: Row) {
-  const { encryptedText, encryptedQuestion, encryptedAnswer, ...rest } = row;
-  const { encryptedReport, ...plain } = rest;
+  const {
+    encryptedText,
+    encryptedQuestion,
+    encryptedAnswer,
+    encryptedAnswerAgent,
+    encryptedReport,
+    ...plain
+  } = row;
   const open = (what: Words, sealed: string | null) =>
     sealed === null
       ? undefined
@@ -267,6 +274,7 @@ function toRun(row: Row) {
     question: open("question", encryptedQuestion),
     questionRevision: encryptedQuestion,
     answer: open("answer", encryptedAnswer),
+    answerAgent: open("answerAgent", encryptedAnswerAgent),
     report: open("report", encryptedReport),
   };
 }
@@ -540,22 +548,26 @@ export type RunChange = Partial<
 export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
-  { question, answer, report, ...change }: RunChange,
-  lastWords?: string,
+  { question, answer, answerAgent, report, ...change }: RunChange,
+  lastWords?: string | null,
   questionWas?: Pick<Run, "questionRevision" | "agentId" | "workerRun">,
 ): Promise<boolean> {
-  const sealed = Object.entries({ question, answer, report }).flatMap(
-    ([what, words]) =>
-      words === undefined
-        ? []
-        : [
-            [
-              WORDS[what as Words],
-              words === null
-                ? null
-                : seal(key(), labelOf(userId, id, what as Words), words),
-            ],
+  const sealed = Object.entries({
+    question,
+    answer,
+    answerAgent,
+    report,
+  }).flatMap(([what, words]) =>
+    words === undefined
+      ? []
+      : [
+          [
+            WORDS[what as Words],
+            words === null
+              ? null
+              : seal(key(), labelOf(userId, id, what as Words), words),
           ],
+        ],
   );
   const changed = await db()
     .update(runs)
@@ -565,7 +577,9 @@ export async function changeRun(
         eq(runs.userId, userId),
         eq(runs.id, id),
         inArray(runs.state, [...from]),
-        lastWords === undefined ? undefined : eq(runs.lastWords, lastWords),
+        lastWords === undefined
+          ? undefined
+          : sql`${runs.lastWords} is not distinct from ${lastWords}::text`,
         questionWas &&
           and(
             sql`${runs.encryptedQuestion} is not distinct from ${questionWas.questionRevision}::text`,

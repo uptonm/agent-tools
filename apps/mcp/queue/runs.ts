@@ -60,7 +60,13 @@ export const ownersMerge = (run: Pick<Run, "commit" | "lastWords">) =>
  * it is.
  */
 export const asksOwner = (words: string) =>
-  ({ state: "asks", question: words, answer: null, lastWords: null }) as const;
+  ({
+    state: "asks",
+    question: words,
+    answer: null,
+    answerAgent: null,
+    lastWords: null,
+  }) as const;
 
 /** A task is tried this often by itself. Then it's the owner's. */
 export const MOST_TRIES = 2;

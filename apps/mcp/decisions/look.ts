@@ -53,6 +53,19 @@ export interface LookedUp extends Decision {
   readonly can: Buttons;
 }
 
+/** The owner's page can use the same form to decline or to send a reply. The tool names them separately. */
+export function delegatedChoices(decision: LookedUp) {
+  const { can } = decision;
+  const noWords = kindOf(decision)?.noWords;
+  return {
+    yes: can.yes,
+    no: can.no && noWords !== "answer",
+    choice: can.choose,
+    answer: can.no && noWords === "answer",
+    reason: can.no && noWords === "reason",
+  };
+}
+
 /** A form changes some characters on their way, such as new lines. So the version is encoded. */
 function seenOf({ id }: Decision, shown: Shown): string {
   const all = createHash("sha256")

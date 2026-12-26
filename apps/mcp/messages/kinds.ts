@@ -67,6 +67,7 @@ const dropped = async (asked: Asked) => endMessage(await find(asked), "ended");
 export const taskKind = {
   askedByAgent,
   show: showAs(TASK),
+  noWords: "reason",
   async yes(asked) {
     await endMessage(await find(asked), "done");
   },
@@ -80,6 +81,7 @@ export const taskKind = {
 export const questionKind = {
   askedByAgent,
   show: showAs(QUESTION),
+  noWords: "answer",
   async choose(asked, choice) {
     const message = await find(asked);
     const picked = message.answers.find(

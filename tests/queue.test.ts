@@ -293,7 +293,7 @@ beforeEach(async () => {
   pretend = pretendWorkers();
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
-    ...["activity", "approvals"],
+    ...["activity", "approvals", "approval_answers"],
   ]) {
     await database.query(`delete from ${table}`);
   }
@@ -1237,6 +1237,35 @@ async function toldOf(id = "") {
   const inList = pending.find((each) => each.id === id);
   expect(approval).toMatchObject(inList ?? { isMissing: true });
   return approval;
+}
+
+async function delegateDecision(id: string, decision: string, text?: string) {
+  await app.changePermissions(OWNER, muse, {
+    tool: "approvals_answer",
+    setting: "allow",
+  });
+  const { seen } = await toldOf(id);
+  const actor = await app.findAgent(OWNER, muse);
+  if (!actor) throw new Error("No delegated agent.");
+  const result = await callAs(actor, "approvals_answer", {
+    id,
+    seen,
+    decision,
+    ...(text !== undefined && { text }),
+    confirm: true,
+  });
+  await settle();
+  return result;
+}
+
+async function refusedDecision(id: string, decision: string, text?: string) {
+  expect(await delegateDecision(id, decision, text)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("isn't offered"),
+  });
+  expect((await app.findDecision(OWNER, id))?.status).toBe("waiting");
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  expect(await delegatedAnswers(OWNER, id)).toEqual([]);
 }
 
 test("with Approvals on Allow, an agent reads the plan to start and what a worker asks, and nobody else's run ID", async () => {
@@ -2256,7 +2285,9 @@ test("only the owner's own request counts, and a run is only written to while it
   ok(await report(REPORT, waitsFor(asks.id, next)));
   expect(await waiting(RUN_ASKS)).toEqual([]);
   const press = { userId: OWNER, id: asked?.id ?? "", about: asks.id };
-  await app.runAsks.no?.({ ...press, version: "" }, "Blue.");
+  await expect(
+    app.runAsks.no?.({ ...press, version: "" }, "Blue."),
+  ).rejects.toThrow();
   expect(written(asks.id)).toEqual([]);
   expect((await runOf(fence)).state).toBe("asks");
   // A look that still has the request from before can't let it go on: the run waits for another one by now.
@@ -3035,13 +3066,24 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
       { model: "small", words: rust },
     ],
   });
-  // The owner's sentence goes to the author with what the reader found, which it hasn't seen yet. It goes on, and then two more readers may find something.
-  expect(await say(asked?.id, "no", "Change the hinge.")).toBe("done");
+  const id = asked?.id ?? "";
+  await refusedDecision(id, "no");
+  expect((await runOf(task)).state).toBe("asks");
+  expect(written(author.id)).toHaveLength(1);
+  // The reply goes to the author with what the reader found. Then two more readers may find something.
+  expect(
+    (await delegateDecision(id, "answer", "Change the hinge.")).isError,
+  ).toBeFalsy();
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  const [audit] = await delegatedAnswers(OWNER, id);
+  expect(audit?.answer).toBe("Change the hinge.");
   expect((await runOf(task)).state).toBe("works");
   const [answered, found] = (written(author.id)[1] ?? "").split(
     "the reader's own words",
   );
-  expect(answered).toContain("The owner answered:\n\nChange the hinge.");
+  expect(answered).toContain(
+    `“Muse” for the owner answered:\n\n${audit?.answer}\n\n`,
+  );
   expect(answered).toContain(NEVER_MAIN);
   expect(answered).not.toContain("rusty");
   expect(found?.endsWith(rust)).toBe(true);
@@ -3854,8 +3896,15 @@ test("when the main branch's checks fail twice after the merge, the queue takes 
   expect(await statesOf()).toEqual(["merging", "failed"]);
   expect(await waiting(PLAN_PAUSED)).toHaveLength(1);
   expect(merges()).toHaveLength(2);
+  const id = paused?.id ?? "";
+  await refusedDecision(id, "no");
+  expect(await statesOf()).toEqual(["merging", "failed"]);
   // "Go on": the task is tried again, the other one starts, and the merge that waited is tried.
-  expect(await say(paused?.id, "yes")).toBe("done");
+  expect((await delegateDecision(id, "yes")).isError).toBeFalsy();
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  expect(await delegatedAnswers(OWNER, id)).toMatchObject([
+    { agentName: "Muse", answer: "Yes" },
+  ]);
   await look();
   expect(await statesOf()).toEqual(["failed", "failed", "works", "works"]);
   // What became of the merge stays in the row.
@@ -4362,8 +4411,16 @@ test("after the owner's own merge the run goes on like any other merged one, and
   expect([(await runOf(task)).state, stateOf(task)]).toEqual([
     ...["done", "completed"],
   ]);
+  const id = second?.id ?? "";
+  await refusedDecision(id, "answer", "I'll merge it after lunch.");
+  expect((await runOf(fence)).state).toBe("merging");
+  expect((await app.approvals(OWNER)).has(fence.id)).toBe(true);
   // No: the run ends, and the task only starts again with a new yes.
-  expect(await say(second?.id, "no")).toBe("done");
+  expect((await delegateDecision(id, "no")).isError).toBeFalsy();
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  expect(await delegatedAnswers(OWNER, id)).toMatchObject([
+    { agentName: "Muse", answer: "No" },
+  ]);
   await look();
   expect(
     (await runs()).filter(({ issueId }) => issueId === fence.id),
@@ -4990,7 +5047,8 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   const gate = issue("Fix the gate");
   ok(await asMuse(ASK, { plan: "Launch" }));
   const [waitingPlan] = await waiting(START_PLAN);
-  const id = waitingPlan?.id ?? "";
+  if (!waitingPlan) throw new Error("No plan to answer.");
+  const { id } = waitingPlan;
   const own = await toldOf(id);
   const delegate = await addAgent(database, "Akira");
   for (const agent of [muse, delegate]) {
@@ -5002,7 +5060,7 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
       { tool: "approvals_answer", setting: "allow" },
     );
   }
-  const press = async (agent: string, seen: unknown) => {
+  const press = async (agent: string, seen: unknown, answer = {}) => {
     const caller = await app.findAgent(OWNER, agent);
     if (!caller) throw new Error("No agent");
     return callAs(caller, "approvals_answer", {
@@ -5010,6 +5068,7 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
       seen,
       decision: "yes",
       confirm: true,
+      ...answer,
     });
   };
   expect(await press(muse, own.seen)).toMatchObject({
@@ -5023,11 +5082,24 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   });
   expect(await statesOf()).toEqual([]);
   const fresh = await toldOf(id);
+  expect(fresh.offered).toMatchObject({ yes: true, no: true, answer: false });
+  expect(
+    await press(delegate, fresh.seen, {
+      decision: "answer",
+      text: "Start it when the hinge arrives.",
+    }),
+  ).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("isn't offered"),
+  });
+  expect(await waiting(START_PLAN)).toEqual([waitingPlan]);
+  expect(await statesOf()).toEqual([]);
   expect((await press(delegate, fresh.seen)).isError).toBeFalsy();
   await settle();
   expect(taskOf(await runOf(gate))).toContain("Use the new hinge.");
   const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
   const [audit] = await delegatedAnswers(OWNER, id);
+  expect(audit?.answer).toBe("Yes");
   expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({
     details: { tasks: [expect.objectContaining({ text: gate.description })] },
   });
@@ -5043,8 +5115,10 @@ test("a delegated agent resumes a worker with the original question, task, and e
     await worker.call(REPORT, { run: run.id, is: "question", words: question }),
   );
   const [asked] = await waiting(RUN_ASKS);
-  const id = asked?.id ?? "";
-  const { seen } = await toldOf(id);
+  if (!asked) throw new Error("No worker question to answer.");
+  const { id } = asked;
+  const { seen, offered } = await toldOf(id);
+  expect(offered).toMatchObject({ no: false, answer: true });
   await app.changePermissions(OWNER, muse, {
     tool: "approvals_answer",
     setting: "allow",
@@ -5053,7 +5127,7 @@ test("a delegated agent resumes a worker with the original question, task, and e
     id,
     seen,
     decision: "answer",
-    text: "Blue.\nUse the existing hinge.",
+    text: "  Blue.\nUse the existing hinge.  ",
     confirm: true,
   };
   await app.changePermissions(
@@ -5070,18 +5144,106 @@ test("a delegated agent resumes a worker with the original question, task, and e
     isError: true,
     text: expect.stringContaining("request you made yourself"),
   });
+  const { text: _, ...withoutText } = input;
+  expect(
+    await callAs(delegate, "approvals_answer", {
+      ...withoutText,
+      decision: "no",
+    }),
+  ).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("isn't offered"),
+  });
+  expect(await waiting(RUN_ASKS)).toEqual([asked]);
   expect(
     (await callAs(delegate, "approvals_answer", input)).isError,
   ).toBeFalsy();
   const written = pretend.state.runs.get(run.workerRun ?? "")?.written;
-  expect(written).toEqual([expect.stringContaining(input.text)]);
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  const [audit] = await delegatedAnswers(OWNER, id);
+  expect(audit?.answer).toBe(input.text);
+  expect(written).toEqual([
+    expect.stringContaining(`answered:\n\n${audit?.answer}\n\n`),
+  ]);
   expect(written?.[0]).toContain(question);
   expect(written?.[0]).toContain(taskOf(run));
   expect(written?.[0]).toContain("Muse” for the owner answered");
   expect(await runOf(gate)).toMatchObject({
     state: "works",
     answer: input.text,
+    answerAgent: "Muse",
   });
+  ok(
+    await worker.call(REPORT, {
+      run: run.id,
+      is: "failed",
+      words: "The gate sagged.",
+    }),
+  );
+  const retry = await runOf(gate);
+  expect(retry.attempt).toBe(2);
+  expect(retry.text).toContain(
+    `“Muse” for the owner answered the earlier worker:\n${input.text}\n`,
+  );
+  expect(retry.text).toContain(question);
+  expect(retry.text).toContain(taskOf(run));
+  expect(retry.text).not.toContain("the owner answered:\n");
+});
+
+test("a call wait reported while a delegated reply is carried out wins over the earlier question", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  ok(await report(REPORT, { run: run.id, is: "question", words: "Blue?" }));
+  const [question] = await waiting(RUN_ASKS);
+  const id = question?.id ?? "";
+  const { seen } = await toldOf(id);
+  const request = await callThatWaits();
+  await app.changePermissions(OWNER, muse, {
+    tool: "approvals_answer",
+    setting: "allow",
+  });
+  const delegate = await app.findAgent(OWNER, muse);
+  if (!delegate) throw new Error("No agent");
+
+  const audit = await import("../apps/mcp/db/approval-answers");
+  const read = audit.delegatedAnswers;
+  const duringSend = spyOn(audit, "delegatedAnswers").mockImplementationOnce(
+    async (userId, itemId) => {
+      ok(await report(REPORT, waitsFor(run.id, request)));
+      return read(userId, itemId);
+    },
+  );
+  try {
+    expect(
+      await callAs(delegate, "approvals_answer", {
+        id,
+        seen,
+        decision: "answer",
+        text: "Blue.",
+        confirm: true,
+      }),
+    ).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("changed"),
+    });
+    expect(duringSend).toHaveBeenCalledWith(OWNER, id);
+  } finally {
+    duringSend.mockRestore();
+  }
+  expect(await runOf(gate)).toMatchObject({
+    state: "asks",
+    lastWords: app.waitingFor(request),
+    answer: undefined,
+  });
+  expect(written(run.id)).toEqual([]);
+  expect(await approveIt(request)).toBe("done");
+  await look();
+  expect(written(run.id)).toEqual([
+    expect.stringContaining(`The owner approved ${CALL}`),
+  ]);
+  expect((await runOf(gate)).state).toBe("works");
 });
 
 test("neither worker on a failed try can give its own task two more attempts", async () => {
@@ -5121,9 +5283,15 @@ test("neither worker on a failed try can give its own task two more attempts", a
     });
   }
   expect(await statesOf()).toEqual(["failed", "failed"]);
+  await refusedDecision(id, "answer", "Try with a new hinge.");
+  expect(await statesOf()).toEqual(["failed", "failed"]);
   const other = await app.findAgent(OWNER, muse);
   if (!other) throw new Error("No delegated agent.");
   expect((await callAs(other, "approvals_answer", input)).isError).toBeFalsy();
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  expect(await delegatedAnswers(OWNER, id)).toMatchObject([
+    { agentName: "Muse", answer: "Yes" },
+  ]);
   await settle();
   expect((await runOf(gate)).attempt).toBe(1);
 });

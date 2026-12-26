@@ -20,6 +20,7 @@ import {
 import {
   type Asked,
   type DecisionKind,
+  NoLongerWaiting,
   NotAgain,
   NotNow,
   type Shown,
@@ -34,6 +35,7 @@ import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
 import { end, MOST_TRIES, ownersMerge } from "./runs";
 import {
+  answerer,
   couldStart,
   NEVER,
   NEVER_MAIN,
@@ -280,9 +282,10 @@ async function sendAnswer(
   wrote: string | undefined,
   isReaders: boolean,
 ) {
-  const run = await asking(userId, about);
+  const run = await findRun(userId, about);
   // Answered before, or over.
-  if (!run?.workerRun) return undefined;
+  if (run?.state !== "asks" || !run.workerRun) return undefined;
+  if (requestOf(run) !== undefined) throw new NoLongerWaiting();
   if (
     version !== questionVersion(run) &&
     version !== stamp(run.id, run.question ?? "")
@@ -297,17 +300,20 @@ async function sendAnswer(
   const going = { state: "works", heardAt: now, toldAt: null } as const;
   const answer = wrote ?? "";
   const [delegated] = await delegatedAnswers(userId, id);
+  const answerAgent = delegated?.agentName;
   const context = await contextOf(run);
-  if (!(await changeRun(run, ["asks"], { ...going, answer }, undefined, run))) {
-    const current = await asking(userId, about);
+  const change = { ...going, answer, answerAgent: answerAgent ?? null };
+  if (!(await changeRun(run, ["asks"], change, run.lastWords, run))) {
+    const current = await findRun(userId, about);
+    if (current?.state === "asks" && current.lastWords !== run.lastWords) {
+      throw new NoLongerWaiting();
+    }
     if (current && questionVersion(current) !== questionVersion(run)) {
       throw changedSince("What it asks");
     }
     return undefined;
   }
-  const by = delegated
-    ? `${quoted(delegated.agentName, 100)} for the owner`
-    : "The owner";
+  const by = answerer(answerAgent);
   const said = answer
     ? `${by} answered:\n\n${answer}`
     : `${by} read this and wrote no answer. Go on as you think best, or report that it can't be done.`;
@@ -324,7 +330,7 @@ async function sendAnswer(
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
-      await changeRun(run, ["works"], { state: "asks" });
+      await changeRun(run, ["works"], { state: "asks" }, run.lastWords, run);
       throw error;
     }
   }
@@ -340,6 +346,7 @@ async function sendAnswer(
  */
 export const runAsks: DecisionKind<RunWords> = {
   askedByAgent: askedByWorker,
+  noWords: "answer",
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run) return undefined;
@@ -437,6 +444,7 @@ export const failedTwice: DecisionKind<RunWords> = {
  */
 export const readTwice: DecisionKind<RunWords> = {
   askedByAgent: askedByWorker,
+  noWords: "answer",
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run) return undefined;

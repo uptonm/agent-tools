@@ -1,0 +1,1 @@
+ALTER TABLE "runs" ADD COLUMN "encrypted_answer_agent" text;

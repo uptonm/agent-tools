@@ -9,7 +9,12 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { actionOf } from "../../../approvals/look";
 import { findShownTool, titleShown } from "../../../calls/run-tool";
-import { delegatedAnswers } from "../../../db/approval-answers";
+import {
+  delegatedActivity,
+  delegatedAnswers,
+  delegatedDecisions,
+  delegatedSpecs,
+} from "../../../db/approval-answers";
 import {
   listEnded,
   listRequests,
@@ -62,14 +67,14 @@ export async function Inbox({
   const decisions = all.flatMap((each) =>
     "decision" in each ? [each.decision] : [],
   );
-  const [unsure, ended, answered, over, pausedSince, delegated] =
+  const [unsure, ended, answered, over, pausedSince, specAnswers] =
     await Promise.all([
       listRequests(userId, ["running", "unknown"]),
       listEnded(userId),
       listAnswered(userId),
       listOver(userId),
       readPause(userId),
-      delegatedAnswers(userId),
+      delegatedSpecs(userId),
     ]);
   const foundTools = new Map(
     await Promise.all(
@@ -103,7 +108,6 @@ export async function Inbox({
     history.find(
       ({ activityId }) => activityId === request.delegatedActivityId,
     );
-  const specAnswers = delegated.filter(({ itemId }) => itemId.includes("/"));
   const acceptedSpecs = specAnswers.length > 0 && (
     <GroupedList
       groups={[
@@ -205,43 +209,54 @@ export async function Inbox({
       ),
     });
   }
-  const byItem = new Map(
-    delegated.toReversed().map((answer) => [answer.itemId, answer]),
-  );
+  const decided = [
+    ...ended.map((call) => ({ at: call.changedAt, call })),
+    ...over.map((decision) => ({ at: decision.changedAt, decision })),
+  ]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .slice(0, MOST_DECIDED);
+  const [byDecision, byActivity] = await Promise.all([
+    delegatedDecisions(
+      userId,
+      decided.flatMap((item) => ("decision" in item ? [item.decision.id] : [])),
+    ),
+    delegatedActivity(
+      userId,
+      decided.flatMap((item) =>
+        "call" in item && item.call.delegatedActivityId
+          ? [item.call.delegatedActivityId]
+          : [],
+      ),
+    ),
+  ]);
   const subtitleOf = (each: SavedRequest) => {
     if (!each.delegatedActivityId) {
       return `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`;
     }
-    const answer = byItem.get(each.id);
+    const answer = byActivity.get(each.delegatedActivityId);
     return answer ? <DelegatedBy answer={answer} /> : "Answered for you";
   };
-  const decided = [
-    ...ended.map((each) => ({
-      at: each.changedAt,
-      row: row(each, {
-        subtitle: subtitleOf(each),
-        trail: each.status === "done" && <HowItWent ending={each.ending} />,
-      }),
-    })),
-    ...over.map((each) => ({
-      at: each.changedAt,
-      row: (
-        <OverRow
-          key={each.id}
-          decision={each}
-          isChosen={each.id === id}
-          delegated={byItem.get(each.id)}
-        />
-      ),
-    })),
-  ]
-    .sort((a, b) => b.at.getTime() - a.at.getTime())
-    .slice(0, MOST_DECIDED);
   if (decided.length > 0) {
     groups.push({
       title: "Decided",
       count: decided.length,
-      children: decided.map((each) => each.row),
+      children: decided.map((each) =>
+        "call" in each ? (
+          row(each.call, {
+            subtitle: subtitleOf(each.call),
+            trail: each.call.status === "done" && (
+              <HowItWent ending={each.call.ending} />
+            ),
+          })
+        ) : (
+          <OverRow
+            key={each.decision.id}
+            decision={each.decision}
+            isChosen={each.decision.id === id}
+            delegated={byDecision.get(each.decision.id)}
+          />
+        ),
+      ),
     });
   }
   const isAlone = chosen !== undefined;
@@ -279,7 +294,7 @@ export async function Inbox({
             ) : (
               <OneDecision
                 {...{ decision, notSaved, isAlone }}
-                delegated={last}
+                delegated={decision.status === "gone" ? undefined : last}
               />
             ))}
         </div>

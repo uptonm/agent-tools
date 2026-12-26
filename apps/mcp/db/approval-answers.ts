@@ -1,4 +1,14 @@
-import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  like,
+  lt,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { db } from "./client";
 import { approvalAnswers } from "./schema/approval-answers";
 import { openValues, sealValues } from "./sealed-values";
@@ -45,20 +55,39 @@ function open(row: Row) {
 
 export type DelegatedAnswer = ReturnType<typeof open>;
 
-export async function delegatedAnswers(userId: string, itemId?: string) {
+const recent = gt(approvalAnswers.answeredAt, sql`now() - interval '30 days'`);
+
+async function recentAnswers(userId: string, items: SQL) {
   const rows = await db()
     .select()
+    .from(approvalAnswers)
+    .where(and(eq(approvalAnswers.userId, userId), items, recent))
+    .orderBy(desc(approvalAnswers.answeredAt))
+    .limit(10);
+  return rows.map(open);
+}
+
+export const delegatedAnswers = (userId: string, itemId: string) =>
+  recentAnswers(userId, eq(approvalAnswers.itemId, itemId));
+
+/** Only repo spec IDs contain a slash. */
+export const delegatedSpecs = (userId: string) =>
+  recentAnswers(userId, like(approvalAnswers.itemId, "%/%"));
+
+export async function delegatedDecisions(userId: string, ids: string[]) {
+  if (ids.length === 0) return new Map<string, DelegatedAnswer>();
+  const rows = await db()
+    .selectDistinctOn([approvalAnswers.itemId])
     .from(approvalAnswers)
     .where(
       and(
         eq(approvalAnswers.userId, userId),
-        itemId === undefined ? undefined : eq(approvalAnswers.itemId, itemId),
-        gt(approvalAnswers.answeredAt, sql`now() - interval '30 days'`),
+        inArray(approvalAnswers.itemId, ids),
+        recent,
       ),
     )
-    .orderBy(desc(approvalAnswers.answeredAt))
-    .limit(10);
-  return rows.map(open);
+    .orderBy(approvalAnswers.itemId, desc(approvalAnswers.answeredAt));
+  return new Map(rows.map((row) => [row.itemId, open(row)]));
 }
 
 export async function delegatedAnswer(userId: string, activityId: string) {

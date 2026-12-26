@@ -506,7 +506,7 @@ test("no goes to all that the owner saw, with their sentence", async () => {
   const first = await suggest(atlas, NIGHTLY, LATER);
   const second = await suggest(muse, NIGHTLY, LONGER);
   const { answered } = await look();
-  await no(answered, " Keep it at 2. ");
+  await no(answered, "Keep it at 2.");
   await no(answered, "Something else");
   for (const [agent, suggestion] of [
     [atlas, first],

@@ -113,6 +113,8 @@ export const runs = pgTable(
     encryptedQuestion: text("encrypted_question"),
     /** The owner's own sentence to that. */
     encryptedAnswer: text("encrypted_answer"),
+    /** Who answered for the owner, if they delegated this answer. */
+    encryptedAnswerAgent: text("encrypted_answer_agent"),
     /** The worker's last report: what's done, what's left, what didn't work. An agent's words. */
     encryptedReport: text("encrypted_report"),
     pullRequest: text("pull_request"),

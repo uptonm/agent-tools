@@ -216,6 +216,8 @@ export interface DecisionKind<Details = unknown> {
   choose?(asked: Asked, choice: string): Promise<Ending | undefined>;
   /** With the owner's own sentence, if they wrote one: `LONGEST_SENTENCE` at most. Left out when they can't say no. */
   no?(asked: Asked, why: string | undefined): Promise<Ending | undefined>;
+  /** How a delegated answer uses `no`: to send a reply, or to decline with an optional reason. */
+  readonly noWords?: "answer" | "reason";
   /**
    * When an answer got stuck and the owner drops it. Whatever still waits for
    * it is free again. It's tried as often as an answer, and after that it's
@@ -226,6 +228,9 @@ export interface DecisionKind<Details = unknown> {
   /** When its time is over and nobody answered. It's not a yes, so it may never do what only the owner decides. */
   late?(asked: Asked): Promise<void>;
 }
+
+/** The item was replaced before its answer could be carried out. */
+export class NoLongerWaiting extends Error {}
 
 /**
  * Why it can't be carried out, however often it's tried, and whatever the owner
