@@ -6,6 +6,8 @@ export const ACCOUNT_TEXT = [
   "workspace-123",
   "account-456",
   "credit-secret",
+  "private-window-id",
+  "Linked account source",
 ];
 
 const native = {

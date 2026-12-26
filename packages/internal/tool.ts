@@ -57,7 +57,7 @@ interface ReadTool<Input extends z.ZodObject, Context>
   extends ToolBasics<Input, Context> {
   readonly effect: "read";
   readonly careful?: string;
-  /** Runs on Home Connection with no saved fields, even for a hosted connector. */
+  /** Runs on Home Connection with only its local settings, even for a hosted connector. */
   readonly readsOnHomeConnection?: true;
 }
 

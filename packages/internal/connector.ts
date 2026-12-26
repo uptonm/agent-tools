@@ -19,6 +19,8 @@ export interface ConnectorField {
    * gets the ones from the old: the user enters them again, or signs in again.
    */
   readonly isAddress?: true;
+  /** A setting for a hosted connector's local reads. It is independent of the hosted sign-in. */
+  readonly forHomeConnection?: true;
 }
 
 export type ConnectorFields = Readonly<Record<string, ConnectorField>>;
@@ -43,7 +45,9 @@ export interface KeyPage {
 
 /** The names of the fields that say where keys and passwords go. */
 export const addressFields = (fields: ConnectorFields): string[] =>
-  Object.keys(fields).filter((name) => fields[name]?.isAddress);
+  Object.entries(fields)
+    .filter(([, field]) => field.isAddress && !field.forHomeConnection)
+    .map(([name]) => name);
 
 /** Required fields are strings. The others may be undefined. */
 export type FieldValues<Fields extends ConnectorFields> = {

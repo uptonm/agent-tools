@@ -11,6 +11,8 @@ const T3_USAGE_FILES = [
   "packages/t3-code/serve.ts",
   "packages/t3-code/tools/usage-limits.ts",
   "packages/t3-code/operations/read-usage-limits.ts",
+  "packages/t3-code/usage-address.ts",
+  "packages/t3-code/usage-client.ts",
 ];
 
 /** The files that code in the CLI comes from. One with only types has none. */

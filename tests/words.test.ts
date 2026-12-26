@@ -32,7 +32,7 @@ test.each([
 
 test("T3's usage read has the right words in Activity", () => {
   expect(deedOf("t3-code", "t3_usage_limits")).toEqual({
-    verb: "get",
+    verb: "read",
     past: "read",
     what: "cached usage limits",
   });
