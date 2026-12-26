@@ -1,0 +1,2167 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Beszel Hub API",
+    "version": "0.21.2",
+    "description": "Beszel's own routes and collection rules for regular users. Superuser-only PocketBase and authentication endpoints are outside this snapshot."
+  },
+  "externalDocs": {
+    "url": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go"
+  },
+  "paths": {
+    "/api/beszel/create-user": {
+      "post": {
+        "summary": "Create the first user",
+        "tags": ["access"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/first-run": {
+      "get": {
+        "summary": "Get first-run status",
+        "tags": ["hub"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/info": {
+      "get": {
+        "summary": "Get the hub version and its public key",
+        "tags": ["hub"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/getkey": {
+      "get": {
+        "summary": "Get the hub public key",
+        "tags": ["access"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/update": {
+      "get": {
+        "summary": "Check for a hub update",
+        "tags": ["hub"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/test-notification": {
+      "post": {
+        "summary": "Send a test notification",
+        "tags": ["notifications"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "writeOnly": true
+                  }
+                },
+                "required": ["url"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/beszel/heartbeat-status": {
+      "get": {
+        "summary": "Get outbound heartbeat status",
+        "tags": ["notifications"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/test-heartbeat": {
+      "post": {
+        "summary": "Send a test heartbeat",
+        "tags": ["notifications"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/config-yaml": {
+      "get": {
+        "summary": "Export hub configuration",
+        "tags": ["access"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/agent-connect": {
+      "get": {
+        "summary": "Connect an agent by WebSocket",
+        "tags": ["access"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/universal-token": {
+      "get": {
+        "summary": "Manage the universal agent token",
+        "tags": ["access"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "enable",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "permanent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "post": {
+        "summary": "Manage the universal agent token",
+        "tags": ["access"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "enable": {
+                    "type": "integer"
+                  },
+                  "permanent": {
+                    "type": "integer"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/beszel/user-alerts": {
+      "post": {
+        "summary": "Save user alerts across systems",
+        "tags": ["alerts"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "systems": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "min": {
+                    "type": "integer"
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "overwrite": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["name", "systems"]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete user alerts across systems",
+        "tags": ["alerts"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "systems": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": ["name", "systems"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/beszel/smart/refresh": {
+      "post": {
+        "summary": "Refresh saved SMART data",
+        "tags": ["disks"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [
+          {
+            "name": "system",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/zfs/refresh": {
+      "post": {
+        "summary": "Refresh saved ZFS data",
+        "tags": ["disks"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [
+          {
+            "name": "system",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/systemd/info": {
+      "get": {
+        "summary": "Get details of a monitored service",
+        "tags": ["services"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [
+          {
+            "name": "system",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/systemd/logs": {
+      "get": {
+        "summary": "Get logs of a monitored service",
+        "tags": ["services"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [
+          {
+            "name": "system",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/package-updates": {
+      "get": {
+        "summary": "Get pending package updates",
+        "tags": ["services"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [
+          {
+            "name": "system",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/containers/logs": {
+      "get": {
+        "summary": "Get container logs",
+        "tags": ["containers"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [
+          {
+            "name": "system",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "container",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/beszel/containers/info": {
+      "get": {
+        "summary": "Get container details",
+        "tags": ["containers"],
+        "x-source": "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/api.go",
+        "parameters": [
+          {
+            "name": "system",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "container",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/alerts/records": {
+      "get": {
+        "summary": "List alerts",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create alert",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user": {
+                    "type": "string"
+                  },
+                  "system": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "min": {
+                    "type": "number"
+                  },
+                  "triggered": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["user", "system", "name"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collections/alerts/records/{id}": {
+      "patch": {
+        "summary": "Update alert",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user": {
+                    "type": "string"
+                  },
+                  "system": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "min": {
+                    "type": "number"
+                  },
+                  "triggered": {
+                    "type": "boolean"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete alert",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/alerts_history/records": {
+      "get": {
+        "summary": "List alert history",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/alerts_history/records/{id}": {
+      "delete": {
+        "summary": "Delete alert history entry",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/containers/records": {
+      "get": {
+        "summary": "List containers",
+        "tags": ["containers"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/container_stats/records": {
+      "get": {
+        "summary": "List container statistics",
+        "tags": ["containers"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/fingerprints/records": {
+      "get": {
+        "summary": "List agent fingerprints",
+        "tags": ["access"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create agent fingerprint",
+        "tags": ["access"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "system": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  },
+                  "fingerprint": {
+                    "type": "string"
+                  }
+                },
+                "required": ["system", "token"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collections/fingerprints/records/{id}": {
+      "get": {
+        "summary": "Get agent fingerprint",
+        "tags": ["access"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update agent fingerprint",
+        "tags": ["access"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "system": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  },
+                  "fingerprint": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove an agent's access by fingerprint",
+        "tags": ["access"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/network_monitor_stats/records": {
+      "get": {
+        "summary": "List network check statistics",
+        "tags": ["network"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/network_monitors/records": {
+      "get": {
+        "summary": "List network checks",
+        "tags": ["network"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/1790273174_network_monitor_server.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/1790964708_network_monitor_skip_tls_verify.go"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create network check",
+        "tags": ["network"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/1790273174_network_monitor_server.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/1790964708_network_monitor_skip_tls_verify.go"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "system": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "protocol": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "number"
+                  },
+                  "interval": {
+                    "type": "number"
+                  },
+                  "res": {
+                    "type": "number"
+                  },
+                  "resAvg1h": {
+                    "type": "number"
+                  },
+                  "resMin1h": {
+                    "type": "number"
+                  },
+                  "resMax1h": {
+                    "type": "number"
+                  },
+                  "loss1h": {
+                    "type": "number"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "server": {
+                    "type": "string"
+                  },
+                  "skipTlsVerify": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["system", "target", "protocol", "interval"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collections/network_monitors/records/{id}": {
+      "get": {
+        "summary": "Get network check",
+        "tags": ["network"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/1790273174_network_monitor_server.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/1790964708_network_monitor_skip_tls_verify.go"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update network check",
+        "tags": ["network"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/1790273174_network_monitor_server.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/1790964708_network_monitor_skip_tls_verify.go"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "system": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "protocol": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "number"
+                  },
+                  "interval": {
+                    "type": "number"
+                  },
+                  "res": {
+                    "type": "number"
+                  },
+                  "resAvg1h": {
+                    "type": "number"
+                  },
+                  "resMin1h": {
+                    "type": "number"
+                  },
+                  "resMax1h": {
+                    "type": "number"
+                  },
+                  "loss1h": {
+                    "type": "number"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "server": {
+                    "type": "string"
+                  },
+                  "skipTlsVerify": {
+                    "type": "boolean"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete network check",
+        "tags": ["network"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/1790273174_network_monitor_server.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/1790964708_network_monitor_skip_tls_verify.go"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/quiet_hours/records": {
+      "get": {
+        "summary": "List quiet periods",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create quiet period",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user": {
+                    "type": "string"
+                  },
+                  "system": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "string"
+                  },
+                  "end": {
+                    "type": "string"
+                  }
+                },
+                "required": ["type", "start", "end"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collections/quiet_hours/records/{id}": {
+      "get": {
+        "summary": "Get quiet period",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update quiet period",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user": {
+                    "type": "string"
+                  },
+                  "system": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "string"
+                  },
+                  "end": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete quiet period",
+        "tags": ["alerts"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/smart_devices/records": {
+      "get": {
+        "summary": "List SMART devices",
+        "tags": ["disks"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/smart_devices/records/{id}": {
+      "get": {
+        "summary": "Get SMART device",
+        "tags": ["disks"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete SMART device",
+        "tags": ["disks"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/system_details/records": {
+      "get": {
+        "summary": "List system details",
+        "tags": ["systems"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/system_details/records/{id}": {
+      "get": {
+        "summary": "Get system details record",
+        "tags": ["systems"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/system_stats/records": {
+      "get": {
+        "summary": "List system statistics",
+        "tags": ["systems"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/systemd_services/records": {
+      "get": {
+        "summary": "List monitored services",
+        "tags": ["services"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/systems/records": {
+      "get": {
+        "summary": "List systems",
+        "tags": ["systems"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create system",
+        "tags": ["access"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "string"
+                  },
+                  "info": {
+                    "type": "object"
+                  },
+                  "users": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": ["name", "host", "users"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collections/systems/records/{id}": {
+      "get": {
+        "summary": "Get system",
+        "tags": ["systems"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update system",
+        "tags": ["access"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "string"
+                  },
+                  "info": {
+                    "type": "object"
+                  },
+                  "users": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete system",
+        "tags": ["access"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/user_settings/records": {
+      "get": {
+        "summary": "List user settings",
+        "tags": ["notifications"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create user settings record",
+        "tags": ["notifications"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user": {
+                    "type": "string"
+                  },
+                  "settings": {
+                    "type": "object",
+                    "writeOnly": true
+                  }
+                },
+                "required": ["user"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collections/user_settings/records/{id}": {
+      "patch": {
+        "summary": "Update user settings record",
+        "tags": ["notifications"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user": {
+                    "type": "string"
+                  },
+                  "settings": {
+                    "type": "object",
+                    "writeOnly": true
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collections/users/records": {
+      "get": {
+        "summary": "List users",
+        "tags": ["access"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/users/records/{id}": {
+      "get": {
+        "summary": "Get user",
+        "tags": ["access"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/zfs_pools/records": {
+      "get": {
+        "summary": "List ZFS pools",
+        "tags": ["disks"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "perPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "skipTotal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/api/collections/zfs_pools/records/{id}": {
+      "get": {
+        "summary": "Get ZFS pool",
+        "tags": ["disks"],
+        "x-source": [
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/hub/collections.go",
+          "https://github.com/henrygd/beszel/blob/v0.21.2/internal/migrations/0_collections_snapshot_0_20_0.go",
+          "https://pocketbase.io/docs/api-records/"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    }
+  }
+}

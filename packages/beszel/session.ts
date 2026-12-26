@@ -102,8 +102,9 @@ function toRefusal(answer: DeviceAnswer): ToolError {
 export async function logIn(
   device: Device,
   login: { email: string; password: string },
+  signal = signInDeadline(),
 ): Promise<string> {
-  const answer = await sendPassword(device, login, signInDeadline());
+  const answer = await sendPassword(device, login, signal);
   if (isRefusal(answer)) throw toRefusal(answer);
   return tokenIn(answer);
 }
@@ -155,8 +156,11 @@ export async function signInWithCode(
 }
 
 /** A fresh token for one that still works. */
-export async function renew(device: Device, token: string): Promise<Tokens> {
-  const signal = signInDeadline();
+export async function renew(
+  device: Device,
+  token: string,
+  signal = signInDeadline(),
+): Promise<Tokens> {
   await makeSure(device, isBeszel, signal);
   const headers = { authorization: token };
   const answer = await post(device, "auth-refresh", { headers }, signal);

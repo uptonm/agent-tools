@@ -20,4 +20,5 @@ export const beszel: HomeBoxConnector = {
   access: "ask",
   fields,
   connection,
+  api: () => import("./api"),
 };

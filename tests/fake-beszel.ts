@@ -1,3 +1,5 @@
+import { HIDE_ME } from "./hide-me";
+
 /**
  * Stands in for a Beszel 0.18 hub, on a real port. Records and errors follow
  * the hub's source at v0.18.7, and PocketBase's for sign-in.
@@ -349,6 +351,10 @@ export function startFakeBeszel(at = { hostname: "127.0.0.1", port: 0 }) {
         POST: (request) => changeAlerts(request, false),
         DELETE: (request) => changeAlerts(request, true),
       },
+      "/api/beszel/info": (request) =>
+        isSignedIn(request)
+          ? Response.json({ v: "0.21.2", cu: false, key: HIDE_ME })
+          : refuse(401, "Missing token."),
       "/api/beszel/containers/logs": (request) => {
         const { searchParams } = new URL(request.url);
         const isKnown = records.containers?.some(
