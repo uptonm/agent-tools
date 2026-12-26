@@ -32,7 +32,19 @@ export function sendHomeApiRequest(
   const fields = Object.entries(saved).filter(
     (entry): entry is [string, string] => entry[1] !== undefined,
   );
-  return transport(userId, service, request, Object.fromEntries(fields));
+  return transport(userId, service, request, Object.fromEntries(fields)).catch(
+    (error) => {
+      if (error instanceof ToolError) throw error;
+      const caution =
+        request.effect === "write"
+          ? " Check whether the change happened before trying again."
+          : "";
+      throw new ToolError(
+        "upstream",
+        `The machine at home did not answer.${caution}`,
+      );
+    },
+  );
 }
 
 function matchesPath(template: string, path: string) {
@@ -82,11 +94,15 @@ export async function sendLocalApi(
     { ...request, query: request.query.toString(), effect },
     saved,
   );
-  // The hosted runner can retry a GET on 5xx, even when its effect is a write.
-  if (effect === "write" && reply.status >= 500) {
+  // Reads already used their retry budget at home. Never restart it here.
+  if (reply.status >= 500) {
+    const caution =
+      effect === "write"
+        ? " Check whether the change happened before trying again."
+        : "";
     throw new ToolError(
       "upstream",
-      `The service returned ${reply.status}. Check whether the change happened before trying again.`,
+      `The service returned ${reply.status}.${caution}`,
     );
   }
   const noBody =
@@ -97,5 +113,6 @@ export async function sendLocalApi(
       headers: reply.contentType ? { "content-type": reply.contentType } : {},
     }),
     secrets: saved.apiKey ? [...secrets, saved.apiKey] : secrets,
+    filtered: reply.filtered === true,
   };
 }

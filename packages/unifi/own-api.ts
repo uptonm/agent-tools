@@ -277,6 +277,12 @@ export async function cutsOffHome(
   const [, version, sites, site, collection, target, item, detail] =
     decodeURIComponent(request.path).split("/");
   if (version !== "v1" || sites !== "sites" || !site) return true;
+  if (collection === "networks" && request.method === "DELETE") {
+    throw new ToolError(
+      "not_allowed",
+      "The official UniFi API cannot establish that this network is safe to delete.",
+    );
+  }
   if (
     collection === "hotspot" &&
     (target === "vouchers" ||
@@ -361,8 +367,7 @@ export async function cutsOffHome(
       if (target) {
         configs.push(await networkDetails(read, target));
       }
-      if (request.method !== "DELETE")
-        configs.push(checked(network, json(request.body)));
+      configs.push(checked(network, json(request.body)));
       if (
         configs.some(({ ipv6Configuration }) => ipv6Configuration != null) &&
         ownAddresses.some(

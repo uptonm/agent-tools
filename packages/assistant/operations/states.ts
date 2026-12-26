@@ -2,7 +2,8 @@ import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { AssistantClient } from "../client";
 
-const isText = (entity: string) => /^(input_)?text\./.test(entity);
+export const isText = (entity: unknown): entity is string =>
+  typeof entity === "string" && /^(input_)?text\./.test(entity);
 export const HIDDEN = "[hidden]";
 
 /** A text field can be made for a password. Home Assistant shows dots for it. */
@@ -39,7 +40,7 @@ export const canDo = ({ attributes }: State, feature: number): boolean =>
   (Number(attributes.supported_features ?? 0) & feature) !== 0;
 
 export async function listStates(
-  client: AssistantClient,
+  client: Pick<AssistantClient, "get">,
   domain?: string,
 ): Promise<State[]> {
   const states = await client.get("/api/states", z.array(stateSchema));
@@ -52,12 +53,10 @@ export async function listStates(
  * gone from Home Assistant may have been a password, so it counts as one.
  */
 export async function findPasswords(
-  client: AssistantClient,
+  client: Pick<AssistantClient, "get">,
   entities: readonly unknown[],
 ): Promise<(entity: unknown) => boolean> {
-  const texts = entities.filter(
-    (entity) => typeof entity === "string" && isText(entity),
-  );
+  const texts = entities.filter(isText);
   if (texts.length === 0) return () => false;
   const states = await listStates(client);
   const others = states.filter((state) => !isPassword(state));

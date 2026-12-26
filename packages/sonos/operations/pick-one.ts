@@ -6,13 +6,14 @@ export function pickOne<Item>(
   name: string,
   items: readonly Item[],
   nameOf: (item: Item) => string,
+  showNames = true,
 ): Item {
   const wanted = name.trim().toLowerCase();
   const [match, ...others] = items.filter(
     (item) => nameOf(item).toLowerCase() === wanted,
   );
   if (!match) {
-    const names = [...new Set(items.map(nameOf))].sort();
+    const names = showNames ? [...new Set(items.map(nameOf))].sort() : [];
     const hint = names.length > 0 ? ` Use: ${names.join(", ")}.` : "";
     throw new ToolError("not_found", `No ${what} "${name}".${hint}`);
   }

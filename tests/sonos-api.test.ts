@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { setHomeApiTransport } from "@agent-tools/internal/home-api-sender";
 import { answer } from "../apps/cli/serve/answer";
 import { sonos } from "../packages/sonos";
 import { api } from "../packages/sonos/api";
@@ -49,7 +50,10 @@ test("a Sonos API read uses SOAP and a speaker selected by ID at home", async ()
     );
     expect(rejected.result).toMatchObject({
       ok: false,
-      error: { code: "not_found" },
+      error: {
+        code: "not_found",
+        message: `No speaker "${fake.office.host}".`,
+      },
     });
 
     const result = await checkLocalApi(
@@ -75,3 +79,24 @@ test("a Sonos API read uses SOAP and a speaker selected by ID at home", async ()
     await fake.stop();
   }
 }, 60_000);
+
+test("an oversized Sonos fault still fails the write", async () => {
+  setHomeApiTransport(async () => ({
+    status: 500,
+    contentType: "text/xml",
+    body: "",
+    cut: true,
+    bytes: 2_000_001,
+  }));
+  await expect(
+    api.send(
+      {
+        method: "POST",
+        path: "/soap/DeviceProperties/SetLEDState",
+        query: new URLSearchParams({ speaker: "Kitchen" }),
+        body: '{"DesiredLEDState":"Off"}',
+      },
+      { userId: "owner", keys: { read: async () => ({}) } },
+    ),
+  ).rejects.toThrow("Sonos refused SetLEDState");
+});

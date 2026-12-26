@@ -47,17 +47,10 @@ export const send: ApiConnector["send"] = async (
     },
     { subnet },
   );
-  if (reply.cut) {
-    return {
-      response: Response.json({
-        message: `The speaker's answer was cut after at least ${reply.bytes} bytes.`,
-      }),
-    };
-  }
   if (reply.status >= 300 && reply.status < 400) {
     throw new ToolError("upstream", "The speaker redirected the request.");
   }
-  const text = Buffer.from(reply.body, "base64").toString();
+  const text = reply.cut ? "" : Buffer.from(reply.body, "base64").toString();
   if (reply.status < 200 || reply.status >= 300) {
     const caution =
       effect === "write"
@@ -67,6 +60,13 @@ export const send: ApiConnector["send"] = async (
       "upstream",
       `Sonos refused ${action}: ${explainFault(text)}.${caution}`,
     );
+  }
+  if (reply.cut) {
+    return {
+      response: Response.json({
+        message: `The speaker's answer was cut after at least ${reply.bytes} bytes.`,
+      }),
+    };
   }
   const result = readAnswer(text, action);
   if (result === undefined)

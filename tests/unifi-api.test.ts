@@ -245,11 +245,38 @@ const request = async (
   return reply.result;
 };
 
-test("the official network range protects the home address, while another network can be changed", async () => {
-  expect(await request("networks/net-iot")).toMatchObject({
-    error: { code: "not_allowed" },
-  });
-  expect(await request("networks/net-default")).toMatchObject({ ok: true });
+test("an address outside the home's subnet does not make that network safe to delete", async () => {
+  const path = "/v1/sites/{siteId}/networks/{networkId}";
+  expect(
+    generated.api.calls.some(
+      (call) => call.path === path && call.method === "DELETE",
+    ),
+  ).toBe(false);
+  expect(generated.api.leftOut).toContainEqual({ method: "DELETE", path });
+  for (const id of ["net-iot", "net-default"]) {
+    expect(await request(`networks/${id}`)).toMatchObject({
+      error: {
+        code: "not_allowed",
+        message: expect.stringContaining("safe to delete"),
+      },
+    });
+  }
+  expect(fake.changes).toEqual([]);
+});
+
+test("the official network range still protects updates to the home network", async () => {
+  const body = {
+    management: "GATEWAY",
+    ipv4Configuration: { hostIpAddress: "10.0.1.1", prefixLength: 24 },
+  };
+  expect(await request("networks/net-iot", "PUT", "write", body)).toMatchObject(
+    {
+      error: { code: "not_allowed" },
+    },
+  );
+  expect(
+    await request("networks/net-default", "PUT", "write", body),
+  ).toMatchObject({ ok: true });
   expect(fake.changes.splice(0)).toMatchObject([
     { path: expect.stringContaining("/networks/net-default") },
   ]);

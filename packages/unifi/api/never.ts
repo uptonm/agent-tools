@@ -5,6 +5,12 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
     return "UniFi sign-in or an account key";
   }
   if (
+    method === "DELETE" &&
+    /^\/v1\/sites\/[^/]+\/networks\/[^/]+$/i.test(path)
+  ) {
+    return "The official API cannot prove that no device, uplink or rule depends on this network.";
+  }
+  if (
     method === "POST" &&
     /^\/v1\/sites\/[^/]+\/wifi\/broadcasts$/i.test(path)
   ) {

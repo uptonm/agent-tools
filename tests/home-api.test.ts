@@ -117,6 +117,58 @@ test("serve caps the device response and sends the original request body", async
   }
 });
 
+test("only reads retry at home and all attempts share one deadline", async () => {
+  let calls = 0;
+  const device = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      calls++;
+      return new Response(null, { status: 503 });
+    },
+  });
+  const send = (effect: "read" | "write", deadline?: AbortSignal) =>
+    sendApiAtHome(
+      { label: "Fake", address: device.url.origin },
+      async () => true,
+      { method: "GET", path: "/v1/test", query: "", effect },
+      "/v1/test",
+      {},
+      deadline,
+    );
+  try {
+    expect((await send("read")).status).toBe(503);
+    expect(calls).toBe(3);
+    expect((await send("write")).status).toBe(503);
+    expect(calls).toBe(4);
+    await expect(send("read", AbortSignal.timeout(150))).rejects.toThrow(
+      "timed out",
+    );
+    expect(calls).toBe(5);
+
+    const forward = mock(async () => ({
+      status: 503,
+      contentType: null,
+      body: "",
+      cut: false,
+      bytes: 0,
+    }));
+    setHomeApiTransport(forward);
+    await expect(
+      sendLocalApi(
+        "owner",
+        "unifi",
+        [{ method: "GET", path: "/v1/test", effect: "read" }] as ApiCall[],
+        { method: "GET", path: "/v1/test", query: new URLSearchParams() },
+        savedUnifi,
+      ),
+    ).rejects.toThrow("503");
+    expect(forward).toHaveBeenCalledTimes(1);
+  } finally {
+    await device.stop(true);
+  }
+});
+
 test("serve sends a finished UniFi API request only to the saved console", async () => {
   const reply = await answer(
     {

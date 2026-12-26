@@ -6,6 +6,15 @@ import { BESZEL_EMAIL, BESZEL_PASSWORD, startFakeBeszel } from "./fake-beszel";
 import { HIDE_ME } from "./hide-me";
 import { checkLocalApi } from "./local-api-case";
 
+test("Beszel's free-text service journal has no generated tool", () => {
+  const path = "/api/beszel/systemd/logs";
+  expect(api.calls.some((call) => call.path === path)).toBe(false);
+  expect(api.leftOut).toContainEqual({ method: "GET", path });
+  expect(api.config.never({ method: "GET", path })).toContain(
+    "private webhook addresses",
+  );
+});
+
 test("Beszel signs in at home and filters the hub details", async () => {
   const fake = startFakeBeszel();
   try {

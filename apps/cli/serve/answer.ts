@@ -117,6 +117,7 @@ export async function answer(
         path,
         () => api.headers?.(ask.saved, device, deadline) ?? {},
         deadline,
+        api.filter,
       );
     };
     return {

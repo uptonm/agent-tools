@@ -45,12 +45,13 @@ export const homeApi: NonNullable<ServedConnector["homeApi"]> = {
       ({ uuid }) => uuid.toLowerCase() === player.trim().toLowerCase(),
     );
     const speaker = byId.length
-      ? pickOne("speaker", player, byId, ({ uuid }) => uuid)
+      ? pickOne("speaker", player, byId, ({ uuid }) => uuid, false)
       : pickOne(
           "speaker",
           player,
           speakers.filter(({ hidden }) => !hidden),
           ({ name }) => name,
+          false,
         );
     const subnetHosts = subnet?.includes("/") ? addressesIn(subnet) : undefined;
     if (
