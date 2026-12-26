@@ -611,7 +611,11 @@ export async function askToStart(
   // GitHub is asked before the owner is: a repo that's off, or that our App doesn't see, is refused here.
   const inRepo =
     picked?.repo ?? `github.com/${await repoNamed(userId, path ?? "")}`;
-  const waiting = await waitingIn(userId, { id });
+  const waiting = await waitingIn(
+    userId,
+    { id },
+    !!askedBy && "isOwner" in askedBy,
+  );
   if (waiting.length === 0) {
     throw refuse("No task of that plan waits for the owner's yes.");
   }
