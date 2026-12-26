@@ -12,7 +12,6 @@ import {
 import { Fragment, type ReactNode } from "react";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
-import { effortOf } from "../../../queue/effort";
 import type {
   FinishedPlan,
   Overview,
@@ -21,12 +20,14 @@ import type {
   Standing,
   TaskLine,
 } from "../../../queue/overview";
+import { DEFAULT_POOLS, SEED_MODELS } from "../../../queue/pools";
+import { providerOf, usageKey } from "../../../queue/selection";
 import { ago, agoAfter, shortDayOf } from "../../../server/time";
 import { TaskLabels } from "../../task-labels";
 import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
-import { QueueCard, type QueuePresses } from "./queue-card";
+import { QueueCard, type QueuePresses, RemoveProject } from "./queue-card";
 
 type Press = (form: FormData) => Promise<void>;
 
@@ -34,12 +35,11 @@ type Press = (form: FormData) => Promise<void>;
 export interface Presses extends QueuePresses {
   readonly lookAtPlan: Press;
   readonly stop: Press;
+  readonly unpickProject: Press;
 }
 
 interface Props {
   readonly overview: Overview;
-  /** The repos that are on, as owner/name, for a project that's added. Undefined when nobody knows. */
-  readonly repos?: readonly string[];
   readonly press?: Presses;
   /** It's in the page's address, and anybody can send the owner a link with that. So it's true too when they pressed nothing. */
   readonly notSaved?: boolean;
@@ -305,76 +305,60 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
         {tasks.length === 0 && (
           <p className={`ls-help ${styles.note}`}>It has no open tasks.</p>
         )}
-        {waiting > 0 && press && !isRepoOff && (
-          <form action={press.lookAtPlan} className={styles.start}>
-            <input type="hidden" name="plan" value={id} />
-            <SubmitButton variant="primary" working="Opening">
-              Look at {count(waiting, "task")} and start
-            </SubmitButton>
-          </form>
+        {press && (
+          <div className={styles.start}>
+            {waiting > 0 && !isRepoOff && (
+              <form action={press.lookAtPlan}>
+                <input type="hidden" name="plan" value={id} />
+                <SubmitButton variant="primary" working="Opening">
+                  Look at {count(waiting, "task")} and start
+                </SubmitButton>
+              </form>
+            )}
+            <RemoveProject id={id} name={name} press={press.unpickProject} />
+          </div>
         )}
       </>
     ),
   };
 }
 
-/** What has or waits for a worker, a reader or a merge. */
-const UNDER_WAY: readonly Standing[] = [
-  ...(["starts", "works", "asks", "handoff"] as const),
-  ...(["read", "merging", "merged", "your merge"] as const),
-];
-
-/** How far a project is: of its open tasks and those that the queue finished, how many are done. */
-function progressOf(open: readonly TaskLine[], done: number) {
-  const all = open.length + done;
-  if (all === 0) return { stage: "backlog", words: "No tasks yet" } as const;
-  const isUnderWay = done > 0 || open.some(({ is }) => UNDER_WAY.includes(is));
-  const stage = open.length === 0 ? "done" : isUnderWay ? "progress" : "todo";
-  return { stage, words: `${done} of ${all} done` } as const;
-}
-
-/** What the owner sets, as the card shows it. A name that isn't ours is marked on the way. */
-function Settings({
-  overview,
-  repos,
-  press,
-}: {
-  overview: Overview;
-  repos: readonly string[] | undefined;
-  press: Presses;
-}) {
-  const { settings, models, projects, plans, out, done } = overview;
-  const rows = settings.models.map((id) => {
-    // While nobody can say what it offers, it's only its ID.
-    const model = models?.find((model) => model.id === id);
-    const name = model?.name ?? id;
+/** Names and usage for the pool rows, including configured models that are offline. */
+function Settings({ overview, press }: { overview: Overview; press: Presses }) {
+  const { settings, models, out, remaining } = overview;
+  const pools = settings.pools ?? DEFAULT_POOLS;
+  const ids = new Set([
+    ...Object.values(pools).flatMap((pool) => pool.map(({ model }) => model)),
+    ...models.map(({ id }) => id),
+  ]);
+  const rows = [...ids].map((id) => {
+    const offered = models.find((model) => model.id === id);
+    const seed = SEED_MODELS.find((model) => model.id === id);
+    const name = offered?.name ?? seed?.name ?? id;
+    const provider = offered?.provider ?? seed?.provider ?? providerOf(id);
+    const left = remaining.get(usageKey(providerOf(id)));
     return {
-      // With its provider where only the name is said, because two of them can have a model with the same name.
-      ...{ id, name: model ? `${name} (${model.provider})` : name },
-      shown: <Name text={name} />,
-      ...(model && { provider: <Name text={model.provider} /> }),
-      ...{ efforts: model?.efforts ?? [], effort: effortOf(settings, id) },
+      id,
+      name,
+      provider,
+      shown: <Name text={name} isWhole />,
+      subtitle: (
+        <>
+          <Name text={provider} />
+          {left !== undefined && ` · ${left}% left`}
+        </>
+      ),
+      efforts: offered?.efforts ?? [],
+      available: offered !== undefined,
       ...(out.has(id) && { backAt: out.get(id)?.toISOString() }),
-    };
-  });
-  const picked = settings.projects.map(({ id, name, repo }) => {
-    const tasks = plans?.find((plan) => plan.id === id)?.tasks;
-    return {
-      ...{ id, name, shown: <Name text={name} /> },
-      repo: <Address text={repo} />,
-      ...(tasks && { progress: progressOf(tasks, done.get(id) ?? 0) }),
     };
   });
   return (
     <QueueCard
       workers={settings.workers}
+      pools={pools}
       models={rows}
-      moreModels={models?.filter(({ id }) => !settings.models.includes(id))}
-      projects={picked}
-      moreProjects={projects?.filter(
-        ({ id }) => !settings.projects.some((picked) => picked.id === id),
-      )}
-      repos={repos}
+      usingPools={Boolean(settings.pools)}
       press={press}
     />
   );
@@ -413,7 +397,7 @@ function Finished({ plans }: { plans: readonly FinishedPlan[] }) {
 }
 
 /** The whole page below its header. */
-export function TasksView({ overview, repos, press, notSaved }: Props) {
+export function TasksView({ overview, press, notSaved }: Props) {
   const { settings, plans, runs, finished } = overview;
   const groups: GroupedListProps["groups"] = [];
   if (runs.length > 0) {
@@ -466,13 +450,13 @@ export function TasksView({ overview, repos, press, notSaved }: Props) {
         </div>
       ) : (
         <EmptyState icon="checklist" title="No plan yet">
-          Add a project below. Its tasks start once you said yes to them.
+          Ask an agent to start a plan. Its tasks wait for your approval.
         </EmptyState>
       )}
       <Finished plans={finished} />
       {press && (
         <div className={styles.queue}>
-          <Settings overview={overview} repos={repos} press={press} />
+          <Settings overview={overview} press={press} />
         </div>
       )}
     </Page>
