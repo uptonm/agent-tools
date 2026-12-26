@@ -14,6 +14,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { settings } from "../server/settings";
+import type { Transaction } from "./agents";
 import { db } from "./client";
 import {
   type Picked,
@@ -24,7 +25,7 @@ import {
   tasks,
 } from "./schema/queue";
 
-export type { Picked, RunState, Stops };
+export type { Picked, RunState, Stops, Transaction };
 
 export interface Settings {
   readonly workers: number;
@@ -544,6 +545,7 @@ export async function changeRun(
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
   asRead?: Pick<Run, "lastWords" | "sealedQuestion">,
+  within: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
     ([what, words]) =>
@@ -558,7 +560,7 @@ export async function changeRun(
             ],
           ],
   );
-  const changed = await db()
+  const changed = await within
     .update(runs)
     .set({ ...change, ...Object.fromEntries(sealed) })
     .where(
@@ -576,6 +578,28 @@ export async function changeRun(
     .returning({ id: runs.id });
   return changed.length > 0;
 }
+
+/**
+ * The same, together with what belongs to it: both are saved, or neither is.
+ * Whoever changes the run next waits until both are.
+ */
+export const changeRunWith = (
+  run: Pick<Run, "userId" | "id">,
+  from: readonly RunState[],
+  change: RunChange,
+  also: (transaction: Transaction) => Promise<void>,
+): Promise<boolean> =>
+  db().transaction(async (transaction) => {
+    const isChanged = await changeRun(
+      run,
+      from,
+      change,
+      undefined,
+      transaction,
+    );
+    if (isChanged) await also(transaction);
+    return isChanged;
+  });
 
 /**
  * The owners with a run that has a worker, or waits for one, for a reader,

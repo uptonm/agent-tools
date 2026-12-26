@@ -5,6 +5,7 @@ import {
   approvals,
   approve,
   changeRun,
+  changeRunWith,
   claimRun,
   endedRuns,
   findRun,
@@ -115,11 +116,11 @@ async function waits(
   const told = answered(asked, request);
   if (told) return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
   const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
-  if (!(await changeRun(run, HEARD, waiting))) {
-    throw new ToolError("not_found", NO_WORKER);
-  }
   // What it asked the owner before is no question any more: it went on by itself.
-  await endQuestions(run);
+  const isNoted = await changeRunWith(run, HEARD, waiting, (transaction) =>
+    endQuestions(run, transaction),
+  );
+  if (!isNoted) throw new ToolError("not_found", NO_WORKER);
   // The answer can have come meanwhile, and its place is free.
   lookSoon(userId);
   return "Noted. Stop now: you're told where you run once the owner has answered.";

@@ -410,6 +410,17 @@ async function waiting(kind: string) {
   return rows as { id: string; about: string }[];
 }
 
+/** Until this many changes wait for a row that the test holds. */
+async function locked(many: number) {
+  for (;;) {
+    const { rows } = await database.query(
+      "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+    );
+    if (rows.length === many) return;
+    await Bun.sleep(5);
+  }
+}
+
 /** A decision as the page reads it, with what it shows. */
 async function decisionOf(id: string | undefined) {
   const found = await app.findDecision(OWNER, id ?? "");
@@ -3158,7 +3169,7 @@ test("the same words asked again are another question, and an answer from before
   expect(written(run)).toHaveLength(1);
 });
 
-test("what two readers found before it was noted whose words wait is still theirs, and the author gets both", async () => {
+test("a run that waited before it was noted whose words wait can still be answered, also with an answer from before", async () => {
   const { task, report, author, reader } = await reported();
   const wrong = (run: string, words: string) =>
     report(REPORT, { run, is: "failed", words });
@@ -3174,6 +3185,57 @@ test("what two readers found before it was noted whose words wait is still their
   expect(written(author.id).at(-1)).toEndWith(
     "Reader 1 found:\nIt squeaks.\n\nReader 2 found:\nThe hinge is rusty.",
   );
+  // An author that asked something in the very words of its last reader. Its entry stays.
+  const words = before.question;
+  ok(await report(REPORT, { run: author.id, is: "question", words }));
+  const { stamp } = await import("../apps/mcp/queue/text");
+  const press = { userId: OWNER, about: author.id, id: "" };
+  const old = { ...press, version: stamp(author.id, words) };
+  // What was asked since then takes no answer to the words alone.
+  await expect(app.runAsks.no?.(old, "Yes.")).rejects.toThrow("has changed");
+  expect(await app.changeRun(author, ["asks"], before)).toBe(true);
+  const [asked] = await waiting(RUN_ASKS);
+  expect((await decisionOf(asked?.id)).shown.title).toContain("waits for your");
+  // The owner had answered, and the worker couldn't be written to until now.
+  await app.runAsks.no?.(old, "Yes, all of it.");
+  expect(written(author.id).at(-1)).toContain("answered:\n\nYes, all of it.");
+});
+
+test("what a run waits for and its entry in Approvals change in one step", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = (words: string) =>
+    report(REPORT, { run, is: "question", words });
+  ok(await asks("Blue or green?"));
+  const request = await callThatWaits();
+  const held = await database.connect();
+  /** Does this while nobody can end the entry that waits, and says what the run waits for meanwhile. */
+  const meanwhile = async (change: () => ReturnType<typeof report>) => {
+    const [entry] = await waiting(RUN_ASKS);
+    await held.query("begin");
+    await held.query("select 1 from decisions where id = $1 for update", [
+      entry?.id,
+    ]);
+    const changed = change();
+    await locked(1);
+    const { question, lastWords } = await runOf(task);
+    await held.query("commit");
+    ok(await changed);
+    return { question, lastWords };
+  };
+  const first = { question: "Blue or green?", lastWords: RUN_ASKS };
+  const second = { ...first, question: "And the fence?" };
+  try {
+    expect(await meanwhile(() => asks("And the fence?"))).toEqual(first);
+    expect(await waiting(RUN_ASKS)).toHaveLength(1);
+    const waits = () => report(REPORT, waitsFor(run, request));
+    expect(await meanwhile(waits)).toEqual(second);
+    expect(await waiting(RUN_ASKS)).toEqual([]);
+  } finally {
+    held.release();
+  }
 });
 
 test("an answer isn't saved for a question that came in at the same moment", async () => {
@@ -3186,23 +3248,13 @@ test("an answer isn't saved for a question that came in at the same moment", asy
   ok(await asks("Blue or green?"));
   const [asked] = await waiting(RUN_ASKS);
   const held = await database.connect();
-  /** Until this many changes of the run wait for the one that holds it. */
-  const queued = async (many: number) => {
-    for (;;) {
-      const { rows } = await database.query(
-        "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
-      );
-      if (rows.length === many) return;
-      await Bun.sleep(5);
-    }
-  };
   try {
     await held.query("begin");
     await held.query("select 1 from runs where id = $1 for update", [run]);
     const newer = asks("Should we paint the fence too?");
-    await queued(1);
+    await locked(1);
     const answer = say(asked?.id, "no", "Blue.");
-    await queued(2);
+    await locked(2);
     await held.query("commit");
     ok(await newer);
     // The owner hears that it changed, and the newer question waits for them on its own.

@@ -2,14 +2,16 @@ import { readPause } from "../db/pause";
 import {
   approvals,
   changeRun,
+  changeRunWith,
   findRun,
   type Run,
   type RunChange,
   type RunState,
   stopping,
+  type Transaction,
   takeBack,
 } from "../db/queue";
-import { ask, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
+import { askIn, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
 import { complete, putBack } from "./linear";
 import { stamp, withWords } from "./text";
 
@@ -62,7 +64,9 @@ type Asks = typeof RUN_ASKS | typeof READ_TWICE;
  * any more: every change to `asks` says what it waits for. What's said last
  * replaces what waited before, and always gets an entry of its own. A page that
  * still looks at the old one may be ending that at this moment, and would take
- * the new words with it. False when somebody else changed the run first.
+ * the new words with it. The run and its entry change in one step, or two that
+ * ask at once could each end the other's. False when somebody else changed the
+ * run first.
  */
 export async function putToOwner(
   run: Pick<Run, "userId" | "id">,
@@ -73,19 +77,25 @@ export async function putToOwner(
 ): Promise<boolean> {
   const { userId, id } = run;
   const asks = { state: "asks", question: words, answer: null } as const;
-  if (!(await changeRun(run, from, { ...asks, lastWords: kind }))) return false;
-  await endQuestions(run);
-  await ask(userId, { kind, about: id, notice });
-  return true;
+  let tell: (() => void) | undefined;
+  const isChanged = await changeRunWith(
+    ...([run, from, { ...asks, lastWords: kind }] as const),
+    async (transaction) => {
+      await endQuestions(run, transaction);
+      tell = await askIn(transaction, userId, { kind, about: id, notice });
+    },
+  );
+  tell?.();
+  return isChanged;
 }
 
 /** Ends what waits in Approvals of a run's own words, and of its readers'. */
-export async function endQuestions({
-  userId,
-  id,
-}: Pick<Run, "userId" | "id">): Promise<void> {
-  await withdraw(userId, RUN_ASKS, id);
-  await withdraw(userId, READ_TWICE, id);
+export async function endQuestions(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  transaction: Transaction,
+): Promise<void> {
+  await withdraw(userId, RUN_ASKS, id, transaction);
+  await withdraw(userId, READ_TWICE, id, transaction);
 }
 
 /** A task is tried this often by itself. Then it's the owner's. */

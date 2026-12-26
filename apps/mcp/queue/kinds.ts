@@ -259,25 +259,25 @@ async function asking(userId: string, about: string) {
     : undefined;
 }
 
+type Asks = typeof RUN_ASKS | typeof READ_TWICE;
+
 /**
- * Whose words wait: the run's own, or those of two readers. Only one of the
- * two does, and an answer to the other one would be handed on under words that
- * it was never for.
+ * Whether the words that wait are of this kind: the run's own, or those of two
+ * readers. Only one of the two does, and an answer to the other one would be
+ * handed on under words that it was never for. Of a run that waited before this
+ * was noted, nobody knows it, and its entry in Approvals is taken at its word.
  */
-async function askedBy(run: Run) {
-  if (run.lastWords !== null) return run.lastWords;
-  // A run that waited before that was noted. After two readers, it has exactly what the last one found.
-  const wrongs = await wrongsOf(run);
-  const isReaders =
-    wrongs.length > 0 &&
-    wrongs.length % MOST_TRIES === 0 &&
-    wrongs.at(-1)?.report === run.question;
-  return isReaders ? READ_TWICE : RUN_ASKS;
-}
+const isOfKind = ({ lastWords }: Run, kind: Asks) =>
+  lastWords === null || lastWords === kind;
 
 /** Another one each time that something is asked, also when it's the same words again. */
 const versionOfQuestion = ({ id, sealedQuestion }: Run) =>
   stamp(id, sealedQuestion);
+
+/** Whether an answer is to what the run asks now. One from before it was noted whose words wait was for the words themselves. */
+const isTo = (version: string | undefined, run: Run) =>
+  version === versionOfQuestion(run) ||
+  (run.lastWords === null && version === stamp(run.id, run.question ?? ""));
 
 /** What the last two readers found, the one that's furthest back first. */
 const lastWrongs = async (run: Run) => (await wrongsOf(run)).slice(-MOST_TRIES);
@@ -291,12 +291,12 @@ const lastWrongs = async (run: Run) => (await wrongsOf(run)).slice(-MOST_TRIES);
 async function sendAnswer(
   { userId, about, version }: Asked,
   wrote: string | undefined,
-  kind: typeof RUN_ASKS | typeof READ_TWICE,
+  kind: Asks,
 ) {
   const run = await asking(userId, about);
   // Answered before, or over.
   if (!run?.workerRun) return undefined;
-  if (version !== versionOfQuestion(run) || (await askedBy(run)) !== kind)
+  if (!isTo(version, run) || !isOfKind(run, kind))
     throw changedSince("What it asks");
   if (await readPause(userId)) {
     throw new NotNow(
@@ -344,7 +344,7 @@ async function sendAnswer(
 export const runAsks: DecisionKind<RunWords> = {
   async show({ userId, about }) {
     const run = await asking(userId, about);
-    if (!run || (await askedBy(run)) !== RUN_ASKS) return undefined;
+    if (!run || !isOfKind(run, RUN_ASKS)) return undefined;
     return {
       title: `${run.task} waits for your answer`,
       line: "Task",
@@ -432,7 +432,7 @@ export const failedTwice: DecisionKind<RunWords> = {
 export const readTwice: DecisionKind<RunWords> = {
   async show({ userId, about }) {
     const run = await asking(userId, about);
-    if (!run || (await askedBy(run)) !== READ_TWICE) return undefined;
+    if (!run || !isOfKind(run, READ_TWICE)) return undefined;
     const wrongs = await lastWrongs(run);
     const tries = wrongs.map(({ model, report: words = "" }) => ({
       ...{ model, words },
