@@ -111,8 +111,8 @@ function DeliveryNotes() {
           <h3>When they make a sound</h3>
           <p>
             The first one sounds. More still arrive silently until you open
-            Approvals, open the request, or four hours pass. Agent messages use a
-            separate timer, so an approval can still sound.
+            Approvals, open the request, or four hours pass. Agent messages use
+            a separate timer, so an approval can still sound.
           </p>
         </div>
       </div>
