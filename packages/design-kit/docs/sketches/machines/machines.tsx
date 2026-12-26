@@ -21,6 +21,10 @@ import { useEffect, useState } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 import { systemName } from "../../../../../apps/mcp/server/system-name";
 
+import claude from "./providers/claude.svg" with { type: "text" };
+import codex from "./providers/codex.svg" with { type: "text" };
+import grokBuild from "./providers/grok-build.svg" with { type: "text" };
+
 const usagePage = { path: "/usage", icon: "clock", label: "Usage" };
 
 type WorkerState = "available" | "cordoned" | "draining" | "stuck" | "drained";
@@ -110,7 +114,8 @@ const sample: Machine[] = [
     name: "Development VM",
     system: "linux",
     since: "Dec 18",
-    lastUsed: "2 hours ago",
+    lastUsed: "2 min ago",
+    workers: { state: "available", places: 3, busy: 1 },
   },
   { name: "Test Mac mini", system: "darwin", since: "Dec 25" },
   {
@@ -224,43 +229,19 @@ function Meta({ machine }: { machine: Machine }) {
   );
 }
 
-function MachineRow({
-  machine,
-  change,
-}: {
-  machine: Machine;
-  change: (state: WorkerState) => void;
-}) {
-  const workers = machine.revoked ? undefined : machine.workers;
+function MachineRow({ machine }: { machine: Machine }) {
   return (
-    <div className={`machine-entry ${workers?.state ?? ""}`}>
+    <div className="machine-entry">
       <a
         className="machine-link own-name whole"
         dir="auto"
-        href={`#${machine.name.toLowerCase().replaceAll(" ", "-")}`}
+        href={machineHref(machine)}
       >
         {machine.name}
       </a>
       <span className="row-meta">
         <Meta machine={machine} />
       </span>
-      {workers && (
-        <>
-          <span className="row-state">
-            <State state={workers.state} />
-          </span>
-          <span className="row-usage">
-            <span>
-              <strong>
-                {workers.busy}/{workers.places}
-              </strong>{" "}
-              places
-            </span>
-            {workers.checkpoints && <Checkpoints {...workers.checkpoints} />}
-          </span>
-          <Actions state={workers.state} change={change} />
-        </>
-      )}
       <span className="row-next">
         <Icon name="chevron-right" size={14} />
       </span>
@@ -268,23 +249,344 @@ function MachineRow({
   );
 }
 
+const providerMarks = { Codex: codex, Claude: claude, "Grok Build": grokBuild };
+
+type Run = {
+  task: string;
+  model: string;
+  provider: keyof typeof providerMarks;
+};
+const runs: Record<string, Run[]> = {
+  "Development VM": [
+    {
+      task: "Check installation paths",
+      model: "GPT-6.2 Sol",
+      provider: "Codex",
+    },
+  ],
+  "Studio MacBook Pro": [
+    { task: "Check the CLI package", model: "GPT-6.2 Sol", provider: "Codex" },
+    { task: "Review approval copy", model: "Sonnet", provider: "Claude" },
+  ],
+  "Workshop Linux workstation": [
+    { task: "Replay connector checks", model: "Opus", provider: "Grok Build" },
+    { task: "Run queue tests", model: "GPT-6.2 Sol", provider: "Codex" },
+    { task: "Review connector fixtures", model: "Sonnet", provider: "Claude" },
+  ],
+  "Build Mac mini": [
+    { task: "Build and lint", model: "GPT-6.2 Sol", provider: "Codex" },
+    {
+      task: "Connector integration checks",
+      model: "Opus",
+      provider: "Grok Build",
+    },
+  ],
+  "Release Mac Studio": [
+    { task: "Check release notes", model: "Sonnet", provider: "Claude" },
+    { task: "Verify the CLI archive", model: "GPT-6.2 Sol", provider: "Codex" },
+  ],
+};
+
+function Model({ run }: { run: Run }) {
+  return (
+    <span className="run-model">
+      <img
+        src={`data:image/svg+xml;base64,${btoa(providerMarks[run.provider])}`}
+        alt={run.provider}
+        title={run.provider}
+        width="14"
+        height="14"
+      />
+      {run.model}
+    </span>
+  );
+}
+
+const readings = {
+  "Development VM": [
+    [34, 37, 38, 41, 40, 46],
+    [21, 24, 32, 33, 27, 29],
+    [56, 57, 57, 57, 58, 58],
+  ],
+  "Studio MacBook Pro": [
+    [42, 50, 48, 58, 53, 62],
+    [18, 35, 32, 49, 33, 38],
+    [49, 50, 50, 51, 52, 52],
+  ],
+  "Workshop Linux workstation": [
+    [62, 64, 67, 71, 74, 76],
+    [45, 42, 51, 47, 31, 28],
+    [65, 66, 66, 67, 68, 68],
+  ],
+  "Build Mac mini": [
+    [58, 63, 72, 81, 91, 92],
+    [46, 51, 76, 69, 62, 67],
+    [71, 75, 82, 87, 93, 95],
+  ],
+  "CI Linux host": [
+    [31, 27, 23, 21, 20, 18],
+    [29, 27, 10, 11, 6, 8],
+    [72, 72, 73, 73, 73, 73],
+  ],
+  "Release Mac Studio": [
+    [54, 43, 39, 33, 30, 27],
+    [45, 38, 29, 18, 12, 9],
+    [49, 50, 50, 50, 51, 51],
+  ],
+} satisfies Record<string, number[][]>;
+const metrics = ["Memory", "CPU", "Disk"];
+
+function Trend({ values, large }: { values: number[]; large?: boolean }) {
+  const points = values
+    .map((value, i) => `${i * 19 + 2},${30 - value * 0.28}`)
+    .join(" ");
+  return (
+    <svg
+      className={large ? "trend large" : "trend"}
+      viewBox="0 0 100 32"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {large && (
+        <path d="M0 9H100 M0 16H100 M0 23H100" className="trend-grid" />
+      )}
+      <polyline points={points} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function Resources({ machine, large }: { machine: Machine; large?: boolean }) {
+  const history = (readings as Record<string, number[][]>)[machine.name];
+  if (!history) return null;
+  return (
+    <div className={large ? "resources history" : "resources"}>
+      {history.map((values, i) => {
+        const value = values.at(-1) ?? 0;
+        const label = metrics[i];
+        return (
+          <div
+            className={`reading ${value >= 90 ? "high" : value >= 75 ? "watch" : ""}`}
+            key={label}
+          >
+            <span>
+              {label} <strong>{value}%</strong>
+            </span>
+            <meter min={0} max={100} value={value} aria-label={label} />
+            <Trend values={values} large={large} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Slots({ workers }: { workers: Workers }) {
+  return (
+    <span
+      className={`machine-slots ${workers.state}`}
+      role="img"
+      aria-label={`${workers.busy} of ${workers.places} places in use, ${workerStates[workers.state]}`}
+    >
+      {Array.from(
+        { length: workers.places },
+        (_, index) => `place-${index + 1}`,
+      ).map((place, index) => (
+        <i className={index < workers.busy ? "busy" : undefined} key={place} />
+      ))}
+    </span>
+  );
+}
+
+const capacityOrder: WorkerState[] = [
+  "available",
+  "cordoned",
+  "draining",
+  "stuck",
+  "drained",
+];
+
+function FleetCapacity({ hosts }: { hosts: Machine[] }) {
+  const groups = capacityOrder.map((state) => {
+    const machines = hosts.flatMap(({ name, workers }) =>
+      workers?.state === state ? [{ name, workers }] : [],
+    );
+    return {
+      state,
+      machines,
+      places: machines.reduce(
+        (sum, machine) => sum + machine.workers.places,
+        0,
+      ),
+    };
+  });
+  const total = groups.reduce((sum, group) => sum + group.places, 0);
+  const free = (groups[0]?.machines ?? []).reduce(
+    (sum, { workers }) => sum + workers.places - workers.busy,
+    0,
+  );
+  return (
+    <section
+      className={free === 0 ? "capacity no-room" : "capacity"}
+      aria-label="Fleet capacity"
+    >
+      <p className="board-label">Fleet capacity</p>
+      <h1>
+        <strong>{free}</strong> places ready
+      </h1>
+      <p className="capacity-total">
+        Across {hosts.length} worker machines · {total} places total
+      </p>
+      <div
+        className="fleet-track"
+        aria-hidden="true"
+        style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}
+      >
+        {groups
+          .filter((group) => group.places > 0)
+          .map((group) => (
+            <div className="fleet-segment" key={group.state}>
+              {group.machines.map(({ name, workers }) => (
+                <Slots workers={workers} key={name} />
+              ))}
+            </div>
+          ))}
+      </div>
+      <div className="capacity-legend">
+        {groups.map((group) => (
+          <span className={group.state} key={group.state}>
+            <i /> <strong>{group.places}</strong> {workerStates[group.state]}
+          </span>
+        ))}
+      </div>
+      <p className="slot-key">
+        <i /> In use <i /> Free <i /> Blocked
+      </p>
+    </section>
+  );
+}
+
+function Attention({
+  host,
+  change,
+}: {
+  host: Machine;
+  change: (state: WorkerState) => void;
+}) {
+  const run = runs[host.name]?.at(-1);
+  return (
+    <section className="needs-you" aria-label="Needs you">
+      <p className="board-label">
+        <Icon name="alert" size={14} /> Needs you
+      </p>
+      <a className="attention-name" href={machineHref(host)}>
+        {host.name}
+      </a>
+      <p className="attention-state">Drain timed out at 14:25</p>
+      {run && (
+        <div className="attention-run">
+          <strong>{run.task}</strong>
+          <Model run={run} />
+        </div>
+      )}
+      {host.workers && (
+        <div className="attention-slots">
+          <Slots workers={host.workers} />
+          {host.workers.checkpoints && (
+            <Checkpoints {...host.workers.checkpoints} />
+          )}
+        </div>
+      )}
+      <Resources machine={host} />
+      <p className="attention-copy">
+        Checkpoint missing. This machine stays cordoned. Undrain lets new work
+        start here. Skipped runs stay skipped.
+      </p>
+      <Button size="sm" onClick={() => change("available")}>
+        Undrain
+      </Button>
+    </section>
+  );
+}
+
+function machineHref(machine: Machine) {
+  return `#${machine.name.toLowerCase().replaceAll(" ", "-")}`;
+}
+
+function WorkerRow({
+  machine,
+  change,
+}: {
+  machine: Machine;
+  change: (state: WorkerState) => void;
+}) {
+  const workers = machine.workers;
+  if (!workers) return null;
+  const active = workers.busy
+    ? (runs[machine.name] ?? []).slice(-workers.busy)
+    : [];
+  return (
+    <article className={`fleet-row ${workers.state}`}>
+      <div className="fleet-identity">
+        <a className="own-name whole" href={machineHref(machine)}>
+          {machine.name}
+        </a>
+        <Meta machine={machine} />
+      </div>
+      <div className="fleet-places">
+        <State state={workers.state} />
+        <Slots workers={workers} />
+        {workers.checkpoints && <Checkpoints {...workers.checkpoints} />}
+      </div>
+      <div className="fleet-work">
+        {active.length ? (
+          active.map((run) => (
+            <div className="work-line" key={run.task}>
+              <span>{run.task}</span>
+              <Model run={run} />
+            </div>
+          ))
+        ) : (
+          <span className="machine-meta">No workers running</span>
+        )}
+      </div>
+      <Resources machine={machine} />
+      <Actions state={workers.state} change={change} />
+    </article>
+  );
+}
+
 type RecordRow = {
   title: string;
   detail?: string;
+  run?: Run;
   status: string;
   tone: "success" | "danger" | "warning" | "neutral";
 };
 
 function Records({ title, rows }: { title: string; rows: RecordRow[] }) {
   return (
-    <section className="detail-group" aria-label={title}>
+    <section
+      className={
+        title === "Drain timeline"
+          ? "detail-group drain-timeline"
+          : "detail-group"
+      }
+      aria-label={title}
+    >
       <SectionHeader title={title} />
       <Card flush>
         {rows.map((row) => (
           <ListRow
             key={row.title}
             title={row.title}
-            subtitle={row.detail}
+            subtitle={
+              <>
+                {row.run && <Model run={row.run} />}
+                {row.detail && (
+                  <span className="record-detail">{row.detail}</span>
+                )}
+              </>
+            }
             trail={<Badge tone={row.tone}>{row.status}</Badge>}
           />
         ))}
@@ -297,8 +599,10 @@ function MachineDetail({
   machine,
   change,
   revoke,
+  reroute,
 }: {
   machine: Machine;
+  reroute: string[];
   change: (state: WorkerState) => void;
   revoke: () => void;
 }) {
@@ -306,12 +610,18 @@ function MachineDetail({
   const timedOut = workers?.state === "stuck";
   const drained = workers?.state === "drained";
   const checkpoints = workers?.checkpoints;
-  const exampleWorkers = [
-    "Build and lint",
-    "Connector integration checks",
-    "Check the CLI package",
-    "Review test results",
-  ];
+  const exampleWorkers = runs[machine.name] ?? [];
+  const access = !machine.revoked && (
+    <section className="access-row" aria-label="Machine access">
+      <div>
+        <strong>Machine access</strong>
+        <p>Revoking disconnects this machine immediately.</p>
+      </div>
+      <Button size="sm" variant="danger" onClick={revoke}>
+        Revoke access
+      </Button>
+    </section>
+  );
   return (
     <div className={`machine-detail ${workers?.state ?? ""}`}>
       <section className="detail-heading">
@@ -330,14 +640,37 @@ function MachineDetail({
       </section>
       {workers && (
         <>
-          <div className="detail-summary">
-            <span>
-              <strong>
-                {workers.busy} of {workers.places}
-              </strong>{" "}
-              worker places in use
-            </span>
-            {checkpoints && <Checkpoints {...checkpoints} />}
+          <div className="impact-grid">
+            <section className="detail-capacity" aria-label="Capacity impact">
+              <p className="board-label">Capacity impact</p>
+              <h2>
+                {workers.state === "available"
+                  ? workers.places - workers.busy
+                  : 0}{" "}
+                places open here
+              </h2>
+              <div className="detail-summary">
+                <Slots workers={workers} />
+                {checkpoints && <Checkpoints {...checkpoints} />}
+              </div>
+              <p>
+                {workers.state === "available"
+                  ? "This machine accepts new work."
+                  : reroute.length > 0
+                    ? `New work can go to ${reroute.join(", ")} while this machine is cordoned.`
+                    : "No other worker machine has a free place. New work waits."}
+              </p>
+            </section>
+            <section className="resource-panel" aria-label="Resource history">
+              <p className="board-label">
+                Resource history <span>Last 30 min</span>
+              </p>
+              <Resources machine={machine} large />
+              <p className="history-axis">
+                <span>30 min ago</span>
+                <span>Now</span>
+              </p>
+            </section>
           </div>
           <div className="detail-grid">
             <Records
@@ -347,7 +680,8 @@ function MachineDetail({
                 (_, index): RecordRow => {
                   const saved = checkpoints && index < checkpoints.saved;
                   return {
-                    title: exampleWorkers[index] ?? `Worker ${index + 1}`,
+                    title: exampleWorkers[index]?.task ?? `Worker ${index + 1}`,
+                    run: exampleWorkers[index],
                     detail: saved
                       ? "Checkpoint saved · Worker stopped"
                       : "Worker running",
@@ -408,7 +742,7 @@ function MachineDetail({
                 ]}
               />
             )}
-            {workers.state !== "available" && (
+            {machine.name === "Build Mac mini" && (
               <div className="skipped-runs">
                 <Records
                   title="Scheduled runs"
@@ -433,20 +767,11 @@ function MachineDetail({
                 </p>
               </div>
             )}
+            {access}
           </div>
         </>
       )}
-      {!machine.revoked && (
-        <section className="access-row" aria-label="Machine access">
-          <div>
-            <strong>Machine access</strong>
-            <p>Revoking disconnects this machine immediately.</p>
-          </div>
-          <Button size="sm" variant="danger" onClick={revoke}>
-            Revoke access
-          </Button>
-        </section>
-      )}
+      {!workers && access}
     </div>
   );
 }
@@ -518,7 +843,8 @@ export function Machines({ mark }: { mark: string }) {
     if (view === "empty") return [];
     if (view !== "cordoned" && view !== "drained") return sample;
     return sample.map((machine, index) => {
-      if (index !== 0 || !machine.workers) return machine;
+      if (machine.workers?.state !== "available") return machine;
+      if (view === "drained" && index !== 0) return machine;
       const workers = { ...machine.workers };
       workers.state = view;
       if (view === "drained") {
@@ -580,7 +906,33 @@ export function Machines({ mark }: { mark: string }) {
     );
 
     if (state !== "draining") return;
-    // A successful checkpoint in the sketch. The seeded examples show a drain in progress and a timeout.
+    // Rehearse a successful drain with staged checkpoints on the sample data.
+    window.setTimeout(() => {
+      setMachines((list) =>
+        list.map((item) => {
+          const workers = item.workers;
+          if (
+            item.name !== machine.name ||
+            item.revoked ||
+            workers?.state !== "draining" ||
+            !workers.checkpoints ||
+            workers.checkpoints.total < 2
+          )
+            return item;
+          return {
+            ...item,
+            workers: {
+              ...workers,
+              busy: 1,
+              checkpoints: {
+                ...workers.checkpoints,
+                saved: workers.checkpoints.total - 1,
+              },
+            },
+          };
+        }),
+      );
+    }, 2_000);
     window.setTimeout(() => {
       setMachines((list) =>
         list.map((item) => {
@@ -590,14 +942,15 @@ export function Machines({ mark }: { mark: string }) {
             item.workers?.state !== "draining"
           )
             return item;
-          const { busy, places } = item.workers;
+          const { busy, places, checkpoints } = item.workers;
+          const total = checkpoints?.total ?? busy;
           return {
             ...item,
             workers: {
               state: "drained",
               places,
               busy: 0,
-              checkpoints: { saved: busy, total: busy },
+              checkpoints: { saved: total, total },
             },
           };
         }),
@@ -665,99 +1018,127 @@ export function Machines({ mark }: { mark: string }) {
               machine={detail}
               change={(state) => changeWorkerState(detail, state)}
               revoke={() => setRevoke(detail)}
+              reroute={hosts
+                .filter(
+                  (host) =>
+                    host !== detail &&
+                    host.workers?.state === "available" &&
+                    host.workers.busy < host.workers.places,
+                )
+                .map((host) => host.name)}
             />
           ) : (
             <>
-              <section aria-label="Signed in">
-                <SectionHeader title="Signed in" count={signedIn.length} />
-                {allCordoned && (
-                  <div className="cordon-warning" role="status">
-                    <Icon name="alert" size={14} />
-                    <p>
-                      <strong>All worker machines cordoned.</strong> Scheduled
-                      runs are skipped with no catch-up.
-                    </p>
+              {hosts.length > 0 && (
+                <>
+                  {allCordoned && (
+                    <div className="cordon-warning" role="status">
+                      <Icon name="alert" size={14} />
+                      <p>
+                        <strong>All worker machines cordoned.</strong> Scheduled
+                        runs are skipped with no catch-up.
+                      </p>
+                    </div>
+                  )}
+                  <div className="fleet-lead">
+                    <FleetCapacity hosts={hosts} />
+                    {hosts
+                      .filter((host) => host.workers?.state === "stuck")
+                      .map((host) => (
+                        <Attention
+                          host={host}
+                          key={host.name}
+                          change={(state) => changeWorkerState(host, state)}
+                        />
+                      ))}
                   </div>
-                )}
-                {signedIn.length > 0 && (
-                  <Card flush>
-                    {[
-                      {
-                        title: "T3 worker machines",
-                        machines: hosts,
-                        workers: true,
-                      },
-                      {
-                        title: "Other machines",
-                        machines: otherMachines,
-                        workers: false,
-                      },
-                    ]
-                      .filter((group) => group.machines.length > 0)
-                      .map((group) => (
-                        <section
-                          className="machine-group"
-                          key={group.title}
-                          aria-label={group.title}
-                        >
-                          <div className="machine-group-head">
-                            <h3>{group.title}</h3>
-                            {group.workers && (
-                              <>
-                                <span className="group-state">State</span>
-                                <span className="group-places">Places</span>
-                                <span className="group-checkpoints">
-                                  Checkpoints
-                                </span>
-                              </>
-                            )}
-                          </div>
+                  {[
+                    {
+                      title: "Accepting work",
+                      machines: hosts.filter(
+                        (host) => host.workers?.state === "available",
+                      ),
+                    },
+                    {
+                      title: "Cordoned & draining",
+                      machines: hosts.filter(
+                        (host) =>
+                          host.workers?.state !== "available" &&
+                          host.workers?.state !== "stuck",
+                      ),
+                    },
+                  ]
+                    .filter((group) => group.machines.length)
+                    .map((group) => (
+                      <section
+                        className="fleet-group"
+                        key={group.title}
+                        aria-label={group.title}
+                      >
+                        <SectionHeader
+                          title={group.title}
+                          count={group.machines.length}
+                        />
+                        <Card flush>
                           {group.machines.map((machine) => (
-                            <MachineRow
-                              key={machine.name}
+                            <WorkerRow
                               machine={machine}
+                              key={machine.name}
                               change={(state) =>
                                 changeWorkerState(machine, state)
                               }
                             />
                           ))}
-                        </section>
+                        </Card>
+                      </section>
+                    ))}
+                </>
+              )}
+              <div className="fleet-utilities">
+                {otherMachines.length > 0 && (
+                  <details className="quiet-section">
+                    <summary>
+                      Other signed-in machines{" "}
+                      <CountBadge count={otherMachines.length} />
+                    </summary>
+                    <Card flush>
+                      {otherMachines.map((machine) => (
+                        <MachineRow key={machine.name} machine={machine} />
                       ))}
-                  </Card>
+                    </Card>
+                  </details>
                 )}
-              </section>
-              <details
-                className="quiet-section"
-                open={
-                  signedIn.length === 0 || view === "ready" || view === "making"
-                }
-              >
-                <summary>
-                  <Icon name="plus" size={15} />
-                  <span>Add a machine</span>
-                  <Icon name="chevron-right" size={14} />
-                </summary>
-                {install}
-              </details>
-              {revoked.length > 0 && (
-                <details className="quiet-section">
+                <details
+                  className="quiet-section"
+                  open={
+                    signedIn.length === 0 ||
+                    view === "ready" ||
+                    view === "making"
+                  }
+                >
                   <summary>
-                    <Icon name="history" size={15} />
-                    <span>Revoked</span>
-                    <CountBadge count={revoked.length} />
+                    <Icon name="plus" size={15} />
+                    <span>Add a machine</span>
                     <Icon name="chevron-right" size={14} />
                   </summary>
-                  <Card flush>
-                    {revoked.map((machine) => (
-                      <MachineRow
-                        key={machine.name}
-                        machine={machine}
-                        change={() => {}}
-                      />
-                    ))}
-                  </Card>
+                  {install}
                 </details>
-              )}
+                {revoked.length > 0 && (
+                  <details className="quiet-section">
+                    <summary>
+                      <Icon name="history" size={15} />
+                      <span>Revoked</span>
+                      <CountBadge count={revoked.length} />
+                      <Icon name="chevron-right" size={14} />
+                    </summary>
+                    <Card flush>
+                      {revoked.map((machine) => (
+                        <MachineRow key={machine.name} machine={machine} />
+                      ))}
+                    </Card>
+                  </details>
+                )}
+              </div>
             </>
           )}
         </div>
