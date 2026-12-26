@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Pool } from "pg";
+import type {
+  UsageDays,
+  UsageHistory,
+} from "../../../packages/t3-code/usage-history";
 import type { createClients } from "../../../tests/clients";
 import { OWNER } from "../../../tests/fake-clerk";
 import { idOf } from "../../../tests/fake-cloudflare-data";
@@ -63,6 +67,67 @@ export function samplePlanLimits(now: number) {
         windows: [window("weekly", 25, 5350, 10080)],
       },
     ],
+  };
+}
+
+/** Synthetic history for the sample site's Usage charts and tables. */
+export function sampleUsageHistory(now: number, days: UsageDays): UsageHistory {
+  const dayAt = (offset: number) =>
+    new Date(now + offset * 86_400_000).toISOString().slice(0, 10);
+  const models = [
+    ["codex", "gpt-example", 59],
+    ["codex", "gpt-example-mini", 12],
+    ["claude", "claude-opus-example", 65],
+    ["claude", "claude-sonnet-example", 10],
+    ["cursor", "composer-example", 15],
+    ["cursor", "claude-opus-example", 9],
+    ["grok", "grok-example", 4],
+    ["grok", "claude-opus-example", 6],
+  ] as const;
+  const rows = Array.from({ length: days }, (_, index) => {
+    const offset = index - days + 1;
+    const activity =
+      1 + 0.48 * Math.sin(offset) + 0.35 * Math.cos(offset * 0.43);
+    return models.map(([provider, model, weight], modelIndex) => {
+      const units = Math.round(
+        weight * (activity + 0.2 * Math.sin(offset + modelIndex * 2)),
+      );
+      return {
+        day: dayAt(offset),
+        provider,
+        model,
+        costUsd: units * 1.12,
+        records: units,
+        unpricedRecords: Math.floor(units / 20),
+        uncachedInputTokens: units * 218_000,
+        cachedInputTokens: units * 850_000,
+        cacheCreationTokens: units * 3_000,
+        outputTokens: units * 9_000,
+      };
+    });
+  }).flat();
+  return {
+    status: "fresh",
+    snapshot: {
+      days,
+      sinceDay: dayAt(1 - days),
+      untilDay: dayAt(0),
+      readAt: new Date(now).toISOString(),
+      cacheSavingsStatus: "complete",
+      cacheSavingsUsd: rows.reduce(
+        (total, row) => total + row.cachedInputTokens * 0.0000021,
+        0,
+      ),
+      incompleteSources: 0,
+      pendingAccess: 0,
+      providers: [
+        { provider: "codex", sessions: days * 18 },
+        { provider: "claude", sessions: days * 14 },
+        { provider: "cursor", sessions: days * 8 },
+        { provider: "grok", sessions: days * 3 },
+      ],
+      rows,
+    },
   };
 }
 

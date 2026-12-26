@@ -1,0 +1,42 @@
+"use client";
+
+import { Button, Popover } from "@agent-tools/design-kit";
+import { useRouter } from "next/navigation";
+import styles from "./page.module.css";
+import { type UsageSelection, usageHref } from "./selection";
+
+export function RangePicker({ selection }: { selection: UsageSelection }) {
+  const router = useRouter();
+  return (
+    <Popover
+      label="Date range"
+      align="end"
+      width={172}
+      trigger={
+        <Button icon="calendar" iconEnd="chevron-down" size="sm">
+          Last {selection.days} days
+        </Button>
+      }
+    >
+      {(close: () => void) => (
+        <div className={styles.rangeOptions}>
+          {([7, 30] as const).map((days) => (
+            <Button
+              key={days}
+              block
+              variant={days === selection.days ? "raised" : "ghost"}
+              onClick={() => {
+                close();
+                router.push(usageHref({ ...selection, days }), {
+                  scroll: false,
+                });
+              }}
+            >
+              Last {days} days
+            </Button>
+          ))}
+        </div>
+      )}
+    </Popover>
+  );
+}
