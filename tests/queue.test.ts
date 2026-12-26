@@ -10188,7 +10188,7 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   const grant = (agent: string, setting: Setting) =>
     app.changePermissions(OWNER, agent, { tool: "approvals_answer", setting });
   await grant(delegate, "allow");
-  const own = await toldOf(id, delegate);
+  const own = await toldOf(id);
   const press = async (agent: string, seen: unknown, answer = {}) => {
     const caller = await app.findAgent(OWNER, agent);
     if (!caller) throw new Error("No agent");
@@ -10206,8 +10206,9 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
     text: expect.stringContaining("request you made yourself"),
   });
   await grant(muse, "off");
+  const initial = await toldOf(id, delegate);
   gate.description = "Use the new hinge.\nKeep the mounting plate.";
-  expect(await press(delegate, own.seen)).toMatchObject({
+  expect(await press(delegate, initial.seen)).toMatchObject({
     isError: true,
     text: expect.stringContaining("changed"),
   });
