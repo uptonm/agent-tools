@@ -39,10 +39,10 @@ export async function findShownTool(
   return tool && api ? { toolbox: api.toolbox, tool } : undefined;
 }
 
-/** The tool's own title, also for an API tool. */
+/** An API tool's own title; a handmade tool keeps the words from its name. */
 export async function titleShown(service: string, name: string) {
   const found = await findShownTool(name);
-  if (found) return found.tool.title;
+  if (found?.tool.fromApi) return found.tool.title;
   return titleOf(service as Parameters<typeof titleOf>[0], name);
 }
 

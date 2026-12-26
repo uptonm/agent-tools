@@ -5,6 +5,7 @@ import { loadApi } from "../apps/mcp/access/api-catalog";
 import { change } from "../apps/mcp/access/permissions";
 import { standard } from "../apps/mcp/access/presets";
 import { findTools } from "../apps/mcp/calls/find-tools";
+import { titleShown } from "../apps/mcp/calls/run-tool";
 import { toolboxes } from "../apps/mcp/toolboxes";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
@@ -296,4 +297,12 @@ test("a failed API load is tried again", async () => {
   await expect(loadApi(connector)).rejects.toThrow("once");
   expect((await loadApi(connector))?.api.calls.length).toBeGreaterThan(0);
   expect(tries).toBe(2);
+});
+
+test("the list and the notification keep a handmade title and an API tool title", async () => {
+  expect(await titleShown("linear", "linear_comment_on_issue")).toBe(
+    "Comment on issue",
+  );
+  const album = callFor("/albums");
+  expect(await titleShown("spotify", album.name)).toBe(album.title);
 });

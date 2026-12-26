@@ -78,11 +78,7 @@ export async function Inbox({
     await Promise.all(
       [...waiting, ...unsure, ...ended].map(
         async (each) =>
-          [
-            each.tool,
-            foundTools.get(each.tool)?.title ??
-              (await titleShown(each.service, each.tool)),
-          ] as const,
+          [each.tool, await titleShown(each.service, each.tool)] as const,
       ),
     ),
   );
