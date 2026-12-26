@@ -2004,17 +2004,19 @@ test("the Tasks overview keeps Linear priority positions across project groups",
 });
 
 test("the owner's Tasks page finds plan reviews beyond the combined 250-issue cutoff", async () => {
-  const unrelated = issues.filter(
-    ({ project }) => project?.id !== launch.id && project?.id !== twin.id,
-  );
-  issues.splice(0, issues.length, ...unrelated);
-  for (let i = 0; i < 250; i++) issue(`Backlog ${i}`, { state: backlog });
-  const ready = issue("Review the phone layout", { project: twin });
-  const other = { id: twin.id, name: "Phone layout", repo: IN_REPO };
-  await app.saveSettings(OWNER, { projects: [PICKED, other] });
+  const [, , , phone] = projects;
+  if (!phone) throw new Error("Missing the phone plan");
+  for (let i = 0; i < 250; i++)
+    issue(`Backlog ${i}`, { project: twin, state: backlog });
+  const ready = issue("Review the phone layout", { project: phone });
+  const other = { id: phone.id, name: "Phone layout", repo: IN_REPO };
+  await app.saveSettings(OWNER, {
+    projects: [{ ...PICKED, id: twin.id, name: twin.name }, other],
+  });
   const review = await app.waitingIn(OWNER, other);
   expect(review.map(({ id }) => id)).toEqual([ready.id]);
   const overview = await app.overview(OWNER);
+  expect(overview.plans?.[0]?.tasks).toHaveLength(250);
   expect(overview.plans?.[1]?.tasks).toMatchObject([
     { task: ready.identifier, is: "no yes" },
   ]);
