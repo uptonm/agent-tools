@@ -1,5 +1,7 @@
 import { requireOwner } from "../../../auth/clerk";
 import { PageHeader } from "../../../design/page-header";
+import { LoadingPage } from "../../../design/page-skeleton";
+import { StreamOnOpen } from "../../../design/stream-on-open";
 import { readTaskList } from "../../../queue/linear";
 import { overview } from "../../../queue/overview";
 import * as press from "./actions";
@@ -16,8 +18,21 @@ interface Props {
 
 /** The queue: what runs, what waits in line, what waits for the owner, and what they set for it. */
 export default async function Tasks({ searchParams }: Props) {
-  const userId = await requireOwner();
-  const params = await searchParams;
+  const [userId, params] = await Promise.all([requireOwner(), searchParams]);
+  return (
+    <StreamOnOpen fallback={<LoadingPage title="Tasks" />}>
+      <TaskResults userId={userId} params={params} />
+    </StreamOnOpen>
+  );
+}
+
+async function TaskResults({
+  userId,
+  params,
+}: {
+  userId: string;
+  params: Awaited<Props["searchParams"]>;
+}) {
   const { notSaved, show, view } = params;
   const { after, find, searchShortened, cursorInvalid } = shortcutsOf(params);
   const filter: Filter =
