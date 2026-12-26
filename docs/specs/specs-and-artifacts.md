@@ -63,7 +63,7 @@ What counts is whether you asked for it, and whether Agent Tools can see that yo
 **In a chat, you're asked once more, with one press.** Agent Tools can't see what you said there, and an agent's word for it proves nothing, not even a quote of yours. So the exact change comes to you in Approvals, with a notification, and nothing is merged before your yes. The request shows what the agent says you asked for, as its own words. Claude's pick.
 
 - **To let an agent go on without that press,** make it a task. Your yes to its text is one that Agent Tools has itself.
-- **The CLI is no exception.** It counts as you elsewhere, but nobody knows which agent is behind it.
+- **From the CLI with a sign-in that counts as you, it waits for you too,** because nobody knows which agent is behind it. An agent with [a sign-in of its own](cli-identities.md) is an agent like the others here.
 
 **An agent's setting,** Off, Ask or Allow under Writes for Specs, only says whether it can suggest a change. It starts Off, and no preset that comes with Agent Tools has it on Allow.
 
@@ -139,7 +139,7 @@ An agent hands over something to look at, and you get a link that opens it here.
 - **An agent with Reads can open all of them,** also those of other agents. That's intended. On GitHub, so can everybody who can open the repo.
 - **On Ask, you see the whole file before it's saved,** as it's written. So it can have 20,000 characters at most, like every request. That limit only matters when you set an agent to Ask yourself.
 - **On Allow, it's saved at once.** Markdown can have 200,000 characters, as much as this site shows, and HTML 1 MB. Both are Claude's picks.
-- **From the CLI, it's saved at once too,** because the CLI counts as you. A change to a spec is different, because others build by it: see [who may change one](#who-may-change-one).
+- **From the CLI with a sign-in that counts as you, it's saved at once too.** A change to a spec is different, because others build by it: see [who may change one](#who-may-change-one).
 
 ### Versions and deleting
 

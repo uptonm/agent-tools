@@ -22,7 +22,7 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { startServe } from "./cli-binary";
 import { CLI_FILE, createCliReleases, digestOf } from "./cli-releases";
-import { createClients } from "./clients";
+import { createClients, machinePage } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PERMISSIONS } from "./fake-github-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -198,7 +198,7 @@ test("a signed-out or revoked machine gets no address", async () => {
 
   const revoked = await installV1();
   const token = await revoked.machine.token();
-  await clients.createBrowser(OWNER).submit("/machines", ">Revoke<");
+  await clients.createBrowser(OWNER).submit(machinePage(), ">Revoke<");
   expect(await revoked.machine.run("upgrade")).toMatchObject({
     exitCode: 1,
     stderr,

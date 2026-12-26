@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import type { createClients } from "../../../tests/clients";
 import { OWNER } from "../../../tests/fake-clerk";
@@ -28,6 +29,15 @@ export const CODER = id(12);
 export const INSPECTOR = id(13);
 export const NEWCOMER = id(14);
 export const FORMER = id(15);
+/** Agents that signed in from a machine, with `agent-tools agent add`. */
+export const ON_SERVER = id(16);
+const IN_CONTAINER = id(17);
+const ON_LAPTOP = id(18);
+export const OUT_OF_MACHINE = id(19);
+/** A machine where nothing counts as the owner: their sign-in there counts as "Unnamed". */
+const STUDIO = id(4);
+export const UNNAMED = id(20);
+const ON_STUDIO = id(21);
 
 /** How long ago, in the app's own time. */
 export const ago = (words: string) => ({ ago: words });
@@ -127,6 +137,15 @@ const MACHINES = [
     last_seen_at: ago("60 days"),
     revoked_at: ago("40 days"),
   },
+  {
+    // Signed out as the owner's on the day that it began to count as Unnamed.
+    id: STUDIO,
+    name: "studio",
+    system: "darwin",
+    created_at: ago("30 days"),
+    last_seen_at: ago("4 days 1 hour"),
+    revoked_at: ago("4 days"),
+  },
 ].map((each) => ({ ...each, user_id: OWNER, token_hash: each.name }));
 
 const AGENTS = [
@@ -170,6 +189,136 @@ const AGENTS = [
   },
 ].map((each) => ({ ...each, user_id: OWNER, client_id: `client-${each.id}` }));
 
+/**
+ * Agents on machines. Two on the server are apart from the owner and from each
+ * other. The one on the laptop found the owner's sign-in there. And one that
+ * the owner disconnected, whose sign-in went with it.
+ */
+const ON_MACHINES = [
+  {
+    id: ON_SERVER,
+    name: "claude-code",
+    machine: "little-server",
+    runs_as: "claude",
+    allowed_at: ago("6 days"),
+    last_seen_at: ago("12 minutes 20 seconds"),
+  },
+  {
+    id: IN_CONTAINER,
+    name: "t3-code",
+    machine: "little-server",
+    runs_as: "t3code",
+    in_container: true,
+    allowed_at: ago("5 days"),
+    last_seen_at: ago("3 hours"),
+  },
+  {
+    id: ON_LAPTOP,
+    name: "codex",
+    machine: "laptop",
+    runs_as: "mike",
+    read_machine_ids: [LAPTOP],
+    allowed_at: ago("2 days"),
+  },
+  {
+    // Runs as the owner's own user on a machine where nothing counts as them, so it can read what Unnamed has.
+    id: ON_STUDIO,
+    name: "claude-code",
+    machine: "studio",
+    runs_as: "mike",
+    system: "darwin",
+    read_machine_ids: [STUDIO],
+    allowed_at: ago("3 days"),
+    last_seen_at: ago("40 minutes"),
+  },
+  {
+    id: OUT_OF_MACHINE,
+    name: "gemini-cli",
+    machine: "desktop",
+    runs_as: "mike",
+    allowed_at: ago("8 days"),
+    last_seen_at: ago("7 days"),
+    disconnected_at: ago("2 days 3 hours"),
+  },
+];
+
+/** The token of an agent on a machine. Only the sample has it, and it opens nothing anywhere else. */
+const ownTokenOf = (agent: string) => `ata_sample-${agent}`;
+
+/** A version from before agents could sign in from a machine has no table for them, and would show them as agents of Clerk's. */
+async function signInFromMachines(place: Place) {
+  const { rows } = await place.database.query(
+    "select 1 from information_schema.tables where table_name = 'agent_sign_ins'",
+  );
+  if (rows.length === 0) {
+    place.unfit.add("agent_sign_ins");
+    return false;
+  }
+  for (const agent of ON_MACHINES) {
+    const { id: agentId, name, machine, runs_as, allowed_at } = agent;
+    const { last_seen_at, disconnected_at, in_container = false } = agent;
+    await insert(place, "agents", [
+      {
+        ...{ id: agentId, user_id: OWNER, name, client_id: `cli/${agentId}` },
+        returns_to: `the CLI on ${machine}, as ${runs_as}`,
+        ...{ approved_at: allowed_at, allowed_at, disconnected_at },
+        last_seen_at,
+      },
+    ]);
+    // Disconnecting one deletes its sign-in.
+    if (disconnected_at) continue;
+    await insert(place, "agent_sign_ins", [
+      {
+        ...{ agent_id: agentId, user_id: OWNER, name, runs_as, in_container },
+        token_hash: createHash("sha256")
+          .update(ownTokenOf(agentId))
+          .digest("hex"),
+        machine_name: machine,
+        system: "system" in agent ? agent.system : "linux",
+        read_machine_ids:
+          "read_machine_ids" in agent ? agent.read_machine_ids : [],
+        ...{ checked_at: allowed_at, created_at: allowed_at },
+      },
+    ]);
+  }
+  await countAsUnnamed(place);
+  return true;
+}
+
+/**
+ * The owner's sign-in on the studio counts as "Unnamed": an agent with that
+ * machine's own token. A version from before that has no place for it, and
+ * shows a machine that's signed out.
+ */
+async function countAsUnnamed(place: Place) {
+  const { rows } = await place.database.query(
+    "select 1 from information_schema.columns where table_name = 'agent_sign_ins' and column_name = 'from_machine_id'",
+  );
+  if (rows.length === 0) {
+    place.unfit.add("agent_sign_ins.from_machine_id");
+    return;
+  }
+  const since = ago("4 days");
+  await insert(place, "agents", [
+    {
+      ...{ id: UNNAMED, user_id: OWNER, name: "Unnamed" },
+      client_id: `cli/${UNNAMED}`,
+      returns_to: "the CLI on studio",
+      ...{ approved_at: since, allowed_at: since },
+      last_seen_at: ago("25 minutes"),
+    },
+  ]);
+  await insert(place, "agent_sign_ins", [
+    {
+      ...{ agent_id: UNNAMED, user_id: OWNER, name: "Unnamed" },
+      // The same as its row in `machines` has.
+      token_hash: "studio",
+      ...{ machine_name: "studio", system: "darwin" },
+      ...{ from_machine_id: STUDIO, created_at: since },
+    },
+  ]);
+}
+
 const REFUSED = [
   {
     user_id: OWNER,
@@ -197,6 +346,16 @@ const LEVELS: Record<string, Levels> = {
   },
   [CODER]: { linear: "ask", github: "ask", vercel: "ask", cloudflare: "read" },
   [INSPECTOR]: { linear: "read" },
+  [ON_SERVER]: { linear: "ask", github: "ask" },
+  [IN_CONTAINER]: { linear: "read", github: "read" },
+  [ON_LAPTOP]: { linear: "ask" },
+  [ON_STUDIO]: { linear: "ask", github: "ask" },
+  [UNNAMED]: {
+    linear: "ask",
+    github: "read",
+    sonos: "allow",
+    spotify: "allow",
+  },
 };
 
 /** Tools with a setting of their own, whatever their column says. */
@@ -269,6 +428,13 @@ const REQUESTS = [
     asked: "1 hour 5 minutes",
   },
   {
+    agent: ON_SERVER,
+    tool: "linear_comment_on_issue",
+    input: { issue: "ENG-12", body: "The tests pass on the server now." },
+    is: "waiting",
+    asked: "12 minutes 20 seconds",
+  },
+  {
     agent: ASSISTANT,
     tool: "cloudflare_update_dns_record",
     input: {
@@ -296,10 +462,13 @@ const DEVICES = [
   { name: "iPad", added_at: ago("6 days"), is_on: false },
 ].map((each) => ({ ...each, user_id: OWNER, id: each.name }));
 
+/** One on a machine has a token of its own, and the others have Clerk's. */
 const tokenOf = ({ stack }: Pick<Place, "stack">, agent: string) =>
-  stack.clerk.issueToken(`client-${agent}`, OWNER, {
-    audience: "https://tools.example.com/api/mcp",
-  });
+  ON_MACHINES.some(({ id }) => id === agent)
+    ? ownTokenOf(agent)
+    : stack.clerk.issueToken(`client-${agent}`, OWNER, {
+        audience: "https://tools.example.com/api/mcp",
+      });
 
 /** Calls a tool as one of the agents does, and returns what it hears, and whether that's an error. */
 export async function callAs(
@@ -315,7 +484,7 @@ export async function callAs(
 
 /** An agent was only now seen because it called. This says again when it was really last seen. */
 export async function seenAsBefore({ database }: Pick<Place, "database">) {
-  for (const { id: agent, last_seen_at } of AGENTS) {
+  for (const { id: agent, last_seen_at } of [...AGENTS, ...ON_MACHINES]) {
     await database.query(
       "update agents set last_seen_at = now() - $2::interval where id = $1",
       [agent, last_seen_at?.ago ?? null],
@@ -323,10 +492,47 @@ export async function seenAsBefore({ database }: Pick<Place, "database">) {
   }
 }
 
-/** The agents really ask, so that each version saves a request in its own way. */
-async function askForChanges(place: Place) {
+/** An agent on a machine that ran `agent-tools agent add` two minutes ago, and waits for the owner. */
+const ASKING = {
+  code: "MNPQ-RSTV",
+  token_hash: "of-a-token-that-nobody-has",
+  name: "little-server",
+  system: "linux",
+  status: "agent_waiting",
+  network: "a-network",
+  created_at: ago("2 minutes"),
+  agent_name: "claude-code",
+  runs_as: "claude",
+  in_container: false,
+};
+
+/** A machine that ran `agent-tools login` a minute ago, and waits for the owner to say what its sign-in counts as. */
+const MACHINE_ASKING = {
+  code: "BCDF-KLMN",
+  token_hash: "of-a-machine-that-asks",
+  name: "new-laptop",
+  system: "darwin",
+  status: "waiting",
+  network: "a-network",
+  created_at: ago("1 minute"),
+};
+
+/** A version from before agents could ask this way has nowhere to show one, and would take the row for a machine's. */
+async function askFromMachine(place: Place) {
+  await insert(place, "machine_requests", [MACHINE_ASKING]);
+  const { rows } = await place.database.query(
+    "select 1 from information_schema.columns where table_name = 'machine_requests' and column_name = 'agent_name'",
+  );
+  if (rows.length > 0) await insert(place, "machine_requests", [ASKING]);
+  else place.unfit.add("machine_requests.agent_name");
+}
+
+/** The agents really ask, so that each version saves a request in its own way. One on a machine has a token of its own. */
+async function askForChanges(place: Place, hasMachines: boolean) {
   const { database } = place;
+  const onMachines = new Set(ON_MACHINES.map(({ id: agent }) => agent));
   for (const { agent, tool, input, is, asked, changed } of REQUESTS) {
+    if (onMachines.has(agent) && !hasMachines) continue;
     const { text } = await callAs(place, agent, tool, {
       ...input,
       confirm: true,
@@ -338,9 +544,10 @@ async function askForChanges(place: Place) {
         encrypted_input = case when $2 = 'waiting' then encrypted_input end where id = $1`,
       [request, is, asked, changed ?? asked],
     );
+    // An agent on a machine calls with the CLI. Here it asked over MCP, which takes the same sign-in.
     await database.query(
-      "update activity set created_at = now() - $1::interval, duration_ms = 40 where approval_id = $2",
-      [asked, request],
+      "update activity set created_at = now() - $1::interval, duration_ms = 40, via = $3 where approval_id = $2",
+      [asked, request, onMachines.has(agent) ? "cli" : "mcp"],
     );
   }
 }
@@ -461,13 +668,23 @@ export async function fillWithData(place: Place) {
   await insert(place, "machines", MACHINES);
   await insert(place, "agents", AGENTS);
   await insert(place, "refused_agents", REFUSED);
+  const hasMachines = await signInFromMachines(place);
+  const onMachines = new Set(ON_MACHINES.map(({ id: agent }) => agent));
   for (const [agent, levels] of Object.entries(LEVELS)) {
+    if (onMachines.has(agent) && !hasMachines) continue;
+    if (
+      agent === UNNAMED &&
+      place.unfit.has("agent_sign_ins.from_machine_id")
+    ) {
+      continue;
+    }
     await savePermissions(place, agent, levels);
   }
   await insert(place, "agent_tools", CUSTOM_TOOLS);
   await insert(place, "activity", CALLS);
   await insert(place, "devices", DEVICES);
-  await askForChanges(place);
+  await askFromMachine(place);
+  await askForChanges(place, hasMachines);
   await askTheOwner(place);
   await copySpecs(place);
   await seenAsBefore(place);

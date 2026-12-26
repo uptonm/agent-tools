@@ -25,6 +25,7 @@ import { buildEditedCli, startServe } from "./cli-binary";
 import {
   createClients,
   findForm,
+  machinePage,
   OPEN_ITS_PAGE,
   pageOf,
   stateOn,
@@ -686,7 +687,7 @@ test("the sign-in that serve runs with can't use any tool, and the owner's CLI s
   }
   expect(await isOpen(laptop)).toBe(true);
 
-  const machines = visible(await readPage("/machines"));
+  const machines = visible(await readPage(machinePage()));
   expect(machines.split("Only for Home Connection.").length - 1).toBe(2);
   // Signing in again gives the CLI there a sign-in of its own.
   expect((await other.login()).exitCode).toBe(0);

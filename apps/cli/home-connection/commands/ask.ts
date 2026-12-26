@@ -1,11 +1,11 @@
 import { ToolError } from "@agent-tools/internal";
-import { readLogin, type SavedLogin, SIGNED_OUT } from "../../saved-login";
+import { readLogin, type SavedLogin, signedOut } from "../../saved-login";
 import type { Report } from "../report";
 
 /** The user's own sign-in, which every command asks the hosted app with. */
 export async function getLogin(): Promise<SavedLogin> {
   const login = await readLogin();
-  if (!login) throw new ToolError("signed_out", SIGNED_OUT);
+  if (!login) throw new ToolError("signed_out", signedOut());
   return login;
 }
 
