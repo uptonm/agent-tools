@@ -392,8 +392,7 @@ export function TaskList({
     );
   const shown = trees.flatMap((group) => {
     const branches = branchesFor(group, filter);
-    const keepPlan =
-      group.plan && filter === "open" && !query && group.issues.length === 0;
+    const keepPlan = group.plan && filter === "open" && !query;
     return branches.length || keepPlan
       ? [{ ...group, branches, progress: sumProgress(group.tree) }]
       : [];

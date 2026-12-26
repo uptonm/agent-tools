@@ -108,7 +108,12 @@ export function matching(
   return branches.flatMap((branch) => {
     const { issue } = branch;
     const matches = projectMatches || matchesIssue(issue);
-    const children = matching(branch.children, filter, matchesIssue, matches);
+    const children = matching(
+      branch.children,
+      filter,
+      matchesIssue,
+      projectMatches,
+    );
     const included = matches && shows(issue, filter);
     return children.length > 0 || included
       ? [{ ...branch, children, included }]

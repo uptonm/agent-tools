@@ -494,6 +494,7 @@ test("an exact issue search keeps hierarchy and skips similar numbers, titles an
     issue("UPT-359", "Another similar number"),
     issue("UPT-21", "Mentions UPT-35 in the title"),
     issue("UPT-22", "Switch to gpt-6"),
+    issue("UPT-23", "Child that does not match the search", target.id),
   ];
   const list = { hasMore: false, issues: [target, ...others] };
   const match = await see(EMPTY, false, {
@@ -502,6 +503,7 @@ test("an exact issue search keeps hierarchy and skips similar numbers, titles an
   });
   expect(match.text).toContain("|Parent epic|");
   expect(match.text).toContain("|Exact issue|");
+  expect(match.text).toContain("|Open|1|Ideas|0|Done|0|All|1|");
   for (const unrelated of others.slice(1)) {
     expect(match.text).not.toContain(unrelated.title);
   }
@@ -662,6 +664,11 @@ test("search paging beyond 250 reconciles filter counts with unique rendered res
     title: "Epic for context",
     project,
   });
+  const unrelatedChild = makeIssue({
+    number: 16000 + 299,
+    title: "Child of a matching search result",
+    project,
+  });
   const many = Array.from({ length: 251 }, (_, index) => {
     const item = makeIssue({
       number: 16001 + index,
@@ -683,10 +690,11 @@ test("search paging beyond 250 reconciles filter counts with unique rendered res
     title: "Found from project name",
     project: elsewhere,
   });
+  unrelatedChild.parent = many[0] ?? null;
   const unrelated = Array.from({ length: 1000 }, (_, index) =>
     makeIssue({ number: 16400 + index, title: "Unrelated search result" }),
   );
-  issues.unshift(...many, ...unrelated, context, old);
+  issues.unshift(...many, unrelatedChild, ...unrelated, context, old);
   try {
     const first = await readTaskPage(undefined, find);
     expect(first.next?.search).toBe("250");
@@ -699,6 +707,7 @@ test("search paging beyond 250 reconciles filter counts with unique rendered res
       "|Open|249 shown|Ideas|1 shown|Done|1 shown|All|250 shown|",
     );
     expect(pageOne.text).toContain("Epic for context");
+    expect(pageOne.text).not.toContain(unrelatedChild.title);
     expect(pageOne.text).not.toContain("Found from project name");
     const after = { search: first.next?.search };
     const rest = await readTaskPage(after, find);
@@ -716,7 +725,7 @@ test("search paging beyond 250 reconciles filter counts with unique rendered res
     expect(pageTwo.text).toContain("Found from project name");
     expect(pageTwo.html).toContain("searchAfter=250");
   } finally {
-    issues.splice(0, many.length + unrelated.length + 2);
+    issues.splice(0, many.length + unrelated.length + 3);
   }
 });
 
@@ -893,6 +902,29 @@ test("Open keeps older plan issues and their start button when the workspace lis
   expect(overlap).not.toContain("An older task still waiting");
 });
 
+test("Open keeps the picked project when all its workspace issues are closed", async () => {
+  const finished = {
+    id: "finished",
+    identifier: "ENG-501",
+    title: "A completed issue in a picked project",
+    url: "https://linear.app/example/issue/ENG-501",
+    project: LAUNCH,
+    parentId: undefined,
+    priority: 0,
+    state: "completed",
+    closed: true,
+    labels: [],
+  };
+  const { text } = await see(
+    { ...EMPTY, plans: [{ ...LAUNCH, isRepoOff, tasks: [] }] },
+    false,
+    { list: { hasMore: false, issues: [finished] } },
+  );
+  expect(text).toContain("|Open|0|Ideas|0|Done|1|All|1|");
+  expect(text).toContain("|Launch|1 of 1 done|It has no open queue tasks.|");
+  expect(text).not.toContain(finished.title);
+});
+
 const readTaskPage = (
   after?: Parameters<typeof taskIssues>[1]["after"],
   find = "",
@@ -937,7 +969,7 @@ test("epic progress is marked as partial on both pages past the 1,000-issue cuto
     expect(firstList.next?.open).toBe("1000");
     const first = await see(EMPTY, false, {
       list: firstList,
-      find: "Release epic",
+      find: project.name,
     });
     expect(first.text).toContain("|Release epic|1 of 1 loaded done|");
     expect(first.text).toContain("|Open|1 shown|");
@@ -950,7 +982,7 @@ test("epic progress is marked as partial on both pages past the 1,000-issue cuto
     const older = await see(EMPTY, false, {
       list: olderList,
       after,
-      find: "Release epic",
+      find: project.name,
     });
     expect(older.text).toContain("|Release epic|1 of 2 loaded done|");
     expect(older.text).toMatch(/\|Open\|\d+ shown\|/);
@@ -962,14 +994,14 @@ test("epic progress is marked as partial on both pages past the 1,000-issue cuto
     const complete = await readTaskPage();
     const view = await see(EMPTY, false, {
       list: complete,
-      find: "Release epic",
+      find: project.name,
     });
     expect(view.text).toContain("|Release epic|1 of 2 done|");
     expect(view.text).not.toContain(" shown");
     expect(view.html).toContain("--done:50%");
     const search = await see(EMPTY, false, {
       list: { ...complete, hasMore: true, next: { search: "250" } },
-      find: "Release epic",
+      find: project.name,
     });
     expect(search.text).toContain("|Release epic|1 of 2 done|");
     expect(search.html).toContain("--done:50%");
