@@ -178,7 +178,7 @@ export async function addTasks(place: Place) {
   });
   const [, epic] = madeEpic.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
   if (!epic) throw new Error("The release epic wasn't made.");
-  for (const name of ["Idea", "Spike", "Sensitive"]) {
+  for (const name of ["Idea", "Spike"]) {
     await call("linear_create_label", { name });
   }
   for (const issue of ISSUES) {
