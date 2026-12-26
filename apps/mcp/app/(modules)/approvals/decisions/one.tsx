@@ -292,7 +292,12 @@ function HowItIs({ decision }: { decision: LookedUp }) {
   const receipt = saved && ["yes", "no", "choice"].includes(saved.answer) && (
     <div className={request.next}>
       <strong>Answered by you</strong>
-      {theirWords && <p>{theirWords}</p>}
+      {theirWords &&
+        (saved.answer === "no" ? (
+          <p>You wrote: {theirWords}</p>
+        ) : (
+          <Untrusted text={theirWords} />
+        ))}
     </div>
   );
   if (status === "waiting") {

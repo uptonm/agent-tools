@@ -62,6 +62,8 @@ Some tools send something to other people, delete, put something live, unlock, c
 
 ### From a request
 
+Open a request to see why it asks, what the call will do and which inputs it will use. The response section shows what each choice does. Answering opens the next waiting request, and Decided keeps the outcome.
+
 On a request in Approvals, next to Approve and Deny, **Always allow** approves this one, and gives this agent a custom setting: this one tool on Allow. That's the quickest way to end a question that comes too often.
 
 ### What stays, whatever you set

@@ -1,5 +1,6 @@
 import {
   AppIconTile,
+  Badge,
   CountdownLabel,
   ListRow,
   StatusIndicator,
@@ -54,16 +55,25 @@ function Row({
   trail?: ReactNode;
   isChosen: boolean;
 }) {
+  const { name, icon } = viewOf(kind);
   return (
     <ListRow
       two
       href={`/approvals/${id}`}
       selected={isChosen}
-      lead={<KindTile kind={kind} size={32} />}
       title={title}
       subtitle={
         <>
           <span className={`ls-trunc ${styles.about}`}>{subtitle}</span>
+          <span className={styles.rowMeta}>
+            <Badge
+              tone={kind === "start-plan" ? "warning" : "neutral"}
+              icon={icon}
+            >
+              {name}
+            </Badge>
+            {trail}
+          </span>
           {from && (
             <span className={styles.from}>
               <FromAgent name={from.name} place={from.returnsTo} />
@@ -71,7 +81,6 @@ function Row({
           )}
         </>
       }
-      trail={trail}
     />
   );
 }

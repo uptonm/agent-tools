@@ -69,6 +69,7 @@ const MOST_TOLD = 300;
 
 /** A model of the owner's order, as the page names it. */
 export interface PlanModel {
+  readonly id?: string;
   /** Its name where it runs, or its ID while nobody can ask there. */
   readonly name: string;
   /** Whose it is, such as "Claude". */
@@ -216,7 +217,7 @@ async function shownPools(
     const model = offers?.find((one) => one.id === id);
     if (!model) return { name: id };
     const { name, provider, efforts } = model;
-    return { name, provider, ...(efforts.includes(effort) && { effort }) };
+    return { id, name, provider, ...(efforts.includes(effort) && { effort }) };
   };
   return pools.map(({ name, members }) => ({
     name,

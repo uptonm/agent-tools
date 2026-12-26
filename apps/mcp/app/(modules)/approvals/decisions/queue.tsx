@@ -13,6 +13,7 @@ import { TaskLabels } from "../../../task-labels";
 import { Address, Name, Untrusted } from "../../../untrusted";
 import { ApprovalOption, Brief } from "../brief";
 import request from "../request.module.css";
+import { ProviderModel } from "./provider-model";
 
 /** Where the owner goes to look at a pull request, or to merge it. A worker named it, so it's only a link when it leads to one on GitHub. */
 const PullRequest = ({ url }: { url: string }) =>
@@ -41,10 +42,14 @@ function Pools({ pools }: Pick<PlanToStart, "pools">) {
           {name} pool.{" "}
           {models.length === 0
             ? "Waiting for a model."
-            : models.map(({ name: model, provider, effort }, index) => (
+            : models.map(({ id, name: model, provider, effort }, index) => (
                 <span key={`${provider ?? ""}/${model}`}>
                   {index > 0 && ", "}
-                  <Name text={model} />
+                  <ProviderModel
+                    name={model}
+                    modelId={id}
+                    provider={provider}
+                  />
                   {provider && (
                     <>
                       {" "}
@@ -126,7 +131,7 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
           value: brief?.reason ? (
             <Untrusted text={brief.reason} whole />
           ) : (
-            `${count(tasks.length, "task")} from this project still need your approval.`
+            `This project has ${count(tasks.length, "task")} awaiting your approval.`
           ),
         },
         { label: "Effect", value: planEffect(details) },
@@ -246,7 +251,7 @@ function Said({
         {tries.length === 1
           ? task
           : `${task}, ${which[index] ?? `another ${who}`}`}
-        : what its {who} said, on {model}
+        : what its {who} said, on <ProviderModel name={model} />
       </span>
       <div className={request.text}>
         {words ? <Untrusted text={words} /> : <p>It said nothing.</p>}

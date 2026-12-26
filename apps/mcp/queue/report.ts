@@ -33,7 +33,7 @@ import {
   repoPath,
   reposOff,
 } from "./github";
-import { waitingIn } from "./kinds";
+import { type PlanBrief, waitingIn } from "./kinds";
 import { poolsOf, raiseRouting, reviewedLabels } from "./labels";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
@@ -513,7 +513,7 @@ export async function askToStart(
   askedBy: NewDecision["askedBy"],
   plan: string,
   repo?: string,
-  brief?: import("./kinds").PlanBrief,
+  brief?: PlanBrief,
 ): Promise<string> {
   const { projects } = await readSettings(userId);
   const { id, name } = await projectNamed(userId, plan, projects);

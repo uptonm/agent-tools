@@ -10,3 +10,5 @@ One file for each connector, named after its service. It's a black shape, which 
 | UniFi, UniFi Protect                                                                             | Traced from the icons of Ubiquiti's own apps, which have no license                               | None: only a trademark                |
 
 The logos are trademarks of their owners. They're here to say which service is meant.
+
+The provider marks under `providers/` are from [Lobe Icons](https://github.com/lobehub/lobe-icons), static SVG package version 1.107.0, under the [MIT license](providers/LICENSE.txt).

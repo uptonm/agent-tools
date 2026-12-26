@@ -28,8 +28,10 @@ export function RailGroup({
         {title} <span>{rows.length}</span>
       </h3>
       <div id={`${id}-rows`}>
-        {(expanded ? rows : preview).map(({ id, content }) => (
-          <div key={id}>{content}</div>
+        {rows.map((row) => (
+          <div key={row.id} hidden={!expanded && !preview.includes(row)}>
+            {row.content}
+          </div>
         ))}
         {rows.length === 0 && (
           <p className={styles.none}>Nothing is waiting for you.</p>

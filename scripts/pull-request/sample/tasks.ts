@@ -171,7 +171,19 @@ export async function addTasks(place: Place) {
   if (!finished) throw new Error(`${FINISHED_PLAN} wasn't made: ${made}`);
   await addRuns(place, LAUNCH, started, finished);
   // The agent asks the owner to start the plan. That waits in Approvals.
-  await call("tasks_ask_to_start", { plan: "Launch" });
+  const withBrief = await callAs(place, ASSISTANT, "tasks_ask_to_start", {
+    plan: "Launch",
+    reason:
+      "The release notes, phone fixes, and certificate warning are ready for review.",
+    risk: "The certificate warning touches the morning report. Its own task is marked Sensitive.",
+    recommendation:
+      "Queue the plan now. The release tag waits for its dependencies.",
+    evidence:
+      "Open the tasks in this request to check their exact text and labels.",
+    confirm: true,
+  });
+  // The same sample data is used to photograph older versions.
+  if (withBrief.isFailure) await call("tasks_ask_to_start", { plan: "Launch" });
   // And to start one that isn't in the queue, with its repo. That waits there too.
   await call("linear_create_project", { name: NEW_PLAN, team: "ENG" });
   for (const issue of NEW_ISSUES) {

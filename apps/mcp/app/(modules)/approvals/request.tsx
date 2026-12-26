@@ -161,7 +161,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
           },
           {
             label: "Risk and undo",
-            value: riskOf(found),
+            value: riskOf(found, preview),
           },
         ]}
         evidence={
@@ -191,17 +191,22 @@ export async function Request({ request, notRun, isAlone }: Props) {
   );
 }
 
-function riskOf({ tool, toolbox }: FoundTool) {
+function riskOf({ tool, toolbox }: FoundTool, preview: string | undefined) {
   const atHome = !isOwn(toolbox) && toolbox.runsOn === "home-box";
   return (
     <>
       {tool.careful && <Badge tone="warning">{tool.careful}</Badge>}{" "}
       {tool.effect === "read"
-        ? "This leaves the service as it is. Any information the agent receives cannot be taken back."
+        ? preview === undefined
+          ? "It only looks, and the agent gets to see what it finds."
+          : "The agent gets exactly the answer shown here, and nobody has approved the words in it."
         : tool.effect === "destructive"
           ? "This can replace or remove something. Check the change shown before approving."
           : "This adds something to the service. How to undo it depends on the service."}
-      {atHome && " This runs through Home Connection."}
+      {atHome &&
+        (preview === undefined
+          ? " This runs through Home Connection. Nobody looked up what is there now."
+          : " This runs through Home Connection.")}
     </>
   );
 }

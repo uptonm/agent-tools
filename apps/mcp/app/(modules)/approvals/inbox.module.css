@@ -87,7 +87,7 @@
   -webkit-box-orient: vertical;
 }
 
-.group > div > div + div {
+.group > div > div:not([hidden]) ~ div:not([hidden]) {
   border-top: var(--hairline) solid var(--border-panel);
 }
 
@@ -95,9 +95,16 @@
   display: block;
 }
 
+.rowMeta,
 .from {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-4);
+}
+
+.from {
+  flex-wrap: nowrap;
 }
 
 .from > :global(.own-name) {

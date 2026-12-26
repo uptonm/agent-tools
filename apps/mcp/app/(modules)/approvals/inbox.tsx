@@ -1,4 +1,5 @@
 import {
+  Badge,
   Button,
   CountBadge,
   EmptyState,
@@ -28,7 +29,6 @@ import { PageHeader } from "../../../design/page-header";
 import { listWaiting } from "../../../inbox/list";
 import { seen } from "../../../notify/notify";
 import { agoAfter } from "../../../server/time";
-import { ToolboxTile } from "../../../services/toolbox-tile";
 import { FromAgent } from "../../agent-place";
 import { UntrustedLine } from "../../untrusted";
 import { OneDecision } from "./decisions/one";
@@ -124,17 +124,21 @@ export async function Inbox({
       key={each.id}
       href={`/approvals/${each.id}`}
       selected={each.id === id}
-      lead={<ToolboxTile service={each.service} size={32} />}
       title={titles.get(each.tool) ?? each.tool}
       subtitle={
         <>
           <span className={`ls-trunc ${styles.about}`}>{subtitle}</span>
+          <span className={styles.rowMeta}>
+            <Badge tone="info" icon="grid">
+              Tool call
+            </Badge>
+            {trail}
+          </span>
           <span className={styles.from}>
             <FromAgent name={each.agentName} place={each.agentReturnsTo} />
           </span>
         </>
       }
-      trail={trail}
     />
   );
   /** Ten of them can have the same title. */
@@ -189,7 +193,7 @@ export async function Inbox({
       id: each.id,
       at: each.changedAt,
       content: row(each, {
-        subtitle: outcomeOf(each).text,
+        subtitle: `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`,
         trail: each.status === "done" && <HowItWent ending={each.ending} />,
       }),
     })),
