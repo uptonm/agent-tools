@@ -37,7 +37,7 @@ const devices: Device[] = [
     id: "phone",
     name: "iPhone",
     isOn: true,
-    about: "None got there since Dec 24",
+    about: "None since Dec 24",
     isFailing: true,
   },
   {
@@ -98,24 +98,24 @@ function DeliveryNotes() {
           </li>
         ))}
       </ul>
-      <div className="delivery">
-        <p>
-          Only these four reach your devices. Finished work and acknowledgments
-          stay in Agent Tools.
-        </p>
-        <p>
-          Tap to see the details. The lock screen shows who’s asking and what
-          they need.
-        </p>
-        <div className="sound">
-          <h3>When they make a sound</h3>
-          <p>
-            The first one sounds. More still arrive silently until you open
-            Approvals, open the request, or four hours pass. Agent messages use
-            a separate timer, so an approval can still sound.
-          </p>
+      <dl className="delivery">
+        <div>
+          <dt>Sound</dt>
+          <dd>
+            The first sounds. More arrive silently until you open the request or
+            Approvals, or four hours pass. Agent messages have a separate timer
+            from approvals.
+          </dd>
         </div>
-      </div>
+        <div>
+          <dt>Lock screen</dt>
+          <dd>See who’s asking and why. Tap for details.</dd>
+        </div>
+        <div>
+          <dt>In Agent Tools</dt>
+          <dd>Finished work and acknowledgments stay in the app.</dd>
+        </div>
+      </dl>
     </Card>
   );
 }
@@ -136,7 +136,7 @@ function DeviceLine({
   return (
     <li className="device">
       <span className="device-icon">
-        <Icon name={isPhone ? "phone" : "laptop"} size={18} />
+        <Icon name={isPhone ? "phone" : "laptop"} size={16} />
       </span>
       <div className="device-name">
         <span>{device.name}</span>
@@ -150,9 +150,7 @@ function DeviceLine({
           : unsupported
             ? "Unavailable in this browser"
             : device.about}
-        {device.isFailing && (
-          <span>Turn it off and on again on that device.</span>
-        )}
+        {device.isFailing && <span> · Turn off and on there.</span>}
       </div>
       {!blocked && !unsupported && (
         <div className="device-control">
@@ -318,7 +316,7 @@ export function Notifications() {
                 <div className="test">
                   <Button
                     variant="primary"
-                    size="lg"
+                    size="md"
                     icon="bell"
                     onClick={test}
                   >

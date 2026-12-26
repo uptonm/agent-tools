@@ -17,4 +17,4 @@ Both screenshots show the result of pressing Send a test, with one delivery and 
 
 The ring counts devices with notifications turned on, including an enabled device with a delivery problem. The switches and Send a test use sample data in memory. They reset on reload and make no service calls.
 
-On a phone, the cards stack and device states wrap under the names. The switch hit areas are 44 px. The page scrolls vertically inside the frame, with the navigation in reach at the bottom.
+Both widths use one column. On a phone, device states wrap under the names and the four reasons stack. The switch hit areas are 44 px. The page scrolls vertically inside the frame, with the navigation in reach at the bottom.

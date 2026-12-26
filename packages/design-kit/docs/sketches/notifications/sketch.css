@@ -6,6 +6,7 @@ body,
 }
 
 .shell {
+  --content-width: 872px;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -43,11 +44,18 @@ body,
   }
 }
 
+.shell .ls-pagehead {
+  padding-inline-start: max(
+    var(--space-16),
+    calc((100% - var(--content-width) - 10px) / 2 + var(--space-16))
+  );
+}
+
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 356px);
-  gap: var(--space-16);
-  align-items: start;
+  gap: var(--space-12);
+  max-width: var(--content-width);
+  margin-inline: auto;
   padding: var(--space-16);
   overflow-wrap: anywhere;
 }
@@ -63,7 +71,7 @@ body,
 }
 
 .layout .ls-card > .hd {
-  min-height: 48px;
+  min-height: 38px;
   padding-inline: var(--space-16);
 }
 
@@ -103,21 +111,21 @@ body,
 
 .device {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 0.85fr) 44px;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.35fr) 44px;
   gap: var(--space-12);
   align-items: center;
-  min-height: 68px;
-  padding: var(--space-8) var(--space-16);
+  min-height: 46px;
+  padding: 0 var(--space-16);
   border-top: var(--hairline) solid var(--border-panel);
 }
 
 .device-icon {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-8);
+  border-radius: var(--radius-6);
   background: var(--bg-hover);
   color: var(--text-muted);
 }
@@ -141,7 +149,6 @@ body,
 }
 
 .device-state span {
-  display: block;
   color: var(--text-muted);
 }
 
@@ -166,12 +173,12 @@ body,
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-12);
-  padding: var(--space-12) var(--space-16);
+  padding: var(--space-8) var(--space-16);
   border-top: var(--hairline) solid var(--border-panel);
 }
 
 .test .ls-btn {
-  border-radius: var(--radius-full);
+  flex: none;
 }
 
 .test-result,
@@ -185,22 +192,32 @@ body,
 }
 
 .test-result {
-  flex: 1 1 145px;
+  flex: 1 1 125px;
   font-size: 12px;
 }
 
 .device-note {
-  padding: var(--space-12) var(--space-16);
+  padding: var(--space-8) var(--space-16);
   border-top: var(--hairline) solid var(--border-panel);
+}
+
+.reasons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .reasons li {
   display: grid;
-  grid-template-columns: 86px minmax(0, 1fr);
+  grid-template-columns: 80px minmax(0, 1fr);
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-8) var(--space-16);
+  padding: var(--space-4) var(--space-16);
+  min-height: 32px;
   border-top: var(--hairline) solid var(--border-panel);
+}
+
+.reasons li:nth-child(even) {
+  border-inline-start: var(--hairline) solid var(--border-panel);
 }
 
 .layout .ls-badge {
@@ -221,21 +238,27 @@ body,
 
 .delivery {
   display: grid;
-  gap: var(--space-8);
-  padding: var(--space-12) var(--space-16);
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-8) var(--space-16);
   border-top: var(--hairline) solid var(--border-panel);
   background: color-mix(in srgb, var(--bg-base) 50%, transparent);
   border-radius: 0 0 var(--radius-10) var(--radius-10);
 }
 
-.sound {
+.delivery div {
   display: grid;
-  gap: var(--space-4);
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: var(--space-8);
 }
 
-.sound h3 {
+.delivery dt {
   color: var(--text);
   font-weight: 500;
+}
+
+.delivery dd {
+  margin: 0;
 }
 
 .steps {
@@ -253,9 +276,13 @@ body,
   display: none;
 }
 
-@media (769px <= width < 1100px) {
-  .layout {
+@media (width <= 1040px) {
+  .reasons {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reasons li:nth-child(even) {
+    border-inline-start: 0;
   }
 }
 
@@ -266,24 +293,22 @@ body,
   }
 
   .layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-12);
     padding: var(--space-8);
   }
 
   .layout .ls-card > .hd {
-    min-height: 44px;
+    min-height: 38px;
     padding-inline: var(--space-12);
   }
 
   .device {
-    grid-template-columns: 32px minmax(0, 1fr) 44px;
+    grid-template-columns: 24px minmax(0, 1fr) 44px;
     grid-template-areas:
       "icon name control"
       "icon state control";
     gap: 2px var(--space-8);
-    min-height: 62px;
-    padding: var(--space-8) var(--space-12);
+    min-height: 50px;
+    padding: var(--space-4) var(--space-12);
     align-content: center;
   }
 
@@ -302,6 +327,14 @@ body,
 
   .device-control {
     grid-area: control;
+  }
+
+  .test {
+    min-height: 48px;
+  }
+
+  .test .ls-btn {
+    min-width: var(--touch);
   }
 
   .reasons li,
