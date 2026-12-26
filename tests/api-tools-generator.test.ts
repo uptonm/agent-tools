@@ -743,7 +743,7 @@ paths:
     get:
       operationId: getLinkedDoc
       summary: Get a linked doc
-      description: "See [Spotify ID](/documentation/ids) and<br/>_range_start_."
+      description: "See [Spotify ID](/documentation/ids) and<br/>_range_start_ for <token>."
       responses:
         "200": { description: A doc }
 `;
@@ -756,7 +756,7 @@ paths:
   ).not.toBe("read");
   expect(
     made.calls.find(({ path }) => path === "/docs/link")?.description,
-  ).toBe("See Spotify ID and range_start.");
+  ).toBe("See Spotify ID and range_start for <token>.");
   expect(
     made.calls.find(({ path }) => path === "/metrics/search")?.effect,
   ).toBe("read");
@@ -777,4 +777,76 @@ paths:
       date,
     ),
   ).toThrow("runs free text");
+});
+
+test("a preview can use a GET that a tool of ours already makes", () => {
+  const yaml = `
+openapi: 3.0.3
+info: { title: Preview, version: "1" }
+paths:
+  /ours:
+    get:
+      operationId: getOurs
+      summary: Get ours
+      responses:
+        "200": { description: Ours }
+    patch:
+      operationId: changeOurs
+      summary: Change ours
+      responses:
+        "200": { description: Done }
+  /login:
+    get:
+      operationId: getLogin
+      summary: Get login
+      responses:
+        "200": { description: Login }
+    patch:
+      operationId: changeLogin
+      summary: Change login
+      responses:
+        "200": { description: Done }
+  /token:
+    get:
+      operationId: getToken
+      summary: Get a token
+      responses:
+        "200":
+          description: A key
+          content:
+            application/json:
+              schema: { type: object, properties: { result: { type: string } } }
+    patch:
+      operationId: changeToken
+      summary: Change a token
+      responses:
+        "200": { description: Done }
+`;
+  const made = generate(
+    "test",
+    {
+      ...config,
+      never: (route) =>
+        route.method === "GET" && route.path === "/login"
+          ? "sign-in"
+          : config.never(route),
+    },
+    yaml,
+    date,
+  );
+  expect(
+    made.calls.find(
+      ({ method, path }) => method === "PATCH" && path === "/ours",
+    )?.before,
+  ).toBeDefined();
+  expect(
+    made.calls.find(
+      ({ method, path }) => method === "PATCH" && path === "/login",
+    )?.before,
+  ).toBeUndefined();
+  expect(
+    made.calls.find(
+      ({ method, path }) => method === "PATCH" && path === "/token",
+    )?.before,
+  ).toBeUndefined();
 });
