@@ -1,0 +1,18 @@
+# Notifications sketch
+
+[UPT-358](https://linear.app/uptonm/issue/UPT-358/notifications-page-looks-as-good-as-tasks) · [Desktop, 1440 × 900](desktop.png) · [Phone, 390 × 844](phone.png)
+
+From the repository root, run `bun packages/design-kit/docs/sketches/notifications/serve.ts` and open http://127.0.0.1:4358/.
+
+| Path           | Sample                                                                    |
+| -------------- | ------------------------------------------------------------------------- |
+| `/`            | This browser, an iPhone with a delivery problem, and a browser that’s off |
+| `/empty`       | A browser that can receive notifications with no devices set up           |
+| `/loading`     | The browser check is still running. Saved devices are visible             |
+| `/blocked`     | The browser has denied permission                                         |
+| `/unsupported` | This browser can’t receive notifications                                  |
+| `/home-screen` | Safari instructions for adding the app to the iPhone Home Screen          |
+
+The ring counts devices with notifications turned on, including an enabled device with a delivery problem. The switches and Send a test use sample data in memory. They reset on reload and make no service calls.
+
+On a phone, the cards stack and device states wrap under the names. The switch hit areas are 44 px. The page scrolls vertically inside the frame, with the navigation in reach at the bottom.
