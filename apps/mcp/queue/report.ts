@@ -33,6 +33,7 @@ import { poolsOf, raiseRouting, reviewedLabels } from "./labels";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
 import { modelPools } from "./pools";
+import { builderNeedsHandoff } from "./routing";
 import {
   aboutPlan,
   end,
@@ -41,7 +42,6 @@ import {
   REPORTED_FAILED,
   START_PLAN,
 } from "./runs";
-import { eligibleInPool } from "./selection";
 import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
 
 const NO_WORKER = "The queue has no worker on that run.";
@@ -326,18 +326,8 @@ export async function raiseLabels(
     run,
     (saved, approved) =>
       raiseRouting(saved, { difficulty, sensitive }, approved),
-    (model, current, routing) => {
-      const { builderPool } = poolsOf(routing);
-      return (
-        (routing.risk === "Sensitive" && current.choice?.pool === "Light") ||
-        (builderPool !== poolsOf(current).builderPool &&
-          (!eligibleInPool(model, builderPool) ||
-            !pools[builderPool].some(
-              ({ model: member, effort }) =>
-                member === model && effort === current.choice?.effort,
-            )))
-      );
-    },
+    (model, current, routing) =>
+      builderNeedsHandoff(model, current, routing, pools),
     (transaction) => endQuestions(run, transaction),
   );
   if (!raised)

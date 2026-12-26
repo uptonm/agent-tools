@@ -317,6 +317,15 @@ function toRun(row: Row) {
 
 export type Run = ReturnType<typeof toRun>;
 
+const authorOf = (userId: string, issueId: string, version: string) =>
+  and(
+    eq(runs.userId, userId),
+    eq(runs.issueId, issueId),
+    eq(runs.version, version),
+    isNull(runs.reads),
+    isNull(runs.endedAt),
+  );
+
 /** What a new run starts with. Its ID is made first, because its text names it. The rest is a reader's. */
 export type NewRun = Pick<
   Run,
@@ -358,7 +367,9 @@ export async function rememberPickupLabels(
   userId: string,
   yes: Approved,
   observe: (saved: TaskLabelState | null) => TaskLabelState,
-): Promise<TaskLabelState | undefined> {
+  needsHandoff: (run: Run, routing: TaskRouting) => boolean,
+  endHandoffQuestions: (run: Run, transaction: Transaction) => Promise<void>,
+) {
   return db().transaction(async (transaction) => {
     const approval = currentApproval(userId, yes);
     const [row] = await transaction
@@ -372,7 +383,53 @@ export async function rememberPickupLabels(
       .update(tasks)
       .set({ labels: { version: yes.version, state: labels } })
       .where(approval);
-    return labels;
+    const [rowOfRun] = await transaction
+      .select()
+      .from(runs)
+      .where(
+        and(
+          authorOf(userId, yes.issueId, yes.version),
+          inArray(runs.state, [
+            "waits",
+            "works",
+            "asks",
+            "read",
+            "merging",
+            "handoff",
+          ]),
+        ),
+      )
+      .for("update");
+    const run = rowOfRun && toRun(rowOfRun);
+    const previous = run?.routing;
+    const routing = labels.routing;
+    const changed =
+      previous &&
+      (previous.difficulty !== routing.difficulty ||
+        previous.risk !== routing.risk);
+    let handoff = false;
+    if (run && changed) {
+      // A queued launch must keep its original request text on every resend.
+      // A replacement gets a new request and reads the current labels.
+      handoff =
+        run.state === "waits" ||
+        run.state === "read" ||
+        run.state === "merging" ||
+        run.state === "handoff" ||
+        needsHandoff(run, routing);
+      await changeRun(
+        run,
+        [run.state],
+        {
+          routing: { ...previous, ...routing },
+          ...(handoff && { state: "handoff" }),
+        },
+        undefined,
+        transaction,
+      );
+      if (handoff) await endHandoffQuestions(run, transaction);
+    }
+    return { labels, handoff };
   });
 }
 
@@ -427,10 +484,8 @@ export async function raiseRunLabels(
     const saved = approved && labelsOf(approved);
     if (!saved) return undefined;
     const ofRun = and(
-      eq(runs.userId, userId),
+      authorOf(userId, issueId, version),
       eq(runs.id, id),
-      isNull(runs.reads),
-      isNull(runs.endedAt),
       inArray(runs.state, ["works", "asks"]),
     );
     const [run] = await transaction
@@ -462,7 +517,7 @@ export async function raiseRunLabels(
 export async function finishHandoff(
   { userId, id }: Pick<Run, "userId" | "id">,
   now: Date,
-  release: (worker: string | null) => Promise<void>,
+  release: (run: Run) => Promise<boolean>,
 ) {
   await db().transaction(async (transaction) => {
     const pending = and(
@@ -471,16 +526,47 @@ export async function finishHandoff(
       eq(runs.state, "handoff"),
     );
     const [run] = await transaction
-      .select({ worker: runs.workerRun })
+      .select()
       .from(runs)
       .where(pending)
       .for("update");
-    if (!run) return;
-    await release(run.worker);
+    if (!run || !(await release(toRun(run)))) return;
     await transaction
       .update(runs)
       .set({ state: "stopped", endedAt: now })
       .where(pending);
+  });
+}
+
+/** A stopped observation only withdraws the yes if that run still owns the task. */
+export async function stopAndWithdraw(
+  run: Pick<Run, "userId" | "id" | "issueId" | "version" | "state">,
+  now: Date,
+  release: () => Promise<unknown>,
+) {
+  const approval = and(
+    eq(tasks.userId, run.userId),
+    eq(tasks.issueId, run.issueId),
+    eq(tasks.version, run.version),
+  );
+  return db().transaction(async (transaction) => {
+    const [yes] = await transaction
+      .select({ at: tasks.approvedAt })
+      .from(tasks)
+      .where(approval)
+      .for("update");
+    const endedAt = yes && yes.at > now ? yes.at : now;
+    const stopped = await changeRun(
+      run,
+      [run.state],
+      { state: "stopped", endedAt },
+      undefined,
+      transaction,
+    );
+    if (!stopped) return false;
+    await release();
+    await transaction.delete(tasks).where(approval);
+    return true;
   });
 }
 
@@ -492,7 +578,7 @@ export async function removeRun({ userId, id }: Pick<Run, "userId" | "id">) {
       and(
         eq(runs.userId, userId),
         eq(runs.id, id),
-        eq(runs.state, "waits"),
+        inArray(runs.state, ["waits", "handoff"]),
         isNull(runs.startedAt),
       ),
     );

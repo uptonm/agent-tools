@@ -1,4 +1,5 @@
 import {
+  type ModelPools,
   modelsOut,
   type Run,
   type Settings,
@@ -8,7 +9,12 @@ import {
 import { workersOf } from "../workers";
 import { poolsOf } from "./labels";
 import { modelPools } from "./pools";
-import { eligibleReader, pickModel, type SelectionInputs } from "./selection";
+import {
+  eligibleInPool,
+  eligibleReader,
+  pickModel,
+  type SelectionInputs,
+} from "./selection";
 
 /** A run from before labels needs at least the Sensitive reviewer floor. */
 export const routingOfRun = (run: Pick<Run, "routing">): TaskRouting =>
@@ -20,6 +26,24 @@ export const routingOfRun = (run: Pick<Run, "routing">): TaskRouting =>
 
 export const reviewPoolOf = (run: Pick<Run, "routing">) =>
   routingOfRun(run).risk;
+
+export function builderNeedsHandoff(
+  model: string,
+  current: NonNullable<Run["routing"]>,
+  routing: TaskRouting,
+  pools: ModelPools,
+) {
+  const { builderPool } = poolsOf(routing);
+  return (
+    (routing.risk === "Sensitive" && current.choice?.pool === "Light") ||
+    (builderPool !== poolsOf(current).builderPool &&
+      (!eligibleInPool(model, builderPool) ||
+        !pools[builderPool].some(
+          ({ model: member, effort }) =>
+            member === model && effort === current.choice?.effort,
+        )))
+  );
+}
 
 export function qualified(author: Run, reader: Run) {
   const pool = reviewPoolOf(author);

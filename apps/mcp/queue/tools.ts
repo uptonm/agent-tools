@@ -111,7 +111,7 @@ const raiseLabelsTool = defineTool({
   name: "tasks_raise_labels",
   title: "Raise the labels of your task",
   description:
-    "Only for a worker that the queue started, with the CLI on the machine where it runs. Raise the difficulty or add Sensitive to your own task, then keep working. These raises count for reviews and retries. Needs confirm: true.",
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Raise the difficulty or add Sensitive to your own task. Keep working unless the answer says to stop for a new builder. These raises count for reviews and retries. Needs confirm: true.",
   effect: "write",
   careful: false,
   startsOff: true,

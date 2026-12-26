@@ -197,6 +197,7 @@ export const runs = pgTable(
      * `reverting`: when that began.
      */
     lastWords: text("last_words"),
+    /** While a builder waits, a start was sent or its answer is still uncertain. */
     heardAt: time("heard_at"),
     /**
      * When the owner was told that it's quiet, that it asks where it runs, or

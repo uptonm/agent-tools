@@ -31,8 +31,8 @@ import {
   removeRun,
   requestOf,
   saveSettings,
+  stopAndWithdraw,
   stopping,
-  takeBack,
   waitingFor,
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
@@ -53,10 +53,11 @@ import {
 } from "./merge";
 import { patience } from "./patience";
 import { modelPools } from "./pools";
-import { pickBuilder, routingInputs } from "./routing";
+import { builderNeedsHandoff, pickBuilder, routingInputs } from "./routing";
 import {
   CLEAR_NO,
   end,
+  endQuestions,
   endRequests,
   FAILED_TWICE,
   isHeld,
@@ -98,6 +99,55 @@ async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
   return (await placeOf(run)) <= (await readSettings(run.userId)).workers;
 }
 
+async function jobOf(
+  run: Pick<Run, "userId" | "id" | "text" | "model"> &
+    Partial<Pick<Run, "routing">>,
+  repo: string | undefined,
+) {
+  const { userId, id: requestId, text, model } = run;
+  const effort = run.routing?.choice
+    ? (run.routing.choice.effort ?? undefined)
+    : effortOf(await readSettings(userId), model);
+  return { requestId, text, model, effort, repo };
+}
+
+async function releaseHandoff(
+  run: Pick<Run, "userId" | "id">,
+  repo: string | undefined,
+  now: Date,
+) {
+  await finishHandoff(run, now, async (pending) => {
+    const { userId, issueId, startedAt, createdAt, heardAt } = pending;
+    // The look that reserved it can still be moving the issue in Linear.
+    if (!startedAt && now.getTime() - createdAt.getTime() <= LOOK_MS)
+      return false;
+    const workers = workersOf(userId);
+    let worker = pending.workerRun;
+    if (!worker && heardAt) {
+      try {
+        // A start in flight or with a lost reply still has this request ID.
+        worker = await workers.start(await jobOf(pending, repo));
+      } catch (error) {
+        if (
+          !(
+            error instanceof ToolError &&
+            [...CLEAR_NO, "rate_limited"].includes(error.code)
+          )
+        )
+          throw error;
+      }
+    }
+    if (worker) {
+      await workers.stop(worker).catch((error: unknown) => {
+        if (!(error instanceof ToolError && error.code === "not_found"))
+          throw error;
+      });
+    }
+    await putBack(userId, issueId);
+    return true;
+  });
+}
+
 /**
  * Starts the worker of a run that has none yet. After an answer that got
  * lost, the next look sends the same again: it's the same request, so never a
@@ -110,13 +160,18 @@ async function send(
   repo: string | undefined,
   now: Date,
 ): Promise<"holds" | "released"> {
+  if (!run.reads && (await findRun(run.userId, run.id))?.state === "handoff") {
+    await releaseHandoff(run, repo, now);
+    return "released";
+  }
   if (repo === undefined || !(await mayStart(run))) return "holds";
-  const { userId, id: requestId, text, model } = run;
+  const { userId, id: requestId } = run;
   const workers = workersOf(userId);
-  const effort = run.routing?.choice
-    ? (run.routing.choice.effort ?? undefined)
-    : effortOf(await readSettings(userId), model);
-  const job = { requestId, text, model, effort, repo };
+  const job = await jobOf(run, repo);
+  if (!run.reads && !(await changeRun(run, ["waits"], { heardAt: now }))) {
+    await releaseHandoff(run, repo, now);
+    return "released";
+  }
   const workerRun = await workers.start(job).catch(async (error) => {
     if (error instanceof ToolError && error.code === "rate_limited") {
       await end(run, "stopped", now, {
@@ -145,6 +200,10 @@ async function send(
   if (workerRun === undefined) return "released";
   const works = { state: "works", workerRun, heardAt: now, toldAt: null };
   if (await changeRun(run, ["waits"], works as RunChange)) return "holds";
+  if (await changeRun(run, ["handoff"], { workerRun })) {
+    await releaseHandoff(run, repo, now);
+    return "released";
+  }
   // The owner stopped it while it started: then this worker is nobody's. After
   // another look that was faster, it's that look's worker too, and it stays.
   if ((await findRun(userId, requestId))?.endedAt !== null) {
@@ -217,8 +276,8 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
     await end(run, "stopped", now, { modelBackAt });
   } else {
     // Somebody stopped it, and only the owner starts it again. After a reader, the next one reads.
-    if (!run.reads) await takeBack(userId, issueId);
-    await end(run, "stopped", now);
+    if (run.reads) await end(run, "stopped", now);
+    else await stopAndWithdraw(run, now, () => putBack(userId, issueId));
   }
 }
 
@@ -312,10 +371,23 @@ async function begin(
       }
       observed = fresh;
     }
-    const labels = await rememberPickupLabels(userId, yes, (saved) =>
-      pickupLabels(observed, saved),
+    const savedLabels = await rememberPickupLabels(
+      userId,
+      yes,
+      (saved) => pickupLabels(observed, saved),
+      (run, routing) =>
+        run.routing !== null &&
+        builderNeedsHandoff(
+          run.model,
+          run.routing,
+          routing,
+          modelPools(settings),
+        ),
+      endQuestions,
     );
-    if (!labels) return "passed";
+    if (!savedLabels) return "passed";
+    if (savedLabels.handoff) lookSoon(userId);
+    const { labels } = savedLabels;
     if (!hasCurrentYes(observed, { ...yes, labels })) {
       if (pick === 0) continue;
       return "passed";
@@ -346,7 +418,7 @@ async function begin(
       return "passed";
     }
     // Only a run that Linear knows of gets a worker.
-    if (!(await changeRun(run, ["waits"], { startedAt: now }))) {
+    if (!(await changeRun(run, ["waits", "handoff"], { startedAt: now }))) {
       await putBack(userId, issue.id);
       return "passed";
     }
@@ -497,21 +569,9 @@ export async function look(userId: string, now: Date): Promise<void> {
   const isOff = await reposOff(userId);
   for (const listed of await listRuns(userId, now)) {
     try {
+      const repo = projects.find(({ id }) => id === listed.plan)?.repo;
       if (listed.state === "handoff") {
-        await finishHandoff(listed, now, async (worker) => {
-          if (worker) {
-            await workersOf(userId)
-              .stop(worker)
-              .catch((error: unknown) => {
-                if (
-                  !(error instanceof ToolError && error.code === "not_found")
-                ) {
-                  throw error;
-                }
-              });
-          }
-          await putBack(userId, listed.issueId);
-        });
+        await releaseHandoff(listed, repo, now);
         continue;
       }
       const unreviewed = unreviewedReportOf(listed);
@@ -519,7 +579,6 @@ export async function look(userId: string, now: Date): Promise<void> {
         await end(listed, unreviewed, now);
         continue;
       }
-      const repo = projects.find(({ id }) => id === listed.plan)?.repo;
       const author = listed.reads && (await findRun(userId, listed.reads));
       const isReading = WITH_A_READER.includes(listed.state);
       if (author && (author.state !== "read" || !isReading)) {

@@ -14,6 +14,7 @@ import {
   requestOf,
   type Stops,
   startPlan as savePlan,
+  stopAndWithdraw,
   takeBack,
 } from "../db/queue";
 import {
@@ -34,11 +35,11 @@ import {
   reviewedLabels,
   type TaskLabelChips,
 } from "./labels";
-import { listIssues, listProjects, type PlanIssue } from "./linear";
+import { listIssues, listProjects, type PlanIssue, putBack } from "./linear";
 import { lookSoon } from "./look";
 import { modelPools } from "./pools";
 import { sentBackWrongs } from "./routing";
-import { end, MOST_TRIES, ownersMerge, READ_TWICE, RUN_ASKS } from "./runs";
+import { MOST_TRIES, ownersMerge, READ_TWICE, RUN_ASKS } from "./runs";
 import {
   couldStart,
   foundByEach,
@@ -588,8 +589,7 @@ export const mergeYourself: DecisionKind<ToMerge> = {
     if (run.lastWords !== ownersMerge(run)) return undefined;
     if (version !== stamp(about, run.commit))
       throw changedSince("The pull request");
-    await takeBack(userId, run.issueId);
-    await end(run, "stopped", new Date());
+    await stopAndWithdraw(run, new Date(), () => putBack(userId, run.issueId));
     lookSoon(userId);
     return undefined;
   },

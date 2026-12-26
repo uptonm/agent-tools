@@ -11,6 +11,7 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
+  NotSure,
   type Setting,
   ToolError,
   type ToolResult,
@@ -521,6 +522,9 @@ test("the queue's tools never answer an owner decision", () => {
     ADD,
     RAISE,
   ]);
+  expect(tools.find(({ name }) => name === RAISE)?.description).toContain(
+    "Keep working unless the answer says to stop for a new builder.",
+  );
 });
 
 test("whichever file of the queue loads first, in a process of its own, the lists have its tools and its kinds", async () => {
@@ -1455,6 +1459,238 @@ test("a raise after picking a builder makes the same look pick again", async () 
     choice: { pool: "Standard", model: SONNET },
   });
   expect(pretend.state.runs.get(`run-${run.id}`)?.job.model).toBe(SONNET);
+});
+
+test.each(["before launch", "during launch", "after a lost reply"] as const)(
+  "a second pickup raises the reserved builder's floor %s",
+  async (when) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    await app.saveSettings(OWNER, { models: [HAIKU, SONNET, ASTRA] });
+
+    const gate = () => ({
+      read: Promise.withResolvers<void>(),
+      reply: Promise.withResolvers<void>(),
+    });
+    const lower = gate();
+    const higher = gate();
+    const replies = [lower, higher];
+    during.PlanIssues = async (request) => {
+      const next = replies.shift();
+      if (!next) return;
+      const frozen = await answering(request);
+      next.read.resolve();
+      await next.reply.promise;
+      return frozen;
+    };
+    const launch = gate();
+    if (when === "before launch") {
+      during.UpdateIssue = async () => {
+        delete during.UpdateIssue;
+        launch.read.resolve();
+        await launch.reply.promise;
+      };
+    } else {
+      const start = pretend.workers.start;
+      let first = true;
+      pretend.workers.start = async (job) => {
+        const worker = await start(job);
+        if (job.model !== HAIKU || !first) return worker;
+        first = false;
+        launch.read.resolve();
+        if (when === "after a lost reply") throw new NotSure();
+        await launch.reply.promise;
+        return worker;
+      };
+    }
+
+    const first = app.look(OWNER, new Date());
+    let second: Promise<void> | undefined;
+    try {
+      await lower.read.promise;
+      task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+      second = app.look(OWNER, new Date());
+      await higher.read.promise;
+      lower.reply.resolve();
+      await launch.read.promise;
+      if (when === "after a lost reply") await first;
+      expect(await statesOf()).toEqual(["waits"]);
+      higher.reply.resolve();
+      await second;
+    } finally {
+      lower.reply.resolve();
+      higher.reply.resolve();
+      launch.reply.resolve();
+      await Promise.allSettled([first, second]);
+    }
+    await look();
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+    const current = await runOf(task);
+    expect(current.routing).toMatchObject({
+      risk: "Sensitive",
+      choice: { pool: "Standard", model: SONNET },
+    });
+    expect(
+      [...pretend.state.runs.values()]
+        .filter(({ job }) => job.model === HAIKU)
+        .map(({ state }) => state),
+    ).toEqual(when === "before launch" ? [] : ["stopped"]);
+    expect(
+      [...pretend.state.runs.values()].filter(({ state }) => state === "works"),
+    ).toHaveLength(1);
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: current.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    expect((await readerOf(task)).routing?.choice).toMatchObject({
+      pool: "Sensitive",
+      model: ASTRA,
+    });
+  },
+);
+
+test("a delayed stopped observation cannot withdraw a handoff's yes", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  await app.saveSettings(OWNER, { models: [HAIKU, SONNET] });
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  const old = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    tool: RAISE,
+    setting: "allow",
+  });
+  const reading = Promise.withResolvers<void>();
+  const respond = Promise.withResolvers<void>();
+  const workerLook = pretend.workers.look;
+  pretend.workers.look = async (id) => {
+    pretend.workers.look = workerLook;
+    reading.resolve();
+    await respond.promise;
+    return workerLook(id);
+  };
+  const stale = app.look(OWNER, new Date());
+  try {
+    await reading.promise;
+    expect(
+      ok(await call(RAISE, { run: old.id, sensitive: true })),
+    ).toMatchObject({
+      risk: "Sensitive",
+      next: expect.stringContaining("Stop now"),
+    });
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+  } finally {
+    respond.resolve();
+    await stale;
+  }
+  expect(await statesOf()).toEqual(["stopped", "works"]);
+  expect(stateOf(task)).toBe("started");
+  expect((await app.approvals(OWNER)).get(task.id)?.labels?.routing.risk).toBe(
+    "Sensitive",
+  );
+  expect((await runOf(task)).routing?.choice).toMatchObject({
+    pool: "Standard",
+    model: SONNET,
+  });
+});
+
+test("overlapping pickups of the same classification dispatch one builder", async () => {
+  const task = issue("Paint the gate");
+  await app.saveSettings(OWNER, { models: [] });
+  expect(await startPlan()).toBe("done");
+  await app.saveSettings(OWNER, { models: [SONNET] });
+  const both = Promise.withResolvers<void>();
+  let picking = 0;
+  beforeSpecs = async () => {
+    if (++picking === 2) both.resolve();
+    await both.promise;
+  };
+  const when = new Date();
+  await Promise.all([app.look(OWNER, when), app.look(OWNER, when)]);
+  expect(picking).toBe(2);
+  expect(await statesOf()).toEqual(["works"]);
+  expect(jobs()).toEqual([task.identifier]);
+});
+
+test("a saved pool cannot reserve a Light model for a Sensitive task", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  const haiku = { model: HAIKU, effort: "low" };
+  const pools = { ...NO_MODELS, Light: [haiku], Standard: [haiku] };
+  await app.saveSettings(OWNER, { pools });
+  expect(await startPlan()).toBe("done");
+  expect(await runs()).toEqual([]);
+  expect(jobs()).toEqual([]);
+  await app.saveSettings(OWNER, {
+    pools: { ...pools, Standard: [haiku, { model: SOL, effort: "medium" }] },
+  });
+  await look();
+  expect((await runOf(task)).routing?.choice).toMatchObject({
+    pool: "Standard",
+    model: SOL,
+  });
+  expect(jobs()).toEqual([task.identifier]);
+});
+
+test("after the owner lowers a task's labels, its new builder needs a fresh review of the same head", async () => {
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { models: [ASTRA, SOL, SONNET, OPUS] });
+  expect(await startPlan()).toBe("done");
+  const first = await runOf(task);
+  expect(first.model).toBe(ASTRA);
+  const report = await machine();
+  const ready = { is: "done", words: "Ready.", pullRequest: pull(3) };
+  ok(await report(REPORT, { ...ready, run: first.id }));
+  const oldReader = await readerOf(task);
+  expect(oldReader.routing?.choice).toMatchObject({
+    pool: "Sensitive",
+    model: OPUS,
+  });
+  ok(await report(REPORT, fine(oldReader.id)));
+  expect(await merges()).toEqual([]);
+
+  await app.stopRun(OWNER, first.id);
+  task.labels = { nodes: [taskLabels.standard] };
+  expect(await startPlan()).toBe("done");
+  const current = await runOf(task);
+  expect(current.routing?.choice).toMatchObject({
+    pool: "Standard",
+    model: SOL,
+  });
+  commits[HEAD] = PASSED;
+  ok(await report(REPORT, { ...ready, run: current.id }));
+  const reader = await readerOf(task);
+  expect(reader).toMatchObject({ reads: current.id, commit: oldReader.commit });
+  expect(reader.routing?.choice).toMatchObject({
+    pool: "Routine",
+    model: SONNET,
+  });
+  expect(await merges()).toEqual([]);
+  ok(await report(REPORT, fine(reader.id)));
+  expect(await merges()).toHaveLength(1);
 });
 
 test("the owner can lower difficulty again and risk can still rise on its own", async () => {
