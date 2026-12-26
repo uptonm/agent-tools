@@ -181,6 +181,13 @@ export async function runApi(
       "The service answered with a redirect. No other address was fetched.",
     );
   }
+  if (response.status === 429) {
+    await response.body?.cancel().catch(() => {});
+    throw new ToolError(
+      "rate_limited",
+      "The service gets too many calls right now. Try again later.",
+    );
+  }
   const filtered = await contentsOf(call, response, {
     ...redactions,
     values: [...redactions.values, ...secrets],
@@ -195,11 +202,7 @@ export async function runApi(
       ? ` Missing right: ${missing.join(", ")}.`
       : "";
   throw new ToolError(
-    status === 401 || status === 403
-      ? "unauthorized"
-      : status === 429
-        ? "rate_limited"
-        : "upstream",
+    status === 401 || status === 403 ? "unauthorized" : "upstream",
     `The service returned ${status}.${scope}${
       detail === "{}"
         ? ""

@@ -49,7 +49,7 @@ const SETTLED_MS = 60_000;
 export interface Looked {
   /** Files that aren't as they were: new, changed, or not there any more. */
   readonly changed: readonly FilePlace[];
-  /** GitHub's IDs of repos where nothing can be saved: it doesn't list them any more, or they're archived. */
+  /** GitHub's IDs of repos where nothing can be saved: it doesn't list them any more, they're archived, or the owner switched them off. */
   readonly closed: readonly number[];
   /** Whether a page that was made before this shows something old. */
   readonly hasNews: boolean;
@@ -279,7 +279,8 @@ export async function look(
   let closed: readonly number[] = [];
   let hasNews = false;
   try {
-    const repos = await listAllRepos(client);
+    // With nothing on, there's nothing that GitHub may be asked. Then all of the copy is of repos that are off.
+    const repos = client.countOn() > 0 ? await listAllRepos(client) : [];
     const noted = ifOwn(await noteRepos(turn, repos));
     const archived = repos.filter(({ isArchived }) => isArchived);
     closed = [...noted.gone, ...archived.map(({ id }) => id)];

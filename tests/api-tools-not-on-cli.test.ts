@@ -1,19 +1,23 @@
 import { expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
-import type { Tool } from "@agent-tools/internal";
+import type { Setting, Tool } from "@agent-tools/internal";
 import { startInProcess } from "./app-in-process";
 import { buildCli } from "./cli-binary";
 import { OWNER } from "./fake-clerk";
 import { connectAs } from "./mcp-caller";
 
 const NAME = "spotify_api_test_machine";
+/** One that Spotify's API really has, and its group. */
+const READ = "spotify_api_get_recently_played";
+const GROUP = "spotify/listening-history";
 const REFUSAL =
-  "This tool is only for agents that sign in through MCP, until the CLI can tell an agent from the owner.";
+  "This tool is only for agents, and this sign-in counts as the owner. An agent with a sign-in of its own can use it, once the owner turns it on: agent-tools agent add <name>";
 
-test("a signed-in machine cannot list or call API tools through the compiled CLI or MCP", async () => {
+test("the owner's sign-in on a machine can't list or call API tools, and an agent's own goes by its setting", async () => {
   const folder = await mkdtemp(join(tmpdir(), "api-tools-cli-"));
   const stack = await startInProcess();
   const connector = connectors.find(({ service }) => service === "spotify");
@@ -53,7 +57,8 @@ test("a signed-in machine cannot list or call API tools through the compiled CLI
     );
     const headers = { authorization: `Bearer ${token}` };
     const caller = await resolveMcpCaller(
-      new Request("http://localhost/mcp", { headers }),
+      "POST /api/mcp",
+      new Request("http://localhost/api/mcp", { headers }),
     );
     if (caller instanceof Response || caller.kind !== "machine")
       throw new Error("Expected a machine.");
@@ -137,6 +142,61 @@ test("a signed-in machine cannot list or call API tools through the compiled CLI
         logged.rows.every(({ error_code }) => error_code === "not_allowed"),
       ).toBe(true);
       expect(JSON.stringify(logged.rows)).not.toContain("confirm");
+
+      // An agent's own sign-in there is no owner's: its setting decides, as over MCP.
+      const { change, NOTHING } = await import(
+        "../apps/mcp/access/permissions"
+      );
+      const { askForAgent, allowAgentRequest, findMachineRequest } =
+        await import("../apps/mcp/db/machine-requests");
+      const said = async (setting: Setting) => {
+        const own = `ata_${randomBytes(32).toString("base64url")}`;
+        const code = await askForAgent(
+          {
+            tokenHash: hashOf(own),
+            name: `with-${setting}`,
+            machine: "boris",
+            system: "linux",
+            runsAs: "claude",
+            inContainer: false,
+            rootBy: null,
+            readsTokenHashes: [],
+          },
+          "203.0.113.1",
+        );
+        const asked = await findMachineRequest(OWNER, code ?? "");
+        if (typeof asked === "string") throw new Error(asked);
+        const allowed = await allowAgentRequest(
+          OWNER,
+          asked.id,
+          null,
+          change(NOTHING, {
+            group: GROUP,
+            setting: { reads: setting, writes: "off", upTo: 1 },
+          }),
+        );
+        expect(allowed).toMatchObject({ emptied: [] });
+        const as = { authorization: `Bearer ${own}` };
+        const list = await fetch(new URL("/api/tools", site.url), {
+          headers: as,
+        });
+        expect(await list.text()).not.toContain("spotify_api_");
+        const reply = await fetch(new URL(`/api/tools/${READ}`, site.url), {
+          method: "POST",
+          headers: as,
+          body: "{}",
+        });
+        return (await reply.json()).error;
+      };
+      expect(await said("off")).toMatchObject({
+        code: "not_allowed",
+        message: expect.stringContaining(`doesn't let this agent use ${READ}`),
+      });
+      // It goes on to the service, which isn't connected yet. Nothing is sent.
+      expect(await said("allow")).toMatchObject({ code: "missing_key" });
+      const { saveConnection } = await import("../apps/mcp/db/connections");
+      await saveConnection(OWNER, "spotify", { accessToken: "token" });
+      expect(await said("ask")).toMatchObject({ code: "approval_required" });
     } finally {
       await site.stop(true);
     }

@@ -108,7 +108,7 @@ vercel oidc-policies create --name agent-tools-main --project agent-tools --comm
 
 5. **Deploy.** Merge to `main`, or run `vercel deploy --prod` from the repo's root. Both create the tables. A changed setting only takes effect after a deploy. The build first asks Clerk whether its settings belong together, and stops if they don't. The check alone is `bun run --cwd apps/mcp check-clerk`, with the settings in the environment.
 6. **Register the services' apps.** `docs/setup.md` says [how, and which settings to save](docs/setup.md#register-the-servers-apps). A service without them isn't offered. The build checks them too, and names the ones that are wrong. The check alone is `bun run --cwd apps/mcp check-apps`, with the settings in the environment.
-7. **Use it.** Open the app and connect Linear under Connectors. Then run this, and open the link that `login` prints:
+7. **Use it.** Open the app and connect Linear under Connectors. Then run this, open the link that `login` prints, and pick **Count it as me** there:
 
 ```sh
 bun run build:cli
@@ -117,11 +117,13 @@ dist/agent-tools status
 dist/agent-tools linear list-my-issues --limit 5
 ```
 
+That sign-in counts as you, because you picked that. As the page offers it first, it counts as an agent called Unnamed, which may do what you pick for it: [docs/setup.md](docs/setup.md#a-machine-where-nothing-counts-as-you) says when that's right. An agent that runs on the machine gets one of its own with `agent-tools agent add <name>`: you open the link it prints and pick what it may do. `agent-tools who` says who a call is from. [docs/setup.md](docs/setup.md#an-agent-on-a-machine) has the rest.
+
 Commands that change something need `--confirm`. A flag set to `-` takes its text from what you pipe in: `cat body.md | agent-tools linear comment-on-issue --issue ENG-1 --body - --confirm`.
 
 `graphite` and `tts` run on your machine, without a login. [docs/setup.md](docs/setup.md#graphite-and-text-to-speech) says which programs they need.
 
-Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner lets it in on `/agents`, with the settings of a preset or others. Each agent has a page of its own there, which changes what it may do. One button there pauses them all. `docs/setup.md` has the steps. A machine's token works there too, as the bearer. It has no limits there or in the CLI: [Machines](docs/setup.md#machines) says what that means.
+Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner lets it in on `/agents`, with the settings of a preset or others. Each agent has a page of its own there, which changes what it may do. One button there pauses them all. `docs/setup.md` has the steps. A machine's token works there too, as the bearer. It has no limits there or in the CLI: [Machines](docs/setup.md#machines) says what that means. The token of an agent on a machine works there as well, with what the owner picked for it.
 
 ## What happens on a merge
 
@@ -132,7 +134,7 @@ Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves ea
 
 The old version keeps serving while a migration runs, so write migrations that it can live with: add first, remove in a later merge.
 
-To go back, open the last good one in Vercel's [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments) and select **Instant Rollback**. It takes seconds, and that deployment still has the settings it was built with. **From then on, merges look fine and don't go live**, until a newer deployment is made live with `vercel promote`. An older version also doesn't know what came after it: one from before all agents could be paused lets them go on, and gives Home Connection's own sign-in every tool. Revoke that one on the Machines page first if that matters.
+To go back, open the last good one in Vercel's [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments) and select **Instant Rollback**. It takes seconds, and that deployment still has the settings it was built with. **From then on, merges look fine and don't go live**, until a newer deployment is made live with `vercel promote`. An older version also doesn't know what came after it: one from before all agents could be paused lets them go on, and gives Home Connection's own sign-in every tool. Revoke that one on the Machines page first if that matters. One from before the switches for GitHub's repos doesn't know them, so the tools reach every repo again that the App sees. GitHub's own list still counts.
 
 ### When GitHub's minutes are used up
 

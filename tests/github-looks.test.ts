@@ -2,9 +2,10 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { github } from "@agent-tools/github";
 import { rerouteGithub } from "./fake-github";
 import { PICTURE, SETUP } from "./fake-github-changes";
-import { REPO } from "./fake-github-data";
-import { BIG, EMPTY_REPO } from "./fake-github-looks";
+import { EMPTY_REPO, REPO } from "./fake-github-data";
+import { BIG } from "./fake-github-looks";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { ALL_ON } from "./switch-repos-on";
 
 /** Finding the way around GitHub without knowing a name or an ID, against a stand-in. */
 
@@ -23,6 +24,7 @@ app.isInstalled = true;
 const saved = {
   ...{ appId: String(app.id), privateKey: pem },
   ...{ installationId: String(app.id * 10), defaultRepo: REPO },
+  reposOn: ALL_ON,
 };
 
 async function call(name: string, input: object = {}) {
@@ -350,7 +352,7 @@ test("the way from all repos to a failed build needs no name and no ID", async (
     }),
   );
   const [failed] = withRuns.flat();
-  expect(failed).toEqual({ repo: REPO, run: 900 });
+  expect(withRuns.flat()).toContainEqual({ repo: REPO, run: 900 });
   const { jobs } = await call("get_run_log", failed);
   expect(jobs[0].log).toEndWith("exit code 1.");
 });

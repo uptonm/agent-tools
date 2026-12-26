@@ -6,13 +6,13 @@ For whoever builds it. What Mike gets is in [the spec](specs/all-api-tools.md). 
 
 **In short:** today's 511 tools stay as they are. Next to them, each connector gets one tool for each call of its API that no tool of ours makes yet. Those are made by a generator from the service's own description. They're called **API tools** here.
 
-|                              | A tool made by hand                                                                        | An API tool                                                           |
-| ---------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| Made from                    | Our code, one file each                                                                    | One line of data, made by the generator                               |
-| For a new or a present agent | Those of today follow their column. [A new one is Off](#tools-made-by-hand-that-start-off) | **Off. It never follows a column**                                    |
-| Who gets it                  | Agents and the CLI                                                                         | **Agents through MCP only,** until [UPT-118](specs/cli-identities.md) |
-| Agents find it               | In their list, or with `find_tools`                                                        | Only with `find_tools`, after the ones made by hand                   |
-| Its answer                   | Checked field by field                                                                     | Passed on, with every secret taken out                                |
+|                              | A tool made by hand                                                                        | An API tool                                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Made from                    | Our code, one file each                                                                    | One line of data, made by the generator                                                   |
+| For a new or a present agent | Those of today follow their column. [A new one is Off](#tools-made-by-hand-that-start-off) | **Off. It never follows a column**                                                        |
+| Who gets it                  | Agents and the CLI                                                                         | **Agents only.** On a machine, that takes [a sign-in of its own](specs/cli-identities.md) |
+| Agents find it               | In their list, or with `find_tools`                                                        | Only with `find_tools`, after the ones made by hand                                       |
+| Its answer                   | Checked field by field                                                                     | Passed on, with every secret taken out                                                    |
 
 ## The five rules that make it safe
 
@@ -131,7 +131,7 @@ So an update never turns anything on. A new or changed call waits, and the group
 From now on, every new tool starts Off, also one made by hand. Claude decided that on December 25, for [the tools that workers need most](decisions.md).
 
 - **`startsOff: true` on a tool made by hand:** it's Off for every agent that's there, every new one and every preset, until Mike sets this one tool. It never follows its column. **Reset** takes it back to Off.
-- **On the CLI, one that only looks is there** like today's tools. One that changes something is refused for a machine until UPT-118, with the same words as an API tool, and is in no list and no help.
+- **On the CLI, one that only looks is there** like today's tools. One that changes something is refused for the owner's own sign-in, with the same words as an API tool, and is in no list and no help. An agent with a sign-in of its own goes by its setting.
 - **The connector's row says "2 new, off",** and shows them with one button, **Turn on these 2**, which puts each on its column's setting as it is then.
 - **What an agent may hear stays as it is.** `mayHear` asks whether every Read next to a Write is on Allow. A Read that's Off only because it's new doesn't count there, or every new Read would silence the previews of the tools that are there. One that Mike himself turned off counts.
 - **Tools that are there today don't get the mark,** so nothing changes for them. A test lists the tools without it and fails when a new one comes without it.
@@ -307,15 +307,15 @@ Cloudflare's are its two kinds of `/tokens` and every path with `/oauth`. His ow
 
 ## The CLI
 
-Nothing of this is on the CLI before [UPT-118](specs/cli-identities.md).
+An agent with [a sign-in of its own](specs/cli-identities.md) on a machine gets the same answer from the hosted app as over MCP: its Off, Ask or Allow decides. **Not built yet:** the CLI's own commands to find these tools and to call them. Until then, the CLI's list doesn't have them.
 
-- **`mayCall` refuses a machine every API tool,** in its first line, with: "This tool is only for agents that sign in through MCP, until the CLI can tell an agent from the owner."
-- **No list for a machine has one:** not the one that the CLI gets from the site, and not `tools/list` with a machine's sign-in.
+- **`mayCall` refuses the owner's own sign-in every API tool,** in its first line, and says how an agent gets a sign-in of its own.
+- **No list for that sign-in has one:** not the one that the CLI gets from the site, and not `tools/list` with a machine's sign-in.
 - **The CLI's files have none.** `tests/cli-files.test.ts` gets `packages/api-tools/` and every `packages/<service>/api/` in `SITE_ONLY`. For a hosted connector the whole package is there already.
 - **A local connector's API tools run at home all the same.** The hosted app decides, and sends the finished request through the tunnel: method, path, values and what to leave out. `serve` gets one small runner for that in `packages/internal`, which sends it with `askDevice` to the address that's saved. It needs one release of the CLI, once, and none for an update of a description.
-- **Graphite and text to speech run inside the CLI.** So they get no API tools until UPT-118.
+- **Graphite and text to speech run inside the CLI.** So they get no API tools.
 
-`tests/api-tools-not-on-cli.test.ts` asks through the compiled CLI and with a machine's sign-in over MCP: no list has one, and a call by name is refused.
+`tests/api-tools-not-on-cli.test.ts` asks through the compiled CLI and over MCP with the owner's sign-in: no list has one, and a call by name is refused. With an agent's own sign-in, Off refuses, Ask waits for the owner, and Allow goes on to the service.
 
 ## Tests
 
@@ -391,8 +391,8 @@ What every one of them has:
 | 13  | **Home Assistant** | 20 documented | Its page for the REST API. Each install lists its own services at `/api/services`                               | Our own file for the 20. The hundreds of unofficial commands stay out: 34 of them make keys or end sign-ins. What an install can do is reached by the tool that calls any service, which is there                                                                                                                                                                 |
 | 14  | **Uptime Kuma**    | 100           | None. 87 commands over a socket and 13 addresses, counted in the source of 2.5.13                               | The 13 addresses through our own file. The 87 commands need an open socket and change with each version, so they stay by hand, and the commit lists them                                                                                                                                                                                                          |
 | 15  | **T3 Code**        | 104           | None to download. Its own list of tools                                                                         | **Comes with its own work,** on the branch `platform-agent`: T3 Code becomes a connector like any other, by Mike's word, and the queue goes through `mayCall` like every agent. Until then only `queue` reaches it, through `workers`. On Allow there, an agent can do what Mike can on that machine, and its row says so                                         |
-| 16  | **Graphite**       | 54 commands   | The reference of its program                                                                                    | **After UPT-118.** It runs inside the CLI, where Off doesn't hold                                                                                                                                                                                                                                                                                                 |
-| 17  | **Text to speech** | 39 options    | The program's own help                                                                                          | **After UPT-118,** for the same reason                                                                                                                                                                                                                                                                                                                            |
+| 16  | **Graphite**       | 54 commands   | The reference of its program                                                                                    | **Later.** It runs inside the CLI, where Off doesn't hold                                                                                                                                                                                                                                                                                                         |
+| 17  | **Text to speech** | 39 options    | The program's own help                                                                                          | **Later,** for the same reason                                                                                                                                                                                                                                                                                                                                    |
 
 **UniFi's and Protect's unofficial calls.** Most of our 81 UniFi tools use the console's older API, which UniFi doesn't describe. Others have written it down: `Art-of-WiFi/UniFi-API-client` and `uilibs/uiprotect`. They come as a second commit for each of the two, from a file that we write with a script from those lists. Every tool from it says "Not described by UniFi", and all of them are Writes, unless their path starts with `/stat/` or `/list/`. What a backup holds, and the fields that UniFi marks with `x_`, are hidden already.
 
@@ -436,7 +436,7 @@ Not in these pull requests. Each needs Mike's yes first.
 1. **Keeping a key that a call makes.** The value is saved encrypted, Mike sees it once on the request's page, and the agent gets a name for it. Such a tool is then on Off or Ask, never on Allow, because the request is where the key is shown. The roadmap has this as an idea for Cloudflare's service tokens.
 2. **Using a kept key in another call,** without anybody seeing it, and only in an input that's a secret. A key is then as safe as the place that it's put in.
 3. **The list of rights for each service,** with what each one opens, for one press each.
-4. **The CLI,** and with it Graphite and text to speech, once UPT-118 is live.
+4. **The CLI,** with commands of its own to find these tools and to call them. Then Graphite and text to speech.
 5. **A group that an agent asks for.** `find_tools` could name the groups that are off, and the agent asks Mike for one through Messages.
 
 ## How this was counted

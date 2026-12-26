@@ -13,11 +13,11 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 
 ## Specs
 
-**Every markdown file in `docs/specs` of a repo that GitHub is connected to is a spec.** There's nothing to set up. The repo counts: the site only keeps a copy, for the search.
+**Every markdown file in `docs/specs` of a repo that's on is a spec.** You turn a repo on once, on GitHub's page under Connectors: see [which repos they reach](agent-identities.md#which-repos-they-reach). There's nothing else to set up. The repo counts: the site only keeps a copy, for the search.
 
 ### Reading
 
-- All repos are in one list. What waits for you is on top, then the latest change. Search looks through the whole text and opens the right section.
+- All repos that are on are in one list. When you turn one off, its specs leave the list, and they come back with what you had approved. What waits for you is on top, then the latest change. Search looks through the whole text and opens the right section.
 - On a phone, a bar on top says which section you're in. Tap it for the contents.
 - Every section has its own link, for a task or a message.
 - **A diagram written in Mermaid is drawn,** in its place in the text. **Not built yet:** today you see how it's written.
@@ -54,13 +54,15 @@ Each agent has its own setting for this: Off, Ask or Allow, under Writes for Spe
 - **While all agents are paused,** nothing is saved, and what's in line stays there.
 - **If the repo wants a pull request,** it waits in one until you merge it. It's on top of the list of specs, with its link.
 
-**From the CLI, it always waits for you,** even though the CLI counts as you. Nobody knows yet which agent is behind it. That ends when [agents on machines have sign-ins of their own](cli-identities.md).
+**From the CLI with a sign-in that counts as you, it always waits for you,** because nobody knows which agent is behind it. An agent with [a sign-in of its own](cli-identities.md) is an agent like the others here.
 
 **Saving needs Agent Tools' GitHub app to write** to the repos that have specs. Only your yes or your Allow for Specs uses that. An agent's Writes for GitHub are another row: what it commits with those shows up as changed in the repo.
 
 ### Changed in the repo
 
 Anyone who can push to the repo can change a spec without asking here. The site shows the new text right away, marks the spec in the list, and shows what's different from what you last approved. **Accept it** takes the mark away. **Put it back** makes a new commit with the old text. This never sends you a message.
+
+**On a spec's page, neither button stands out** when it was changed or deleted, so that you don't accept a change by mistake. For a new spec, "Accept it" is blue.
 
 **One press accepts all that waits in a repo:** what's new, changed or deleted. It's on top of the list. In the list, each one says in how many places it changed, and opens to show them.
 
@@ -95,7 +97,7 @@ An agent hands over something to look at, and you get a link that opens it here.
 - **An agent with Reads can open all of them,** also those of other agents. That's intended. On GitHub, so can everybody who can open the repo.
 - **On Ask, you see the whole file before it's saved,** as it's written. So it can have 20,000 characters at most, like every request. That limit only matters when you set an agent to Ask yourself.
 - **On Allow, it's saved at once.** Markdown can have 200,000 characters, as much as this site shows, and HTML 1 MB. Both are Claude's picks.
-- **From the CLI, it's saved at once too,** because the CLI counts as you. A spec waits there, because others build by it.
+- **From the CLI with a sign-in that counts as you, it's saved at once too.** A spec waits there, because others build by it.
 
 ### Versions and deleting
 
@@ -128,7 +130,7 @@ It can still show you something wrong, or keep the page busy until you close it.
 
 ## What it needs first
 
-- GitHub, connected, with the right to write for the repos that have specs or artifacts.
+- GitHub, connected, with the repos that have specs or artifacts turned on, and the right to write there.
 - Approvals that can hold what has no clock, and a Deny that takes a sentence.
 
 ## Not decided yet

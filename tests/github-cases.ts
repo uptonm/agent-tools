@@ -1,3 +1,39 @@
+/** One good call of each of GitHub's tools that look, and what each can't do without. The two others, get_repo and list_repos, need nothing. */
+export const GITHUB_LOOKS: [name: string, input: object, needs: string[]][] = [
+  ["get_pr", { pr: "3" }, ["pull_requests"]],
+  ["list_prs", {}, ["pull_requests"]],
+  ["get_pr_diff", { pr: "3" }, ["pull_requests"]],
+  [
+    "get_pr_checks",
+    { pr: "3" },
+    ["pull_requests", "checks", "statuses", "actions"],
+  ],
+  [
+    "get_summary",
+    { username: "mona" },
+    ["pull_requests", "checks", "statuses", "actions"],
+  ],
+  ["list_pr_files", { pr: "3" }, ["pull_requests"]],
+  ["list_pr_reviews", { pr: "3" }, ["pull_requests"]],
+  ["list_pr_threads", { pr: "3" }, ["pull_requests"]],
+  ["list_issues", {}, ["issues"]],
+  ["get_issue", { issue: "11" }, ["issues"]],
+  ["list_comments", { item: "11" }, ["issues"]],
+  ["list_labels", {}, ["issues"]],
+  ["list_workflows", {}, ["actions"]],
+  ["list_runs", {}, ["actions"]],
+  ["get_run", { run: 900 }, ["actions"]],
+  ["get_run_log", { run: 900 }, ["actions"]],
+  ["list_branches", {}, ["contents"]],
+  ["list_tags", {}, ["contents"]],
+  ["list_commits", {}, ["contents"]],
+  ["get_commit", { commit: "main" }, ["contents"]],
+  ["list_files", {}, ["contents"]],
+  ["get_file", { path: "docs/setup.md" }, ["contents"]],
+  ["list_releases", {}, ["contents"]],
+  ["search_code", { query: "a" }, ["contents"]],
+];
+
 /** One good call of each of GitHub's tools that change something, and what the App needs for it. */
 export const GITHUB_CHANGES: [string, object, string][] = [
   ["create_issue", { title: "A" }, "Issues"],

@@ -1,56 +1,60 @@
 import {
   AppIconTile,
+  Badge,
   Card,
   InlineCode,
   ListRow,
   SectionHeader,
 } from "@agent-tools/design-kit";
-import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
 import { INSTALL_CODE_MINUTES } from "../../../db/install-codes";
-import { listMachines, revokeMachine } from "../../../db/machines";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
-import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import { systemName } from "../../../server/system-name";
-import { ago, dayOf } from "../../../server/time";
+import { ago } from "../../../server/time";
 import { Name } from "../../untrusted";
 import { InstallCommand } from "./install-command";
+import { badgeOf, KIND } from "./kind-words";
+import { listOnMachines, type OnMachine, pageOf } from "./on-machines";
 import styles from "./page.module.css";
-
-async function revoke(form: FormData) {
-  "use server";
-  const userId = await requireOwner();
-  await revokeMachine(userId, z.uuid().parse(form.get("id")));
-  revalidatePath("/machines");
-}
 
 export const metadata = { title: "Machines" };
 
 export default async function Machines() {
-  const machines = await listMachines(await requireOwner());
-  const signedIn = machines.filter(({ revokedAt }) => !revokedAt);
-  const revoked = machines.filter(({ revokedAt }) => revokedAt);
+  const { machines, revoked } = await listOnMachines(await requireOwner());
   return (
     <>
       <PageHeader title="Machines" />
       <Page>
         <div className={styles.sections}>
-          {signedIn.length > 0 && (
+          {machines.length > 0 && (
             <section>
               <SectionHeader
                 title="Signed in"
-                count={signedIn.length}
-                description="Revoke what you don't recognize. It loses access right away."
+                count={machines.length}
+                description="Open a machine to see who's on it, and to revoke a sign-in there. It loses access right away."
               />
               <Card flush>
-                {signedIn.map((machine) => (
-                  <SignedIn key={machine.id} machine={machine} />
+                {machines.map((machine) => (
+                  <SignedIn key={machine.name} machine={machine} />
                 ))}
               </Card>
             </section>
+          )}
+          {machines.length > 0 && (
+            <TitledCard title="What the words mean">
+              <dl className={styles.words}>
+                {Object.values(KIND).map(({ label, tone, means }) => (
+                  <div key={label}>
+                    <dt>
+                      <Badge tone={tone}>{label}</Badge>
+                    </dt>
+                    <dd>{means}</dd>
+                  </div>
+                ))}
+              </dl>
+            </TitledCard>
           )}
           <TitledCard title="Add a machine">
             <div className={styles.add}>
@@ -90,34 +94,45 @@ export default async function Machines() {
   );
 }
 
-function SignedIn({
-  machine: { id, name, system, createdAt, lastSeenAt, isHomeConnection },
-}: {
-  machine: Awaited<ReturnType<typeof listMachines>>[number];
-}) {
-  const about = `${systemName(system)}, since ${dayOf(createdAt)}`;
+const many = (count: number, one: string) =>
+  count === 1 ? `1 ${one}` : `${count} ${one}s`;
+
+/** Who's on a machine, in a few words. */
+function whoIsOn({
+  yours,
+  unnamed,
+  agents,
+  homeConnection,
+}: OnMachine): string {
+  const parts = [
+    yours.length === 1 ? "You" : "",
+    yours.length > 1 ? `${yours.length} sign-ins of yours` : "",
+    // One agent, however many sign-ins count as it.
+    unnamed.length > 0 ? "Unnamed" : "",
+    agents.length > 0 ? many(agents.length, "agent") : "",
+    homeConnection.length > 0 ? "Home Connection" : "",
+  ].filter(Boolean);
+  const last = parts.pop();
+  return parts.length > 0 ? `${parts.join(", ")} and ${last}` : (last ?? "");
+}
+
+/** A machine, by the name that its sign-ins have. Its page has each of them, with a button of its own. */
+function SignedIn({ machine }: { machine: OnMachine }) {
+  const { name, system, kind, lastSeenAt, agents } = machine;
+  const { label, tone } = badgeOf(kind, agents.length);
   return (
     <ListRow
+      href={pageOf(name)}
       lead={<AppIconTile name={name} icon="laptop" size={28} />}
       title={<Name text={name} />}
-      subtitle={isHomeConnection ? `Only for Home Connection. ${about}` : about}
+      subtitle={`${whoIsOn(machine)}. ${systemName(system)}`}
       trail={
-        <span className="ls-time">
-          {lastSeenAt ? ago(lastSeenAt) : "Never used"}
-        </span>
-      }
-      actions={
-        <form action={revoke}>
-          <input type="hidden" name="id" value={id} />
-          <SubmitButton
-            size="sm"
-            variant="danger"
-            working="Revoking…"
-            aria-label={`Revoke ${name}`}
-          >
-            Revoke
-          </SubmitButton>
-        </form>
+        <>
+          <span className="ls-time">
+            {lastSeenAt ? ago(lastSeenAt) : "Never used"}
+          </span>
+          <Badge tone={tone}>{label}</Badge>
+        </>
       }
     />
   );

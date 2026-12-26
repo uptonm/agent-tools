@@ -5,6 +5,7 @@ import { rules, SETUP } from "./fake-github-changes";
 import { HIDDEN_REPO, REPO, repo as repoData } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { GITHUB_CHANGES } from "./github-cases";
+import { ALL_ON } from "./switch-repos-on";
 
 /** Everything that changes something on GitHub, against a stand-in. */
 
@@ -25,7 +26,10 @@ function createApp(permissions: Record<string, string> = PERMISSIONS) {
   const { app, pem } = fake.register({ permissions });
   app.isInstalled = true;
   const credential = { appId: String(app.id), privateKey: pem };
-  return { ...credential, installationId: `${app.id * 10}`, defaultRepo: REPO };
+  return {
+    ...{ ...credential, installationId: `${app.id * 10}`, defaultRepo: REPO },
+    reposOn: ALL_ON,
+  };
 }
 const working = createApp();
 
@@ -616,10 +620,10 @@ test("an App that may only read shows every change, and says which permission it
   }
 });
 
-test("nothing changes in an archived repo, or in one that the App can't see", async () => {
+test("nothing changes in an archived repo, or in one that isn't on", async () => {
   for (const [name, input] of GITHUB_CHANGES) {
     expect(await errorOf(name, { ...input, repo: HIDDEN_REPO })).toBe(
-      `not_found: GitHub has no repo ${HIDDEN_REPO}, or the App can't see it.`,
+      `not_allowed: ${HIDDEN_REPO} isn't switched on for Agent Tools. The owner does that on the Connectors page, under GitHub.`,
     );
   }
   repoData.archived = true;

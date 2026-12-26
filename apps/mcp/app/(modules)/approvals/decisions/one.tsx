@@ -9,13 +9,8 @@ import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { quoted } from "../../../../notify/quoted";
 import { ago } from "../../../../server/time";
-import {
-  Address,
-  ButtonWords,
-  isFolded,
-  Name,
-  Untrusted,
-} from "../../../untrusted";
+import { AgentPlace } from "../../../agent-place";
+import { ButtonWords, isFolded, Name, Untrusted } from "../../../untrusted";
 import { Decision as Deciding } from "../decision";
 import request from "../request.module.css";
 import { choose, dropIt, sayYes, tryItAgain } from "./actions";
@@ -77,8 +72,8 @@ export function OneDecision({
               <Name text={from.name} />
               {asked}
             </span>
-            <span className="ls-sr">at</span>
-            <Address text={from.returnsTo} isWhole />
+            {/* The time is in between, so it starts anew. */}
+            <AgentPlace text={from.returnsTo} isWhole />
           </div>
         ) : (
           <div className={`${styles.who} ${styles.line}`}>
@@ -384,12 +379,7 @@ function Choices({
                   required
                 />
                 {label ?? (from && <Name text={from.name} />)}
-                {from && (
-                  <>
-                    <span className="ls-sr">at</span>
-                    <Address text={from.returnsTo} />
-                  </>
-                )}
+                {from && <AgentPlace text={from.returnsTo} isAfterName />}
               </label>
             }
           >

@@ -94,6 +94,32 @@ export interface InstalledApp extends Shared {
   readonly nextOrigin?: string;
   /** Disconnecting only forgets the installation here. This is where to remove it for real. */
   readonly managePage: string;
+  /** For a service where the user picks here, on its page, what the tools get to. Left out, it's all that the app does. */
+  readonly picks?: Picks;
+}
+
+/** One thing that the app can see at the service, such as a repo. */
+export interface Pickable {
+  /** The service's own, which stays when it gets another name. Without a comma. */
+  readonly id: string;
+  readonly name: string;
+  /** What the user should know about it, in a word: "Archived". */
+  readonly marks: readonly string[];
+}
+
+/**
+ * What the app can see, with a switch for each. Everything starts off, also
+ * what's new there. The service's own list stays the outer limit.
+ */
+export interface Picks {
+  /** What one of them is called: "repo". */
+  readonly noun: string;
+  /** The value that tells the tools what's on: the IDs with commas between them, and empty for nothing. They get it for each call, as it is then. */
+  readonly field: string;
+  /** How many the service can limit a key to. */
+  readonly most: number;
+  /** All that the app can see. For the user's own page, and for nothing else. */
+  list(app: Values, connection: Values): Promise<readonly Pickable[]>;
 }
 
 /** What a service hands out for a sign-in. Plain, so it can also come from the home box. */

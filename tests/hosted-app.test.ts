@@ -8,7 +8,14 @@ import {
 } from "@modelcontextprotocol/client";
 import { Pool } from "pg";
 import { checkConnectorCase } from "./check-connector-case";
-import { createClients, findForm, stateOn, visible, waysOn } from "./clients";
+import {
+  createClients,
+  findForm,
+  machinePage,
+  stateOn,
+  visible,
+  waysOn,
+} from "./clients";
 import { appsOfCases, CONNECTOR_CASES } from "./connector-cases";
 import { EVERY_TOOL } from "./every-part";
 import { OWNER } from "./fake-clerk";
@@ -64,7 +71,9 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect((await listIssues()).stderr).toBe(SIGNED_OUT);
 
   const login = await machine.login();
-  expect(login.stdout).toEndWith(`Signed in as ${hostname()}.\n`);
+  expect(login.stdout).toEndWith(
+    `Signed in as ${hostname()}.\nA call from here counts as you, with no limits.\n`,
+  );
 
   // The machine keeps its own token and nothing else.
   const token = await machine.token();
@@ -140,7 +149,7 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
     }
   }
 
-  await createBrowser(OWNER).submit("/machines", ">Revoke<");
+  await createBrowser(OWNER).submit(machinePage(), ">Revoke<");
   expect(await listIssues()).toEqual({
     exitCode: 1,
     stdout: "",
@@ -592,8 +601,9 @@ test.each([
   "no page opens for %s",
   async (_, visit, pageLeadsTo, buttonLeadsTo) => {
     const machine = await createSignedInMachine();
+    // The button is on the machine's own page.
     const { hidden } = findForm(
-      await (await createBrowser(OWNER).open("/machines")).text(),
+      await (await createBrowser(OWNER).open(machinePage())).text(),
       ">Revoke<",
     );
     const body = new FormData();
@@ -605,7 +615,8 @@ test.each([
     const visits: [string, Parameters<typeof browser.open>[1]?][] = [
       ...PAGES.map((path): [string] => [path]),
       ["/machines", { headers }],
-      ["/machines", { method: "POST", body }],
+      [machinePage(), { headers }],
+      [machinePage(), { method: "POST", body }],
     ];
     expect(PAGES).toContain("/machines");
     for (const [path, init] of visits) {
@@ -655,7 +666,7 @@ describe.each(FROM_CLERK_ITSELF)("a session %s", (_, madeFor) => {
 
   test("gets that only for opening a page: a button does nothing, not even later", async () => {
     const machine = await createSignedInMachine();
-    const page = await (await createBrowser(OWNER).open("/machines")).text();
+    const page = await (await createBrowser(OWNER).open(machinePage())).text();
     const body = new FormData();
     for (const [name, value] of findForm(page, ">Revoke<").hidden) {
       body.append(name, value);
@@ -665,7 +676,7 @@ describe.each(FROM_CLERK_ITSELF)("a session %s", (_, madeFor) => {
       { method: "POST", body },
       { headers: { "sec-fetch-dest": "empty" } },
     ]) {
-      const answer = await browser.open("/machines", init);
+      const answer = await browser.open(machinePage(), init);
       expect(answer.headers.get("location")).toContain("/sign-in");
       expect(answer.headers.get("location")).not.toContain("renew");
     }
@@ -825,10 +836,13 @@ test("the icons and what a shared link shows load without signing in", async () 
 test("no other site can show our pages in a frame, or press a button on them", async () => {
   const machine = await createSignedInMachine();
   const owner = createBrowser(OWNER);
-  const page = await owner.open("/machines");
-  expect(page.headers.get("content-security-policy")).toBe(
-    "frame-ancestors 'none'",
-  );
+  const list = await owner.open("/machines");
+  const page = await owner.open(machinePage());
+  for (const { headers } of [list, page]) {
+    expect(headers.get("content-security-policy")).toBe(
+      "frame-ancestors 'none'",
+    );
+  }
 
   const body = new FormData();
   for (const [name, value] of findForm(await page.text(), ">Revoke<").hidden) {
@@ -836,16 +850,18 @@ test("no other site can show our pages in a frame, or press a button on them", a
   }
   // On our own domain, so the browser would send the owner's cookies along.
   const headers = { origin: "https://other.example.com" };
-  await owner.open("/machines", { method: "POST", body, headers });
+  for (const path of [machinePage(), "/machines"]) {
+    await owner.open(path, { method: "POST", body, headers });
+  }
   expect((await machine.run("--help")).exitCode).toBe(0);
-  await owner.open("/machines", { method: "POST", body });
+  await owner.open(machinePage(), { method: "POST", body });
   expect((await machine.run("--help")).stderr).toBe(SIGNED_OUT);
 });
 
 test("a stranger can't revoke by replaying the owner's form", async () => {
   const machine = await createSignedInMachine();
   const owner = createBrowser(OWNER);
-  const { body } = await owner.submit("/machines", ">Revoke<");
+  const { body } = await owner.submit(machinePage(), ">Revoke<");
   const again = await createSignedInMachine();
   const { rows } = await database.query(
     "select id from machines where revoked_at is null order by created_at desc limit 1",
@@ -853,7 +869,9 @@ test("a stranger can't revoke by replaying the owner's form", async () => {
   body.set("id", rows[0].id);
 
   const stranger = createBrowser("user_stranger");
-  await stranger.open("/machines", { method: "POST", body });
+  for (const path of [machinePage(), "/machines"]) {
+    await stranger.open(path, { method: "POST", body });
+  }
 
   expect((await machine.run("--help")).stderr).toBe(SIGNED_OUT);
   expect((await again.run("--help")).exitCode).toBe(0);

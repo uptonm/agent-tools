@@ -22,7 +22,8 @@ export async function fetchCatalog(login: SavedLogin): Promise<CatalogTool[]> {
  * network after pressing tab. Fetched the first time, if this machine is signed in.
  */
 export async function recentCatalog(): Promise<CatalogTool[]> {
-  const login = await readLogin();
+  // An agent without a sign-in of its own completes nothing, like a machine that's signed out.
+  const login = await readLogin().catch(() => undefined);
   if (!login) return [];
   try {
     return catalogSchema.parse(JSON.parse(await readFile(FILE, "utf8"))).tools;
