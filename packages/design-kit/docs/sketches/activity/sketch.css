@@ -1,0 +1,303 @@
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html,
+body,
+.sketch * {
+  overscroll-behavior: none;
+}
+
+.sketch {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.sketch > .ls-shell {
+  flex: 1;
+}
+
+.brand {
+  color-scheme: dark;
+}
+
+.phone-tabs {
+  display: none;
+}
+
+.activity {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-12);
+  overflow-wrap: anywhere;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-2);
+}
+
+.day.ls-card > .bd {
+  padding: 0;
+}
+
+.day-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+  border-bottom: var(--hairline) solid var(--border-panel);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.day-heading h2 {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.ring {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 2.5;
+}
+
+.ring .track {
+  stroke: var(--success-tint);
+}
+
+.calls {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.call {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 15rem) 5rem;
+  grid-template-areas:
+    "tile deed result time"
+    "tile meta result time"
+    ". details details .";
+  gap: var(--space-4) var(--space-12);
+  align-items: center;
+  padding: var(--space-8) var(--space-12);
+}
+
+.call + .call {
+  border-top: var(--hairline) solid var(--border-panel);
+}
+
+.call:last-child {
+  border-radius: 0 0 var(--radius-10) var(--radius-10);
+}
+
+.call.attention {
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
+}
+
+.tile {
+  grid-area: tile;
+  align-self: start;
+  margin-top: var(--space-2);
+}
+
+.deed {
+  grid-area: deed;
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.actor {
+  font-weight: 600;
+}
+
+.metadata {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.metadata bdi {
+  min-width: 0;
+}
+
+.chip {
+  --channel: var(--info);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-6);
+  border: var(--hairline) solid
+    color-mix(in srgb, var(--channel) 40%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--channel) 14%, transparent);
+  color: var(--channel);
+  font: var(--text-control);
+}
+
+.chip.cli {
+  --channel: var(--violet);
+}
+
+.result {
+  grid-area: result;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-6) var(--space-8);
+  font: var(--text-ui);
+  color: var(--text-muted);
+}
+
+.attention .state {
+  color: var(--info-text);
+}
+
+.warning .state {
+  color: var(--warning-text);
+}
+
+.danger .state {
+  color: var(--danger-text);
+}
+
+.call time {
+  grid-area: time;
+  justify-self: end;
+  color: var(--text-muted);
+  font: var(--text-caption);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.details {
+  grid-area: details;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.sample-input,
+.sample-error {
+  padding: var(--space-2) var(--space-6);
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-4);
+  background: var(--bg-selected);
+  color: var(--text);
+  max-width: 100%;
+}
+
+.sample-input {
+  font: var(--text-code);
+}
+
+.sample-error {
+  font: var(--text-caption);
+}
+
+.retention {
+  padding: 0 var(--space-4) var(--space-12);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.approval-copy {
+  overflow-wrap: anywhere;
+  font: var(--text-body);
+}
+
+.sketch .ls-shell > .frame > .scroll {
+  scrollbar-gutter: stable;
+}
+
+.sketch ::-webkit-scrollbar {
+  width: 10px;
+}
+
+.sketch ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sketch ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  background-clip: padding-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .sketch * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+}
+
+@media (width <= 1000px) {
+  .call {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "tile deed deed"
+      "tile meta meta"
+      ". result time"
+      ". details details";
+  }
+
+  .result {
+    justify-content: flex-start;
+  }
+}
+
+@media (width <= 768px) {
+  .phone-tabs {
+    display: block;
+  }
+
+  .activity {
+    padding: var(--space-8);
+  }
+
+  .filters {
+    gap: var(--space-8);
+  }
+
+  .filters .ls-segment button,
+  .call .review {
+    min-height: var(--touch);
+    min-width: var(--touch);
+  }
+
+  .call {
+    grid-template-rows: auto;
+    grid-template-areas:
+      "tile deed deed"
+      "tile meta meta"
+      "result result time"
+      "details details details";
+    gap: var(--space-6) var(--space-8);
+  }
+
+  .call:not(:has(.details)) {
+    grid-template-areas:
+      "tile deed deed"
+      "tile meta meta"
+      "result result time";
+  }
+}
