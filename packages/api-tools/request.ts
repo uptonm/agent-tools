@@ -5,7 +5,7 @@ import type {
   ApiRequest,
   ApiRoute,
 } from "@agent-tools/internal/api";
-import { postRead, routeShape, safeRead } from "./classify";
+import { postRead, routeShape, runsFreeText, safeRead } from "./classify";
 import { requestValue } from "./input";
 
 const namedRead = (api: ApiConnector, call: ApiCall) =>
@@ -117,8 +117,8 @@ export function requestOf(
   if (
     call.effect === "read" &&
     !safeRead(call) &&
-    !postRead(call, call.title) &&
-    !namedRead(api, call)
+    (runsFreeText(call.inputs) ||
+      (!postRead(call, call.title) && !namedRead(api, call)))
   )
     invalidPath();
   if (!template.startsWith("/") || /[?#\\%]/.test(template)) invalidPath();

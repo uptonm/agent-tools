@@ -14,6 +14,7 @@ import {
   reads,
   routeKey,
   routeShape,
+  runsFreeText,
   safeRead,
 } from "./classify";
 import { type Operation, readOpenApi } from "./read/openapi";
@@ -74,7 +75,13 @@ function matters(next: ApiCall, old: ApiCall): boolean {
     ]);
   return (
     policy(next) !== policy(old) ||
-    old.leavesOut.some((name) => !next.leavesOut.includes(name))
+    old.leavesOut.some((name) => !next.leavesOut.includes(name)) ||
+    old.inputs.some((input) => {
+      const now = next.inputs.find(
+        ({ name, at }) => name === input.name && at === input.at,
+      );
+      return Boolean(input.secret && now && !now.secret);
+    })
   );
 }
 
@@ -148,6 +155,10 @@ export function generate(
   );
   const names = { ...previous?.names };
   const taken = new Set(Object.values(names));
+  for (const group of config.groups) {
+    if (group.mostIs === "ask" && !group.note?.trim())
+      throw new Error(`A group without Allow needs a note: ${group.name}.`);
+  }
   const groups = new Map(config.groups.map((group) => [group.name, group]));
   const ours = new Map(
     config.ours.map((entry) => [routeShape(entry), entry.tools]),
@@ -172,6 +183,8 @@ export function generate(
     const words = groups.get(group);
     if (!words || !group.startsWith(`${service}/`))
       throw new Error(`No group for ${routeKey(op)}.`);
+    if (!/^[a-z0-9/-]+$/.test(group))
+      throw new Error(`A group name is [a-z0-9/-]: ${group}.`);
     return [
       {
         op,
@@ -223,6 +236,16 @@ export function generate(
         leftOut.push({ method: op.method, path: op.path });
         return [];
       }
+      if (
+        op.method === "POST" &&
+        config.readPosts?.some(
+          (route) => route.method === "POST" && route.path === op.path,
+        ) &&
+        runsFreeText(op.inputs)
+      )
+        throw new Error(
+          `${key} runs free text, so it cannot be a Read in readPosts.`,
+        );
       if (
         op.method === "GET" &&
         effect === "read" &&

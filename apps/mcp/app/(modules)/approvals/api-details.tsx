@@ -1,9 +1,4 @@
-import {
-  Badge,
-  CodeBlock,
-  InlineAlert,
-  InlineCode,
-} from "@agent-tools/design-kit";
+import { Badge, InlineAlert, InlineCode } from "@agent-tools/design-kit";
 import type { FoundTool } from "../../../calls/run-tool";
 import { TitledCard } from "../../../design/titled-card";
 import { Untrusted } from "../../untrusted";
@@ -17,6 +12,8 @@ function asText(value: unknown, json: boolean): string {
     return value;
   }
 }
+
+const WHERE = { path: "path", query: "query", body: "body" } as const;
 
 export function ApiDetails({
   found: { toolbox, tool },
@@ -36,10 +33,14 @@ export function ApiDetails({
     /* The refusal on the page explains why. */
   }
   const given = Object(input) as Readonly<Record<string, unknown>>;
+  const leftOut = details.inputs.filter(
+    ({ name }) => given[name] === undefined,
+  );
   return (
     <>
       <p className="ls-help">
-        From {toolbox.label}'s API. Nobody made this tool by hand.
+        From {toolbox.label}'s API. Nobody made this tool by hand. Group:{" "}
+        {details.groupLabel}.
       </p>
       {tool.careful && (
         <p>
@@ -48,27 +49,53 @@ export function ApiDetails({
       )}
       {request && (
         <TitledCard title="Request">
-          <CodeBlock code={request} plain />
+          <Untrusted text={request} whole />
         </TitledCard>
       )}
-      {details.inputs.map(({ name, description, secret, type }) => {
-        const value = given[name];
-        return (
-          <TitledCard title={<InlineCode>{name}</InlineCode>} key={name}>
-            {description && <p className="ls-help">{description}</p>}
-            {value === undefined ? (
-              <p>Left out.</p>
-            ) : secret ? (
-              <p>A secret with {String(value).length} characters.</p>
-            ) : (
-              <Untrusted
-                text={asText(value, type === "array" || type === "object")}
-                whole
-              />
-            )}
-          </TitledCard>
-        );
-      })}
+      {details.inputs.map(
+        ({ name, wireName, at, description, secret, type }) => {
+          const value = given[name];
+          if (value === undefined) return null;
+          return (
+            <TitledCard
+              title={
+                <>
+                  <InlineCode>{wireName ?? name}</InlineCode>
+                  {` · ${WHERE[at]}`}
+                </>
+              }
+              key={`${at}:${name}`}
+            >
+              {description && (
+                <p className="ls-help" style={{ overflowWrap: "anywhere" }}>
+                  {description}
+                </p>
+              )}
+              {secret ? (
+                <p>A secret with {String(value).length} characters.</p>
+              ) : (
+                <Untrusted
+                  text={asText(value, type === "array" || type === "object")}
+                  whole
+                />
+              )}
+            </TitledCard>
+          );
+        },
+      )}
+      {leftOut.length > 0 && (
+        <p className="ls-help">
+          Left out:{" "}
+          {leftOut.map(({ name, wireName, at }, index) => (
+            <span key={`${at}:${name}`}>
+              {index > 0 ? ", " : ""}
+              <InlineCode>{wireName ?? name}</InlineCode>
+              {` (${WHERE[at]})`}
+            </span>
+          ))}
+          .
+        </p>
+      )}
       <TitledCard title="What's there now">
         {preview !== undefined ? (
           <Untrusted text={preview} whole />

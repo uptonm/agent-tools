@@ -131,7 +131,7 @@ async function Allowed({
   const isPaused = pausedSince !== undefined;
   const apiItems = await Promise.all(
     entries.map(async ({ connector }) => {
-      const loaded = await loadApi(connector);
+      const loaded = await loadApi(connector)?.catch(() => undefined);
       if (!loaded) return undefined;
       const groups = groupsFor(loaded, permissions);
       return {
@@ -139,8 +139,10 @@ async function Allowed({
         href: pathFor(id, connector.service),
         tools: loaded.tools.length,
         groups: groups.length,
-        on: groups.filter(({ calls }) =>
-          calls.some((call) => settingFor(permissions, call) !== "off"),
+        on: groups.filter((group) =>
+          group.calls.some(
+            (call) => settingFor(permissions, call, group.mostIs) !== "off",
+          ),
         ).length,
         pending: groups.reduce((sum, { pending }) => sum + pending.length, 0),
       };

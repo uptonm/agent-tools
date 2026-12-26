@@ -104,7 +104,13 @@ export async function logged(
     recordCall({
       ...call,
       errorCode: result.ok ? null : result.error.code,
-      errorMessage: result.ok ? null : storable(result.error.message),
+      errorMessage: result.ok
+        ? null
+        : storable(
+            tool?.fromApi
+              ? result.error.message.slice(0, 2000)
+              : result.error.message,
+          ),
       durationMs,
       approvalId,
     }),
