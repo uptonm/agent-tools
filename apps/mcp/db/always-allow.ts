@@ -1,5 +1,5 @@
 import type { Tool } from "@agent-tools/internal";
-import { change } from "../access/permissions";
+import { change, mayAlwaysAllow } from "../access/permissions";
 import { holdPermissions, replacePermissions } from "./agents";
 import { type SavedRequest, startRequest } from "./approvals";
 import { db } from "./client";
@@ -17,7 +17,7 @@ export const startAndAlwaysAllow = (
     const { userId, agentId, tool } = request;
     const now = await holdPermissions(transaction, userId, agentId);
     if (!now) return undefined;
-    if (approved.fromApi?.mostIs === "ask") return undefined;
+    if (!mayAlwaysAllow(approved)) return undefined;
     const startedAt = await startRequest(request, transaction);
     if (startedAt) {
       const next = change(now, {

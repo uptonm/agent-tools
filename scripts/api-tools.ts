@@ -65,6 +65,10 @@ await Bun.write(
   file("description"),
   `${JSON.stringify(result.description, null, 2)}\n`,
 );
+await Bun.write(
+  join(folder, "odd-reads.json"),
+  `${JSON.stringify(result.oddReads, null, 2)}\n`,
+);
 
 function report(heading: string, lines: readonly string[]) {
   console.log(`${heading} (${lines.length})`);
@@ -80,6 +84,7 @@ console.log(
   `${service}: ${result.calls.length} tools, update ${result.description.update}\n`,
 );
 report("GET or HEAD treated as Writes", result.writeGets);
+report("GET that stays a read with an unusual first word", result.oddReads);
 report("POST treated as Reads", result.readPosts);
 report("Makes a key", result.makesKeys);
 report("Calls left out", result.omitted);

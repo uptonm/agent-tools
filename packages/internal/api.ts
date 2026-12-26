@@ -39,6 +39,7 @@ export interface ApiRead {
   readonly leavesOut: readonly string[];
   readonly needs: readonly string[];
   readonly alternatives?: readonly (readonly string[])[];
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface ApiCall extends ApiRoute, ApiRead {
@@ -89,7 +90,13 @@ export interface ApiConfig {
   /** A GET that names a key, kept because it does not give one out. */
   readonly safe?: readonly ApiNamedRoute[];
   /** A POST that only looks, named by the connector with a reason. */
-  readonly readPosts?: readonly ApiNamedRoute[];
+  readonly readPosts?: readonly (ApiNamedRoute & { readonly method: "POST" })[];
+  /** A GET that changes something, named by the connector with a reason. */
+  readonly writeGets?: readonly (ApiNamedRoute & {
+    readonly method: "GET" | "HEAD";
+  })[];
+  /** Header names from the description that this connector may send. */
+  readonly headers?: readonly string[];
 }
 
 export interface ApiConnector {
