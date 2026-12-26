@@ -1,5 +1,6 @@
 import {
   AppShell,
+  BackLink,
   Badge,
   BottomTabBar,
   BrandMark,
@@ -8,9 +9,7 @@ import {
   CodeBlock,
   ConfirmDialog,
   CountBadge,
-  DropdownMenu,
   Icon,
-  InlineAlert,
   InlineCode,
   ListRow,
   PageHeader,
@@ -87,7 +86,6 @@ const sample: Machine[] = [
 const command =
   "curl -fsSL https://tools.example/install.sh | AGENT_TOOLS_CODE=EXAMPLE sh -s https://tools.example";
 const lifetime = 600;
-const wideLayout = "(min-width: 1200px)";
 
 function Ring({ fraction }: { fraction: number }) {
   return (
@@ -119,124 +117,294 @@ const workerStates: Record<WorkerState, string> = {
   drained: "Drained",
 };
 
+const tones = {
+  available: "success",
+  cordoned: "neutral",
+  draining: "warning",
+  stuck: "danger",
+  drained: "info",
+} as const;
+
+function State({ state }: { state: WorkerState }) {
+  return <Badge tone={tones[state]}>{workerStates[state]}</Badge>;
+}
+
+function Actions({
+  state,
+  change,
+}: {
+  state: WorkerState;
+  change: (state: WorkerState) => void;
+}) {
+  return (
+    <div className="row-actions">
+      {state === "available" && (
+        <Button size="sm" onClick={() => change("cordoned")}>
+          Cordon
+        </Button>
+      )}
+      {(state === "available" || state === "cordoned") && (
+        <Button size="sm" onClick={() => change("draining")}>
+          Drain
+        </Button>
+      )}
+      {state !== "available" && state !== "draining" && (
+        <Button size="sm" onClick={() => change("available")}>
+          Undrain
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Checkpoints({ saved, total }: { saved: number; total: number }) {
+  return (
+    <span className="checkpoint">
+      <Ring fraction={saved / total} />
+      <span>
+        {saved} of {total} checkpoints saved
+      </span>
+    </span>
+  );
+}
+
+function Meta({ machine }: { machine: Machine }) {
+  return (
+    <span className="machine-meta">
+      {systemName(machine.system)}
+      {machine.home && " · Home Connection only"}
+      {machine.since && ` · Since ${machine.since}`}
+      {machine.revoked
+        ? ` · Revoked ${machine.revoked}`
+        : machine.lastUsed
+          ? ` · Used ${machine.lastUsed}`
+          : " · Never used"}
+    </span>
+  );
+}
+
 function MachineRow({
+  machine,
+  change,
+}: {
+  machine: Machine;
+  change: (state: WorkerState) => void;
+}) {
+  const workers = machine.revoked ? undefined : machine.workers;
+  return (
+    <div className={`machine-entry ${workers?.state ?? ""}`}>
+      <a
+        className="machine-link own-name whole"
+        dir="auto"
+        href={`#${machine.name.toLowerCase().replaceAll(" ", "-")}`}
+      >
+        {machine.name}
+      </a>
+      <span className="row-meta">
+        <Meta machine={machine} />
+      </span>
+      {workers && (
+        <>
+          <span className="row-state">
+            <State state={workers.state} />
+          </span>
+          <span className="row-usage">
+            <span>
+              <strong>
+                {workers.busy}/{workers.places}
+              </strong>{" "}
+              places
+            </span>
+            {workers.checkpoints && <Checkpoints {...workers.checkpoints} />}
+          </span>
+          <Actions state={workers.state} change={change} />
+        </>
+      )}
+      <span className="row-next">
+        <Icon name="chevron-right" size={14} />
+      </span>
+    </div>
+  );
+}
+
+type RecordRow = {
+  title: string;
+  detail?: string;
+  status: string;
+  tone: "success" | "danger" | "warning" | "neutral";
+};
+
+function Records({ title, rows }: { title: string; rows: RecordRow[] }) {
+  return (
+    <section className="detail-group" aria-label={title}>
+      <SectionHeader title={title} />
+      <Card flush>
+        {rows.map((row) => (
+          <ListRow
+            key={row.title}
+            title={row.title}
+            subtitle={row.detail}
+            trail={<Badge tone={row.tone}>{row.status}</Badge>}
+          />
+        ))}
+      </Card>
+    </section>
+  );
+}
+
+function MachineDetail({
   machine,
   change,
   revoke,
 }: {
   machine: Machine;
-  change?: (state: WorkerState) => void;
-  revoke?: () => void;
+  change: (state: WorkerState) => void;
+  revoke: () => void;
 }) {
   const workers = machine.revoked ? undefined : machine.workers;
-  const state = workers?.state;
+  const timedOut = workers?.state === "stuck";
+  const drained = workers?.state === "drained";
   const checkpoints = workers?.checkpoints;
-  const used = machine.lastUsed ? `Used ${machine.lastUsed}` : "Never used";
-  const actions = [];
-  if (state === "available") {
-    actions.push({
-      label: "Cordon",
-      description: "Stop new work. Let current work continue.",
-      onSelect: () => change?.("cordoned"),
-    });
-  }
-  if (state === "available" || state === "cordoned") {
-    actions.push({
-      label: "Drain",
-      description: "Cordon and ask running workers to save checkpoints.",
-      onSelect: () => change?.("draining"),
-    });
-  }
-  if (state === "cordoned" || state === "stuck" || state === "drained") {
-    actions.push({
-      label: "Undrain",
-      description: "Allow new work. Skipped runs stay skipped.",
-      onSelect: () => change?.("available"),
-    });
-  }
-
+  const exampleWorkers = [
+    "Build and lint",
+    "Connector integration checks",
+    "Check the CLI package",
+    "Review test results",
+  ];
   return (
-    <div className={`machine-entry ${state ?? ""}`}>
-      <ListRow
-        lead={
-          <Badge
-            tone={workers ? "info" : machine.home ? "success" : "neutral"}
-            icon={machine.home ? "home" : workers ? "terminal" : "laptop"}
-          >
-            {workers ? "T3 worker" : machine.home ? "Home Connection" : "CLI"}
-          </Badge>
-        }
-        title={
-          <span className="own-name whole" dir="auto">
+    <div className="machine-detail">
+      <section className="detail-heading">
+        <div>
+          <h1 className="own-name whole" dir="auto">
             {machine.name}
-          </span>
-        }
-        subtitle={
-          <span dir="auto">
-            {systemName(machine.system)}
-            {machine.since && !machine.revoked && ` · Since ${machine.since}`}
-            {workers && ` · ${used}`}
-          </span>
-        }
-        trail={
-          <span className="machine-state">
-            {state ? workerStates[state] : (machine.revoked ?? used)}
-          </span>
-        }
-        actions={
-          revoke && (
-            <DropdownMenu
-              align="end"
-              width={236}
-              trigger={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  iconEnd="chevron-down"
-                  aria-label={`Manage ${machine.name}`}
-                >
-                  Manage
-                </Button>
-              }
-              items={[
-                ...actions,
-                ...(actions.length ? ["sep" as const] : []),
-                { label: "Revoke access", danger: true, onSelect: revoke },
-              ]}
-            />
-          )
-        }
-      />
-      {workers && (
-        <div className="worker-detail">
-          <span className="worker-places">
-            <strong>
-              {workers.busy} of {workers.places}
-            </strong>{" "}
-            worker places in use
-          </span>
-          {checkpoints && (
-            <span className="worker-checkpoints">
-              <Ring fraction={checkpoints.saved / checkpoints.total} />
-              {checkpoints.saved} of {checkpoints.total} checkpoints saved
-            </span>
-          )}
-          {state === "cordoned" && (
-            <p>
-              Nothing new starts. Scheduled runs are recorded as skipped and
-              won’t catch up.
-            </p>
-          )}
-          {state === "draining" && (
-            <p>Waiting for workers to save. No new work starts.</p>
-          )}
-          {state === "stuck" && (
-            <p>Still cordoned. One worker missed the checkpoint deadline.</p>
-          )}
-          {state === "drained" && (
-            <p>Still cordoned until you choose Undrain.</p>
-          )}
+          </h1>
+          <Meta machine={machine} />
         </div>
+        {workers && (
+          <div className="detail-actions">
+            <State state={workers.state} />
+            <Actions state={workers.state} change={change} />
+          </div>
+        )}
+      </section>
+      {workers && (
+        <>
+          <div className="detail-summary">
+            <span>
+              <strong>
+                {workers.busy} of {workers.places}
+              </strong>{" "}
+              worker places in use
+            </span>
+            {checkpoints && <Checkpoints {...checkpoints} />}
+          </div>
+          <div className="detail-grid">
+            <Records
+              title="Workers"
+              rows={Array.from(
+                { length: checkpoints?.total ?? workers.busy },
+                (_, index): RecordRow => {
+                  const saved = checkpoints && index < checkpoints.saved;
+                  return {
+                    title: exampleWorkers[index] ?? `Worker ${index + 1}`,
+                    detail: saved
+                      ? "Checkpoint saved · Worker stopped"
+                      : "Worker running",
+                    status: saved
+                      ? "Saved"
+                      : timedOut
+                        ? "Timed out"
+                        : checkpoints
+                          ? "Saving"
+                          : "Running",
+                    tone: saved
+                      ? "success"
+                      : timedOut
+                        ? "danger"
+                        : checkpoints
+                          ? "warning"
+                          : "neutral",
+                  };
+                },
+              ).concat(
+                !checkpoints && workers.busy === 0
+                  ? [
+                      {
+                        title: "No workers running",
+                        status: "Idle",
+                        tone: "neutral",
+                      },
+                    ]
+                  : [],
+              )}
+            />
+            {checkpoints && (
+              <Records
+                title="Drain timeline"
+                rows={[
+                  {
+                    title: "Cordon and request checkpoints",
+                    status: "14:20",
+                    tone: "neutral",
+                  },
+                  {
+                    title: `${checkpoints.saved} of ${checkpoints.total} checkpoints saved`,
+                    status: "14:21",
+                    tone: "neutral",
+                  },
+                  {
+                    title: timedOut
+                      ? "Checkpoint deadline passed"
+                      : drained
+                        ? "Drain complete"
+                        : "Checkpoint deadline",
+                    detail: timedOut
+                      ? "Machine stays cordoned until you choose Undrain."
+                      : "New work stays paused until you choose Undrain.",
+                    status: drained ? "14:22" : "14:25",
+                    tone: timedOut ? "danger" : "neutral",
+                  },
+                ]}
+              />
+            )}
+            {workers.state !== "available" && (
+              <div className="skipped-runs">
+                <Records
+                  title="Scheduled runs"
+                  rows={[
+                    {
+                      title: "Refresh connector status",
+                      detail: "Today at 14:30",
+                      status: "Skipped",
+                      tone: "neutral",
+                    },
+                    {
+                      title: "Check for CLI updates",
+                      detail: "Today at 14:45",
+                      status: "Skipped",
+                      tone: "neutral",
+                    },
+                  ]}
+                />
+                <p>
+                  Recorded while cordoned. Skipped runs won’t catch up after
+                  Undrain.
+                </p>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+      {!machine.revoked && (
+        <section className="access-row" aria-label="Machine access">
+          <div>
+            <strong>Machine access</strong>
+            <p>Revoking disconnects this machine immediately.</p>
+          </div>
+          <Button size="sm" variant="danger" onClick={revoke}>
+            Revoke access
+          </Button>
+        </section>
       )}
     </div>
   );
@@ -255,7 +423,6 @@ function Install({
   const remaining = seconds === null ? null : Math.max(0, seconds);
   return (
     <section className="machine-install" aria-label="Add a machine">
-      <SectionHeader title="Add a machine" />
       <Card>
         <div className="install-body">
           <p>
@@ -268,7 +435,7 @@ function Install({
           </p>
           <Button
             variant="primary"
-            size="lg"
+            size="sm"
             icon="terminal"
             loading={making}
             onClick={make}
@@ -326,13 +493,18 @@ export function Machines({ mark }: { mark: string }) {
     view === "ready" ? Date.now() + 8 * 60_000 : null,
   );
   const [now, setNow] = useState(Date.now);
-  const [wide, setWide] = useState(() => matchMedia(wideLayout).matches);
+  const [selected, setSelected] = useState(() => location.hash.slice(1));
   useEffect(() => {
-    const media = matchMedia(wideLayout);
-    const sync = () => setWide(media.matches);
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
+    function sync() {
+      setSelected(location.hash.slice(1));
+      document.querySelector(".frame > .scroll")?.scrollTo(0, 0);
+    }
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
   }, []);
+  const detail = machines.find(
+    (machine) => machine.name.toLowerCase().replaceAll(" ", "-") === selected,
+  );
   useEffect(() => {
     if (expires === null) return;
     const tick = window.setInterval(() => setNow(Date.now()), 1_000);
@@ -390,7 +562,6 @@ export function Machines({ mark }: { mark: string }) {
       );
     }, 4_000);
   }
-  const setupBesideList = wide && machines.length > 0;
   const install = (
     <Install
       making={making}
@@ -436,55 +607,82 @@ export function Machines({ mark }: { mark: string }) {
             }))}
           />
         }
-        header={<PageHeader title="Machines" />}
+        header={
+          detail ? (
+            <PageHeader breadcrumb={<BackLink href="#">Machines</BackLink>} />
+          ) : (
+            <PageHeader title="Machines" />
+          )
+        }
       >
         <div className="machine-content">
-          {signedIn.length > 0 && (
-            <section aria-label="Signed in">
-              <SectionHeader title="Signed in" count={signedIn.length} />
-              {allCordoned && (
-                <div className="cordon-warning">
-                  <InlineAlert
-                    tone="warning"
-                    title="All worker machines are cordoned"
-                  >
-                    Nothing new starts. Scheduled runs are recorded as skipped,
-                    with no catch-up. Undrain a machine to take new work.
-                  </InlineAlert>
-                </div>
+          {detail ? (
+            <MachineDetail
+              machine={detail}
+              change={(state) => changeWorkerState(detail, state)}
+              revoke={() => setRevoke(detail)}
+            />
+          ) : (
+            <>
+              <section aria-label="Signed in">
+                <SectionHeader title="Signed in" count={signedIn.length} />
+                {allCordoned && (
+                  <div className="cordon-warning" role="status">
+                    <Icon name="alert" size={14} />
+                    <p>
+                      <strong>All worker machines cordoned.</strong> Scheduled
+                      runs are skipped with no catch-up.
+                    </p>
+                  </div>
+                )}
+                {signedIn.length > 0 && (
+                  <Card flush>
+                    {signedIn
+                      .slice()
+                      .sort(
+                        (a, b) =>
+                          Number(Boolean(b.workers)) -
+                          Number(Boolean(a.workers)),
+                      )
+                      .map((machine) => (
+                        <MachineRow
+                          key={machine.name}
+                          machine={machine}
+                          change={(state) => changeWorkerState(machine, state)}
+                        />
+                      ))}
+                  </Card>
+                )}
+              </section>
+              <details
+                className="quiet-section"
+                open={
+                  signedIn.length === 0 || view === "ready" || view === "making"
+                }
+              >
+                <summary>Add a machine</summary>
+                {install}
+              </details>
+              {revoked.length > 0 && (
+                <details className="quiet-section">
+                  <summary>
+                    Revoked <CountBadge count={revoked.length} />
+                  </summary>
+                  <Card flush>
+                    {revoked.map((machine) => (
+                      <MachineRow
+                        key={machine.name}
+                        machine={machine}
+                        change={() => {}}
+                      />
+                    ))}
+                  </Card>
+                </details>
               )}
-              <Card flush>
-                {signedIn
-                  .slice()
-                  .sort(
-                    (a, b) =>
-                      Number(Boolean(b.workers)) - Number(Boolean(a.workers)),
-                  )
-                  .map((machine) => (
-                    <MachineRow
-                      key={machine.name}
-                      machine={machine}
-                      change={(state) => changeWorkerState(machine, state)}
-                      revoke={() => setRevoke(machine)}
-                    />
-                  ))}
-              </Card>
-            </section>
-          )}
-          {!setupBesideList && install}
-          {revoked.length > 0 && (
-            <section aria-label="Revoked">
-              <SectionHeader title="Revoked" count={revoked.length} />
-              <Card flush>
-                {revoked.map((machine) => (
-                  <MachineRow key={machine.name} machine={machine} />
-                ))}
-              </Card>
-            </section>
+            </>
           )}
         </div>
       </AppShell>
-      {setupBesideList && <aside className="machine-rail">{install}</aside>}
       {revoke && (
         <ConfirmDialog
           title="Revoke machine access?"
