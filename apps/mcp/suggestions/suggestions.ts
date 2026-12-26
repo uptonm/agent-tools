@@ -38,7 +38,9 @@ import {
   NotNow,
   type Shown,
 } from "../decisions/kind";
+import { quoted } from "../notify/quoted";
 import { note } from "../server/note";
+import { changeInShort } from "../texts/in-short";
 import {
   addChange,
   applyChange,
@@ -117,6 +119,8 @@ type PickRequest = (waiting: readonly OpenSuggestion[]) => string | undefined;
 
 /** When others save or suggest something for the same text at the same moment. */
 const TRIES = 4;
+/** As many characters of an agent's words as a list has room for. */
+const MOST_TOLD = 300;
 /** For all that concerns one text that has changed. */
 const PATIENCE_MS = 10_000;
 
@@ -398,6 +402,10 @@ export function suggestionsFor(home: Home) {
         if (!onlyLooks) await endUnreadable(requestOf(asked, kind));
         return undefined;
       }
+      // What waits there ends with the next look, and nobody can act on it until then.
+      if (onlyLooks && (await home.isClosed?.(asked.userId, first.place))) {
+        return undefined;
+      }
       const current = await home.read(asked.userId, first.place);
       const reading = readingOf(current.text);
       const fits = fitting(reading, waiting).filter(({ after }) =>
@@ -621,6 +629,22 @@ export function suggestionsFor(home: Home) {
 
   const decision = {
     show,
+    told({ title, words, choices = [], details }) {
+      const { theirName, before = "", suggestions = [] } = details ?? {};
+      const name = theirName ? `, called ${quoted(theirName, MOST_TOLD)}` : "";
+      const whys =
+        choices.length > 0 ? choices.map((one) => one.words) : [words];
+      const each = suggestions.map(({ after }, index) => {
+        const why = whys[index];
+        const what = changeInShort(before, after);
+        return why ? `${what} Why: ${quoted(why, MOST_TOLD)}` : what;
+      });
+      const all =
+        each.length > 1
+          ? each.map((one, index) => `Choice ${index + 1}: ${one}`)
+          : each;
+      return { summary: `${title}${name}. ${all.join(" ")}` };
+    },
     stillCounts,
     async yes(asked) {
       const [id, ...others] = seen(asked);

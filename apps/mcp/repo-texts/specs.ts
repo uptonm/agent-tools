@@ -1,6 +1,7 @@
 import { waitUntil } from "@vercel/functions";
 import {
   leaveForLater,
+  listClosed,
   noteSwitched,
   type Shelf,
   SPECS,
@@ -46,7 +47,11 @@ export async function lookAtSpecs(
   const isAll = isThorough || hadLeftovers;
   if (!isAll && changed.length + closed.length === 0) return hasNews;
   const places = new Set(changed.map(placeOf));
-  const repos = new Set(closed);
+  // This look may have asked nobody, and the one that left something knew.
+  const repos = new Set([
+    ...closed,
+    ...(isAll ? await listClosed(specsOf(userId)) : []),
+  ]);
   await specs.textsChanged(
     userId,
     (place) => isAll || places.has(place),

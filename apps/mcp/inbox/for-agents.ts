@@ -7,18 +7,25 @@ import {
   askerOf,
   findDecision,
   type LookedUp,
+  placeOfKind,
   toldOf,
   type Unreadable,
 } from "../decisions/look";
 import { quoted } from "../notify/quoted";
 import { pathOfSpec } from "../repo-texts/address";
-import type { Listed } from "../repo-texts/read";
-import { listUnaccepted, openUnaccepted } from "../repo-texts/unaccepted";
+import type { Listed, Opened } from "../repo-texts/read";
+import {
+  listUnaccepted,
+  openUnaccepted,
+  readUnaccepted,
+} from "../repo-texts/unaccepted";
 import { ownAddress } from "../server/own-address";
 import { lengthOf } from "../server/time";
 import { titleOf } from "../services/words";
+import { beginningOf, changeInShort } from "../texts/in-short";
 import { toolboxes } from "../toolboxes";
 import { listWaiting, type Request } from "./list";
+import { inOrder, nameOfPlace, type Place, placeFor, placeIn } from "./place";
 
 /**
  * What an agent reads of Approvals, once the owner lets it. It has other
@@ -62,11 +69,17 @@ function requestItem(request: Request, tool: Tool | undefined): Item {
   const { id, agentName, agentReturnsTo, createdAt, expiresAt } = request;
   const title = titleOf(request.service, request.tool);
   const action = actionOf(request, tool) ?? (tool && inputsOf(request, tool));
+  const call = action ? `${title}: ${quoted(action, MOST_ACTION)}` : title;
+  const agent = { name: agentName, address: agentReturnsTo };
+  // Then the owner decides about the service's question, and not only about the call.
+  const { question, changedAt } = request;
+  const asks =
+    question && quoted(`${question.title} ${question.message}`, MOST_ACTION);
   return {
     ...{ id, kind: "tool-call", state: "waiting" },
-    askedBy: [{ name: agentName, address: agentReturnsTo }],
-    summary: action ? `${title}: ${quoted(action, MOST_ACTION)}` : title,
-    ...waitingSince(createdAt),
+    askedBy: question ? [{ name: question.from }, agent] : [agent],
+    summary: question ? `${question.from} asks: ${asks} About: ${call}` : call,
+    ...waitingSince(question ? changedAt : createdAt),
     endsAt: expiresAt.toISOString(),
     link: pageOf(id),
   };
@@ -100,7 +113,29 @@ const ACCEPT = {
   deleted: "Accept that a spec was deleted",
 } as const;
 
-function specItem(spec: Listed): Item {
+const NO_TEXT = "Its text can't be shown here.";
+
+/** What's different in it, in a line. */
+function specInShort(
+  { mark }: Listed,
+  { text, approved }: Pick<Opened, "text" | "approved">,
+): string {
+  if (mark === "new") return text ? `It begins: ${beginningOf(text)}` : NO_TEXT;
+  if (mark === "deleted") {
+    return approved ? `It began: ${beginningOf(approved)}` : NO_TEXT;
+  }
+  return text === undefined || approved === undefined
+    ? NO_TEXT
+    : changeInShort(approved, text);
+}
+
+function specItem(
+  spec: Listed,
+  texts: Pick<Opened, "text" | "approved"> = {
+    text: undefined,
+    approved: undefined,
+  },
+): Item {
   const { place, title, repo, path, mark = "changed", by, changedAt } = spec;
   return {
     ...{ id: place, kind: "spec-to-accept", state: "waiting" },
@@ -110,46 +145,81 @@ function specItem(spec: Listed): Item {
         address: `https://github.com/${repo.name}`,
       },
     ],
-    summary: `${ACCEPT[mark]}: ${quoted(title, MOST_ACTION)}, ${quoted(path, MOST_ACTION)} in ${repo.name}`,
+    summary: `${ACCEPT[mark]}: ${quoted(title, MOST_ACTION)}, ${quoted(path, MOST_ACTION)} in ${repo.name}. ${specInShort(spec, texts)}`,
     ...waitingSince(changedAt),
     link: `${ownAddress()}${pathOfSpec(spec)}`,
   };
 }
 
+interface Row {
+  readonly place: Place;
+  readonly item: () => Item | Promise<Item>;
+}
+
 /**
  * All that waits for the owner, in the order of their page, and then the specs
- * that they haven't accepted. `after` is the last one that the caller has: the
- * place of a number would move as soon as something new comes in on top.
+ * that they haven't accepted. `after` is the place where the page before ended.
+ * `without` is a request that isn't in it, because this is the answer to it.
  */
 export async function listPending(
   userId: string,
-  { limit, after }: { readonly limit: number; readonly after?: string },
+  {
+    limit,
+    after,
+    without,
+  }: {
+    readonly limit: number;
+    readonly after?: string | undefined;
+    readonly without?: string | undefined;
+  },
 ) {
   // First, because a suggestion is compared with the copy that this brings up to date.
   const { specs, note } = await listUnaccepted(userId);
   const inbox = await listWaiting(userId, LOOKS);
-  const waiting = await Promise.all(
-    inbox.map((each) => {
-      if ("decision" in each) return decisionItem(each.decision);
-      const { request } = each;
-      if (isLate(request)) return [];
-      return requestItem(request, findToolIn(toolboxes, request.tool)?.tool);
-    }),
+  const waiting = inbox.flatMap((each): Row[] => {
+    if ("decision" in each) {
+      const { decision } = each;
+      const { id, createdAt: at } = decision;
+      const place = placeFor(1, placeOfKind(decision), { id, at });
+      return [{ place, item: () => decisionItem(decision) }];
+    }
+    const { request } = each;
+    const { id, createdAt: at } = request;
+    if (isLate(request) || id === without) return [];
+    const tool = findToolIn(toolboxes, request.tool)?.tool;
+    const place = placeFor(0, 0, { id, at });
+    return [{ place, item: () => requestItem(request, tool) }];
+  });
+  const listed = new Map(
+    specs.map((spec) => [
+      placeFor(2, 0, { id: spec.place, at: spec.changedAt }),
+      spec,
+    ]),
   );
-  const all = [...waiting.flat(), ...specs.map(specItem)];
-  const from =
-    after === undefined ? 0 : all.findIndex(({ id }) => id === after) + 1;
-  if (after !== undefined && from === 0) {
-    throw new ToolError(
-      "not_found",
-      "What after names doesn't wait any more, so nobody can say what comes next. Start again without after.",
-    );
-  }
-  const pending = all.slice(from, from + limit);
-  const hasMore = from + limit < all.length;
+  const all = [
+    ...waiting,
+    ...[...listed].map(([place, spec]) => ({ place, spec })),
+  ].toSorted((one, other) => inOrder(one.place, other.place));
+  const start = after === undefined ? undefined : placeIn(after);
+  const rest = start
+    ? all.filter(({ place }) => inOrder(place, start) > 0)
+    : all;
+  const page = rest.slice(0, limit);
+  const hasMore = rest.length > limit;
+  const last = page.at(-1);
+  // Only of those that are on this page.
+  const texts = await readUnaccepted(
+    userId,
+    page.flatMap((row) => ("spec" in row ? [row.spec] : [])),
+  );
+  const pending = await Promise.all(
+    page.map((row) =>
+      "spec" in row ? specItem(row.spec, texts.get(row.spec)) : row.item(),
+    ),
+  );
   return {
     ...{ pending, total: all.length, hasMore },
-    ...(hasMore && { next: pending.at(-1)?.id }),
+    ...(hasMore && { next: last && nameOfPlace(last.place) }),
     ...(note && { note: `About the specs: ${note}` }),
   };
 }
@@ -183,7 +253,7 @@ async function specInFull(userId: string, place: string) {
     (mark !== "deleted" && text === undefined) ||
     (mark !== "new" && approved === undefined);
   return {
-    ...specItem(spec),
+    ...specItem(spec, spec),
     spec: {
       ...{ repo: repo.name, path, is: mark },
       ...{ approvedText: approved, notApprovedText: text },

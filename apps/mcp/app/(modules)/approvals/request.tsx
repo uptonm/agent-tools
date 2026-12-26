@@ -83,7 +83,7 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
       ? [`What ${question.from} asks`]
       : []),
     ...(action && isFolded(action) ? ["Wants to"] : []),
-    ...(preview && isFolded(preview) ? ["What it would change"] : []),
+    ...(preview && isFolded(preview) ? [previewTitle(found)] : []),
     ...inputs.outOfSight,
   ];
   return (
@@ -143,7 +143,9 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
           {found.tool.effect === "destructive" &&
             "It replaces or removes something. "}
           {found.tool.effect === "read" &&
-            "It only looks, and the agent gets to see what it finds. "}
+            (preview === undefined
+              ? "It only looks, and the agent gets to see what it finds. "
+              : "The agent gets exactly the answer above, and nobody has approved the words in it. ")}
           Approve runs it once, exactly as shown.
         </InlineAlert>
       ) : (
@@ -288,10 +290,13 @@ function Setting({
   );
 }
 
+const previewTitle = ({ tool }: FoundTool) =>
+  tool.effect === "read" ? "What the agent gets" : "What it would change";
+
 function Details({
   title = "What will happen",
   request: { tool, createdAt, status },
-  found: { toolbox },
+  found,
   inputs: { short, long, leftOut },
   preview,
   setting,
@@ -309,7 +314,7 @@ function Details({
         <DescriptionList
           labelWidth={104}
           items={[
-            toolboxFact(toolbox),
+            toolboxFact(found.toolbox),
             ...short,
             ...aboutFacts(tool, createdAt),
             {
@@ -332,7 +337,7 @@ function Details({
         </TitledCard>
       ))}
       {preview !== undefined && (
-        <TitledCard title="What it would change, as things are now">
+        <TitledCard title={`${previewTitle(found)}, as things are now`}>
           <div className={styles.text}>
             <Untrusted text={preview} />
           </div>

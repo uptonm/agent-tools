@@ -284,7 +284,9 @@ export async function look(
     const noted = ifOwn(await noteRepos(turn, repos));
     const archived = repos.filter(({ isArchived }) => isArchived);
     closed = [...noted.gone, ...archived.map(({ id }) => id)];
-    hasNews = noted.gone.some((id) => !noted.before.get(id)?.goneSince);
+    hasNews =
+      noted.gone.some((id) => !noted.before.get(id)?.goneSince) ||
+      archived.some(({ id }) => noted.before.get(id)?.isArchived === false);
     const behind = repos
       .filter((repo) => {
         if (isPartial) return repo.id === only;

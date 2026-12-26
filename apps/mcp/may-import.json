@@ -87,6 +87,7 @@
     "repo-texts/unaccepted",
     "server",
     "services/words",
+    "texts/in-short",
     "toolboxes"
   ],
   "jobs": [
@@ -143,11 +144,13 @@
   "suggestions": [
     "db/suggestions",
     "decisions",
+    "notify/quoted",
     "server/note",
     "texts/compare",
+    "texts/in-short",
     "texts/paragraphs"
   ],
-  "texts": ["server"],
+  "texts": ["notify/quoted", "server"],
   "toolboxes": [
     "inbox/tools",
     "messages/tools",

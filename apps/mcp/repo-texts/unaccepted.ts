@@ -2,6 +2,7 @@ import { waitUntil } from "@vercel/functions";
 import { attempt } from "../server/attempt";
 import { noteOn } from "./for-agents";
 import { settleSoon } from "./leftovers";
+import { openTexts } from "./opened";
 import { type Listed, list, listRepos, type Opened, open } from "./read";
 import { lookOnly, specsOf } from "./specs";
 
@@ -32,6 +33,29 @@ export async function listUnaccepted(
   ]);
   const there = repos.filter(({ goneSince }) => goneSince === null);
   return { specs: specs.filter(waits), note: noteOn(there, looked) };
+}
+
+/** What each of them says in the repo, and what the owner approved last. Undefined for what can't be shown. */
+export async function readUnaccepted(
+  userId: string,
+  specs: readonly Listed[],
+): Promise<Map<Listed, Pick<Opened, "text" | "approved">>> {
+  const shelf = specsOf(userId);
+  const [texts, approved] = await Promise.all([
+    openTexts(shelf, specs, "repo"),
+    openTexts(
+      shelf,
+      specs.map((spec) => ({ ...spec, blob: spec.approvedBlob, spec })),
+      "approved",
+    ),
+  ]);
+  const before = new Map([...approved].map(([{ spec }, text]) => [spec, text]));
+  return new Map(
+    specs.map((spec) => [
+      spec,
+      { text: texts.get(spec), approved: before.get(spec) },
+    ]),
+  );
 }
 
 /** One of them, with what's in the repo and what the owner approved last. */

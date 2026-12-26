@@ -6,6 +6,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  not,
   notInArray,
   or,
   type SQL,
@@ -285,6 +286,21 @@ const inTurn = <Result>(
 export async function listFolders(shelf: Shelf): Promise<Folder[]> {
   const rows = await db().select().from(repoFolders).where(shownRepos(shelf));
   return rows.map(({ userId, folder, ...rest }) => rest);
+}
+
+/** The repos where nothing can be saved, by the last look: GitHub doesn't list them any more, they're archived, or they're off. */
+export async function listClosed(shelf: Shelf): Promise<Set<number>> {
+  const { repoId, goneSince, isArchived } = repoFolders;
+  const rows = await db()
+    .select({ repoId })
+    .from(repoFolders)
+    .where(
+      and(
+        onShelf(repoFolders, shelf),
+        or(isNotNull(goneSince), isArchived, not(isOn(repoFolders))),
+      ),
+    );
+  return new Set(rows.map((row) => row.repoId));
 }
 
 /**

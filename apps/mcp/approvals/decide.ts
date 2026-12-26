@@ -6,9 +6,9 @@ import {
   type ToolContext,
   ToolError,
   type ToolResult,
-  type ToolSummary,
 } from "@agent-tools/internal";
 import { logged } from "../calls/log-call";
+import { markOutside } from "../calls/outside-text";
 import { runTool } from "../calls/run-tool";
 import { startAndAlwaysAllow } from "../db/always-allow";
 import {
@@ -24,7 +24,7 @@ import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
 import { attempt } from "../server/attempt";
 import { note } from "../server/note";
-import { describeCall } from "./describe-call";
+import { type CallSummary, describeCall } from "./describe-call";
 import { type Allowed, findAllowed } from "./look";
 
 /** The one place where the owner's decisions are carried out. Whoever calls this has checked that it's the owner. */
@@ -33,16 +33,16 @@ import { type Allowed, findAllowed } from "./look";
 const TRIES_TO_FINISH = 5;
 
 /** What a call would do as things are now. */
-export interface Description extends Partial<ToolSummary> {
+export interface Description extends CallSummary {
   /** Stands for all of what the owner was shown. Approving takes it back. */
   readonly seen: string;
 }
 
 async function describe(
-  { input, question }: SavedRequest,
+  { id, input, question }: SavedRequest,
   found: Allowed,
 ): Promise<Description> {
-  const summary = await describeCall(found.caller, found, input);
+  const summary = await describeCall(found.caller, found, input, id);
   const seen = createHash("sha256")
     .update(JSON.stringify([found.tool.name, input, summary, question]))
     .digest("hex");
@@ -91,6 +91,8 @@ async function run(
   allowed: Allowed,
   startedAt: string,
   answer: ToolContext["answer"],
+  /** What the owner was shown as the answer. Then the agent gets that, and nothing runs again. */
+  shown: unknown,
 ): Promise<Decision> {
   const { userId, id, tool, input } = request;
   /** Both say for certain that nothing was changed. Any other failure is the end of the request. */
@@ -98,6 +100,7 @@ async function run(
   // It still runs for the agent, and that has no other way in than MCP.
   const result = await logged(allowed.caller, "mcp", tool, input, async () => {
     const result = await attempt(async () => {
+      if (shown !== undefined) return markOutside(shown);
       try {
         return await runTool(allowed.caller, allowed, input, answer);
       } catch (error) {
@@ -143,13 +146,13 @@ async function decide(
     return statusOf(userId, id);
   }
   if (allowed.caller.isPaused) return { status: "paused" };
-  const { seen: now } = await describe(request, allowed);
+  const { seen: now, answer: shown } = await describe(request, allowed);
   if (now !== seen) return { status: "changed" };
   const answer = answerTo(request);
   if (answer === "changed") return { status: "changed" };
   const startedAt = await start(request);
   if (!startedAt) return whyNotStarted(userId, id);
-  return run(request, allowed, startedAt, answer);
+  return run(request, allowed, startedAt, answer, shown);
 }
 
 /** A service's own question needs an answer, and not only a yes to the request. */

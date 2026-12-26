@@ -226,6 +226,10 @@ export async function listWaiting(
     .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
 }
 
+/** Where its kind stands in that order. */
+export const placeOfKind = ({ kind }: Pick<Decision, "kind">): number =>
+  kindNames().indexOf(kind);
+
 /** What the owner answered and isn't carried out yet, newest first. */
 export async function listAnswered(
   userId: string,

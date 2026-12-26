@@ -1,6 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
-import { approvalTools } from "./inbox/tools";
+import { approvalAnswer, approvalTools } from "./inbox/tools";
 import { messageTools } from "./messages/tools";
 import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
@@ -39,6 +39,17 @@ export interface OwnToolbox {
    * that's already in, until the owner decides what each preset gives for it.
    */
   readonly access: "off";
+  /**
+   * For a part whose Reads hand out words that the owner has approved nowhere.
+   * On Ask, they see the whole answer before their yes, and the agent gets
+   * exactly that one: nothing is looked up again. This makes it, of the name
+   * and the input of a tool. `request` is the one that asks, once it's saved.
+   */
+  readonly answerToShow?: (
+    tool: string,
+    input: unknown,
+    about: { readonly userId: string; readonly request: string | undefined },
+  ) => Promise<unknown>;
   readonly tools: readonly Tool[];
 }
 
@@ -84,6 +95,7 @@ const entries: readonly OwnEntry[] = [
     // An exception to what an agent may hear of others: see AGENTS.md.
     readsShow:
       "all that waits for you in full, such as another agent's mail to send, also from what's off here",
+    answerToShow: (...call) => approvalAnswer(...call),
     tools: () => approvalTools,
   },
   {
