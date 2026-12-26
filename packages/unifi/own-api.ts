@@ -42,6 +42,7 @@ const device = z.object({
 const network = z.object({
   id: id.optional(),
   management: z.enum(["GATEWAY", "SWITCH", "UNMANAGED"]),
+  ipv6Configuration: z.unknown().optional(),
   ipv4Configuration: z
     .object({
       hostIpAddress: z.ipv4(),
@@ -51,6 +52,7 @@ const network = z.object({
     .optional(),
 });
 const zone = z.object({ id, name: id, networkIds: z.array(id) });
+const acl = z.object({ id: id.optional(), enabled: z.boolean() });
 const patch = z.strictObject({
   loggingEnabled: z.boolean().optional(),
   reportFlowEnabled: z.boolean().optional(),
@@ -276,15 +278,18 @@ export async function cutsOffHome(
   ).split("/");
   if (version !== "v1" || sites !== "sites" || !site) return true;
   if (collection === "hotspot" && target === "vouchers") return false;
-  // These can change shared paths or references, including traffic to the tunnel.
+  // Reordering changes which rule wins. Existing traffic lists and DNS may
+  // be referenced by shared rules or used to reach the tunnel.
   if (
-    collection === "acl-rules" ||
-    collection === "traffic-matching-lists" ||
     collection === "dns" ||
     collection === "switching" ||
-    (collection === "firewall" && (target === "zones" || item === "ordering"))
+    (collection === "acl-rules" && target === "ordering") ||
+    (collection === "firewall" && item === "ordering")
   )
     return true;
+  if (collection === "traffic-matching-lists") {
+    return request.method !== "POST" || target !== undefined;
+  }
   // In 11.1.65 this PATCH changes only logging and reporting.
   if (
     collection === "firewall" &&
@@ -296,6 +301,24 @@ export async function cutsOffHome(
   }
 
   const read = reader(saved, site);
+  if (collection === "acl-rules") {
+    if (target) {
+      const current = await read.get(`acl-rules/${pathPart(target)}`, acl);
+      if (current.id !== target || current.enabled) return true;
+    }
+    if (request.method === "DELETE") return !target;
+    return checked(acl, json(request.body)).enabled;
+  }
+  if (collection === "firewall" && target === "zones") {
+    // Creating an empty zone attaches no network. A change to an existing
+    // zone can alter how any policy that references it routes traffic.
+    return (
+      request.method !== "POST" ||
+      item !== undefined ||
+      checked(zone.pick({ networkIds: true }), json(request.body)).networkIds
+        .length !== 0
+    );
+  }
   const all = await read.list("clients", clients);
   const own = all.filter((client) => ownClient(ownAddresses, client));
   if (own.length === 0) throw unreadable();
@@ -316,13 +339,24 @@ export async function cutsOffHome(
         )
       );
     case "networks": {
-      const ips = localIps(own);
+      const ips = [
+        ...localIps(own),
+        ...ownAddresses.filter((ip) => ipToNumber(ip) !== null),
+      ];
       const configs = [];
       if (target) {
         configs.push(await networkDetails(read, target));
       }
       if (request.method !== "DELETE")
         configs.push(checked(network, json(request.body)));
+      if (
+        configs.some(({ ipv6Configuration }) => ipv6Configuration != null) &&
+        ownAddresses.some(
+          (ip) => z.ipv6().safeParse(ip).success && !/^fe[89ab]/i.test(ip),
+        )
+      ) {
+        throw unreadable();
+      }
       return configs
         .flatMap(ranges)
         .some((range) => ips.some((ip) => isInSubnet(ip, range)));

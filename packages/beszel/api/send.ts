@@ -1,5 +1,6 @@
-import { sendLocalApi } from "@agent-tools/internal";
+import { ToolError } from "@agent-tools/internal";
 import type { ApiConnector } from "@agent-tools/internal/api";
+import { sendLocalApi } from "@agent-tools/internal/home-api-sender";
 import { z } from "zod";
 import generated from "./calls.json";
 
@@ -22,16 +23,22 @@ const containerInfo = z.object({
 });
 
 export const send: ApiConnector["send"] = async (request, context) => {
-  const { accessToken, password } = await context.keys.read(
-    context.userId,
-    "beszel",
-  );
+  const { address, acceptSelfSigned, accessToken, email, password } =
+    await context.keys.read(context.userId, "beszel");
+  if (!address || (!accessToken && (!email || !password))) {
+    throw new ToolError(
+      "missing_key",
+      "Sign in to Beszel on the Connectors page.",
+    );
+  }
+  const signIn = accessToken ? { accessToken } : { email, password };
   const reply = await sendLocalApi(
     context.userId,
     "beszel",
     generated.calls as ApiConnector["calls"],
     request,
-    ...[accessToken, password].filter((value) => value !== undefined),
+    { address, acceptSelfSigned, ...signIn },
+    ...(accessToken ? [accessToken] : password ? [password] : []),
   );
   if (request.path !== "/api/beszel/containers/info" || !reply.response.ok) {
     return reply;

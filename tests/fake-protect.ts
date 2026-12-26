@@ -155,6 +155,9 @@ export function startFakeProtect() {
     picture: PICTURE as Uint8Array<ArrayBuffer>,
     /** What the official API answers instead of anything else. */
     officialStatus: 200,
+    apiAnswer: undefined as
+      | ((method: string, path: string) => Response | undefined)
+      | undefined,
     armMode: { status: "disabled", armProfileId: "arm2" } as Data,
     hasExternalAlarm: false,
     refusesToArm: false,
@@ -174,6 +177,8 @@ export function startFakeProtect() {
     if (method !== "GET") {
       const body = text ? JSON.parse(text) : null;
       changes.push({ method, path: `integration/v1/${path}`, body });
+      const overridden = state.apiAnswer?.(method, path);
+      if (overridden) return overridden;
       if (path.endsWith("/talkback-session")) {
         const url = "rtp://192.0.2.20:7004";
         return Response.json({ url, codec: "opus", samplingRate: 24_000 });
@@ -186,6 +191,8 @@ export function startFakeProtect() {
       if (path === "arm-profiles/disable") state.armMode.status = "disabled";
       return new Response(null, { status: 204 });
     }
+    const overridden = state.apiAnswer?.(method, path);
+    if (overridden) return overridden;
     if (path === "meta/info") {
       return Response.json({ applicationVersion: "7.4.119" });
     }
