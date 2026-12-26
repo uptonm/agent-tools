@@ -113,13 +113,10 @@ export async function resume() {
   show();
 }
 
-export async function pauseOne(form: FormData) {
-  await setAgentPaused(await requireOwner(), idIn(form), true);
-  show();
-}
-
-export async function resumeOne(form: FormData) {
-  await setAgentPaused(await requireOwner(), idIn(form), false);
+export async function setPause(form: FormData) {
+  const userId = await requireOwner();
+  const action = z.enum(["pause", "resume"]).parse(form.get("pause"));
+  await setAgentPaused(userId, idIn(form), action === "pause");
   show();
 }
 

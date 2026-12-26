@@ -24,7 +24,7 @@ import { ago } from "../../../server/time";
 import { placeRow } from "../../agent-place";
 import { Address, Name } from "../../untrusted";
 import { listEntries } from "../connectors/entries";
-import { disconnect, pause, pauseOne, resumeOne } from "./actions";
+import { disconnect, pause, setPause } from "./actions";
 import { addToClaude } from "./add-to-claude";
 import styles from "./page.module.css";
 import { Paused } from "./paused";
@@ -111,8 +111,8 @@ export default async function Agents() {
               />
               {allowed.length > 0 && (
                 <p className={styles.scope}>
-                  Pausing one agent stops its tool access. Worker starts are
-                  managed on{" "}
+                  Pausing one agent stops its tool access. Workers and scheduled
+                  runs keep going. Manage machine sign-ins on{" "}
                   <TextLink inline href="/machines">
                     Machines
                   </TextLink>
@@ -204,8 +204,13 @@ function Row({
         }
       />
       {!isPaused && !disconnectedAt && (
-        <form action={pausedAt ? resumeOne : pauseOne}>
+        <form action={setPause}>
           <input type="hidden" name="id" value={id} />
+          <input
+            type="hidden"
+            name="pause"
+            value={pausedAt ? "resume" : "pause"}
+          />
           <SubmitButton size="sm" working={pausedAt ? "Resuming…" : "Pausing…"}>
             {pausedAt ? "Resume agent" : "Pause agent"}
           </SubmitButton>
