@@ -82,6 +82,7 @@ export async function requestApproval(
   agent: AgentCaller,
   { toolbox, tool }: FoundTool,
   rawInput: unknown,
+  workerRunId?: string,
 ): Promise<SavedAnswer> {
   const { userId, agentId } = agent;
   const input = cleanInput(tool, rawInput);
@@ -98,11 +99,16 @@ export async function requestApproval(
     agentId,
     service,
     tool: tool.name,
+    workerRunId,
     input,
     connection,
   };
   const same = await findRequestFor(call);
-  if (same) return toAnswer(same);
+  if (same) {
+    return workerRunId && same.status === "waiting"
+      ? save(call, toolbox)
+      : toAnswer(same);
+  }
   // A part of Agent Tools itself has no keys that could be missing.
   if (!isOwn(toolbox)) {
     const { service, fields } = toolbox;
@@ -124,6 +130,7 @@ export async function runUnlessAsked(
   agent: AgentCaller,
   found: FoundTool,
   rawInput: unknown,
+  workerRunId?: string,
 ): Promise<{ output: unknown } | { request: SavedAnswer }> {
   const { userId, agentId } = agent;
   const { toolbox, tool } = found;
@@ -152,6 +159,7 @@ export async function runUnlessAsked(
       agentId,
       service,
       tool: tool.name,
+      workerRunId,
       input,
       connection,
     };

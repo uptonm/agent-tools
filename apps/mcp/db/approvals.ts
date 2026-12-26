@@ -14,6 +14,7 @@ import {
   and,
   desc,
   eq,
+  exists,
   getTableColumns,
   gt,
   inArray,
@@ -29,6 +30,7 @@ import { db } from "./client";
 import { activity } from "./schema/activity";
 import { agents, pauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
+import { runs } from "./schema/queue";
 
 /** Somebody who looks at their phone a few times a day has seen it by then. */
 export const HOURS_TO_DECIDE = 24;
@@ -51,6 +53,7 @@ export interface AskedCall {
   readonly tool: string;
   readonly input: unknown;
   readonly connection: string;
+  readonly workerRunId?: string | null | undefined;
 }
 
 type Row = typeof approvals.$inferSelect;
@@ -161,8 +164,17 @@ export async function saveRequest(
   call: AskedCall,
   asks?: ServiceAsks,
 ): Promise<SameRequest | undefined> {
-  const { userId, agentId, service, tool, input, connection } = call;
-  const row = { id: randomUUID(), userId, agentId, service, tool, connection };
+  const { userId, agentId, service, tool, input, connection, workerRunId } =
+    call;
+  const row = {
+    id: randomUUID(),
+    userId,
+    agentId,
+    service,
+    tool,
+    connection,
+    workerRunId,
+  };
   const encryptedInput = seal(
     key(),
     labelOf(row, "input"),
@@ -180,7 +192,23 @@ export async function saveRequest(
       throw new ToolError("not_allowed", "The owner disconnected this agent.");
     }
     const same = await findSame(transaction, call);
-    if (same) return same;
+    if (same) {
+      // The same still-waiting call may be retried through a live worker run.
+      // Keep its request and decision history, and leave another run's scope alone.
+      if (workerRunId && same.status === "waiting") {
+        await transaction
+          .update(approvals)
+          .set({ workerRunId })
+          .where(
+            and(
+              eq(approvals.id, same.id),
+              isWaiting,
+              isNull(approvals.workerRunId),
+            ),
+          );
+      }
+      return same;
+    }
     const waiting = await transaction.$count(
       approvals,
       and(eq(approvals.agentId, agentId), isWaiting),
@@ -416,13 +444,34 @@ export const startRequest = (
     and(
       sql`${approvals.encryptedQuestion} is not distinct from ${encryptedQuestion}::text`,
       notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
-      notExists(
-        db()
-          .select({ id: agents.id })
-          .from(agents)
-          .where(
-            and(eq(agents.id, approvals.agentId), isNotNull(agents.pausedAt)),
+      or(
+        and(
+          isNull(approvals.workerRunId),
+          notExists(
+            db()
+              .select({ id: agents.id })
+              .from(agents)
+              .where(
+                and(
+                  eq(agents.id, approvals.agentId),
+                  isNotNull(agents.pausedAt),
+                ),
+              ),
           ),
+        ),
+        exists(
+          db()
+            .select({ id: runs.id })
+            .from(runs)
+            .where(
+              and(
+                eq(runs.id, approvals.workerRunId),
+                eq(runs.userId, userId),
+                or(isNull(runs.agentId), eq(runs.agentId, approvals.agentId)),
+                inArray(runs.state, ["works", "asks"]),
+              ),
+            ),
+        ),
       ),
     ),
     database,
@@ -463,6 +512,7 @@ export async function finishRequest(
 export async function fetchAnswer(
   agentId: string,
   id: string,
+  onlyWorker = false,
 ): Promise<
   | { status: ApprovalStatus; tool: string; result: ToolResult | undefined }
   | undefined
@@ -470,7 +520,13 @@ export async function fetchAnswer(
   const [row] = await db()
     .select()
     .from(approvals)
-    .where(and(eq(approvals.id, id), eq(approvals.agentId, agentId)));
+    .where(
+      and(
+        eq(approvals.id, id),
+        eq(approvals.agentId, agentId),
+        onlyWorker ? isNotNull(approvals.workerRunId) : undefined,
+      ),
+    );
   if (!row) return undefined;
   const { status, fetchedAt } = row;
   if (!fetchedAt && status !== "waiting" && status !== "running") {

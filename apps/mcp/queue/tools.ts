@@ -3,7 +3,7 @@ import { z } from "zod";
 import { plansForAgents } from "./overview";
 import { addTask, askToStart, report } from "./report";
 import { MOST_TEXT } from "./text";
-import { REPORT_TOOL } from "./tool-names";
+import { ADD_TASK_TOOL, REPORT_TOOL } from "./tool-names";
 
 const text = () => z.string().trim().min(1);
 
@@ -88,7 +88,7 @@ const reportTool = defineTool({
 });
 
 const addTaskTool = defineTool({
-  name: "tasks_add_task",
+  name: ADD_TASK_TOOL,
   title: "Add a task to your plan",
   description:
     "Only for a worker that the queue started, with the CLI on the machine where it runs. Add a task to the plan of your own run, for work that you found and that isn't yours to do now. The answer says whether it starts by itself or waits for the owner's yes. Needs confirm: true.",

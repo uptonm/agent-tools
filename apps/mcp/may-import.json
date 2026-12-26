@@ -12,6 +12,7 @@
     "db",
     "home-box/call",
     "notify",
+    "queue/tool-names",
     "server",
     "texts/hidden",
     "toolboxes"

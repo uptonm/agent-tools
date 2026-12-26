@@ -7,6 +7,7 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
+import { pausesRequest } from "../access/may-call";
 import { logged } from "../calls/log-call";
 import { markOutside } from "../calls/outside-text";
 import { type FoundTool, runTool } from "../calls/run-tool";
@@ -82,10 +83,12 @@ async function whyNotStarted({
   userId,
   id,
   agentId,
+  workerRunId,
 }: SavedRequest): Promise<Decision> {
   const decision = await statusOf(userId, id);
   if (decision.status !== "waiting") return decision;
-  const isPaused = (await findAgent(userId, agentId))?.isPaused;
+  const agent = await findAgent(userId, agentId);
+  const isPaused = agent && pausesRequest(agent, workerRunId);
   return { status: isPaused ? "paused" : "changed" };
 }
 
@@ -153,7 +156,8 @@ async function decide(
     await endRequest(userId, id, "cancelled");
     return statusOf(userId, id);
   }
-  if (allowed.caller.isPaused) return { status: "paused" };
+  if (pausesRequest(allowed.caller, request.workerRunId))
+    return { status: "paused" };
   const { seen: now, answer: shown } = await describe(request, allowed);
   if (now !== seen) return { status: "changed" };
   const answer = answerTo(request);

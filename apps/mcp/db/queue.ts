@@ -330,25 +330,27 @@ export async function findRun(
   return row && toRun(row);
 }
 
-/** The worker's run ID and machine sign-in may only report on a live run it owns or can claim. */
-export async function canReportRun(
+/** The live run an agent may work on. Spec reads without a run ID prefer a run already assigned to this agent. */
+export async function workerRunFor(
   userId: string,
   agentId: string,
-  id: unknown,
-): Promise<boolean> {
-  if (typeof id !== "string" || !UUID.test(id)) return false;
+  id?: string,
+): Promise<string | undefined> {
+  if (id !== undefined && !UUID.test(id)) return undefined;
   const [run] = await db()
     .select({ id: runs.id })
     .from(runs)
     .where(
       and(
         eq(runs.userId, userId),
-        eq(runs.id, id),
+        id === undefined ? undefined : eq(runs.id, id),
         or(isNull(runs.agentId), eq(runs.agentId, agentId)),
         inArray(runs.state, ["works", "asks"]),
       ),
-    );
-  return run !== undefined;
+    )
+    .orderBy(isNull(runs.agentId), asc(runs.createdAt))
+    .limit(1);
+  return run?.id;
 }
 
 /** Saves the first agent that names a run that can still hear from its worker. */

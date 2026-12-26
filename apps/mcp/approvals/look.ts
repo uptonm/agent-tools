@@ -10,6 +10,7 @@ import {
   readRequest,
   type SavedRequest,
 } from "../db/approvals";
+import { workerRunFor } from "../db/queue";
 import { connectionVersion } from "./connection-version";
 
 /** The calls that wait for the owner. Nothing here answers one: that's `decide.ts`. */
@@ -35,6 +36,12 @@ export async function findAllowed(
   if (!found || !caller) return undefined;
   if (!isAsShown(found.tool, request.input)) return undefined;
   if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
+    return undefined;
+  }
+  if (
+    request.workerRunId &&
+    !(await workerRunFor(userId, agentId, request.workerRunId))
+  ) {
     return undefined;
   }
   const isSame =

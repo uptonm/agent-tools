@@ -20,7 +20,18 @@ import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
-import { MOST_TEXT, NEVER, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
+import {
+  answered,
+  MOST_TEXT,
+  NEVER,
+  NEVER_MAIN,
+  taskOf,
+} from "../apps/mcp/queue/text";
+import {
+  APPROVAL_RESULT_TOOL,
+  WORKER_RUN_TOOLS,
+  WORKER_SPEC_TOOLS,
+} from "../apps/mcp/queue/tool-names";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
@@ -381,12 +392,13 @@ async function machineSignIn() {
       return counted.agentId;
     },
     async call(tool: string, input: object): Promise<ToolResult> {
+      const hasNoConfirm =
+        ["call_tool", "find_tools", ANSWER_TOOL.name].includes(tool) ||
+        WORKER_SPEC_TOOLS.includes(tool);
       const request = new Request(`http://localhost/api/tools/${tool}`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}` },
-        body: JSON.stringify(
-          tool === "call_tool" ? input : { ...input, ...YES },
-        ),
+        body: JSON.stringify(hasNoConfirm ? input : { ...input, ...YES }),
       });
       const response = await app.postTool(request, {
         params: Promise.resolve({ name: tool }),
@@ -1708,6 +1720,27 @@ test("what's said about the specs: which text counts, and a file's own name only
   expect(note({ changed: many })).toContain("5 more of them are in the list");
 });
 
+test("every Agent Tools command in the queue's worker and reader instructions has worker access", async () => {
+  specsAre = { ...ALL_APPROVED, changed: ["77/docs/specs/queue.md"] };
+  const { author, reader } = await reported();
+  const text = [
+    author.text,
+    reader.text,
+    answered({ status: "done", tool: ASK }, randomUUID()),
+  ].join("\n");
+  const commands = new Set(
+    [...text.matchAll(/\bagent-tools ([a-z-]+)(?: ([a-z-]+))?/g)].map(
+      ([, group, action]) =>
+        group === "answer"
+          ? APPROVAL_RESULT_TOOL
+          : `${group}_${action?.replaceAll("-", "_")}`,
+    ),
+  );
+  expect([...commands].sort()).toEqual(
+    [...WORKER_RUN_TOOLS, ...WORKER_SPEC_TOOLS, APPROVAL_RESULT_TOOL].sort(),
+  );
+});
+
 test("silence only tells the owner, once, and nothing gets stopped", async () => {
   const gate = issue("Fix the gate");
   expect(await startPlan()).toBe("done");
@@ -2614,6 +2647,17 @@ test("a paused Unnamed sign-in can report as a worker and reader on its own runs
   const { call, agentId } = await unnamed();
   const elsewhere = await unnamed();
   ok(await elsewhere.call(REPORT, { ...fine(other.id), is: "question" }));
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    { part: "specs", column: "reads", setting: "allow" },
+    { part: "linear", column: "reads", setting: "allow" },
+    { part: "linear", column: "writes", setting: "allow" },
+    { tool: ASK, setting: "ask" },
+  );
+  const unrelated = await call(ASK, { plan: "Twin", repo: REPO });
+  if (unrelated.ok || !unrelated.error.request)
+    throw new Error("It didn't ask.");
   await app.setAgentPaused(OWNER, agentId, true);
   const paused = await call(LIST, {});
   expect(paused).toMatchObject({
@@ -2626,15 +2670,20 @@ test("a paused Unnamed sign-in can report as a worker and reader on its own runs
   expect(await call(REPORT, fine(other.id))).toEqual(paused);
   expect(await call(REPORT, fine(randomUUID()))).toEqual(paused);
   expect(await call("find_tools", { query: "tasks" })).toEqual(paused);
+  const add = { run: worker.id, title: "Another task", description: "Work" };
+  expect(await call(ADD, { ...add, run: other.id })).toEqual(paused);
+  expect(await call("linear_list_teams", {})).toEqual(paused);
   expect(
-    await call(ADD, {
-      run: worker.id,
-      title: "Another task",
-      description: "Work",
+    await call("linear_create_issue", {
+      title: "Connector write",
+      team: "ENG",
     }),
   ).toEqual(paused);
   expect(await call("call_tool", { name: LIST })).toEqual(paused);
   expect(await call(ANSWER_TOOL.name, { request: worker.id })).toEqual(paused);
+  expect(
+    await call(ANSWER_TOOL.name, { request: unrelated.error.request }),
+  ).toEqual(paused);
 
   await app.setAgentPaused(OWNER, muse, true);
   const mcp = await asMuse(REPORT, fine(worker.id));
@@ -2660,12 +2709,16 @@ test("a paused Unnamed sign-in can report as a worker and reader on its own runs
     report: undefined,
   });
   await app.resumeAgents(OWNER);
+  ok(await call("specs_list_specs", {}));
+  ok(await call(ADD, add));
+  expect(issues.some(({ title }) => title === add.title)).toBe(true);
   ok(await call(REPORT, { ...fine(worker.id), pullRequest: pull(3) }));
   expect(await app.findRun(OWNER, worker.id)).toMatchObject({
     agentId,
     state: "read",
   });
   const reader = await readerOf(task);
+  ok(await call("specs_list_specs", {}));
   ok(
     await call("call_tool", {
       name: REPORT,
@@ -2684,11 +2737,46 @@ test("a paused worker's report still follows Off and Ask", async () => {
   expect(await startPlan()).toBe("done");
   const run = await runOf(task);
   const { call, agentId } = await unnamed("off");
+  await app.changePermissions(OWNER, agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "allow",
+  });
   await app.setAgentPaused(OWNER, agentId, true);
   expect(await call(REPORT, fine(run.id))).toEqual(await call(LIST, {}));
   await app.changePermissions(OWNER, agentId, { tool: REPORT, setting: "ask" });
-  expect(errorOf(await call(REPORT, fine(run.id)))).toBe("approval_required");
+  const asked = await call(REPORT, fine(run.id));
+  expect(errorOf(asked)).toBe("approval_required");
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  const later = await call(REPORT, {
+    run: run.id,
+    is: "question",
+    words: "Still open?",
+  });
+  if (later.ok || !later.error.request) throw new Error("It didn't ask.");
   expect(await app.findRun(OWNER, run.id)).toEqual(run);
+  expect(ok(await call(ANSWER_TOOL.name, { request }))).toMatchObject({
+    status: "waiting",
+  });
+  await app.pauseAgents(OWNER);
+  expect(await approveIt(request)).toBe("paused");
+  expect(errorOf(await call(ANSWER_TOOL.name, { request }))).toBe(
+    "not_allowed",
+  );
+  await app.resumeAgents(OWNER);
+  expect(await approveIt(request)).toBe("done");
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    agentId,
+    state: "done",
+  });
+  expect(ok(await call(ANSWER_TOOL.name, { request }))).toMatchObject({
+    status: "done",
+    result: { ok: true },
+  });
+  expect(await approveIt(later.error.request)).toBe("cancelled");
+  expect(await call("specs_list_specs", {})).toEqual(await call(LIST, {}));
+  expect((await app.findAgent(OWNER, agentId))?.isPaused).toBe(true);
 });
 
 test("a run's agent is the only agent that hears anything about it", async () => {

@@ -7,7 +7,7 @@ import {
   TextLink,
 } from "@agent-tools/design-kit";
 import { type ReactNode, useId } from "react";
-import { mayCall } from "../../../access/may-call";
+import { mayCall, pausesRequest } from "../../../access/may-call";
 import { offersAlwaysAllow } from "../../../access/permissions";
 import { describeRequest } from "../../../approvals/decide";
 import { actionOf } from "../../../approvals/look";
@@ -79,7 +79,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
   const { question } = request;
   const agent = await findAgent(request.userId, request.agentId);
   const setting = settingFor(agent, found);
-  const isPaused = agent?.isPaused;
+  const isPaused = agent && pausesRequest(agent, request.workerRunId);
   const action = actionOf(request, found.tool);
   const outOfSight = [
     ...(question && isFolded(question.title)
@@ -127,7 +127,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
         <InlineAlert
           tone="warning"
           title={
-            agent.isIndividuallyPaused
+            agent?.isIndividuallyPaused
               ? "You can't approve it while this agent is paused"
               : "You can't approve it while all agents are paused"
           }
