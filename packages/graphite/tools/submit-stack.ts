@@ -1,7 +1,7 @@
 import { defineTool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act } from "../client";
-import { branchToRead } from "./inputs";
+import { branch, branchToRead } from "./inputs";
 import { withSubmitPreview } from "./submit-preview";
 
 const input = z.strictObject({
@@ -36,6 +36,33 @@ export const previewSubmitTool = defineTool({
   input,
   run: ({ draft }) => submit(draft, "--dry-run"),
 });
+
+export const submitToTrunkTool = withSubmitPreview(
+  defineTool({
+    name: "graphite_submit_to_trunk",
+    description:
+      "Push a branch and its ancestors and submit their pull requests against a named remote trunk.",
+    effect: "destructive",
+    careful: "Sends to other people",
+    input: input.extend({ branch: branchToRead, targetTrunk: branch }),
+    action: ({ targetTrunk }) =>
+      `push and submit the downstack against remote trunk ${targetTrunk}`,
+    run: ({ branch, draft, targetTrunk }) =>
+      act(
+        [
+          "submit",
+          "--no-stack",
+          "--no-edit",
+          "--no-ai",
+          `--target-trunk=${targetTrunk}`,
+          ...(branch ? [`--branch=${branch}`] : []),
+          ...(draft ? ["--draft"] : []),
+        ],
+        120,
+      ),
+  }),
+  "downstack",
+);
 
 const existing = z.strictObject({ branch: branchToRead });
 

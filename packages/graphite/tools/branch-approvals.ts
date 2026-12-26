@@ -1,0 +1,157 @@
+import { type Tool, ToolError } from "@agent-tools/internal";
+import { git } from "../client";
+import { branchAt, branchRevisions } from "../operations/branch-revisions";
+import { pullRequestLine } from "../operations/get-branch";
+import { listBranches } from "../operations/list-branches";
+
+type Target = "branch" | "onto" | "source" | "parent" | "trunk";
+type Change = {
+  targets?: readonly Target[];
+  all?: true;
+  worktree?: true;
+  pr?: true;
+};
+
+const checkout = {};
+const worktree = { worktree: true } as const;
+const repository = { all: true, worktree: true } as const;
+const branch = { targets: ["branch"] } as const;
+const branchAndPr = { ...branch, pr: true } as const;
+
+// A change can rebase other branches in the connected part of its stack.
+const changes: Readonly<Record<string, Change>> = {
+  graphite_checkout_branch: branch,
+  graphite_checkout_trunk: checkout,
+  graphite_go_to_bottom: checkout,
+  graphite_go_to_top: checkout,
+  graphite_go_down: checkout,
+  graphite_go_up: checkout,
+  graphite_abort_operation: repository,
+  graphite_continue_operation: repository,
+  graphite_undo_operation: repository,
+  graphite_absorb_changes: worktree,
+  graphite_delete_branch: branch,
+  graphite_delete_branch_and_close_pr: branchAndPr,
+  graphite_fold_branch: worktree,
+  graphite_fold_stack: worktree,
+  graphite_fold_branch_and_close_pr: { ...worktree, pr: true },
+  graphite_modify_branch: { ...worktree, ...branch },
+  graphite_pop_branch: worktree,
+  graphite_rename_branch: { pr: true },
+  graphite_revert_commit: checkout,
+  graphite_split_branch_by_file: worktree,
+  graphite_squash_branch: worktree,
+  graphite_freeze_branch: branch,
+  graphite_unfreeze_branch: branch,
+  graphite_move_branch: { targets: ["onto", "source"] },
+  graphite_unlink_pr: branchAndPr,
+  graphite_untrack_branch: branch,
+  graphite_get_stack: repository,
+  graphite_restack_branches: branch,
+  graphite_stage_file: worktree,
+  graphite_cherry_pick_commit: worktree,
+  graphite_rebase_branch: { ...branch, ...worktree },
+  graphite_unstage_file: worktree,
+  graphite_restore_file: worktree,
+  graphite_add_trunk: branch,
+  graphite_reset_tracking: repository,
+  graphite_create_branch_on: { targets: ["onto"], ...worktree },
+  graphite_sync_all_trunks: repository,
+  graphite_create_branch: worktree,
+  graphite_track_branch: { targets: ["branch", "parent"] },
+  graphite_restack_stack: branch,
+  graphite_sync_stack: repository,
+  graphite_submit_stack: { pr: true },
+  graphite_merge_stack: { pr: true },
+};
+
+/** Graphite writes that cannot change a branch because of the current checkout. */
+export const branchIndependentWrites: Readonly<Record<string, string>> = {
+  graphite_send_feedback: "Sends the supplied feedback.",
+  graphite_set_setting: "Sets a named CLI preference.",
+  graphite_unset_setting: "Clears a named CLI preference.",
+  graphite_add_legacy_aliases: "Updates CLI aliases.",
+  graphite_reset_aliases: "Resets CLI aliases.",
+  graphite_open_dashboard: "Opens a browser.",
+  graphite_open_docs: "Opens a browser.",
+  graphite_open_pr: "Opens a browser.",
+  graphite_upgrade_cli: "Updates the CLI installation.",
+  graphite_initialize_repository:
+    "Selects an explicitly named trunk in an uninitialized repository.",
+};
+
+async function trackedBranches() {
+  try {
+    return await listBranches();
+  } catch (error) {
+    if (!(error instanceof ToolError && error.code === "not_found"))
+      throw error;
+    return {
+      current: (await git(["branch", "--show-current"])) || null,
+      branches: [],
+    };
+  }
+}
+
+async function branchPreview(input: Record<string, unknown>, change: Change) {
+  const { current, branches } = await trackedBranches();
+  const refs = await branchRevisions();
+  const head = await git(["rev-parse", "--verify", "HEAD"]);
+  if (current && refs.get(current) !== head) {
+    throw new ToolError(
+      "not_allowed",
+      "The checked-out branch changed while reading its revision.",
+    );
+  }
+  const byName = new Map(branches.map((entry) => [entry.name, entry]));
+  const targets = (change.targets ?? [])
+    .map((key) => input[key])
+    .filter((name): name is string => typeof name === "string");
+  const names = new Set(change.all ? refs.keys() : targets);
+  if (current) names.add(current);
+  // Include ancestry plus any descendants that can be restacked. Stop at a
+  // trunk instead of following every other stack based on that trunk.
+  for (const name of names) {
+    const parent = byName.get(name)?.parent;
+    if (parent) names.add(parent);
+    if (!byName.get(name)?.isTrunk) {
+      for (const child of branches)
+        if (child.parent === name) names.add(child.name);
+    }
+  }
+  const lines = [`Checked out: ${current ?? "(detached HEAD)"} @ ${head}`];
+  for (const name of [...names].sort()) {
+    const entry = byName.get(name);
+    const parent = entry?.parent ? ` (parent: ${entry.parent})` : "";
+    lines.push(`${branchAt(refs, name)}${parent}`);
+    if (
+      entry &&
+      !entry.isTrunk &&
+      (change.pr || name === current || targets.includes(name))
+    ) {
+      lines.push(`  ${await pullRequestLine(name)}`);
+    }
+  }
+  if (change.worktree) {
+    const [status, staged] = await Promise.all([
+      git(["status", "--short"]),
+      git(["diff", "--cached", "--raw", "--no-abbrev"]),
+    ]);
+    lines.push("Working tree:", status || "  Clean");
+    if (staged) lines.push("Staged revisions:", staged);
+  }
+  return lines.join("\n");
+}
+
+export function withBranchApproval(tool: Tool): Tool {
+  const change = changes[tool.name];
+  if (!change || tool.localChangePreview) return tool;
+  return {
+    ...tool,
+    async localChangePreview(raw) {
+      tool.check(raw);
+      const input = tool.clean(raw);
+      return { input, preview: await branchPreview(input, change) };
+    },
+  };
+}

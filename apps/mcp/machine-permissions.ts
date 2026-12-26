@@ -74,7 +74,7 @@ function permissionFor(tool: Tool): Tool {
       if (typeof place.snapshot !== "string" || !place.snapshot.trim()) {
         throw new ToolError(
           "invalid_input",
-          "The CLI couldn't verify which Graphite stack and revisions this call would submit.",
+          "The CLI couldn't verify the Graphite branches and revisions this call would change.",
         );
       }
       return {

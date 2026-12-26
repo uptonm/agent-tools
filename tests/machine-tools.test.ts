@@ -13,9 +13,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
-import { machineTools } from "@agent-tools/catalog/machine";
+import {
+  agentMachineTools,
+  machineTools,
+  standaloneTools,
+} from "@agent-tools/catalog/machine";
 import { type Setting, ToolError } from "@agent-tools/internal";
 import { runProgram } from "@agent-tools/internal/program";
+import { branchIndependentWrites } from "../packages/graphite/tools/branch-approvals";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { connectAs } from "./mcp-caller";
@@ -79,6 +84,16 @@ const FAKES: Record<string, string> = {
   say: sayFormats,
   [speaker]: `
     ${speaker === "say" ? sayFormats : ""}
+    const recent = await Bun.file("espeak-1.52").exists();
+    if (args.includes("--help")) {
+      console.log(recent ? "-P <integer>\\n-D Enable deterministic random mode\\n--ssml-break=<percentage>" : "-p <integer>\\n-m Interpret SSML");
+      process.exit(0);
+    }
+    if (!recent && args.some((arg) => /^(?:-P|-D|--ssml-break)/.test(arg))) fail("Unrecognized eSpeak NG 1.51 option.");
+    if (args.includes("--compile-phonemes=voice sources")) {
+      console.log("Compiled fixture");
+      process.exit(0);
+    }
     if (args.includes("--voices") || args.includes("?")) {
       console.log("Fixture Voice");
       process.exit(0);
@@ -98,7 +113,8 @@ const FAKES: Record<string, string> = {
       process.exit(0);
     }
     if (args.includes("nope")) fail("Error: no such voice.");
-    const out = args[args.indexOf("${speaker === "say" ? "-o" : "-w"}") + 1];
+    const out = args.find((arg) => arg.startsWith("-w") && arg.length > 2)?.slice(2)
+      ?? args[args.indexOf("${speaker === "say" ? "-o" : "-w"}") + 1];
     await Bun.write(out, "spoken: " + (await Bun.stdin.text()));`,
   lame: `
     const [from, to] = args.slice(-2);
@@ -166,6 +182,40 @@ async function run(
 }
 const graphite = (command: string, options = {}) =>
   run(["graphite", ...command.split(" ")], options);
+
+test("each Graphite write has a local change preview or an independent action", () => {
+  const independent = [];
+  for (const tool of machineTools) {
+    if (!tool.name.startsWith("graphite_") || tool.effect === "read") continue;
+    const reason = branchIndependentWrites[tool.name];
+    if (tool.localChangePreview) expect(reason).toBeUndefined();
+    else {
+      expect(reason, tool.name).toBeTruthy();
+      independent.push(tool.name);
+    }
+  }
+  expect(independent.sort()).toEqual(
+    Object.keys(branchIndependentWrites).sort(),
+  );
+});
+
+test("the command-reference inventory covers the machine catalog", async () => {
+  const source = await Bun.file(
+    join(import.meta.dir, "../docs/machine-tool-coverage.md"),
+  ).text();
+  const names = new Set(
+    [...source.matchAll(/`((?:graphite|tts)_[a-z_]+)`/g)].map(
+      ([, name]) => name,
+    ),
+  );
+  expect([...names].sort()).toEqual(
+    machineTools.map(({ name }) => name).sort(),
+  );
+  for (const tool of agentMachineTools)
+    expect(tool.startsOff, tool.name).toBe(true);
+  for (const tool of standaloneTools)
+    expect(tool.startsOff, tool.name).toBeUndefined();
+});
 
 test("only the CLI has them", async () => {
   const hosted = new Set(catalog.map(({ name }) => name));
@@ -338,6 +388,15 @@ test("new machine tools require an agent grant, including for CLI search, and As
   const restack = "graphite_restack_branches";
   const phonemes = "tts_transcribe_phonemes";
   const espeak = "tts_render_with_espeak";
+  const newCommands = [
+    "graphite_create_branch_on",
+    "graphite_sync_all_trunks",
+    "graphite_submit_to_trunk",
+    "tts_compile_phonemes_from_directory",
+    "tts_render_with_local_voice",
+    "graphite_pop_branch",
+    "graphite_fold_branch_and_close_pr",
+  ];
   const prCommands = [
     ["comment-on-pr", ["--message=--draft"], "--comment=--draft"],
     [
@@ -477,6 +536,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
           { tool: restack, setting },
           { tool: phonemes, setting },
           { tool: espeak, setting },
+          ...newCommands.map((tool) => ({ tool, setting })),
           { tool: "tts_list_audio_formats", setting },
           { tool: "tts_render_audio", setting },
           ...prCommands.map(([command]) => ({
@@ -652,14 +712,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
       expect(split.calls).toEqual([
         [
           "espeak-ng",
-          "-s175",
           "--stdin",
-          "-a100",
-          "-p50",
-          "-P50",
-          "-g0",
-          "-k0",
-          "-l0",
           "--punct=?!",
           expect.stringMatching(/^-w.*speech\.wav$/),
           "--split=1",
@@ -669,6 +722,126 @@ test("new machine tools require an agent grant, including for CLI search, and As
       expect([...parts.keys()]).toEqual(["speech_01.wav", "speech_02.wav"]);
       expect(await parts.get("speech_02.wav")?.text()).toBe("second WAV");
       expect(await readdir(join(folder, "tmp"))).toEqual([]);
+
+      const renderEspeak = (...options: string[]) =>
+        as(
+          "allow",
+          "tts",
+          "render-with-espeak",
+          "--text=Hello",
+          "--stdout",
+          ...options,
+        );
+      const legacy = await renderEspeak("--markup");
+      expect(legacy.stdout).toBe("spoken: Hello");
+      expect(legacy.calls).toEqual([
+        [
+          "espeak-ng",
+          "--stdin",
+          expect.stringMatching(/^-w.*speech\.wav$/),
+          "-m",
+        ],
+      ]);
+      const unsupported = await renderEspeak(
+        "--pitch-range=32",
+        "--deterministic",
+        "--markup",
+        "--break-scale=75",
+      );
+      expect(unsupported.stderr).toContain(
+        "does not support -P, -D, --ssml-break",
+      );
+      expect(unsupported.calls).toEqual([["espeak-ng", "--help"]]);
+      await writeFile(join(repo, "espeak-1.52"), "");
+      const recent = await renderEspeak(
+        "--pitch-range=0",
+        "--deterministic",
+        "--markup",
+        "--break-scale=75",
+      );
+      expect(recent.stdout).toBe("spoken: Hello");
+      expect(recent.calls).toEqual([
+        ["espeak-ng", "--help"],
+        [
+          "espeak-ng",
+          "--stdin",
+          "-P0",
+          "-D",
+          expect.stringMatching(/^-w.*speech\.wav$/),
+          "-m",
+          "--ssml-break=75",
+        ],
+      ]);
+      await writeFile(
+        join(repo, "fixture.voice"),
+        "name Fixture\nlanguage en\n",
+      );
+      const local = await as(
+        "allow",
+        "tts",
+        "render-with-local-voice",
+        "--text=Hello",
+        "--voice-file=fixture.voice",
+        "--stdout",
+      );
+      expect(local.stdout).toBe("spoken: Hello");
+      expect(local.calls).toEqual([
+        [
+          "espeak-ng",
+          "-vfixture.voice",
+          "-s175",
+          "--stdin",
+          "--load",
+          expect.stringMatching(/^-w.*speech\.wav$/),
+        ],
+      ]);
+      const compiled = await as(
+        "allow",
+        "tts",
+        "compile-phonemes-from-directory",
+        "--source-directory=voice sources",
+        "--confirm",
+      );
+      expect(compiled.exitCode).toBe(0);
+      expect(compiled.calls).toEqual([
+        ["espeak-ng", "--compile-phonemes=voice sources"],
+      ]);
+    }
+
+    for (const [command, flags, expected] of [
+      [
+        "create-branch-on",
+        ["--name=new", "--onto=feat/a", "--message=message"],
+        ["create", "new", "--onto=feat/a", "--message=message", "--no-ai"],
+      ],
+      [
+        "sync-all-trunks",
+        ["--skip-restack"],
+        ["sync", "--all", "--no-restack"],
+      ],
+      [
+        "submit-to-trunk",
+        ["--target-trunk=release", "--branch=b"],
+        [
+          "submit",
+          "--no-stack",
+          "--no-edit",
+          "--no-ai",
+          "--target-trunk=release",
+          "--branch=b",
+        ],
+      ],
+    ] as const) {
+      const result = await as(
+        "allow",
+        "graphite",
+        command,
+        ...flags,
+        "--confirm",
+      );
+      expect(result.stderr, command).toBe("");
+      expect(result.exitCode).toBe(0);
+      expect(result.calls).toEqual([["gt", ...expected, "--no-interactive"]]);
     }
 
     for (const scope of ["current", "tracked", "all-trunks"]) {
@@ -702,6 +875,31 @@ test("new machine tools require an agent grant, including for CLI search, and As
       "--scope=all-trunks",
     );
     expect(plain.calls).toEqual([["gt", "log", "--all", "--no-interactive"]]);
+    const limited = await as(
+      "allow",
+      "graphite",
+      "show-log",
+      "--format=default",
+      "--scope=current",
+      "--steps=2",
+      "--reverse",
+      "--show-untracked",
+    );
+    expect(limited.calls).toEqual([
+      [
+        "gt",
+        "log",
+        "--stack",
+        "--steps=2",
+        "--reverse",
+        "--show-untracked",
+        "--no-interactive",
+      ],
+    ]);
+    const classic = await as("allow", "graphite", "show-log", "--classic");
+    expect(classic.calls).toEqual([
+      ["gt", "log", "short", "--classic", "--no-interactive"],
+    ]);
     for (const scope of ["only", "upstack", "downstack"]) {
       const restacked = await as(
         "allow",
@@ -859,6 +1057,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
     );
     expect(queueReview.preview).toContain(`b @ ${revision} (parent: feat/a)`);
     expect(queueReview.preview).toContain(`c @ ${revision} (parent: feat/a)`);
+    expect(queueReview.preview).toContain("Pull request #71 (Draft)");
     expect(queueReview.preview).not.toContain("other @");
 
     await Bun.$`git -C ${repo} switch -q other`;
@@ -869,10 +1068,10 @@ test("new machine tools require an agent grant, including for CLI search, and As
     expect(refusedQueue.stderr).toContain(
       "stack changed while waiting for approval",
     );
-    expect(refusedQueue.calls).toEqual([
-      ["gt", "state", "--no-interactive"],
-      ["gt", "state", "--no-interactive"],
-    ]);
+    expect(
+      refusedQueue.calls.filter((args) => args[1] === "state"),
+    ).toHaveLength(2);
+    expect(refusedQueue.calls.some((args) => args[1] === "submit")).toBe(false);
     await Bun.$`git -C ${repo} switch -q b`;
 
     const publishCall = as(
@@ -1002,6 +1201,29 @@ test("new machine tools require an agent grant, including for CLI search, and As
       "--rerequest-review",
       "--no-interactive",
     ]);
+    for (const [tool, command, operation] of [
+      ["graphite_pop_branch", "pop-branch", "pop"],
+      ["graphite_fold_branch_and_close_pr", "fold-branch-and-close-pr", "fold"],
+    ] as const) {
+      const revision = (await Bun.$`git -C ${repo} rev-parse c`.text()).trim();
+      const call = as("ask", "graphite", command, "--confirm");
+      const request = await waitFor(tool);
+      const review = await describeRequest(request);
+      if (!review) throw new Error("Missing checkout preview.");
+      expect(review.preview).toContain(`Checked out: c @ ${revision}`);
+      expect(review.preview).toContain("(parent: feat/a)");
+      expect(review.preview).toContain("Pull request #71 (Draft)");
+      await Bun.$`git -C ${repo} switch -q b`;
+      expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+        "done",
+      );
+      const refused = await call;
+      expect(refused.stderr).toContain(
+        "stack changed while waiting for approval",
+      );
+      expect(refused.calls.some((args) => args[1] === operation)).toBe(false);
+      await Bun.$`git -C ${repo} switch -q c`;
+    }
   } finally {
     site.stop(true);
     await stop();

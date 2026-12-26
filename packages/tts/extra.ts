@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -45,23 +45,25 @@ const audioDevice = z
   .max(100)
   .optional()
   .describe("An audio device name or ID. Defaults to the system output.");
+const speechRate = z.int().min(80).max(450).describe("Words per minute.");
 const speech = z.strictObject({
   text,
   voice,
-  rate: z.int().min(80).max(450).default(175).describe("Words per minute."),
+  rate: speechRate.default(175),
 });
 const espeakSpeech = speech.extend({
-  amplitude: z.int().min(0).max(200).default(100),
-  pitch: z.int().min(0).max(99).default(50),
-  pitchRange: z.int().min(0).max(99).default(50),
+  rate: speechRate.optional(),
+  amplitude: z.int().min(0).max(200).optional(),
+  pitch: z.int().min(0).max(99).optional(),
+  pitchRange: z.int().min(0).max(99).optional(),
   wordGap: z
     .int()
     .min(0)
     .max(100)
-    .default(0)
+    .optional()
     .describe("Extra pause in units of 10 milliseconds."),
-  capitals: z.int().min(0).max(99).default(0),
-  lineLength: z.int().min(0).max(255).default(0),
+  capitals: z.int().min(0).max(99).optional(),
+  lineLength: z.int().min(0).max(255).optional(),
   punctuation: z
     .boolean()
     .default(false)
@@ -85,8 +87,22 @@ function macArgs({ voice, rate }: Speech) {
   ];
 }
 
-function linuxArgs({ voice, rate }: Speech) {
-  return [...(voice ? [`-v${voice}`] : []), `-s${rate}`, "--stdin"];
+function linuxArgs({
+  voice,
+  rate,
+}: {
+  voice?: string | undefined;
+  rate?: number | undefined;
+}) {
+  return [
+    ...(voice ? [`-v${voice}`] : []),
+    ...shortOption("-s", rate),
+    "--stdin",
+  ];
+}
+
+function shortOption(flag: string, value: number | undefined) {
+  return value === undefined ? [] : [`${flag}${value}`];
 }
 
 function espeakArgs(values: EspeakSpeech) {
@@ -104,12 +120,12 @@ function espeakArgs(values: EspeakSpeech) {
   } = values;
   return [
     ...linuxArgs(values),
-    `-a${amplitude}`,
-    `-p${pitch}`,
-    `-P${pitchRange}`,
-    `-g${wordGap}`,
-    `-k${capitals}`,
-    `-l${lineLength}`,
+    ...shortOption("-a", amplitude),
+    ...shortOption("-p", pitch),
+    ...shortOption("-P", pitchRange),
+    ...shortOption("-g", wordGap),
+    ...shortOption("-k", capitals),
+    ...shortOption("-l", lineLength),
     ...punctuationArgs(punctuation, punctuationCharacters),
     ...(noFinalPause ? ["-z"] : []),
     ...(deterministic ? ["-D"] : []),
@@ -176,6 +192,22 @@ function spokenText(stdin: string, args: string[]) {
     stdin,
     timeoutSeconds: 120,
   });
+}
+
+async function requireEspeakOptions(options: string[]) {
+  if (!options.length) return;
+  const supported = new Set(
+    (await spokenText("", ["--help"]))
+      .split(/\r?\n/)
+      .map((line) => line.match(/^\s*(-[A-Za-z]|--[a-z-]+)(?=[\s=]|$)/)?.[1]),
+  );
+  const missing = options.filter((option) => !supported.has(option));
+  if (missing.length) {
+    throw new ToolError(
+      "invalid_input",
+      `This eSpeak NG build does not support ${missing.join(", ")}. Use a build that lists these options in espeak-ng --help.`,
+    );
+  }
 }
 
 const nativeFormats = {
@@ -335,7 +367,7 @@ export const ttsExtraTools: readonly Tool[] = [
         .int()
         .min(0)
         .max(500)
-        .default(100)
+        .optional()
         .describe("SSML break duration as a percentage."),
       splitMinutes: z
         .int()
@@ -346,9 +378,14 @@ export const ttsExtraTools: readonly Tool[] = [
           "Start a new WAV at a sentence boundary after this many minutes. Returns a ZIP.",
         ),
     }),
-    run(values) {
+    async run(values) {
       onLinux();
       const { markup, text, breakScale, splitMinutes } = values;
+      if (breakScale !== undefined && !markup)
+        throw new ToolError(
+          "invalid_input",
+          "Enable markup to set the SSML break scale.",
+        );
       if (
         markup &&
         /<\s*[!?]|<\s*(?:[\w-]+:)?(?:audio|lexicon|lookup)\b|\b(?:src|href|uri)\s*=/i.test(
@@ -360,6 +397,11 @@ export const ttsExtraTools: readonly Tool[] = [
           "Use inline speech markup without external resources.",
         );
       }
+      await requireEspeakOptions([
+        ...(values.pitchRange === undefined ? [] : ["-P"]),
+        ...(values.deterministic ? ["-D"] : []),
+        ...(breakScale === undefined ? [] : ["--ssml-break"]),
+      ]);
       return render(
         linux,
         "speech.wav",
@@ -368,7 +410,8 @@ export const ttsExtraTools: readonly Tool[] = [
           ...espeakArgs(values),
           `-w${path}`,
           ...(splitMinutes ? [`--split=${splitMinutes}`] : []),
-          ...(markup ? ["-m", `--ssml-break=${breakScale}`] : []),
+          ...(markup ? ["-m"] : []),
+          ...(breakScale === undefined ? [] : [`--ssml-break=${breakScale}`]),
         ],
         text,
         splitMinutes !== undefined,
@@ -532,5 +575,55 @@ export const ttsExtraTools: readonly Tool[] = [
     input: z.strictObject({}),
     action: () => "compile the eSpeak NG phoneme data",
     run: () => compile("--compile-phonemes"),
+  }),
+  defineTool({
+    name: "tts_compile_phonemes_from_directory",
+    description:
+      "Rebuild eSpeak NG phoneme data from a named local source directory.",
+    effect: "destructive",
+    careful: "Replaces speech engine data",
+    input: z.strictObject({
+      sourceDirectory: z
+        .string()
+        .trim()
+        .min(1)
+        .max(160)
+        .regex(/^[^\0\r\n]+$/),
+    }),
+    action: ({ sourceDirectory }) =>
+      `compile eSpeak NG phoneme data from ${sourceDirectory}`,
+    run: ({ sourceDirectory }) =>
+      compile(`--compile-phonemes=${sourceDirectory}`),
+  }),
+  defineTool({
+    name: "tts_render_with_local_voice",
+    description:
+      "Render speech to WAV with an eSpeak NG voice file from the working directory.",
+    effect: "read",
+    returnsFile: true,
+    privateInputs: ["text"],
+    input: speech.omit({ voice: true }).extend({
+      voiceFile: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,38}$/),
+    }),
+    async run({ text, rate, voiceFile }) {
+      onLinux();
+      const file = await lstat(voiceFile).catch(() => null);
+      if (!file?.isFile())
+        throw new ToolError(
+          "not_found",
+          "Choose a regular voice file in the working directory.",
+        );
+      return render(
+        linux,
+        "speech.wav",
+        "audio/wav",
+        (path) => [
+          ...linuxArgs({ rate, voice: voiceFile }),
+          "--load",
+          `-w${path}`,
+        ],
+        text,
+      );
+    },
   }),
 ];

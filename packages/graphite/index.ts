@@ -1,6 +1,7 @@
 import type { Tool } from "@agent-tools/internal";
+import { withBranchApproval } from "./tools/branch-approvals";
 import { checkBranchTool } from "./tools/check-branch";
-import { createBranchTool } from "./tools/create-branch";
+import { createBranchOnTool, createBranchTool } from "./tools/create-branch";
 import { graphiteExtraTools as extraTools } from "./tools/extra";
 import { getBranchTool } from "./tools/get-branch";
 import { listBranchesTool } from "./tools/list-branches";
@@ -11,15 +12,19 @@ import {
   previewSubmitTool,
   pullRequestTools,
   submitStackTool,
+  submitToTrunkTool,
 } from "./tools/submit-stack";
-import { syncStackTool } from "./tools/sync-stack";
+import { syncAllTrunksTool, syncStackTool } from "./tools/sync-stack";
 import { trackBranchTool } from "./tools/track-branch";
 
 export const graphiteExtraTools: readonly Tool[] = [
   ...extraTools,
   ...pullRequestTools,
   ...stackPublishingTools,
-];
+  createBranchOnTool,
+  syncAllTrunksTool,
+  submitToTrunkTool,
+].map(withBranchApproval);
 
 /** Graphite's gt, on the repository in the current folder. */
 export const graphiteTools: readonly Tool[] = [
@@ -33,4 +38,4 @@ export const graphiteTools: readonly Tool[] = [
   previewSubmitTool,
   submitStackTool,
   mergeStackTool,
-];
+].map(withBranchApproval);

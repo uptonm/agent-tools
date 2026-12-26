@@ -85,6 +85,10 @@ export const graphiteExtraTools: readonly Tool[] = [
         scope: z
           .enum(["current", "tracked", "all-trunks", "all-branches"])
           .default("tracked"),
+        steps: z.int().positive().optional(),
+        reverse: z.boolean().default(false),
+        showUntracked: z.boolean().default(false),
+        classic: z.boolean().default(false),
       })
       .refine(
         ({ format, scope }) =>
@@ -94,8 +98,14 @@ export const graphiteExtraTools: readonly Tool[] = [
             "Graphite's long log shows all branches. Use all-branches with the long format, or choose a tracked scope with the default or short format.",
           path: ["scope"],
         },
-      ),
-    ({ format, scope }) => [
+      )
+      .refine(({ format, scope, steps, reverse, showUntracked, classic }) => {
+        const extra = steps !== undefined || reverse || showUntracked;
+        if (classic) return format === "short" && scope === "tracked" && !extra;
+        if (format === "long") return !extra;
+        return steps === undefined || scope === "current";
+      }, "Long and classic logs ignore extra options. A step limit requires current scope."),
+    ({ format, scope, steps, reverse, showUntracked, classic }) => [
       "log",
       ...(format === "default" ? [] : [format]),
       ...{
@@ -104,6 +114,10 @@ export const graphiteExtraTools: readonly Tool[] = [
         "all-trunks": ["--all"],
         "all-branches": [],
       }[scope],
+      ...(steps === undefined ? [] : [`--steps=${steps}`]),
+      ...(reverse ? ["--reverse"] : []),
+      ...(showUntracked ? ["--show-untracked"] : []),
+      ...(classic ? ["--classic"] : []),
     ],
   ),
   read(
@@ -231,8 +245,8 @@ export const graphiteExtraTools: readonly Tool[] = [
     "graphite_fold_branch",
     "Combine the current branch with its parent and restack descendants.",
     "Rewrites local commits",
-    empty,
-    () => ["fold"],
+    empty.extend({ keepName: z.boolean().default(false) }),
+    ({ keepName }) => ["fold", ...(keepName ? ["--keep"] : [])],
   ),
   change(
     "graphite_fold_stack",
@@ -350,12 +364,19 @@ export const graphiteExtraTools: readonly Tool[] = [
     z.strictObject({
       ref: branch.describe("A branch name or pull request number."),
       remoteUpstack: z.boolean().default(false),
+      checkout: z.boolean().default(false),
+      downstack: z.boolean().default(false),
+      unfrozen: z.boolean().default(false),
+      skipRestack: z.boolean().default(false),
     }),
-    ({ ref, remoteUpstack }) => [
+    ({ ref, remoteUpstack, checkout, downstack, unfrozen, skipRestack }) => [
       "get",
       ref,
-      "--no-checkout",
+      checkout ? "--checkout" : "--no-checkout",
       ...(remoteUpstack ? ["--remote-upstack"] : []),
+      ...(downstack ? ["--downstack"] : []),
+      ...(unfrozen ? ["--unfrozen"] : []),
+      ...(skipRestack ? ["--no-restack"] : []),
     ],
   ),
   withSubmitPreview(

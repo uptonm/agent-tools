@@ -12,3 +12,15 @@ export const syncStackTool = defineTool({
   action: () => "sync every branch with the remote",
   run: () => act(["sync"], 120),
 });
+
+export const syncAllTrunksTool = defineTool({
+  name: "graphite_sync_all_trunks",
+  description:
+    "Sync branches across all configured trunks and optionally restack them.",
+  effect: "destructive",
+  careful: "Updates all trunks",
+  input: z.strictObject({ skipRestack: z.boolean().default(false) }),
+  action: () => "sync all configured trunks and their branches with the remote",
+  run: ({ skipRestack }) =>
+    act(["sync", "--all", ...(skipRestack ? ["--no-restack"] : [])], 120),
+});

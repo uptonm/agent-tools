@@ -1,11 +1,13 @@
 import { ToolError } from "@agent-tools/internal";
-import { git } from "../client";
+import { branchAt, branchRevisions } from "./branch-revisions";
+import { pullRequestLine } from "./get-branch";
 import { listBranches, pickBranch } from "./list-branches";
 
 /** Which refs gt submit can change, including the trunk its first PR targets. */
 export async function submitPreview(
   asked: string | undefined,
   scope: "stack" | "downstack",
+  targetTrunk: string | undefined,
 ) {
   const { current, branches } = await listBranches();
   const branch = pickBranch(asked, current);
@@ -52,34 +54,19 @@ export async function submitPreview(
     pending.push(...(children.get(name) ?? []));
   }
 
-  const refs = await git([
-    "for-each-ref",
-    "--format=%(refname:strip=2) %(objectname)",
-    "refs/heads/",
-  ]);
-  const revisions = new Map(
-    refs.split("\n").map((line) => {
-      const [name = "", revision = ""] = line.split(" ");
-      return [name, revision];
-    }),
-  );
-  const at = (name: string) => {
-    const revision = revisions.get(name);
-    if (!revision)
-      throw new ToolError(
-        "upstream",
-        "A branch in the Graphite stack no longer has a local revision.",
-      );
-    return `${name} @ ${revision}`;
-  };
-  const preview = [
+  const revisions = await branchRevisions();
+  const lines = [
     `Checked out: ${current ?? "(detached HEAD)"}`,
     `Submit ${scope} at: ${branch}`,
-    `Trunk: ${at(ancestor.name)}`,
+    `Trunk: ${branchAt(revisions, ancestor.name)}`,
+    ...(targetTrunk ? [`Remote target trunk: ${targetTrunk}`] : []),
     "Branches to submit:",
-    ...[...affected]
-      .sort()
-      .map((name) => `  ${at(name)} (parent: ${byName.get(name)?.parent})`),
-  ].join("\n");
-  return { branch, preview };
+  ];
+  for (const name of [...affected].sort()) {
+    lines.push(
+      `  ${branchAt(revisions, name)} (parent: ${byName.get(name)?.parent})`,
+    );
+    lines.push(`    ${await pullRequestLine(name)}`);
+  }
+  return { branch, preview: lines.join("\n") };
 }

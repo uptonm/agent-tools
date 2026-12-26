@@ -888,7 +888,8 @@ while you approve the call. For a Graphite read, Approvals shows the captured
 output. The agent gets that exact text after you approve it.
 
 Graphite's extra commands cover repository and stack work, pull requests, and
-local CLI preferences. They use Graphite 1.8.7's command reference. Authenticate
+local CLI preferences. See the [command coverage inventory](machine-tool-coverage.md)
+for Graphite and eSpeak NG. Authenticate
 in Graphite itself. Commands that require a person to use an editor or terminal
 wizard, such as reorder and split by hunk, are still run directly in Graphite.
 Publishing or queuing a stack takes a tracked branch name. On Ask, Approvals
@@ -898,6 +899,9 @@ approval and stops if the checkout or stack changed. `graphite show-log
 --format default` includes worktree paths when Graphite has them. The long log
 requires `--scope all-branches`. Use `graphite restack-branches --scope only`,
 `--scope upstack`, or `--scope downstack` to limit a restack.
+Use `graphite create-branch-on` to name the base, `graphite sync-all-trunks` to
+sync every configured trunk, and `graphite submit-to-trunk` to name the remote
+base for a downstack submission.
 
 The speech commands use macOS `say` or Linux `espeak-ng`. Native audio output
 and playback work on both. Audio device and format listing and AUNetSend use
@@ -908,6 +912,10 @@ On Linux, `tts render-with-espeak --punctuation-characters '?!'` speaks just
 those marks. `--split-minutes` returns a ZIP of numbered WAVs, split at sentence
 boundaries. `tts transcribe-phonemes --tie default` joins multi-letter phonemes
 with eSpeak NG's default tie character.
+`tts render-with-local-voice` uses a voice file from the working directory, and
+`tts compile-phonemes-from-directory` builds from a named source directory.
+Pitch range, deterministic synthesis, and custom SSML break timing require an
+eSpeak NG build that advertises those options.
 On macOS, use `tts list-audio-formats --format m4a --list bit-rates` to look up
 bit rates before setting the encoding, bit rate or quality with
 `tts render-audio`.

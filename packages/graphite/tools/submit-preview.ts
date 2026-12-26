@@ -14,6 +14,7 @@ export function withSubmitPreview(
       const { branch, preview } = await submitPreview(
         branchToRead.parse(input.branch),
         scope,
+        branchToRead.parse(input.targetTrunk),
       );
       return { preview, input: { ...input, branch } };
     },
