@@ -213,8 +213,7 @@ test("a connector without a default doesn't build, and neither does a change wit
     action: () => "do something",
     run: async () => ({}),
   });
-  // @ts-expect-error: only a change has them.
-  defineTool({
+  const read = defineTool({
     name: "linear_peek",
     description: "",
     effect: "read",
@@ -222,6 +221,7 @@ test("a connector without a default doesn't build, and neither does a change wit
     input: z.strictObject({}),
     run: async () => ({}),
   });
+  expect(read.careful).toBe("Shows a lot");
 });
 
 test("every tool belongs to one connector, and only Google counts as three", () => {

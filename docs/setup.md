@@ -608,6 +608,42 @@ Leave the rest empty, so they use the sign-ins that are there. The ID has to be 
 
 It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
 
+### Cached provider limits on Boris
+
+`t3_usage_limits` is Off for every agent. On **Agents**, open Akira, expand **T3 Code**, and set **Read cached usage limits** to **Allow**. Connect T3 Code as above and use a current Home Connection on the same machine. T3 Code must be running at v0.1.18 or newer, with the same version of `t3` available to its Unix user.
+
+Home Connection uses its own Unix user. Set up a Unix socket on Boris so it can run just the official `t3 usage limits` command as T3 Code's user. This command reads the cache with a temporary one-minute read session. Each result has the quota's checked time. T3 Code may report one snapshot for several instances that use the same account, and it may omit an instance label.
+
+Save `/etc/systemd/system/agent-tools-t3-usage.socket` with these contents:
+
+```ini
+[Socket]
+ListenStream=/run/agent-tools-t3-usage.sock
+Accept=yes
+SocketUser=agent-tools
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
+```
+
+Save `/etc/systemd/system/agent-tools-t3-usage@.service` with these contents. Use the actual T3 Code Unix user and the absolute path to its `t3` executable. If that server has a custom data directory, append `--base-dir /absolute/path` to `ExecStart`.
+
+```ini
+[Service]
+Type=exec
+User=t3code
+ExecStart=/home/t3code/.local/bin/t3 usage limits
+StandardInput=null
+StandardOutput=socket
+StandardError=null
+RuntimeMaxSec=25s
+NoNewPrivileges=yes
+```
+
+Run `sudo systemctl daemon-reload` and `sudo systemctl enable --now agent-tools-t3-usage.socket` on Boris. Upgrade Home Connection there if its page says the CLI is older than the app.
+
 ## Home Connection
 
 Local tools, such as Home Assistant's, run on a machine at home. The hosted app reaches it through Home Connection, which is a Cloudflare Tunnel. Two locks protect it: a Cloudflare Access service token, and a token of our own that only the two sides know. Everything sent is also encrypted with ours, so Cloudflare can't read the connectors' keys.

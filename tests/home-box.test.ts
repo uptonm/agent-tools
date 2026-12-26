@@ -9,6 +9,7 @@ import {
 } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
+import { createServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createAgents } from "./agent";
+import { createAgent } from "./agent-client";
 import { checkConnectorCase } from "./check-connector-case";
 import { buildEditedCli, startServe } from "./cli-binary";
 import {
@@ -37,10 +39,12 @@ import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import { ACCESS, REFRESH } from "./fake-home-assistant-sign-in";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
+import { T3_CODE_ADDRESS } from "./fake-t3-code";
 import { HOME_LAB_CASES } from "./home-lab-cases";
 import { startLocalStack } from "./local-stack";
 import { freePort } from "./postgres";
 import { saveField } from "./save-field";
+import { ACCOUNT_TEXT, PROJECTED_USAGE, USAGE_REPORT } from "./t3-usage-data";
 
 /**
  * The whole way: the compiled CLI or an MCP client, the hosted app, a stand-in
@@ -928,6 +932,117 @@ test("a self-signed certificate works only once it's accepted", async () => {
   await saveAssistant({});
   await connectAssistant();
 });
+
+test("an agent only gets cached T3 usage over MCP after its own Allow", async () => {
+  const owner = createBrowser(OWNER);
+  const { response } = await owner.submit(
+    pageOf("T3 Code"),
+    ">Connect T3 Code<",
+    {
+      address: T3_CODE_ADDRESS,
+    },
+  );
+  const approved = stack.t3Code.approve(
+    new URL(response.headers.get("location") ?? ""),
+  );
+  await clients.comeBack(
+    owner,
+    "t3-code",
+    Object.fromEntries(approved.searchParams),
+  );
+
+  const agent = createAgent(stack, { name: "Akira" });
+  await agent.signIn();
+  await agent.connect();
+  const {
+    rows: [row],
+  } = await database.query("select id from agents where client_id = $1", [
+    agent.clientId,
+  ]);
+  const name = "t3_usage_limits";
+  const page = `/agents/${row.id}`;
+  await owner.submit(page, ">Allow<");
+  await owner.submit(page, 'name="reads:t3-code"', {
+    "reads:t3-code": "allow",
+  });
+  const call = (input: Record<string, unknown> = {}) =>
+    agent.call("call_tool", { name, input });
+  expect((await call()).text).toStartWith("not_allowed:");
+  expect((await agent.call("find_tools", { query: name })).text).not.toContain(
+    `"name": "${name}"`,
+  );
+  expect(cloudflare.seen).toEqual([]);
+
+  const path = join(stack.folder, "usage.sock");
+  const cli = await buildEditedCli(
+    join(stack.folder, "t3-usage"),
+    async (repo) => {
+      const file = join(
+        repo,
+        "packages/t3-code/operations/read-usage-limits.ts",
+      );
+      const source = await Bun.file(file).text();
+      const edited = source.replace(
+        '"/run/agent-tools-t3-usage.sock"',
+        JSON.stringify(path),
+      );
+      expect(edited).not.toBe(source);
+      await Bun.write(file, edited);
+    },
+  );
+  let reports = 0;
+  const socket = createServer((client) => {
+    reports++;
+    client.end(JSON.stringify(USAGE_REPORT));
+  });
+  await new Promise<void>((resolve) => socket.listen(path, resolve));
+  await serve.stop();
+  try {
+    serve = await startServe(cli, { home: box.home, port: serve.port });
+    const open = `${page}?open=t3-code`;
+    const html = await readPage(open);
+    expect(html).toContain("Shows remaining plan usage");
+    await owner.submit(open, `name="tool:${name}"`, {
+      [`tool:${name}`]: "allow",
+    });
+    expect((await agent.call("find_tools", { query: name })).text).toContain(
+      name,
+    );
+    expect((await call({ refresh: true })).text).toStartWith("invalid_input:");
+    const result = await call();
+    expect(result.isError).toBe(false);
+    expect(JSON.parse(result.text)).toMatchObject(PROJECTED_USAGE);
+    expect(reports).toBe(1);
+    for (const text of ACCOUNT_TEXT) {
+      expect(result.text).not.toContain(text);
+      expect(serve.output()).not.toContain(text);
+    }
+    const token = (await homeBoxToken(await box.token())).token;
+    const requests = cloudflare.seen.flatMap(({ body }) => {
+      const opened = openRequest(token, body);
+      return opened?.ask.kind === "call" ? [opened.ask] : [];
+    });
+    expect(requests).toEqual([
+      {
+        kind: "call",
+        userId: OWNER,
+        service: "t3-code",
+        tool: name,
+        effect: "read",
+        saved: {},
+        input: {},
+      },
+    ]);
+
+    await owner.submit(open, `name="tool:${name}"`, { [`tool:${name}`]: "" });
+    expect((await call()).text).toStartWith("not_allowed:");
+    expect(reports).toBe(1);
+  } finally {
+    socket.close();
+    await serve.stop();
+    serve = await startServe(clients.cli, { home: box.home, port: serve.port });
+  }
+}, 30_000);
 
 test("an older box says so, and still runs the tools it has", async () => {
   const older = await buildEditedCli(stack.folder, async (repo) => {

@@ -63,7 +63,7 @@ export async function callOnHomeBox(
   const isConfirmed = checkInput(tool, input);
   const { service } = connector;
   const [saved, hosts] = await Promise.all([
-    readSaved(connector, userId),
+    tool.readsOnHomeConnection ? {} : readSaved(connector, userId),
     ownHostsFor(userId, tool),
   ]);
   const { name, effect } = tool;

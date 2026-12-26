@@ -82,7 +82,7 @@ export async function runTool(
     return markOutside(await tool.run(input, ownContext(caller)));
   }
   const output =
-    toolbox.runsOn === "home-box"
+    toolbox.runsOn === "home-box" || tool.readsOnHomeConnection
       ? await callOnHomeBox(userId, toolbox, tool, input)
       : await tool.run(input, {
           ...toolContext(userId, toolbox),
