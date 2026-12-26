@@ -74,6 +74,11 @@ export async function unpickProject(form: FormData) {
   await save(() => set.unpick(userId, project));
 }
 
+export async function activatePools() {
+  const userId = await requireOwner();
+  await save(() => set.activatePools(userId));
+}
+
 const effort = z.string().max(50);
 const poolChange = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("add"), model: id, effort }),

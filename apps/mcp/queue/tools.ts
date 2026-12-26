@@ -3,6 +3,7 @@ import { z } from "zod";
 import { plansForAgents } from "./overview";
 import { addTask, askToStart, raiseLabels, report } from "./report";
 import { MOST_TEXT } from "./text";
+import { ADD_TASK_TOOL, RAISE_LABELS_TOOL, REPORT_TOOL } from "./tool-names";
 
 const text = () => z.string().trim().min(1);
 
@@ -50,7 +51,7 @@ const askToStartTool = defineTool({
 });
 
 const reportTool = defineTool({
-  name: "tasks_report",
+  name: REPORT_TOOL,
   title: "Report on your run",
   description:
     "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, ask the owner a question, or say that you wait for their yes to a call of yours. A task with a pull request counts as done once somebody else merged it: never merge it yourself. After a question, and when you wait, stop: the answer is written to you where you run. Needs confirm: true.",
@@ -87,7 +88,7 @@ const reportTool = defineTool({
 });
 
 const addTaskTool = defineTool({
-  name: "tasks_add_task",
+  name: ADD_TASK_TOOL,
   title: "Add a task to your plan",
   description:
     "Only for a worker that the queue started, with the CLI on the machine where it runs. Add a task to the plan of your own run, for work that you found and that isn't yours to do now. The answer says whether it starts by itself or waits for the owner's yes. Needs confirm: true.",
@@ -108,10 +109,10 @@ const addTaskTool = defineTool({
 });
 
 const raiseLabelsTool = defineTool({
-  name: "tasks_raise_labels",
+  name: RAISE_LABELS_TOOL,
   title: "Raise the labels of your task",
   description:
-    "Only for a worker that the queue started, with the CLI on the machine where it runs. Raise the difficulty or add Sensitive to your own task, then keep working. These raises count for reviews and retries. Needs confirm: true.",
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Raise the difficulty or add Sensitive to your own task. Keep working unless the answer says to stop for a new builder. These raises count for reviews and retries. Needs confirm: true.",
   effect: "write",
   careful: false,
   startsOff: true,

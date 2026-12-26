@@ -6,7 +6,7 @@ import type { listAgents } from "../../../db/agents";
 import type { Option } from "../../../design/choice";
 import { GROUPS } from "../../../services/groups";
 import { titleOf } from "../../../services/words";
-import { ownToolboxes, toolboxes } from "../../../toolboxes";
+import { machineToolboxes, ownToolboxes, toolboxes } from "../../../toolboxes";
 import type { Entry } from "../connectors/entries";
 import type { PermissionItem } from "./permission-rows";
 import { COLUMNS, columnsWith, fieldOf } from "./permission-words";
@@ -101,10 +101,11 @@ export const itemsFor = ({
   connector,
   isConnected,
 }: Pick<Entry, "connector" | "isConnected">): PermissionItem[] => {
-  const { service, group, readsShow } = connector;
+  const { service, group, readsShow, permissionNote } = connector;
   const notes = [
     ...(isConnected ? [] : ["Not connected yet"]),
     ...(readsShow ? [`Reads show ${readsShow}`] : []),
+    ...(permissionNote ? [permissionNote] : []),
   ];
   return partsOf(connector).map((part) => ({
     ...{ id: part.id, label: part.label, service, group, notes },
@@ -114,7 +115,7 @@ export const itemsFor = ({
 
 /** The parts of Agent Tools itself. They're always there, so none has to be connected. */
 const ownItems = (): PermissionItem[] =>
-  ownToolboxes.flatMap((toolbox) => {
+  [...ownToolboxes, ...machineToolboxes].flatMap((toolbox) => {
     const { service, icon, readsShow, writesChange } = toolbox;
     return partsOf(toolbox).map((part) => ({
       ...{ id: part.id, label: part.label, service, icon },
@@ -133,8 +134,7 @@ export const itemsOf = (entries: readonly Entry[]): PermissionItem[] => [
   ...Object.keys(GROUPS).flatMap((group) =>
     entries
       .filter(({ connector }) => connector.group === group)
-      // One that's only for the site itself has nothing to set.
-      .filter(({ connector }) => connector.tools.length > 0)
+      .filter(({ connector }) => connector.tools.length > 0 || connector.api)
       .flatMap(itemsFor),
   ),
 ];

@@ -11,7 +11,7 @@ import {
   secretValues,
   structuredInput,
 } from "./body-secrets";
-import { requestOf } from "./request";
+import { decodedPathPart, requestOf } from "./request";
 
 const MOST_BYTES = 2_000_000;
 const MOST_CHARACTERS = 40_000;
@@ -37,19 +37,24 @@ export function redactionsFor(
     ]),
     values: [
       ...(extra?.values ?? []),
-      ...call.inputs.flatMap(({ name, secret, at, type }) => {
+      ...call.inputs.flatMap(({ name, secret, at, type, secretPaths }) => {
         const value = values[name];
+        if (secret && at === "path" && typeof value === "string") {
+          return [value, decodedPathPart(value)];
+        }
         if (type === "object" || type === "array") {
           const parsed = structuredInput(value);
           if (secret) return [String(value ?? ""), ...secretValues(parsed)];
-          return at === "body"
-            ? bodySecretValues(api.config, call, parsed)
-            : [];
+          return bodySecretValues(api.config, call, parsed, secretPaths);
         }
         return secret ? secretValues(value) : [];
       }),
     ],
-    secretField: (name) => api.secretField?.(call.path, name) === true,
+    secretField: (name) => api.secretField?.(call.path, name, call) === true,
+    ...(api.answerField && {
+      answerField: (name, value, object) =>
+        api.answerField?.(call, name, value, object),
+    }),
   };
 }
 
@@ -174,7 +179,7 @@ export async function runApi(
   extraRedactions?: Pick<Redactions, "marks" | "values">,
 ): Promise<unknown> {
   const request = requestOf(api, call, values);
-  if (await api.own?.(request, context)) {
+  if (await api.own?.(request, context, call.effect)) {
     throw new ToolError(
       "not_allowed",
       "This call would reach something Agent Tools itself uses.",

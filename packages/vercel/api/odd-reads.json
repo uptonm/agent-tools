@@ -1,0 +1,11 @@
+[
+  "GET /v1/query/web-analytics/events/aggregate",
+  "GET /v1/query/web-analytics/visits/aggregate",
+  "GET /v1/deployments/{deploymentId}/checks",
+  "GET /v1/deployments/{deploymentId}/checks/{checkId}",
+  "GET /v2/sandboxes/drives/{nameOrId}",
+  "GET /v2/observability/schema",
+  "GET /v2/observability/schema/{metricId}",
+  "GET /v2/sandboxes/sessions/{sessionId}/cmd/{cmdId}/logs",
+  "GET /v2/sandboxes/drives"
+]

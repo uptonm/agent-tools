@@ -74,13 +74,12 @@ interface PickModel {
 }
 
 export function eligibleReader(pool: Pool, author: string, reader: string) {
-  const builderFamily = familyOf(author);
   const candidate = profile(reader);
+  if (!candidate || !permits(candidate, pool)) return false;
+  const builderFamily = authorFamily(author);
+  if (!builderFamily) return providerOf(reader) !== providerOf(author);
   return (
-    builderFamily !== undefined &&
-    candidate !== undefined &&
     candidate.family !== builderFamily &&
-    permits(candidate, pool) &&
     // Sol's routine reviews go to Sonnet or Gemini.
     !(
       pool === "Routine" &&
@@ -95,7 +94,7 @@ function permits(candidate: (typeof models)[number], pool: Pool) {
   return pools.includes(pool);
 }
 
-export function modelAllowed(pool: Pool, model: string) {
+export function eligibleInPool(model: string, pool: Pool) {
   const candidate = profile(model);
   return candidate !== undefined && permits(candidate, pool);
 }
@@ -133,6 +132,16 @@ export function remainingUsage({
     }
   }
   return remaining;
+}
+
+/** Older runs can have a recognized provider and a model outside the current pools. */
+function authorFamily(model: string) {
+  const name = model.slice(model.lastIndexOf("/") + 1);
+  return (
+    familyOf(model) ??
+    usageFamily(providerOf(model)) ??
+    (/^gpt[-\d]/i.test(name) ? "codex" : usageFamily(name))
+  );
 }
 
 function blockedProviders(out: SelectionInputs["out"]) {

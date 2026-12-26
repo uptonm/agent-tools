@@ -1,0 +1,194 @@
+[
+  {
+    "method": "GET",
+    "path": "/query/issue",
+    "tools": [
+      "linear_get_issue",
+      "linear_list_comments",
+      "linear_list_issue_history"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/query/issues",
+    "tools": ["linear_list_issues"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/searchIssues",
+    "tools": ["linear_search_issues"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/mutation/issueArchive",
+    "tools": ["linear_archive_issue"]
+  },
+  {
+    "method": "POST",
+    "path": "/mutation/issueCreate",
+    "tools": ["linear_create_issue"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/mutation/issueDelete",
+    "tools": ["linear_delete_issue"]
+  },
+  {
+    "method": "POST",
+    "path": "/mutation/issueRelationCreate",
+    "tools": ["linear_link_issues"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/mutation/issueRelationDelete",
+    "tools": ["linear_unlink_issues"]
+  },
+  {
+    "method": "POST",
+    "path": "/mutation/issueUnarchive",
+    "tools": ["linear_restore_issue"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/mutation/issueUpdate",
+    "tools": ["linear_update_issue"]
+  },
+  {
+    "method": "POST",
+    "path": "/mutation/commentCreate",
+    "tools": ["linear_comment_on_issue"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/mutation/commentUpdate",
+    "tools": ["linear_update_comment"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/document",
+    "tools": ["linear_get_document"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/documents",
+    "tools": ["linear_get_document", "linear_list_documents"]
+  },
+  {
+    "method": "POST",
+    "path": "/mutation/documentCreate",
+    "tools": ["linear_create_document"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/mutation/documentDelete",
+    "tools": ["linear_delete_document"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/mutation/documentUpdate",
+    "tools": ["linear_update_document"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/project",
+    "tools": ["linear_get_project"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/projectUpdates",
+    "tools": ["linear_list_project_updates"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/projects",
+    "tools": [
+      "linear_get_project",
+      "linear_get_summary",
+      "linear_list_documents",
+      "linear_list_issues",
+      "linear_list_project_updates",
+      "linear_list_projects"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/mutation/projectCreate",
+    "tools": ["linear_create_project"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/mutation/projectUpdate",
+    "tools": ["linear_update_project"]
+  },
+  {
+    "method": "POST",
+    "path": "/mutation/projectUpdateCreate",
+    "tools": ["linear_create_project_update"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/cycles",
+    "tools": ["linear_list_cycles"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/issueLabels",
+    "tools": ["linear_list_labels"]
+  },
+  {
+    "method": "POST",
+    "path": "/mutation/issueLabelCreate",
+    "tools": ["linear_create_label"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/projectStatuses",
+    "tools": ["linear_list_states"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/team",
+    "tools": ["linear_get_summary", "linear_list_cycles"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/teams",
+    "tools": [
+      "linear_get_summary",
+      "linear_list_cycles",
+      "linear_list_issues",
+      "linear_list_labels",
+      "linear_list_states",
+      "linear_list_teams",
+      "linear_search_issues"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/query/users",
+    "tools": ["linear_list_issues", "linear_list_people"]
+  },
+  {
+    "method": "GET",
+    "path": "/query/viewer",
+    "tools": [
+      "linear_get_summary",
+      "linear_list_issues",
+      "linear_list_my_issues"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/query/workflowStates",
+    "tools": [
+      "linear_list_issues",
+      "linear_list_my_issues",
+      "linear_list_states"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/mutation/attachmentLinkURL",
+    "tools": ["linear_attach_link"]
+  }
+]

@@ -62,6 +62,7 @@ export function startFakeHomeAssistant(
     Date.parse(query.get("end_time") ?? "") > Date.now() - 60_000;
 
   const routes: Record<string, (asked: Asked) => Response | undefined> = {
+    "GET /api/": () => Response.json({ message: "API running." }),
     "GET /api/config": () => Response.json(CONFIG),
     "GET /api/states": () => Response.json(entities),
     "GET /api/states/.+": ({ last }) => {
@@ -140,7 +141,7 @@ export function startFakeHomeAssistant(
     },
     "GET /api/error_log": () =>
       state.hasLog ? new Response(ERROR_LOG) : undefined,
-    "GET /api/history/period/.+": ({ query }) => {
+    "GET /api/history/period(?:/.+)?": ({ query }) => {
       if (!query.get("filter_entity_id")) {
         return refuse(400, "filter_entity_id is missing");
       }
@@ -148,7 +149,7 @@ export function startFakeHomeAssistant(
       const past = HISTORY.filter(({ entity_id }) => entity_id === entity);
       return Response.json(isTold(query) ? [past] : []);
     },
-    "GET /api/logbook/.+": ({ query }) =>
+    "GET /api/logbook(?:/.+)?": ({ query }) =>
       Response.json(isTold(query) ? LOGBOOK : []),
   };
 

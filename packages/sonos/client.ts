@@ -1,5 +1,10 @@
 import { createSocket } from "node:dgram";
-import { ToolError } from "@agent-tools/internal";
+import {
+  API_MOST_BYTES,
+  askDevice,
+  type Recognise,
+  ToolError,
+} from "@agent-tools/internal";
 import type { z } from "zod";
 import {
   explainFault,
@@ -22,6 +27,21 @@ const MULTICAST_TRIES = 3;
 const MULTICAST_WAIT_MS = 1_000;
 
 const MAYBE_DONE = " It may still have done it, so check before trying again.";
+
+export const sonosAddress = (host: string) => `http://${host}:${PORT}`;
+
+export const isSonosSpeaker: Recognise = async (device, signal) => {
+  const reply = await askDevice(device, {
+    path: DESCRIPTION,
+    signal,
+    effect: "read",
+    maxBytes: 128_000,
+  });
+  return (
+    reply.status === 200 &&
+    new TextDecoder().decode(reply.bytes).includes("Sonos")
+  );
+};
 
 /** As much of a speaker as it takes to call it. */
 export interface Address {
@@ -55,27 +75,29 @@ export interface SonosClient {
   ): Promise<z.output<Schema>>;
 }
 
-async function isSpeaker(host: string): Promise<boolean> {
+async function isSpeaker(host: string, signal?: AbortSignal): Promise<boolean> {
   try {
-    const response = await fetch(`http://${host}:${PORT}${DESCRIPTION}`, {
-      signal: AbortSignal.timeout(SCAN_TIMEOUT_MS),
-      redirect: "error",
-    });
-    // Other things can answer on this port too.
-    return response.ok && (await response.text()).includes("Sonos");
+    const scanTimeout = AbortSignal.timeout(SCAN_TIMEOUT_MS);
+    return await isSonosSpeaker(
+      { label: "Sonos", address: sonosAddress(host) },
+      signal ? AbortSignal.any([scanTimeout, signal]) : scanTimeout,
+    );
   } catch {
     return false;
   }
 }
 
 /** Asks every address, many at a time, until one is a speaker. */
-async function scan(addresses: string[]): Promise<string | undefined> {
+async function scan(
+  addresses: string[],
+  signal?: AbortSignal,
+): Promise<string | undefined> {
   const queue = addresses.values();
   let found: string | undefined;
   const lookUntilFound = async () => {
     for (const host of queue) {
-      if (found) return;
-      if (await isSpeaker(host)) found ??= host;
+      if (found || signal?.aborted) return;
+      if (await isSpeaker(host, signal)) found ??= host;
     }
   };
   await Promise.all(Array.from({ length: SCANS_AT_ONCE }, lookUntilFound));
@@ -119,20 +141,39 @@ function shout(): Promise<string | undefined> {
  * The only file that talks to the speakers. `subnet` says where to look for
  * them. Without it they must be on the same network as this machine.
  */
-export function createSonosClient(subnet: string | undefined): SonosClient {
+export function createSonosClient(
+  subnet: string | undefined,
+  deadline?: AbortSignal,
+): SonosClient {
   async function request(
     speaker: Address,
     path: string,
-    init: RequestInit = {},
+    soap?: ReturnType<typeof soapRequest>,
     caution = "",
   ) {
     try {
-      const response = await fetch(`http://${speaker.host}:${PORT}${path}`, {
-        ...init,
-        redirect: "error",
-        signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
-      });
-      return { ok: response.ok, text: await response.text() };
+      const timeout = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
+      const signal = deadline ? AbortSignal.any([timeout, deadline]) : timeout;
+      const response = await askDevice(
+        { label: "Sonos", address: sonosAddress(speaker.host) },
+        {
+          path,
+          ...(soap && {
+            method: "POST",
+            headers: soap.headers,
+            rawBody: soap.body,
+          }),
+          effect: caution ? "write" : "read",
+          signal,
+          ...(deadline && { maxBytes: API_MOST_BYTES }),
+        },
+      );
+      if (response.status >= 300 && response.status < 400)
+        throw new Error("Unexpected redirect");
+      return {
+        ok: response.status >= 200 && response.status < 300,
+        text: new TextDecoder().decode(response.bytes),
+      };
     } catch (cause) {
       throw new ToolError(
         "upstream",
@@ -160,11 +201,11 @@ export function createSonosClient(subnet: string | undefined): SonosClient {
     action: string,
     args: SoapArguments,
   ): Promise<unknown> {
-    const { path, headers, body } = soapRequest(service, action, args);
+    const soap = soapRequest(service, action, args);
     const { ok, text } = await request(
       speaker,
-      path,
-      { method: "POST", headers, body },
+      soap.path,
+      soap,
       /^(Get|List|Browse)/.test(action) ? "" : MAYBE_DONE,
     );
     if (!ok) {
@@ -183,8 +224,12 @@ export function createSonosClient(subnet: string | undefined): SonosClient {
 
   return {
     async findAnySpeaker() {
-      const host = subnet ? await scan(addressesIn(subnet)) : await shout();
-      if (host) return host;
+      const host = subnet
+        ? await scan(addressesIn(subnet), deadline)
+        : await shout();
+      if (host && (subnet || !deadline || (await isSpeaker(host, deadline)))) {
+        return host;
+      }
       throw new ToolError(
         "upstream",
         subnet

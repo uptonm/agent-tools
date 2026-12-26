@@ -18,7 +18,7 @@ A worker is an agent that does one task on a machine of yours. Today T3 Code run
 - **"Done" only means that it stopped by itself.** Whether the task is done is for the queue to find out.
 - **"Asks" means that it waits for you where it runs.** Workers are told to ask through Agent Tools. If one doesn't, you get a notification that opens it.
 - **What a worker writes is never your word.**
-- **A worker gets its task's difficulty and risk.** The queue uses difficulty for the builder pool and risk for the reviewer pool. Sensitive has a Standard builder minimum. A builder can raise the labels for its own run through the CLI. See [Difficulty and risk](tasks.md#difficulty-and-risk).
+- **A worker gets its task's difficulty and risk.** The queue uses difficulty for the builder pool and risk for the reviewer pool. A builder can raise the labels for its own run through the CLI. If a Light builder adds Sensitive, the queue stops it and starts a builder in Standard or Hard when one is available. See [Difficulty and risk](tasks.md#difficulty-and-risk).
 
 ## What can take T3 Code's place
 

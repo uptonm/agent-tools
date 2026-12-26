@@ -38,18 +38,23 @@ export function raiseRouting(
     difficulty?: Difficulty | undefined;
     sensitive?: boolean | undefined;
   },
+  owner?: Pick<TaskLabelState, "ownerDifficulty" | "ownerRoutine">,
 ): TaskRouting {
   return {
     raisedByScan: current.raisedByScan,
-    difficulty: harder(
-      current.difficulty,
-      raise.difficulty ?? current.difficulty,
-    ),
-    risk: raise.sensitive ? "Sensitive" : current.risk,
+    difficulty:
+      owner?.ownerDifficulty ??
+      harder(current.difficulty, raise.difficulty ?? current.difficulty),
+    risk: raise.sensitive && !owner?.ownerRoutine ? "Sensitive" : current.risk,
   };
 }
 
-export function poolsOf({ difficulty, risk }: TaskRouting) {
+/** The pools for a task or run's current routing. Older runs get a Sensitive review. */
+export function poolsOf(
+  routing: Pick<TaskRouting, "difficulty" | "risk"> | null,
+) {
+  const difficulty = routing?.difficulty ?? STANDARD;
+  const risk = routing?.risk ?? "Sensitive";
   return {
     builderPool:
       risk === "Sensitive" ? harder(difficulty, STANDARD) : difficulty,
@@ -57,7 +62,7 @@ export function poolsOf({ difficulty, risk }: TaskRouting) {
   };
 }
 
-export function lowersLabels(
+export function labelsNeedApproval(
   incoming: LinearTaskLabels,
   saved: TaskLabelState | null | undefined,
 ) {
@@ -65,7 +70,10 @@ export function lowersLabels(
   return (
     rank(incoming.difficulty ?? STANDARD) <
       rank(saved.linear.difficulty ?? STANDARD) ||
-    (saved.linear.sensitive && !incoming.sensitive)
+    (saved.linear.sensitive && !incoming.sensitive) ||
+    (saved.ownerRoutine === true && incoming.sensitive) ||
+    (saved.ownerDifficulty !== undefined &&
+      (incoming.difficulty ?? STANDARD) !== saved.ownerDifficulty)
   );
 }
 
@@ -77,6 +85,13 @@ export function reviewedLabels(
   previous?: TaskLabelState | null,
 ): TaskLabelState {
   const linear = linearLabelsOf(issue);
+  const difficulty = linear.difficulty ?? STANDARD;
+  const ownerDifficulty =
+    previous &&
+    (previous.ownerDifficulty ||
+      rank(difficulty) < rank(previous.routing.difficulty))
+      ? difficulty
+      : undefined;
   const ownerRoutine =
     !linear.sensitive &&
     (previous?.linear.sensitive === true || previous?.ownerRoutine === true);
@@ -86,9 +101,10 @@ export function reviewedLabels(
     sensitiveWords.test(`${issue.title}\n${issue.description}`);
   return {
     linear,
+    ownerDifficulty,
     ownerRoutine,
     routing: {
-      difficulty: linear.difficulty ?? STANDARD,
+      difficulty,
       risk: linear.sensitive || raisedByScan ? "Sensitive" : "Routine",
       raisedByScan,
     },
@@ -101,27 +117,34 @@ export function pickupLabels(
   saved?: TaskLabelState | null,
 ): TaskLabelState {
   // A disappearance in Linear is never evidence that the owner wanted a downgrade.
-  const incoming = reviewedLabels(issue, saved?.ownerRoutine ? saved : null);
+  const incoming = reviewedLabels(issue);
   if (!saved) return incoming;
   const { difficulty, sensitive } = incoming.linear;
-  const routing = raiseRouting(saved.routing, {
-    difficulty: incoming.routing.difficulty,
-    sensitive: incoming.routing.risk === "Sensitive",
-  });
+  const routing = raiseRouting(
+    saved.routing,
+    {
+      difficulty: incoming.routing.difficulty,
+      sensitive: incoming.routing.risk === "Sensitive",
+    },
+    saved,
+  );
   return {
+    ...saved,
     linear: {
       difficulty:
+        !saved.ownerDifficulty &&
         rank(difficulty) > rank(saved.linear.difficulty)
           ? difficulty
           : saved.linear.difficulty,
-      sensitive: sensitive || saved.linear.sensitive,
+      sensitive: (!saved.ownerRoutine && sensitive) || saved.linear.sensitive,
     },
-    ownerRoutine: incoming.ownerRoutine,
     routing: {
       ...routing,
       raisedByScan:
         saved.routing.raisedByScan ||
-        (saved.routing.risk === "Routine" && incoming.routing.raisedByScan),
+        (saved.routing.risk === "Routine" &&
+          routing.risk === "Sensitive" &&
+          incoming.routing.raisedByScan),
     },
   };
 }
@@ -134,7 +157,7 @@ export function labelChips(
     difficulty,
     risk,
     raisedByScan,
-    ...poolsOf({ difficulty, risk, raisedByScan }),
+    ...poolsOf({ difficulty, risk }),
     unlabeled: linear.difficulty === null && !linear.sensitive,
   };
 }

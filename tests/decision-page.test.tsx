@@ -25,6 +25,7 @@ import {
   NotNow,
   type Shown,
 } from "../apps/mcp/decisions/kind";
+import type { TaskLabelChips } from "../apps/mcp/queue/labels";
 import { MOST_TEXT } from "../apps/mcp/queue/text";
 import { startInProcess } from "./app-in-process";
 import { visible } from "./clients";
@@ -307,7 +308,7 @@ const MODELS = [
 ];
 
 const POOLS = [{ name: "Sensitive", models: MODELS }];
-const SENSITIVE = {
+const SENSITIVE: TaskLabelChips = {
   difficulty: "Hard",
   risk: "Sensitive",
   builderPool: "Hard",
@@ -318,6 +319,15 @@ const SENSITIVE = {
 
 /** As long as a text may be to get a yes. */
 const LONGEST = `${"word ".repeat(MOST_TEXT / 5 - 3)}the very end...`;
+
+const UNLABELED: TaskLabelChips = {
+  difficulty: "Standard",
+  risk: "Routine",
+  builderPool: "Standard",
+  reviewerPool: "Routine",
+  raisedByScan: false,
+  unlabeled: true,
+};
 
 test("a plan shows every task's exact text before it starts", async () => {
   expect(LONGEST).toHaveLength(MOST_TEXT);
@@ -339,14 +349,14 @@ test("a plan shows every task's exact text before it starts", async () => {
           title: "Paint it",
           text: "",
           after: ["ENG-1"],
-          labels: SENSITIVE,
+          labels: UNLABELED,
         },
         {
           task: "ENG-3",
           title: "A lot",
           text: LONGEST,
           after: [],
-          labels: SENSITIVE,
+          labels: UNLABELED,
         },
       ],
     },
@@ -378,6 +388,7 @@ test("a plan shows every task's exact text before it starts", async () => {
   expect(html).toMatch(/class="untrusted"[^>]*>Fix the gate/);
   expect(html).toMatch(/class="untrusted"[^>]*>Oil it\./);
   expect(text).toContain("|ENG-2, after ENG-1|");
+  expect(text).toContain("|Standard|Routine|Unlabeled|");
   expect(text).toContain("|It has no text.|");
   expect(text).toMatch(/\|Not yet\|Start it\|/);
   expect(text).toContain(
@@ -391,7 +402,7 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
     title: "Fix the gate",
     text: "",
     after: [],
-    labels: SENSITIVE,
+    labels: UNLABELED,
   };
   const plan = { plan: "Launch", repo: "github.com/acme/web", workers: 1 };
   const { html, words, text } = await seeQueue(
@@ -493,6 +504,22 @@ test("a run that needs the owner shows what each worker said, in boxes", async (
   expect(asks.html).toMatch(/class="untrusted"[^>]*>Blue or green\?/);
   expect(asks.text).toContain("|Answer|");
   expect(asks.text).not.toContain("|Approve|");
+});
+
+test("a legacy review shows both saved findings in an untrusted box", async () => {
+  const { html, text } = await seeQueue(
+    "read-twice",
+    {
+      task: "ENG-12",
+      tries: [],
+      savedFindings:
+        "Reader 1 found:\nThe hinge is rusty.\n\nReader 2 found:\nThe latch is missing.",
+    },
+    "no",
+  );
+  expect(html).toMatch(/class="untrusted"[^>]*>Reader 1 found:/);
+  expect(text).toContain("The hinge is rusty.");
+  expect(text).toContain("The latch is missing.");
 });
 
 test("a merge that's the owner's leads to its pull request, and only to one on GitHub", async () => {

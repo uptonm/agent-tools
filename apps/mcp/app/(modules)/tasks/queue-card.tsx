@@ -33,13 +33,14 @@ import {
   REVIEWER_POOLS,
   startingEffort,
 } from "../../../queue/pools";
-import { modelAllowed } from "../../../queue/selection";
+import { eligibleInPool } from "../../../queue/selection";
 import styles from "./queue-card.module.css";
 
 type Press = (form: FormData) => Promise<void>;
 
 export interface QueuePresses {
   readonly setWorkers: Press;
+  readonly activatePools: Press;
   readonly editPool: (
     pool: PoolName,
     change: PoolChange,
@@ -61,6 +62,7 @@ interface Props {
   readonly workers: number;
   readonly pools: ModelPools;
   readonly models: readonly ModelRow[];
+  readonly usingPools: boolean;
   readonly press: QueuePresses;
 }
 
@@ -341,7 +343,7 @@ function Models({
   const more = models.filter(
     ({ id, available }) =>
       available &&
-      modelAllowed(pool, id) &&
+      eligibleInPool(id, pool) &&
       !shown.some(({ model }) => model === id),
   );
   function edit(edit: PoolChange) {
@@ -464,10 +466,33 @@ export function RemoveProject({
   );
 }
 
-export function QueueCard({ workers, pools, models, press }: Props) {
+export function QueueCard({
+  workers,
+  pools,
+  models,
+  usingPools,
+  press,
+}: Props) {
   return (
     <TitledCard title="Queue settings" flush>
       <Workers workers={workers} press={press.setWorkers} />
+      {!usingPools && (
+        <div className={styles.preference}>
+          <InlineAlert
+            tone="info"
+            actions={
+              <form action={press.activatePools}>
+                <SubmitButton size="sm" working="Applying">
+                  Use these pools
+                </SubmitButton>
+              </form>
+            }
+          >
+            Use these pools as shown, or edit a pool to apply all five with your
+            change.
+          </InlineAlert>
+        </div>
+      )}
       <p className={`ls-help ${styles.preference}`}>
         The order breaks ties when models have the same usage headroom.
       </p>

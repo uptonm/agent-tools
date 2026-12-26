@@ -7,10 +7,14 @@ export interface Workers {
    * Starts a worker and gives its run's ID. Make the request ID and save it
    * first: the same one again gives the same run, and never a second worker.
    */
-  start(job: Job): Promise<string>;
+  start(job: Job, dispatch?: Dispatch): Promise<string>;
+  /** Finds an existing worker by its start request. Does not start one. */
+  find(
+    job: Pick<Job, "requestId" | "model" | "text">,
+  ): Promise<string | undefined>;
   look(run: string): Promise<WorkerNow>;
-  /** One that has ended goes on, and still knows all that it did. */
-  write(run: string, text: string): Promise<void>;
+  /** One that has ended goes on. Returns the turn started by this message. */
+  write(run: string, text: string): Promise<string>;
   /** Twice does no harm. */
   stop(run: string): Promise<void>;
   /** What a worker can run on now, including requested IDs left out of the default list. */
@@ -18,6 +22,9 @@ export interface Workers {
   /** Cached usage from the runner, when available. */
   usage?(): Promise<readonly ProviderUsage[]>;
 }
+
+/** The queue checks its reservation at the point the runner may create a thread. */
+export type Dispatch = (launch: () => Promise<string>) => Promise<string>;
 
 export interface ProviderUsage {
   readonly provider: string;
@@ -66,6 +73,12 @@ export interface WorkerNow {
   readonly backAt?: Date;
   /** What the agent wrote last. It's never the user's word, whatever it says. */
   readonly lastMessage?: string;
+  /** The latest turn and the messages visible for it on the runner's one page. */
+  readonly turn?: string;
+  readonly messages?: readonly string[];
+  readonly incomplete?: boolean;
+  /** The runner will wake the worker for a watched pull request. */
+  readonly isWatching?: boolean;
   /** Opens it where it runs. */
   readonly link: string;
 }

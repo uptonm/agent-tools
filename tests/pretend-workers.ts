@@ -1,3 +1,4 @@
+import { ToolError } from "@agent-tools/internal";
 import {
   type Job,
   NotSure,
@@ -43,14 +44,28 @@ export function pretendWorkers() {
   };
 
   const workers: Workers = {
-    async start(job) {
+    async start(job, dispatch = (launch) => launch()) {
       const id = `run-${job.requestId}`;
       const { models } = workers;
       if (!(await models()).some((model) => model.id === job.model)) {
         throw new Error("There's no such model.");
       }
-      if (!runs.has(id)) runs.set(id, { job, written: [], state: "works" });
-      answer();
+      return dispatch(async () => {
+        if (!runs.has(id)) runs.set(id, { job, written: [], state: "works" });
+        answer();
+        return id;
+      });
+    },
+    async find({ requestId, model, text }) {
+      const id = `run-${requestId}`;
+      const found = runs.get(id);
+      if (!found) return undefined;
+      if (found.job.model !== model || found.job.text !== text) {
+        throw new ToolError(
+          "invalid_input",
+          "The launch doesn't match the worker.",
+        );
+      }
       return id;
     },
     async look(id) {
@@ -59,11 +74,14 @@ export function pretendWorkers() {
     },
     async write(id, text) {
       const { job, written, lastMessage } = runOf(id);
+      const turn = `turn-${written.length + 2}`;
       runs.set(id, {
         ...{ job, written: [...written, text], state: "works" },
+        turn,
         ...(lastMessage && { lastMessage }),
       });
       answer();
+      return turn;
     },
     async stop(id) {
       const run = runs.get(id);

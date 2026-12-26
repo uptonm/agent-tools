@@ -20,11 +20,11 @@ import type {
   Standing,
   TaskLine,
 } from "../../../queue/overview";
-import { modelPools, SEED_MODELS } from "../../../queue/pools";
+import { DEFAULT_POOLS, SEED_MODELS } from "../../../queue/pools";
 import { providerOf, usageKey } from "../../../queue/selection";
 import { ago, agoAfter, shortDayOf } from "../../../server/time";
 import { TaskLabels } from "../../task-labels";
-import { Address, Name } from "../../untrusted";
+import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
 import { QueueCard, type QueuePresses, RemoveProject } from "./queue-card";
@@ -51,6 +51,7 @@ const count = (number: number, one: string, many = `${one}s`) =>
 const STANDS: Record<Standing, string> = {
   starts: "Its worker starts",
   works: "A worker is on it",
+  handoff: "Changing builder",
   asks: "Its worker waits for your answer",
   read: "A second reader reads its pull request",
   merging: "Waits for its checks. Then the queue merges it",
@@ -68,6 +69,7 @@ const STANDS: Record<Standing, string> = {
 const ICONS: Record<Standing, ReactNode> = {
   starts: <StatusIcon status="progress" label="Starts" />,
   works: <StatusIcon status="progress" label="Works" />,
+  handoff: <StatusIcon status="progress" label="Changing builder" />,
   asks: <Icon name="user" size={16} color="var(--accent)" />,
   read: <StatusIcon status="review" label="In review" />,
   merging: <StatusIcon status="review" label="In review" />,
@@ -141,7 +143,10 @@ function TaskRow({ line }: { line: TaskLine }) {
  * the queue watches it to its end.
  */
 function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
-  const { id, task, state, isReader, model, since } = run;
+  const { id, task, state, isReader, model, since, update, isQuiet } = run;
+  const standing = isQuiet
+    ? "Hasn't reported since the reminder"
+    : STANDS[state];
   return (
     <ListRow
       href={
@@ -149,10 +154,11 @@ function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
       }
       lead={ICONS[state]}
       id={task}
-      title={isReader ? `Second reader. ${STANDS[state]}` : STANDS[state]}
+      title={isReader ? `Second reader. ${standing}` : standing}
       subtitle={
         <>
           On <Name text={model} />, since {ago(since).toLowerCase()}
+          {update && <Untrusted text={update} />}
         </>
       }
       actions={
@@ -176,7 +182,8 @@ function FirstLine({ overview }: { overview: Overview }) {
   const tasks = plans.flatMap(({ tasks }) => tasks);
   const of = (is: Standing) => tasks.filter((task) => task.is === is).length;
   const working = runs.filter(
-    ({ state }) => state === "starts" || state === "works",
+    ({ state }) =>
+      state === "starts" || state === "works" || state === "handoff",
   ).length;
   const answers = of("asks") + of("failed twice") + of("your merge");
   const yours = answers + of("no yes");
@@ -268,7 +275,7 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
 /** Names and usage for the pool rows, including configured models that are offline. */
 function Settings({ overview, press }: { overview: Overview; press: Presses }) {
   const { settings, models, out, remaining } = overview;
-  const pools = modelPools(settings);
+  const pools = settings.pools ?? DEFAULT_POOLS;
   const ids = new Set([
     ...Object.values(pools).flatMap((pool) => pool.map(({ model }) => model)),
     ...models.map(({ id }) => id),
@@ -300,6 +307,7 @@ function Settings({ overview, press }: { overview: Overview; press: Presses }) {
       workers={settings.workers}
       pools={pools}
       models={rows}
+      usingPools={Boolean(settings.pools)}
       press={press}
     />
   );

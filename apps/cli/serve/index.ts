@@ -27,6 +27,8 @@ function nameOf(ask: HomeBoxAsk): string {
   switch (ask.kind) {
     case "hello":
       return "hello";
+    case "t3-usage-history":
+      return "T3 Code usage history";
     case "call":
       return ask.tool;
     case "check":
@@ -36,6 +38,7 @@ function nameOf(ask: HomeBoxAsk): string {
     case "log-in":
     case "find":
     case "look":
+    case "api":
       return `${ask.kind} ${ask.service}`;
   }
 }

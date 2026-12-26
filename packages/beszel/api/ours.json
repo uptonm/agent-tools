@@ -1,0 +1,101 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/collections/systems/records",
+    "tools": [
+      "beszel_list_alerts",
+      "beszel_list_containers",
+      "beszel_list_systems",
+      "beszel_get_container",
+      "beszel_get_metrics",
+      "beszel_get_overview",
+      "beszel_get_system",
+      "beszel_get_container_logs",
+      "beszel_get_container_metrics",
+      "beszel_get_disk_health"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/collections/systems/records",
+    "tools": ["beszel_add_system"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/collections/systems/records/{id}",
+    "tools": [
+      "beszel_pause_system",
+      "beszel_rename_system",
+      "beszel_resume_system"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/collections/systems/records/{id}",
+    "tools": ["beszel_delete_system"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/collections/container_stats/records",
+    "tools": ["beszel_get_container_metrics"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/collections/system_stats/records",
+    "tools": ["beszel_get_metrics", "beszel_get_system"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/beszel/containers/logs",
+    "tools": ["beszel_get_container_logs"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/collections/containers/records",
+    "tools": [
+      "beszel_list_containers",
+      "beszel_get_container",
+      "beszel_get_container_logs"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/collections/smart_devices/records",
+    "tools": ["beszel_get_disk_health"]
+  },
+  {
+    "method": "POST",
+    "path": "/api/beszel/user-alerts",
+    "tools": ["beszel_create_alert", "beszel_update_alert"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/beszel/user-alerts",
+    "tools": ["beszel_delete_alert"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/collections/alerts/records",
+    "tools": ["beszel_list_alerts", "beszel_get_overview"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/collections/quiet_hours/records",
+    "tools": ["beszel_list_quiet_hours"]
+  },
+  {
+    "method": "POST",
+    "path": "/api/collections/quiet_hours/records",
+    "tools": ["beszel_create_quiet_hours"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/collections/quiet_hours/records/{id}",
+    "tools": ["beszel_delete_quiet_hours"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/collections/alerts_history/records",
+    "tools": ["beszel_list_alert_history"]
+  }
+]

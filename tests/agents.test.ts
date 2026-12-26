@@ -182,7 +182,10 @@ test("a write tells what's there only to an agent that every read next to it ans
     const write = tools.find(({ effect }) => effect !== "read");
     const reads = tools.filter(({ effect }) => effect === "read");
     if (!connector) throw new Error(`${id} has no connector.`);
-    if (!write) continue;
+    if (!write) {
+      expect(id).toBe("t3-code");
+      continue;
+    }
     const hears = (...changes: Change[]) =>
       mayHear(agentWith(change(NOTHING, ...changes)), connector, write);
     const at = (column: Column, setting: Setting) =>

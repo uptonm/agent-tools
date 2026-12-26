@@ -4,9 +4,9 @@ import { renewSignIns } from "./connect/renew";
 import { tidyRequests } from "./db/approvals";
 import { tidyDecisions } from "./db/decisions";
 import { tidyMachineRequests } from "./db/machine-requests";
-import { tidyMessages } from "./db/messages";
 import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
+import { tidyOwnerMessages } from "./messages/send";
 import { dailyLook, queueJob } from "./queue/look";
 import { lookAtAll } from "./repo-texts/daily";
 import { settleSpecs } from "./repo-texts/leftovers";
@@ -31,7 +31,7 @@ export const jobs: readonly Job[] = [
   daily("renew-sign-ins", renewSignIns),
   cleanUp("tidy-decisions", tidyDecisions),
   cleanUp("tidy-suggestions", tidySuggestions),
-  cleanUp("tidy-messages", tidyMessages),
+  cleanUp("tidy-messages", tidyOwnerMessages),
   daily("look-at-repos", lookAtAll),
   settleSpecs,
   { name: "decisions", due: nextTime, run: runDue },

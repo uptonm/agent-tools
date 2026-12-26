@@ -1,0 +1,72 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/config",
+    "tools": ["assistant_get_config"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/states",
+    "tools": ["assistant_list_states"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/states/{entity_id}",
+    "tools": ["assistant_get_state"]
+  },
+  {
+    "method": "POST",
+    "path": "/api/states/{entity_id}",
+    "tools": ["assistant_set_state"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/services",
+    "tools": ["assistant_list_services"]
+  },
+  {
+    "method": "POST",
+    "path": "/api/services/{domain}/{service}",
+    "tools": ["assistant_call_service"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/events",
+    "tools": ["assistant_list_events"]
+  },
+  {
+    "method": "POST",
+    "path": "/api/template",
+    "tools": ["assistant_render_template"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/history/period/{timestamp}",
+    "tools": ["assistant_get_history"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/logbook/{timestamp}",
+    "tools": ["assistant_list_logbook"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/error_log",
+    "tools": ["assistant_get_error_log"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/camera_proxy/{entity_id}",
+    "tools": ["assistant_get_camera_snapshot"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/calendars",
+    "tools": ["assistant_list_calendars"]
+  },
+  {
+    "method": "GET",
+    "path": "/api/calendars/{entity_id}",
+    "tools": ["assistant_list_calendar_events"]
+  }
+]

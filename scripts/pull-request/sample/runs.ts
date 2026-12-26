@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { seal } from "@agent-tools/internal";
+import { REVIEW_SENT_BACK } from "../../../apps/mcp/queue/routing";
 import {
   MERGE_YOURSELF,
   PLAN_PAUSED,
   READ_TWICE,
+  RUN_ASKS,
+  WORKER_UPDATE,
 } from "../../../apps/mcp/queue/runs";
-import { stamp } from "../../../apps/mcp/queue/text";
+import { foundByEach, stamp } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
 import { ago, insert, type Place } from "./data";
 
@@ -85,8 +88,9 @@ export async function addRuns(
     ]);
   };
 
-  const [pictures, search, checks] = issues;
-  if (!pictures || !search || !checks) throw new Error("Three issues, please.");
+  const [pictures, search, checks, links] = issues;
+  if (!pictures || !search || !checks || !links)
+    throw new Error("Four issues, please.");
   const about = ({ id: issueId, name: task, version }: Started) => ({
     ...{ id: randomUUID(), issueId, task, version },
   });
@@ -120,7 +124,8 @@ export async function addRuns(
         reason: "order",
       },
     },
-    question: wrongs.join("\n\n"),
+    last_words: READ_TWICE,
+    question: foundByEach(wrongs.map((report) => ({ report }))),
   });
   for (const [index, report] of wrongs.entries()) {
     await add({
@@ -140,6 +145,8 @@ export async function addRuns(
       },
       asked: `${2 - index} hours`,
       ended_at: ago(`${110 - index * 60} minutes`),
+      told_at: ago(`${110 - index * 60} minutes`),
+      last_words: REVIEW_SENT_BACK,
     });
   }
   await ask(READ_TWICE, read.id, `${read.task} was read twice`);
@@ -159,6 +166,58 @@ export async function addRuns(
     ...{ last_words: stamp(MERGE_YOURSELF, COMMIT), heard_at: ago("1 minute") },
   });
   await ask(MERGE_YOURSELF, theirs.id, `${theirs.task}: yours to merge`);
+
+  const watched = about(links);
+  const progress =
+    "The pull request is open. T3 Code will wake me when the checks finish.";
+  const { rowCount } = await database.query(
+    "select 1 from information_schema.columns where table_name = 'decisions' and column_name = 'encrypted_context'",
+  );
+  if (rowCount) {
+    const version = stamp(watched.id, "sample-watch");
+    await add({
+      ...watched,
+      state: "works",
+      asked: "20 minutes",
+      report: progress,
+      worker_turn: { kind: "watching", id: "sample-watch" },
+    });
+    const id = randomUUID();
+    const label = `${OWNER}/decision/${id}/${WORKER_UPDATE}/${watched.id}`;
+    const title = `${watched.task} worker update`;
+    await insert(place, "decisions", [
+      {
+        id,
+        user_id: OWNER,
+        kind: WORKER_UPDATE,
+        about: watched.id,
+        status: "recorded",
+        encrypted_title: seal(key, `${label}/title`, title),
+        encrypted_context: seal(
+          key,
+          `${label}/context`,
+          JSON.stringify({
+            title,
+            version,
+            details: {
+              task: watched.task,
+              tries: [{ model: "opus", words: progress }],
+            },
+          }),
+        ),
+        created_at: ago("10 minutes"),
+        changed_at: ago("10 minutes"),
+      },
+    ]);
+  } else {
+    await add({
+      ...watched,
+      state: "asks",
+      asked: "20 minutes",
+      question: progress,
+    });
+    await ask(RUN_ASKS, watched.id, `Question: ${watched.task}`);
+  }
 
   // What the card "Queue" says about a model and a plan: the first model ran
   // out of usage on a task, and the next one finished it. Linear has that

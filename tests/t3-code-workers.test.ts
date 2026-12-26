@@ -309,9 +309,101 @@ test("finds a lost start also with a new sign-in, which T3 Code itself wouldn't"
   expect(await errorOf(signedIn().start(job))).toBe(NOT_SURE);
   fake.state.losesAnswers = false;
   const [thread] = started();
+  expect(await signedIn().find(job)).toBe(on(thread?.id ?? ""));
   expect(await signedIn().start(job)).toBe(on(thread?.id ?? ""));
   expect(started()).toHaveLength(1);
   expect(usedFor("t3_thread_launch")).toHaveLength(1);
+});
+
+test("looking for an absent launch does not create a thread", async () => {
+  expect(await signedIn().find(JOB)).toBeUndefined();
+  expect(started()).toEqual([]);
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
+test("dispatch can refuse a prepared T3 launch before it creates a thread", async () => {
+  const workers = signedIn();
+  const error = await errorOf(
+    workers.start(JOB, async () => {
+      expect(usedFor("orchestrator_capabilities").length).toBeGreaterThan(0);
+      throw new ToolError("not_allowed", "The reservation was released.");
+    }),
+  );
+  expect(error).toBe("not_allowed: The reservation was released.");
+  expect(started()).toEqual([]);
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
+test("two prepared sends on different sign-ins recover one launch after a lost reply", async () => {
+  const firstClient = signedIn();
+  const secondClient = signedIn();
+  const prepare = () => ({
+    ready: Promise.withResolvers<void>(),
+    go: Promise.withResolvers<void>(),
+  });
+  const first = prepare();
+  const second = prepare();
+  const dispatch =
+    ({ ready, go }: ReturnType<typeof prepare>) =>
+    async (launch: () => Promise<string>) => {
+      ready.resolve();
+      await go.promise;
+      return launch();
+    };
+  const initial = errorOf(firstClient.start(JOB, dispatch(first)));
+  const waiting = errorOf(secondClient.start(JOB, dispatch(second)));
+  try {
+    await Promise.all([first.ready.promise, second.ready.promise]);
+    expect(started()).toEqual([]);
+    expect(usedFor("t3_thread_list")).toHaveLength(2);
+    fake.state.losesAnswers = true;
+    first.go.resolve();
+    expect(await initial).toBe(NOT_SURE);
+    fake.state.losesAnswers = false;
+    second.go.resolve();
+    expect(await waiting).toStartWith("upstream: A thread may already exist");
+  } finally {
+    first.go.resolve();
+    second.go.resolve();
+    await Promise.allSettled([initial, waiting]);
+  }
+  const [thread] = started();
+  expect(await secondClient.start(JOB)).toBe(on(thread?.id ?? ""));
+  expect(started()).toHaveLength(1);
+  expect(thread?.status).toBe("running");
+  expect(usedFor("t3_thread_launch")).toHaveLength(1);
+});
+
+test("recovery refuses duplicate titles and the wrong model or launch message", async () => {
+  const workers = signedIn();
+  await workers.start(JOB);
+  const [thread] = started();
+  if (!thread) throw new Error("No worker started.");
+  const other = { ...thread, id: "another-launch" };
+  fake.state.threads.push(other);
+  expect(await errorOf(workers.find(JOB))).toStartWith(
+    "upstream: More than one",
+  );
+  fake.state.threads.pop();
+  expect(await errorOf(workers.find({ ...JOB, model: OPUS }))).toStartWith(
+    "upstream:",
+  );
+  expect(
+    await errorOf(workers.find({ ...JOB, text: `${TEXT}\n\nOther work.` })),
+  ).toStartWith("upstream:");
+  expect(await workers.find(JOB)).toBe(on(thread.id));
+  expect(usedFor("t3_thread_launch")).toHaveLength(1);
+  expect(usedFor("t3_thread_interrupt")).toEqual([]);
+});
+
+test("a recovery checks the rest of a long launch message", async () => {
+  const workers = signedIn();
+  const job = { ...JOB, text: `${TEXT}\n\n${"long ".repeat(4_100)}end` };
+  const worker = await workers.start(job);
+  expect(await workers.find(job)).toBe(worker);
+  expect(
+    await errorOf(workers.find({ ...job, text: `${job.text}!` })),
+  ).toStartWith("upstream:");
 });
 
 test("a start that never arrived can be sent again", async () => {
@@ -460,7 +552,9 @@ test("reads a thread's state and the agent's last message", async () => {
   const workers = signedIn();
   expect(await workers.look(on("done-1"))).toEqual({
     state: "done",
+    messages: ["I'm looking for it.", "Fixed. The pull request is open."],
     lastMessage: "Fixed. The pull request is open.",
+    turn: "run-1",
     link: linkTo("done-1"),
   });
   const states = {
@@ -474,9 +568,79 @@ test("reads a thread's state and the agent's last message", async () => {
   expect(await errorOf(workers.look(on("newer-1")))).toBe(
     "upstream: T3 Code sent an answer that Agent Tools doesn't understand.",
   );
-  const { lastMessage = "" } = await workers.look(on("long-1"));
-  expect(lastMessage).toEndWith(" […]");
-  expect(LONG).toStartWith(lastMessage.slice(0, -" […]".length));
+  const { lastMessage = "", incomplete } = await workers.look(on("long-1"));
+  expect(incomplete).toBe(true);
+  expect(lastMessage).toBe(`${LONG.slice(0, 20_000)} […]`);
+});
+
+test("reads the active pull request watch and the turn that wrote the worker's update", async () => {
+  const thread = threadOf("done-1");
+  thread.pullRequests = [{ watching: false }, { watching: true }];
+  thread.runs.push("run-2");
+  thread.items.push(
+    { type: "user_message", run: "run-2", text: "How are the checks?" },
+    {
+      type: "assistant_message",
+      run: "run-2",
+      text: "Please choose blue or green before I proceed.",
+    },
+    { type: "assistant_message", run: "run-2", text: "The checks passed." },
+  );
+  expect(await signedIn().look(on(thread.id))).toEqual({
+    state: "done",
+    isWatching: true,
+    lastMessage: "The checks passed.",
+    messages: [
+      "Please choose blue or green before I proceed.",
+      "The checks passed.",
+    ],
+    turn: "run-2",
+    link: linkTo(thread.id),
+  });
+  const waiting = threadOf("waits-1");
+  waiting.pullRequests = thread.pullRequests;
+  expect(await signedIn().look(on(waiting.id))).toMatchObject({
+    state: "works",
+    isWatching: true,
+  });
+});
+
+test("one page flags a turn that starts before the page and keeps its visible messages", async () => {
+  const thread = threadOf("done-1");
+  thread.runs.push("run-2");
+  thread.items.push({
+    type: "assistant_message",
+    run: "run-2",
+    text: "Which region should I deploy to?",
+  });
+  for (let i = 0; i < 340; i++) {
+    thread.items.push({
+      type: "assistant_message",
+      run: "run-2",
+      text: "Still working.",
+    });
+  }
+  const worker = await signedIn().look(on(thread.id));
+  expect(worker.incomplete).toBe(true);
+  expect(worker.messages).toEqual(Array(20).fill("Still working."));
+  expect(usedFor("t3_thread_read")).toHaveLength(1);
+});
+
+test("a wake without a reply does not repeat an earlier message as a current one", async () => {
+  const thread = threadOf("done-1");
+  thread.runs.push("watch");
+  const worker = await signedIn().look(on(thread.id));
+  expect(worker.lastMessage).toBe("Fixed. The pull request is open.");
+  expect(worker.messages).toEqual([]);
+  expect(worker.incomplete).toBeUndefined();
+});
+
+test("a null pull request list means there is no watch", async () => {
+  const thread = threadOf("done-1");
+  thread.pullRequests = null;
+  const turn = await signedIn().look(on(thread.id));
+  expect(turn).toMatchObject({ state: "done", turn: "run-1" });
+  expect(turn.isWatching).toBeUndefined();
 });
 
 test("a link only ever leads to T3 Code's app", async () => {

@@ -1,6 +1,7 @@
 import type { ModelPools, PoolMember, PoolName, Settings } from "../db/queue";
 import type { WorkerModel } from "../workers/workers";
-import { familyOf, modelAllowed, providerOf } from "./selection";
+import { effortOf } from "./effort";
+import { eligibleInPool, familyOf, providerOf } from "./selection";
 
 const haiku = "claudeAgent/claude-haiku-5-5";
 const sonnet = "claudeAgent/claude-sonnet-5-6";
@@ -41,8 +42,21 @@ export const DEFAULT_POOLS: ModelPools = {
   Sensitive: withEffort("high", opus, astra, fable),
 };
 
-export function modelPools({ pools }: Pick<Settings, "pools">): ModelPools {
-  return pools ?? DEFAULT_POOLS;
+export function modelPools(
+  settings: Pick<Settings, "pools" | "models" | "efforts">,
+): ModelPools {
+  if (settings.pools) return settings.pools;
+  const membersOf = (pool: PoolName) =>
+    settings.models
+      .filter((model) => eligibleInPool(model, pool))
+      .map((model) => ({ model, effort: effortOf(settings, model) }));
+  return {
+    Light: membersOf("Light"),
+    Standard: membersOf("Standard"),
+    Hard: membersOf("Hard"),
+    Routine: membersOf("Routine"),
+    Sensitive: membersOf("Sensitive"),
+  };
 }
 
 export type PoolChange =
@@ -80,7 +94,7 @@ export function changePool(
 
 export function poolProblem(pool: PoolName, members: readonly PoolMember[]) {
   const choices = new Set(members.map(({ model }) => model));
-  if ([...choices].some((model) => !modelAllowed(pool, model))) {
+  if ([...choices].some((model) => !eligibleInPool(model, pool))) {
     return `Pick models that can be used in ${pool}.`;
   }
   if (choices.size < 3 || new Set([...choices].map(providerOf)).size < 2) {

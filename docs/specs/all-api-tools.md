@@ -1,12 +1,12 @@
 # A tool for every call of every API
 
-**Being built.** You said on December 25, 2026: "go through every connector and list every potential tool we could add, and ship PRs to add them defaulting them to never. Every connector". More: [the notes for builders](../all-api-tools.md).
+**Built, and off.** You said on December 25, 2026: "go through every connector and list every potential tool we could add, and ship PRs to add them defaulting them to never. Every connector". More: [the notes for builders](../all-api-tools.md).
 
-Today there are 511 tools, made by hand. Your services' APIs have about 8,100 calls. So each connector gets a tool for every call that none of ours makes yet. A program makes them from the service's own description of its API.
+Before this, there were 511 tools, made by hand. Your services' APIs have about 7,500 calls. So each connector gets a tool for every call that none of ours makes yet. A program makes them from the service's own description of its API.
 
 | | Made by hand | From the API |
 | --- | --- | --- |
-| How many | 511 | About 7,500, from ten services |
+| How many | 511 | 5,490 from fourteen services |
 | For an agent | The 511 follow their column. A new one is off, too | **Off, until you turn it on** |
 | On the CLI | Yes | **For an agent with its own sign-in or Unnamed on a Guarded machine.** Use `agent-tools find-tools <words>` and `agent-tools call-tool <name> --input <JSON>` |
 | Its answer | Checked by us | Passed on, without any secret |
@@ -54,7 +54,7 @@ Nothing is cut. A request that's too long to read doesn't run.
 
 **Nobody is shown a password, a key or the value of a variable.** One place takes them out of every answer: by the field's name, by the service's own marks, and by what a value looks like.
 
-**77 calls hand out a key.** They're in, off, with "Makes a key". For now nobody would see that key, and the row says so.
+**14 calls make a key.** They're in, off, with "Makes a key". Calls that only show one are left out. For now nobody would see that key, and the row says so.
 
 ## What doesn't exist
 
@@ -63,8 +63,16 @@ Nothing is cut. A request that's too long to read doesn't run.
 | Signing in as somebody, or changing how somebody signs in | An agent could be you, and approve its own requests |
 | A key to your whole account at a service | It can do more than the agent that made it |
 | What Agent Tools itself signs in with or runs on | Every other key is behind it |
+| A call that names nothing to check, such as a list of all projects in a team | It would show more than what you chose |
+| What a tool made by hand does already | Two tools for one thing would only confuse |
 
 Everything else is in, also what costs money or deletes: off, with careful words.
+
+### T3 Code
+
+T3 Code offers 18 Reads and 24 Writes, all Off. T3 Code has one sign-in. A worker you approve can use the access it has on that machine.
+
+Starting, messaging, configuring or answering a worker requires approval each time. The approval shows the project, thread and model by name, the worker's mode, and the full message or question and answer. Approvals for schedule and workflow changes show the work by name. Changes to threads require a worker entry and a mode below Full access. Calls that need a different T3 Code sign-in or a caller running inside a T3 Code thread stay in T3 Code.
 
 ## Rights
 
@@ -79,7 +87,7 @@ Today GitHub takes 271 of the 959 calls open to an App, Cloudflare 1,292 of 3,66
 3. **The ones at home:** UniFi, Protect, Sonos, Beszel, Home Assistant and Uptime Kuma. The last four publish no description, so we write one from what's known.
 4. **Cloudflare last, alone.** It has 4,159 calls. The site stays fast: nothing loads until it's asked for, and a page shows groups, not calls.
 
-**These wait:** Clerk, for its own spec. T3 Code, because it first becomes a connector like any other, which is being planned. Graphite and text to speech, because they run inside the CLI.
+**These wait:** Clerk, for its own spec. Graphite and text to speech, because they run inside the CLI.
 
 ## Not decided yet
 

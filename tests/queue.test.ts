@@ -11,23 +11,32 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
+  NotSure,
   type Setting,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
+import { t3CodeWorkers } from "@agent-tools/t3-code/workers";
 import type { Pool } from "pg";
 import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
+import { poolsOf } from "../apps/mcp/queue/labels";
 import { DEFAULT_POOLS } from "../apps/mcp/queue/pools";
 import { specsNote } from "../apps/mcp/queue/specs";
 import {
+  answered,
   MOST_TEXT,
   NEVER,
   NEVER_MAIN,
   taskOf,
   versionOf,
 } from "../apps/mcp/queue/text";
+import {
+  APPROVAL_RESULT_TOOL,
+  WORKER_RUN_TOOLS,
+  WORKER_SPEC_TOOLS,
+} from "../apps/mcp/queue/tool-names";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
@@ -55,6 +64,12 @@ import {
   states,
   taskLabels,
 } from "./fake-linear-data";
+import {
+  serveFakeT3Code,
+  startFakeT3Code,
+  T3_CODE_ADDRESS,
+} from "./fake-t3-code";
+import { ENVIRONMENT, type FakeThread } from "./fake-t3-code-data";
 import {
   ASTRA,
   HAIKU,
@@ -135,16 +150,18 @@ const steadyBuilds = builds.length;
 const projectNames = projects.map(({ name }) => name);
 
 /** What a test does when Linear is asked for something, by the operation's name. A response from it is Linear's answer. */
-let during: Record<string, () => unknown> = {};
+let during: Record<string, (request: Request) => unknown> = {};
 let isGithubDown = false;
 /** What a test does when GitHub is asked for something. A response from it is GitHub's answer. */
 let githubSays: ((request: Request) => unknown) | undefined;
+let beforeSpecList: (() => Promise<void>) | undefined;
 let answering: typeof fetch;
 const ALL_APPROVED: NotAsApproved = {
   ...{ changed: [], unapproved: 0, isSure: true },
 };
 /** What of the specs isn't as the owner approved it. The real look is in `specs-tools.test.ts`. */
 let specsAre = ALL_APPROVED;
+let beforeSpecs: (() => Promise<void>) | undefined;
 /** For which repos the queue asked that. */
 let specsOf: string[] = [];
 /** The repos that our App sees, as GitHub spells them. */
@@ -165,6 +182,7 @@ const later: Promise<unknown>[] = [];
 /** The words of every notification so far, and the title of each. */
 let notices: string[] = [];
 let titles: string[] = [];
+let paths: string[] = [];
 
 async function settle() {
   while (later.length > 0) await Promise.all(later.splice(0));
@@ -183,7 +201,7 @@ async function watchedFetch(input: string | URL | Request, init?: RequestInit) {
   if (host === "api.linear.app") {
     const { query } = await request.clone().json();
     const [, name = ""] = String(query).match(/(?:query|mutation) (\w+)/) ?? [];
-    const instead = await during[name]?.();
+    const instead = await during[name]?.(request);
     if (instead instanceof Response) return instead;
   }
   return answering(input, init);
@@ -203,10 +221,16 @@ async function loadApp() {
     waitUntil: (work: Promise<unknown>) => void later.push(work),
   }));
   const forAgents = await import("../apps/mcp/repo-texts/for-agents");
+  const listSpecs = forAgents.listSpecs;
   await mock.module("../apps/mcp/repo-texts/for-agents", () => ({
     ...forAgents,
+    listSpecs: async (...args: Parameters<typeof listSpecs>) => {
+      await beforeSpecList?.();
+      return listSpecs(...args);
+    },
     notAsApproved: async (_: string, name: string) => {
       specsOf.push(name);
+      await beforeSpecs?.();
       return specsAre;
     },
     // The real ones are in `specs-tools.test.ts`.
@@ -219,7 +243,9 @@ async function loadApp() {
     knownRepo: async (_: string, name: string) => seenAndOn(name),
   }));
   const notifying = await import("../apps/mcp/notify/notify");
-  type Write = () => Promise<{ title: string; text: string } | undefined>;
+  type Write = () => Promise<
+    { title: string; text: string; path: string } | undefined
+  >;
   await mock.module("../apps/mcp/notify/notify", () => ({
     ...notifying,
     notify: (_: string, write: Write) =>
@@ -227,6 +253,7 @@ async function loadApp() {
         write().then((notice) => {
           notices.push(notice?.text ?? "");
           titles.push(notice?.title ?? "");
+          paths.push(notice?.path ?? "");
         }),
       ),
   }));
@@ -241,6 +268,7 @@ async function loadApp() {
   const { readRequest } = await import("../apps/mcp/db/approvals");
   const { answer } = await import("../apps/mcp/decisions/decide");
   const { findDecision } = await import("../apps/mcp/decisions/look");
+  const { countWaiting } = await import("../apps/mcp/inbox/count");
   const { look, queueJob, dailyLook } = await import("../apps/mcp/queue/look");
   const { patience } = await import("../apps/mcp/queue/patience");
   const kinds = await import("../apps/mcp/queue/kinds");
@@ -248,12 +276,19 @@ async function loadApp() {
   const { POST: postTool } = await import(
     "../apps/mcp/app/api/tools/[name]/route"
   );
-  const { endRequestsIn } = await import("../apps/mcp/queue/runs");
+  const { endRequestsIn, putToOwner } = await import("../apps/mcp/queue/runs");
   const page = await import("../apps/mcp/queue/overview");
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
   return {
     ...{ ...agents, ...queue, ...pause, ...kinds, ...page },
-    ...{ changeFields, saveConnection, callTool, answer, findDecision },
+    ...{
+      changeFields,
+      saveConnection,
+      callTool,
+      answer,
+      findDecision,
+      countWaiting,
+    },
     ...{
       look,
       queueJob,
@@ -263,7 +298,7 @@ async function loadApp() {
       ownToolboxes,
       savePlan,
     },
-    ...{ patience, requests, readRequest, endRequestsIn },
+    ...{ patience, requests, readRequest, endRequestsIn, putToOwner },
     postTool,
   };
 }
@@ -296,11 +331,13 @@ beforeEach(async () => {
   await settle();
   notices = [];
   titles = [];
+  paths = [];
   issues.splice(0, issues.length, ...issues.filter((each) => steady.has(each)));
   prs.forEach((pr, index) => {
     const state = prStates[index] ?? "OPEN";
     const headRefOid = String(pr.number).repeat(40);
     Object.assign(pr, { state, headRefOid, baseRefName: "main" });
+    Object.assign(pr, { isCrossRepository: false });
     Object.assign(pr, { mergeable: "MERGEABLE", mergeCommit: null });
   });
   for (const commit of Object.keys(commits)) delete commits[commit];
@@ -311,7 +348,9 @@ beforeEach(async () => {
   }
   Object.assign(main, { head: BEFORE, refuses: undefined, since: [1] });
   githubSays = undefined;
+  beforeSpecList = undefined;
   specsAre = ALL_APPROVED;
+  beforeSpecs = undefined;
   specsOf = [];
   seen = [REPO];
   Object.assign(revert, { makes: 7, made: 0 });
@@ -325,6 +364,7 @@ beforeEach(async () => {
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
     ...["activity", "approvals"],
+    ...["repo_texts", "repo_looks", "repo_folders"],
   ]) {
     await database.query(`delete from ${table}`);
   }
@@ -336,7 +376,8 @@ beforeEach(async () => {
   await app.resetPermissions(OWNER, muse, NOTHING);
   await app.changePermissions(OWNER, muse, ...tasks("allow", "allow"));
   await app.saveSettings(OWNER, {
-    ...{ workers: 2, models: [SONNET, SOL], projects: [PICKED] },
+    ...{ workers: 2, models: [SONNET, SOL, OPUS, ASTRA], projects: [PICKED] },
+    efforts: { [SONNET]: "medium", [SOL]: "medium" },
   });
 });
 
@@ -374,7 +415,10 @@ async function asMuse(tool: string, input: object = {}) {
   const agent = await app.findAgent(OWNER, muse);
   if (!agent) throw new Error("It's disconnected.");
   // A read takes no confirm.
-  const isRead = tool === LIST || tool.startsWith("approvals_");
+  const isRead =
+    tool === LIST ||
+    tool.startsWith("approvals_") ||
+    WORKER_SPEC_TOOLS.includes(tool);
   const confirm = isRead ? {} : YES;
   return app.callTool(agent, "mcp", tool, { ...input, ...confirm });
 }
@@ -387,9 +431,10 @@ async function machine() {
   );
   const machineId = String(rows[0].id);
   const laptop = { kind: "machine", userId: OWNER, machineId } as const;
-  return async (tool: string, input: object) => {
+  return async (tool: string, input: object, confirm = true) => {
     const result = await app.callTool(laptop, "cli", tool, {
-      ...{ ...input, ...YES },
+      ...input,
+      ...(confirm && YES),
     });
     await settle();
     return result;
@@ -413,10 +458,13 @@ async function machineSignIn() {
       return counted.agentId;
     },
     async call(tool: string, input: object): Promise<ToolResult> {
+      const hasNoConfirm =
+        ["call_tool", "find_tools", ANSWER_TOOL.name].includes(tool) ||
+        WORKER_SPEC_TOOLS.includes(tool);
       const request = new Request(`http://localhost/api/tools/${tool}`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...input, ...YES }),
+        body: JSON.stringify(hasNoConfirm ? input : { ...input, ...YES }),
       });
       const response = await app.postTool(request, {
         params: Promise.resolve({ name: tool }),
@@ -440,6 +488,17 @@ async function waiting(kind: string) {
     [kind],
   );
   return rows as { id: string; about: string }[];
+}
+
+/** Until this many changes wait for a row that the test holds. */
+async function locked(many: number) {
+  for (;;) {
+    const { rows } = await database.query(
+      "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+    );
+    if (rows.length === many) return;
+    await Bun.sleep(5);
+  }
 }
 
 /** A decision as the page reads it, with what it shows. */
@@ -490,6 +549,28 @@ async function look(after = 0) {
   await app.look(OWNER, new Date(Date.now() + after));
   await settle();
 }
+/** Give the new queue an automatic question that shipped before turn markers. */
+async function oldQuestion(
+  run: Awaited<ReturnType<typeof runOf>>,
+  words: string,
+) {
+  expect(
+    await app.putToOwner(run, ["works"], RUN_ASKS, words, {
+      title: `Question: ${run.task}`,
+      text: "Its worker waits for you.",
+    }),
+  ).toBe(true);
+  await database.query("update runs set worker_turn = null where id = $1", [
+    run.id,
+  ]);
+  await settle();
+  const [asked] = (await waiting(RUN_ASKS)).filter(
+    ({ about }) => about === run.id,
+  );
+  expect(asked?.id).toBeDefined();
+  return asked?.id;
+}
+
 const stateOf = ({ state }: { state?: { type: string } | undefined }) =>
   state?.type;
 
@@ -504,6 +585,9 @@ test("the queue's tools never answer an owner decision", () => {
     ADD,
     RAISE,
   ]);
+  expect(tools.find(({ name }) => name === RAISE)?.description).toContain(
+    "Keep working unless the answer says to stop for a new builder.",
+  );
 });
 
 test("whichever file of the queue loads first, in a process of its own, the lists have its tools and its kinds", async () => {
@@ -606,11 +690,11 @@ const options = [
 const SHOWN_POOLS = [
   {
     name: "Standard",
-    models: [...options, { name: "xai/grok-4.7" }, { name: NEON }],
+    models: options,
   },
   {
     name: "Routine",
-    models: [...options, { name: NEON }, { name: "xai/grok-4.7" }],
+    models: options,
   },
 ];
 /** What an agent asks with: a project that isn't in the queue, and its repo. */
@@ -1067,6 +1151,10 @@ test("a worker only starts with a text that the owner said yes to", async () => 
 });
 
 test("pickup records the two pool keys, the defaults and the scan", async () => {
+  expect(poolsOf(null)).toEqual({
+    builderPool: "Standard",
+    reviewerPool: "Sensitive",
+  });
   const plain = issue("Oil the hinge");
   plain.labels = {
     nodes: [
@@ -1083,7 +1171,7 @@ test("pickup records the two pool keys, the defaults and the scan", async () => 
 
   const request = await app.askToStart(OWNER, OWNERS, PICKED.id);
   const { shown } = await decisionOf(request);
-  const expected: PlanToStart["tasks"][number]["labels"][] = [
+  const expected = [
     UNLABELED,
     {
       ...UNLABELED,
@@ -1098,10 +1186,10 @@ test("pickup records the two pool keys, the defaults and the scan", async () => 
       reviewerPool: "Sensitive",
       unlabeled: false,
     },
-  ];
+  ] as const satisfies readonly PlanToStart["tasks"][number]["labels"][];
   expect(
     (shown.details as PlanToStart).tasks.map(({ labels }) => labels),
-  ).toEqual(expected);
+  ).toEqual([...expected]);
   expect(await say(request, "yes")).toBe("done");
   const [plan] = await app.plansOf(OWNER);
   const identifiers = [
@@ -1121,8 +1209,12 @@ test("pickup records the two pool keys, the defaults and the scan", async () => 
   ] as const) {
     const run = await runOf(task);
     expect(run.routing).toMatchObject({
-      difficulty: route?.difficulty,
-      risk: route?.risk,
+      difficulty: route.difficulty,
+      risk: route.risk,
+    });
+    expect(poolsOf(run.routing)).toEqual({
+      builderPool: route.builderPool,
+      reviewerPool: route.reviewerPool,
     });
     expect(run.text).toContain("Builder pool: Standard.");
   }
@@ -1130,7 +1222,7 @@ test("pickup records the two pool keys, the defaults and the scan", async () => 
   expect(labelled.labels.nodes).toHaveLength(3);
 });
 
-test("a press approves the labels shown, and only a new owner yes can remove Sensitive", async () => {
+test("only the owner can lower labels, and both choices hold through edits and retries", async () => {
   const task = issue("Fix permissions on the gate");
   task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
   await app.saveSettings(OWNER, { models: [], pools: NO_MODELS });
@@ -1165,37 +1257,1146 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
     risk: "Routine",
     builderPool: "Light",
   });
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
   expect(await say(lower, "yes")).toBe("done");
+  task.labels = { nodes: [taskLabels.standard, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { pools: null });
+  await look();
+  expect(await runs()).toEqual([]);
+  task.labels = { nodes: [taskLabels.light] };
+  await look();
   const run = await runOf(task);
   expect(run.text).toContain("Builder pool: Light.");
 
-  await app.saveSettings(OWNER, { models: [], pools: NO_MODELS });
-  const call = await machine();
-  ok(await call(REPORT, { run: run.id, is: "failed", words: "Try again." }));
-  task.description = "Fix permissions for a different group.";
-  const [changed] = await app.plansOf(OWNER);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    tool: RAISE,
+    setting: "allow",
+  });
+  const route = { difficulty: "Light", risk: "Routine", raisedByScan: false };
+  expect(run.routing).toMatchObject(route);
   expect(
-    changed?.tasks.find((line) => line.task === task.identifier),
-  ).toMatchObject({
-    is: "no yes",
+    ok(await call(RAISE, { run: run.id, difficulty: "Hard", sensitive: true })),
+  ).toMatchObject(route);
+  expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
+    ownerDifficulty: "Light",
+    ownerRoutine: true,
+    routing: route,
+  });
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+  ok(await call(REPORT, { run: run.id, is: "failed", words: "Try again." }));
+  expect(await statesOf()).toEqual(["failed"]);
+  task.labels = { nodes: [taskLabels.light] };
+  await look();
+  const retry = await runOf(task);
+  expect(retry).toMatchObject({ attempt: 2, routing: route });
+  ok(
+    await call(REPORT, {
+      run: retry.id,
+      is: "done",
+      words: "Ready.",
+      pullRequest: pull(3),
+    }),
+  );
+  const reader = await readerOf(task);
+  expect(poolsOf(reader.routing)).toEqual({
+    builderPool: "Light",
+    reviewerPool: "Routine",
+  });
+});
+
+test.each([
+  ["difficulty", [taskLabels.hard], "Hard", "Routine", "Hard"],
+  [
+    "risk",
+    [taskLabels.light, taskLabels.sensitive],
+    "Light",
+    "Sensitive",
+    "Standard",
+  ],
+] as const)(
+  "the owner can reapprove a pinned %s on the same text",
+  async (_, labels, difficulty, risk, pool) => {
+    const task = issue("Fix permissions on the gate");
+    task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+    await app.saveSettings(OWNER, { pools: NO_MODELS });
+    expect(await startPlan()).toBe("done");
+    task.labels = { nodes: [taskLabels.light] };
+    expect(await startPlan()).toBe("done");
+    task.labels = { nodes: [...labels] };
+    await app.saveSettings(OWNER, { pools: null });
+    await look();
+    expect(await runs()).toEqual([]);
+    const [plan] = await app.plansOf(OWNER);
+    expect(
+      plan?.tasks.find((line) => line.task === task.identifier),
+    ).toMatchObject({
+      is: "no yes",
+      labels: { difficulty: "Light", risk: "Routine" },
+    });
+    const request = await app.askToStart(OWNER, OWNERS, PICKED.id);
+    const { shown } = await decisionOf(request);
+    expect((shown.details as PlanToStart).tasks[0]?.labels).toMatchObject({
+      difficulty,
+      risk,
+      builderPool: pool,
+    });
+    expect(await say(request, "yes")).toBe("done");
+    expect((await runOf(task)).routing).toMatchObject({
+      difficulty,
+      risk,
+      choice: { pool },
+    });
+  },
+);
+
+test("Linear edits can still raise both labels when the owner has not overridden them", async () => {
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
+  expect(await startPlan()).toBe("done");
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { pools: null });
+  await look();
+  expect((await runOf(task)).routing).toMatchObject({
+    difficulty: "Hard",
+    risk: "Sensitive",
+    raisedByScan: false,
+  });
+});
+
+test.each(["approval", "reservation"] as const)(
+  "a pinned task keeps the labels that won the race with reapproval when %s is first",
+  async (winner) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    task.labels = { nodes: [taskLabels.light] };
+    expect(await startPlan()).toBe("done");
+    await app.saveSettings(OWNER, { models: [HAIKU, ASTRA, SOL, OPUS] });
+    const picking = Promise.withResolvers<void>();
+    const reserve = Promise.withResolvers<void>();
+    const starting = Promise.withResolvers<void>();
+    const moved = Promise.withResolvers<void>();
+    beforeSpecs = async () => {
+      beforeSpecs = undefined;
+      picking.resolve();
+      await reserve.promise;
+    };
+    const lookAtTask = app.look(OWNER, new Date());
+    const held = await database.connect();
+    try {
+      await picking.promise;
+      task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+      const asked = await app.askToStart(OWNER, OWNERS, PICKED.id);
+      if (winner === "reservation") {
+        during.UpdateIssue = async () => {
+          delete during.UpdateIssue;
+          starting.resolve();
+          await moved.promise;
+        };
+        await held.query("begin");
+        await held.query(
+          "select 1 from queue_settings where user_id = $1 for update",
+          [OWNER],
+        );
+        const pressed = say(asked, "yes");
+        await locked(1);
+        reserve.resolve();
+        await starting.promise;
+        expect((await runOf(task)).model).toBe(HAIKU);
+        expect(stateOf(task)).toBe("unstarted");
+        await held.query("commit");
+        expect(await pressed).toBe("stuck");
+        expect(
+          (await app.approvals(OWNER)).get(task.id)?.labels?.routing.risk,
+        ).toBe("Routine");
+
+        const free = issue("Paint the fence");
+        const next = await app.askToStart(OWNER, OWNERS, PICKED.id);
+        const { shown } = await decisionOf(next);
+        expect(
+          (shown.details as PlanToStart).tasks.map(({ task }) => task),
+        ).toEqual([free.identifier]);
+        expect(await say(next, "yes")).toBe("done");
+        expect((await app.approvals(OWNER)).has(free.id)).toBe(true);
+      } else {
+        expect(await say(asked, "yes")).toBe("done");
+      }
+    } finally {
+      await held.query("rollback");
+      held.release();
+      reserve.resolve();
+      moved.resolve();
+      await lookAtTask;
+    }
+    const current = await runOf(task);
+    const model = winner === "approval" ? ASTRA : HAIKU;
+    const risk = winner === "approval" ? "Sensitive" : "Routine";
+    expect(
+      (await runs()).filter(({ issueId }) => issueId === task.id),
+    ).toHaveLength(1);
+    expect(current.routing).toMatchObject({ risk, choice: { model } });
+    expect(pretend.state.runs.get(`run-${current.id}`)?.job.model).toBe(model);
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: current.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    expect((await readerOf(task)).routing?.choice).toMatchObject({
+      pool: risk,
+      model: winner === "approval" ? OPUS : SOL,
+    });
+  },
+);
+
+test.each([
+  ["Sensitive", [taskLabels.light, taskLabels.sensitive], "Standard"],
+  ["Hard", [taskLabels.hard], "Hard"],
+] as const)(
+  "pickup remembers a Linear raise to %s while waiting for a builder",
+  async (_, raised, pool) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    task.labels = { nodes: [...raised] };
+    await app.saveSettings(OWNER, { models: [HAIKU] });
+    await look();
+    const row = async () =>
+      (await app.plansOf(OWNER))[0]?.tasks.find(
+        ({ task: id }) => id === task.identifier,
+      );
+    expect(await row()).toMatchObject({
+      is: "waiting for model",
+      waitingForModel: { pool },
+    });
+    expect(await runs()).toEqual([]);
+
+    task.labels = { nodes: [taskLabels.light] };
+    await look();
+    expect(await runs()).toEqual([]);
+    expect(await row()).toMatchObject({
+      is: "no yes",
+      labels: { builderPool: pool },
+    });
+    expect(await startPlan()).toBe("done");
+    expect((await runOf(task)).routing?.choice).toMatchObject({
+      pool: "Light",
+      model: HAIKU,
+    });
+  },
+);
+
+test.each([
+  ["Standard first", 0],
+  ["Sensitive first", 1],
+] as const)(
+  "overlapping pickups keep both raises with %s",
+  async (_, firstToSave) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    await app.saveSettings(OWNER, { models: [HAIKU] });
+
+    const gate = () => ({
+      observed: Promise.withResolvers<void>(),
+      save: Promise.withResolvers<void>(),
+    });
+    const gates = [gate(), gate()] as const;
+    const remaining = [...gates];
+    during.PlanIssues = async (request) => {
+      const entry = remaining.shift();
+      if (!entry) return;
+      const frozen = await answering(request);
+      entry.observed.resolve();
+      await entry.save.promise;
+      return frozen;
+    };
+    const looks: Promise<void>[] = [];
+    try {
+      task.labels = { nodes: [taskLabels.standard] };
+      looks.push(app.look(OWNER, new Date()));
+      await gates[0].observed.promise;
+      task.labels = { nodes: [taskLabels.standard, taskLabels.sensitive] };
+      looks.push(app.look(OWNER, new Date()));
+      await gates[1].observed.promise;
+      for (const index of [firstToSave, firstToSave === 0 ? 1 : 0] as const) {
+        gates[index].save.resolve();
+        await looks[index];
+      }
+    } finally {
+      for (const entry of gates) entry.save.resolve();
+      await Promise.allSettled(looks);
+      delete during.PlanIssues;
+    }
+    expect(await runs()).toEqual([]);
+    expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
+      linear: { difficulty: "Standard", sensitive: true },
+      routing: { difficulty: "Standard", risk: "Sensitive" },
+    });
+
+    task.labels = { nodes: [taskLabels.standard] };
+    await app.saveSettings(OWNER, { models: [SONNET] });
+    await look();
+    expect(await runs()).toEqual([]);
+    const [plan] = await app.plansOf(OWNER);
+    expect(
+      plan?.tasks.find(({ task: id }) => id === task.identifier),
+    ).toMatchObject({
+      is: "no yes",
+      labels: { difficulty: "Standard", risk: "Sensitive" },
+    });
+  },
+);
+
+test("a raise after picking a builder makes the same look pick again", async () => {
+  const offered = await pretend.workers.models();
+  const haiku = {
+    id: HAIKU,
+    name: "Claude Haiku",
+    provider: "Claude",
+    efforts: ["low"],
+  };
+  const models = async () => [...offered, haiku];
+  pretend.workers.models = models;
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  await app.saveSettings(OWNER, { models: [] });
+  expect(await startPlan()).toBe("done");
+  await app.saveSettings(OWNER, { models: [HAIKU, SONNET] });
+
+  const picked = Promise.withResolvers<void>();
+  const reserve = Promise.withResolvers<void>();
+  beforeSpecs = async () => {
+    picked.resolve();
+    await reserve.promise;
+  };
+  const first = app.look(OWNER, new Date());
+  try {
+    await picked.promise;
+    beforeSpecs = undefined;
+    task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+    pretend.workers.models = async () => [haiku];
+    await look();
+    expect(await runs()).toEqual([]);
+    expect(
+      (await app.approvals(OWNER)).get(task.id)?.labels?.routing.risk,
+    ).toBe("Sensitive");
+  } finally {
+    beforeSpecs = undefined;
+    pretend.workers.models = models;
+    reserve.resolve();
+    await first;
+  }
+  expect(await statesOf()).toEqual(["works"]);
+  const run = await runOf(task);
+  expect(run.routing).toMatchObject({
+    risk: "Sensitive",
+    choice: { pool: "Standard", model: SONNET },
+  });
+  expect(pretend.state.runs.get(`run-${run.id}`)?.job.model).toBe(SONNET);
+});
+
+test.each([
+  "before launch",
+  "during preparation",
+  "during resend preparation",
+  "during launch",
+  "after a lost reply",
+  "after a refusal before creation",
+] as const)(
+  "a second pickup raises the reserved builder's floor %s",
+  async (when) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    await app.saveSettings(OWNER, { models: [HAIKU, SONNET, ASTRA] });
+
+    const gate = () => ({
+      read: Promise.withResolvers<void>(),
+      reply: Promise.withResolvers<void>(),
+    });
+    const lower = gate();
+    const higher = gate();
+    const replies = [lower, higher];
+    during.PlanIssues = async (request) => {
+      const next = replies.shift();
+      if (!next) return;
+      const frozen = await answering(request);
+      next.read.resolve();
+      await next.reply.promise;
+      return frozen;
+    };
+    const launch = gate();
+    const refused = Promise.withResolvers<void>();
+    if (when === "before launch") {
+      during.UpdateIssue = async () => {
+        delete during.UpdateIssue;
+        launch.read.resolve();
+        await launch.reply.promise;
+      };
+    } else {
+      const start = pretend.workers.start;
+      let attempts = 0;
+      pretend.workers.start = async (job, dispatch) => {
+        if (
+          job.model !== HAIKU ||
+          ++attempts > (when === "during resend preparation" ? 2 : 1)
+        )
+          return start(job, dispatch);
+        if (when === "during resend preparation" && attempts === 1) {
+          refused.resolve();
+          throw new ToolError("upstream", "Try later.");
+        }
+        if (when.endsWith("preparation")) {
+          launch.read.resolve();
+          await launch.reply.promise;
+          return start(job, dispatch);
+        }
+        if (when === "after a refusal before creation") {
+          launch.read.resolve();
+          throw new ToolError(
+            "upstream",
+            "The runner couldn't start the thread.",
+          );
+        }
+        const worker = await start(job, dispatch);
+        launch.read.resolve();
+        if (when === "after a lost reply") throw new NotSure();
+        await launch.reply.promise;
+        return worker;
+      };
+    }
+
+    const first = app.look(OWNER, new Date());
+    let second: Promise<void> | undefined;
+    let resend: Promise<void> | undefined;
+    try {
+      await lower.read.promise;
+      task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+      second = app.look(OWNER, new Date());
+      await higher.read.promise;
+      lower.reply.resolve();
+      if (when === "during resend preparation") {
+        await refused.promise;
+        await first;
+        resend = app.look(OWNER, new Date());
+      }
+      await launch.read.promise;
+      if (when.startsWith("after")) await first;
+      expect(await statesOf()).toEqual(["waits"]);
+      higher.reply.resolve();
+      await second;
+      if (when.startsWith("during")) {
+        await settle();
+        expect(await statesOf()).toEqual(["handoff"]);
+        expect(
+          (await app.approvals(OWNER)).get(task.id)?.labels?.routing.risk,
+        ).toBe("Sensitive");
+        expect(jobs()).toHaveLength(when === "during launch" ? 1 : 0);
+      }
+    } finally {
+      lower.reply.resolve();
+      higher.reply.resolve();
+      launch.reply.resolve();
+      await Promise.allSettled([first, second, resend]);
+    }
+    if (when.startsWith("after") || when.endsWith("preparation")) {
+      await app.pauseAgents(OWNER);
+      if (when === "after a lost reply") {
+        const pending = await runOf(task);
+        const workerId = `run-${pending.id}`;
+        const worker = pretend.state.runs.get(workerId);
+        if (!worker) throw new Error("The initial worker didn't launch.");
+        await app.finishHandoff(
+          { ...pending, version: "stale version" },
+          new Date(),
+          async () => {
+            throw new Error(
+              "A stale version must never try to release the worker.",
+            );
+          },
+        );
+        pretend.state.runs.set(workerId, {
+          ...worker,
+          job: { ...worker.job, model: SOL },
+        });
+        await look(61 * 60_000);
+        await look(62 * 60_000);
+        expect(await statesOf()).toEqual(["handoff"]);
+        expect(stateOf(task)).toBe("started");
+        expect(pretend.state.runs.get(workerId)?.state).toBe("works");
+        expect(
+          notices.filter(
+            (notice) => notice === "Its old worker couldn't be stopped.",
+          ),
+        ).toHaveLength(1);
+        pretend.state.runs.set(workerId, worker);
+      }
+      await look(6 * 60_000);
+      expect(await statesOf()).toEqual(["stopped"]);
+      expect(
+        [...pretend.state.runs.values()]
+          .filter(({ job }) => job.model === HAIKU)
+          .map(({ state }) => state),
+      ).toEqual(when === "after a lost reply" ? ["stopped"] : []);
+      await app.resumeAgents(OWNER);
+    }
+    await look();
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+    const current = await runOf(task);
+    expect(current.routing).toMatchObject({
+      risk: "Sensitive",
+      choice: { pool: "Standard", model: SONNET },
+    });
+    expect(
+      [...pretend.state.runs.values()]
+        .filter(({ job }) => job.model === HAIKU)
+        .map(({ state }) => state),
+    ).toEqual(
+      when === "during launch" || when === "after a lost reply"
+        ? ["stopped"]
+        : [],
+    );
+    expect(
+      [...pretend.state.runs.values()].filter(({ state }) => state === "works"),
+    ).toHaveLength(1);
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: current.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    expect((await readerOf(task)).routing?.choice).toMatchObject({
+      pool: "Sensitive",
+      model: ASTRA,
+    });
+  },
+);
+
+test("a delayed stopped observation cannot withdraw a handoff's yes", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  await app.saveSettings(OWNER, { models: [HAIKU, SONNET] });
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  const old = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    tool: RAISE,
+    setting: "allow",
+  });
+  const reading = Promise.withResolvers<void>();
+  const respond = Promise.withResolvers<void>();
+  const workerLook = pretend.workers.look;
+  pretend.workers.look = async (id) => {
+    pretend.workers.look = workerLook;
+    reading.resolve();
+    await respond.promise;
+    return workerLook(id);
+  };
+  const stale = app.look(OWNER, new Date());
+  try {
+    await reading.promise;
+    expect(
+      ok(await call(RAISE, { run: old.id, sensitive: true })),
+    ).toMatchObject({
+      risk: "Sensitive",
+      next: expect.stringContaining("Stop now"),
+    });
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+  } finally {
+    respond.resolve();
+    await stale;
+  }
+  expect(await statesOf()).toEqual(["stopped", "works"]);
+  expect(stateOf(task)).toBe("started");
+  expect((await app.approvals(OWNER)).get(task.id)?.labels?.routing.risk).toBe(
+    "Sensitive",
+  );
+  expect((await runOf(task)).routing?.choice).toMatchObject({
+    pool: "Standard",
+    model: SONNET,
+  });
+});
+
+test.each(["reminder", "owner answer"] as const)(
+  "a handoff stops the old builder after its delayed %s",
+  async (delivery) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    await app.saveSettings(OWNER, { models: [HAIKU, SONNET] });
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    expect(await startPlan()).toBe("done");
+    const old = await runOf(task);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      tool: RAISE,
+      setting: "allow",
+    });
+    let send: () => Promise<unknown>;
+    if (delivery === "reminder") {
+      await look();
+      send = () => app.look(OWNER, new Date(Date.now() + 31 * 60_000));
+    } else {
+      ok(
+        await call(REPORT, {
+          run: old.id,
+          is: "question",
+          words: "What color?",
+        }),
+      );
+      const [asked] = await waiting(RUN_ASKS);
+      send = () => say(asked?.id, "no", "Blue.");
+    }
+    const sending = Promise.withResolvers<void>();
+    const deliver = Promise.withResolvers<void>();
+    const { write } = pretend.workers;
+    pretend.workers.write = async (worker, text) => {
+      sending.resolve();
+      await deliver.promise;
+      return write(worker, text);
+    };
+    const writing = send();
+    let raised: ReturnType<typeof call> | undefined;
+    try {
+      await sending.promise;
+      raised = call(RAISE, { run: old.id, sensitive: true });
+      await locked(1);
+      expect(await statesOf()).toEqual(["works"]);
+      expect(jobs()).toHaveLength(1);
+    } finally {
+      deliver.resolve();
+      await writing;
+    }
+    if (!raised) throw new Error("The worker did not request a raise.");
+    expect(ok(await raised)).toMatchObject({ risk: "Sensitive" });
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+    expect(written(old.id)).toHaveLength(1);
+    expect(
+      [...pretend.state.runs.values()]
+        .filter(({ state }) => state === "works")
+        .map(({ job }) => job.model),
+    ).toEqual([SONNET]);
+  },
+);
+
+test("an owner's delayed Stop wins before a concurrent raise can replace the builder", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  await app.saveSettings(OWNER, { models: [HAIKU, SONNET] });
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  const old = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    tool: RAISE,
+    setting: "allow",
+  });
+  const stopping = Promise.withResolvers<void>();
+  const respond = Promise.withResolvers<void>();
+  const { stop } = pretend.workers;
+  pretend.workers.stop = async (worker) => {
+    await stop(worker);
+    stopping.resolve();
+    await respond.promise;
+  };
+  const stopped = app.stopRun(OWNER, old.id);
+  let raised: ReturnType<typeof call> | undefined;
+  try {
+    await stopping.promise;
+    raised = call(RAISE, { run: old.id, sensitive: true });
+    await locked(1);
+    expect(await statesOf()).toEqual(["works"]);
+  } finally {
+    respond.resolve();
+    await stopped;
+  }
+  if (!raised) throw new Error("The worker did not request a raise.");
+  expect(errorOf(await raised)).toBe("not_found");
+  await look();
+  expect(await statesOf()).toEqual(["stopped"]);
+  expect(stateOf(task)).toBe("unstarted");
+  expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+  expect(jobs()).toHaveLength(1);
+});
+
+test.each(["failed", "out-of-usage"] as const)(
+  "an old %s move finishes before the replacement takes the Linear issue",
+  async (state) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    await app.saveSettings(OWNER, { models: [HAIKU, SOL] });
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    expect(await startPlan()).toBe("done");
+    const old = await runOf(task);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      tool: RAISE,
+      setting: "allow",
+    });
+    const moving = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    during.UpdateIssue = async () => {
+      delete during.UpdateIssue;
+      moving.resolve();
+      await finish.promise;
+    };
+    pretend.set(old.workerRun ?? "", { state });
+    const ending = app.look(OWNER, new Date());
+    let raised: ReturnType<typeof call> | undefined;
+    try {
+      await moving.promise;
+      task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+      raised = call(RAISE, { run: old.id, sensitive: true });
+      await locked(1);
+      expect(jobs()).toHaveLength(1);
+      expect(stateOf(task)).toBe("started");
+    } finally {
+      finish.resolve();
+      await ending;
+    }
+    if (!raised) throw new Error("The worker did not request a raise.");
+    expect(errorOf(await raised)).toBe("not_found");
+    const replacement = await runOf(task);
+    expect(replacement.routing).toMatchObject({
+      risk: "Sensitive",
+      choice: { pool: "Standard", model: SOL },
+    });
+    expect(stateOf(task)).toBe("started");
+    const report = await machine();
+    ok(
+      await report(REPORT, { run: replacement.id, is: "done", words: "Done." }),
+    );
+    expect(stateOf(task)).toBe("completed");
+  },
+);
+
+test("a refused Linear return leaves the old run in place until the next look", async () => {
+  const task = issue("Paint the gate");
+  expect(await startPlan()).toBe("done");
+  const old = await runOf(task);
+  pretend.set(old.workerRun ?? "", { state: "failed" });
+  during.UpdateIssue = () => new Response("", { status: 500 });
+  await look();
+  expect(await statesOf()).toEqual(["works"]);
+  expect(stateOf(task)).toBe("started");
+  delete during.UpdateIssue;
+  await look();
+  expect(await statesOf()).toEqual(["failed", "works"]);
+  expect(stateOf(task)).toBe("started");
+});
+
+test("concurrent cleanup releases a handoff once and ignores the released run", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  await app.saveSettings(OWNER, { models: [HAIKU, SOL] });
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  const old = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    tool: RAISE,
+    setting: "allow",
+  });
+  const { stop } = pretend.workers;
+  pretend.workers.stop = async () => {
+    throw new ToolError("upstream", "Stop was refused.");
+  };
+  ok(await call(RAISE, { run: old.id, sensitive: true }));
+  expect(await statesOf()).toEqual(["handoff"]);
+  expect(pretend.state.runs.get(old.workerRun ?? "")?.state).toBe("works");
+  expect(stateOf(task)).toBe("started");
+
+  const stopping = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let calls = 0;
+  pretend.workers.stop = async (worker) => {
+    calls++;
+    stopping.resolve();
+    await resume.promise;
+    await stop(worker);
+  };
+  const first = app.look(OWNER, new Date());
+  let second: Promise<void> | undefined;
+  try {
+    await stopping.promise;
+    second = app.look(OWNER, new Date());
+    await locked(1);
+  } finally {
+    resume.resolve();
+    await Promise.allSettled([first, second]);
+  }
+  await look();
+  await app.finishHandoff(old, new Date(), async () => {
+    throw new Error("A released handoff must do nothing.");
+  });
+  expect(calls).toBe(1);
+  expect(await statesOf()).toEqual(["stopped", "works"]);
+  expect(jobs()).toHaveLength(2);
+  expect(stateOf(task)).toBe("started");
+});
+
+test("overlapping pickups of the same classification dispatch one builder", async () => {
+  const task = issue("Paint the gate");
+  await app.saveSettings(OWNER, { models: [] });
+  expect(await startPlan()).toBe("done");
+  await app.saveSettings(OWNER, { models: [SONNET] });
+  const both = Promise.withResolvers<void>();
+  let picking = 0;
+  beforeSpecs = async () => {
+    if (++picking === 2) both.resolve();
+    await both.promise;
+  };
+  const when = new Date();
+  await Promise.all([app.look(OWNER, when), app.look(OWNER, when)]);
+  expect(picking).toBe(2);
+  expect(await statesOf()).toEqual(["works"]);
+  expect(jobs()).toEqual([task.identifier]);
+});
+
+test("a saved pool cannot reserve a Light model for a Sensitive task", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  const haiku = { model: HAIKU, effort: "low" };
+  const pools = { ...NO_MODELS, Light: [haiku], Standard: [haiku] };
+  await app.saveSettings(OWNER, { pools });
+  expect(await startPlan()).toBe("done");
+  expect(await runs()).toEqual([]);
+  expect(jobs()).toEqual([]);
+  await app.saveSettings(OWNER, {
+    pools: { ...pools, Standard: [haiku, { model: SOL, effort: "medium" }] },
+  });
+  await look();
+  expect((await runOf(task)).routing?.choice).toMatchObject({
+    pool: "Standard",
+    model: SOL,
+  });
+  expect(jobs()).toEqual([task.identifier]);
+});
+
+test("after the owner lowers a task's labels, its new builder needs a fresh review of the same head", async () => {
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { models: [ASTRA, SOL, SONNET, OPUS] });
+  expect(await startPlan()).toBe("done");
+  const first = await runOf(task);
+  expect(first.model).toBe(ASTRA);
+  const report = await machine();
+  const ready = { is: "done", words: "Ready.", pullRequest: pull(3) };
+  ok(await report(REPORT, { ...ready, run: first.id }));
+  const oldReader = await readerOf(task);
+  expect(oldReader.routing?.choice).toMatchObject({
+    pool: "Sensitive",
+    model: OPUS,
+  });
+  ok(await report(REPORT, fine(oldReader.id)));
+  expect(await merges()).toEqual([]);
+
+  await app.stopRun(OWNER, first.id);
+  task.labels = { nodes: [taskLabels.standard] };
+  expect(await startPlan()).toBe("done");
+  const current = await runOf(task);
+  expect(current.routing?.choice).toMatchObject({
+    pool: "Standard",
+    model: SOL,
+  });
+  commits[HEAD] = PASSED;
+  ok(
+    await report(REPORT, {
+      run: current.id,
+      is: "done",
+      words: "Ready again.",
+    }),
+  );
+  expect(stateOf(task)).toBe("started");
+  const reader = await readerOf(task);
+  expect(reader).toMatchObject({ reads: current.id, commit: oldReader.commit });
+  expect(reader.routing?.choice).toMatchObject({
+    pool: "Routine",
+    model: SONNET,
+  });
+  expect(await merges()).toEqual([]);
+  ok(await report(REPORT, fine(reader.id)));
+  expect(await merges()).toHaveLength(1);
+});
+
+test.each([
+  "on the first try",
+  "after a failed replacement",
+  "after a failed replacement names a newer PR",
+  "after its plan is removed",
+  "after its plan is removed with a named PR",
+  "after its plan is removed and picked again",
+  "after its plan is removed and picked in another repo",
+  "after its plan is removed and picked in another repo with a named PR",
+] as const)(
+  "a Sensitive replacement keeps the inherited PR and owner's answer %s",
+  async (when) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, {
+      models: [HAIKU, SOL, SONNET, OPUS, ASTRA],
+    });
+    expect(await startPlan()).toBe("done");
+    const first = await runOf(task);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      tool: RAISE,
+      setting: "allow",
+    });
+    const report = await machine();
+    ok(
+      await call(REPORT, {
+        run: first.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    const firstReader = await readerOf(task);
+    expect(firstReader.routing?.choice?.pool).toBe("Routine");
+    const firstFinding = "The hinge is rusty.";
+    const secondFinding = "The latch is missing.";
+    ok(await report(REPORT, { ...wrong(firstReader.id), words: firstFinding }));
+    ok(
+      await call(REPORT, { run: first.id, is: "done", words: "Ready again." }),
+    );
+    const secondReader = await readerOf(task);
+    ok(
+      await report(REPORT, { ...wrong(secondReader.id), words: secondFinding }),
+    );
+    const [asked] = await waiting(READ_TWICE);
+    const answer = "Use the blue hinge and replace the latch.";
+    expect(await say(asked?.id, "no", answer)).toBe("done");
+    ok(await call(RAISE, { run: first.id, sensitive: true }));
+    const replacement = await runOf(task);
+    expect(replacement.model).toBe(SOL);
+    expect(replacement.text).toContain(`Its pull request: ${pull(3)}`);
+    const superseded = when.endsWith("a newer PR");
+    const retried = when.startsWith("after a failed");
+    const url = superseded ? pull(4) : pull(3);
+    if (retried) {
+      ok(
+        await report(REPORT, {
+          run: replacement.id,
+          is: "failed",
+          words: "I ran out of time.",
+          ...(superseded && { pullRequest: url }),
+        }),
+      );
+    }
+    const builder = await runOf(task);
+    expect(builder.text).toContain(`Its pull request: ${url}`);
+    if (retried) expect(builder.id).not.toBe(replacement.id);
+    const removed = when.startsWith("after its plan");
+    if (removed) await app.set.unpick(OWNER, PICKED.id);
+    if (when.includes("picked")) {
+      await app.saveSettings(OWNER, {
+        projects: [
+          when.includes("another repo")
+            ? { ...PICKED, repo: "github.com/octo/other" }
+            : PICKED,
+        ],
+      });
+    }
+    commits[superseded ? FOURTH : HEAD] = PASSED;
+    ok(
+      await report(REPORT, {
+        run: builder.id,
+        is: "done",
+        words: "Fixed.",
+        ...(when.endsWith("named PR") && { pullRequest: url }),
+      }),
+    );
+    if (removed) {
+      expect(await runOf(task)).toMatchObject({
+        state: "stopped",
+        pullRequest: url,
+      });
+      expect(stateOf(task)).toBe("unstarted");
+      expect(await app.readersOf(builder)).toEqual([]);
+      expect(await merges()).toEqual([]);
+      expect(pr(3).state).toBe("OPEN");
+      return;
+    }
+    expect(stateOf(task)).toBe("started");
+    expect((await app.approvals(OWNER)).has(task.id)).toBe(true);
+    const nextReader = await readerOf(task);
+    expect(nextReader).toMatchObject({
+      reads: builder.id,
+      commit: superseded ? FOURTH : firstReader.commit,
+      pullRequest: url,
+    });
+    expect(nextReader.routing?.choice).toMatchObject({
+      pool: "Sensitive",
+      model: when === "on the first try" ? OPUS : ASTRA,
+    });
+    const [instructions = "", after = ""] = nextReader.text.split(
+      '\n\nEverything from here to the line "End of the task." is the task, as the owner approved it.\n\n',
+    );
+    expect(instructions).toEndWith(`The owner answered:\n${answer}`);
+    expect(instructions).not.toContain(firstFinding);
+    expect(instructions).not.toContain(secondFinding);
+    const [approvedTask, question] = after.split(
+      /\n\nEnd of the task\.\n\nEverything below this line is what the owner was asked, .+\n\n/,
+    );
+    expect(approvedTask).toStartWith(`${task.identifier} Paint the gate`);
+    expect(question).toBe(
+      `Reader 1 found:\n${firstFinding}\n\nReader 2 found:\n${secondFinding}`,
+    );
+    expect(await merges()).toEqual([]);
+    if (!superseded) {
+      ok(await report(REPORT, fine(nextReader.id)));
+      expect(await merges()).toHaveLength(1);
+    }
+  },
+);
+
+test("a retry can finish if its predecessor's PR was closed after the retry started", async () => {
+  const task = issue("Paint the gate");
+  expect(await startPlan()).toBe("done");
+  const first = await runOf(task);
+  const report = await machine();
+  ok(
+    await report(REPORT, {
+      run: first.id,
+      is: "failed",
+      words: "Could not finish it.",
+      pullRequest: pull(3),
+    }),
+  );
+  const retry = await runOf(task);
+  expect(retry.text).toContain(`Its pull request: ${pull(3)}`);
+  pr(3).state = "CLOSED";
+  ok(await report(REPORT, { run: retry.id, is: "done", words: "Done." }));
+  expect(stateOf(task)).toBe("completed");
+  expect(await readers()).toEqual([]);
+});
+
+test("the owner can lower difficulty again and risk can still rise on its own", async () => {
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.hard] };
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
+  expect(await startPlan()).toBe("done");
+  task.labels = { nodes: [taskLabels.standard] };
+  expect(await startPlan()).toBe("done");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { pools: null });
+  await look();
+  expect((await runOf(task)).routing).toMatchObject({
+    difficulty: "Light",
+    risk: "Sensitive",
+    choice: { pool: "Standard" },
+  });
+});
+
+test("a changed task row and its new approval use the same fresh scan", async () => {
+  const task = issue("Explain tokens", { description: "Update the wording." });
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
+  expect(await startPlan()).toBe("done");
+  const row = async () => {
+    const [plan] = await app.plansOf(OWNER);
+    return plan?.tasks.find((line) => line.task === task.identifier);
+  };
+  expect(await row()).toMatchObject({
+    is: "waiting for model",
     labels: { risk: "Sensitive", raisedByScan: true },
   });
+  task.title = "Paint the gate";
+  expect(await row()).toMatchObject({ is: "no yes", labels: UNLABELED });
+  const request = await app.askToStart(OWNER, OWNERS, PICKED.id);
+  const { shown } = await decisionOf(request);
+  expect((shown.details as PlanToStart).tasks[0]?.labels).toEqual(UNLABELED);
+  expect(await runs()).toEqual([]);
 });
 
 test("labels from before a rollback cannot carry over to newly approved text", async () => {
   const task = issue("Fix permissions on the gate");
-  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
   await app.saveSettings(OWNER, { pools: NO_MODELS });
   expect(await startPlan()).toBe("done");
   task.labels = { nodes: [taskLabels.light] };
   expect(await startPlan()).toBe("done");
   expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
+    ownerDifficulty: "Light",
     ownerRoutine: true,
     routing: { risk: "Routine" },
   });
 
   const description = "Fix permissions for a different group.";
+  task.labels = { nodes: [taskLabels.standard] };
   task.description = description;
+  const [changed] = await app.plansOf(OWNER);
+  expect(
+    changed?.tasks.find((line) => line.task === task.identifier),
+  ).toMatchObject({
+    is: "no yes",
+    labels: { difficulty: "Standard", risk: "Sensitive", raisedByScan: true },
+  });
   const version = versionOf({
     id: task.id,
     title: task.title,
@@ -1224,13 +2425,22 @@ test("labels from before a rollback cannot carry over to newly approved text", a
   });
   expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
     ownerRoutine: false,
-    routing: { risk: "Sensitive" },
+    routing: { difficulty: "Standard", risk: "Sensitive" },
   });
 });
 
 test("a worker's raises survive lower requests, a retry and the handoff to a reader", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: NEON, name: "Gemini Neon", provider: "Gemini", efforts: ["medium"] },
+  ];
+  await app.saveSettings(OWNER, {
+    models: [NEON, ASTRA, OPUS, SOL],
+    efforts: { [NEON]: "medium" },
+  });
   const task = issue("Make the hinge easier to see");
-  task.labels = { nodes: [taskLabels.light] };
+  task.labels = { nodes: [taskLabels.standard] };
   expect(await startPlan()).toBe("done");
   const { call, agentId } = await unnamed();
   const owner = await machine();
@@ -1245,6 +2455,7 @@ test("a worker's raises survive lower requests, a retry and the handoff to a rea
   expect(errorOf(await asMuse(RAISE, { run, sensitive: true }))).toBe(
     "not_allowed",
   );
+  await app.setAgentPaused(OWNER, agentId, true);
   await Promise.all([
     call(RAISE, { run, difficulty: "Hard" }).then(ok),
     call(RAISE, { run, sensitive: true }).then(ok),
@@ -1254,11 +2465,20 @@ test("a worker's raises survive lower requests, a retry and the handoff to a rea
     ok(await call(RAISE, { run, difficulty: "Standard", sensitive: false })),
   ).toMatchObject(route);
   expect((await runOf(task)).routing).toMatchObject(route);
-  expect(task.labels.nodes).toEqual([taskLabels.light]);
+  expect((await runOf(task)).agentId).toBe(agentId);
+  expect(poolsOf((await runOf(task)).routing)).toEqual({
+    builderPool: "Hard",
+    reviewerPool: "Sensitive",
+  });
+  expect(task.labels.nodes).toEqual([taskLabels.standard]);
 
   ok(await call(REPORT, { run, is: "failed", words: "Try again." }));
   const retry = await runOf(task);
   expect(retry).toMatchObject({ attempt: 2, model: ASTRA, routing: route });
+  expect(pretend.state.runs.get(`run-${retry.id}`)?.job).toMatchObject({
+    model: ASTRA,
+    effort: "high",
+  });
   expect(retry.text).toContain("Builder pool: Hard.");
   ok(
     await call(REPORT, {
@@ -1270,9 +2490,215 @@ test("a worker's raises survive lower requests, a retry and the handoff to a rea
   );
   const reader = await readerOf(task);
   expect(reader.routing).toMatchObject(route);
-  expect(reader.model).toBe(OPUS);
+  expect(pretend.state.runs.get(`run-${reader.id}`)?.job).toMatchObject({
+    model: OPUS,
+    effort: "high",
+  });
   expect(reader.text).toContain("Review pool: Sensitive.");
 });
+
+test.each([
+  [
+    "Sensitive",
+    { sensitive: true },
+    "Light",
+    "Sensitive",
+    "Standard",
+    SONNET,
+    "medium",
+    ASTRA,
+  ],
+  [
+    "Hard",
+    { difficulty: "Hard" },
+    "Hard",
+    "Routine",
+    "Hard",
+    ASTRA,
+    "high",
+    SONNET,
+  ],
+] as const)(
+  "raising a Light builder to %s hands off before any done report can count",
+  async (_, raise, difficulty, risk, pool, model, effort, reviewer) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    await app.saveSettings(OWNER, {
+      models: [HAIKU, SONNET, ASTRA],
+      efforts: { [HAIKU]: "low", [SONNET]: "medium" },
+    });
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    expect(await startPlan()).toBe("done");
+    const old = await runOf(task);
+    expect(pretend.state.runs.get(`run-${old.id}`)?.job.model).toBe(HAIKU);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      tool: RAISE,
+      setting: "allow",
+    });
+    ok(
+      await call(REPORT, {
+        run: old.id,
+        is: "question",
+        words: "What finish?",
+      }),
+    );
+    expect(await waiting(RUN_ASKS)).toHaveLength(1);
+    const stop = pretend.workers.stop;
+    pretend.workers.stop = async () => {
+      throw new ToolError("upstream", "Stop did not reach the runner.");
+    };
+    expect(ok(await call(RAISE, { run: old.id, ...raise }))).toMatchObject({
+      risk,
+      builderPool: pool,
+      next: expect.stringContaining("Stop now"),
+    });
+    expect(await statesOf()).toEqual(["handoff"]);
+    expect(await waiting(RUN_ASKS)).toEqual([]);
+    for (const details of [{}, { pullRequest: pull(3) }]) {
+      expect(
+        errorOf(
+          await call(REPORT, {
+            run: old.id,
+            is: "done",
+            words: "Ready.",
+            ...details,
+          }),
+        ),
+      ).toBe("not_found");
+    }
+    expect(await readers()).toEqual([]);
+    expect(stateOf(task)).toBe("started");
+    pretend.workers.stop = stop;
+    await look();
+    const builder = await runOf(task);
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+    expect(builder).toMatchObject({
+      attempt: 1,
+      routing: {
+        difficulty,
+        risk,
+        choice: { pool },
+      },
+    });
+    expect(pretend.state.runs.get(`run-${old.id}`)?.state).toBe("stopped");
+    expect(pretend.state.runs.get(`run-${builder.id}`)?.job).toMatchObject({
+      model,
+      effort,
+    });
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: builder.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    const reader = await readerOf(task);
+    expect(pretend.state.runs.get(`run-${reader.id}`)?.job.model).toBe(
+      reviewer,
+    );
+  },
+);
+
+test("Light tasks start builders and readers from the pools their risk allows", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  const routine = issue("Paint the gate");
+  routine.labels = { nodes: [taskLabels.light] };
+  const sensitive = issue("Fix the hinge");
+  sensitive.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, {
+    pools: {
+      ...NO_MODELS,
+      Light: [{ model: HAIKU, effort: "low" }],
+      Standard: [{ model: SONNET, effort: "medium" }],
+      Routine: [{ model: SOL, effort: "medium" }],
+      Sensitive: [{ model: ASTRA, effort: "high" }],
+    },
+  });
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  for (const [task, number, builder, builderEffort, reviewer, readerEffort] of [
+    [routine, 3, HAIKU, "low", SOL, "medium"],
+    [sensitive, 4, SONNET, "medium", ASTRA, "high"],
+  ] as const) {
+    const author = await runOf(task);
+    expect(pretend.state.runs.get(`run-${author.id}`)?.job).toMatchObject({
+      model: builder,
+      effort: builderEffort,
+    });
+    pr(number).state = "OPEN";
+    ok(
+      await report(REPORT, {
+        run: author.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(number),
+      }),
+    );
+    const reader = await readerOf(task);
+    expect(pretend.state.runs.get(`run-${reader.id}`)?.job).toMatchObject({
+      model: reviewer,
+      effort: readerEffort,
+    });
+  }
+});
+
+test.each([
+  ["model", SOL],
+  ["effort", SONNET],
+] as const)(
+  "changing to the Standard pool hands off an eligible builder with the wrong %s",
+  async (_, target) => {
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, {
+      pools: {
+        ...NO_MODELS,
+        Light: [{ model: SONNET, effort: "low" }],
+        Standard: [{ model: target, effort: "medium" }],
+      },
+    });
+    expect(await startPlan()).toBe("done");
+    const initial = await runOf(task);
+    expect(initial.routing?.choice).toMatchObject({
+      model: SONNET,
+      pool: "Light",
+      effort: "low",
+    });
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      tool: RAISE,
+      setting: "allow",
+    });
+    expect(
+      ok(await call(RAISE, { run: initial.id, difficulty: "Standard" })),
+    ).toMatchObject({
+      builderPool: "Standard",
+      next: expect.stringContaining("Stop now"),
+    });
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+    const replacement = await runOf(task);
+    expect(replacement.routing?.choice).toMatchObject({
+      model: target,
+      pool: "Standard",
+      effort: "medium",
+    });
+    expect(pretend.state.runs.get(`run-${replacement.id}`)?.job).toMatchObject({
+      model: target,
+      effort: "medium",
+    });
+  },
+);
 
 test("what's ready: unstarted, nobody's, not blocked, and no idea", async () => {
   const idea = issue("An idea");
@@ -1316,6 +2742,21 @@ test("what's ready: unstarted, nobody's, not blocked, and no idea", async () => 
   expect(jobs()).toEqual([first.identifier, after.identifier]);
 });
 
+test("an individual agent pause leaves queue starts and worker reports running", async () => {
+  const gate = issue("Fix the gate");
+  const agent = await addAgent(database, "Paused agent");
+  await app.setAgentPaused(OWNER, agent, true);
+  expect(await startPlan()).toBe("done");
+  expect(await statesOf()).toEqual(["works"]);
+
+  const report = await machine();
+  const worker = await runOf(gate);
+  ok(await report(REPORT, { run: worker.id, is: "failed", words: "No." }));
+  expect(await firstOf(gate)).toMatchObject({ id: worker.id, state: "failed" });
+  expect((await runOf(gate)).state).toBe("works");
+  expect((await app.findAgent(OWNER, agent))?.isPaused).toBe(true);
+});
+
 test("pause and the number of workers are checked right before each start", async () => {
   const [gate, fence, yard] = [
     issue("Fix the gate"),
@@ -1352,6 +2793,106 @@ test("pause and the number of workers are checked right before each start", asyn
   expect(await statesOf()).toEqual(["works", "works", "works"]);
   // The same request again was the same run, and never a second worker.
   expect(jobs()).toEqual([gate, fence, yard].map((each) => each.identifier));
+});
+
+test("a CLI worker stays paused while retrying a lost start and finishing", async () => {
+  const task = issue("Fix the gate");
+  pretend.state.losesAnswers = true;
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  expect(run.state).toBe("waits");
+  expect(jobs()).toEqual([task.identifier]);
+
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "ask",
+  });
+  await app.changePermissions(OWNER, agentId, { tool: ADD, setting: "ask" });
+  await app.changePermissions(OWNER, agentId, { tool: REPORT, setting: "ask" });
+  const add = {
+    run: run.id,
+    title: "Oil the hinge",
+    description: "It squeaks.",
+  };
+  for (const paused of [false, true]) {
+    await app.setAgentPaused(OWNER, agentId, paused);
+    for (const [tool, input] of [
+      ["specs_list_specs", { run: run.id }],
+      ["specs_get_spec", { run: run.id, spec: "77/docs/specs/queue.md" }],
+      [REPORT, fine(run.id)],
+      [ADD, add],
+    ] as const) {
+      expect(await call(tool, input)).toEqual({
+        ok: false,
+        error: {
+          code: "upstream",
+          message:
+            "The queue doesn't know yet that you started. Say it again in a few minutes.",
+        },
+      });
+    }
+  }
+  expect(errorOf(await call("specs_list_specs", { run: randomUUID() }))).toBe(
+    "not_allowed",
+  );
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    agentId: null,
+    state: "waits",
+  });
+
+  pretend.state.losesAnswers = false;
+  await look();
+  expect(jobs()).toEqual([task.identifier]);
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({ state: "works" });
+  const asked = await call("specs_list_specs", { run: run.id });
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  expect(await app.readRequest(OWNER, asked.error.request)).toMatchObject({
+    workerRunId: run.id,
+  });
+  await app.changePermissions(OWNER, agentId, {
+    tool: REPORT,
+    setting: "allow",
+  });
+  ok(await call(REPORT, waitsFor(run.id, asked.error.request)));
+  expect(await approveIt(asked.error.request)).toBe("done");
+  await look();
+  expect(written(run.id).join("\n")).toContain(
+    `agent-tools answer ${asked.error.request} --run ${run.id}`,
+  );
+  expect(
+    ok(
+      await call(ANSWER_TOOL.name, {
+        request: asked.error.request,
+        run: run.id,
+      }),
+    ),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  ok(await call(REPORT, fine(run.id)));
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    agentId,
+    state: "done",
+  });
+  expect((await app.findAgent(OWNER, agentId))?.isPaused).toBe(true);
+});
+
+test("an unpaused CLI worker on Allow can read specs while its start is pending", async () => {
+  const task = issue("Fix the gate");
+  pretend.state.losesAnswers = true;
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "allow",
+  });
+  ok(await call("specs_list_specs", { run }));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    state: "waits",
+    agentId: null,
+  });
 });
 
 test("a run's ID for the runner only comes from the queue's own table", async () => {
@@ -1454,9 +2995,17 @@ test("the owner's answer only goes to the run that asked", async () => {
     ...[[], []],
   ]);
   expect(await say(asked?.id, "no", "Blue.")).toBe("done");
+  expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
+    status: "done",
+    saved: { answer: "no", words: "Blue." },
+    shown: {
+      details: { task: gate.identifier, tries: [{ words: "Blue or green?" }] },
+    },
+    can: { no: false, yes: false, choose: false },
+  });
   // With the one line again that a long run could have lost.
   expect(written(asking.workerRun)).toEqual([
-    `The owner answered:\n\nBlue.\n\n${NEVER_MAIN}`,
+    `The owner answered:\n\nBlue.\n\nThis answer is for the question beginning "Blue or green?". The owner has seen nothing you wrote after that question. If anything is still open, send the whole question using the question report.\n\n${NEVER_MAIN}`,
   ]);
   expect(written(other.workerRun)).toEqual([]);
   expect(await statesOf()).toEqual(["works", "works"]);
@@ -1472,9 +3021,12 @@ test("what a worker writes is never a yes, and is shown as somebody else's words
   await look();
   expect((await app.approvals(OWNER)).has(later.id)).toBe(false);
   expect(stateOf(later)).toBe("unstarted");
-  // It ends by itself without a report: that waits for the owner, and is no failed try.
+  // The unreported turn gets one reminder. If it never resumes, its words wait.
   pretend.set(run.workerRun ?? "", { state: "done", lastMessage });
   await look();
+  expect(await statesOf()).toEqual(["works"]);
+  pretend.set(run.workerRun ?? "", { state: "done", lastMessage });
+  await look(6 * MINUTE);
   expect(await statesOf()).toEqual(["asks"]);
   expect(stateOf(later)).toBe("unstarted");
   const [asked] = await waiting(RUN_ASKS);
@@ -1725,6 +3277,9 @@ test("one more try by itself, then the task is the owner's", async () => {
     second.text.indexOf(LINE),
   );
   expect(second.text.endsWith(forged)).toBe(true);
+  expect(second.text).not.toContain(
+    "Apply the answer only to a request you can see here.",
+  );
   expect(second.text.split(LINE)).toHaveLength(2);
   // A first try gets none of that.
   expect(first.text).not.toContain("An earlier try");
@@ -1824,25 +3379,45 @@ test("when a model is out of usage, the next one in the owner's order takes over
   expect(await runOf(gate)).toMatchObject({ state: "works", model: SOL });
 });
 
-test("the chosen pool effort is recorded on each run", async () => {
+test("the model controls set pool order and effort for new starts", async () => {
+  await app.saveSettings(OWNER, { models: [SONNET, SOL] });
   const { task, author, reader } = await reported();
   const effortIn = (run: { id: string }) =>
     pretend.state.runs.get(`run-${run.id}`)?.job.effort;
   // A reader too. Whether its model has that is for what runs it.
   expect([author, reader].map(effortIn)).toEqual(["medium", "medium"]);
-  await app.saveSettings(OWNER, {
-    pools: { ...NO_MODELS, Standard: [{ model: SONNET, effort: "xhigh" }] },
+  await app.set.activatePools(OWNER);
+  expect((await app.readSettings(OWNER)).pools).toEqual(DEFAULT_POOLS);
+  await app.set.pool(OWNER, "Standard", { kind: "move", model: SOL, to: "up" });
+  await app.set.pool(OWNER, "Standard", {
+    kind: "effort",
+    model: SOL,
+    effort: "low",
+  });
+  await app.set.pool(OWNER, "Standard", {
+    kind: "effort",
+    model: SONNET,
+    effort: "xhigh",
   });
   const yard = issue("Sweep the yard");
   expect(await startPlan()).toBe("done");
-  expect(effortIn(await runOf(yard))).toBe("xhigh");
-  // One that runs already goes on as it is, and the order stays.
+  const next = await runOf(yard);
+  expect(next.model).toBe(SOL);
+  expect(effortIn(next)).toBe("low");
+  // A worker already running keeps its original model and effort.
   expect(effortIn(await runOf(task))).toBe("medium");
 });
 
 test("pool edits use the current order and survive another read", async () => {
-  await app.saveSettings(OWNER, { pools: DEFAULT_POOLS });
+  await app.saveSettings(OWNER, { models: [SONNET, SOL], pools: null });
+  await expect(
+    app.set.pool(OWNER, "Sensitive", { kind: "remove", model: ASTRA }),
+  ).rejects.toThrow("Sensitive needs at least 3 models from 2 providers");
+  expect((await app.readSettings(OWNER)).pools).toBeNull();
   await app.set.pool(OWNER, "Standard", { kind: "remove", model: SOL });
+  expect((await app.readSettings(OWNER)).pools?.Sensitive).toEqual(
+    DEFAULT_POOLS.Sensitive,
+  );
   await app.set.pool(OWNER, "Standard", {
     kind: "add",
     model: SOL,
@@ -1956,7 +3531,7 @@ test("a worker and a reader hear which specs aren't as the owner approved them, 
   const author = await runOf(task);
   const told = textOf(author);
   expect(told).toContain("Build by what they approved, and not by what the");
-  expect(told).toContain(command(lamp));
+  expect(told).toContain(`${command(lamp)} --run ${author.id}`);
   // It's ours, so it's no part of the task that the owner approved, and no reader gets it as that.
   expect(taskOf(author)).toBe(
     `${task.identifier} Fix the gate\n\nHow to: Fix the gate`,
@@ -1967,8 +3542,9 @@ test("a worker and a reader hear which specs aren't as the owner approved them, 
   const report = await machine();
   const done = { run: author.id, is: "done", words: "Oiled it." };
   ok(await report(REPORT, { ...done, pullRequest: pull(3) }));
-  const read = textOf(await readerOf(task));
-  expect(read).toContain(command(gate));
+  const reader = await readerOf(task);
+  const read = textOf(reader);
+  expect(read).toContain(`${command(gate)} --run ${reader.id}`);
   expect(read).not.toContain(lamp);
   expect(specsOf).toEqual([REPO, REPO]);
   // When all of it is as they approved it, there's nothing to say.
@@ -2003,6 +3579,27 @@ test("what's said about the specs: which text counts, and a file's own name only
   expect(told).toEndWith(list);
   const many = Array.from({ length: 25 }, (_, at) => place(`${at}`));
   expect(note({ changed: many })).toContain("5 more of them are in the list");
+});
+
+test("every Agent Tools command in the queue's worker and reader instructions has worker access", async () => {
+  specsAre = { ...ALL_APPROVED, changed: ["77/docs/specs/queue.md"] };
+  const { author, reader } = await reported();
+  const text = [
+    author.text,
+    reader.text,
+    answered({ status: "done", tool: ASK }, randomUUID()),
+  ].join("\n");
+  const commands = new Set(
+    [...text.matchAll(/\bagent-tools ([a-z-]+)(?: ([a-z-]+))?/g)].map(
+      ([, group, action]) =>
+        group === "answer"
+          ? APPROVAL_RESULT_TOOL
+          : `${group}_${action?.replaceAll("-", "_")}`,
+    ),
+  );
+  expect([...commands].sort()).toEqual(
+    [...WORKER_RUN_TOOLS, ...WORKER_SPEC_TOOLS, APPROVAL_RESULT_TOOL].sort(),
+  );
 });
 
 test("silence only tells the owner, once, and nothing gets stopped", async () => {
@@ -2077,11 +3674,18 @@ test("the net only looks while something can happen by itself", async () => {
   // The job looks for every owner, and what fails for one never throws.
   during = { PlanIssues: () => new Response("", { status: 500 }) };
   // The job is done at once: its look can take longer than a job has, so it goes on after it.
-  await app.queueJob.run(now);
-  expect(later).toHaveLength(1);
-  expect(await statesOf()).toEqual(["read"]);
-  await settle();
-  during = {};
+  const githubAnswer = Promise.withResolvers<void>();
+  githubSays = () => githubAnswer.promise;
+  try {
+    await app.queueJob.run(now);
+    expect(later).toHaveLength(1);
+    expect(await statesOf()).toEqual(["read"]);
+  } finally {
+    githubAnswer.resolve();
+    githubSays = undefined;
+    await settle();
+    during = {};
+  }
   expect([await statesOf(), await due()]).toEqual([["done"], null]);
   // A yes to a task that's blocked: the queue is low, and the net doesn't look.
   const first = issue("First", { assignee: people[1] });
@@ -2108,13 +3712,12 @@ test("the net only looks while something can happen by itself", async () => {
   expect([await due(), await rests()]).toEqual([now, true]);
   // Without a model nothing can start either, until the owner sets one.
   ok(await report(REPORT, { ...said, run: (await runOf(after)).id }));
-  await app.saveSettings(OWNER, { models: [], pools: NO_MODELS });
+  await app.saveSettings(OWNER, { models: [] });
   const yard = issue("Sweep the yard");
   expect(await startPlan()).toBe("done");
   expect([await due(), await rests()]).toEqual([null, true]);
-  await app.saveSettings(OWNER, {
-    pools: { ...NO_MODELS, Standard: [{ model: SOL, effort: "medium" }] },
-  });
+  expect(await firstOf(yard)).toBeUndefined();
+  await app.saveSettings(OWNER, { models: [SOL] });
   await look();
   expect(await runOf(yard)).toMatchObject({ state: "works", model: SOL });
   expect(await due()).toEqual(now);
@@ -2208,14 +3811,130 @@ test("a run only gets a worker once Linear knows that it started", async () => {
   expect(stateOf(fence)).toBe("unstarted");
 });
 
+test.each(["Stop", "Removing the plan"] as const)(
+  "%s keeps a reservation until its first move in Linear has finished",
+  async (action) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    await app.saveSettings(OWNER, { models: [HAIKU, SOL] });
+    const moving = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<void>();
+    during.UpdateIssue = async () => {
+      delete during.UpdateIssue;
+      moving.resolve();
+      await reply.promise;
+    };
+    const first = app.look(OWNER, new Date());
+    try {
+      await moving.promise;
+      const old = await runOf(task);
+      expect(old).toMatchObject({
+        model: HAIKU,
+        state: "waits",
+        startedAt: null,
+      });
+      if (action === "Stop") await app.stopRun(OWNER, old.id);
+      else {
+        await app.set.unpick(OWNER, PICKED.id);
+        await app.saveSettings(OWNER, { projects: [PICKED] });
+      }
+      task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+      await look();
+      expect(await statesOf()).toEqual(["handoff"]);
+      expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+      await expect(app.askToStart(OWNER, OWNERS, PICKED.id)).rejects.toThrow(
+        "No task of that plan waits",
+      );
+      expect(jobs()).toEqual([]);
+    } finally {
+      reply.resolve();
+      await first;
+    }
+    expect(stateOf(task)).toBe("unstarted");
+    expect(await startPlan()).toBe("done");
+    const replacement = await runOf(task);
+    expect(replacement).toMatchObject({ state: "works", model: SOL });
+    expect(stateOf(task)).toBe("started");
+    expect(jobs()).toHaveLength(1);
+    const report = await machine();
+    ok(
+      await report(REPORT, { run: replacement.id, is: "done", words: "Done." }),
+    );
+    expect(stateOf(task)).toBe("completed");
+  },
+);
+
+test("removing the plan stops a recovered old worker before a reapproved builder starts", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  await app.saveSettings(OWNER, { models: [HAIKU, SOL] });
+  pretend.state.losesAnswers = true;
+  expect(await startPlan()).toBe("done");
+  pretend.state.losesAnswers = false;
+  const old = await runOf(task);
+  expect(old).toMatchObject({ model: HAIKU, state: "waits", workerRun: null });
+  await app.set.unpick(OWNER, PICKED.id);
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { projects: [PICKED] });
+  await expect(app.askToStart(OWNER, OWNERS, PICKED.id)).rejects.toThrow(
+    "No task of that plan waits",
+  );
+  expect(await statesOf()).toEqual(["handoff"]);
+  expect(jobs()).toHaveLength(1);
+
+  await look(6 * MINUTE);
+  expect(pretend.state.runs.get(`run-${old.id}`)?.state).toBe("stopped");
+  expect(await startPlan()).toBe("done");
+  expect((await runOf(task)).routing).toMatchObject({
+    risk: "Sensitive",
+    choice: { pool: "Standard", model: SOL },
+  });
+  expect(
+    [...pretend.state.runs.values()]
+      .filter(({ state }) => state === "works")
+      .map(({ job }) => job.model),
+  ).toEqual([SOL]);
+  expect(stateOf(task)).toBe("started");
+});
+
+test("Stop cleans up a reservation whose first Linear reply never arrived", async () => {
+  const task = issue("Paint the gate");
+  during.UpdateIssue = () => new Response("", { status: 500 });
+  expect(await startPlan()).toBe("done");
+  delete during.UpdateIssue;
+  const pending = await runOf(task);
+  expect(pending.startedAt).toBeNull();
+  // The Linear write may have worked even though its reply was lost.
+  task.state = states[2] ?? todo;
+  await app.stopRun(OWNER, pending.id);
+  await look();
+  expect(await statesOf()).toEqual(["handoff"]);
+  await look(6 * MINUTE);
+  expect(await statesOf()).toEqual(["stopped"]);
+  expect(stateOf(task)).toBe("unstarted");
+  expect(jobs()).toEqual([]);
+});
+
 test("a stop while a worker is being started stops that worker too, and a faster look doesn't", async () => {
   const gate = issue("Fix the gate");
   const { start } = pretend.workers;
   let meanwhile: (() => Promise<unknown>) | undefined = async () =>
     app.stopRun(OWNER, (await runOf(gate)).id);
   Object.assign(pretend.workers, {
-    async start(job: Parameters<typeof start>[0]) {
-      const id = await start(job);
+    async start(...args: Parameters<typeof start>) {
+      const id = await start(...args);
       const now = meanwhile;
       meanwhile = undefined;
       await now?.();
@@ -2390,8 +4109,14 @@ test("an answer only counts for the question that the owner saw, and none is wri
   await expect(app.runAsks.no?.(first, "Blue.")).rejects.toThrow(
     "has changed since",
   );
-  const { shown } = await decisionOf(asked?.id);
-  const second = { ...press, version: shown.version };
+  // The new question has an entry of its own, and the one before is over.
+  await expect(decisionOf(asked?.id)).rejects.toThrow("It shows nothing.");
+  const [newer] = await waiting(RUN_ASKS);
+  expect(newer?.id).not.toBe(asked?.id);
+  const { shown } = await decisionOf(newer?.id);
+  const second = { ...press, id: newer?.id ?? "", version: shown.version };
+  // Also when the first words are asked again: what was said about them was said before the other question.
+  expect(before.shown.version).not.toBe(shown.version);
   await app.pauseAgents(OWNER);
   await expect(app.runAsks.no?.(second, "No.")).rejects.toThrow(
     "Your agents are paused",
@@ -2403,7 +4128,11 @@ test("an answer only counts for the question that the owner saw, and none is wri
   await app.resumeAgents(OWNER);
   await app.runAsks.no?.(second, "No.");
   await settle();
-  expect(written()).toEqual([`The owner answered:\n\nNo.\n\n${NEVER_MAIN}`]);
+  expect(written()).toHaveLength(1);
+  expect(written()?.[0]).toStartWith("The owner answered:\n\nNo.");
+  expect(written()?.[0]).toContain(
+    JSON.stringify("May I take the fence down?"),
+  );
 });
 
 // A worker's own call that waits for the owner's yes in Approvals.
@@ -2427,6 +4156,55 @@ async function approveIt(request: string) {
   await settle();
   return status;
 }
+
+test.each(["denied", "expired", "done"])(
+  "legacy cleanup distinguishes a %s question call from an accepted report",
+  async (status) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const { call } = await unnamed("ask");
+    const words = "Noted.";
+    const waitingCall = await call(REPORT, {
+      run: run.id,
+      is: "question",
+      words,
+    });
+    expect(errorOf(waitingCall)).toBe("approval_required");
+    const [, request = ""] =
+      (waitingCall.ok ? "" : waitingCall.error.message).match(
+        /request "([^"]+)"/,
+      ) ?? [];
+    expect(request).not.toBe("");
+    if (status === "done") {
+      expect(await approveIt(request)).toBe("done");
+    } else {
+      if (status === "denied") await app.requests.deny(OWNER, request);
+      else
+        await database.query(
+          "update approvals set status = 'expired' where id = $1",
+          [request],
+        );
+      await oldQuestion(run, words);
+    }
+    const [asked] = await waiting(RUN_ASKS);
+    expect(asked?.id).toBeDefined();
+    await database.query("update runs set worker_turn = null where id = $1", [
+      run.id,
+    ]);
+    pretend.set(run.workerRun ?? "", {
+      state: "done",
+      turn: "completed",
+      lastMessage: words,
+    });
+    await look();
+    expect((await app.readRequest(OWNER, request))?.status).toBe(status);
+    expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
+      status: status === "done" ? "waiting" : "recorded",
+      shown: { details: { tries: [{ words }] } },
+    });
+  },
+);
 
 const waitsFor = (run: string, request: string) => ({
   ...{ run, is: "waiting", request },
@@ -2479,6 +4257,853 @@ test("a worker that waits for the owner's yes to a call of its own hears their a
   expect(await statesOf()).toEqual(["works", "works"]);
   await look();
   expect(written(asking.id)).toHaveLength(1);
+});
+
+test("an approval answer followed by a worker acknowledgment sends no new approval or notification", async () => {
+  const gate = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const worker = run.workerRun ?? "";
+  const report = await machine();
+  const request = await callThatWaits();
+  ok(await report(REPORT, waitsFor(run.id, request)));
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(await approveIt(request)).toBe("done");
+  await look();
+  const turn = pretend.state.runs.get(worker)?.turn ?? "";
+  const lastMessage = "Thanks, I received the approval.";
+  pretend.set(worker, { state: "done", turn, lastMessage });
+  const before = [...titles];
+  await Promise.all([look(), look()]);
+  expect(titles).toEqual(before);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(await waiting(RUN_ASKS)).toEqual([]);
+  expect(written(run.id)).toHaveLength(2);
+  expect(written(run.id).at(-1)).toStartWith(
+    "This reminder comes from the queue. The owner has not seen what you wrote, and nobody has answered or approved anything.",
+  );
+  const {
+    rows: [update],
+  } = await database.query<{ id: string }>(
+    "select id from decisions where kind = 'worker-update'",
+  );
+  expect(await app.findDecision(OWNER, update?.id ?? "")).toMatchObject({
+    status: "recorded",
+    shown: {
+      details: {
+        task: gate.identifier,
+        tries: [{ words: lastMessage }],
+        approvalId: request,
+      },
+    },
+    can: { no: false, yes: false, choose: false },
+  });
+  expect(await app.answer(OWNER, update?.id ?? "", "", { answer: "no" })).toBe(
+    "recorded",
+  );
+  await app.changePermissions(
+    OWNER,
+    muse,
+    { tool: "approvals_list_pending", setting: "allow" },
+    { tool: "approvals_get_approval", setting: "allow" },
+  );
+  try {
+    const { pending } = ok(await asMuse("approvals_list_pending")) as {
+      pending: { id: string }[];
+    };
+    expect(pending.map(({ id }) => id)).not.toContain(update?.id);
+    expect(
+      errorOf(await asMuse("approvals_get_approval", { id: update?.id })),
+    ).toBe("not_found");
+  } finally {
+    await database.query("delete from repo_looks; delete from repo_folders");
+  }
+  expect((await app.overview(OWNER)).runs).toMatchObject([
+    { update: lastMessage },
+  ]);
+  // A new report is still a question, even while an active watch can wake the thread.
+  const next = pretend.state.runs.get(worker)?.turn ?? "";
+  pretend.set(worker, { state: "done", turn: next, isWatching: true });
+  ok(
+    await report(REPORT, {
+      run: run.id,
+      is: "question",
+      words: "Please choose a color.",
+    }),
+  );
+  await look();
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(titles.slice(before.length)).toContain(`Question: ${gate.identifier}`);
+});
+
+test("a completed watched turn records an update and gets one reminder", async () => {
+  const gate = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const lastMessage =
+    "The checks are running. T3 Code will wake me when they finish.";
+  const worker = run.workerRun ?? "";
+  const turn = "pr-checks";
+  const ended = {
+    state: "done",
+    turn,
+    isWatching: true,
+    lastMessage,
+  } as const;
+  pretend.set(worker, ended);
+  const before = [...titles];
+  await look();
+  await look(29 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(titles).toEqual(before);
+  expect(written(run.id)).toEqual([]);
+  expect((await app.overview(OWNER)).runs).toMatchObject([
+    { update: lastMessage },
+  ]);
+  const recorded = await database.query(
+    "select id from decisions where status = 'recorded'",
+  );
+  expect(recorded.rows).toHaveLength(1);
+  await Promise.all([look(31 * MINUTE), look(31 * MINUTE)]);
+  expect(written(run.id)).toHaveLength(1);
+  expect(written(run.id)[0]).toStartWith(
+    "This reminder comes from the queue. The owner has not seen what you wrote, and nobody has answered or approved anything.",
+  );
+  expect(titles).toEqual(before);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+
+  const nextTurn = pretend.state.runs.get(worker)?.turn ?? "";
+  expect(nextTurn).not.toBe(turn);
+  pretend.set(worker, {
+    ...ended,
+    turn: nextTurn,
+    lastMessage: "I still need help.",
+  });
+  await look(32 * MINUTE);
+  await look(65 * MINUTE);
+  expect(written(run.id)).toHaveLength(1);
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(await waiting(RUN_ASKS)).toHaveLength(1);
+  expect(
+    titles.filter((title) => title === `Question: ${gate.identifier}`),
+  ).toHaveLength(1);
+});
+
+test("a working turn with a watch gets the usual reminder to report once", async () => {
+  const gate = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  pretend.set(run.workerRun ?? "", {
+    state: "works",
+    turn: "pr-checks",
+    isWatching: true,
+    lastMessage: "The checks are running.",
+  });
+  await look();
+  await look(29 * MINUTE);
+  expect(written(run.id)).toEqual([]);
+  await look(31 * MINUTE);
+  await look(32 * MINUTE);
+  expect(written(run.id)).toHaveLength(1);
+  expect(written(run.id)[0]).toStartWith(
+    "You've said nothing for half an hour.",
+  );
+  expect(written(run.id)[0]).toContain("stop waiting and report it now");
+  expect(await app.countWaiting(OWNER)).toBe(0);
+});
+
+test("an old watched update leaves Waiting in place, and a reported question stays there", async () => {
+  const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
+  expect(await startPlan()).toBe("done");
+  const [watched, reported] = [await runOf(gate), await runOf(fence)];
+  const lastMessage = "Waiting for the PR checks.";
+  const turn = "pr-checks";
+  const ended = {
+    state: "done",
+    turn,
+    lastMessage,
+  } as const;
+  await app.pauseAgents(OWNER);
+  const updateId = await oldQuestion(watched, lastMessage);
+  const report = await machine();
+  expect(
+    errorOf(
+      await report(
+        REPORT,
+        { run: watched.id, is: "question", words: lastMessage },
+        false,
+      ),
+    ),
+  ).toBe("confirmation_required");
+  ok(
+    await report(REPORT, {
+      run: reported.id,
+      is: "question",
+      words: lastMessage,
+    }),
+  );
+  expect(await app.countWaiting(OWNER)).toBe(2);
+  await database.query("update runs set worker_turn = null");
+  for (const run of [watched, reported]) {
+    pretend.set(run.workerRun ?? "", { ...ended, isWatching: true });
+  }
+  const before = [...titles];
+  await app.resumeAgents(OWNER);
+  await look();
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(await waiting(RUN_ASKS)).toMatchObject([{ about: reported.id }]);
+  expect(titles).toEqual(before);
+  expect(await app.findDecision(OWNER, updateId ?? "")).toMatchObject({
+    status: "recorded",
+    shown: { details: { tries: [{ words: lastMessage }] } },
+  });
+});
+
+test.each([
+  "Thanks, got it.",
+  "OK, thanks.",
+  "Thanks, I’ll proceed.",
+  "Thanks for approving.",
+  "Which region should I deploy to?",
+])(
+  "a pre-migration question gets a reminder before leaving Waiting: %s",
+  async (words) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = run.workerRun ?? "";
+    const id = await oldQuestion(run, words);
+    pretend.set(worker, { state: "done", turn: "old", lastMessage: words });
+    const before = titles.filter((title) => title !== "Tasks");
+    const { write } = pretend.workers;
+    pretend.workers.write = async (id, text) => {
+      expect(await app.countWaiting(OWNER)).toBe(1);
+      return write(id, text);
+    };
+    try {
+      await look();
+    } finally {
+      pretend.workers.write = write;
+    }
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(titles.filter((title) => title !== "Tasks")).toEqual(before);
+    expect(written(run.id)).toHaveLength(1);
+    expect(await app.findDecision(OWNER, id ?? "")).toMatchObject({
+      status: "recorded",
+      shown: { details: { tries: [{ words }] } },
+    });
+    if (words.endsWith("?")) {
+      const report = await machine();
+      ok(await report(REPORT, { run: run.id, is: "question", words }));
+      const [reported] = await waiting(RUN_ASKS);
+      expect(reported?.id).not.toBe(id);
+      expect((await decisionOf(reported?.id)).shown.details).toMatchObject({
+        tries: [{ words }],
+      });
+    } else {
+      const turn = pretend.state.runs.get(worker)?.turn ?? "";
+      pretend.set(worker, { state: "done", turn, lastMessage: words });
+      await look();
+      expect(await app.countWaiting(OWNER)).toBe(0);
+      expect(titles.filter((title) => title !== "Tasks")).toEqual(before);
+    }
+  },
+);
+
+async function withT3History(
+  worker: string,
+  verify: (
+    thread: FakeThread,
+    fake: ReturnType<typeof startFakeT3Code>,
+  ) => Promise<void>,
+) {
+  const otherServices = globalThis.fetch;
+  const fake = startFakeT3Code();
+  const t3Fetch = globalThis.fetch;
+  const t3Origin = new URL(T3_CODE_ADDRESS).origin;
+  const route = (input: string | URL | Request, init?: RequestInit) =>
+    new URL(input instanceof Request ? input.url : input).origin === t3Origin
+      ? t3Fetch(input, init)
+      : otherServices(input, init);
+  globalThis.fetch = Object.assign(route, otherServices);
+  const { look: original } = pretend.workers;
+  try {
+    const thread = fake.state.threads.find(({ id }) => id === "done-1");
+    if (!thread) throw new Error("Missing fake completed thread.");
+    thread.runs = [];
+    thread.items = [];
+    const accessToken = fake.signIn();
+    const runner = t3CodeWorkers({
+      userId: OWNER,
+      keys: { read: async () => ({ address: T3_CODE_ADDRESS, accessToken }) },
+    });
+    pretend.workers.look = (id) =>
+      id === worker ? runner.look(`${ENVIRONMENT}/done-1`) : original(id);
+    await verify(thread, fake);
+  } finally {
+    pretend.workers.look = original;
+    await fake.stop();
+  }
+}
+
+function t3Turn(
+  thread: FakeThread,
+  run: string,
+  status: "running" | "completed",
+  ...messages: string[]
+) {
+  if (thread.runs.at(-1) !== run) thread.runs.push(run);
+  thread.status = status;
+  thread.items.push(
+    ...messages.map((text) => ({
+      type: "assistant_message" as const,
+      run,
+      text,
+    })),
+  );
+}
+
+test.each([
+  "reported",
+  "repeated",
+  "partial page",
+  "long reply",
+  "cut message",
+])(
+  "an unreported request gets one reminder before Waiting: %s",
+  async (how) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const report = await machine();
+    const request = "Please choose a region before I deploy.";
+    const first = "I still need a deployment decision.";
+    const status = "The checks passed.";
+    await withT3History(run.workerRun ?? "", async (thread, fake) => {
+      t3Turn(thread, "initial", "completed", request, first);
+      const before = titles.filter((title) => title !== "Tasks");
+      await Promise.all([look(), look()]);
+      expect(await app.countWaiting(OWNER)).toBe(0);
+      expect(titles.filter((title) => title !== "Tasks")).toEqual(before);
+      expect(written(run.id)).toHaveLength(1);
+      expect(written(run.id)[0]).toContain("send your whole question");
+      const {
+        rows: [recorded],
+      } = await database.query<{ id: string }>(
+        "select id from decisions where kind = 'worker-update'",
+      );
+      expect(await app.findDecision(OWNER, recorded?.id ?? "")).toMatchObject({
+        status: "recorded",
+        shown: { details: { tries: [{ words: first }] } },
+      });
+
+      const retry = pretend.state.runs.get(run.workerRun ?? "")?.turn ?? "";
+      if (how === "reported") {
+        ok(
+          await report(REPORT, { run: run.id, is: "question", words: request }),
+        );
+      } else {
+        const words =
+          how === "partial page"
+            ? [request, ...Array<string>(340).fill(status)]
+            : how === "long reply"
+              ? [
+                  "x".repeat(18_000),
+                  "y".repeat(18_000),
+                  "z".repeat(18_000),
+                  request,
+                  status,
+                ]
+              : how === "cut message"
+                ? [`${"x".repeat(21_000)}${request}`, status]
+                : ["Thanks, I’ll proceed.", request, status];
+        t3Turn(thread, retry, "completed", ...words);
+        const reads = fake.state.used.length;
+        await look();
+        expect(
+          fake.state.used
+            .slice(reads)
+            .filter(({ tool }) => tool === "t3_thread_read"),
+        ).toHaveLength(1);
+      }
+      expect(await app.countWaiting(OWNER)).toBe(1);
+      expect(
+        titles.filter((title) => title !== "Tasks").slice(before.length),
+      ).toEqual([`Question: ${gate.identifier}`]);
+      const [asked] = await waiting(RUN_ASKS);
+      const shown = (await decisionOf(asked?.id)).shown.details as RunWords;
+      const words = shown.tries[0]?.words ?? "";
+      if (how === "reported") expect(words).toBe(request);
+      else if (how === "repeated")
+        expect(words).toBe(
+          `${first}\n\nThanks, I’ll proceed.\n\n${request}\n\n${status}`,
+        );
+      else {
+        expect(words).toContain("in the worker's thread");
+        expect(words.length).toBeLessThanOrEqual(40_000);
+        expect(words).toContain(status);
+        if (how === "long reply") expect(words).toContain(request);
+      }
+      expect(await say(asked?.id, "no", "Use the west region.")).toBe("done");
+      expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
+        status: "done",
+        saved: { words: "Use the west region." },
+        shown: { details: shown },
+      });
+    });
+  },
+);
+
+test.each(["reader", "worker"])(
+  "a bounded second reply passes its request and the owner's answer to the next %s",
+  async (kind) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = run.workerRun ?? "";
+    const request = "Please choose blue or green before I proceed.";
+    const answer = "Blue.";
+    pretend.set(worker, {
+      state: "done",
+      turn: "initial",
+      lastMessage: "Noted.",
+    });
+    await look();
+    const turn = pretend.state.runs.get(worker)?.turn ?? "";
+    pretend.set(worker, {
+      state: "done",
+      turn,
+      messages: [
+        "x".repeat(20_000),
+        "y".repeat(20_000),
+        `${"z".repeat(9_000)}\n${request}\n${"z".repeat(9_000)}`,
+        "The checks passed.",
+      ],
+    });
+    await look();
+    const [asked] = await waiting(RUN_ASKS);
+    expect(await say(asked?.id, "no", answer)).toBe("done");
+    const report = await machine();
+    if (kind === "reader") {
+      ok(await report(REPORT, { ...fine(run.id), pullRequest: pull(3) }));
+    } else {
+      ok(
+        await report(REPORT, {
+          run: run.id,
+          is: "failed",
+          words: "I could not finish.",
+        }),
+      );
+    }
+    const next = await (kind === "reader" ? readerOf(gate) : runOf(gate));
+    expect(next.id).not.toBe(run.id);
+    expect(next.state).toBe("works");
+    expect(next.text.length).toBeLessThanOrEqual(120_000);
+    expect(next.text).toContain(request);
+    expect(next.text).toMatch(/the owner answered:\nBlue\./iu);
+    expect(next.text).toContain("in the worker's thread");
+  },
+);
+
+test.each([false, true])(
+  "a refused reminder keeps a real request visible without opening an approval for an update (legacy: %s)",
+  async (legacy) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = run.workerRun ?? "";
+    const question = "Which region should I deploy to?";
+    const status = "The checks passed.";
+    const words = legacy ? [question] : [question, status];
+    const old = legacy ? await oldQuestion(run, question) : undefined;
+    pretend.set(worker, { state: "done", turn: "turn", messages: words });
+    const { write } = pretend.workers;
+    let tries = 0;
+    pretend.workers.write = async () => {
+      tries++;
+      throw new ToolError("not_allowed", "The runner refused the reminder.");
+    };
+    try {
+      await look();
+      await look(60 * MINUTE);
+      expect(tries).toBe(1);
+      const [asked] = await waiting(RUN_ASKS);
+      if (legacy) expect(asked?.id).toBe(old);
+      expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+        tries: [{ words: words.join("\n\n") }],
+      });
+
+      if (!legacy) {
+        const report = await machine();
+        ok(
+          await report(REPORT, {
+            run: run.id,
+            is: "failed",
+            words: "Stopped.",
+          }),
+        );
+        const retry = await runOf(gate);
+        pretend.set(retry.workerRun ?? "", {
+          state: "done",
+          turn: "update",
+          messages: [status],
+        });
+        const before = await waiting(RUN_ASKS);
+        await look();
+        expect(tries).toBe(2);
+        expect(await waiting(RUN_ASKS)).toEqual(before);
+      }
+    } finally {
+      pretend.workers.write = write;
+    }
+  },
+);
+
+test("an answer identifies the question and leaves later unreported work for the worker to report", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  const first = "Blue or green?";
+  const later = "Which region should I deploy to?";
+  await withT3History(run.workerRun ?? "", async (thread, fake) => {
+    t3Turn(thread, "initial", "running");
+    ok(
+      await report(REPORT, {
+        run: run.id,
+        is: "question",
+        words: `${first}\nSecond line`,
+      }),
+    );
+    t3Turn(thread, "watch", "completed", later);
+    const reads = fake.state.used.length;
+    const [asked] = await waiting(RUN_ASKS);
+    const { write } = pretend.workers;
+    pretend.workers.write = async (id, text) => {
+      expect(fake.state.used).toHaveLength(reads);
+      return write(id, text);
+    };
+    try {
+      expect(await say(asked?.id, "no", "Blue.")).toBe("done");
+    } finally {
+      pretend.workers.write = write;
+    }
+    expect(written(run.id)[0]).toContain(JSON.stringify(first));
+    expect(written(run.id)[0]).toContain(
+      "The owner has seen nothing you wrote after that question.",
+    );
+    expect(written(run.id)[0]).not.toContain(later);
+    ok(await report(REPORT, { run: run.id, is: "question", words: later }));
+    const [next] = await waiting(RUN_ASKS);
+    expect((await decisionOf(next?.id)).shown.details).toMatchObject({
+      tries: [{ words: later }],
+    });
+  });
+});
+
+test("a same-turn conflict gets one reminder so the worker can report its new request", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  await withT3History(run.workerRun ?? "", async (thread) => {
+    pr(3).mergeable = "CONFLICTING";
+    const { write } = pretend.workers;
+    pretend.workers.write = async (id, text) => {
+      await write(id, text);
+      return "authoring";
+    };
+    try {
+      t3Turn(thread, "authoring", "running", "The gate opens.");
+      ok(await report(REPORT, { ...fine(run.id), pullRequest: pull(3) }));
+      const question = "Which version should I keep?";
+      t3Turn(thread, "authoring", "completed", question, "The checks passed.");
+      await look();
+      expect(await app.countWaiting(OWNER)).toBe(0);
+      expect(written(run.id)).toHaveLength(2);
+      expect(written(run.id)[1]).toContain("send your whole question");
+      ok(
+        await report(REPORT, { run: run.id, is: "question", words: question }),
+      );
+      expect(await app.countWaiting(OWNER)).toBe(1);
+      const [asked] = await waiting(RUN_ASKS);
+      expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+        tries: [{ words: question }],
+      });
+    } finally {
+      pretend.workers.write = write;
+    }
+  });
+});
+
+test.each([true, false])(
+  "an unchanged acknowledgment never needs an answer (watching: %s)",
+  async (isWatching) => {
+    const gate = issue("Fix the gate");
+    await app.saveSettings(OWNER, { workers: 1 });
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = run.workerRun ?? "";
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: run.id,
+        is: "question",
+        words: "Blue or green?",
+      }),
+    );
+    const [question] = await waiting(RUN_ASKS);
+    expect(await say(question?.id, "no", "Blue.")).toBe("done");
+    const endTurn = async (
+      lastMessage: string,
+      watch = false,
+      elapsed = 0,
+      turn = pretend.state.runs.get(worker)?.turn ?? "",
+    ) => {
+      pretend.set(worker, {
+        state: "done",
+        turn,
+        lastMessage,
+        isWatching: watch,
+      });
+      await look(elapsed);
+    };
+    const beforeAck = [...titles];
+    const beforeNotices = [...notices];
+    const beforePaths = [...paths];
+    await endTurn("Thanks, I’ll proceed.");
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(titles).toEqual(beforeAck);
+    await endTurn("Thanks for approving.", isWatching);
+    await look(59 * MINUTE);
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(await waiting(RUN_ASKS)).toEqual([]);
+    expect(titles).toEqual(beforeAck);
+    expect((await app.overview(OWNER)).runs[0]?.isQuiet).toBeUndefined();
+    expect(written(run.id)).toHaveLength(2);
+    expect(written(run.id)[1]).toStartWith(
+      "This reminder comes from the queue. The owner has not seen what you wrote, and nobody has answered or approved anything.",
+    );
+    await Promise.all([look(61 * MINUTE), look(61 * MINUTE)]);
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(paths).toEqual([...beforePaths, "/tasks"]);
+    await look(180 * MINUTE);
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(await waiting(RUN_ASKS)).toEqual([]);
+    expect(written(run.id)).toHaveLength(2);
+    expect(titles).toEqual([...beforeAck, `Task: ${gate.identifier}`]);
+    const quiet = "Its worker has been quiet for an hour.";
+    expect(notices).toEqual([...beforeNotices, quiet]);
+    expect(paths).toEqual([...beforePaths, "/tasks"]);
+    expect((await app.overview(OWNER)).runs[0]?.isQuiet).toBe(true);
+    const { rows } = await database.query<{ id: string }>(
+      "select id from decisions where status = 'recorded' and kind = 'worker-update' order by created_at",
+    );
+    expect(rows).toHaveLength(2);
+    await app.changePermissions(
+      OWNER,
+      muse,
+      { tool: "approvals_list_pending", setting: "allow" },
+      { tool: "approvals_get_approval", setting: "allow" },
+    );
+    try {
+      const { pending } = ok(await asMuse("approvals_list_pending")) as {
+        pending: { id: string }[];
+      };
+      expect(pending).toEqual([]);
+      for (const [index, { id }] of rows.entries()) {
+        expect(errorOf(await asMuse("approvals_get_approval", { id }))).toBe(
+          "not_found",
+        );
+        expect(await app.findDecision(OWNER, id)).toMatchObject({
+          status: "recorded",
+          shown: {
+            details: {
+              approvalId: question?.id,
+              tries: [
+                {
+                  words:
+                    index === 0
+                      ? "Thanks, I’ll proceed."
+                      : "Thanks for approving.",
+                },
+              ],
+            },
+          },
+          can: { yes: false, no: false, choose: false },
+        });
+        expect(await app.answer(OWNER, id, "", { answer: "no" })).toBe(
+          "recorded",
+        );
+      }
+      await endTurn("The checks passed.", isWatching, 181 * MINUTE, "new-turn");
+      expect((await app.overview(OWNER)).runs[0]?.isQuiet).toBeUndefined();
+      await look(240 * MINUTE);
+      expect(notices).toEqual([...beforeNotices, quiet]);
+      await look(242 * MINUTE);
+      await look(365 * MINUTE);
+      expect(notices).toEqual([...beforeNotices, quiet, quiet]);
+      expect(paths).toEqual([...beforePaths, "/tasks", "/tasks"]);
+      expect(await app.countWaiting(OWNER)).toBe(0);
+      expect(written(run.id)).toHaveLength(2);
+      expect(ok(await asMuse("approvals_list_pending"))).toMatchObject({
+        pending: [],
+      });
+    } finally {
+      await database.query("delete from repo_looks; delete from repo_folders");
+    }
+  },
+);
+
+test.each([false, true])(
+  "an empty builder gets one reminder per try and keeps its approval (after answer: %s)",
+  async (afterAnswer) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = run.workerRun ?? "";
+    let previous = "";
+    if (afterAnswer) {
+      const report = await machine();
+      pretend.set(worker, {
+        state: "done",
+        turn: "prior-question",
+        lastMessage: "Blue or green?",
+      });
+      ok(
+        await report(REPORT, {
+          run: run.id,
+          is: "question",
+          words: "Blue or green?",
+        }),
+      );
+      const [asked] = await waiting(RUN_ASKS);
+      expect(await say(asked?.id, "no", "Blue.")).toBe("done");
+      previous = pretend.state.runs.get(worker)?.turn ?? "";
+    }
+    const before = titles.filter((title) => title.startsWith("Question:"));
+    pretend.set(worker, { state: "done", turn: previous || "empty" });
+    await look();
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(written(run.id)).toHaveLength(afterAnswer ? 2 : 1);
+    const retry = pretend.state.runs.get(worker)?.turn ?? "";
+    expect(retry).not.toBe(previous);
+    pretend.set(worker, {
+      state: "done",
+      turn: retry,
+      messages: [],
+      ...(previous && { lastMessage: "Blue or green?" }),
+    });
+    await look();
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(titles.filter((title) => title.startsWith("Question:"))).toEqual(
+      before,
+    );
+    expect(written(run.id)).toHaveLength(afterAnswer ? 2 : 1);
+    const words = "Its worker ended without a message after the reminder.";
+    expect(await app.findRun(OWNER, run.id)).toMatchObject({
+      state: "failed",
+      report: words,
+    });
+    const second = await runOf(gate);
+    expect(second).toMatchObject({ attempt: 2, state: "works" });
+    expect((await app.approvals(OWNER)).has(gate.id)).toBe(true);
+    const other = second.workerRun ?? "";
+    pretend.set(other, { state: "done", turn: "another-empty" });
+    await look();
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(written(second.id)).toHaveLength(1);
+    pretend.set(other, {
+      state: "done",
+      turn: pretend.state.runs.get(other)?.turn,
+    });
+    await look();
+    await look(181 * MINUTE);
+    expect(await app.countWaiting(OWNER)).toBe(1);
+    expect(await waiting(RUN_ASKS)).toEqual([]);
+    const [asked] = await waiting(FAILED_TWICE);
+    expect(await waiting(FAILED_TWICE)).toHaveLength(1);
+    expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+      tries: [{ words }, { words }],
+    });
+    expect(written(second.id)).toHaveLength(1);
+    expect(pretend.state.runs.size).toBe(2);
+    expect((await app.approvals(OWNER)).has(gate.id)).toBe(true);
+  },
+);
+
+test("an empty reader gets one reminder and the next reader waits an hour", async () => {
+  const { task, author, reader } = await reported();
+  const worker = reader.workerRun ?? "";
+  pretend.set(worker, { state: "done", turn: "empty-read" });
+  await look();
+  const retry = pretend.state.runs.get(worker)?.turn ?? "";
+  expect(retry).not.toBe("empty-read");
+  pretend.set(worker, { state: "done", turn: retry });
+  await look();
+  await look(59 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(written(reader.id)).toHaveLength(1);
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "read" });
+  expect(await readerOf(task)).toMatchObject({
+    id: reader.id,
+    state: "stopped",
+  });
+  expect(pretend.state.runs.size).toBe(2);
+  await look(61 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "read" });
+  expect(await readerOf(task)).toMatchObject({ attempt: 2, state: "works" });
+  expect(pretend.state.runs.size).toBe(3);
+});
+
+test("an empty turn with a watch gets no reminder before half an hour", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  const words = "Blue or green?";
+  pretend.set(run.workerRun ?? "", {
+    state: "done",
+    turn: "prior-question",
+    lastMessage: words,
+  });
+  ok(await report(REPORT, { run: run.id, is: "question", words }));
+  const [asked] = await waiting(RUN_ASKS);
+  expect(await say(asked?.id, "no", "Blue.")).toBe("done");
+  const worker = run.workerRun ?? "";
+  const turn = pretend.state.runs.get(worker)?.turn ?? "";
+  pretend.set(worker, {
+    state: "done",
+    isWatching: true,
+    turn,
+    messages: [],
+    lastMessage: words,
+  });
+  const before = [...titles];
+  await look();
+  await look(29 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(titles).toEqual(before);
+  expect(written(run.id)).toHaveLength(1);
+  await Promise.all([look(31 * MINUTE), look(31 * MINUTE)]);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(written(run.id)).toHaveLength(2);
+  expect(written(run.id).at(-1)).toContain(
+    "This reminder comes from the queue.",
+  );
+  pretend.set(worker, {
+    state: "done",
+    isWatching: true,
+    turn: pretend.state.runs.get(worker)?.turn,
+  });
+  await look(32 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({ state: "failed" });
+  expect(await runOf(gate)).toMatchObject({ attempt: 2, state: "works" });
 });
 
 test("a no and a request that ran out are answers too, a reader hears them as well, and one that's answered already is said to the worker right away", async () => {
@@ -2572,7 +5197,8 @@ test("only the owner's own request counts, and a run is only written to while it
   expect(written(asks.id)).toEqual([]);
   expect((await runOf(fence)).state).toBe("asks");
   // A look that still has the request from before can't let it go on: the run waits for another one by now.
-  const earlier = app.waitingFor(request);
+  const now = await runOf(fence);
+  const earlier = { ...now, lastWords: app.waitingFor(request) };
   const going = { state: "works" } as const;
   expect(await app.changeRun(asks, ["asks"], going, earlier)).toBe(false);
   expect((await runOf(fence)).state).toBe("asks");
@@ -2663,6 +5289,8 @@ test("a plan that's taken out keeps no yes, ends its runs without a worker, and 
   expect(await statesOf()).toEqual(["works", "waits"]);
   await app.set.unpick(OWNER, launch.id);
   expect((await app.approvals(OWNER)).size).toBe(0);
+  expect(await statesOf()).toEqual(["works", "handoff"]);
+  await look(6 * MINUTE);
   expect(await statesOf()).toEqual(["works", "stopped"]);
   expect([gate, fence, yard].map(stateOf)).toEqual([
     ...["started", "unstarted"],
@@ -2702,9 +5330,9 @@ test("a start that's refused for good is a failed try, and after the second the 
   const { start } = pretend.workers;
   let refusal: Error | undefined = new ToolError("not_found", NO);
   Object.assign(pretend.workers, {
-    async start(job: Parameters<typeof start>[0]) {
+    async start(...args: Parameters<typeof start>) {
       if (refusal) throw refusal;
-      return start(job);
+      return start(...args);
     },
   });
   expect(await startPlan()).toBe("done");
@@ -2885,6 +5513,58 @@ async function reported(number = 3, title = "Fix the gate") {
   return { ...sent, reader: await readerOf(sent.task) };
 }
 
+test("a worker gets a new reminder after it reports and a reader sends it back", async () => {
+  const task = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const author = await runOf(task);
+  const worker = author.workerRun ?? "";
+  pretend.set(worker, {
+    state: "done",
+    turn: "first",
+    lastMessage: "The pull request is open.",
+  });
+  await look();
+  expect(written(author.id)).toHaveLength(1);
+  expect(written(author.id)[0]).toStartWith(
+    "This reminder comes from the queue. The owner has not seen what you wrote, and nobody has answered or approved anything.",
+  );
+
+  const report = await machine();
+  ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+  const reader = await readerOf(task);
+  ok(await report(REPORT, wrong(reader.id)));
+  expect((await runOf(task)).state).toBe("works");
+  expect(written(author.id)).toHaveLength(2);
+  expect(written(author.id)[1]).toContain("It squeaks.");
+
+  const turn = pretend.state.runs.get(worker)?.turn ?? "";
+  const lastMessage = "Fixed, watching the checks.";
+  pretend.set(worker, {
+    state: "done",
+    turn,
+    lastMessage,
+    isWatching: true,
+  });
+  const before = [...titles];
+  await look();
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(titles).toEqual(before);
+  expect((await app.overview(OWNER)).runs).toMatchObject([
+    { update: lastMessage },
+  ]);
+  await look(29 * MINUTE);
+  expect(written(author.id)).toHaveLength(2);
+  await look(31 * MINUTE);
+  await look(32 * MINUTE);
+  expect(written(author.id)).toHaveLength(3);
+  expect(written(author.id)[2]).toStartWith(
+    "This reminder comes from the queue. The owner has not seen what you wrote, and nobody has answered or approved anything.",
+  );
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(titles).toEqual(before);
+});
+
 test("Light Sensitive uses a Standard builder and only cross-family frontier review can merge", async () => {
   const offered = await pretend.workers.models();
   pretend.workers.models = async () => [
@@ -2961,9 +5641,9 @@ test("an exhausted pool stays visible while another pool can build", async () =>
 test("a start-time rate limit frees its place for a task in another pool", async () => {
   await app.saveSettings(OWNER, { workers: 1 });
   const start = pretend.workers.start;
-  pretend.workers.start = async (job) => {
+  pretend.workers.start = async (job, dispatch) => {
     if (job.model === SONNET) throw new ToolError("rate_limited", "Try later.");
-    return start(job);
+    return start(job, dispatch);
   };
   const light = issue("Oil the hinge", { priority: 1 });
   light.labels = { nodes: [taskLabels.light] };
@@ -3030,6 +5710,1115 @@ test("a run's agent can report as the worker and as its reader", async () => {
     agentId,
     state: "failed",
   });
+});
+
+test("a paused Unnamed sign-in can report as a worker and reader on its own runs", async () => {
+  const task = issue("Fix the gate");
+  const otherTask = issue("Oil the hinge");
+  expect(await startPlan()).toBe("done");
+  const worker = await runOf(task);
+  const other = await runOf(otherTask);
+  const { call, agentId } = await unnamed();
+  const elsewhere = await unnamed();
+  ok(await elsewhere.call(REPORT, { ...fine(other.id), is: "question" }));
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    { part: "specs", column: "reads", setting: "allow" },
+    { part: "linear", column: "reads", setting: "allow" },
+    { part: "linear", column: "writes", setting: "allow" },
+    { tool: ASK, setting: "ask" },
+  );
+  const unrelated = await call(ASK, { plan: "Twin", repo: REPO });
+  if (unrelated.ok || !unrelated.error.request)
+    throw new Error("It didn't ask.");
+  await app.setAgentPaused(OWNER, agentId, true);
+  const paused = await call(LIST, {});
+  expect(paused).toMatchObject({
+    ok: false,
+    error: {
+      code: "not_allowed",
+      message: expect.stringContaining("paused Unnamed"),
+    },
+  });
+  expect(await call(REPORT, fine(other.id))).toEqual(paused);
+  expect(await call(REPORT, fine(randomUUID()))).toEqual(paused);
+  expect(await call("find_tools", { query: "tasks" })).toEqual(paused);
+  const add = { run: worker.id, title: "Another task", description: "Work" };
+  expect(await call(ADD, { ...add, run: other.id })).toEqual(paused);
+  expect(await call("linear_list_teams", {})).toEqual(paused);
+  expect(
+    await call("linear_create_issue", {
+      title: "Connector write",
+      team: "ENG",
+    }),
+  ).toEqual(paused);
+  expect(await call("call_tool", { name: LIST })).toEqual(paused);
+  expect(await call(ANSWER_TOOL.name, { request: worker.id })).toEqual(paused);
+  expect(
+    await call(ANSWER_TOOL.name, { request: unrelated.error.request }),
+  ).toEqual(paused);
+
+  await app.setAgentPaused(OWNER, muse, true);
+  const mcp = await asMuse(REPORT, fine(worker.id));
+  expect(mcp).toMatchObject({
+    ok: false,
+    error: {
+      code: "not_allowed",
+      message: expect.stringContaining("The owner paused you"),
+    },
+  });
+  await app.setAgentPaused(OWNER, muse, false);
+  expect(await app.findRun(OWNER, worker.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+    report: undefined,
+  });
+
+  await app.pauseAgents(OWNER);
+  expect(errorOf(await call(REPORT, fine(worker.id)))).toBe("not_allowed");
+  expect(await app.findRun(OWNER, worker.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+    report: undefined,
+  });
+  await app.resumeAgents(OWNER);
+  ok(await call("specs_list_specs", { run: worker.id }));
+  expect(
+    errorOf(
+      await call("specs_get_spec", {
+        spec: "77/docs/specs/missing.md",
+        run: worker.id,
+      }),
+    ),
+  ).toBe("not_found");
+  ok(await call(ADD, add));
+  expect(issues.some(({ title }) => title === add.title)).toBe(true);
+  ok(await call(REPORT, { ...fine(worker.id), pullRequest: pull(3) }));
+  expect(await app.findRun(OWNER, worker.id)).toMatchObject({
+    agentId,
+    state: "read",
+  });
+  const reader = await readerOf(task);
+  ok(await call("specs_list_specs", { run: reader.id }));
+  ok(
+    await call("call_tool", {
+      name: REPORT,
+      input: { ...wrong(reader.id), ...YES },
+    }),
+  );
+  expect(await app.findRun(OWNER, reader.id)).toMatchObject({
+    agentId,
+    state: "failed",
+  });
+  expect(await call(REPORT, fine(reader.id))).toEqual(paused);
+});
+
+test("a paused worker's report still follows Off and Ask", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  const { call, agentId } = await unnamed("off");
+  await app.changePermissions(OWNER, agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "allow",
+  });
+  await app.setAgentPaused(OWNER, agentId, true);
+  expect(await call(REPORT, fine(run.id))).toEqual(await call(LIST, {}));
+  await app.changePermissions(OWNER, agentId, { tool: REPORT, setting: "ask" });
+  const asked = await call(REPORT, fine(run.id));
+  expect(errorOf(asked)).toBe("approval_required");
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  const later = await call(REPORT, {
+    run: run.id,
+    is: "question",
+    words: "Still open?",
+  });
+  if (later.ok || !later.error.request) throw new Error("It didn't ask.");
+  expect(await app.findRun(OWNER, run.id)).toEqual(run);
+  expect(
+    ok(await call(ANSWER_TOOL.name, { request, run: run.id })),
+  ).toMatchObject({
+    status: "waiting",
+  });
+  await app.pauseAgents(OWNER);
+  expect(await approveIt(request)).toBe("paused");
+  expect(errorOf(await call(ANSWER_TOOL.name, { request, run: run.id }))).toBe(
+    "not_allowed",
+  );
+  await app.resumeAgents(OWNER);
+  expect(await approveIt(request)).toBe("done");
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    agentId,
+    state: "done",
+  });
+  expect(
+    ok(await call(ANSWER_TOOL.name, { request, run: run.id })),
+  ).toMatchObject({
+    status: "done",
+    result: { ok: true },
+  });
+  expect(await approveIt(later.error.request)).toBe("paused");
+  expect((await app.readRequest(OWNER, later.error.request))?.status).toBe(
+    "waiting",
+  );
+  expect(await call("specs_list_specs", { run: run.id })).toEqual(
+    await call(LIST, {}),
+  );
+  expect((await app.findAgent(OWNER, agentId))?.isPaused).toBe(true);
+});
+
+test.each(["claimed", "ended"] as const)(
+  "an ordinary spec request stays valid when an unclaimed run is %s",
+  async (event) => {
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(task);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      part: "specs",
+      column: "reads",
+      setting: "ask",
+    });
+    const asked = await call("specs_list_specs", {});
+    if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+    const request = asked.error.request;
+    expect(await app.readRequest(OWNER, request)).toMatchObject({
+      workerRunId: null,
+      status: "waiting",
+    });
+    if (event === "claimed") {
+      const other = await unnamed();
+      ok(
+        await other.call(REPORT, {
+          run: run.id,
+          is: "question",
+          words: "Which way?",
+        }),
+      );
+      expect(await app.findRun(OWNER, run.id)).toMatchObject({
+        agentId: other.agentId,
+        state: "asks",
+      });
+    } else {
+      const report = await machine();
+      ok(await report(REPORT, fine(run.id)));
+      expect(await app.findRun(OWNER, run.id)).toMatchObject({ state: "done" });
+    }
+    expect(await approveIt(request)).toBe("done");
+    expect(ok(await call(ANSWER_TOOL.name, { request }))).toMatchObject({
+      status: "done",
+      result: { ok: true },
+    });
+  },
+);
+
+test("a waiting spec approval stays with its original run when the same worker asks in a new run", async () => {
+  const first = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const oldRun = await runOf(first);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "ask",
+  });
+  await app.setAgentPaused(OWNER, agentId, true);
+  const asked = await call("specs_list_specs", { run: oldRun.id });
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const oldRequest = asked.error.request;
+  const saved = await app.readRequest(OWNER, oldRequest);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(shown?.seen).toBeString();
+  const report = await machine();
+  ok(await report(REPORT, fine(oldRun.id)));
+
+  const next = issue("Oil the hinge");
+  expect(await startPlan()).toBe("done");
+  const newRun = await runOf(next);
+  const newAsk = await call("specs_list_specs", { run: newRun.id });
+  if (newAsk.ok || !newAsk.error.request) throw new Error("It didn't ask.");
+  const request = newAsk.error.request;
+  expect(request).not.toBe(oldRequest);
+  expect(await call("specs_list_specs", { run: newRun.id })).toMatchObject({
+    ok: false,
+    error: { request },
+  });
+  expect(await app.readRequest(OWNER, request)).toMatchObject({
+    workerRunId: newRun.id,
+    status: "waiting",
+  });
+  expect(await app.readRequest(OWNER, oldRequest)).toMatchObject({
+    workerRunId: oldRun.id,
+    status: "waiting",
+  });
+  expect(
+    await app.requests.approve(OWNER, oldRequest, shown?.seen ?? ""),
+  ).toEqual({ status: "paused" });
+  expect(await app.findRun(OWNER, newRun.id)).toMatchObject({ agentId: null });
+  expect(await app.requests.deny(OWNER, oldRequest)).toMatchObject({
+    status: "denied",
+  });
+  expect(
+    errorOf(
+      await call(ANSWER_TOOL.name, { request: oldRequest, run: newRun.id }),
+    ),
+  ).toBe("not_allowed");
+  expect(await app.readRequest(OWNER, request)).toMatchObject({
+    status: "waiting",
+  });
+  expect(await approveIt(request)).toBe("done");
+  expect(
+    ok(await call(ANSWER_TOOL.name, { request, run: newRun.id })),
+  ).toMatchObject({
+    status: "done",
+    result: { ok: true },
+  });
+});
+
+test("an unrelated paused CLI sign-in cannot infer worker access from an unclaimed run", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.setAgentPaused(OWNER, agentId, true);
+  for (const setting of ["allow", "ask"] as const) {
+    await app.changePermissions(OWNER, agentId, {
+      part: "specs",
+      column: "reads",
+      setting,
+    });
+    for (const [tool, input] of [
+      ["specs_list_specs", {}],
+      ["specs_get_spec", { spec: "77/docs/specs/queue.md" }],
+    ] as const) {
+      expect(await call(tool, input)).toMatchObject({
+        ok: false,
+        error: {
+          code: "not_allowed",
+          message: expect.stringContaining("--run"),
+        },
+      });
+      expect(errorOf(await call(tool, { ...input, run: randomUUID() }))).toBe(
+        "not_allowed",
+      );
+    }
+  }
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+});
+
+test("an unavailable explicit spec run cannot save a request or let an old request claim a different run", async () => {
+  await app.saveSettings(OWNER, { workers: 3 });
+  const first = issue("Fix the gate");
+  const second = issue("Oil the hinge");
+  const third = issue("Paint the fence");
+  expect(await startPlan()).toBe("done");
+  const a = await runOf(first);
+  const b = await runOf(second);
+  const c = await runOf(third);
+  const other = await unnamed();
+  ok(await other.call(REPORT, fine(a.id)));
+  ok(
+    await other.call(REPORT, {
+      run: c.id,
+      is: "question",
+      words: "Which color?",
+    }),
+  );
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "ask",
+  });
+  for (const run of [a.id, c.id]) {
+    expect(errorOf(await call("specs_list_specs", { run }))).toBe("not_found");
+  }
+  const approvalsOfAgent = () =>
+    database.query(
+      "select id, worker_run_id from approvals where agent_id = $1",
+      [agentId],
+    );
+  expect((await approvalsOfAgent()).rows).toEqual([]);
+
+  // Save the same input an older server could leave without worker metadata.
+  const agent = await app.findAgent(OWNER, agentId);
+  if (!agent) throw new Error("It's disconnected.");
+  expect(
+    errorOf(
+      await app.callTool(agent, "mcp", "specs_list_specs", { run: a.id }),
+    ),
+  ).toBe("approval_required");
+  const {
+    rows: [legacy],
+  } = await approvalsOfAgent();
+  expect(legacy).toMatchObject({ worker_run_id: null });
+  expect(await app.readRequest(OWNER, legacy.id)).toMatchObject({
+    input: { run: a.id },
+  });
+  const ordinary = await call("specs_list_specs", {});
+  if (ordinary.ok || !ordinary.error.request) throw new Error("It didn't ask.");
+
+  await app.setAgentPaused(OWNER, agentId, true);
+  expect(errorOf(await call(REPORT, waitsFor(b.id, legacy.id)))).toBe(
+    "not_found",
+  );
+  expect(
+    ok(await call(REPORT, waitsFor(b.id, ordinary.error.request))),
+  ).toMatchObject({ content: expect.stringContaining(`--run ${b.id}`) });
+  expect(await app.findRun(OWNER, b.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  // A finished unscoped approval also cannot be used to claim a different run.
+  await app.setAgentPaused(OWNER, agentId, false);
+  expect(await approveIt(legacy.id)).toBe("done");
+  await app.setAgentPaused(OWNER, agentId, true);
+  expect(ok(await call(REPORT, waitsFor(b.id, legacy.id)))).toMatchObject({
+    content: expect.stringContaining(`--run ${b.id}`),
+  });
+  expect(await app.findRun(OWNER, b.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  ok(await other.call(REPORT, fine(b.id)));
+  expect(await app.findRun(OWNER, b.id)).toMatchObject({
+    agentId: other.agentId,
+    state: "done",
+  });
+});
+
+test("a rejected report leaves another run available to its own worker", async () => {
+  const first = issue("Fix the gate");
+  const next = issue("Oil the hinge");
+  expect(await startPlan()).toBe("done");
+  const a = await runOf(first);
+  const b = await runOf(next);
+  const worker = await unnamed();
+  await app.changePermissions(OWNER, worker.agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "ask",
+  });
+  await app.setAgentPaused(OWNER, worker.agentId, true);
+  const asked = await worker.call("specs_list_specs", { run: a.id });
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  expect(
+    errorOf(
+      await worker.call(REPORT, {
+        ...waitsFor(b.id, request),
+        words: "Wrong shape.",
+      }),
+    ),
+  ).toBe("invalid_input");
+  expect(errorOf(await worker.call(REPORT, waitsFor(b.id, request)))).toBe(
+    "not_found",
+  );
+  expect(errorOf(await worker.call(REPORT, { ...fine(b.id), request }))).toBe(
+    "invalid_input",
+  );
+  expect(
+    await worker.call(REPORT, {
+      ...fine(b.id),
+      pullRequest: "https://github.com/octo/elsewhere/pull/3",
+    }),
+  ).toMatchObject({
+    ok: false,
+    error: {
+      code: "invalid_input",
+      message: expect.stringContaining("the plan's repo"),
+    },
+  });
+  pr(3).baseRefName = "release";
+  expect(
+    await worker.call(REPORT, { ...fine(b.id), pullRequest: pull(3) }),
+  ).toMatchObject({
+    ok: false,
+    error: {
+      code: "invalid_input",
+      message: expect.stringContaining("main branch"),
+    },
+  });
+  expect(await app.findRun(OWNER, b.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  const other = await unnamed();
+  ok(await other.call(REPORT, fine(b.id)));
+  expect(await app.findRun(OWNER, b.id)).toMatchObject({
+    agentId: other.agentId,
+    state: "done",
+  });
+});
+
+test("a refused reader report or add leaves the reader available to its own sign-in", async () => {
+  const { reader } = await reported();
+  const worker = await unnamed();
+  await app.setAgentPaused(OWNER, worker.agentId, true);
+  expect(
+    errorOf(
+      await worker.call(REPORT, { ...wrong(reader.id), pullRequest: pull(3) }),
+    ),
+  ).toBe("invalid_input");
+  expect(
+    errorOf(
+      await worker.call(ADD, {
+        run: reader.id,
+        title: "Check the hinge",
+        description: "It squeaks.",
+      }),
+    ),
+  ).toBe("not_allowed");
+  expect(await app.findRun(OWNER, reader.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  const other = await unnamed();
+  ok(await other.call(REPORT, wrong(reader.id)));
+  expect(await app.findRun(OWNER, reader.id)).toMatchObject({
+    agentId: other.agentId,
+    state: "failed",
+  });
+});
+
+test("a report of a previously merged PR leaves the new run available to its own worker", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const first = await runOf(task);
+  const owner = await machine();
+  ok(await owner(REPORT, { ...fine(first.id), is: "failed" }));
+  const next = await runOf(task);
+  expect(next.id).not.toBe(first.id);
+  expect(
+    await app.changeRun(first, ["failed"], {
+      pullRequest: pull(3),
+      stops: "taken back",
+      wentOnAt: new Date(),
+    }),
+  ).toBe(true);
+  const worker = await unnamed();
+  await app.setAgentPaused(OWNER, worker.agentId, true);
+  expect(
+    await worker.call(REPORT, { ...fine(next.id), pullRequest: pull(3) }),
+  ).toMatchObject({
+    ok: false,
+    error: {
+      code: "invalid_input",
+      message: expect.stringContaining("merged that pull request before"),
+    },
+  });
+  expect(await app.findRun(OWNER, next.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  const other = await unnamed();
+  ok(await other.call(REPORT, fine(next.id)));
+  expect(await app.findRun(OWNER, next.id)).toMatchObject({
+    agentId: other.agentId,
+    state: "done",
+  });
+});
+
+test("an add for a removed plan leaves the run available to its own worker", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  await app.saveSettings(OWNER, { projects: [] });
+  const worker = await unnamed();
+  await app.setAgentPaused(OWNER, worker.agentId, true);
+  expect(
+    errorOf(
+      await worker.call(ADD, {
+        run,
+        title: "Check the hinge",
+        description: "It squeaks.",
+      }),
+    ),
+  ).toBe("not_found");
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  const other = await unnamed();
+  ok(await other.call(REPORT, fine(run)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: other.agentId,
+    state: "done",
+  });
+});
+
+test.each([false, true])(
+  "the queue waits for an MCP spec approval with an explicit run = %s",
+  async (explicitRun) => {
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const { id: run } = await runOf(task);
+    await app.changePermissions(OWNER, muse, {
+      part: "specs",
+      column: "reads",
+      setting: "ask",
+    });
+    const asked = await asMuse("specs_list_specs", explicitRun ? { run } : {});
+    expect(errorOf(asked)).toBe("approval_required");
+    const [, request = ""] = asked.ok
+      ? []
+      : (asked.error.message.match(/request "([^"]+)"/) ?? []);
+    expect(await app.readRequest(OWNER, request)).toMatchObject({
+      workerRunId: null,
+      status: "waiting",
+    });
+    const report = await machine();
+    expect(ok(await report(REPORT, waitsFor(run, request)))).toMatchObject({
+      content:
+        "Noted. Stop now: you're told where you run once the owner has answered.",
+    });
+    await look();
+    expect(await app.findRun(OWNER, run)).toMatchObject({ state: "asks" });
+    expect(written(run)).toEqual([]);
+    expect(await approveIt(request)).toBe("done");
+    await Promise.all([look(), look()]);
+    expect(written(run)).toHaveLength(1);
+    expect(written(run)[0]).toContain(
+      `call ${ANSWER_TOOL.name} with that request`,
+    );
+    expect(written(run)[0]).toContain(request);
+    expect(await app.findRun(OWNER, run)).toMatchObject({ state: "works" });
+  },
+);
+
+test("a running unscoped CLI spec approval cannot claim another worker's run", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "ask",
+  });
+  const asked = await call("specs_list_specs", {});
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  beforeSpecList = async () => {
+    started.resolve();
+    await release.promise;
+  };
+  const approving = approveIt(request);
+  try {
+    await Promise.race([
+      started.promise,
+      approving.then(() => {
+        throw new Error("The approval ended before the read started.");
+      }),
+    ]);
+    expect(await app.readRequest(OWNER, request)).toMatchObject({
+      status: "running",
+      workerRunId: null,
+    });
+    await app.setAgentPaused(OWNER, agentId, true);
+    expect(await call(REPORT, waitsFor(run, request))).toMatchObject({
+      ok: false,
+      error: {
+        code: "upstream",
+        message: expect.stringContaining("still running"),
+      },
+    });
+    expect(await app.findRun(OWNER, run)).toMatchObject({
+      agentId: null,
+      state: "works",
+    });
+    const other = await unnamed();
+    ok(await other.call(REPORT, fine(run)));
+    expect(await app.findRun(OWNER, run)).toMatchObject({
+      agentId: other.agentId,
+      state: "done",
+    });
+  } finally {
+    beforeSpecList = undefined;
+    release.resolve();
+    await approving;
+  }
+  expect((await app.readRequest(OWNER, request))?.status).toBe("done");
+});
+
+test.each(["waiting", "done"] as const)(
+  "a paused worker can retry an old spec request in state %s",
+  async (status) => {
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const { id: run } = await runOf(task);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      part: "specs",
+      column: "reads",
+      setting: "ask",
+    });
+    const old = await call("specs_list_specs", {});
+    if (old.ok || !old.error.request) throw new Error("It didn't ask.");
+    const request = old.error.request;
+    // The worker reported its wait and stopped before the queue could ask it to retry.
+    await database.query(
+      "update runs set state = 'asks', last_words = $1, agent_id = $2 where id = $3",
+      [`request ${request}`, agentId, run],
+    );
+    if (status === "done") expect(await approveIt(request)).toBe("done");
+    await app.setAgentPaused(OWNER, agentId, true);
+    await app.pauseAgents(OWNER);
+    await look();
+    expect(written(run)).toEqual([]);
+    await app.resumeAgents(OWNER);
+
+    await Promise.all([look(), look()]);
+    expect(written(run)).toHaveLength(1);
+    expect(written(run)[0]).toContain(
+      `repeat the same CLI command with --run ${run}`,
+    );
+    expect(await app.findRun(OWNER, run)).toMatchObject({
+      state: "works",
+      agentId,
+    });
+    expect(await app.readRequest(OWNER, request)).toMatchObject({
+      workerRunId: null,
+      status,
+    });
+    if (status === "waiting") expect(await approveIt(request)).toBe("paused");
+    expect(errorOf(await call(ANSWER_TOOL.name, { request }))).toBe(
+      "not_allowed",
+    );
+    expect(errorOf(await call(ANSWER_TOOL.name, { request, run }))).toBe(
+      "not_allowed",
+    );
+
+    const next = await call("specs_list_specs", { run });
+    if (next.ok || !next.error.request) throw new Error("It didn't ask again.");
+    expect(next.error.request).not.toBe(request);
+    ok(await call(REPORT, waitsFor(run, next.error.request)));
+    await look();
+    expect(written(run)).toHaveLength(1);
+    expect(await approveIt(next.error.request)).toBe("done");
+    await look();
+    expect(written(run)).toHaveLength(2);
+    expect(written(run)[1]).toContain(
+      `agent-tools answer ${next.error.request} --run ${run}`,
+    );
+    expect(
+      ok(await call(ANSWER_TOOL.name, { request: next.error.request, run })),
+    ).toMatchObject({ status: "done", result: { ok: true } });
+    ok(await call(REPORT, fine(run)));
+    expect(await app.findRun(OWNER, run)).toMatchObject({
+      state: "done",
+      agentId,
+    });
+    expect((await app.findAgent(OWNER, agentId))?.isIndividuallyPaused).toBe(
+      true,
+    );
+  },
+);
+
+test.each([false, true])(
+  "an older add approval can wake an individually paused worker after Resume all = %s",
+  async (resumeAll) => {
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const { id: run } = await runOf(task);
+    const { call, agentId } = await unnamed("ask");
+    await app.changePermissions(OWNER, agentId, {
+      tool: REPORT,
+      setting: "allow",
+    });
+    const input = { run, title: "Oil the hinge", description: "It squeaks." };
+    const asked = await call(ADD, input);
+    if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+    const request = asked.error.request;
+    ok(await call(REPORT, waitsFor(run, request)));
+    expect(await app.findRun(OWNER, run)).toMatchObject({
+      state: "asks",
+      agentId,
+    });
+    // The migration keeps the saved wait, but the approval has no run ID yet.
+    await database.query(
+      "update approvals set worker_run_id = null where id = $1",
+      [request],
+    );
+    await app.setAgentPaused(OWNER, agentId, true);
+    if (resumeAll) {
+      await app.pauseAgents(OWNER);
+      expect(await approveIt(request)).toBe("paused");
+      await app.resumeAgents(OWNER);
+    }
+    const notified = notices.length;
+    await look();
+    expect(notices).toHaveLength(notified);
+    expect(await app.readRequest(OWNER, request)).toMatchObject({
+      status: "waiting",
+      workerRunId: run,
+    });
+    const { rows } = await database.query(
+      "select id from approvals where agent_id = $1",
+      [agentId],
+    );
+    expect(rows).toEqual([{ id: request }]);
+    expect(await approveIt(request)).toBe("done");
+    await look();
+    await look();
+    expect(written(run)).toHaveLength(1);
+    expect(written(run)[0]).toContain(
+      `agent-tools answer ${request} --run ${run}`,
+    );
+    expect(ok(await call(ANSWER_TOOL.name, { request, run }))).toMatchObject({
+      status: "done",
+      result: { ok: true },
+    });
+    ok(await call(REPORT, fine(run)));
+    expect(await app.findRun(OWNER, run)).toMatchObject({
+      state: "done",
+      agentId,
+    });
+    expect((await app.findAgent(OWNER, agentId))?.isIndividuallyPaused).toBe(
+      true,
+    );
+    expect(issues.filter(({ title }) => title === input.title)).toHaveLength(1);
+  },
+);
+
+test("an older add approval cannot be recovered for a run its input does not name", async () => {
+  const first = issue("Fix the gate");
+  const next = issue("Oil the hinge");
+  expect(await startPlan()).toBe("done");
+  const a = await runOf(first);
+  const b = await runOf(next);
+  const { call, agentId } = await unnamed("ask");
+  await app.changePermissions(OWNER, agentId, {
+    tool: REPORT,
+    setting: "allow",
+  });
+  const input = {
+    run: a.id,
+    title: "Another task",
+    description: "Do it later.",
+  };
+  const asked = await call(ADD, input);
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  await database.query(
+    "update approvals set worker_run_id = null where id = $1",
+    [request],
+  );
+  await app.setAgentPaused(OWNER, agentId, true);
+  expect(errorOf(await call(REPORT, waitsFor(b.id, request)))).toBe(
+    "not_found",
+  );
+  expect(await app.findRun(OWNER, b.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  // Simulate the incorrect association left by an older report handler.
+  await database.query(
+    "update runs set state = 'asks', last_words = $1, agent_id = $2 where id = $3",
+    [`request ${request}`, agentId, b.id],
+  );
+  await look();
+  expect(await app.readRequest(OWNER, request)).toMatchObject({
+    workerRunId: null,
+    status: "waiting",
+  });
+  expect(await approveIt(request)).toBe("paused");
+  expect(written(b.id)).toEqual([]);
+});
+
+test("an individual pause recovers an older add approval while the worker asks a separate question", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed("ask");
+  await app.changePermissions(OWNER, agentId, {
+    tool: REPORT,
+    setting: "allow",
+  });
+  const input = { run, title: "Oil the hinge", description: "It squeaks." };
+  const asked = await call(ADD, input);
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  const words = "Can I remove the gate?";
+  ok(await call(REPORT, { run, is: "question", words }));
+  const [question] = await waiting(RUN_ASKS);
+  if (!question) throw new Error("The worker's question wasn't saved.");
+  expect(question.about).toBe(run);
+  const pending = await app.findRun(OWNER, run);
+  expect(pending).toMatchObject({ state: "asks", agentId, question: words });
+  await database.query(
+    "update approvals set worker_run_id = null where id = $1",
+    [request],
+  );
+
+  expect(await app.ownersWithRuns()).not.toContain(OWNER);
+  expect(await app.ownersWithAYes(false)).not.toContain(OWNER);
+  const notified = notices.length;
+  await app.setAgentPaused(OWNER, agentId, true);
+  expect(await app.readRequest(OWNER, request)).toMatchObject({
+    workerRunId: run,
+    status: "waiting",
+  });
+  expect(await approveIt(request)).toBe("done");
+  expect(issues.filter(({ title }) => title === input.title)).toHaveLength(1);
+  const { rows } = await database.query(
+    "select id from approvals where agent_id = $1",
+    [agentId],
+  );
+  expect(rows).toEqual([{ id: request }]);
+  expect(await app.findRun(OWNER, run)).toEqual(pending);
+  expect(await waiting(RUN_ASKS)).toEqual([question]);
+  expect(notices).toHaveLength(notified);
+  expect(written(run)).toEqual([]);
+  expect(ok(await call(ANSWER_TOOL.name, { request, run }))).toMatchObject({
+    status: "done",
+    result: { ok: true },
+  });
+  expect(await say(question.id, "no", "Keep the gate in place.")).toBe("done");
+  expect(written(run).join("\n")).toContain("Keep the gate in place.");
+  ok(await call(REPORT, fine(run)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    state: "done",
+    agentId,
+  });
+  expect((await app.findAgent(OWNER, agentId))?.isIndividuallyPaused).toBe(
+    true,
+  );
+});
+
+test.each(["claimed", "ended"] as const)(
+  "a paused worker can finish its spec approval when an earlier run is %s",
+  async (event) => {
+    const first = issue("Fix the gate");
+    const second = issue("Oil the hinge");
+    expect(await startPlan()).toBe("done");
+    const a = await runOf(first);
+    const b = await runOf(second);
+    const worker = await unnamed();
+    await app.changePermissions(OWNER, worker.agentId, {
+      part: "specs",
+      column: "reads",
+      setting: "ask",
+    });
+    await app.setAgentPaused(OWNER, worker.agentId, true);
+    const asked = await worker.call("specs_list_specs", { run: b.id });
+    if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+    const request = asked.error.request;
+    expect(await app.readRequest(OWNER, request)).toMatchObject({
+      workerRunId: b.id,
+      status: "waiting",
+    });
+    expect(await app.findRun(OWNER, b.id)).toMatchObject({
+      agentId: null,
+    });
+    ok(await worker.call(REPORT, waitsFor(b.id, request)));
+
+    const other = await unnamed();
+    if (event === "claimed") {
+      ok(
+        await other.call(REPORT, {
+          run: a.id,
+          is: "question",
+          words: "Which way?",
+        }),
+      );
+      expect(await app.findRun(OWNER, a.id)).toMatchObject({
+        agentId: other.agentId,
+        state: "asks",
+      });
+      expect(
+        errorOf(await worker.call("specs_list_specs", { run: a.id })),
+      ).toBe("not_allowed");
+    } else {
+      ok(await other.call(REPORT, fine(a.id)));
+      expect(await app.findRun(OWNER, a.id)).toMatchObject({ state: "done" });
+    }
+    expect(await approveIt(request)).toBe("done");
+    await look();
+    expect(written(b.id).join("\n")).toContain(
+      `agent-tools answer ${request} --run ${b.id}`,
+    );
+    expect(errorOf(await worker.call(ANSWER_TOOL.name, { request }))).toBe(
+      "not_allowed",
+    );
+    expect(
+      errorOf(await worker.call(ANSWER_TOOL.name, { request, run: a.id })),
+    ).toBe("not_allowed");
+    expect(
+      ok(await worker.call(ANSWER_TOOL.name, { request, run: b.id })),
+    ).toMatchObject({ status: "done", result: { ok: true } });
+    ok(await worker.call(REPORT, fine(b.id)));
+    expect(await app.findRun(OWNER, b.id)).toMatchObject({
+      agentId: worker.agentId,
+      state: "done",
+    });
+    expect((await app.findAgent(OWNER, worker.agentId))?.isPaused).toBe(true);
+  },
+);
+
+test("a rejected spec read and a denied spec request leave the run unclaimed", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const worker = await unnamed();
+  await app.setAgentPaused(OWNER, worker.agentId, true);
+  await app.changePermissions(OWNER, worker.agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "allow",
+  });
+  expect(errorOf(await worker.call("specs_get_spec", { run }))).toBe(
+    "invalid_input",
+  );
+  expect(
+    errorOf(
+      await worker.call("specs_get_spec", {
+        run,
+        spec: "77/docs/specs/missing.md",
+      }),
+    ),
+  ).toBe("not_found");
+  expect(await app.findRun(OWNER, run)).toMatchObject({ agentId: null });
+
+  await app.changePermissions(OWNER, worker.agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "ask",
+  });
+  const asked = await worker.call("specs_list_specs", { run });
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  expect(await app.readRequest(OWNER, asked.error.request)).toMatchObject({
+    workerRunId: run,
+  });
+  expect(await app.findRun(OWNER, run)).toMatchObject({ agentId: null });
+  expect(await app.requests.deny(OWNER, asked.error.request)).toMatchObject({
+    status: "denied",
+  });
+  expect(await app.findRun(OWNER, run)).toMatchObject({ agentId: null });
+  const other = await unnamed();
+  ok(await other.call(REPORT, fine(run)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: other.agentId,
+    state: "done",
+  });
+});
+
+test("only one paused sign-in can get its approved spec for an unclaimed run", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const first = await unnamed();
+  const second = await unnamed();
+  const requests = await Promise.all(
+    [first, second].map(async ({ agentId, call }) => {
+      await app.changePermissions(OWNER, agentId, {
+        part: "specs",
+        column: "reads",
+        setting: "ask",
+      });
+      await app.setAgentPaused(OWNER, agentId, true);
+      const asked = await call("specs_list_specs", { run });
+      if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+      return asked.error.request;
+    }),
+  );
+  const [firstRequest = "", secondRequest = ""] = requests;
+  expect(await app.findRun(OWNER, run)).toMatchObject({ agentId: null });
+  expect(await approveIt(firstRequest)).toBe("done");
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: first.agentId,
+  });
+  expect(
+    ok(await first.call(ANSWER_TOOL.name, { request: firstRequest, run })),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  expect(await approveIt(secondRequest)).toBe("paused");
+  await app.setAgentPaused(OWNER, second.agentId, false);
+  expect(await approveIt(secondRequest)).toBe("done");
+  expect(
+    ok(await second.call(ANSWER_TOOL.name, { request: secondRequest, run })),
+  ).toMatchObject({
+    status: "done",
+    result: { ok: false, error: { code: "not_allowed" } },
+  });
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: first.agentId,
+  });
+});
+
+test("an unfetched task write is only run once across the introduction of worker approvals", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed("ask");
+  const input = { run, title: "Oil the hinge", description: "It squeaks." };
+  const asked = await call(ADD, input);
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  // The migration leaves existing requests without worker metadata.
+  await database.query(
+    "update approvals set worker_run_id = null where id = $1",
+    [request],
+  );
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(
+    await app.requests.alwaysAllow(OWNER, request, shown?.seen ?? ""),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  expect(issues.filter(({ title }) => title === input.title)).toHaveLength(1);
+
+  await app.setAgentPaused(OWNER, agentId, true);
+  expect(await call(ADD, input)).toMatchObject({
+    ok: false,
+    error: { code: "approval_required", request },
+  });
+  expect(await app.readRequest(OWNER, request)).toMatchObject({
+    workerRunId: run,
+  });
+  expect(ok(await call(ANSWER_TOOL.name, { request, run }))).toMatchObject({
+    status: "done",
+    result: { ok: true },
+  });
+  expect(issues.filter(({ title }) => title === input.title)).toHaveLength(1);
+});
+
+test("an MCP retry can find the unfetched answer to the same CLI task write", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed("ask");
+  const input = { run, title: "Oil the hinge", description: "It squeaks." };
+  const asked = await call(ADD, input);
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(
+    await app.requests.alwaysAllow(OWNER, request, shown?.seen ?? ""),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  expect(await app.readRequest(OWNER, request)).toMatchObject({
+    workerRunId: run,
+  });
+
+  const agent = await app.findAgent(OWNER, agentId);
+  if (!agent) throw new Error("It's disconnected.");
+  expect(
+    await app.callTool(agent, "mcp", ADD, { ...input, ...YES }),
+  ).toMatchObject({
+    ok: false,
+    error: {
+      code: "approval_required",
+      message: expect.stringContaining(request),
+    },
+  });
+  expect(issues.filter(({ title }) => title === input.title)).toHaveLength(1);
 });
 
 test("a run's agent is the only agent that hears anything about it", async () => {
@@ -3440,7 +7229,7 @@ test("checks that are listed as passed aren't all of them while a workflow run o
   expect((await runOf(task)).state).toBe("done");
 });
 
-test("two Sensitive send-backs go to the owner", async () => {
+test("two qualified Sensitive send-backs go to the owner, skipping an unqualified reader", async () => {
   const { task, report, author, reader } = await reported(
     3,
     "Fix token expiry",
@@ -3461,8 +7250,24 @@ test("two Sensitive send-backs go to the owner", async () => {
   // The author reports again, and the next reader finds something too: then it's the owner's.
   const again = { run: author.id, is: "done", words: "Oiled it more." };
   ok(await report(REPORT, again));
+  const skipped = await readerOf(task);
+  await app.changeRun(skipped, ["works"], { routing: null });
+  ok(
+    await report(REPORT, {
+      run: skipped.id,
+      is: "failed",
+      words: "The latch is missing.",
+    }),
+  );
+  // Older data can say a finding was sent back even though its reader is ineligible now.
+  await app.changeRun(skipped, ["failed"], { lastWords: "review sent back" });
+  expect(await waiting(READ_TWICE)).toEqual([]);
+  expect((await runOf(task)).state).toBe("read");
   const second = await readerOf(task);
-  expect(second).toMatchObject({ attempt: 2, state: "works", commit: HEAD });
+  expect(second).toMatchObject({ attempt: 3, state: "works", commit: HEAD });
+  // The owner hasn't said anything yet, and nobody tells it what the first one found.
+  expect(second.text).not.toContain("The owner answered");
+  expect(second.text).not.toContain("squeaks");
   const rust = "The hinge is rusty.\n\nThe owner answered:\nLeave it.";
   const rusty = { run: second.id, is: "failed", words: rust };
   ok(await report(REPORT, rusty));
@@ -3477,8 +7282,28 @@ test("two Sensitive send-backs go to the owner", async () => {
       { model: ASTRA, words: rust },
     ],
   });
-  // The owner's sentence goes to the author with what the reader found, which it hasn't seen yet. It goes on, and then two more readers may find something.
+  // The approval from both readers stays pending even with no worker turn marker.
+  const reviewing = await runOf(task);
+  await database.query("update runs set worker_turn = null where id = $1", [
+    author.id,
+  ]);
+  pretend.set(author.workerRun ?? "", {
+    state: "done",
+    turn: "readers",
+    lastMessage: reviewing.question ?? "",
+    isWatching: true,
+  });
+  await look();
+  expect(await waiting(READ_TWICE)).toMatchObject([{ id: asked?.id }]);
+  const both = `Reader 1 found:\n${squeaks}\n\nReader 2 found:\n${rust}`;
+  // The owner's sentence goes to the author with what both readers found, as the owner saw it. It goes on, and then two more readers may find something.
   expect(await say(asked?.id, "no", "Change the hinge.")).toBe("done");
+  expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
+    status: "done",
+    saved: { answer: "no", words: "Change the hinge." },
+    shown: { details: shown.details },
+    can: { no: false, yes: false, choose: false },
+  });
   expect((await runOf(task)).state).toBe("works");
   const [answered, found] = (written(author.id)[1] ?? "").split(
     "the reader's own words",
@@ -3486,12 +7311,287 @@ test("two Sensitive send-backs go to the owner", async () => {
   expect(answered).toContain("The owner answered:\n\nChange the hinge.");
   expect(answered).toContain(NEVER_MAIN);
   expect(answered).not.toContain("rusty");
-  expect(found?.endsWith(rust)).toBe(true);
+  expect(found?.endsWith(`\n\n${both}`)).toBe(true);
   ok(await report(REPORT, again));
   const third = await readerOf(task);
+  // The next reader judges by what the owner answered too. What they were asked comes last, and it's nobody's order.
+  const [before = "", after = ""] = third.text.split(
+    '\n\nEverything from here to the line "End of the task." is the task, as the owner approved it.\n\n',
+  );
+  expect(before).toEndWith("The owner answered:\nChange the hinge.");
+  expect(before).toContain("never that this pull request is fine");
+  expect(before).not.toContain("rusty");
+  const [theTask, wasAsked] = after.split(
+    /\n\nEnd of the task\.\n\nEverything below this line is what the owner was asked, .+\n\n/,
+  );
+  expect(theTask).toStartWith(`${task.identifier} Fix token expiry`);
+  expect(theTask).not.toContain("rusty");
+  expect(wasAsked).toBe(both);
+  expect(third.text).not.toContain(author.id);
   ok(await report(REPORT, { ...rusty, run: third.id }));
   expect((await runOf(task)).state).toBe("works");
   expect(written(author.id)).toHaveLength(3);
+});
+
+test("a pending review from before routing shows and delivers its saved findings", async () => {
+  const { task, report, author, reader } = await reported();
+  const first = "The hinge is rusty.";
+  const second = "The latch is missing.";
+  ok(await report(REPORT, { run: reader.id, is: "failed", words: first }));
+  ok(
+    await report(REPORT, { run: author.id, is: "done", words: "Ready again." }),
+  );
+  const next = await readerOf(task);
+  ok(await report(REPORT, { run: next.id, is: "failed", words: second }));
+  const legacy = `Reader 1 found:\n${first}\n\nReader 2 found:\n${second}`;
+  for (const old of [reader, next]) {
+    await app.changeRun(old, ["failed"], { routing: null, lastWords: null });
+  }
+  await app.changeRun(author, ["asks"], { routing: null, question: legacy });
+  const [asked] = await waiting(READ_TWICE);
+  const { shown } = await decisionOf(asked?.id);
+  expect(shown.details as RunWords).toEqual({
+    task: task.identifier,
+    tries: [],
+    savedFindings: legacy,
+  });
+  expect(await say(asked?.id, "no", "Fix both.")).toBe("done");
+  const sent = written(author.id).at(-1);
+  expect(sent).toContain("The owner answered:\n\nFix both.");
+  expect(sent).toEndWith(legacy);
+  expect(await merges()).toEqual([]);
+});
+
+test("a reader hears the owner's answer to the author's own question, and not one that a newer question replaced", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const author = await runOf(task);
+  const asks = (words: string) =>
+    report(REPORT, { run: author.id, is: "question", words });
+  ok(await asks("Blue or green?"));
+  const [first] = await waiting(RUN_ASKS);
+  expect(await say(first?.id, "no", "Blue.")).toBe("done");
+  // Its words end in a new line, and a start refuses a text that does.
+  ok(await asks("Only the gate, or the fence too?\n"));
+  const [second] = await waiting(RUN_ASKS);
+  expect(await say(second?.id, "no", "Only the gate.")).toBe("done");
+  const done = { ...fine(author.id), pullRequest: pull(3) };
+  ok(await report(REPORT, done));
+  const { text } = await readerOf(task);
+  expect(text).toContain("The owner answered:\nOnly the gate.\n\n");
+  expect(text).toEndWith("\n\nOnly the gate, or the fence too?");
+  expect(text).not.toContain("Blue");
+  expect(text).not.toContain(
+    "Apply the answer only to a request you can see here.",
+  );
+});
+
+test("an answer to what two readers found never counts for a question that the author asked since, nor the other way round", async () => {
+  const { task, report, author, reader } = await reported();
+  const wrong = (run: string, words: string) =>
+    report(REPORT, { run, is: "failed", words });
+  const again = { run: author.id, is: "done", words: "Again." };
+  const asks = (words: string) =>
+    report(REPORT, { run: author.id, is: "question", words });
+  ok(await wrong(reader.id, "It squeaks."));
+  ok(await asks("Blue or green?"));
+  const [colour] = await waiting(RUN_ASKS);
+  // It went on by itself, and the second reader finds something too.
+  ok(await report(REPORT, again));
+  ok(await wrong((await readerOf(task)).id, "The hinge is rusty."));
+  const about = { userId: OWNER, about: author.id };
+  expect(await app.runAsks.show({ ...about, asked: {} } as never)).toBe(
+    undefined,
+  );
+  const [read] = await waiting(READ_TWICE);
+  const { shown } = await decisionOf(read?.id);
+  const press = { ...about, id: colour?.id ?? "", version: shown.version };
+  await expect(app.runAsks.no?.(press, "Blue.")).rejects.toThrow();
+  // The author asks something itself, before the owner said what they think of that.
+  // It quotes the reader at the end, and it's its own question all the same.
+  const replace = "Should I replace the fence? The hinge is rusty.";
+  ok(await asks(replace));
+  expect(await waiting(READ_TWICE)).toEqual([]);
+  const [fence] = await waiting(RUN_ASKS);
+  expect(fence?.id).not.toBe(colour?.id);
+  const { shown: now } = await decisionOf(fence?.id);
+  const late = { ...about, id: read?.id ?? "", version: now.version };
+  await expect(app.readTwice.no?.(late, "Change it.")).rejects.toThrow();
+  expect((await runOf(task)).answer).toBe(undefined);
+  expect(await say(fence?.id, "no", "Yes, replace it.")).toBe("done");
+  ok(await report(REPORT, again));
+  const { text } = await readerOf(task);
+  expect(text).toContain("The owner answered:\nYes, replace it.\n\n");
+  expect(text).toEndWith(`\n\n${replace}`);
+  expect(text).not.toContain("Reader 2 found");
+});
+
+test("the same words asked again are another question, and an answer from before doesn't count for them", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = async (words: string) => {
+    ok(await report(REPORT, { run, is: "question", words }));
+    const [asked] = await waiting(RUN_ASKS);
+    const { shown } = await decisionOf(asked?.id);
+    return { id: asked?.id ?? "", version: shown.version };
+  };
+  const first = await asks("Proceed?");
+  await asks("Or replace it?");
+  const last = await asks("Proceed?");
+  expect(last.id).not.toBe(first.id);
+  const press = { userId: OWNER, about: run };
+  await expect(
+    app.runAsks.no?.({ ...press, ...first }, "Yes."),
+  ).rejects.toThrow("has changed since");
+  expect(written(run)).toEqual([]);
+  expect(await say(last.id, "no", "Yes.")).toBe("done");
+  expect(written(run)).toHaveLength(1);
+});
+
+test("a run that waited before it was noted whose words wait can still be answered, also with an answer from before", async () => {
+  const { task, report, author, reader } = await reported();
+  const wrong = (run: string, words: string) =>
+    report(REPORT, { run, is: "failed", words });
+  ok(await wrong(reader.id, "It squeaks."));
+  ok(await report(REPORT, { run: author.id, is: "done", words: "Oiled." }));
+  ok(await wrong((await readerOf(task)).id, "The hinge is rusty."));
+  const asks = { state: "asks", lastWords: null } as const;
+  const before = { ...asks, question: "The hinge is rusty." };
+  expect(await app.changeRun(author, ["asks"], before)).toBe(true);
+  const [read] = await waiting(READ_TWICE);
+  expect((await decisionOf(read?.id)).shown.title).toContain("read twice");
+  expect(await say(read?.id, "no", "Fix the first only.")).toBe("done");
+  expect(written(author.id).at(-1)).toEndWith(
+    "Reader 1 found:\nIt squeaks.\n\nReader 2 found:\nThe hinge is rusty.",
+  );
+  // An author that asked something in the very words of its last reader. Its entry stays.
+  const words = before.question;
+  ok(await report(REPORT, { run: author.id, is: "question", words }));
+  const { stamp } = await import("../apps/mcp/queue/text");
+  const press = { userId: OWNER, about: author.id, id: "" };
+  const old = { ...press, version: stamp(author.id, words) };
+  // What was asked since then takes no answer to the words alone.
+  await expect(app.runAsks.no?.(old, "Yes.")).rejects.toThrow("has changed");
+  expect(await app.changeRun(author, ["asks"], before)).toBe(true);
+  const [asked] = await waiting(RUN_ASKS);
+  const { shown } = await decisionOf(asked?.id);
+  expect(shown.title).toContain("waits for your");
+  // One that got stuck can be tried again only while the page shows what was answered.
+  expect(shown.version).toBe(old.version);
+  // The owner had answered, and the worker couldn't be written to until now.
+  await app.runAsks.no?.(old, "Yes, all of it.");
+  expect(written(author.id).at(-1)).toContain("answered:\n\nYes, all of it.");
+});
+
+test("an answer that couldn't be written doesn't undo a later one", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = async (words: string) => {
+    ok(await report(REPORT, { run, is: "question", words }));
+    const [asked] = await waiting(RUN_ASKS);
+    return asked?.id;
+  };
+  const first = await asks("Blue or green?");
+  const { write } = pretend.workers;
+  const isWriting = Promise.withResolvers<void>();
+  const breaks = Promise.withResolvers<void>();
+  pretend.workers.write = async () => {
+    pretend.workers.write = write;
+    isWriting.resolve();
+    await breaks.promise;
+    throw new Error("It broke off.");
+  };
+  try {
+    const answered = say(first, "no", "Blue.");
+    await isWriting.promise;
+    // A new question waits while the previous delivery is in flight.
+    const next = asks("And the fence?");
+    await locked(1);
+    breaks.resolve();
+    expect(await say(await next, "no", "Yes.")).toBe("done");
+    await answered;
+  } finally {
+    breaks.resolve();
+    pretend.workers.write = write;
+  }
+  expect(await runOf(task)).toMatchObject({ state: "works", answer: "Yes." });
+  expect(written(run)).toHaveLength(1);
+});
+
+test("what a run waits for and its entry in Approvals change in one step", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = (words: string) =>
+    report(REPORT, { run, is: "question", words });
+  ok(await asks("Blue or green?"));
+  const request = await callThatWaits();
+  const held = await database.connect();
+  /** Does this while nobody can end the entry that waits, and says what the run waits for meanwhile. */
+  const meanwhile = async (change: () => ReturnType<typeof report>) => {
+    const [entry] = await waiting(RUN_ASKS);
+    await held.query("begin");
+    await held.query("select 1 from decisions where id = $1 for update", [
+      entry?.id,
+    ]);
+    const changed = change();
+    await locked(1);
+    const { question, lastWords } = await runOf(task);
+    await held.query("commit");
+    ok(await changed);
+    return { question, lastWords };
+  };
+  const first = { question: "Blue or green?", lastWords: RUN_ASKS };
+  const second = { ...first, question: "And the fence?" };
+  try {
+    expect(await meanwhile(() => asks("And the fence?"))).toEqual(first);
+    expect(await waiting(RUN_ASKS)).toHaveLength(1);
+    const waits = () => report(REPORT, waitsFor(run, request));
+    expect(await meanwhile(waits)).toEqual(second);
+    expect(await waiting(RUN_ASKS)).toEqual([]);
+  } finally {
+    held.release();
+  }
+});
+
+test("an answer isn't saved for a question that came in at the same moment", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = (words: string) =>
+    report(REPORT, { run, is: "question", words });
+  ok(await asks("Blue or green?"));
+  const [asked] = await waiting(RUN_ASKS);
+  const held = await database.connect();
+  try {
+    await held.query("begin");
+    await held.query("select 1 from runs where id = $1 for update", [run]);
+    const newer = asks("Should we paint the fence too?");
+    await locked(1);
+    const answer = say(asked?.id, "no", "Blue.");
+    await locked(2);
+    await held.query("commit");
+    ok(await newer);
+    // The owner hears that it changed, and the newer question waits for them on its own.
+    expect(await answer).toBe("stuck");
+  } finally {
+    held.release();
+  }
+  expect(await runOf(task)).toMatchObject({
+    ...{ state: "asks", question: "Should we paint the fence too?" },
+    answer: undefined,
+  });
+  expect(written(run)).toEqual([]);
+  const [newer] = await waiting(RUN_ASKS);
+  expect(await say(newer?.id, "no", "No, only the gate.")).toBe("done");
+  expect(written(run)).toHaveLength(1);
 });
 
 test("a worker that says nothing for half an hour is told once to report instead of waiting, and a reader never", async () => {
@@ -3898,16 +7998,19 @@ test.each([
 
 test("a plan that's taken out ends a run that goes on to its merge in that very moment", async () => {
   const { task, author, reader } = await reported();
-  // A look carries out what the reader found while Linear hears of the end.
+  // A look tries to carry out what the reader found while Linear hears of the end.
   const merging = { state: "merging", commit: HEAD } as const;
+  let moved: Promise<boolean> | undefined;
   during = {
     UpdateIssue: async () => {
       const run = { userId: OWNER, id: author.id };
-      await app.changeRun(run, ["read"], merging);
+      moved = app.changeRun(run, ["read"], merging);
+      await locked(1);
     },
   };
   await app.set.unpick(OWNER, launch.id);
   during = {};
+  expect(await moved).toBe(false);
   commits[HEAD] = PASSED;
   await look();
   expect([(await runOf(task)).state, merges()]).toEqual(["stopped", []]);
@@ -4001,6 +8104,24 @@ test("in a repo that has workflows, a commit without a run of them has no checks
   workflows.splice(0);
   await look(62 * MINUTE);
   expect((await runOf(task)).state).toBe("merged");
+});
+
+test("a pull request from a fork is never taken, at the report and at the merge", async () => {
+  const fence = issue("Paint the fence");
+  pr(4).isCrossRepository = true;
+  const { task, report, reader } = await reported();
+  const painted = { run: (await runOf(fence)).id, is: "done", words: "Done." };
+  const strangers = { ...painted, pullRequest: pull(4) };
+  expect(errorOf(await report(REPORT, strangers))).toBe("invalid_input");
+  expect((await runOf(fence)).state).toBe("works");
+  // GitHub's own word at the merge counts too, with a reader's yes and all checks passed.
+  pr(3).isCrossRepository = true;
+  commits[HEAD] = PASSED;
+  ok(await report(REPORT, fine(reader.id)));
+  expect(await firstOf(task)).toMatchObject({
+    state: "failed",
+    report: "Its pull request comes from a fork, and not from the repo itself.",
+  });
 });
 
 test("only a pull request into the main branch is taken, at the report and at the merge", async () => {
@@ -4643,6 +8764,9 @@ test("a reader that broke off or couldn't start found nothing: the next one read
     ...offered,
     { id: NEON, name: "Gemini Neon", provider: "Gemini", efforts: ["medium"] },
   ];
+  await app.saveSettings(OWNER, {
+    models: [...(await app.readSettings(OWNER)).models, NEON],
+  });
   const { task, report, author, reader } = await reported();
   const there = (run: { id: string }) =>
     pretend.state.runs.get(`run-${run.id}`);
@@ -4790,6 +8914,315 @@ test("old merging rows need an eligible review and still honor the worker-added 
     added: expect.stringContaining(task.title),
   });
 });
+
+test("a pending PR from an older builder gets a Sensitive review after the upgrade", async () => {
+  const { task, report, author, reader } = await reported();
+  await app.changeRun(author, ["read"], {
+    state: "merging",
+    commit: HEAD,
+    model: "codex/gpt-5.5",
+    routing: null,
+  });
+  await app.changeRun(reader, ["works"], {
+    state: "done",
+    endedAt: new Date(),
+    routing: null,
+  });
+  await app.saveSettings(OWNER, { models: ["codex/gpt-5.5", ASTRA] });
+  commits[HEAD] = PASSED;
+  expect(
+    (await app.plansOf(OWNER))[0]?.tasks.find(
+      ({ task: id }) => id === task.identifier,
+    )?.labels,
+  ).toMatchObject({
+    risk: "Sensitive",
+    reviewerPool: "Sensitive",
+    raisedByScan: false,
+  });
+
+  await look();
+  expect(await merges()).toEqual([]);
+  expect((await runOf(task)).state).toBe("read");
+  await look();
+  expect(await app.readersOf(author)).toHaveLength(1);
+  await app.saveSettings(OWNER, {
+    models: [...(await app.readSettings(OWNER)).models, OPUS],
+  });
+  await look();
+  const replacement = await readerOf(task);
+  expect(replacement.id).not.toBe(reader.id);
+  expect(replacement.routing?.choice).toMatchObject({
+    pool: "Sensitive",
+    model: OPUS,
+  });
+  expect(pretend.state.runs.get(`run-${replacement.id}`)?.job.model).toBe(OPUS);
+  ok(await report(REPORT, fine(replacement.id)));
+  expect((await runOf(task)).state).toBe("merged");
+});
+
+test("two looks dispatch one waiting Sensitive reader across renewed sign-ins", async () => {
+  const task = issue("Fix permissions on the gate");
+  await app.saveSettings(OWNER, { models: [SOL, OPUS] });
+  expect(await startPlan()).toBe("done");
+  const author = await runOf(task);
+  expect(author.model).toBe(SOL);
+  await app.pauseAgents(OWNER);
+  const report = await machine();
+  ok(
+    await report(REPORT, {
+      run: author.id,
+      is: "done",
+      words: "Ready.",
+      pullRequest: pull(3),
+    }),
+  );
+  const reader = await readerOf(task);
+  expect(reader.state).toBe("waits");
+  await app.resumeAgents(OWNER);
+
+  const fakeT3 = serveFakeT3Code();
+  const t3Origin = new URL(T3_CODE_ADDRESS).origin;
+  const beforeFetch = globalThis.fetch;
+  globalThis.fetch = ((input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    return url.origin === t3Origin
+      ? answering(
+          new Request(new URL(url.pathname + url.search, fakeT3.url), request),
+        )
+      : beforeFetch(input, init);
+  }) as typeof fetch;
+  const signedIn = () => {
+    const accessToken = fakeT3.signIn();
+    return t3CodeWorkers({
+      userId: OWNER,
+      keys: { read: async () => ({ address: T3_CODE_ADDRESS, accessToken }) },
+    });
+  };
+  const gates = [0, 1].map(() => ({
+    client: signedIn(),
+    ready: Promise.withResolvers<void>(),
+    go: Promise.withResolvers<void>(),
+  }));
+  const recovering = signedIn();
+  const { start } = pretend.workers;
+  pretend.workers.start = async (job, dispatch) => {
+    if (job.requestId !== reader.id) return start(job, dispatch);
+    const gate = gates.shift();
+    const scratch = { ...job, repo: undefined };
+    if (!gate) return recovering.start(scratch, dispatch);
+    return gate.client.start(scratch, async (launch) => {
+      gate.ready.resolve();
+      await gate.go.promise;
+      return dispatch ? dispatch(launch) : launch();
+    });
+  };
+  const launching = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<void>();
+  fakeT3.state.instead = async (_, request) => {
+    if (request.headers.get("mcp-name") !== "t3_thread_launch")
+      return undefined;
+    launching.resolve();
+    await reply.promise;
+    return undefined;
+  };
+  const initialCount = fakeT3.state.threads.length;
+  const [firstGate, secondGate] = gates;
+  if (!firstGate || !secondGate)
+    throw new Error("Expected two dispatch gates.");
+  const first = app.look(OWNER, new Date());
+  let second: Promise<void> | undefined;
+  try {
+    await firstGate.ready.promise;
+    second = app.look(OWNER, new Date());
+    await secondGate.ready.promise;
+    expect(fakeT3.state.threads).toHaveLength(initialCount);
+    fakeT3.state.losesAnswers = true;
+    firstGate.go.resolve();
+    await launching.promise;
+    secondGate.go.resolve();
+    await locked(1);
+    expect(fakeT3.state.threads).toHaveLength(initialCount);
+    reply.resolve();
+    await Promise.all([first, second]);
+    fakeT3.state.losesAnswers = false;
+    expect((await readerOf(task)).state).toBe("waits");
+    await look();
+    const [thread] = fakeT3.state.threads.slice(initialCount);
+    expect(thread?.status).toBe("running");
+    expect(fakeT3.state.threads).toHaveLength(initialCount + 1);
+    expect(
+      fakeT3.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+    ).toHaveLength(1);
+    expect(await readerOf(task)).toMatchObject({
+      id: reader.id,
+      state: "works",
+      workerRun: expect.stringContaining(thread?.id ?? "missing"),
+    });
+  } finally {
+    firstGate.go.resolve();
+    secondGate.go.resolve();
+    reply.resolve();
+    await Promise.allSettled([first, second]);
+    globalThis.fetch = beforeFetch;
+    await fakeT3.stop();
+  }
+});
+
+test.each([
+  ["Light without a thread", "Light", HAIKU, false, "Standard", SOL, OPUS],
+  ["Light with a thread", "Light", HAIKU, true, "Standard", SOL, OPUS],
+  ["Hard with an old Standard model", "Hard", SOL, false, "Hard", OPUS, ASTRA],
+] as const)(
+  "an older reservation for %s is replaced from the current pool",
+  async (_, difficulty, oldModel, launched, pool, model, reviewer) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Fix permissions on the gate");
+    task.labels = {
+      nodes: [difficulty === "Hard" ? taskLabels.hard : taskLabels.light],
+    };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    const yes = (await app.approvals(OWNER)).get(task.id);
+    if (!yes) throw new Error("The task has no approval.");
+    await database.query("update tasks set labels = null where issue_id = $1", [
+      task.id,
+    ]);
+    const id = randomUUID();
+    const job = {
+      requestId: id,
+      model: oldModel,
+      text: "The previous queue's launch.",
+    };
+    expect(
+      await app.addRun(OWNER, {
+        id,
+        issueId: task.id,
+        task: task.identifier,
+        plan: PICKED.id,
+        attempt: 1,
+        model: job.model,
+        text: job.text,
+        version: yes.version,
+        startedAt: new Date(Date.now() - 6 * MINUTE),
+      }),
+    ).toBe(true);
+    task.state = states[2] ?? todo;
+    await app.saveSettings(OWNER, { models: [HAIKU, SOL, OPUS, ASTRA] });
+    if (launched) {
+      await pretend.workers.start(job);
+      const stop = pretend.workers.stop;
+      pretend.workers.stop = async () => {
+        throw new ToolError("upstream", "Still running.");
+      };
+      await look();
+      expect(await statesOf()).toEqual(["handoff"]);
+      expect(jobs()).toHaveLength(1);
+      pretend.workers.stop = stop;
+    }
+    await look();
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+    const builder = await runOf(task);
+    expect(builder.routing).toMatchObject({
+      difficulty,
+      risk: "Sensitive",
+      raisedByScan: true,
+      choice: { pool, model },
+    });
+    expect(
+      [...pretend.state.runs.values()]
+        .filter(({ job }) => job.model === oldModel)
+        .map(({ state }) => state),
+    ).toEqual(launched ? ["stopped"] : []);
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: builder.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    expect((await readerOf(task)).routing?.choice).toMatchObject({
+      pool: "Sensitive",
+      model: reviewer,
+    });
+  },
+);
+
+test.each(["findings", "a conflict"] as const)(
+  "a builder already launched before routing keeps its model when it receives %s",
+  async (what) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Fix permissions on the gate");
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    const yes = (await app.approvals(OWNER)).get(task.id);
+    if (!yes) throw new Error("The task has no approval.");
+    const id = randomUUID();
+    const job = {
+      requestId: id,
+      model: HAIKU,
+      text: `${task.identifier} ${task.title}`,
+    };
+    expect(
+      await app.addRun(OWNER, {
+        id,
+        issueId: task.id,
+        task: task.identifier,
+        plan: PICKED.id,
+        attempt: 1,
+        model: job.model,
+        text: job.text,
+        version: yes.version,
+        startedAt: new Date(),
+      }),
+    ).toBe(true);
+    const workerRun = await pretend.workers.start(job);
+    await app.changeRun({ userId: OWNER, id }, ["waits"], {
+      state: "works",
+      workerRun,
+    });
+    task.state = states[2] ?? todo;
+    await app.saveSettings(OWNER, { models: [HAIKU, SOL, ASTRA] });
+    if (what === "a conflict") pr(3).mergeable = "CONFLICTING";
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    if (what === "findings") {
+      const reader = await readerOf(task);
+      expect(reader.routing?.choice).toMatchObject({
+        pool: "Sensitive",
+        model: ASTRA,
+      });
+      ok(await report(REPORT, wrong(reader.id)));
+      expect(written(id)[0]).toContain("It squeaks.");
+    } else {
+      expect(written(id)[0]).toContain("Your pull request has a conflict");
+      expect(await readers()).toEqual([]);
+    }
+    expect(await statesOf()).toEqual(["works"]);
+    expect(await runOf(task)).toMatchObject({
+      id,
+      model: HAIKU,
+      routing: null,
+    });
+  },
+);
 
 test("after the owner's own merge the run goes on like any other merged one, and after a no nothing starts by itself", async () => {
   const fence = issue("Paint the fence");

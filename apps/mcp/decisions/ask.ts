@@ -3,7 +3,9 @@ import { somethingIsDue } from "../clock/tell";
 import {
   hasUnfinished,
   readDecision,
+  recordDecision,
   saveDecision,
+  saveDecisionIn,
   type Transaction,
   withdrawDecision,
   withdrawDecisionsFrom,
@@ -11,7 +13,9 @@ import {
 } from "../db/decisions";
 import { notify } from "../notify/notify";
 import { quoted } from "../notify/quoted";
-import type { NewDecision } from "./kind";
+import type { NewDecision, Shown } from "./kind";
+
+export { lastAnswerAt } from "../db/decisions";
 
 /**
  * What the parts of the site use that need the owner. It doesn't know the
@@ -32,19 +36,38 @@ const NAME_CHARACTERS = 60;
  */
 export async function ask(
   userId: string,
-  { kind, about, notice, named, endsAt, askedBy }: NewDecision,
+  decision: NewDecision,
   save?: (transaction: Transaction, id: string) => Promise<void>,
 ): Promise<string> {
+  const saved = await saveDecision(userId, toSave(decision), save);
+  if (saved.isNew) tell(userId, decision, saved.id);
+  return saved.id;
+}
+
+/**
+ * The same, as a part of the module's own transaction. It returns what tells
+ * the owner, for after that: before, there's nothing yet that they could open.
+ */
+export async function askIn(
+  transaction: Transaction,
+  userId: string,
+  decision: NewDecision,
+): Promise<() => void> {
+  const saved = await saveDecisionIn(transaction, userId, toSave(decision));
+  return () => {
+    if (saved.isNew) tell(userId, decision, saved.id);
+  };
+}
+
+function toSave({ kind, about, notice, named, endsAt, askedBy }: NewDecision) {
   const title =
     named === undefined
       ? notice.title
       : `${notice.title}: ${quoted(named, NAME_CHARACTERS)}`;
-  const { id, isNew } = await saveDecision(
-    userId,
-    { kind, about, title, endsAt, askedBy },
-    save,
-  );
-  if (!isNew) return id;
+  return { kind, about, title, endsAt, askedBy };
+}
+
+function tell(userId: string, { notice, endsAt }: NewDecision, id: string) {
   // Nobody waits for that: it can take 4 seconds, and never throws.
   if (endsAt) waitUntil(somethingIsDue(endsAt));
   notify(userId, async () => {
@@ -53,7 +76,29 @@ export async function ask(
     const path = `/approvals/${id}`;
     return { ...notice, path, ...(endsAt && { endsAt }) };
   });
-  return id;
+}
+
+/** Adds to Decided in the same transaction as the module's update. */
+export function record(
+  userId: string,
+  {
+    kind,
+    about,
+    shown,
+    replaces,
+  }: {
+    kind: string;
+    about: string;
+    shown: Shown;
+    replaces?: string | undefined;
+  },
+  save: (transaction: Transaction, id: string) => Promise<boolean>,
+): Promise<string | undefined> {
+  return recordDecision(
+    userId,
+    { kind, about, title: shown.title, context: shown, replaces },
+    save,
+  );
 }
 
 /**

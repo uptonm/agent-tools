@@ -4,7 +4,7 @@ import { partsOf } from "@agent-tools/internal";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { onlyFor } from "../../../access/permissions";
+import { permissionsForShown } from "../../../access/permissions";
 import { requireOwner } from "../../../auth/clerk";
 import { offeredToolboxes } from "../../../calls/run-tool";
 import {
@@ -12,13 +12,13 @@ import {
   changePermissions,
   findAgent,
   resetPermissions,
+  setAgentPaused,
   setToolList,
 } from "../../../db/agents";
 import { pauseAgents, resumeAgents } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
 import { lookSoon } from "../../../queue/look";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
-import { isOwn } from "../../../toolboxes";
 import { apiPresetOf, PRESET_CHANGED } from "./api-preset";
 import { disconnect as disconnectFor } from "./disconnect";
 import { readChanges, readToolList } from "./permissions";
@@ -64,11 +64,11 @@ export async function startOver(
     // What the page doesn't show stays off, as when an agent is let in.
     const shown = await offeredToolboxes(userId);
     const api = await apiPresetOf(
-      shown.filter((box) => !isOwn(box)),
+      shown.filter((box) => "runsOn" in box),
       preset.permissions,
     );
     if (api.snapshot !== form.get("presetApi")) return PRESET_CHANGED;
-    const { columns, tools } = onlyFor(
+    const { columns, tools } = permissionsForShown(
       shown.flatMap(partsOf),
       preset.permissions,
     );
@@ -109,6 +109,13 @@ export async function resume() {
   await resumeAgents(userId);
   // The queue goes on at once.
   lookSoon(userId);
+  show();
+}
+
+export async function setPause(form: FormData) {
+  const userId = await requireOwner();
+  const action = z.enum(["pause", "resume"]).parse(form.get("pause"));
+  await setAgentPaused(userId, idIn(form), action === "pause");
   show();
 }
 

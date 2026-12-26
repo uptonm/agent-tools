@@ -1,0 +1,5 @@
+[
+  "GET /channels/{channel_id}/pins",
+  "GET /guilds/{guild_id}/roles/member-counts",
+  "GET /invites/{code}"
+]

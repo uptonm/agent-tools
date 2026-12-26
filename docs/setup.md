@@ -578,7 +578,7 @@ For the first two, the server has to know its own address. In the Vercel project
 
 ## T3 Code
 
-T3 Code runs your coding agents on a machine of yours. With this, the queue can start workers there.
+T3 Code runs your coding agents on a machine of yours. The queue uses this connection to start workers. On **Agents**, open **T3 Code** and pick which API tools each agent may use. They all start Off.
 
 **Where its address is:**
 
@@ -587,7 +587,7 @@ T3 Code runs your coding agents on a machine of yours. With this, the queue can 
 
 Agent Tools only takes an address like that one: no IP address, no other port, and nothing on your home network. It asks there first whether it's T3 Code, before it sends anything secret.
 
-**Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker can then change files, run commands, push code and open pull requests on that machine without asking you. A check that comes with its model stops most of what looks dangerous, but not everything: see [how T3 Code does it](specs/starting-work.md#how-t3-code-does-it). If that machine is signed in to GitHub, a worker could merge too. It's told never to, and it loses that sign-in later. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
+**Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker can then change files, run commands, push code and open pull requests on that machine without asking you. A check that comes with its model stops most of what looks dangerous, but not everything: see [how T3 Code does it](specs/starting-work.md#how-t3-code-does-it). If that machine is signed in to GitHub, a worker could merge too. Queue workers are told never to merge, and they lose that sign-in later. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
 
 ### Entries for workers
 
@@ -604,7 +604,9 @@ Leave the rest empty, so they use the sign-ins that are there. The ID has to be 
 
 ### What the sign-in can do
 
-**Whoever has this sign-in can start agents on that machine and read every thread there.** It can also merge pull requests that T3 Code can. So it's encrypted like every other sign-in, only ever goes to T3 Code itself, and no agent has a tool that uses it.
+**Whoever has this sign-in can start agents on that machine and read every thread there.** It can also merge pull requests that T3 Code can. So it's encrypted like every other sign-in, and only ever goes to T3 Code itself. T3 Code has just this one, so a worker that you approve can use the access it has on that machine.
+
+Starting, messaging or configuring a worker, and answering a worker's question, requires your approval each time. The request shows the worker's project, thread and model by name, its mode, and the message or question and answer in full. Changes to a thread require a worker entry and a mode below Full access. Pairing, machine settings, attachments and starting schedules stay in T3 Code. Approvals to pause or delete a schedule or stop a workflow show its name.
 
 It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
 
@@ -612,7 +614,9 @@ It ends after 30 days, and T3 Code has no way to renew it. Then you connect agai
 
 `t3_usage_limits` is Off for every agent. Home Connection on the machine at home reads cached limits from the machine with T3 Code. Update the running T3 Code server to v0.1.18 or newer and use the matching `t3` executable. [T3 Code usage commands](https://github.com/pingdotgg/t3code/blob/v0.1.18/docs/user/usage.md#read-usage-from-the-cli)
 
-On the machine with T3 Code, install `jq` and copy [the usage script](../scripts/t3-usage-on-vm.sh) to `/usr/local/libexec/agent-tools-t3-usage.sh`, owned by root. The script runs `t3 usage limits` as T3 Code's Unix user using the command's temporary one-minute read session. It sends only the quota rows, with their original checked times. T3 Code may group several instances that use one subscription under a single label.
+On the machine with T3 Code, install Python 3 and copy [the usage script](../scripts/t3-usage-on-vm.py) to `/usr/local/libexec/agent-tools-t3-usage.py`, owned by root. The script runs `t3 usage limits` as T3 Code's Unix user using the command's temporary one-minute read session. It sends only the quota rows, with their original checked times. T3 Code may group several instances that use one subscription under a single label.
+
+The report labels each quota row with a stable alias such as `Instance 1` or `Instance 2`. The machine with T3 Code keeps the alias lookup in its private systemd state directory. The aliases survive a change in report order or display name. The report describes quota windows by their kind and duration where reported.
 
 Save this as `/etc/systemd/system/agent-tools-t3-usage.socket` on the machine with T3 Code. Use its private IPv4 address for `<SERVER_IP>`, an available TCP port for `<PORT>`, and the IPv4 address that the machine at home connects from for `<CLIENT_IP>`.
 
@@ -634,11 +638,13 @@ Save this as `/etc/systemd/system/agent-tools-t3-usage@.service`. Use the same `
 Type=exec
 User=<SERVICE_USER>
 ExecCondition=/usr/bin/test "${REMOTE_ADDR}" = <CLIENT_IP>
-ExecStart=/bin/bash /usr/local/libexec/agent-tools-t3-usage.sh /absolute/path/to/t3
-StandardInput=null
+ExecStart=/usr/bin/python3 /usr/local/libexec/agent-tools-t3-usage.py /absolute/path/to/t3
+StateDirectory=agent-tools-t3-usage
+StateDirectoryMode=0700
+StandardInput=socket
 StandardOutput=socket
 StandardError=null
-RuntimeMaxSec=20s
+RuntimeMaxSec=38s
 NoNewPrivileges=yes
 ```
 
@@ -646,6 +652,12 @@ NoNewPrivileges=yes
 2. On the machine at home, run `agent-tools home-connection upgrade` once the release with this tool is available.
 3. On **Connectors → T3 Code**, connect T3 Code as above and save `<SERVER_IP>:<PORT>` under **Usage socket address**, using the values from the socket unit.
 4. On **Agents**, open the agent that you choose, expand **T3 Code**, and set **Read cached usage limits** to **Allow**.
+
+### T3 Code usage history
+
+For the owner's Usage page, the same relay runs `t3 usage cost` for the selected 7 or 30 days in UTC, using the command's temporary one-minute `diagnostics:read` session. The command revokes the session when it finishes. The relay saves only the aggregate report in its private state directory and reuses a fresh report for 15 minutes. When T3 Code is still refreshing a source, the relay tries once more after five seconds if there is time. The page shows any provisional report as stale and the next request checks again. If the command fails, the relay returns the last report for that range with its original dates and checked time. To extend an existing limits install, replace the script, apply the service settings above and run `sudo systemctl daemon-reload`.
+
+The history covers providers allowed under **Show in Usage** in that T3 Code environment. It contains distinct session counts by provider, daily model and provider totals, and cache savings where T3 Code could price them. Costs are API-equivalent USD estimates. Daily and model buckets omit session counts because a session can appear in several of them. Other T3 Code environments are outside this socket's coverage.
 
 ## Home Connection
 
@@ -875,6 +887,49 @@ These run on the machine you call them from, not in the hosted app, so there's n
 
 For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth`. Run `gt init` once in each repository.
 
+The extra commands for both programs require a named agent's CLI sign-in or the
+Unnamed agent on a Guarded machine. In **Agents**, open **Graphite** or **Text to
+speech** and choose a setting for the tool. Each new command starts Off, even
+when its column is on. Run `agent-tools graphite` or `agent-tools tts` with
+that sign-in to see the commands the agent can use. On Ask, keep the CLI open
+while you approve the call. For a Graphite read, Approvals shows the captured
+output. The agent gets that exact text after you approve it.
+
+Graphite's extra commands cover repository and stack work, pull requests, and
+local CLI preferences. See the [command coverage inventory](machine-tool-coverage.md)
+for Graphite and eSpeak NG. Authenticate
+in Graphite itself. Commands that require a person to use an editor or terminal
+wizard, such as reorder and split by hunk, are still run directly in Graphite.
+Publishing or queuing a stack takes a tracked branch name. On Ask, Approvals
+shows the relevant branches and commits for publishing, queueing, downstack
+submissions, and updates to pull requests. The CLI checks them again after
+approval and uses the same remote target trunk it showed you. File changes
+include a hash of the working-copy contents and index. Editing an approved
+path while the request waits requires a new approval. `graphite show-log
+--format default` includes worktree paths when Graphite has them. The long log
+requires `--scope all-branches`. Use `graphite restack-branches --scope only`,
+`--scope upstack`, or `--scope downstack` to limit a restack.
+Use `graphite create-branch-on` to name the base, `graphite sync-all-trunks` to
+sync every configured trunk, and `graphite submit-to-trunk` to name the remote
+base for a downstack submission.
+
+The speech commands use macOS `say` or Linux `espeak-ng`. Native audio output
+and playback work on both. Audio device and format listing and AUNetSend use
+macOS. Phoneme transcription, SSML controls, and voice data compilation use
+eSpeak NG. MBROLA phoneme output also needs the MBROLA backend and an installed
+MBROLA voice.
+On Linux, `tts render-with-espeak --punctuation-characters '?!'` speaks just
+those marks. `--split-minutes` returns a ZIP of numbered WAVs, split at sentence
+boundaries. `tts transcribe-phonemes --tie default` joins multi-letter phonemes
+with eSpeak NG's default tie character.
+`tts render-with-local-voice` uses a voice file from the working directory, and
+`tts compile-phonemes-from-directory` builds from a named source directory.
+Pitch range, deterministic synthesis, and custom SSML break timing require an
+eSpeak NG build that advertises those options.
+On macOS, use `tts list-audio-formats --format m4a --list bit-rates` to look up
+bit rates before setting the encoding, bit rate or quality with
+`tts render-audio`.
+
 ## Agents
 
 An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you let it in there: select **Choose settings**, pick a preset, change what you like, and select **Allow**. It works from its next call.
@@ -895,7 +950,9 @@ On an agent's page you can change a setting at any time, or disconnect it. All o
 
 **Presets** are settings to start an agent with. Where this page says how a new agent starts, that's the preset Standard. Four come with Agent Tools: Standard, Look only, Assistant and Builder. You can change, add and delete them on the Agents page. An agent gets a copy, so changing a preset changes no agent. On an agent's page, **Save as preset** keeps the settings it has now, and **Start over** replaces them with those of a preset.
 
-**Pause all agents** stops every agent at once, until you select **Resume all agents**. No setting changes, and what waits for your approval stays there: you can deny it meanwhile, and approve it afterwards. A change that had started already goes on to its end. The CLI with your own sign-in isn't paused. To stop a machine, open it under [Machines](https://tools.uptonm.dev/machines) and revoke its sign-in there.
+**Pause agent** beside an agent on the Agents page stops its tool access. **Resume agent** brings back access with its saved settings. A change that already started can finish. You can deny a waiting request during the pause, or approve it after resuming if it hasn’t expired. Other agents, your own CLI sign-in, workers and scheduled runs continue. A queue worker using the paused CLI sign-in can still finish and report its run with the queue’s tools. You can approve requests for those calls during the pause.
+
+**Pause all agents** stops every agent at once and holds the task queue. **Resume all agents** lifts that shared pause. Agents marked **Individually paused** stay paused until you resume them separately. Manage machine sign-ins under [Machines](https://tools.uptonm.dev/machines) and queue runs under [Tasks](https://tools.uptonm.dev/tasks).
 
 None of this is about your own sign-in on a machine: with it, the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines). An agent that got a sign-in of its own there, with `agent-tools agent add`, is an agent like the others: see [An agent on a machine](#an-agent-on-a-machine).
 

@@ -3,7 +3,11 @@ import { connect } from "./connect";
 import { readMachine } from "./operations/machine";
 import { readModels } from "./operations/models";
 import { sendMessage, stopThread } from "./operations/send";
-import { type NewThread, startThread } from "./operations/start";
+import {
+  findStartedThread,
+  type NewThread,
+  startThread,
+} from "./operations/start";
 import { readThread } from "./operations/thread";
 import { threadLink } from "./shown";
 
@@ -16,11 +20,20 @@ import { threadLink } from "./shown";
  * their machine. So whoever calls it decides who may start or see what.
  */
 export const t3CodeWorkers = (context: ToolContext) => ({
-  async start(thread: NewThread) {
+  async start(
+    thread: NewThread,
+    dispatch = (launch: () => Promise<string>) => launch(),
+  ) {
     const client = await connect(context);
     // First, because nothing may fail any more once the thread is there.
     const { id } = await readMachine(client);
-    return `${id}/${await startThread(client, thread)}`;
+    return `${id}/${await startThread(client, thread, { launch: dispatch })}`;
+  },
+  async find(job: Pick<NewThread, "requestId" | "text" | "model">) {
+    const client = await connect(context);
+    const thread = await findStartedThread(client, job);
+    if (!thread) return undefined;
+    return `${(await readMachine(client)).id}/${thread}`;
   },
   async look(run: string) {
     const [machine, thread] = partsOf(run);
@@ -29,7 +42,7 @@ export const t3CodeWorkers = (context: ToolContext) => ({
   },
   async write(run: string, text: string) {
     const [, thread] = partsOf(run);
-    await sendMessage(await connect(context), thread, text);
+    return sendMessage(await connect(context), thread, text);
   },
   async stop(run: string) {
     const [, thread] = partsOf(run);

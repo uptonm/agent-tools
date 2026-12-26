@@ -15,14 +15,19 @@ const threadSchema = z.object({
     status: z.string(),
     latestRunId: z.string().nullable(),
     pendingRequestCount: z.number(),
+    pullRequests: z
+      .array(z.object({ watching: z.boolean().optional() }))
+      .nullish(),
   }),
   items: z.array(
     z.object({
       type: z.string(),
       text: z.string().nullable(),
       textTruncated: z.boolean(),
+      runId: z.string().nullish(),
     }),
   ),
+  hasMore: z.boolean().optional(),
 });
 
 type State = "works" | "done" | "failed" | "stopped";
@@ -53,6 +58,10 @@ export interface Thread {
   readonly backAt?: Date;
   /** Markdown that an agent wrote. It may be from before the last thing that was sent. */
   readonly lastMessage?: string;
+  readonly turn?: string;
+  readonly messages?: readonly string[];
+  readonly incomplete?: boolean;
+  readonly isWatching?: boolean;
 }
 
 const isGone = (error: unknown) =>
@@ -74,6 +83,7 @@ export async function readThread(
     });
   if (!read) return { state: "gone" };
   const { thread, items } = read;
+  const turn = thread.latestRunId;
   const last = items.findLast(
     ({ type, text }) => type === "assistant_message" && text,
   );
@@ -83,6 +93,25 @@ export async function readThread(
   if (thread.pendingRequestCount > 0) return { state: "asks", ...said };
   const state = Object.hasOwn(STATES, thread.status) && STATES[thread.status];
   if (!state) throw unexpected();
+  const current =
+    state === "done"
+      ? items.filter(
+          (item) =>
+            item.type === "assistant_message" &&
+            (!turn || !item.runId || item.runId === turn),
+        )
+      : [];
+  const firstInTurn = items.findIndex(({ runId }) => runId === turn);
+  const foundStart =
+    firstInTurn > 0 &&
+    items.slice(0, firstInTurn).some(({ runId }) => runId && runId !== turn);
+  const incomplete =
+    state === "done" &&
+    (current.some(
+      ({ runId, text, textTruncated }) =>
+        !runId || text === null || textTruncated,
+    ) ||
+      ((read.hasMore ?? items.length >= MESSAGES) && !foundStart));
   // Asked only then, because the reason isn't among the messages.
   const usedUp =
     state === "failed" && thread.latestRunId
@@ -90,5 +119,18 @@ export async function readThread(
       : undefined;
   return usedUp
     ? { state: "out-of-usage", ...usedUp, ...said }
-    : { state, ...said };
+    : {
+        state,
+        ...said,
+        ...(turn && { turn }),
+        ...(state === "done" && {
+          messages: current.flatMap(({ text, textTruncated }) =>
+            text ? [`${text}${textTruncated ? " […]" : ""}`] : [],
+          ),
+        }),
+        ...(incomplete && { incomplete: true }),
+        ...(thread.pullRequests?.some(({ watching }) => watching) && {
+          isWatching: true,
+        }),
+      };
 }

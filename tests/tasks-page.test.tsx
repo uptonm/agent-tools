@@ -86,6 +86,7 @@ const press = async () => {};
 const PRESSES: Presses = {
   ...{ lookAtPlan: press, stop: press, setWorkers: press },
   unpickProject: press,
+  activatePools: press,
   editPool: async () => null,
 };
 
@@ -148,6 +149,7 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
 test("Queue settings shows all five seeded orders, providers and efforts without live data", async () => {
   const { text, html } = await see(EMPTY);
   expect(html).toMatch(/<h2>Queue settings<\/h2>/);
+  expect(text).toContain("Use these pools");
   expect(
     [...html.matchAll(/<h[34][^>]*>([^<]*)<\/h[34]>/g)].map(
       ([, title]) => title,
@@ -197,6 +199,7 @@ test("saved orders and efforts appear with live headroom and exhausted models", 
     ]),
     out: new Map([[SONNET, new Date(Date.now() + 1e7)]]),
   });
+  expect(text).not.toContain("Use these pools");
   expect(text).toContain("|1|Gemini Neon|Antigravity|Medium|");
   expect(text).toContain(
     "|4|Sonnet 5.6|Claude|· 32% left|Out of usage|Extra high|",

@@ -4,7 +4,9 @@ import { askedOf } from "../approvals/asked";
 import {
   approvals,
   approve,
+  changeApprovedRun,
   changeRun,
+  changeRunWith,
   claimRun,
   type Difficulty,
   endedRuns,
@@ -13,17 +15,21 @@ import {
   type Run,
   raiseRunLabels,
   readSettings,
+  runIsApproved,
+  START_PENDING,
   waitingFor,
 } from "../db/queue";
-import { ask, withdraw } from "../decisions/ask";
+import { ask } from "../decisions/ask";
 import type { NewDecision } from "../decisions/kind";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
 import {
+  earlierPullOf,
   hubOf,
   isIn,
   isSamePull,
   refuseOff,
+  repoOf,
   repoPath,
   reposOff,
 } from "./github";
@@ -31,15 +37,24 @@ import { waitingIn } from "./kinds";
 import { poolsOf, raiseRouting, reviewedLabels } from "./labels";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
+import { modelPools } from "./pools";
+import { builderNeedsHandoff } from "./routing";
 import {
   aboutPlan,
   end,
+  endQuestions,
   needsOwner,
-  READ_TWICE,
-  RUN_ASKS,
+  REPORTED_FAILED,
   START_PLAN,
 } from "./runs";
-import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
+import {
+  answered,
+  NEVER,
+  NEVER_MAIN,
+  retrySpecWithRun,
+  versionOf,
+} from "./text";
+import { WORKER_SPEC_TOOLS } from "./tool-names";
 
 const NO_WORKER = "The queue has no worker on that run.";
 
@@ -54,16 +69,13 @@ async function runOf(
       "Only a worker that the queue started can say something about a run, and only with the CLI on the machine where it runs: agent-tools tasks report.",
     );
   }
-  const run =
-    "agentId" in calledBy
-      ? ((await claimRun(userId, id, calledBy.agentId)) ??
-        (await findRun(userId, id, calledBy.agentId)))
-      : await findRun(userId, id);
+  const agentId = "agentId" in calledBy ? calledBy.agentId : undefined;
+  const run = await findRun(userId, id);
+  if (agentId && run?.agentId && run.agentId !== agentId) {
+    throw new ToolError("not_found", NO_WORKER);
+  }
   if (run?.state === "waits") {
-    throw new ToolError(
-      "upstream",
-      "The queue doesn't know yet that you started. Say it again in a few minutes.",
-    );
+    throw new ToolError("upstream", START_PENDING);
   }
   // One that asked may have gone on by itself, or with an answer where it runs.
   if (run?.state !== "works" && run?.state !== "asks") {
@@ -74,6 +86,14 @@ async function runOf(
 
 /** A worker is heard while its run works, or waits for the owner's answer. */
 const HEARD = ["works", "asks"] as const;
+
+/** Validating a call can take time. Claim only a run that's still available. */
+async function claimActiveRun(run: Run, calledBy: ToolContext["calledBy"]) {
+  if (!calledBy || !("agentId" in calledBy)) return run;
+  const claimed = await claimRun(run.userId, run.id, calledBy.agentId, true);
+  if (!claimed) throw new ToolError("not_found", NO_WORKER);
+  return claimed;
+}
 
 export interface Report {
   readonly run: string;
@@ -98,12 +118,11 @@ const STOP =
  * One that's answered already is said right here, and nothing is written:
  * otherwise the run would wait for what has happened.
  */
-async function waits(
-  run: Run,
-  said: Report,
-  calledBy: ToolContext["calledBy"],
-): Promise<string> {
-  const { userId, id } = run;
+async function waits(context: ToolContext, said: Report): Promise<string> {
+  const run = await runOf(context, said.run);
+  const { userId, calledBy } = context;
+  const agentId =
+    calledBy && "agentId" in calledBy ? calledBy.agentId : undefined;
   const { request } = said;
   const isAlone = said.words === undefined && said.pullRequest === undefined;
   if (request === undefined || !isAlone) {
@@ -112,25 +131,41 @@ async function waits(
       "That you wait takes the request's ID, and nothing else.",
     );
   }
-  const asked = await askedOf(userId, request);
-  if (
-    !asked ||
-    (calledBy && "agentId" in calledBy && asked.agentId !== calledBy.agentId)
-  ) {
+  const asked = await askedOf(userId, request, run.id);
+  if (!asked || (agentId && asked.agentId !== agentId)) {
     throw new ToolError(
       "not_found",
       "The owner has no request with that ID. It's in the answer of the call that has to be approved.",
     );
   }
-  const told = answered(asked, request);
-  if (told) return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
-  const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
-  if (!(await changeRun(run, HEARD, waiting))) {
-    throw new ToolError("not_found", NO_WORKER);
+  if (asked.unscopedSpecIsRunning) {
+    throw new ToolError(
+      "upstream",
+      "The earlier spec read is still running. Try this report again in a few minutes.",
+    );
   }
+  const told = answered(asked, request);
+  if (asked.retrySpecWithRun) {
+    return `${retrySpecWithRun(run.id)}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
+  }
+  if (told) {
+    // A finished unscoped spec may no longer have the input that named a run.
+    if (asked.workerRunId || !WORKER_SPEC_TOOLS.includes(asked.tool)) {
+      await claimActiveRun(run, calledBy);
+    }
+    return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
+  }
+  const waiting = {
+    state: "asks",
+    lastWords: waitingFor(request),
+    workerTurn: null,
+    ...(agentId && { agentId }),
+  } as const;
   // What it asked the owner before is no question any more: it went on by itself.
-  await withdraw(userId, RUN_ASKS, id);
-  await withdraw(userId, READ_TWICE, id);
+  const isNoted = await changeRunWith(run, HEARD, waiting, (transaction) =>
+    endQuestions(run, transaction),
+  );
+  if (!isNoted) throw new ToolError("not_found", NO_WORKER);
   // The answer can have come meanwhile, and its place is free.
   lookSoon(userId);
   return "Noted. Stop now: you're told where you run once the owner has answered.";
@@ -142,15 +177,20 @@ async function waits(
  * do. The next look carries it out, for the commit that the queue noted for
  * this reader, and while its author's run still waits for it.
  */
-async function verdict(reader: Run, said: Report & { words: string }) {
+async function verdict(
+  reader: Run,
+  said: Report & { words: string },
+  calledBy: ToolContext["calledBy"],
+) {
   const { is, words } = said;
   if (said.pullRequest !== undefined) {
     throw new ToolError("invalid_input", "A reader names no pull request.");
   }
-  if (is === "question") return needsOwner(reader, words).then(() => STOP);
+  const run = await claimActiveRun(reader, calledBy);
+  if (is === "question") return needsOwner(run, words).then(() => STOP);
   const found = { report: words, toldAt: null };
-  await end(reader, is === "done" ? "done" : "failed", new Date(), found);
-  lookSoon(reader.userId);
+  await end(run, is === "done" ? "done" : "failed", new Date(), found);
+  lookSoon(run.userId);
   return "Noted. You can stop now.";
 }
 
@@ -160,34 +200,55 @@ export async function report(
   said: Report,
 ): Promise<string> {
   const { run: id, is, words, pullRequest } = said;
-  const run = await runOf(context, id);
-  if (is === "waiting") return waits(run, said, context.calledBy);
+  if (is === "waiting") return waits(context, said);
   if (words === undefined || said.request !== undefined) {
     throw new ToolError(
       "invalid_input",
       "Say it in words, and name a request only when you wait for one.",
     );
   }
-  if (run.reads) return verdict(run, { ...said, words });
+  let run = await runOf(context, id);
+  if (run.reads) return verdict(run, { ...said, words }, context.calledBy);
   const { userId, issueId } = run;
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
+  const withdrawn = is === "done" && !(await runIsApproved(run));
+  // A PR explicitly named by this worker takes precedence over what a stopped
+  // or failed builder left. Check whether that earlier PR is still open now.
+  const named = pullRequest ?? run.pullRequest ?? undefined;
+  const earlier =
+    is === "done" && named === undefined
+      ? await earlierPullOf(userId, issueId, withdrawn ? undefined : repo)
+      : undefined;
+  const candidate = named ?? earlier;
+  const stopWithPull = async (url: string) => {
+    await end(
+      run,
+      "stopped",
+      new Date(),
+      { report: words, pullRequest: url },
+      HEARD,
+    );
+    lookSoon(userId);
+    return "Noted. The approval was taken back. You can stop now.";
+  };
+  if (withdrawn && candidate && repoOf(candidate)) {
+    run = await claimActiveRun(run, context.calledBy);
+    return stopWithPull(candidate);
+  }
   if (pullRequest !== undefined && !(repo && isIn(repo, pullRequest))) {
     throw new ToolError(
       "invalid_input",
       `The pull request has to be one in the plan's repo: https://${repo ?? "github.com/owner/name"}/pull/ and its number.`,
     );
   }
-  // One that the same run named before counts too: done never completes a task past its pull request.
-  const merges = pullRequest ?? run.pullRequest ?? undefined;
-  const left = { report: words, ...(merges && { pullRequest: merges }) };
   // One that the queue merged for this task before, and took back: merged as it is, it would count as done.
   const before =
-    is === "done" && merges ? await endedRuns(userId, issueId) : [];
+    is === "done" && candidate ? await endedRuns(userId, issueId) : [];
   const wasMerged = before.some(
     ({ pullRequest: earlier, stops }) =>
-      merges !== undefined &&
-      isSamePull(earlier, merges) &&
+      candidate !== undefined &&
+      isSamePull(earlier, candidate) &&
       (stops === "taken back" || stops === "not known"),
   );
   if (wasMerged) {
@@ -200,21 +261,45 @@ export async function report(
   // While the repo is off, that can't be looked up. The queue looks before it merges in any case, and no report gets lost.
   const isOff = repo !== undefined && (await reposOff(userId))(repo);
   const hub =
-    is === "done" && merges && !isOff && (await hubOf(userId, merges));
-  if (hub && !(await readPull(hub.client, hub)).isIntoMain) {
+    is === "done" &&
+    candidate &&
+    repo !== undefined &&
+    !isOff &&
+    (await hubOf(userId, candidate));
+  const pull = hub && (await readPull(hub.client, hub));
+  const merges =
+    earlier && pull && pull.state !== "OPEN" ? undefined : candidate;
+  if (merges && pull && (!pull.isIntoMain || pull.isFromFork)) {
     throw new ToolError(
       "invalid_input",
-      "The pull request has to go into the repo's main branch.",
+      "The pull request has to go into the repo's main branch, from a branch of the repo itself.",
     );
   }
+  run = await claimActiveRun(run, context.calledBy);
   if (is === "question") {
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
-  } else if (is === "done" && merges) {
-    // The queue looks at the pull request next.
-    await changeRun(run, HEARD, { ...left, state: "read" });
   } else {
-    await end(run, is === "done" ? "done" : "failed", new Date(), left);
+    const left = { report: words, ...(merges && { pullRequest: merges }) };
+    const state = is === "failed" || !merges ? "reported" : "read";
+    const reported = {
+      ...left,
+      state,
+      workerTurn: null,
+      ...(is === "failed" && { lastWords: REPORTED_FAILED }),
+    } as const;
+    const saved =
+      state === "read"
+        ? await changeApprovedRun(run, HEARD, reported)
+        : await changeRun(run, HEARD, reported);
+    if (!saved) {
+      if (merges && state === "read" && !(await runIsApproved(run)))
+        return stopWithPull(merges);
+      throw new ToolError("not_found", NO_WORKER);
+    }
+    if (state === "reported") {
+      await end({ ...run, state }, is, new Date());
+    }
   }
   // Its place is free, so the next task starts at once.
   lookSoon(userId);
@@ -272,6 +357,7 @@ export async function addTask(
   const { title, description } = task;
   const { teamId } = own;
   const wanted = { title, description, teamId, projectId: plan };
+  await claimActiveRun(run, context.calledBy);
   const issue = await addIssue(userId, wanted).catch(leftToDo);
   const yes = (await approvals(userId)).get(run.issueId);
   const starts = yes?.addedByRunId === null && issue.plan === plan;
@@ -310,15 +396,29 @@ export async function raiseLabels(
     throw new ToolError("not_allowed", "A reader may only report.");
   if (!difficulty && !sensitive)
     throw new ToolError("invalid_input", "Say which difficulty or Sensitive.");
-  const routing = await raiseRunLabels(run, (saved) =>
-    raiseRouting(saved, { difficulty, sensitive }),
+  const pools = modelPools(await readSettings(run.userId));
+  const { calledBy } = context;
+  const raised = await raiseRunLabels(
+    run,
+    calledBy && "agentId" in calledBy ? calledBy.agentId : undefined,
+    (saved, approved) =>
+      raiseRouting(saved, { difficulty, sensitive }, approved),
+    (model, current, routing) =>
+      builderNeedsHandoff(model, current, routing, pools),
+    (transaction) => endQuestions(run, transaction),
   );
-  if (!routing)
+  if (!raised)
     throw new ToolError(
       "not_found",
       "The queue has no labels to raise for this run.",
     );
-  return { ...routing, ...poolsOf(routing) };
+  const { routing, handoff } = raised;
+  if (handoff) lookSoon(run.userId);
+  return {
+    ...routing,
+    ...poolsOf(routing),
+    ...(handoff && { next: "Stop now. The queue will start a new builder." }),
+  };
 }
 const refuse = (message: string) => new ToolError("invalid_input", message);
 

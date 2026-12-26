@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NotSure, ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
-import { askedOf } from "../approvals/asked";
+import { askedOf, recoverWorkerApprovals } from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
@@ -11,10 +11,14 @@ import {
   type Approved,
   addTaskRun,
   approvals,
+  changeObservedRun,
   changeRun,
+  claimHandoffNotice,
+  dispatchRun,
   doneByPlan,
   endedRuns,
   findRun,
+  finishHandoff,
   leavePlan,
   listRuns,
   modelsOut,
@@ -26,11 +30,12 @@ import {
   type RunChange,
   type RunState,
   readSettings,
+  rememberPickupLabels,
   removeRun,
   requestOf,
   saveSettings,
+  stopAndWithdraw,
   stopping,
-  takeBack,
   waitingFor,
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
@@ -38,7 +43,7 @@ import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
-import { repoOf, reposOff } from "./github";
+import { earlierPullOf, repoOf, reposOff } from "./github";
 import { pickupLabels } from "./labels";
 import { type PlanIssue, putBack, readIssues, start } from "./linear";
 import {
@@ -51,19 +56,24 @@ import {
 } from "./merge";
 import { patience } from "./patience";
 import { modelPools } from "./pools";
-import { pickBuilder, routingInputs } from "./routing";
+import { builderNeedsHandoff, pickBuilder, routingInputs } from "./routing";
 import {
   CLEAR_NO,
   end,
+  endQuestions,
   endRequests,
   FAILED_TWICE,
+  HOUR_MS,
   isHeld,
   LOOK_MS,
   MOST_TRIES,
-  needsOwner,
   OPEN,
   pausedPlans,
+  QUIET_WORKER,
   TASKS,
+  tellWorker,
+  unreviewedReportOf,
+  writeWorker,
 } from "./runs";
 import type { SelectionInputs } from "./selection";
 import { noteOnSpecs } from "./specs";
@@ -74,14 +84,19 @@ import {
   isBlocked,
   NEVER,
   NEVER_MAIN,
+  retrySpecWithRun,
   stamp,
   textFor,
+  versionOf,
   withWords,
 } from "./text";
-
-const HOUR_MS = 3_600_000;
-/** After this much silence a worker is asked not to wait any longer. Longer than any of its own steps should take. */
-const WAIT_MS = 1_800_000;
+import {
+  clearOldUpdate,
+  deliverAnswer,
+  handleCompletedTurn,
+  sendingAnswer,
+  WAIT_MS,
+} from "./worker-turn";
 
 // The queue gives out the work: it looks how each run is doing, and starts
 // the next task where a worker's place is free. It looks whenever a worker
@@ -94,26 +109,106 @@ async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
   return (await placeOf(run)) <= (await readSettings(run.userId)).workers;
 }
 
+async function jobOf(
+  run: Pick<Run, "userId" | "id" | "text" | "model"> &
+    Partial<Pick<Run, "routing">>,
+  repo: string | undefined,
+) {
+  const { userId, id: requestId, text, model } = run;
+  const effort = run.routing?.choice
+    ? (run.routing.choice.effort ?? undefined)
+    : effortOf(await readSettings(userId), model);
+  return { requestId, text, model, effort, repo };
+}
+
+async function releaseHandoff(
+  run: Pick<Run, "userId" | "id" | "issueId" | "version">,
+  now: Date,
+) {
+  await finishHandoff(run, now, async (pending) => {
+    const { userId, issueId, startedAt, createdAt, heardAt } = pending;
+    // The look that reserved it can still be moving the issue in Linear.
+    if (!startedAt && now.getTime() - createdAt.getTime() <= LOOK_MS)
+      return false;
+    const workers = workersOf(userId);
+    let worker = pending.workerRun;
+    if (!worker && heardAt) {
+      // Give an outstanding start time to settle. After a lost reply only
+      // look for an existing worker. This run must never launch again.
+      if (now.getTime() - heardAt.getTime() <= LOOK_MS) return false;
+      worker =
+        (await workers.find({
+          requestId: pending.id,
+          model: pending.model,
+          text: pending.text,
+        })) ?? null;
+    }
+    if (worker) {
+      await workers.stop(worker).catch((error: unknown) => {
+        if (!(error instanceof ToolError && error.code === "not_found"))
+          throw error;
+      });
+    }
+    await putBack(userId, issueId);
+    return true;
+  }).catch(async (error) => {
+    const task = await claimHandoffNotice(
+      run,
+      now,
+      new Date(now.getTime() - HOUR_MS),
+    );
+    if (task)
+      notify(run.userId, async () => ({
+        title: `Task: ${task}`,
+        text: "Its old worker couldn't be stopped.",
+        path: TASKS,
+      }));
+    throw error;
+  });
+}
+
+const LAUNCH_RELEASED = Symbol();
+
 /**
  * Starts the worker of a run that has none yet. After an answer that got
  * lost, the next look sends the same again: it's the same request, so never a
  * second worker. The text is the one in our own row, and nobody else's.
  */
 async function send(
-  run: Pick<Run, "userId" | "id" | "issueId" | "task" | "text" | "model"> &
+  run: Pick<
+    Run,
+    "userId" | "id" | "issueId" | "task" | "text" | "model" | "version"
+  > &
     Pick<Run, "plan" | "state" | "startedAt" | "toldAt"> &
     Partial<Pick<Run, "reads" | "routing">>,
   repo: string | undefined,
   now: Date,
 ): Promise<"holds" | "released"> {
+  if (!run.reads && (await findRun(run.userId, run.id))?.state === "handoff") {
+    await releaseHandoff(run, now);
+    return "released";
+  }
   if (repo === undefined || !(await mayStart(run))) return "holds";
-  const { userId, id: requestId, text, model } = run;
+  const { userId, id: requestId } = run;
   const workers = workersOf(userId);
-  const effort = run.routing?.choice
-    ? (run.routing.choice.effort ?? undefined)
-    : effortOf(await readSettings(userId), model);
-  const job = { requestId, text, model, effort, repo };
-  const workerRun = await workers.start(job).catch(async (error) => {
+  const job = await jobOf(run, repo);
+  if (
+    !run.reads &&
+    !(await changeRun(run, ["waits"], { heardAt: new Date() }))
+  ) {
+    await releaseHandoff(run, now);
+    return "released";
+  }
+  const dispatch = async (launch: () => Promise<string>) => {
+    const worker = await dispatchRun(run, launch);
+    if (worker === undefined) throw LAUNCH_RELEASED;
+    return worker;
+  };
+  const workerRun = await workers.start(job, dispatch).catch(async (error) => {
+    if (error === LAUNCH_RELEASED) {
+      if (!run.reads) await releaseHandoff(run, now);
+      return undefined;
+    }
     if (error instanceof ToolError && error.code === "rate_limited") {
       await end(run, "stopped", now, {
         modelBackAt: new Date(now.getTime() + HOUR_MS),
@@ -141,6 +236,10 @@ async function send(
   if (workerRun === undefined) return "released";
   const works = { state: "works", workerRun, heardAt: now, toldAt: null };
   if (await changeRun(run, ["waits"], works as RunChange)) return "holds";
+  if (await changeRun(run, ["handoff"], { workerRun })) {
+    await releaseHandoff(run, now);
+    return "released";
+  }
   // The owner stopped it while it started: then this worker is nobody's. After
   // another look that was faster, it's that look's worker too, and it stays.
   if ((await findRun(userId, requestId))?.endedAt !== null) {
@@ -156,11 +255,12 @@ async function send(
  * from then on it's the queue that waits. Noted before it's written, so a
  * worker is rather not told than told at every look.
  */
-async function urge(run: Run, lastWords: string): Promise<void> {
-  if (!run.workerRun || (await readPause(run.userId))) return;
-  if (!(await changeRun(run, ["works"], { lastWords }))) return;
+async function urge(run: Run, lastWords: string): Promise<boolean> {
+  if (!run.workerRun || (await readPause(run.userId))) return false;
+  if (!(await changeObservedRun(run, { lastWords }))) return false;
   const text = `You've said nothing for half an hour. If you're waiting for GitHub's checks on your pull request, stop waiting and report it now, and say that they weren't over: the queue only merges it once they passed. If you're working on something else, go on. ${NEVER_MAIN}`;
-  await workersOf(run.userId).write(run.workerRun, text);
+  await writeWorker(run, text);
+  return true;
 }
 
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
@@ -171,37 +271,45 @@ async function hear(run: Run, words: string, asks: boolean, now: Date) {
   const isNew = ![lastWords, urged].includes(run.lastWords ?? "");
   const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
   const isQuiet = run.toldAt === null && quietFor >= HOUR_MS;
-  const waits = !asks && !run.reads && !isNew && run.lastWords !== urged;
-  if (waits && quietFor >= WAIT_MS) await urge(run, urged);
+  const reminded = run.workerTurn?.kind;
+  const waits =
+    !asks &&
+    !run.reads &&
+    !isNew &&
+    run.lastWords !== urged &&
+    reminded !== "reminding" &&
+    reminded !== "reminded" &&
+    reminded !== "quiet";
+  const didUrge = waits && quietFor >= WAIT_MS && (await urge(run, urged));
   const tells = asks ? isNew : !isNew && isQuiet;
   if (isNew) {
     const toldAt = tells ? now : null;
-    await changeRun(run, ["works"], { lastWords, heardAt: now, toldAt });
+    if (!(await changeObservedRun(run, { lastWords, heardAt: now, toldAt })))
+      return;
   } else if (tells) {
-    await changeRun(run, ["works"], { toldAt: now });
+    const observed = didUrge ? { ...run, lastWords: urged } : run;
+    if (!(await changeObservedRun(observed, { toldAt: now }))) return;
   }
   if (!tells) return;
-  notify(run.userId, async () => ({
-    title: `Task: ${run.task}`,
-    text: asks
-      ? "Its worker asks you something where it runs."
-      : "Its worker has been quiet for an hour.",
-    path: TASKS,
-  }));
+  tellWorker(
+    run,
+    asks ? "Its worker asks you something where it runs." : QUIET_WORKER,
+  );
 }
 
 /** The run's ID there is the one in our row. What the worker wrote last is never the owner's word. */
 async function lookAtWorker(run: Run, now: Date): Promise<void> {
   if (!run.workerRun) return;
+  const recent = now.getTime() - (run.heardAt ?? now).getTime() < LOOK_MS;
+  if (run.workerTurn?.kind === "sending" && recent) return;
   const { userId, issueId } = run;
-  const { state, lastMessage, backAt } = await workersOf(userId).look(
-    run.workerRun,
-  );
+  const worker = await workersOf(userId).look(run.workerRun);
+  const { state, lastMessage, backAt } = worker;
   if (state === "works" || state === "asks") {
     await hear(run, lastMessage ?? "", state === "asks", now);
   } else if (state === "done") {
     // It ended by itself and reported nothing, or what it asked there ran out.
-    await needsOwner(run, lastMessage ?? "");
+    await handleCompletedTurn(run, worker, now);
   } else if (state === "failed") {
     // Only a reader's own report says what it found. One that broke off found nothing, and the next one reads.
     await end(run, run.reads ? "stopped" : "failed", now, {
@@ -213,8 +321,8 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
     await end(run, "stopped", now, { modelBackAt });
   } else {
     // Somebody stopped it, and only the owner starts it again. After a reader, the next one reads.
-    if (!run.reads) await takeBack(userId, issueId);
-    await end(run, "stopped", now);
+    if (run.reads) await end(run, "stopped", now);
+    else await stopAndWithdraw(run, now, () => putBack(userId, issueId));
   }
 }
 
@@ -233,25 +341,38 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
 async function lookAtRequest(run: Run, request: string, now: Date) {
   const { userId, workerRun } = run;
   if (!workerRun) return;
-  const text = answered(await askedOf(userId, request), request);
+  const asked = await askedOf(userId, request);
+  if (asked?.workerRunId && asked.workerRunId !== run.id) return;
+  const retry = asked?.retrySpecWithRun && asked.agentId === run.agentId;
+  const text = retry ? retrySpecWithRun(run.id) : answered(asked, request);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
-  const going = { state: "works", heardAt: now, toldAt: null } as const;
-  if (!(await changeRun(run, ["asks"], { ...going, lastWords: null }, waits))) {
+  const going = {
+    state: "works",
+    heardAt: now,
+    toldAt: null,
+    workerTurn: sendingAnswer(),
+    lastWords: null,
+  } as const;
+  if (!(await changeObservedRun(run, going))) {
     return;
   }
   try {
     const never = run.reads ? NEVER : NEVER_MAIN;
-    await workersOf(userId).write(workerRun, `${text}\n\n${never}`);
+    await deliverAnswer({ ...run, ...going }, request, `${text}\n\n${never}`);
   } catch (error) {
-    const works = { ...run, state: "works" } as const;
+    const works = { ...run, ...going };
     if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
       // Its worker is gone for good. A failed try, and after a reader, the next one reads.
       const report = "Its worker was gone when the owner had answered.";
       await end(works, run.reads ? "stopped" : "failed", now, { report });
     } else if (!(error instanceof NotSure)) {
       // The next look writes it again. When nobody knows whether it arrived, twice would arrive twice.
-      await changeRun(works, ["works"], { state: "asks", lastWords: waits });
+      await changeObservedRun(works, {
+        state: "asks",
+        lastWords: waits,
+        workerTurn: run.workerTurn,
+      });
       throw error;
     }
   }
@@ -287,49 +408,104 @@ async function begin(
     }
     return "passed";
   }
-  const labels = pickupLabels(issue, yes.labels);
-  const { choice } = pickBuilder(
-    settings,
-    await inputs(),
-    labels.routing,
-    failed[0],
-  );
-  if (!choice) return "waiting";
   const id = randomUUID();
   const left = before.find(
     ({ pullRequest, report, question }) => pullRequest || report || question,
   );
-  const specs = await noteOnSpecs(userId, picked.repo);
-  const run = {
-    ...{ userId, id, issueId: issue.id, task: issue.identifier },
-    ...{ plan: picked.id, attempt: failed.length + 1, model: choice.model },
-    // The very text that the owner's yes was just compared with.
-    text: textFor(issue, picked, id, left, specs, labels.routing),
-    ...{ version: yes.version, addedBy: yes.addedByRunId },
-    routing: { ...labels.routing, choice },
-  };
-  // The run is saved before anything starts, and Linear says no to a second taker.
-  if (!(await addTaskRun(userId, yes, labels, run))) return "passed";
-  if (!(await start(userId, issue.id))) {
-    await removeRun(run);
-    return "passed";
+  const answered =
+    left?.version === yes.version && left.answer && left.question
+      ? { question: left.question, answer: left.answer }
+      : {};
+  let specs: Promise<string | undefined> | undefined;
+  let inheritedPull: Promise<string | undefined> | undefined;
+  let observed = issue;
+  // If another look raises the labels while we choose, read Linear and choose once more.
+  for (let pick = 0; pick < 2; pick++) {
+    if (pick > 0) {
+      const { issues } = await readIssues(userId, [picked.id]);
+      const fresh = issues.find(({ id }) => id === issue.id);
+      if (
+        !fresh ||
+        !couldStart(fresh) ||
+        isBlocked(fresh) ||
+        versionOf(fresh) !== yes.version
+      ) {
+        return "passed";
+      }
+      observed = fresh;
+    }
+    const savedLabels = await rememberPickupLabels(
+      userId,
+      yes,
+      (saved) => pickupLabels(observed, saved),
+      (run, routing) =>
+        run.routing !== null &&
+        builderNeedsHandoff(
+          run.model,
+          run.routing,
+          routing,
+          modelPools(settings),
+        ),
+      endQuestions,
+    );
+    if (!savedLabels) return "passed";
+    if (savedLabels.handoff) lookSoon(userId);
+    const { labels } = savedLabels;
+    if (!hasCurrentYes(observed, { ...yes, labels })) {
+      if (pick === 0) continue;
+      return "passed";
+    }
+    const { choice } = pickBuilder(
+      settings,
+      await inputs(),
+      labels.routing,
+      failed[0],
+    );
+    if (!choice) return "waiting";
+    specs ??= noteOnSpecs(userId, picked.repo, id);
+    inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
+    const [note, pullRequest] = await Promise.all([specs, inheritedPull]);
+    const run = {
+      ...{ userId, id, issueId: issue.id, task: issue.identifier },
+      ...{ plan: picked.id, attempt: failed.length + 1, model: choice.model },
+      // The very text that the owner's yes was just compared with.
+      text: textFor(
+        observed,
+        picked,
+        id,
+        pullRequest ? { ...left, stops: null, pullRequest } : left,
+        note,
+        labels.routing,
+      ),
+      ...{ version: yes.version, addedBy: yes.addedByRunId },
+      ...answered,
+      routing: { ...labels.routing, choice },
+    };
+    // The run is saved before anything starts, and Linear says no to a second taker.
+    const reserved = await addTaskRun(userId, yes, labels, run);
+    if (reserved === "changed") continue;
+    if (reserved === "passed") return "passed";
+    if (!(await start(userId, issue.id))) {
+      await removeRun(run);
+      return "passed";
+    }
+    // Only a run that Linear knows of gets a worker.
+    if (!(await changeRun(run, ["waits", "handoff"], { startedAt: now }))) {
+      return "passed";
+    }
+    // It has its place, and the next look sends it again.
+    const saved = { ...run, startedAt: now, toldAt: null };
+    const place = await send(
+      { ...saved, state: "waits" },
+      picked.repo,
+      now,
+    ).catch((error) => {
+      console.error(`The queue couldn't start a worker: ${codeOf(error)}`);
+      return "holds";
+    });
+    return place === "released" ? "released" : "started";
   }
-  // Only a run that Linear knows of gets a worker.
-  if (!(await changeRun(run, ["waits"], { startedAt: now }))) {
-    await putBack(userId, issue.id);
-    return "passed";
-  }
-  // It has its place, and the next look sends it again.
-  const saved = { ...run, startedAt: now, toldAt: null };
-  const place = await send(
-    { ...saved, state: "waits" },
-    picked.repo,
-    now,
-  ).catch((error) => {
-    console.error(`The queue couldn't start a worker: ${codeOf(error)}`);
-    return "holds";
-  });
-  return place === "released" ? "released" : "started";
+  return "waiting";
 }
 
 /**
@@ -392,7 +568,10 @@ async function fill(userId: string, now: Date): Promise<void> {
   const inputs = () => (current ??= routingInputs(userId, now, settings));
   let free =
     workers -
-    open.filter(({ state }) => state === "waits" || state === "works").length;
+    open.filter(
+      ({ state }) =>
+        state === "waits" || state === "works" || state === "handoff",
+    ).length;
   if (!(await readPause(userId))) {
     for (const issue of line.filter((issue) => !isBlocked(issue))) {
       if (free <= 0) break;
@@ -461,7 +640,22 @@ export async function look(userId: string, now: Date): Promise<void> {
   const isOff = await reposOff(userId);
   for (const listed of await listRuns(userId, now)) {
     try {
+      if (
+        listed.agentId &&
+        (listed.state === "works" || listed.state === "asks")
+      ) {
+        await recoverWorkerApprovals(userId, listed.agentId);
+      }
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
+      if (listed.state === "handoff") {
+        await releaseHandoff(listed, now);
+        continue;
+      }
+      const unreviewed = unreviewedReportOf(listed);
+      if (unreviewed) {
+        await end(listed, unreviewed, now);
+        continue;
+      }
       const author = listed.reads && (await findRun(userId, listed.reads));
       const isReading = WITH_A_READER.includes(listed.state);
       if (author && (author.state !== "read" || !isReading)) {
@@ -474,6 +668,7 @@ export async function look(userId: string, now: Date): Promise<void> {
       if (repo !== undefined && isOff(repo)) {
         // A worker that's there goes on. All else waits, and is no failed try.
         if (listed.state === "works") await lookAtWorker(listed, now);
+        if (listed.state === "asks") await clearOldUpdate(listed, now);
         continue;
       }
       const reader = listed.state === "read" && (await lookAtRead(listed, now));
@@ -485,6 +680,7 @@ export async function look(userId: string, now: Date): Promise<void> {
         listed.state === "read" && (await findRun(userId, listed.id));
       const run = read || listed;
       if (run.state === "works") await lookAtWorker(run, now);
+      if (run.state === "asks") await clearOldUpdate(run, now);
       const request = requestOf(run);
       if (request !== undefined) await lookAtRequest(run, request, now);
       if (run.state === "landing") await lookAtLanding(run, now);
@@ -496,7 +692,20 @@ export async function look(userId: string, now: Date): Promise<void> {
       // A reader only starts once its author's pull request has been checked.
       if (run.state !== "waits" || run.reads) continue;
       if (run.startedAt) {
-        await send(run, repo, now);
+        if (!run.routing) {
+          // An older reservation may have launched before its reply was lost.
+          // Recover it only for cleanup, then let pickup read the current labels.
+          if (
+            await changeRun(run, ["waits"], {
+              state: "handoff",
+              heardAt: run.heardAt ?? run.startedAt,
+              toldAt: null,
+            })
+          )
+            await releaseHandoff(run, now);
+        } else {
+          await send(run, repo, now);
+        }
       } else if (now.getTime() - run.createdAt.getTime() > LOOK_MS) {
         // Linear never said that it started, and no look is at it any more.
         // Undone, so the task is compared anew.
@@ -519,10 +728,9 @@ async function ownersDue(): Promise<string[]> {
 }
 
 /**
- * After a merge, the main branch's checks mostly take two minutes: the same
- * files were tested in the pull request already. So the look stays for them,
- * and what the task blocked starts right after, and not with the net. Checks
- * that take longer are the net's, and so is a merge in a repo that's off now.
+ * After a merge, a look stays for the main branch's checks. So what the task
+ * blocked starts right after them, and not with the net. Checks that take
+ * longer are the net's, and so is a merge in a repo that's off now.
  */
 async function stayForMain(userId: string, until: number): Promise<void> {
   const listMerged = async () => {

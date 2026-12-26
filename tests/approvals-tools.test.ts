@@ -15,6 +15,7 @@ import { loadApi } from "../apps/mcp/access/api-catalog";
 import { type Change, NOTHING } from "../apps/mcp/access/permissions";
 import { asLines } from "../apps/mcp/approvals/as-lines";
 import { exactCall, inputsOf } from "../apps/mcp/approvals/exact-call";
+import { fileIn } from "../apps/mcp/approvals/file-input";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import type { SavedRequest } from "../apps/mcp/db/approvals";
 import { spelledOut } from "../apps/mcp/texts/hidden";
@@ -807,6 +808,25 @@ test("the picture that an API's tool sends is told by its size, and never as its
   expect(() => tool.check({ ...input, body: inLines })).toThrow();
 });
 
+test("the download of a request's file is no way to a secret that looks like one", () => {
+  const input = z.strictObject({
+    ...{ sound: fileInput(), password: z.string(), key: fileInput() },
+  });
+  const tool = defineTool({
+    ...{ name: "unifi_invented_change", description: "", effect: "write" },
+    ...{ careful: false, secretInputs: ["password", "key"], input },
+    action: () => "change it",
+    run: async () => "Changed.",
+  });
+  // All of them are base64 by their letters.
+  const given = { sound: btoa("a sound"), password: "Pass1234", key: "abcd" };
+  const sound = fileIn(tool, given, "sound");
+  expect(sound && Buffer.from(sound).toString()).toBe("a sound");
+  for (const name of ["password", "key", "missing", "constructor"]) {
+    expect(fileIn(tool, given, name)).toBeUndefined();
+  }
+});
+
 test("a secret inside the body of an API's call is only there with its length", async () => {
   const thing = { name: "acme", settings: { password: "correct horse" } };
   const tool: Tool = {
@@ -843,13 +863,15 @@ test("whoever knows a run can report for it, so an agent never gets one to know"
     "tasks_raise_labels",
   ]);
   for (const tool of withRun) {
-    const input = { run: "the-run-of-another", text: "Done." };
+    const raises = tool.name === "tasks_raise_labels";
+    const fields = raises ? { difficulty: "Hard" } : { text: "Done." };
+    const input = { run: "the-run-of-another", ...fields };
     const request = { service: "tasks", input } as unknown as SavedRequest;
     const told = JSON.stringify([
       exactCall(request, tool),
       inputsOf(request, tool),
     ]);
-    expect(told).toContain("Done.");
+    expect(told).toContain(raises ? "Hard" : "Done.");
     expect(told).toContain("Only the owner sees it.");
     expect(told).not.toContain("the-run-of-another");
   }

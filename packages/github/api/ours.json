@@ -1,0 +1,222 @@
+[
+  {
+    "method": "GET",
+    "path": "/installation/repositories",
+    "tools": ["github_list_repos"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}",
+    "tools": ["github_get_repo"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/actions/jobs/{job_id}/logs",
+    "tools": ["github_get_run_log"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/actions/runs",
+    "tools": ["github_get_summary", "github_list_runs"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/actions/runs/{run_id}",
+    "tools": ["github_get_run"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/actions/runs/{run_id}/cancel",
+    "tools": ["github_cancel_workflow"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/actions/runs/{run_id}/jobs",
+    "tools": ["github_get_run", "github_get_run_log"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/actions/runs/{run_id}/rerun",
+    "tools": ["github_rerun_workflow"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs",
+    "tools": ["github_rerun_workflow"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/actions/workflows",
+    "tools": ["github_list_workflows"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches",
+    "tools": ["github_start_workflow"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/branches",
+    "tools": ["github_list_branches"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/commits",
+    "tools": ["github_list_commits"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/commits/{ref}",
+    "tools": ["github_get_commit", "github_get_file", "github_list_files"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/commits/{ref}/check-runs",
+    "tools": ["github_get_pr_checks"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/contents/{path}",
+    "tools": ["github_get_file", "github_list_files"]
+  },
+  {
+    "method": "PUT",
+    "path": "/repos/{owner}/{repo}/contents/{path}",
+    "tools": ["github_write_file", "github_write_file_to_default_branch"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/git/refs",
+    "tools": ["github_create_branch"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/repos/{owner}/{repo}/git/refs/{ref}",
+    "tools": ["github_delete_branch"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/git/trees/{tree_sha}",
+    "tools": ["github_list_files"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/issues",
+    "tools": ["github_list_issues"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/issues",
+    "tools": ["github_create_issue"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/issues/{issue_number}",
+    "tools": ["github_get_issue"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/repos/{owner}/{repo}/issues/{issue_number}",
+    "tools": ["github_update_issue"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/repos/{owner}/{repo}/issues/{issue_number}/assignees",
+    "tools": ["github_assign_issue"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/issues/{issue_number}/assignees",
+    "tools": ["github_assign_issue"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/issues/{issue_number}/comments",
+    "tools": ["github_list_comments"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/issues/{issue_number}/comments",
+    "tools": ["github_comment_on_issue", "github_comment_on_pr"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/issues/{issue_number}/labels",
+    "tools": ["github_label_issue"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/repos/{owner}/{repo}/issues/{issue_number}/labels/{name}",
+    "tools": ["github_label_issue"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/labels",
+    "tools": ["github_list_labels"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/pulls",
+    "tools": ["github_list_prs"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/pulls",
+    "tools": ["github_create_pr"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/pulls/{pull_number}",
+    "tools": ["github_get_pr", "github_get_pr_diff"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/repos/{owner}/{repo}/pulls/{pull_number}",
+    "tools": ["github_update_pr"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/pulls/{pull_number}/comments",
+    "tools": ["github_list_pr_threads"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/pulls/{pull_number}/files",
+    "tools": ["github_get_pr_diff", "github_list_pr_files"]
+  },
+  {
+    "method": "PUT",
+    "path": "/repos/{owner}/{repo}/pulls/{pull_number}/merge",
+    "tools": ["github_merge_pr"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/pulls/{pull_number}/reviews",
+    "tools": ["github_list_pr_reviews"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/pulls/{pull_number}/reviews",
+    "tools": ["github_review_pr"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/releases",
+    "tools": ["github_list_releases"]
+  },
+  {
+    "method": "POST",
+    "path": "/repos/{owner}/{repo}/releases",
+    "tools": ["github_create_release"]
+  },
+  {
+    "method": "GET",
+    "path": "/repos/{owner}/{repo}/tags",
+    "tools": ["github_list_tags"]
+  },
+  {
+    "method": "GET",
+    "path": "/search/code",
+    "tools": ["github_search_code"]
+  }
+]

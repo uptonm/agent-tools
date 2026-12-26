@@ -1,0 +1,274 @@
+[
+  {
+    "method": "GET",
+    "path": "/zones",
+    "tools": ["cloudflare_list_zones", "cloudflare_get_zone"]
+  },
+  {
+    "method": "GET",
+    "path": "/zones/{zone_id}/dns_records",
+    "tools": ["cloudflare_list_dns_records"]
+  },
+  {
+    "method": "GET",
+    "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+    "tools": ["cloudflare_get_dns_record"]
+  },
+  {
+    "method": "POST",
+    "path": "/zones/{zone_id}/dns_records",
+    "tools": ["cloudflare_create_dns_record"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+    "tools": ["cloudflare_update_dns_record"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+    "tools": ["cloudflare_delete_dns_record"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/registrar/registrations",
+    "tools": ["cloudflare_list_domain_registrations"]
+  },
+  {
+    "method": "GET",
+    "path": "/zones/{zone_id}/ssl/certificate_packs",
+    "tools": ["cloudflare_list_certificates"]
+  },
+  {
+    "method": "GET",
+    "path": "/zones/{zone_id}/settings",
+    "tools": ["cloudflare_get_zone_settings"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/zones/{zone_id}/settings/{setting_id}",
+    "tools": [
+      "cloudflare_change_zone_setting",
+      "cloudflare_set_development_mode"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/zones/{zone_id}/purge_cache",
+    "tools": ["cloudflare_purge_cache"]
+  },
+  {
+    "method": "GET",
+    "path": "/zones/{zone_id}/rulesets/phases/{ruleset_phase}/entrypoint",
+    "tools": ["cloudflare_list_redirects", "cloudflare_list_firewall_rules"]
+  },
+  {
+    "method": "POST",
+    "path": "/zones/{zone_id}/rulesets",
+    "tools": ["cloudflare_create_redirect", "cloudflare_create_firewall_rule"]
+  },
+  {
+    "method": "POST",
+    "path": "/zones/{zone_id}/rulesets/{ruleset_id}/rules",
+    "tools": ["cloudflare_create_redirect", "cloudflare_create_firewall_rule"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/zones/{zone_id}/rulesets/{ruleset_id}/rules/{rule_id}",
+    "tools": ["cloudflare_update_redirect", "cloudflare_update_firewall_rule"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/zones/{zone_id}/rulesets/{ruleset_id}/rules/{rule_id}",
+    "tools": ["cloudflare_delete_redirect", "cloudflare_delete_firewall_rule"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/pages/projects",
+    "tools": ["cloudflare_list_pages_projects"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/pages/projects/{project_name}/deployments",
+    "tools": ["cloudflare_list_pages_deployments"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/pages/projects/{project_name}/deployments/{deployment_id}/history/logs",
+    "tools": ["cloudflare_get_pages_build_log"]
+  },
+  {
+    "method": "POST",
+    "path": "/accounts/{account_id}/pages/projects/{project_name}/deployments",
+    "tools": ["cloudflare_deploy_pages_branch"]
+  },
+  {
+    "method": "POST",
+    "path": "/accounts/{account_id}/pages/projects/{project_name}/deployments/{deployment_id}/rollback",
+    "tools": ["cloudflare_roll_back_pages"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/scripts",
+    "tools": ["cloudflare_list_workers"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/domains",
+    "tools": ["cloudflare_list_workers"]
+  },
+  {
+    "method": "GET",
+    "path": "/zones/{zone_id}/workers/routes",
+    "tools": ["cloudflare_list_workers"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/r2/buckets",
+    "tools": ["cloudflare_list_r2_buckets"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/cfd_tunnel",
+    "tools": ["cloudflare_list_tunnels", "cloudflare_get_tunnel"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations",
+    "tools": ["cloudflare_get_tunnel"]
+  },
+  {
+    "method": "PUT",
+    "path": "/accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations",
+    "tools": [
+      "cloudflare_add_tunnel_route",
+      "cloudflare_change_tunnel_route",
+      "cloudflare_remove_tunnel_route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/access/apps",
+    "tools": ["cloudflare_list_access_applications"]
+  },
+  {
+    "method": "POST",
+    "path": "/accounts/{account_id}/access/apps",
+    "tools": ["cloudflare_create_access_application"]
+  },
+  {
+    "method": "PUT",
+    "path": "/accounts/{account_id}/access/apps/{app_id}",
+    "tools": ["cloudflare_update_access_application"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/accounts/{account_id}/access/apps/{app_id}",
+    "tools": ["cloudflare_delete_access_application"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/access/apps/{app_id}/policies",
+    "tools": ["cloudflare_list_access_policies"]
+  },
+  {
+    "method": "PUT",
+    "path": "/accounts/{account_id}/access/apps/{app_id}/policies/{policy_id}",
+    "tools": ["cloudflare_update_access_policy"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/accounts/{account_id}/access/apps/{app_id}/policies/{policy_id}",
+    "tools": ["cloudflare_delete_access_policy"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/access/policies",
+    "tools": ["cloudflare_list_access_policies"]
+  },
+  {
+    "method": "POST",
+    "path": "/accounts/{account_id}/access/policies",
+    "tools": ["cloudflare_create_access_policy"]
+  },
+  {
+    "method": "PUT",
+    "path": "/accounts/{account_id}/access/policies/{policy_id}",
+    "tools": ["cloudflare_update_access_policy"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/accounts/{account_id}/access/policies/{policy_id}",
+    "tools": ["cloudflare_delete_access_policy"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/access/service_tokens",
+    "tools": ["cloudflare_list_access_service_tokens"]
+  },
+  {
+    "method": "POST",
+    "path": "/accounts/{account_id}/access/service_tokens/{service_token_id}/refresh",
+    "tools": ["cloudflare_extend_access_service_token"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/accounts/{account_id}/access/service_tokens/{service_token_id}",
+    "tools": ["cloudflare_delete_access_service_token"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/access/logs/access_requests",
+    "tools": ["cloudflare_list_access_logins"]
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/{account_id}/email/routing/addresses",
+    "tools": ["cloudflare_list_email_addresses"]
+  },
+  {
+    "method": "POST",
+    "path": "/accounts/{account_id}/email/routing/addresses",
+    "tools": ["cloudflare_create_email_address"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/accounts/{account_id}/email/routing/addresses/{destination_address_identifier}",
+    "tools": ["cloudflare_delete_email_address"]
+  },
+  {
+    "method": "GET",
+    "path": "/zones/{zone_id}/email/routing",
+    "tools": ["cloudflare_list_email_rules"]
+  },
+  {
+    "method": "GET",
+    "path": "/zones/{zone_id}/email/routing/rules",
+    "tools": ["cloudflare_list_email_rules"]
+  },
+  {
+    "method": "POST",
+    "path": "/zones/{zone_id}/email/routing/rules",
+    "tools": ["cloudflare_create_email_rule"]
+  },
+  {
+    "method": "GET",
+    "path": "/zones/{zone_id}/email/routing/rules/catch_all",
+    "tools": ["cloudflare_list_email_rules"]
+  },
+  {
+    "method": "PUT",
+    "path": "/zones/{zone_id}/email/routing/rules/catch_all",
+    "tools": ["cloudflare_set_catch_all_email"]
+  },
+  {
+    "method": "PUT",
+    "path": "/zones/{zone_id}/email/routing/rules/{rule_identifier}",
+    "tools": ["cloudflare_update_email_rule"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/zones/{zone_id}/email/routing/rules/{rule_identifier}",
+    "tools": ["cloudflare_delete_email_rule"]
+  }
+]

@@ -1,0 +1,211 @@
+import { readFields, ToolError } from "@agent-tools/internal";
+import type { ApiCall, ApiConnector } from "@agent-tools/internal/api";
+import { z } from "zod";
+import { type AppClient, createAppClient } from "../client";
+import { appFields, fields } from "../connect";
+import { nameOf, parseRepo, pathOf, type Repo } from "../refs";
+import {
+  isOff,
+  isSome,
+  nothingIsOn,
+  readReposOn,
+  type Some,
+} from "../repos-on";
+import saved from "./calls.json";
+import { never } from "./never";
+import { checkBranch } from "./own";
+import rights from "./rights.json";
+import { scopeOf } from "./scope";
+
+const connectionFields = {
+  installationId: {
+    label: "installation",
+    kind: "setting",
+    required: true,
+    help: "Press Connect.",
+  },
+  reposOn: {
+    label: "repos",
+    kind: "setting",
+    required: false,
+    help: "Switch them on.",
+  },
+} as const;
+
+const calls = saved.calls as readonly Pick<
+  ApiCall,
+  "method" | "path" | "effect"
+>[];
+const table = rights as Record<
+  string,
+  {
+    any: boolean;
+    needs: readonly { permission: string; access: string }[];
+  }
+>;
+
+const templateOf = (method: string, path: string) => {
+  const parts = path.split("/");
+  return calls.find((call) => {
+    if (call.method !== method) return false;
+    const template = call.path.split("/");
+    return (
+      template.length === parts.length &&
+      template.every((part, index) => {
+        const filled = parts[index] ?? "";
+        const verb = part.match(/^\{[a-zA-Z0-9_.-]+\}(:[A-Za-z0-9._-]+)$/)?.[1];
+        return (
+          (part.startsWith("{") && (!verb || filled.endsWith(verb))) ||
+          part === filled
+        );
+      })
+    );
+  });
+};
+
+/** Only this call's right, from the list behind GitHub's docs, through createToken. */
+export function permissionsOf(method: string, path: string) {
+  const call = templateOf(method, path);
+  const listed = call ? table[`${call.method} ${call.path}`] : undefined;
+  const read = call?.effect === "read" || !call;
+  const chosen = listed
+    ? listed.any
+      ? listed.needs.slice(0, 1)
+      : listed.needs
+    : [{ permission: "metadata", access: "read" }];
+  return Object.fromEntries(
+    chosen.map(({ permission, access }) => [
+      permission,
+      read ? "read" : access,
+    ]),
+  );
+}
+
+const jsonHeaders = {
+  accept: "application/vnd.github+json",
+  "user-agent": "agent-tools",
+  "x-github-api-version": "2022-11-28",
+};
+const repoIdentity = z.object({ id: z.int(), full_name: z.string() });
+
+const unconfirmedChange = () =>
+  new ToolError(
+    "upstream",
+    "GitHub did not confirm the change. Check whether it happened before trying again.",
+  );
+
+/** Resolves a repo name with a metadata key restricted to the enabled IDs. */
+async function enabledRepo(
+  app: AppClient,
+  installationId: string,
+  enabled: Some<number>,
+  repo: Repo,
+): Promise<number> {
+  const lookup = await app.createToken(installationId, {
+    repository_ids: enabled,
+    permissions: { metadata: "read" },
+  });
+  const wanted = nameOf(repo).toLowerCase();
+  if (lookup.repositories) {
+    const found = lookup.repositories.find(
+      ({ full_name }) => full_name.toLowerCase() === wanted,
+    );
+    if (found && enabled.includes(found.id)) return found.id;
+    throw isOff(repo);
+  }
+  const response = await fetch(`https://api.github.com${pathOf(repo)}`, {
+    headers: { ...jsonHeaders, authorization: `Bearer ${lookup.token}` },
+    redirect: "manual",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (response.ok) {
+    const { data } = repoIdentity.safeParse(await response.json());
+    if (data?.full_name.toLowerCase() === wanted && enabled.includes(data.id))
+      return data.id;
+  }
+  throw isOff(repo);
+}
+
+export const send: ApiConnector["send"] = async (request, context) => {
+  if (!request.path.startsWith("/") || request.path.startsWith("//")) {
+    throw new ToolError("invalid_input", "Invalid GitHub API path.");
+  }
+  const scope = scopeOf(request.path);
+  if (!scope || never(request)) {
+    throw new ToolError(
+      "not_allowed",
+      "This GitHub target is not available to API tools.",
+    );
+  }
+  const { installationId, reposOn, ...credential } = await readFields(
+    "github",
+    { ...fields, ...appFields, ...connectionFields },
+    context,
+  );
+  const app = createAppClient(credential);
+  const { account } = await app.getInstallation(installationId);
+  const login = account?.login.toLowerCase();
+  if (
+    !login ||
+    [scope.account, scope.repoOwner].some(
+      (owner) => owner && owner.toLowerCase() !== login,
+    )
+  ) {
+    throw new ToolError(
+      "not_allowed",
+      "The GitHub target belongs to a different account.",
+    );
+  }
+  const enabled = readReposOn(reposOn);
+  if (!isSome(enabled)) throw nothingIsOn();
+  const repository_ids: Some<number> = scope.repository
+    ? [
+        await enabledRepo(
+          app,
+          installationId,
+          enabled,
+          parseRepo(`${scope.repoOwner ?? scope.account}/${scope.repository}`),
+        ),
+      ]
+    : enabled;
+  const { token } = await app.createToken(installationId, {
+    repository_ids,
+    permissions: permissionsOf(request.method, request.path),
+  });
+  await checkBranch(request, (path) =>
+    fetch(new URL(path, "https://api.github.com"), {
+      headers: { ...jsonHeaders, authorization: `Bearer ${token}` },
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    }),
+  );
+  const address = new URL(request.path, "https://api.github.com");
+  address.search = request.query.toString();
+  const effect = templateOf(request.method, request.path)?.effect;
+  const changingGet =
+    request.method === "GET" &&
+    (effect === "write" || effect === "destructive");
+  const response = await fetch(address, {
+    method: request.method,
+    headers: {
+      ...request.headers,
+      ...jsonHeaders,
+      authorization: `Bearer ${token}`,
+      ...(request.media &&
+        request.body !== undefined && { "content-type": request.media }),
+    },
+    ...(request.body !== undefined && { body: request.body }),
+    redirect: "manual",
+    signal: AbortSignal.timeout(
+      request.method === "GET" || request.method === "HEAD" ? 15_000 : 30_000,
+    ),
+  }).catch((error: unknown) => {
+    if (changingGet) throw unconfirmedChange();
+    throw error;
+  });
+  if (changingGet && response.status >= 500) {
+    await response.body?.cancel().catch(() => {});
+    throw unconfirmedChange();
+  }
+  return { response, secrets: [token, credential.privateKey] };
+};
