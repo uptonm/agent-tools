@@ -2,6 +2,7 @@ import { pathPart, ToolError } from "@agent-tools/internal";
 import type {
   ApiCall,
   ApiConnector,
+  ApiInput,
   ApiRequest,
   ApiRoute,
 } from "@agent-tools/internal/api";
@@ -123,6 +124,7 @@ export function requestOf(
   api: ApiConnector,
   call: ApiCall,
   values: Readonly<Record<string, unknown>>,
+  showInput?: (input: ApiInput, value: unknown) => unknown,
 ): ApiRequest {
   const { method, media, path: template } = call;
   if (
@@ -165,12 +167,13 @@ export function requestOf(
         at === "path" && (wireName ?? name) === match[1],
     );
     const raw = input && values[input.name];
-    if (typeof raw !== "string" && typeof raw !== "number")
+    if (!input || (typeof raw !== "string" && typeof raw !== "number"))
       return invalidPath();
     const value = decoded(String(raw));
     if (forbidden.test(value)) return invalidPath();
     const verb = match[2] ? `:${match[2]}` : "";
-    return { given: `${value}${verb}`, sent: `${pathPart(value)}${verb}` };
+    const shown = showInput ? String(showInput(input, value)) : value;
+    return { given: `${value}${verb}`, sent: `${pathPart(shown)}${verb}` };
   });
   const given = `/${filled.map(({ given }) => given).join("/")}`;
   const path = `/${filled.map(({ sent }) => sent).join("/")}`;
@@ -180,8 +183,9 @@ export function requestOf(
   let whole: unknown;
   for (const input of call.inputs) {
     if (input.at === "path") continue;
-    const value = requestValue(input, values[input.name]);
-    if (value === undefined) continue;
+    const raw = requestValue(input, values[input.name]);
+    if (raw === undefined) continue;
+    const value = showInput ? showInput(input, raw) : raw;
     if (input.at === "query") {
       for (const item of Array.isArray(value) ? value : [value]) {
         query.append(

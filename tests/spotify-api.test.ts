@@ -231,13 +231,20 @@ test("Spotify API access, settings, search, calls and missing scopes through MCP
       confirm: true,
     });
     expect(asked.ok).toBe(false);
-    const { alwaysAllow, describeRequest, listWaiting } = await import(
+    const { alwaysAllow, describeRequest } = await import(
       "../apps/mcp/approvals/decide"
     );
+    const { listWaiting } = await import("../apps/mcp/approvals/look");
     const waiting = (await listWaiting(OWNER)).find(
       ({ tool }) => tool === seek.name,
     );
     if (!waiting) throw new Error("Expected a waiting API request.");
+    const { listPending } = await import("../apps/mcp/inbox/for-agents");
+    const { pending } = await listPending(OWNER, { limit: 9 });
+    expect(pending.map(({ summary }) => summary)).toEqual([
+      expect.stringContaining(`${seek.title}: “`),
+    ]);
+    expect(pending[0]?.summary).toContain("With: “position_ms: 1”");
     const shown = await describeRequest(waiting);
     if (!shown) throw new Error("Expected the request to still wait.");
     expect(await alwaysAllow(OWNER, waiting.id, shown.seen)).toMatchObject({

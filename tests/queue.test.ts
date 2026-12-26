@@ -72,6 +72,8 @@ const FIRST = "1".repeat(40);
 const MOVED = "e".repeat(40);
 const HOUR = 3_600_000;
 const YES = { confirm: true };
+/** Who asks for a plan with the button on the Tasks page. */
+const OWNERS = { isOwner: true } as const;
 const IN_REPO = `github.com/${REPO}`;
 const pull = (number: number) => `https://${IN_REPO}/pull/${number}`;
 
@@ -339,7 +341,8 @@ async function asMuse(tool: string, input: object = {}) {
   const agent = await app.findAgent(OWNER, muse);
   if (!agent) throw new Error("It's disconnected.");
   // A read takes no confirm.
-  const confirm = tool === LIST ? {} : YES;
+  const isRead = tool === LIST || tool.startsWith("approvals_");
+  const confirm = isRead ? {} : YES;
   return app.callTool(agent, "mcp", tool, { ...input, ...confirm });
 }
 
@@ -426,7 +429,7 @@ async function say(id: string | undefined, said: "yes" | "no", why?: string) {
 
 /** The owner's yes to the plan, as the page gives it. */
 async function startPlan() {
-  return say(await app.askToStart(OWNER, PICKED.id), "yes");
+  return say(await app.askToStart(OWNER, OWNERS, PICKED.id), "yes");
 }
 
 /** Every run of a task's own worker, the oldest first. Their readers are apart. */
@@ -948,7 +951,7 @@ test("one yes starts the plan: two at once, in Linear's order, each with the ver
 
 test("a text that changes while the plan waits: the press doesn't count, and the owner sees the new one", async () => {
   const gate = issue("Fix the gate");
-  const id = await app.askToStart(OWNER, launch.id);
+  const id = await app.askToStart(OWNER, OWNERS, launch.id);
   const before = await decisionOf(id);
   gate.description = "Take the gate away.";
   expect(
@@ -1210,6 +1213,83 @@ test("what a worker writes is never a yes, and is shown as somebody else's words
   expect(JSON.stringify([shown.title, shown.line])).not.toContain("yes");
   expect((shown.details as RunWords).tries).toEqual([
     { model: "big", words: lastMessage },
+  ]);
+});
+
+/** What an agent reads in the list of all that waits, and in full, once the owner lets it. */
+async function toldOf(id = "") {
+  await app.changePermissions(
+    ...([OWNER, muse] as const),
+    { tool: "approvals_list_pending", setting: "allow" },
+    { tool: "approvals_get_approval", setting: "allow" },
+  );
+  const { pending } = ok(await asMuse("approvals_list_pending")) as {
+    pending: Record<string, unknown>[];
+  };
+  const { approval } = ok(await asMuse("approvals_get_approval", { id })) as {
+    approval: Record<string, unknown>;
+  };
+  // The list has looked at the specs on GitHub, and no other test here expects a copy of them.
+  await database.query("delete from repo_looks; delete from repo_folders");
+  const inList = pending.find((each) => each.id === id);
+  expect(approval).toMatchObject(inList ?? { isMissing: true });
+  return approval;
+}
+
+test("with Approvals on Allow, an agent reads the plan to start and what a worker asks, and nobody else's run ID", async () => {
+  const gate = issue("Fix the gate");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [plan] = await waiting(START_PLAN);
+  expect(await toldOf(plan?.id)).toMatchObject({
+    ...{ kind: START_PLAN, state: "waiting" },
+    askedBy: [{ name: "Muse", address: "https://agent.example" }],
+    summary: `Start the plan “Launch” in ${IN_REPO}, with 1 task.`,
+    details: { tasks: [{ title: "Fix the gate", text: gate.description }] },
+  });
+  expect(await say(plan?.id, "yes")).toBe("done");
+  const { id: run } = await runOf(gate);
+  const report = await machine();
+  const words = "Blue or green?";
+  ok(await report(REPORT, { run, is: "question", words }));
+  const [asked] = await waiting(RUN_ASKS);
+  const told = await toldOf(asked?.id);
+  expect(told).toMatchObject({
+    kind: RUN_ASKS,
+    askedBy: [{ name: "A worker of the queue, on big" }],
+    summary: `${gate.identifier} waits for your answer: “${words}”`,
+    details: { tries: [{ model: "big", words }] },
+  });
+  // With it, somebody could report for that run.
+  expect(JSON.stringify(told)).not.toContain(run);
+});
+
+test("the list and the plan itself say who asked first: an agent, a machine or the owner", async () => {
+  issue("Fix the gate");
+  const askers = async (id = "") => (await toldOf(id)).askedBy;
+  const fresh = async () => {
+    await database.query("delete from decisions");
+    expect(await waiting(START_PLAN)).toEqual([]);
+  };
+  const MUSES = [{ name: "Muse", address: "https://agent.example" }];
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [first] = await waiting(START_PLAN);
+  // The owner's press finds the one that waits, and Muse is still who asked.
+  expect(await app.askToStart(OWNER, OWNERS, launch.id)).toBe(first?.id ?? "");
+  expect(await askers(first?.id)).toEqual(MUSES);
+  await fresh();
+  expect(await askers(await app.askToStart(OWNER, OWNERS, launch.id))).toEqual([
+    { name: "The owner, on their own page" },
+  ]);
+  await fresh();
+  ok(await (await machine())(ASK, { plan: "Launch" }));
+  const [byLaptop] = await waiting(START_PLAN);
+  expect(await askers(byLaptop?.id)).toEqual([
+    { name: "The machine “laptop”" },
+  ]);
+  // One from before that was kept.
+  await database.query("update decisions set asked_by = null");
+  expect(await askers(byLaptop?.id)).toEqual([
+    { name: "An agent or the owner. Nobody noted which." },
   ]);
 });
 
@@ -1876,7 +1956,7 @@ test("a text that's longer than the owner's page shows can't get a yes", async (
     { task: long.identifier, is: "too long" },
   ]);
   // It isn't in what the owner is asked, so their yes isn't for it.
-  const id = await app.askToStart(OWNER, launch.id);
+  const id = await app.askToStart(OWNER, OWNERS, launch.id);
   const { shown } = await decisionOf(id);
   expect((shown.details as PlanToStart).tasks.map(({ task }) => task)).toEqual([
     fits.identifier,
@@ -4478,7 +4558,7 @@ test("nobody is asked to start a plan in a repo that's off, whether or not the p
       });
     }
     // The owner's own button isn't on the page then. A page from before still has it.
-    await expect(app.askToStart(OWNER, launch.id)).rejects.toThrow(
+    await expect(app.askToStart(OWNER, OWNERS, launch.id)).rejects.toThrow(
       WIDGETS_ARE_OFF,
     );
     // Not in the queue: what the agent hears then is in `specs-tools.test.ts`.

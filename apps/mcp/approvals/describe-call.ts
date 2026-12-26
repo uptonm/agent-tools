@@ -2,19 +2,66 @@ import type { ToolSummary } from "@agent-tools/internal";
 import type { FoundTool } from "../calls/run-tool";
 import { type CalledBy, ownContext, toolContext } from "../calls/tool-context";
 import { previewOnHomeBox } from "../home-box/call";
+import { spelledOut } from "../texts/hidden";
 import { isOwn } from "../toolboxes";
+import { asLines } from "./as-lines";
 import { refuseUnreadable } from "./readable";
+
+export interface CallSummary extends Partial<ToolSummary> {
+  /** The whole answer, which `preview` has in words. A yes hands out this one, and nothing is looked up again. */
+  readonly answer?: unknown;
+}
+
+/** An answer in which nothing is hidden from the owner, and so from nobody. */
+function inPlainSight(value: unknown): unknown {
+  if (typeof value === "string") return spelledOut(value);
+  if (Array.isArray(value)) return value.map(inPlainSight);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([name, each]) => [
+      spelledOut(name),
+      inPlainSight(each),
+    ]),
+  );
+}
+
+/**
+ * What makes the answer that the owner sees before their yes. Only for a read
+ * that hands out words that they have approved nowhere.
+ */
+const answerToShow = ({ toolbox, tool }: FoundTool) =>
+  isOwn(toolbox) && tool.effect === "read" ? toolbox.answerToShow : undefined;
+
+/**
+ * Whether describing the call looks up what its agent may only have after the
+ * owner's yes. Then nobody may do that while the agent waits for a reply: that
+ * something isn't there, or is too long, would already say something about it.
+ */
+export const isForOwnerFirst = (found: FoundTool): boolean =>
+  answerToShow(found) !== undefined;
 
 /**
  * What a write would do as things are now, for whoever approves it. Throws when
  * it couldn't run. Nothing is looked up for a read, and there's nothing to say:
- * the page shows its name and what it asks for.
+ * the page shows its name and what it asks for. Only a read that hands out
+ * words that the owner has approved nowhere is made now: they say yes to those
+ * words. `request` is the ID of the one that asks, once it's saved.
  */
 export async function describeCall(
   caller: CalledBy,
-  { toolbox, tool }: FoundTool,
+  found: FoundTool,
   input: unknown,
-): Promise<Partial<ToolSummary>> {
+  request?: string,
+): Promise<CallSummary> {
+  const { toolbox, tool } = found;
+  const makeAnswer = answerToShow(found);
+  if (makeAnswer) {
+    const about = { userId: caller.userId, request };
+    const answer = inPlainSight(await makeAnswer(tool.name, input, about));
+    const preview = asLines(answer);
+    refuseUnreadable(preview);
+    return { preview, answer };
+  }
   if (!tool.describe || !tool.actionOf) return {};
   const { userId } = caller;
   const context = () =>

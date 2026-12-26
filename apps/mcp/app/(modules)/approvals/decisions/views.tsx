@@ -77,6 +77,8 @@ export interface DecisionView<Details = unknown> {
    * quotes.
    */
   readonly onlyTells?: string;
+  /** For a message to the owner: they can tap an address in `Shown.words`, and see all of it before it opens. */
+  readonly canTap?: boolean;
   /**
    * What only this kind has, between who asks and the buttons. With a `choice`,
    * it's for the card of that one. It shows nothing that isn't in `details`,
@@ -125,6 +127,7 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
     },
     onlyTells:
       "The agent wrote the answers in quotes. What you pick only goes to this agent. It approves nothing, whatever a button says.",
+    canTap: true,
   },
   "message-task": {
     group: "Tasks",
@@ -143,6 +146,7 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
     },
     onlyTells:
       "Both buttons only tell this agent what you pressed. They approve nothing.",
+    canTap: true,
   },
   [START_PLAN]: view<PlanToStart>({
     group: "Plans",
