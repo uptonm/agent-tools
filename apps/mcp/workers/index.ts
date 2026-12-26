@@ -35,10 +35,19 @@ export const workersOf = (
 } => ({
   ...runner(userId),
   async blockedMachines() {
-    const cordons = await listCordons(userId);
+    const [saved, registered] = await Promise.all([
+      listCordons(userId),
+      fleet(userId),
+    ]);
+    const configured = new Set(
+      registered.map(({ environment }) => environment),
+    );
+    const isEligible = (id: string) =>
+      configured.size === 0 || configured.has(id);
+    const cordons = saved.filter(({ environment }) => isEligible(environment));
     if (cordons.length === 0) return [];
     const machines = (await workerMachines(userId)).filter(
-      ({ canStart }) => canStart,
+      ({ id, canStart }) => canStart && isEligible(id),
     );
     // When the T3 Code host is down for maintenance, its saved cordon still
     // explains why no known worker machine is available.

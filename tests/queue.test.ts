@@ -3114,6 +3114,27 @@ test("a failed overflow worker can retry on the primary, with the move noted", a
   );
 });
 
+test("an unregistered link does not hide a fully cordoned queue fleet", async () => {
+  const { saveCordon } = await import("../apps/mcp/db/cordons");
+  const { server, laptop } = await testFleet();
+  server.state.links.push({
+    ...laptop,
+    environmentId: "visitor",
+    label: "Visitor",
+  });
+  await saveCordon(OWNER, { environment: ENVIRONMENT, name: "Workshop" }, true);
+  await saveCordon(
+    OWNER,
+    { environment: laptop.environmentId, name: laptop.label },
+    true,
+  );
+  const summary = await app.overview(OWNER);
+  expect(summary.cordonedMachines.toSorted()).toEqual([
+    "Travel laptop",
+    "Workshop",
+  ]);
+});
+
 test("drain holds a place until the worker yields with a pushed checkpoint and resumes the same thread", async () => {
   const { startDrain, saveCordon } = await import("../apps/mcp/db/cordons");
   const { server, laptop } = await testFleet();
