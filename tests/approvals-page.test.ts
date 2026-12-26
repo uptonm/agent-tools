@@ -168,9 +168,10 @@ test("the owner says no", async () => {
 test("a delegated Ask runs once and both pages show who answered, when, and how", async () => {
   const owner = clients.createBrowser(OWNER);
   const agent = await addAgent(["linear"]);
-  const delegate = await approvalDelegate(stack, database, "Akira");
+  const name = "Approval delegate";
+  const delegate = await approvalDelegate(stack, database, name);
   const input = {
-    issue: "ENG-15",
+    issue: "ENG-18",
     body: "Use the metal bracket.\nKeep the old screws.",
   };
   const before = await countComments(input.issue);
@@ -189,7 +190,7 @@ test("a delegated Ask runs once and both pages show who answered, when, and how"
     output: {
       issue: { identifier: input.issue },
       answeredForOwner: {
-        by: "Akira",
+        by: name,
         at,
         text: "Yes",
         request: { id, call: { tool: COMMENT, input } },
@@ -203,8 +204,8 @@ test("a delegated Ask runs once and both pages show who answered, when, and how"
   expect(list).toContain(">Decided<");
   const activity = visible(await see(owner, "/activity"));
   for (const [page, byline] of [
-    [list, "Answered by Akira for you"],
-    [activity, "Akira answered for you"],
+    [list, `Answered by ${name} for you`],
+    [activity, `${name} answered for you`],
   ] as const) {
     const row = page.match(link)?.[0] ?? "";
     expect(row.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain(byline);
@@ -219,7 +220,7 @@ test("a delegated Ask runs once and both pages show who answered, when, and how"
   expect(mixed).not.toBe(id);
   const page = visible(await see(owner, `/approvals/${mixed}`));
   const words = page.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-  expect(words).toContain("Answered by Akira for you");
+  expect(words).toContain(`Answered by ${name} for you`);
   expect(page).toContain(`dateTime="${at}"`);
   expect(page).toContain(">Yes<");
   expect(words).not.toContain("You approved");
