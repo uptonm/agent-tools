@@ -21,4 +21,5 @@ export const uptimeKuma: HomeBoxConnector = {
   access: "ask",
   fields,
   connection,
+  api: () => import("./api"),
 };

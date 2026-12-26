@@ -179,7 +179,7 @@ export async function runApi(
   extraRedactions?: Pick<Redactions, "marks" | "values">,
 ): Promise<unknown> {
   const request = requestOf(api, call, values);
-  if (await api.own?.(request, context)) {
+  if (await api.own?.(request, context, call.effect)) {
     throw new ToolError(
       "not_allowed",
       "This call would reach something Agent Tools itself uses.",

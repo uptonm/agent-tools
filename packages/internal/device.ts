@@ -33,12 +33,16 @@ export interface Device {
 export interface DeviceRequest {
   /** With a leading slash. Encode what goes into it. */
   readonly path: string;
-  readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  readonly method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
   readonly headers?: Record<string, string>;
   /** Sent as JSON. */
   readonly body?: unknown;
   /** Sent as a form, instead of `body`. */
   readonly form?: Readonly<Record<string, string>>;
+  /** An already encoded body, with its content type in the headers. */
+  readonly rawBody?: string;
+  /** Keep at most this many bytes plus one byte to mark a cut. */
+  readonly maxBytes?: number;
   /** Ends it sooner than usual. */
   readonly signal?: AbortSignal;
   /** Whether this changes anything, for what an error should say. */
@@ -102,6 +106,29 @@ function isCertificateError(error: unknown): boolean {
   return /CERT|SIGNATURE|ISSUER/.test(String(Object(error).code));
 }
 
+async function boundedBytes(response: Response, maxBytes: number) {
+  if (!response.body) return new Uint8Array();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const kept = value.subarray(0, maxBytes + 1 - bytes);
+      chunks.push(kept);
+      bytes += kept.byteLength;
+      if (bytes > maxBytes) {
+        await reader.cancel();
+        break;
+      }
+    }
+    return Buffer.concat(chunks, bytes);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /**
  * Sends one request to a device and returns whatever it answers, for the
  * connector's client to judge. Only throws when there's no answer. Never
@@ -109,7 +136,17 @@ function isCertificateError(error: unknown): boolean {
  */
 export async function askDevice(
   device: Device,
-  { path, method = "GET", headers, body, form, signal, effect }: DeviceRequest,
+  {
+    path,
+    method = "GET",
+    headers,
+    body,
+    form,
+    rawBody,
+    maxBytes,
+    signal,
+    effect,
+  }: DeviceRequest,
 ): Promise<DeviceAnswer> {
   const { label } = device;
   const url = deviceAddress(device, path);
@@ -122,17 +159,23 @@ export async function askDevice(
         ...(body !== undefined && { "content-type": "application/json" }),
         ...headers,
       },
-      body: form
-        ? new URLSearchParams(form)
-        : body === undefined
-          ? undefined
-          : JSON.stringify(body),
+      body:
+        rawBody ??
+        (form
+          ? new URLSearchParams(form)
+          : body === undefined
+            ? undefined
+            : JSON.stringify(body)),
       redirect: "manual",
       signal: signal ?? AbortSignal.timeout(timeout),
       ...tls,
     });
     const { status } = response;
-    return { status, headers: response.headers, bytes: await response.bytes() };
+    const bytes =
+      maxBytes === undefined
+        ? await response.bytes()
+        : await boundedBytes(response, maxBytes);
+    return { status, headers: response.headers, bytes };
   } catch (cause) {
     if (isCertificateError(cause)) {
       throw new ToolError(

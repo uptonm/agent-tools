@@ -4,6 +4,7 @@ import { served } from "./serve";
 
 export const sonos: HomeBoxConnector = {
   ...served,
+  api: () => import("./api"),
   label: "Sonos",
   about: "speakers: music, volume and alarms",
   cardText: "Rooms, queue and volume.",
