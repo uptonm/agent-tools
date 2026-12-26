@@ -20,7 +20,7 @@ export function QueueShortcut() {
         card.focus({ preventScroll: true });
       }}
     >
-      Queue settings
+      Go to Queue settings
     </Button>
   );
 }
