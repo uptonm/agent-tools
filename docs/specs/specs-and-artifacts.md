@@ -13,7 +13,7 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 
 ## Specs
 
-**Every markdown file in `docs/specs` of a repo that GitHub is connected to is a spec.** There's nothing to set up. The repo counts: the site only keeps a copy, for the search.
+**Every markdown file in `docs/specs` of a repo that's on is a spec.** You turn a repo on once, on GitHub's page under Connectors: see [which repos they reach](agent-identities.md#which-repos-they-reach). There's nothing else to set up. The repo counts: the site only keeps a copy, for the search.
 
 **A spec is the source of truth of its system:** a short text that says how it works. It lives next to the code and changes together with it. When the two differ, one of them is wrong, and that gets fixed.
 
@@ -25,7 +25,7 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 
 ### Reading
 
-- All repos are in one list. What waits for you is on top, then the latest change. Search looks through the whole text and opens the right section.
+- All repos that are on are in one list. When you turn one off, its specs leave the list, and they come back when you turn it on again. What waits for you is on top, then the latest change. Search looks through the whole text and opens the right section.
 - On a phone, a bar on top says which section you're in. Tap it for the contents.
 - Every section has its own link, for a task or a message.
 - **A diagram written in Mermaid is drawn,** in its place in the text. **Not built yet:** today you see how it's written.
@@ -97,7 +97,7 @@ Anyone who can merge or push to the main branch can change a spec without asking
 
 The site still works the way it did before this text:
 
-- It keeps the text of each spec that you accepted last, and agents get that one. When the App can't see a repo any more, you can still read what you accepted of it for 30 days, and agents get none of it. The queue tells each worker and reader which specs differ in the repo. While it says so, they go by what it says.
+- It keeps the text of each spec that you accepted last, and agents get that one. When the App can't see a repo any more, you can still read what you accepted of it for 30 days, and agents get none of it. When you turn a repo off and on again, what you had accepted still counts. The queue tells each worker and reader which specs differ in the repo. While it says so, they go by what it says.
 - You accept what changed in the repo, one by one or a whole repo with one press. "Put it back" makes a commit on the main branch.
 - No tool lets an agent suggest or save a change to a spec. So agents change specs in their pull requests, and you get no approval for it.
 
@@ -163,7 +163,7 @@ It can still show you something wrong, or keep the page busy until you close it.
 
 ## What it needs first
 
-- GitHub, connected, with the right to write for the repos that have specs or artifacts.
+- GitHub, connected, with the repos that have specs or artifacts turned on, and the right to write there.
 - Approvals that can hold what has no clock, and a Deny that takes a sentence.
 
 ## Not decided yet

@@ -15,6 +15,8 @@ export {
   type OAuthClient,
   type OAuthSignIn,
   type PasswordSignIn,
+  type Pickable,
+  type Picks,
   type ServerApp,
   type SignedIn,
   type SignInSteps,

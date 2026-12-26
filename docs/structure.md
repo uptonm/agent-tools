@@ -142,17 +142,18 @@ The queue isn't in this yet: see above.
 
 All of them only add. One for each step that needs one, made by the lead after the branches are together, so two threads never make the same number. From 0021 on, the number is whatever comes next on the day.
 
-| Number       | Adds                                                                                     | After a rollback                                                         |
-| ------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live                   | As told with each                                                        |
-| 0018         | What each agent may do with each tool: Reads, Writes, and the custom tools               | No agent may do more than before the update                              |
-| 0019         | `decisions`, `suggestions`, `devices`, `jobs`. Live                                      | What waits stays saved. Nobody can answer it until we're back            |
-| 0020, step 1 | `messages`, for what an agent sends to Mike                                              | Messages stay saved. Nobody can send or answer one until we're back      |
-| Step 2       | `repo_texts`, `kept_approvals`, one table for runs and one row of settings for the queue | The tasks are in Linear and the specs in their repos, so nothing is lost |
-| Step 5       | `agent_sign_ins`, and the kind of a machine                                              | An agent with such a sign-in is signed out. It never becomes Mike        |
-| Later        | `talks`, `message_reads`                                                                 | Agents can't write to each other. What they wrote stays saved            |
-| Later        | `schedules`                                                                              | Nothing starts by itself                                                 |
-| Later        | `memories`                                                                               | Agents can't store or recall                                             |
+| Number       | Adds                                                                                     | After a rollback                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live                   | As told with each                                                                                      |
+| 0018         | What each agent may do with each tool: Reads, Writes, and the custom tools               | No agent may do more than before the update                                                            |
+| 0019         | `decisions`, `suggestions`, `devices`, `jobs`. Live                                      | What waits stays saved. Nobody can answer it until we're back                                          |
+| 0020, step 1 | `messages`, for what an agent sends to Mike                                              | Messages stay saved. Nobody can send or answer one until we're back                                    |
+| Step 2       | `repo_texts`, `kept_approvals`, one table for runs and one row of settings for the queue | The tasks are in Linear and the specs in their repos, so nothing is lost                               |
+| 0025         | `connection_picks`, which repos are switched on                                          | The tools reach every repo again that the App sees. The switches stay saved, and count once we're back |
+| Step 5       | `agent_sign_ins`, and the kind of a machine                                              | An agent with such a sign-in is signed out. It never becomes Mike                                      |
+| Later        | `talks`, `message_reads`                                                                 | Agents can't write to each other. What they wrote stays saved                                          |
+| Later        | `schedules`                                                                              | Nothing starts by itself                                                                               |
+| Later        | `memories`                                                                               | Agents can't store or recall                                                                           |
 
 The settings of a new part need no migration: they have a name of their own in the tables we have, and an older version treats one it doesn't know as Off.
 

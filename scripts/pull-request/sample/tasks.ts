@@ -53,7 +53,7 @@ const STARTED = [
 
 /**
  * A project that's in the fake Linear and not in the queue. An agent asks to
- * start it with a repo that the fake GitHub App sees, so one press adds it.
+ * start it with a repo that's on, so one press adds it.
  */
 const NEW_PLAN = "Home Backups: First tasks from the queue";
 const NEW_REPO = "example/basement";

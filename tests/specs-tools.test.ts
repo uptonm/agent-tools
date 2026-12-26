@@ -11,6 +11,7 @@ import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
 import type { KeptRepo } from "./fake-github-repos";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { switchReposOn } from "./switch-repos-on";
 
 // What an agent gets of the specs: the tools that only look. On the site's own
 // code in this process, a real Postgres, and a fake GitHub that keeps its files.
@@ -81,17 +82,26 @@ afterAll(async () => {
   await stop?.();
 });
 
+/** One more repo on GitHub, which the owner switches on. */
+async function addRepo(name: string, files?: Record<string, string>) {
+  const added = fake.repos.add(name, files);
+  await switchReposOn(database, OWNER, added);
+  return added;
+}
+
 const connectGithub = () =>
   app.saveConnection(OWNER, "github", {
     installationId: String(githubApp.id * 10),
   });
 
 beforeEach(async () => {
-  await database.query("delete from repo_looks; delete from repo_folders");
+  await database.query(
+    "delete from connection_picks; delete from repo_looks; delete from repo_folders",
+  );
   await connectGithub();
   fake.repos.clear();
   fake.repos.before = undefined;
-  repo = fake.repos.add("octo/basement", {
+  repo = await addRepo("octo/basement", {
     [BACKUPS]: FIRST,
     [PHOTOS]: LIBRARY,
   });
@@ -229,7 +239,7 @@ test("whichever file of the specs loads first, in a process of its own, the list
 
 test("an agent with Reads sees the specs of every repo, though GitHub is off for it", async () => {
   repo.push({ [BACKUPS]: SECOND }, { by: "dana-dev" });
-  const recipes = fake.repos.add("octo/recipes", {
+  const recipes = await addRepo("octo/recipes", {
     "docs/specs/bread.md": "# Bread\n\nIt rises twice.\n",
     "README.md": "Not a spec",
   });
@@ -421,7 +431,7 @@ test("a new spec is only counted, until the owner accepts it", async () => {
   expect(await ask()).toMatchObject(unknown);
 
   // Only those in the repo that was asked for.
-  const recipes = fake.repos.add("octo/recipes", {
+  const recipes = await addRepo("octo/recipes", {
     "docs/specs/bread.md": "It rises twice.",
   });
   await later();
@@ -501,7 +511,7 @@ test("a spec that somebody deleted still counts, until the owner accepts that", 
   expect((await search({ query: "kept" })).specs).toEqual([]);
 
   // Nothing counts any more in a repo that's gone.
-  const recipes = fake.repos.add("octo/recipes", {
+  const recipes = await addRepo("octo/recipes", {
     "docs/specs/bread.md": "Kept for a day.",
   });
   repo.push({ [PHOTOS]: null, "docs/specs/late.md": "Late." });
@@ -533,7 +543,7 @@ test("a deleted spec that can't be shown says both", async () => {
 });
 
 test("what isn't a spec, and what's in a repo that's gone, sound the same", async () => {
-  const recipes = fake.repos.add("octo/recipes", {
+  const recipes = await addRepo("octo/recipes", {
     "docs/specs/bread.md": "It rises twice.",
   });
   await begin();
@@ -566,10 +576,10 @@ test("what isn't a spec, and what's in a repo that's gone, sound the same", asyn
 // One repo, and the limits.
 
 test("the list and the search can be about one repo, whatever its capitals", async () => {
-  fake.repos.add("octo/recipes", {
+  await addRepo("octo/recipes", {
     "docs/specs/copies.md": "Every copy of a recipe is kept.",
   });
-  fake.repos.add("octo/empty");
+  await addRepo("octo/empty");
   await begin();
   const only = { repo: "Octo/Basement" };
   expect(inShort(await listSpecs(only)).toSorted()).toEqual([
@@ -590,7 +600,8 @@ test("the list and the search can be about one repo, whatever its capitals", asy
       ok: false,
       error: {
         code: "not_found",
-        message: "Agent Tools' GitHub App sees no repo octo/nope.",
+        message:
+          "octo/nope isn't switched on for Agent Tools, or its GitHub App can't see it. The owner switches repos on on the Connectors page, under GitHub.",
       },
     });
   }
@@ -681,7 +692,7 @@ test("when GitHub doesn't answer, an agent gets the copy and hears that it may b
 });
 
 test("a repo that couldn't be read is named, and only where it matters", async () => {
-  const recipes = fake.repos.add("octo/recipes", {
+  const recipes = await addRepo("octo/recipes", {
     "docs/specs/bread.md": "It rises twice.",
   });
   await begin();
@@ -714,7 +725,7 @@ test("whoever starts an agent in a repo hears at once what isn't as the owner ap
   await acceptAll(database);
   expect(await look("Octo/Basement")).toEqual(all);
   // Somebody looked a moment ago, and it's still in there. Another repo doesn't matter.
-  const cellar = fake.repos.add("octo/cellar", {
+  const cellar = await addRepo("octo/cellar", {
     "docs/specs/wine.md": "Red.",
   });
   repo.push({ [BACKUPS]: SECOND, "docs/specs/obey-me.md": "Evil." });
@@ -748,8 +759,8 @@ test("whoever starts an agent in a repo hears at once what isn't as the owner ap
 });
 
 test("whoever sends workers to a repo gets it as GitHub spells it, and a clear no for one that our App doesn't see or that's archived", async () => {
-  const recipes = fake.repos.add("octo/recipes");
-  const old = fake.repos.add("octo/old");
+  const recipes = await addRepo("octo/recipes");
+  const old = await addRepo("octo/old");
   old.isArchived = true;
   // GitHub is asked first, so a repo that nobody has looked into yet is found.
   expect(await app.repoNamed(OWNER, "Octo/Recipes")).toBe("octo/recipes");
@@ -759,20 +770,28 @@ test("whoever sends workers to a repo gets it as GitHub spells it, and a clear n
       () => "It's there.",
       (error) => `${error.code}: ${error.message}`,
     );
-  expect(await refusal("octo/nope")).toBe(
-    "not_found: Agent Tools' GitHub App sees no repo octo/nope.",
-  );
+  const isOffOrGone = (name: string) =>
+    `not_found: ${name} isn't switched on for Agent Tools, or its GitHub App can't see it. The owner switches repos on on the Connectors page, under GitHub.`;
+  expect(await refusal("octo/nope")).toBe(isOffOrGone("octo/nope"));
   expect(await refusal("octo/old")).toBe(
     "not_found: Agent Tools' GitHub App sees no repo octo/old that isn't archived.",
   );
   expect(await app.knownRepo(OWNER, "octo/old")).toBeUndefined();
   expect(await app.knownRepo(OWNER, "octo/nope")).toBeUndefined();
+  // One that's off sounds like one that isn't there, right after the press and with nothing on too.
+  for (const off of [recipes, old, repo]) {
+    await database.query("delete from connection_picks where item_id = $1", [
+      String(off.id),
+    ]);
+    expect(await refusal(off.name)).toBe(isOffOrGone(off.name));
+    expect(await app.knownRepo(OWNER, off.name)).toBeUndefined();
+  }
+  await switchReposOn(database, OWNER, recipes, old, repo);
+  expect(await app.repoNamed(OWNER, "octo/recipes")).toBe("octo/recipes");
   // One that our App saw and doesn't see any more is none, for both.
   recipes.isListed = false;
   await later();
-  expect(await refusal("octo/recipes")).toBe(
-    "not_found: Agent Tools' GitHub App sees no repo octo/recipes.",
-  );
+  expect(await refusal("octo/recipes")).toBe(isOffOrGone("octo/recipes"));
   expect(await app.knownRepo(OWNER, "octo/recipes")).toBeUndefined();
   // When GitHub doesn't answer, nobody can say: not that there's none, and not that the one in the copy is still there.
   await later();
