@@ -98,6 +98,7 @@ export interface ApiConfig {
   /** Connector knowledge about inputs and the effect of an API call. */
   input?(route: ApiRoute, input: ApiInput): ApiInput | undefined;
   careful?(route: ApiRoute): string | undefined;
+  /** Additional secret names inside this call’s body. */
   bodySecret?(route: ApiRoute, name: string): boolean;
   /** Header names from the description that this connector may send. */
   readonly headers?: readonly string[];

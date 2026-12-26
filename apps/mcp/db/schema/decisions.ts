@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   index,
   integer,
+  json,
   pgTable,
   text,
   uniqueIndex,
@@ -20,6 +21,12 @@ export type DecisionStatus =
 
 /** What's carried out: what the owner said. `drop` instead, when that got stuck and they gave it up. `late` when they said nothing, and its time was over. */
 export type AnswerKind = "yes" | "no" | "choice" | "drop" | "late";
+
+/** Who asked for a decision. An agent or a machine only by its ID, because its name can change. */
+export type AskedBy =
+  | { readonly agentId: string }
+  | { readonly machineId: string }
+  | { readonly isOwner: true };
 
 /** What waits for the owner and isn't a tool call. */
 export const decisions = pgTable(
@@ -48,6 +55,8 @@ export const decisions = pgTable(
     encryptedProblem: text("encrypted_problem"),
     /** How the answer ended, as JSON. Null until it's done, and when its kind had nothing to say about that. */
     encryptedEnding: text("encrypted_ending"),
+    /** Null when its kind doesn't say who, and for those from before this was kept. */
+    askedBy: json("asked_by").$type<AskedBy>(),
     /** Until when the owner can answer. Null for as long as it takes. */
     endsAt: time("ends_at"),
     createdAt: time("created_at").notNull().defaultNow(),

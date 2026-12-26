@@ -44,3 +44,23 @@ export async function saveFile(output: unknown, out?: string) {
 export function fileBytes(output: unknown): Uint8Array {
   return Buffer.from(fileOutputSchema.parse(output).file.base64, "base64");
 }
+
+/** Text piped into the CLI. */
+export async function readPiped(): Promise<string> {
+  if (process.stdin.isTTY) {
+    throw new ToolError("invalid_input", "Pipe the text for - in.");
+  }
+  return Bun.stdin.text();
+}
+
+/** Prints what a tool returned. A file is saved, or printed alone. */
+export async function printToolOutput(
+  hasFile: boolean | undefined,
+  output: unknown,
+  { out, stdout }: { out?: unknown; stdout?: unknown } = {},
+): Promise<void> {
+  if (!hasFile) return console.log(JSON.stringify(output, null, 2));
+  if (stdout) return void (await Bun.write(Bun.stdout, fileBytes(output)));
+  const file = await saveFile(output, out?.toString());
+  console.log(JSON.stringify(file, null, 2));
+}

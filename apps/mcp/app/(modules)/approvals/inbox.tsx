@@ -7,6 +7,7 @@ import {
 } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { actionOf } from "../../../approvals/look";
 import { findShownTool, titleShown } from "../../../calls/run-tool";
 import {
   listEnded,
@@ -30,7 +31,6 @@ import { answeredGroups, OverRow, waitingGroups } from "./decisions/rows";
 import { OneUnreadable } from "./decisions/unreadable";
 import { viewOf } from "./decisions/views";
 import styles from "./inbox.module.css";
-import { actionOf } from "./inputs";
 import { NoNotifications } from "./no-notifications";
 import { type NotRun, outcomeOf } from "./outcome";
 import { Request, TimeLeft } from "./request";

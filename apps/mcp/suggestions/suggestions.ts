@@ -38,7 +38,9 @@ import {
   NotNow,
   type Shown,
 } from "../decisions/kind";
+import { quoted } from "../notify/quoted";
 import { note } from "../server/note";
+import { changeInShort } from "../texts/in-short";
 import {
   addChange,
   applyChange,
@@ -117,6 +119,8 @@ type PickRequest = (waiting: readonly OpenSuggestion[]) => string | undefined;
 
 /** When others save or suggest something for the same text at the same moment. */
 const TRIES = 4;
+/** As many characters of an agent's words as a list has room for. */
+const MOST_TOLD = 300;
 /** For all that concerns one text that has changed. */
 const PATIENCE_MS = 10_000;
 
@@ -389,13 +393,17 @@ export function suggestionsFor(home: Home) {
       ({ status }) => status === "waiting",
     );
 
-  /** What waits in a request and fits the text as it is now. What doesn't has ended with this. */
-  async function readRequest(asked: Asked) {
+  /** What waits in a request and fits the text as it is now. What doesn't has ended with this, unless it only looks. */
+  async function readRequest(asked: Asked, onlyLooks = false) {
     for (;;) {
       const waiting = await listWaitingIn(asked);
       const [first] = waiting;
       if (!first) {
-        await endUnreadable(requestOf(asked, kind));
+        if (!onlyLooks) await endUnreadable(requestOf(asked, kind));
+        return undefined;
+      }
+      // What waits there ends with the next look, and nobody can act on it until then.
+      if (onlyLooks && (await home.isClosed?.(asked.userId, first.place))) {
         return undefined;
       }
       const current = await home.read(asked.userId, first.place);
@@ -403,6 +411,7 @@ export function suggestionsFor(home: Home) {
       const fits = fitting(reading, waiting).filter(({ after }) =>
         canBeShown(reading, after),
       );
+      if (onlyLooks) return fits.length > 0 ? { reading, fits } : undefined;
       const known = new Set(fits.map(({ suggestion }) => suggestion));
       await noteOutdated(
         waiting.filter((suggestion) => !known.has(suggestion)),
@@ -445,8 +454,8 @@ export function suggestionsFor(home: Home) {
   }
 
   /** The same before anybody has answered. */
-  async function readWaiting(asked: Asked) {
-    const waiting = await readRequest(asked);
+  async function readWaiting(asked: Asked, onlyLooks: boolean) {
+    const waiting = await readRequest(asked, onlyLooks);
     return (
       waiting && {
         ...{ before: waiting.reading.text, fits: waiting.fits },
@@ -457,11 +466,14 @@ export function suggestionsFor(home: Home) {
 
   async function show(
     asked: Asked,
+    { onlyLooks = false } = {},
   ): Promise<Shown<SuggestionDetails> | undefined> {
     const { said } = asked;
     // They dropped what they answered, so nothing is left to decide.
     if (asked.version !== undefined && !said) return undefined;
-    const found = await (said ? readAnswered(asked, said) : readWaiting(asked));
+    const found = await (said
+      ? readAnswered(asked, said)
+      : readWaiting(asked, onlyLooks));
     const { before = "", fits = [], version } = found ?? {};
     const [first, ...others] = fits;
     if (!first) return undefined;
@@ -617,6 +629,22 @@ export function suggestionsFor(home: Home) {
 
   const decision = {
     show,
+    told({ title, words, choices = [], details }) {
+      const { theirName, before = "", suggestions = [] } = details ?? {};
+      const name = theirName ? `, called ${quoted(theirName, MOST_TOLD)}` : "";
+      const whys =
+        choices.length > 0 ? choices.map((one) => one.words) : [words];
+      const each = suggestions.map(({ after }, index) => {
+        const why = whys[index];
+        const what = changeInShort(before, after);
+        return why ? `${what} Why: ${quoted(why, MOST_TOLD)}` : what;
+      });
+      const all =
+        each.length > 1
+          ? each.map((one, index) => `Choice ${index + 1}: ${one}`)
+          : each;
+      return { summary: `${title}${name}. ${all.join(" ")}` };
+    },
     stillCounts,
     async yes(asked) {
       const [id, ...others] = seen(asked);

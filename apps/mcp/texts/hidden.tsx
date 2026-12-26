@@ -15,17 +15,22 @@ const PARTS = new RegExp(
 export const count = (many: number, one: string) =>
   `${many.toLocaleString("en")} ${one}${many === 1 ? "" : "s"}`;
 
-/** Such as "U+202E", for the first few. */
-export function codesOf(text: string): string {
-  const codes = Array.from(
+const allCodesOf = (text: string): string[] =>
+  Array.from(
     text,
     (character) =>
       `U+${character.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0")}`,
   );
+
+/** Such as "U+202E", for the first few. */
+export function codesOf(text: string): string {
+  const codes = allCodesOf(text);
   return codes.slice(0, 4).join(" ") + (codes.length > 4 ? " ..." : "");
 }
 
-function explain(found: Record<string, string | undefined>) {
+type Groups = Record<string, string | undefined>;
+
+function explain(found: Groups) {
   const { hidden, stacked, spaces, lines } = found;
   if (hidden) {
     const many = Array.from(hidden).length;
@@ -41,6 +46,28 @@ export const hasHidden = (text: string): boolean =>
   Array.from(text.matchAll(PARTS)).some(
     ({ groups }) => !!groups?.hidden || !!groups?.stacked,
   );
+
+/**
+ * The text so that nothing in it is out of sight: what can't be seen as its
+ * codes, such as "[U+200B U+200B]", and of all of it, because a whole message
+ * fits into such characters. One also fits into gaps, so each is made of plain
+ * spaces, and is only told by its size where it's told so on a page. For what
+ * somebody has to see in full before an agent gets it: both get this one.
+ */
+export const spelledOut = (text: string): string =>
+  text
+    .replaceAll("\r\n", "\n")
+    .replaceAll("\t", "    ")
+    .replaceAll(/\p{Zs}/gu, " ")
+    .replaceAll(/ +$/gm, "")
+    .replaceAll(PARTS, (found, ...rest) => {
+      const { hidden, stacked, lines, ...others } = rest.at(-1) as Groups;
+      const unseen = hidden || stacked;
+      if (unseen) return `[${allCodesOf(unseen).join(" ")}]`;
+      const explanation = explain({ lines, ...others });
+      if (!explanation) return found;
+      return lines ? `\n[${explanation}]\n` : `[${explanation}]`;
+    });
 
 /** The text, with a mark in place of everything that could fool a reader. */
 export function markUp(text: string): ReactNode[] {
