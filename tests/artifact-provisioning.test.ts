@@ -11,6 +11,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { cloudflare } from "@agent-tools/cloudflare";
 import { ARTIFACT_VARIABLES } from "@agent-tools/vercel/artifact-variables";
+import { OPTIONAL_SCOPES, TOOL_SCOPES } from "../packages/cloudflare/scopes";
 import { startInProcess } from "./app-in-process";
 import { addAgent, requestIn } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
@@ -31,7 +32,6 @@ const GROUP = "Workers R2 Storage Bucket Item Write";
 const ARTIFACT_SCOPES = [
   "account-api-tokens.write",
   "workers-r2-bucket-item.write",
-  "workers-r2.metadata_read",
 ];
 const TARGETS = ["production", "preview", "development"];
 const CF_CONNECTOR = "fake-cloudflare-connector-token";
@@ -486,7 +486,12 @@ afterAll(async () => {
 });
 
 const saveCloudflare = (accessToken = CF_CONNECTOR) =>
-  app.saveConnection(OWNER, "cloudflare", { accessToken });
+  app.saveConnection(OWNER, "cloudflare", {
+    accessToken,
+    grantedScopes: ["zone.read", "workers-r2.read", ...ARTIFACT_SCOPES].join(
+      " ",
+    ),
+  });
 
 beforeEach(async () => {
   fake = fakeProviders();
@@ -773,7 +778,7 @@ test("missing Cloudflare consent names the grants and existing variables refuse 
     ok: false,
     error: {
       code: "unauthorized",
-      message: expect.stringContaining("Account API Tokens Write"),
+      message: expect.stringContaining("Account API Tokens Edit"),
     },
   });
   fake.state.missingTokenGrant = false;
@@ -800,12 +805,20 @@ test("Cloudflare reconnect asks for token creation only when enabled and names a
   const scopesOf = (address: string) =>
     new URL(address).searchParams.get("scope")?.split(" ") ?? [];
   const baseScopes = scopesOf(await connection.signInPage(client, ask));
-  expect(baseScopes.filter((scope) => ARTIFACT_SCOPES.includes(scope))).toEqual(
-    [],
-  );
+  const regularScopes = [
+    ...Object.keys(TOOL_SCOPES),
+    ...Object.keys(OPTIONAL_SCOPES),
+  ];
+  expect(baseScopes).toEqual([...regularScopes, "offline_access"]);
+  expect(baseScopes).toContain("workers-r2.read");
+  expect(baseScopes).not.toContain("workers-r2.metadata_read");
   const provisioning = { ...client, settings: { provisionArtifacts: "yes" } };
   const scopes = scopesOf(await connection.signInPage(provisioning, ask));
-  expect(scopes).toEqual(expect.arrayContaining(ARTIFACT_SCOPES));
+  expect(scopes).toEqual([
+    ...regularScopes,
+    ...ARTIFACT_SCOPES,
+    "offline_access",
+  ]);
   const revoked: string[] = [];
   let omitScope = false;
   const exchange = async (
@@ -841,7 +854,7 @@ test("Cloudflare reconnect asks for token creation only when enabled and names a
     requestedScope: scopes.join(" "),
   };
   await expect(connection.exchange(client, answer)).rejects.toThrow(
-    "Account API Tokens Write",
+    "Account API Tokens Edit and Workers R2 Storage Bucket Item Edit",
   );
   expect(revoked).toEqual(["refresh", CF_CONNECTOR]);
   revoked.length = 0;
