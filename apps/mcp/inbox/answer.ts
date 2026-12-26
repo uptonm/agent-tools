@@ -155,9 +155,13 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
     item = await readExact(userId, input);
   }
   await checkAsker(item, agentId);
-  const exact = JSON.stringify(item.exact);
   const { decision } = input;
   const text = textOf(input);
+  // Choice labels can repeat. Keep the exact selection with the snapshot.
+  const exact = JSON.stringify({
+    ...item.exact,
+    ...(decision === "choice" && { selectedChoice: text }),
+  });
 
   const audit =
     (answer: string): SaveDelegation =>

@@ -32,7 +32,7 @@ import { note } from "../server/note";
 import { type CallSummary, describeCall } from "./describe-call";
 import { type Allowed, findAllowed } from "./look";
 
-/** The one place where the owner's decisions are carried out. Whoever calls this has checked that it's the owner. */
+/** Carries out approvals from the owner's page or the delegated answer gateway. */
 
 /** Without its end, the agent only hears that the call may have run. So one hiccup of the database mustn't lose it. */
 const TRIES_TO_FINISH = 5;

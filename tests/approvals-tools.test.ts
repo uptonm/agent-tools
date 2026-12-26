@@ -1496,6 +1496,9 @@ test("a service choice and an owner task use the answers their pages offer", asy
   const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
   const [audit] = await delegatedAnswers(OWNER, id);
   expect(audit?.answer).toBe("Keep it private");
+  expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({
+    selectedChoice: "decline",
+  });
   expect(audit?.context).not.toContain("Only the service gets this state.");
 
   const task = await write({
