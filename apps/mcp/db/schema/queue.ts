@@ -71,7 +71,11 @@ export const tasks = pgTable(
     issueId: text("issue_id").notNull(),
     /** Says which text the yes is for. `queue/text.ts` makes it. */
     version: text("version").notNull(),
-    labels: json("labels").$type<TaskLabelState>(),
+    /** The text version travels with the labels, including across a rollback to an app that only updates version. */
+    labels: json("labels").$type<{
+      readonly version: string;
+      readonly state: TaskLabelState;
+    }>(),
     /** Linear's ID of the project that it was in. In another one, the yes doesn't count. */
     plan: text("plan").notNull(),
     approvedAt: time("approved_at").notNull(),
