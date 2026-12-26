@@ -112,6 +112,25 @@
   display: block;
 }
 
+.delegated {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-4);
+}
+
+.delegateLine {
+  display: flex;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.delegated > :global(.untrusted.line) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: pre-wrap;
+}
+
 .rowMeta,
 .from {
   display: flex;

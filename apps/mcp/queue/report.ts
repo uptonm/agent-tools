@@ -610,7 +610,7 @@ function noticeOf(tasks: number, name: string, repo: string) {
 
 /**
  * Puts a plan in front of the owner, as a request in Approvals. Asking twice
- * for the same plan makes one request, and no agent can answer it.
+ * for the same plan makes one request. The approval gateway checks who may answer it.
  *
  * With a repo, the project doesn't have to be in the queue: the owner's yes
  * then puts it there. Until then nothing of it is saved in their settings.
