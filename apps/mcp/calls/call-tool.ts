@@ -1,6 +1,7 @@
 import {
   ServiceAsks,
   type TerminalQuestion,
+  type Tool,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
@@ -12,6 +13,7 @@ import type { Via } from "../db/schema/activity";
 import { attempt } from "../server/attempt";
 import { heardBy } from "./heard";
 import { knownName, listedTool, logged } from "./log-call";
+import { withReturnedFile } from "./returned-file";
 import { type FoundTool, findTool, runTool } from "./run-tool";
 import {
   type Answered,
@@ -52,6 +54,7 @@ export async function callTool(
   let hear = (result: ToolResult) => result;
   /** The request that the owner decides about, if this call made one or found one. */
   let approvalId: string | undefined;
+  let tool: Tool | undefined;
 
   const result = await logged(caller, via, name, input, async () => {
     let question: TerminalQuestion | undefined;
@@ -108,6 +111,7 @@ export async function callTool(
           throw new ToolError("not_allowed", AGENTS_ONLY);
         throw notAllowed(caller, name);
       }
+      tool = found.tool;
       return caller.kind === "agent"
         ? runForAgent(caller, found)
         : runForMachine(caller, found);
@@ -117,6 +121,7 @@ export async function callTool(
     return { result: { ...result, error }, approvalId };
   });
   const heard = hear(result);
+  if (via === "cli" && tool && heard.ok) return withReturnedFile(tool, heard);
   // A CLI waits for the owner by itself, so it gets the request apart from the words.
   const waits =
     via === "cli" && !heard.ok && heard.error.code === "approval_required";

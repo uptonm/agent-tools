@@ -7,7 +7,7 @@ const KEY =
 const SERVICE_TOKEN =
   /\b(?:gh[pousr]_[\w]+|github_pat_[\w]+|(?:sk|pk)_(?:test|live)_[\w]+|xox[a-z]-[\w-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+|lin_api_[\w]+|ya29\.[\w.-]+|AIza[\w-]{20,}|[\w-]{24}\.[\w-]{6}\.[\w-]{27,})\b/g;
 const DISCORD_WEBHOOK =
-  /https?:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+/gi;
+  /(?:https?:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com)?(?:\/api(?:\/v\d+)?)?\/webhooks\/\d+\/[\w-]+/gi;
 const QUERY_SECRET = /^(?:sig|signature|x-amz-signature)$/i;
 const ASSIGNMENT =
   /(["']?)(?<![\w-])([\w-]+)\1(\s*[:=]\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;}&<>"']+)/g;
@@ -62,6 +62,7 @@ export function hideApiText(text: string, redactions: Redactions): string {
     .reduce(
       (rest, value) =>
         rest
+          .replaceAll(JSON.stringify(value).slice(1, -1), HIDDEN)
           .replaceAll(value, HIDDEN)
           .replaceAll(encoded(value), HIDDEN)
           .replaceAll(

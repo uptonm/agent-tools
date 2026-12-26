@@ -1,11 +1,18 @@
 import { type CatalogTool, ToolError } from "@agent-tools/internal";
 import { agent } from "./agent";
 import { isAgentToken } from "./agent-token";
+import { callFromSearch, findFromCli } from "./api-tools";
 import { answer, waitForApproval } from "./approval";
-import { parseFlags } from "./args";
+import { parseFlags, readFlags } from "./args";
 import { complete, completion } from "./completion";
-import { fileBytes, saveFile } from "./files";
-import { commandOf, overview, serviceHelp, toolHelp } from "./help";
+import { printToolOutput, readPiped } from "./files";
+import {
+  commandHelp,
+  commandOf,
+  overview,
+  serviceHelp,
+  toolHelp,
+} from "./help";
 import { callTool, getConnectorStatuses, getWho } from "./hosted-app";
 import { login } from "./login";
 import { callMachineTool, machineCatalog } from "./machine-tools";
@@ -18,14 +25,6 @@ import { upgrade } from "./upgrade";
 import { version } from "./version";
 import { who } from "./who";
 
-/** Text piped into the CLI. */
-async function readPiped(): Promise<string> {
-  if (process.stdin.isTTY) {
-    throw new ToolError("invalid_input", "Pipe the text for - in.");
-  }
-  return Bun.stdin.text();
-}
-
 async function status(saved: SavedLogin): Promise<void> {
   const statuses = await getConnectorStatuses(saved);
   console.log(JSON.stringify(statuses, null, 2));
@@ -36,18 +35,6 @@ async function status(saved: SavedLogin): Promise<void> {
   if (isBroken) process.exitCode = 1;
 }
 
-/** Prints what a tool returned. A file is saved, or printed alone. */
-async function print(
-  tool: Pick<CatalogTool, "returnsFile"> | undefined,
-  output: unknown,
-  { out, stdout }: { out?: unknown; stdout?: unknown } = {},
-): Promise<void> {
-  if (!tool?.returnsFile) return console.log(JSON.stringify(output, null, 2));
-  if (stdout) return void (await Bun.write(Bun.stdout, fileBytes(output)));
-  const file = await saveFile(output, out?.toString());
-  console.log(JSON.stringify(file, null, 2));
-}
-
 /** Calls a tool with what the flags say, then prints or saves what it returns. */
 async function runTool(
   tool: CatalogTool,
@@ -55,22 +42,21 @@ async function runTool(
   call: (input: Record<string, unknown>) => Promise<unknown>,
 ): Promise<void> {
   const values = await parseFlags(tool, flags, readPiped);
-  if (!tool.returnsFile) return print(tool, await call(values));
+  if (!tool.returnsFile) return printToolOutput(false, await call(values));
   const { out, stdout, ...input } = values;
-  return print(tool, await call(input), { out, stdout });
+  return printToolOutput(true, await call(input), { out, stdout });
 }
 
 /** `agent-tools answer <request>`: what became of a call that the owner had to approve first. */
 async function answerLater(argv: string[]): Promise<void> {
   const saved = await readLogin();
   if (!saved) throw new ToolError("signed_out", signedOut());
-  return answer(saved, argv, async (name, output, to) => {
-    const tools = await fetchCatalog(saved);
-    return print(
-      tools.find((tool) => tool.name === name),
-      output,
-      to,
-    );
+  return answer(saved, argv, async (name, { output, returnsFile }, to) => {
+    const hasFile =
+      returnsFile ??
+      (await fetchCatalog(saved)).find((tool) => tool.name === name)
+        ?.returnsFile;
+    return printToolOutput(hasFile, output, to);
   });
 }
 
@@ -125,29 +111,43 @@ async function withUnnamedsPage(
 export async function run(given: string[]): Promise<void> {
   // First of all: from here on, a call that names an agent only ever gets that agent's own sign-in.
   const argv = takeNamedAgent(given);
-  // A name that's set but can't be one ends every command here, also one that needs no sign-in.
-  namedAgent();
   const [service, action, ...flags] = argv;
-  // Not `complete`: it gets the words of a command that's half typed, and sends nothing as anybody.
+  const args = argv.slice(1);
+  // The completion protocol receives the literal words of a command being typed.
   if (service !== "complete") refuseLateName(argv);
-  if (service === "login") return login(argv.slice(1));
-  if (service === "agent") return agent(argv.slice(1));
-  if (service === "who") return who();
-  if (service === "answer") return answerLater(argv.slice(1));
+  const command = service === "--version" ? "version" : service;
+  if (command && args.includes("--help")) {
+    const help = commandHelp(command, action);
+    if (help) return console.log(help);
+  }
+  // An invalid agent name must never let a call fall through to the owner's sign-in.
+  namedAgent();
+  if (service === "login") return login(args);
+  if (service === "agent") return agent(args);
+  if (service === "who") {
+    readFlags(args, {});
+    return who();
+  }
+  if (service === "find-tools") return findFromCli(args);
+  if (service === "call-tool") return callFromSearch(args);
+  if (service === "answer") return answerLater(args);
   if (service === "serve") {
     // Loaded only here: it holds every connector for the devices at home, and doubles the time to start.
     const { serve } = await import("./serve");
-    return serve(argv.slice(1));
+    return serve(args);
   }
   if (service === "home-connection") {
     const { homeConnection } = await import("./home-connection");
-    return homeConnection(argv.slice(1));
+    return homeConnection(args);
   }
-  if (service === "completion") return completion(argv.slice(1));
-  if (service === "complete") return complete(argv.slice(1));
-  if (service === "skill") return skill(argv.slice(1));
-  if (service === "upgrade") return upgrade();
-  if (service === "version" || service === "--version") return version();
+  if (service === "completion") return completion(args);
+  if (service === "complete") return complete(args);
+  if (service === "skill") return skill(args);
+  if (command === "upgrade" || command === "version") {
+    readFlags(args, {});
+    return command === "upgrade" ? upgrade() : version();
+  }
+  if (command === "status") readFlags(args, {});
 
   const find = (tools: CatalogTool[]) =>
     tools.find((tool) => {
@@ -191,9 +191,14 @@ export async function run(given: string[]): Promise<void> {
     return console.log(help);
   }
   if (wantsHelp) return console.log(toolHelp(tool));
-  return runTool(tool, flags, (input) =>
-    callTool(saved, tool.name, input, askPerson, (request) =>
-      waitForApproval(saved, request),
-    ),
-  );
+  return runTool(tool, flags, async (input) => {
+    const { output } = await callTool(
+      saved,
+      tool.name,
+      input,
+      askPerson,
+      (request) => waitForApproval(saved, request),
+    );
+    return output;
+  });
 }

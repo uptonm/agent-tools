@@ -20,7 +20,10 @@ import {
   type DecisionKind,
   NotAgain,
   NotNow,
+  type Shown,
+  type Told,
 } from "../decisions/kind";
+import { quoted } from "../notify/quoted";
 import { knownRepo } from "../repo-texts/for-agents";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
@@ -46,6 +49,9 @@ const changedSince = (what: string) =>
     `${what} has changed since you looked. Look at it once more.`,
     "ours",
   );
+
+/** As many characters of a worker's words, or of a name, as a list has room for. */
+const MOST_TOLD = 300;
 
 /** A model of the owner's order, as the page names it. */
 export interface PlanModel {
@@ -185,6 +191,18 @@ export const startPlan: DecisionKind<PlanToStart> = {
     return { title: "Start this plan?", line: "Plan", version, details };
   },
 
+  told({ title, details }) {
+    if (!details) return { summary: title };
+    const { plan, repo, adds, tasks } = details;
+    const many = tasks.length === 1 ? "1 task" : `${tasks.length} tasks`;
+    const isNew = adds ? " The project isn't in the queue yet." : "";
+    return {
+      summary: `Start the plan ${quoted(plan, MOST_TOLD)} in ${repo}, with ${many}.${isNew}`,
+      // Only for a request from before it was kept who asked.
+      by: "An agent or the owner. Nobody noted which.",
+    };
+  },
+
   async yes(asked) {
     const now = await planOf(asked);
     // Nothing waits any more: this yes was saved before.
@@ -216,6 +234,19 @@ export interface RunWords {
   readonly task: string;
   /** In the order of the tries. The words are the worker's, and nobody approved them. */
   readonly tries: readonly { readonly model: string; readonly words: string }[];
+}
+
+/** The last thing that was said, and by which model. */
+function toldByWorker(
+  { title, details }: Shown<RunWords>,
+  who: "worker" | "reader",
+): Told {
+  const last = details?.tries.at(-1);
+  if (!last) return { summary: title };
+  return {
+    summary: `${title}: ${quoted(last.words, MOST_TOLD)}`,
+    by: `A ${who} of the queue, on ${last.model}`,
+  };
 }
 
 /** A run whose own words wait for the owner. One that waits for a request has that in Approvals, and no question. */
@@ -293,6 +324,8 @@ export const runAsks: DecisionKind<RunWords> = {
     };
   },
 
+  told: (shown) => toldByWorker(shown, "worker"),
+
   no: (asked, wrote) => sendAnswer(asked, wrote, false),
 };
 
@@ -336,6 +369,8 @@ export const failedTwice: DecisionKind<RunWords> = {
     };
   },
 
+  told: (shown) => toldByWorker(shown, "worker"),
+
   async yes(asked) {
     const now = await failedOf(asked);
     // Nothing left to decide: it was answered before.
@@ -378,6 +413,8 @@ export const readTwice: DecisionKind<RunWords> = {
     };
   },
 
+  told: (shown) => toldByWorker(shown, "reader"),
+
   no: (asked, wrote) => sendAnswer(asked, wrote, true),
 };
 
@@ -407,6 +444,10 @@ export const planPaused: DecisionKind<PausedPlan> = {
       details: { task, pullRequest, why },
     };
   },
+
+  told: ({ title, details }) => ({
+    summary: details ? `${title}: ${details.pullRequest}` : title,
+  }),
 
   async yes({ userId, about }) {
     const run = await findRun(userId, about);
@@ -449,6 +490,10 @@ export const mergeYourself: DecisionKind<ToMerge> = {
       },
     };
   },
+
+  told: ({ title, details }) => ({
+    summary: details ? `${title}: ${details.pullRequest}` : title,
+  }),
 
   async no({ userId, about, version }) {
     const run = await findRun(userId, about);

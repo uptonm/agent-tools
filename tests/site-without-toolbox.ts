@@ -9,7 +9,7 @@ const [command = "", id = ""] = process.argv.slice(2);
 const agents = await import("../apps/mcp/db/agents");
 const presets = await import("../apps/mcp/db/presets");
 const { callTool } = await import("../apps/mcp/calls/call-tool");
-const { listWaiting } = await import("../apps/mcp/approvals/decide");
+const { listWaiting } = await import("../apps/mcp/approvals/look");
 const { toolboxes } = await import("../apps/mcp/toolboxes");
 const { connectAs } = await import("./mcp-caller");
 
