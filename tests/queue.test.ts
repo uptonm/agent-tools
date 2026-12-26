@@ -5083,3 +5083,47 @@ test("a delegated agent resumes a worker with the original question, task, and e
     answer: input.text,
   });
 });
+
+test("neither worker on a failed try can give its own task two more attempts", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const workers = [await unnamed(), await unnamed()];
+  for (const worker of workers) {
+    const run = await runOf(gate);
+    ok(
+      await worker.call(REPORT, {
+        run: run.id,
+        is: "failed",
+        words: "The hinge is welded.",
+      }),
+    );
+    expect((await app.findRun(OWNER, run.id))?.agentId).toBe(worker.agentId);
+  }
+  const [failed] = await waiting(FAILED_TWICE);
+  const id = failed?.id ?? "";
+  const { seen } = await toldOf(id);
+  const input = { id, seen, decision: "yes", confirm: true };
+  for (const agentId of [...workers.map((worker) => worker.agentId), muse]) {
+    await app.changePermissions(
+      OWNER,
+      agentId,
+      { tool: "approvals_get_approval", setting: "allow" },
+      { tool: "approvals_list_pending", setting: "allow" },
+      { tool: "approvals_answer", setting: "allow" },
+    );
+  }
+  for (const { agentId } of workers) {
+    const actor = await app.findAgent(OWNER, agentId);
+    if (!actor) throw new Error("No worker agent.");
+    expect(await callAs(actor, "approvals_answer", input)).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("request you made yourself"),
+    });
+  }
+  expect(await statesOf()).toEqual(["failed", "failed"]);
+  const other = await app.findAgent(OWNER, muse);
+  if (!other) throw new Error("No delegated agent.");
+  expect((await callAs(other, "approvals_answer", input)).isError).toBeFalsy();
+  await settle();
+  expect((await runOf(gate)).attempt).toBe(1);
+});

@@ -1,5 +1,11 @@
 import { type Tool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
+import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
+import { maySeeApprovalPreview } from "../approvals/describe-access";
+import {
+  type Description,
+  describeSavedCall,
+} from "../approvals/describe-call";
 import { exactCall, inputsOf } from "../approvals/exact-call";
 import { actionOf, findWaiting, isLate } from "../approvals/look";
 import { findShownTool, titleShown } from "../calls/run-tool";
@@ -21,6 +27,7 @@ import {
   openUnaccepted,
   readUnaccepted,
 } from "../repo-texts/unaccepted";
+import { attempt } from "../server/attempt";
 import { ownAddress } from "../server/own-address";
 import { lengthOf } from "../server/time";
 import { beginningOf, changeInShort } from "../texts/in-short";
@@ -311,21 +318,25 @@ async function inFull(userId: string, id: string) {
   if (!z.uuid().safeParse(id).success) return specInFull(userId, id);
   const found = await findWaiting(userId, id);
   if (found) {
-    const { request, tool } = found;
+    const { request, tool, allowed } = found;
     const { question } = request;
     return {
       source: "call" as const,
       request,
+      allowed,
       revision: request.revision,
       approval: {
         ...(await requestItem(request, tool)),
         call: exactCall(request, tool),
         ...(question && {
-          serviceChoices: question.choices.map(({ value, label, isNo }) => ({
-            id: value,
-            label,
-            isNo,
-          })),
+          serviceChoices: question.choices.map(
+            ({ value, label, isNo, isLasting }) => ({
+              id: value,
+              label,
+              isNo,
+              isLasting,
+            }),
+          ),
         }),
       },
     };
@@ -369,15 +380,87 @@ export async function approvalToAnswer(userId: string, id: string) {
   return { ...found, exact, seen };
 }
 
-/** One of them with all of its words. */
-export async function getApproval(userId: string, id: string) {
-  const found = await approvalToAnswer(userId, id);
-  if (found)
-    return {
-      approval: { ...found.approval, ...(found.seen && { seen: found.seen }) },
-    };
-  throw new ToolError(
-    "not_found",
-    "Nothing with this ID waits for the owner. They may have answered it, or its time was over. approvals_list_pending says what waits now.",
+export type ToolApproval = Extract<
+  NonNullable<Awaited<ReturnType<typeof approvalToAnswer>>>,
+  { source: "call" }
+>;
+
+/** Wrap the owner's proof without sending its hash of the unredacted input. */
+export function describedApproval(
+  found: ToolApproval,
+  description: Description,
+) {
+  const { seen: ownerSaw, ...shown } = description;
+  const { aboutLasting } = found.request.question ?? {};
+  return {
+    shown: { ...shown, ...(aboutLasting && { aboutLasting }) },
+    seen: digestOf("delegated-call", found.seen ?? null, ownerSaw),
+  };
+}
+
+export async function describeApproval(found: ToolApproval, depth = 0) {
+  return describedApproval(
+    found,
+    await describeSavedCall(found.request, found.allowed, depth),
   );
+}
+
+/** One of them with all of its words. A preview can itself be an Approvals read on Ask. */
+export async function getApproval(
+  userId: string,
+  id: string,
+  agentId?: string,
+  depth = 0,
+) {
+  const found = await approvalToAnswer(userId, id);
+  if (!found) {
+    throw new ToolError(
+      "not_found",
+      "Nothing with this ID waits for the owner. They may have answered it, or its time was over. approvals_list_pending says what waits now.",
+    );
+  }
+  const { approval, seen } = found;
+  if (
+    found.source !== "call" ||
+    !(await maySeeApprovalPreview(userId, agentId))
+  ) {
+    return { approval: { ...approval, ...(seen && { seen }) } };
+  }
+  const seenToDeny = seen;
+  if (found.request.tool === DELEGATED_ANSWER_TOOL) {
+    return {
+      approval: {
+        ...approval,
+        seenToDeny,
+        previewProblem:
+          "Only the owner can decide a request to answer approvals.",
+      },
+    };
+  }
+  if (depth >= 5) {
+    return {
+      approval: {
+        ...approval,
+        seenToDeny,
+        previewProblem:
+          "This call depends on too many other previews to show here.",
+      },
+    };
+  }
+  let described: ReturnType<typeof describedApproval> | undefined;
+  const looked = await attempt(async () => {
+    described = await describeApproval(found, depth + 1);
+  }, found.request.tool);
+  if (!looked.ok) {
+    const problem = looked.error.message.split(/\r?\n/u, 1)[0];
+    return { approval: { ...approval, seenToDeny, previewProblem: problem } };
+  }
+  return {
+    approval: {
+      ...approval,
+      ...described?.shown,
+      seenToDeny,
+      seen: described?.seen,
+    },
+  };
 }

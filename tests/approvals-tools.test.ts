@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
 import {
@@ -7,6 +15,7 @@ import {
   ServiceAsks,
   type Setting,
   type Tool,
+  ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
@@ -1271,10 +1280,20 @@ const setAnswer = (id = akira, setting: Setting = "allow") =>
   app.changePermissions(OWNER, id, { tool: ANSWER, setting });
 
 async function press(id: string, decision: string, text?: string) {
-  const { seen } = await get(id);
+  const approval = await get(id);
+  const choices = approval.serviceChoices as
+    | { id: string; isNo: boolean }[]
+    | undefined;
+  const denies =
+    decision === "no" ||
+    (decision === "choice" &&
+      choices?.some(({ id, isNo }) => isNo && id === text));
   return {
     id,
-    seen,
+    seen:
+      (denies ? approval.seenToDeny : approval.seen) ??
+      approval.seenToDeny ??
+      approval.seen,
     decision,
     ...(text !== undefined && { text }),
     confirm: true,
@@ -1511,4 +1530,153 @@ test("a service choice and an owner task use the answers their pages offer", asy
   expect(JSON.parse(response.text)).toMatchObject({
     messages: [expect.objectContaining({ state: "done" })],
   });
+});
+
+/** A preview with a deliberately changing underlying service and a counted write. */
+function changingPreview() {
+  const tool = connectors
+    .find(({ service }) => service === "linear")
+    ?.tools.find(({ name }) => name === "linear_comment_on_issue");
+  if (!tool?.describe) throw new Error("Missing Linear tool");
+  let current = "The private first version.";
+  let unavailable = false;
+  const describe = spyOn(tool, "describe").mockImplementation(async () => {
+    if (unavailable)
+      throw new ToolError("upstream", "Cannot check the issue.\nTry again.");
+    return { preview: current, action: "Comment on this issue" };
+  });
+  const run = spyOn(tool, "run").mockResolvedValue({ done: true });
+  return {
+    run,
+    describe,
+    change(text: string) {
+      current = text;
+    },
+    fail() {
+      unavailable = true;
+    },
+    restore() {
+      describe.mockRestore();
+      run.mockRestore();
+    },
+  };
+}
+
+test("only answer grants see the preview, and a changed preview refuses the yes before running", async () => {
+  const service = changingPreview();
+  try {
+    const id = await comment();
+    service.describe.mockClear();
+    expect(await get(id)).not.toHaveProperty("preview");
+    expect(service.describe).not.toHaveBeenCalled();
+    const blind = await press(id, "yes");
+    await app.changePermissions(OWNER, akira, { tool: ANSWER, setting: "ask" });
+    expect(await get(id)).toMatchObject({
+      preview: "The private first version.",
+    });
+    await setAnswer();
+
+    // A token from the ordinary read doesn't approve even an unchanged preview.
+    expect(await viaMcp(blind)).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("changed"),
+    });
+    const input = await press(id, "yes");
+    service.change("The private second version.");
+    expect(await viaMcp(input)).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("changed"),
+    });
+    expect(service.run).not.toHaveBeenCalled();
+    expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
+
+    const fresh = await press(id, "yes");
+    expect((await viaMcp(fresh)).isError).toBeFalsy();
+    expect(service.run).toHaveBeenCalledTimes(1);
+    const { delegatedAnswers } = await import(
+      "../apps/mcp/db/approval-answers"
+    );
+    const [audit] = await delegatedAnswers(OWNER, id);
+    expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({
+      action: "Comment on this issue",
+      preview: "The private second version.",
+    });
+    const receipt = await callAs(await callerOf(muse), "get_approval_result", {
+      request: id,
+    });
+    expect(receipt.text).toContain("answeredForOwner");
+    expect(receipt.text).not.toContain("The private second version.");
+  } finally {
+    service.restore();
+  }
+});
+
+test("when the preview fails the call still waits and can be denied", async () => {
+  const service = changingPreview();
+  try {
+    const id = await comment();
+    await setAnswer();
+    service.fail();
+    const read = await get(id);
+    expect(read).not.toHaveProperty("seen");
+    expect(read).toMatchObject({
+      previewProblem: "Cannot check the issue.",
+      seenToDeny: expect.any(String),
+    });
+    expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
+    expect((await viaMcp(await press(id, "no"))).isError).toBeFalsy();
+    expect((await app.readRequest(OWNER, id))?.status).toBe("denied");
+    expect(service.run).not.toHaveBeenCalled();
+  } finally {
+    service.restore();
+  }
+});
+
+test("a delegated yes sees the answer that an approved read would release, and the read loses its preview when its grant is removed", async () => {
+  const service = changingPreview();
+  try {
+    const target = await comment();
+    await setAnswer(muse);
+    await app.changePermissions(OWNER, muse, ...reads("ask"));
+    const read = requestIn(await callOf(muse, GET, { id: target }));
+    await setAnswer();
+    const before = await get(read);
+    expect(before).toMatchObject({
+      preview: expect.stringContaining(COMMENT.split("\n")[0] ?? ""),
+      answer: {
+        approval: {
+          id: target,
+          preview: "The private first version.",
+          call: { input: { body: COMMENT } },
+        },
+      },
+    });
+    service.change("The private second version.");
+    expect(
+      await viaMcp({
+        id: read,
+        seen: before.seen,
+        decision: "yes",
+        confirm: true,
+      }),
+    ).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("changed"),
+    });
+    expect((await app.readRequest(OWNER, read))?.status).toBe("waiting");
+    expect((await viaMcp(await press(read, "yes"))).isError).toBeFalsy();
+
+    await setAnswer(muse, "off");
+    const response = await callAs(await callerOf(muse), "get_approval_result", {
+      request: read,
+    });
+    expect(JSON.parse(response.text)).toMatchObject({
+      approval: { id: target },
+    });
+    expect(response.text).not.toContain("The private second version.");
+    expect(response.text).not.toContain("seenToDeny");
+    expect(service.run).not.toHaveBeenCalled();
+  } finally {
+    service.restore();
+  }
 });

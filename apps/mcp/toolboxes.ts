@@ -49,7 +49,12 @@ export interface OwnToolbox {
   readonly answerToShow?: (
     tool: string,
     input: unknown,
-    about: { readonly userId: string; readonly request: string | undefined },
+    about: {
+      readonly userId: string;
+      readonly agentId: string | undefined;
+      readonly request: string | undefined;
+      readonly depth: number;
+    },
   ) => Promise<unknown>;
   readonly tools: readonly Tool[];
 }

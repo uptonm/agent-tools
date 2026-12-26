@@ -1,6 +1,7 @@
 import { delegatedAnswer } from "../db/approval-answers";
 import { findAsked, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
+import { originalRequest } from "./delegation";
 
 /** What somebody else than the owner and the agent may know of a request. */
 export interface Asked {
@@ -33,7 +34,14 @@ export async function answerForRequester(
   agentId: string | null,
 ) {
   const activityId = asked?.delegatedActivityId;
-  return activityId && asked.agentId === agentId
-    ? delegatedAnswer(userId, activityId)
-    : undefined;
+  const answer =
+    activityId && asked.agentId === agentId
+      ? await delegatedAnswer(userId, activityId)
+      : undefined;
+  return (
+    answer && {
+      ...answer,
+      context: JSON.stringify(originalRequest(answer.context)),
+    }
+  );
 }

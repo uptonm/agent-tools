@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   AnswerOutdated,
   type QuestionChoice,
@@ -11,7 +10,7 @@ import { mayCall } from "../access/may-call";
 import { offersAlwaysAllow } from "../access/permissions";
 import { logged } from "../calls/log-call";
 import { markOutside } from "../calls/outside-text";
-import { type FoundTool, runTool } from "../calls/run-tool";
+import { runTool } from "../calls/run-tool";
 import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
 import type { SaveDelegation } from "../db/approval-answers";
 import {
@@ -29,30 +28,13 @@ import { sendBack } from "../db/send-back";
 import { isCliPlace } from "../db/sign-ins";
 import { attempt } from "../server/attempt";
 import { note } from "../server/note";
-import { type CallSummary, describeCall } from "./describe-call";
+import { type Description, describeSavedCall } from "./describe-call";
 import { type Allowed, findAllowed } from "./look";
 
 /** Carries out approvals from the owner's page or the delegated answer gateway. */
 
 /** Without its end, the agent only hears that the call may have run. So one hiccup of the database mustn't lose it. */
 const TRIES_TO_FINISH = 5;
-
-/** What a call would do as things are now. */
-export interface Description extends CallSummary {
-  /** Stands for all of what the owner was shown. Approving takes it back. */
-  readonly seen: string;
-}
-
-async function describe(
-  { id, input, question }: SavedRequest,
-  found: Allowed,
-): Promise<Description> {
-  const summary = await describeCall(found.caller, found, input, id);
-  const seen = createHash("sha256")
-    .update(JSON.stringify([found.tool.name, input, summary, question]))
-    .digest("hex");
-  return { ...summary, seen };
-}
 
 /**
  * Describes a waiting request, looking everything up again. Undefined when it
@@ -63,7 +45,7 @@ export async function describeRequest(
   request: SavedRequest,
 ): Promise<Description | undefined> {
   const allowed = await findAllowed(request);
-  if (allowed) return describe(request, allowed);
+  if (allowed) return describeSavedCall(request, allowed);
   await endRequest(request.userId, request.id, "cancelled");
 }
 
@@ -147,30 +129,52 @@ async function run(
 async function decide(
   userId: string,
   id: string,
-  seen: string,
+  seen: string | ((description: Description) => boolean),
   /** What to send along, once it's certain that the owner saw this request with this question. */
   answerTo: (request: SavedRequest) => ToolContext["answer"] | "changed",
   start: (
     request: SavedRequest,
-    found: FoundTool,
-  ) => Promise<string | undefined> = startIfAllowed,
+    found: Allowed,
+    description: Description,
+  ) => Promise<string | undefined> = (request, found) =>
+    startIfAllowed(request, found),
+  expectedRevision?: string,
 ): Promise<Decision> {
   await tidyRequests();
   const request = await readRequest(userId, id);
-  if (request?.status !== "waiting") return statusOf(userId, id);
+  if (
+    expectedRevision !== undefined &&
+    request?.revision !== expectedRevision
+  ) {
+    return { status: "changed" };
+  }
+  if (request?.status !== "waiting") {
+    return expectedRevision === undefined
+      ? statusOf(userId, id)
+      : { status: "changed" };
+  }
   const allowed = await findAllowed(request);
   if (!allowed) {
+    if (expectedRevision !== undefined) return { status: "changed" };
     await endRequest(userId, id, "cancelled");
     return statusOf(userId, id);
   }
   if (allowed.caller.isPaused) return { status: "paused" };
-  const { seen: now, answer: shown } = await describe(request, allowed);
-  if (now !== seen) return { status: "changed" };
+  const description = await describeSavedCall(request, allowed);
+  if (
+    typeof seen === "string" ? description.seen !== seen : !seen(description)
+  ) {
+    return { status: "changed" };
+  }
   const answer = answerTo(request);
   if (answer === "changed") return { status: "changed" };
-  const startedAt = await start(request, allowed);
-  if (!startedAt) return whyNotStarted(userId, id);
-  return run(request, allowed, startedAt, answer, shown);
+  const startedAt = await start(request, allowed, description);
+  if (!startedAt) {
+    return expectedRevision === undefined
+      ? whyNotStarted(userId, id)
+      : { status: "changed" };
+  }
+  return run(request, allowed, startedAt, answer, description.answer);
 }
 
 /** A service's own question needs an answer, and not only a yes to the request. */
@@ -201,7 +205,9 @@ export const alwaysAllow = (
   id: string,
   seen: string,
 ): Promise<Decision> =>
-  decide(userId, id, seen, unlessAsked, startAndAlwaysAllow);
+  decide(userId, id, seen, unlessAsked, (request, found) =>
+    startAndAlwaysAllow(request, found),
+  );
 
 /**
  * Answers the service's own question about a request, with one of its choices.
@@ -217,17 +223,24 @@ export async function answerQuestion(
   const isChosen = ({ value }: QuestionChoice) => value === choice;
   const request = await readRequest(userId, id);
   if (request?.question?.choices.find(isChosen)?.isNo) return deny(userId, id);
-  return decide(userId, id, seen, ({ question, questionState }) => {
+  return decide(userId, id, seen, serviceAnswer(choice));
+}
+
+const serviceAnswer =
+  (choice: string) =>
+  ({
+    question,
+    questionState,
+  }: SavedRequest): ToolContext["answer"] | "changed" => {
     if (!question || questionState === undefined) return "changed";
-    if (question.choices.some((each) => isChosen(each) && !each.isNo)) {
+    if (question.choices.some((each) => each.value === choice && !each.isNo)) {
       return { choice, state: questionState };
     }
     throw new ToolError(
       "invalid_input",
       `${question.from} didn't offer that answer. It didn't run.`,
     );
-  });
-}
+  };
 
 /** Always works while a request waits, also with a question or during a pause. */
 export async function deny(userId: string, id: string): Promise<Decision> {
@@ -242,46 +255,52 @@ export async function answerDelegatedRequest(
   request: SavedRequest,
   decision: "yes" | "no" | "always-allow" | "choice",
   choice: QuestionChoice | undefined,
-  save: SaveDelegation,
+  matches: (description: Description) => boolean,
+  save: (description?: Description) => SaveDelegation,
   activityId: string,
 ): Promise<Decision> {
-  const { question, questionState } = request;
   if (decision === "no" || choice?.isNo) {
     const denied = await db().transaction(async (transaction) => {
       if (!(await denySeen(request, transaction, activityId))) return false;
-      await save(transaction);
+      await save()(transaction);
       return true;
     });
     return { status: denied ? "denied" : "changed" };
   }
-  const allowed = await findAllowed(request);
-  if (!allowed) return { status: "changed" };
-  if (allowed.caller.isPaused) return { status: "paused" };
-  if (question && (!choice || questionState === undefined)) {
+  if (request.question && !choice) {
     throw new ToolError(
       "invalid_input",
       "Use one of the service's offered answers.",
     );
   }
-  const verdict = mayCall(allowed.caller, allowed.toolbox, allowed.tool);
-  if (
-    decision === "always-allow" &&
-    !offersAlwaysAllow(verdict === "ask" ? "ask" : undefined, allowed.tool)
-  ) {
-    throw new ToolError("invalid_input", "Always allow is no longer offered.");
-  }
-  const { answer: shown } = await describe(request, allowed);
-  const start =
-    decision === "always-allow" ? startAndAlwaysAllow : startIfAllowed;
-  const startedAt = await start(request, allowed, save, activityId);
-  if (!startedAt) return { status: "changed" };
-  return run(
-    request,
-    allowed,
-    startedAt,
-    choice && questionState !== undefined
-      ? { choice: choice.value, state: questionState }
-      : undefined,
-    shown,
+  return decide(
+    request.userId,
+    request.id,
+    matches,
+    choice ? serviceAnswer(choice.value) : unlessAsked,
+    (current, allowed, description) => {
+      const verdict = mayCall(allowed.caller, allowed.toolbox, allowed.tool);
+      if (decision === "always-allow") {
+        if (
+          !offersAlwaysAllow(
+            verdict === "ask" ? "ask" : undefined,
+            allowed.tool,
+          )
+        ) {
+          throw new ToolError(
+            "invalid_input",
+            "Always allow is no longer offered.",
+          );
+        }
+        return startAndAlwaysAllow(
+          current,
+          allowed,
+          save(description),
+          activityId,
+        );
+      }
+      return startIfAllowed(current, allowed, save(description), activityId);
+    },
+    request.revision,
   );
 }

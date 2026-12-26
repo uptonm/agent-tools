@@ -88,6 +88,8 @@
     "approvals/count",
     "approvals/decide",
     "approvals/delegation",
+    "approvals/describe-access",
+    "approvals/describe-call",
     "approvals/exact-call",
     "approvals/look",
     "calls/run-tool",

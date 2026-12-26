@@ -14,6 +14,8 @@ import { delegatedAnswer } from "../db/approval-answers";
 import { fetchAnswer, HOURS_TO_DECIDE, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { attempt } from "../server/attempt";
+import { GET_APPROVAL_TOOL, originalRequest } from "./delegation";
+import { maySeeApprovalPreview } from "./describe-access";
 
 const inputSchema = z.strictObject({
   request: z.uuid().describe("The request's ID, from the call that asked."),
@@ -43,6 +45,38 @@ const EXPLANATIONS: Record<ApprovalStatus, string> = {
     "The owner approved it, but the server stopped before it had an answer. It may have run, so check before you ask again.",
 };
 
+/** A preview approved earlier is still available only while the agent has its grant. */
+async function withoutRevokedPreview(
+  caller: Caller,
+  name: string,
+  result: ToolResult,
+) {
+  if (name !== GET_APPROVAL_TOOL || !result.ok) return result;
+  const output = Object(result.output);
+  const approval = Object(output.approval);
+  if (
+    !Object.hasOwn(approval, "seenToDeny") ||
+    (caller.kind === "agent" &&
+      (await maySeeApprovalPreview(caller.userId, caller.agentId)))
+  ) {
+    return result;
+  }
+  const {
+    action: _action,
+    preview: _preview,
+    answer: _answer,
+    aboutLasting: _aboutLasting,
+    previewProblem: _problem,
+    seen: _seen,
+    seenToDeny,
+    ...basic
+  } = approval;
+  return {
+    ...result,
+    output: { ...output, approval: { ...basic, seen: seenToDeny } },
+  };
+}
+
 /** What became of a request, and the tool's own result once there is one. Throws what an agent hears instead. */
 async function readAnswer(caller: Caller, input: unknown) {
   if (isStopped(caller)) {
@@ -63,7 +97,13 @@ async function readAnswer(caller: Caller, input: unknown) {
   const found = await findShownTool(tool);
   // What it may read can have changed since it asked.
   const result =
-    found && answer.result ? heardBy(caller, found, answer.result) : undefined;
+    found && answer.result
+      ? await withoutRevokedPreview(
+          caller,
+          tool,
+          heardBy(caller, found, answer.result),
+        )
+      : undefined;
   return {
     status,
     tool,
@@ -87,7 +127,7 @@ export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
       by: delegated.agentName,
       at: delegated.answeredAt.toISOString(),
       text: delegated.answer,
-      request: JSON.parse(delegated.context),
+      request: originalRequest(delegated.context),
     };
     if (!result) {
       return answer

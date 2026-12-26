@@ -383,6 +383,13 @@ async function failedOf({ userId, about }: Pick<Asked, "userId" | "about">) {
  * takes the owner's yes away, so it only starts again with a new one.
  */
 export const failedTwice: DecisionKind<RunWords> = {
+  async askedByAgent(asked, agentId) {
+    return (
+      (await failedOf(asked))?.tries.some((run) => run.agentId === agentId) ??
+      false
+    );
+  },
+
   async show(asked) {
     const now = await failedOf(asked);
     const task = now?.tries[0]?.task;

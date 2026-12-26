@@ -3,6 +3,7 @@ import { isStopped, mayCall } from "../access/may-call";
 import { asLines } from "../approvals/as-lines";
 import { answerDelegatedRequest } from "../approvals/decide";
 import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
+import type { Description } from "../approvals/describe-call";
 import { findShownTool } from "../calls/run-tool";
 import { findAgentWithName, holdPermissions } from "../db/agents";
 import { recordDelegation, type SaveDelegation } from "../db/approval-answers";
@@ -13,7 +14,12 @@ import { askedByAgent } from "../decisions/look";
 import { accept } from "../repo-texts/read";
 import { specsOf } from "../repo-texts/specs";
 import { refreshUnaccepted } from "../repo-texts/unaccepted";
-import { approvalToAnswer } from "./for-agents";
+import {
+  approvalToAnswer,
+  describeApproval,
+  describedApproval,
+  type ToolApproval,
+} from "./for-agents";
 
 export interface AnswerInput {
   readonly id: string;
@@ -40,13 +46,27 @@ const changed = () =>
 const notOffered = () =>
   new ToolError("invalid_input", "That answer isn't offered for this item.");
 
-async function readExact(userId: string, { id, seen }: AnswerInput) {
-  const found = await approvalToAnswer(userId, id);
-  if (!found?.seen || found.seen !== seen) throw changed();
+type Item = NonNullable<Awaited<ReturnType<typeof approvalToAnswer>>>;
+
+const deniesCall = (item: ToolApproval, input: AnswerInput) =>
+  input.decision === "no" ||
+  (input.decision === "choice" &&
+    item.request.question?.choices.some(
+      ({ isNo, value }) => isNo && value === input.text,
+    ));
+
+async function readExact(userId: string, input: AnswerInput, agentId: string) {
+  const found = await approvalToAnswer(userId, input.id);
+  if (!found?.seen) throw changed();
+  await checkAsker(found, agentId);
+  if (
+    (found.source !== "call" || deniesCall(found, input)) &&
+    found.seen !== input.seen
+  ) {
+    throw changed();
+  }
   return found;
 }
-
-type Item = Awaited<ReturnType<typeof readExact>>;
 
 async function checkAsker(item: Item, agentId: string) {
   if (item.source === "call") {
@@ -102,12 +122,17 @@ export async function previewAnswer(
   { userId, calledBy }: ToolContext,
 ) {
   if (!calledBy || !("agentId" in calledBy)) throw notGranted();
-  const item = await readExact(userId, input);
-  await checkAsker(item, calledBy.agentId);
+  const item = await readExact(userId, input, calledBy.agentId);
+  const exact = { ...item.exact };
+  if (item.source === "call" && !deniesCall(item, input)) {
+    const current = await describeApproval(item);
+    if (current.seen !== input.seen) throw changed();
+    Object.assign(exact, current.shown);
+  }
   return asLines({
     decision: BUTTONS[input.decision],
     text: textOf(input),
-    item: item.exact,
+    item: exact,
   });
 }
 
@@ -149,23 +174,22 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
   };
   if (!permitted(agent)) throw notGranted();
 
-  let item = await readExact(userId, input);
+  let item = await readExact(userId, input, agentId);
   if (item.source === "spec") {
     await refreshUnaccepted(userId, item.spec.repoId);
-    item = await readExact(userId, input);
+    item = await readExact(userId, input, agentId);
   }
-  await checkAsker(item, agentId);
   const { decision } = input;
   const text = textOf(input);
-  // Choice labels can repeat. Keep the exact selection with the snapshot.
-  const exact = JSON.stringify({
-    ...item.exact,
-    ...(decision === "choice" && { selectedChoice: text }),
-  });
-
   const audit =
-    (answer: string): SaveDelegation =>
+    (answer: string, shown?: Omit<Description, "seen">): SaveDelegation =>
     async (transaction) => {
+      // Choice labels can repeat. Keep the exact selection with the snapshot.
+      const exact = JSON.stringify({
+        ...item.exact,
+        ...shown,
+        ...(decision === "choice" && { selectedChoice: text }),
+      });
       const permissions = await holdPermissions(transaction, userId, agentId);
       if (
         !permissions ||
@@ -206,7 +230,12 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
       request,
       decision,
       choice,
-      audit(choice?.label ?? BUTTONS[decision]),
+      (description) => describedApproval(item, description).seen === input.seen,
+      (description) =>
+        audit(
+          choice?.label ?? BUTTONS[decision],
+          description && describedApproval(item, description).shown,
+        ),
       activityId,
     );
     if (status === "changed") throw changed();
