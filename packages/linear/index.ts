@@ -64,6 +64,7 @@ export const linear: Connector = {
   ],
   fields,
   connection,
+  api: () => import("./api"),
   tools: [
     getSummaryTool,
     listMyIssuesTool,
