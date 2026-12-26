@@ -46,16 +46,20 @@ export const connection: OAuthSignIn = {
       TOOL_SCOPES,
     );
     const { refreshToken, expiresIn } = tokens;
+    const granted = tokens.grantedScopes ?? answer.requestedScope;
+    const requestedArtifacts =
+      answer.requestedScope === undefined
+        ? client.settings.provisionArtifacts === "yes"
+        : hasArtifactGrant(answer.requestedScope);
     const missingArtifactGrant =
-      client.settings.provisionArtifacts === "yes" &&
-      !hasArtifactGrant(tokens.grantedScopes);
+      requestedArtifacts && granted !== undefined && !hasArtifactGrant(granted);
     const problem =
       required ??
       (missingArtifactGrant
         ? new ToolError("unauthorized", ARTIFACT_TOKEN_PERMISSIONS)
         : undefined);
     const wouldLast = refreshToken !== undefined && expiresIn !== undefined;
-    if (!problem && wouldLast) return tokens;
+    if (!problem && wouldLast) return { ...tokens, grantedScopes: granted };
     const { code, message } =
       problem ??
       new ToolError(

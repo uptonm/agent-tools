@@ -88,8 +88,8 @@ function fakeProviders() {
     wrongGroup: false,
     wrongName: false,
     omitName: false,
+    omitTokenValue: false,
     duplicateName: false,
-    omitTokenSuffix: false,
     omitTokenPolicies: false,
     failTokenDetails: false,
     otherMemberCanManageTokens: false,
@@ -245,7 +245,6 @@ function fakeProviders() {
                 id: token.id,
                 name: token.name,
                 policies: state.omitTokenPolicies ? undefined : token.policies,
-                token_suffix: token.value.slice(-4),
               }
             : undefined;
           const result = listed ? [listed] : [];
@@ -294,9 +293,7 @@ function fakeProviders() {
             );
           return envelope({
             id: token.id,
-            token_suffix: state.omitTokenSuffix
-              ? undefined
-              : token.value.slice(-4),
+            policies: state.omitTokenPolicies ? undefined : token.policies,
           });
         }
         if (pathname === tokenPath && method === "POST") {
@@ -320,6 +317,10 @@ function fakeProviders() {
           if (state.loseCloudflareAnswer) throw new Error(LEAK);
           if (state.omitName) {
             const { name: _, ...answer } = token;
+            return envelope(answer);
+          }
+          if (state.omitTokenValue) {
+            const { value: _, ...answer } = token;
             return envelope(answer);
           }
           return envelope(token);
@@ -718,15 +719,15 @@ test("Cloudflare reconnect asks for token creation only when enabled and names a
   const ask = { state: "state", challenge: "challenge" };
   const scopesOf = (address: string) =>
     new URL(address).searchParams.get("scope")?.split(" ") ?? [];
-  expect(
-    scopesOf(await connection.signInPage(client, ask)).filter((scope) =>
-      ARTIFACT_SCOPES.includes(scope),
-    ),
-  ).toEqual([]);
+  const baseScopes = scopesOf(await connection.signInPage(client, ask));
+  expect(baseScopes.filter((scope) => ARTIFACT_SCOPES.includes(scope))).toEqual(
+    [],
+  );
   const provisioning = { ...client, settings: { provisionArtifacts: "yes" } };
   const scopes = scopesOf(await connection.signInPage(provisioning, ask));
   expect(scopes).toEqual(expect.arrayContaining(ARTIFACT_SCOPES));
   const revoked: string[] = [];
+  let omitScope = false;
   const exchange = async (
     input: Parameters<typeof fetch>[0],
     init?: RequestInit,
@@ -737,9 +738,11 @@ test("Cloudflare reconnect asks for token creation only when enabled and names a
         access_token: CF_CONNECTOR,
         refresh_token: "refresh",
         expires_in: 3600,
-        scope: scopes
-          .filter((scope) => scope !== "account-api-tokens.write")
-          .join(" "),
+        scope: omitScope
+          ? undefined
+          : scopes
+              .filter((scope) => scope !== "account-api-tokens.write")
+              .join(" "),
       });
     if (address.href !== "https://dash.cloudflare.com/oauth2/revoke")
       throw new Error("Unexpected OAuth request");
@@ -751,14 +754,26 @@ test("Cloudflare reconnect asks for token creation only when enabled and names a
   fetchMock.mockImplementation(
     Object.assign(exchange, { preconnect: globalThis.fetch.preconnect }),
   );
-  await expect(
-    connection.exchange(provisioning, {
-      code: "fake",
-      verifier: "verifier",
-      issuer: undefined,
-    }),
-  ).rejects.toThrow("Account API Tokens Write");
+  const answer = {
+    code: "fake",
+    verifier: "verifier",
+    issuer: undefined,
+    requestedScope: scopes.join(" "),
+  };
+  await expect(connection.exchange(client, answer)).rejects.toThrow(
+    "Account API Tokens Write",
+  );
   expect(revoked).toEqual(["refresh", CF_CONNECTOR]);
+  revoked.length = 0;
+  omitScope = true;
+  expect(await connection.exchange(client, answer)).toMatchObject({
+    grantedScopes: answer.requestedScope,
+  });
+  const baseAnswer = { ...answer, requestedScope: baseScopes.join(" ") };
+  expect(await connection.exchange(provisioning, baseAnswer)).toMatchObject({
+    grantedScopes: baseAnswer.requestedScope,
+  });
+  expect(revoked).toEqual([]);
 });
 
 for (const fault of [
@@ -806,7 +821,7 @@ for (const [initialFailure, listFault] of [
   ["failVercel", "null"],
   ["failVercel", "missing"],
 ] as const) {
-  test(`${initialFailure} keeps the journal on a ${listFault} second token page and revokes after recovery`, async () => {
+  test(`${initialFailure} keeps the journal on a ${listFault} second token page`, async () => {
     await grant();
     const { id, seen } = await ask();
     fake.state[initialFailure] = true;
@@ -835,17 +850,24 @@ for (const [initialFailure, listFault] of [
 
     fake.state.tokenListFault = undefined;
     fake.state.failCleanup = false;
+    if (initialFailure === "loseCloudflareAnswer") {
+      await expect(app.artifactCleanup.run(afterDelay)).rejects.toThrow(
+        "couldn't rule out a token from this attempt",
+      );
+      expect(fake.state.deletes).toEqual([]);
+      fake.removeToken();
+    }
     await app.artifactCleanup.run(afterDelay);
-    expect(fake.state.revoked).toBe(1);
+    expect(fake.state.revoked).toBe(initialFailure === "failVercel" ? 1 : 0);
     expect(fake.token()).toBeUndefined();
     expect(await app.artifactCleanup.due()).toBeNull();
   });
 }
 
-test("a failed revocation holds subsequent runs and recovers the saved token ID after a rename", async () => {
+test("a failed revocation holds subsequent runs and revokes the original verified value after a rename", async () => {
   await grant();
   const { id, seen } = await ask();
-  fake.state.loseCloudflareAnswer = true;
+  fake.state.failVercel = true;
   fake.state.failCleanup = true;
   expect(await app.approve(OWNER, id, seen)).toMatchObject({
     result: {
@@ -950,30 +972,28 @@ for (const coincidentSuffix of [false, true]) {
   });
 }
 
-for (const fault of ["omitTokenSuffix", "failTokenDetails"] as const) {
-  test(`cleanup leaves the saved token pending when Cloudflare cannot confirm its details: ${fault}`, async () => {
-    await grant();
-    const { id, seen } = await ask();
-    fake.state.failVercel = true;
-    fake.state.failCleanup = true;
-    expect(await app.approve(OWNER, id, seen)).toMatchObject({
-      result: { ok: false },
-    });
-    fake.state[fault] = true;
-    fake.state.failCleanup = false;
-    const retryAt = new Date(Date.now() + 10 * 60_000);
-    await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow();
-    expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
-    expect(fake.token()).toBeDefined();
-    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
-    fake.state[fault] = false;
-    await app.artifactCleanup.run(retryAt);
-    expect(fake.state.revoked).toBe(1);
-    expect(await app.artifactCleanup.due()).toBeNull();
+test("cleanup leaves the saved token pending when Cloudflare cannot confirm its details", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.failVercel = true;
+  fake.state.failCleanup = true;
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({
+    result: { ok: false },
   });
-}
+  fake.state.failTokenDetails = true;
+  fake.state.failCleanup = false;
+  const retryAt = new Date(Date.now() + 10 * 60_000);
+  await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow();
+  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  expect(fake.token()).toBeDefined();
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+  fake.state.failTokenDetails = false;
+  await app.artifactCleanup.run(retryAt);
+  expect(fake.state.revoked).toBe(1);
+  expect(await app.artifactCleanup.due()).toBeNull();
+});
 
-test("a discovered token is held when its observed value fingerprint later changes", async () => {
+test("a discovered token with no saved value stays pending after a roll with the same suffix and a rename", async () => {
   await grant();
   const { id, seen } = await ask();
   fake.state.loseCloudflareAnswer = true;
@@ -981,14 +1001,41 @@ test("a discovered token is held when its observed value fingerprint later chang
   expect(await app.approve(OWNER, id, seen)).toMatchObject({
     result: { ok: false },
   });
-  fake.rollToken(ROLLED_TOKEN);
+  fake.rollToken(ROLLED_TOKEN.slice(0, -4) + RAW_TOKEN.slice(-4));
+  fake.renameToken("Renamed after the first DELETE");
   fake.state.failCleanup = false;
   await expect(
     app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
-  ).rejects.toThrow("still has its original value");
+  ).rejects.toThrow("couldn't rule out a token from this attempt");
   expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
   expect(fake.token()?.id).toBe(ACCESS_KEY);
   expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+  fake.removeToken();
+  await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+  expect(await app.artifactCleanup.due()).toBeNull();
+});
+
+test("a token returned with an ID but no value stays pending after a roll at the same ID and name", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.omitTokenValue = true;
+  fake.state.failCleanup = true;
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({
+    result: { ok: false },
+  });
+  const original = fake.token();
+  if (!original) throw new Error("Expected the token to have been created.");
+  fake.rollToken(ROLLED_TOKEN.slice(0, -4) + RAW_TOKEN.slice(-4));
+  expect(fake.token()).toMatchObject({ id: original.id, name: original.name });
+  expect(fake.state.writes).toEqual([]);
+  fake.state.failCleanup = false;
+  const retryAt = new Date(Date.now() + 10 * 60_000);
+  await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(original.name);
+  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+  fake.removeToken();
+  await app.artifactCleanup.run(retryAt);
+  expect(await app.artifactCleanup.due()).toBeNull();
 });
 
 test("a create reply with an ID and no name revokes only that token and leaves existing variables intact", async () => {
@@ -1128,26 +1175,40 @@ for (const fault of [
   });
 }
 
-test("another member of the account can recover the exact token from the second page", async () => {
-  await grant();
-  const { id, seen } = await ask();
-  fake.state.loseCloudflareAnswer = true;
-  fake.state.hideTokens = true;
-  expect(await app.approve(OWNER, id, seen)).toMatchObject({
-    result: { ok: false },
+for (const change of ["unchanged", "rolled", "replaced"] as const) {
+  test(`reconnecting rediscovers a ${change} token on the second page without deleting it`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state.loseCloudflareAnswer = true;
+    fake.state.hideTokens = true;
+    expect(await app.approve(OWNER, id, seen)).toMatchObject({
+      result: { ok: false },
+    });
+    expect(fake.state.deletes).toEqual([]);
+    const original = fake.token();
+    if (!original) throw new Error("Expected the token to have been created.");
+    if (change === "rolled")
+      fake.rollToken(ROLLED_TOKEN.slice(0, -4) + RAW_TOKEN.slice(-4));
+    if (change === "replaced") fake.replaceToken(original.name);
+    await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
+    fake.state.hideTokens = false;
+    fake.state.otherMemberCanManageTokens = true;
+    fake.state.paginateTokens = true;
+    fake.state.omitTokenPolicies = true;
+    const retryAt = new Date(Date.now() + 10 * 60_000);
+    await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(
+      original.name,
+    );
+    expect(fake.state.deletes).toEqual([]);
+    expect(fake.token()?.id).toBe(
+      change === "replaced" ? REPLACEMENT_KEY : ACCESS_KEY,
+    );
+    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+    fake.removeToken();
+    await app.artifactCleanup.run(retryAt);
+    expect(await app.artifactCleanup.due()).toBeNull();
   });
-  expect(fake.state.deletes).toEqual([]);
-  expect(fake.token()).toBeDefined();
-  await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
-  fake.state.hideTokens = false;
-  fake.state.otherMemberCanManageTokens = true;
-  fake.state.paginateTokens = true;
-  fake.state.omitTokenPolicies = true;
-  await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
-  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
-  expect(fake.token()).toBeUndefined();
-  expect(await app.artifactCleanup.due()).toBeNull();
-});
+}
 
 test("an unexpected-name token with an unsaved ID stays pending after a denied DELETE", async () => {
   await grant();
@@ -1155,6 +1216,7 @@ test("an unexpected-name token with an unsaved ID stays pending after a denied D
   fake.state.omitName = true;
   fake.state.wrongName = true;
   fake.state.denyDelete = true;
+  fake.state.omitTokenPolicies = true;
 
   const { db } = await import("../apps/mcp/db/client");
   const pool = db().$client;
@@ -1195,7 +1257,7 @@ test("an unexpected-name token with an unsaved ID stays pending after a denied D
   ]);
   const retryAt = new Date(Date.now() + 10 * 60_000);
   await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(
-    "may open the artifact bucket under another name",
+    "couldn't rule out a token from this attempt",
   );
   expect(fake.token()?.id).toBe(ACCESS_KEY);
   expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
@@ -1325,8 +1387,12 @@ for (const fault of [
     );
     expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
     if (fault === "receipt write fails") {
+      await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(
+        "couldn't rule out a token from this attempt",
+      );
+      expect(fake.state.deletes).toEqual([]);
+      fake.removeToken();
       await app.artifactCleanup.run(retryAt);
-      expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
       expect(await app.artifactCleanup.due()).toBeNull();
     }
   });

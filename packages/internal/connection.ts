@@ -171,7 +171,10 @@ export interface OAuthSignIn extends Shared {
   /** Swaps the one-time code for tokens. */
   exchange(
     client: OAuthClient,
-    answer: Pick<Answer, "issuer" | "verifier"> & { code: string },
+    answer: Pick<Answer, "issuer" | "verifier"> & {
+      code: string;
+      requestedScope?: string;
+    },
   ): Promise<Tokens>;
   refresh(client: OAuthClient, refreshToken: string): Promise<Tokens>;
   /** Ends the sign-in at the service. One that already ended counts as done. */

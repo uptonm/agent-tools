@@ -22,7 +22,11 @@ import {
   startProvisioning,
 } from "../db/artifact-provisioning";
 import { settings } from "../server/settings";
-import { artifactCleanup, cleanUpArtifactAttempt } from "./cleanup";
+import {
+  artifactCleanup,
+  artifactCleanupInstructions,
+  cleanUpArtifactAttempt,
+} from "./cleanup";
 import { artifactConnectorContext } from "./connector-context";
 import { ARTIFACT_LENGTHS } from "./metadata";
 
@@ -48,10 +52,13 @@ async function openTargets(userId: string, projectId: string) {
 }
 
 async function checkPending(projectId: string) {
-  if (await readProvisioning(projectId)) {
+  const pending = await readProvisioning(projectId);
+  if (pending) {
     throw new ToolError(
       "invalid_input",
-      "An earlier artifact provisioning attempt is still being checked for cleanup. No new token was created.",
+      pending.verified || pending.revoked
+        ? "An earlier artifact provisioning attempt is still being checked for cleanup. No new token was created."
+        : `An earlier artifact provisioning attempt is still being checked for cleanup. ${artifactCleanupInstructions(pending.attemptId)}`,
     );
   }
 }
@@ -90,7 +97,7 @@ export async function provisionArtifacts(
       attemptId: randomUUID(),
       checkAfter: new Date(Date.now() + RECOVERY_DELAY_MS),
     } satisfies ProvisioningAttempt;
-    await startProvisioning(attempt);
+    await startProvisioning(attempt, cloudflare.priorTokenIds);
     // Wake the cleanup job even if the server stops immediately after minting.
     await jobIsDue(artifactCleanup.name, attempt.checkAfter);
     let created: ArtifactTokenReceipt | undefined;
@@ -126,10 +133,11 @@ export async function provisionArtifacts(
       storing = true;
       await variables.store(attempt.attemptId, values);
     } catch (error) {
-      const { cleaned, ambiguity } = await cleanUpArtifactAttempt(
-        attempt,
-        created ? { receipt: created, revoke: cloudflare.revoke } : undefined,
-      );
+      const { cleaned, ambiguity } = await cleanUpArtifactAttempt(attempt, {
+        created: created
+          ? { receipt: created, revoke: cloudflare.revoke }
+          : undefined,
+      });
       // After a lost write response, give the providers time to settle and check again.
       if (cleaned && created && !storing) await finishProvisioning(attempt);
       const failure =

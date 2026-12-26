@@ -12,30 +12,42 @@ import {
   holdArtifactProject,
   nextProvisioningCleanup,
   type ProvisioningAttempt,
+  priorArtifactTokenIds,
   readProvisioning,
+  rememberArtifactObservation,
   rememberArtifactRevocation,
   rememberArtifactToken,
 } from "../db/artifact-provisioning";
 import { listConnections } from "../db/connections";
 import { artifactConnectorContext } from "./connector-context";
 
+export const artifactCleanupInstructions = (attemptId: string) =>
+  `Look for Agent Tools artifacts ${attemptId} or the token made at that time in Cloudflare. Removing the token for that attempt lets Agent Tools continue.`;
+
 export async function cleanUpArtifactAttempt(
   attempt: ProvisioningAttempt,
-  created?: {
-    receipt: ArtifactTokenReceipt;
-    revoke(
-      id: string,
-      mayConfirmAbsence: () => Promise<boolean>,
-    ): Promise<void>;
+  immediate?: {
+    created?:
+      | {
+          receipt: ArtifactTokenReceipt;
+          revoke(
+            id: string,
+            mayConfirmAbsence: () => Promise<boolean>,
+          ): Promise<void>;
+        }
+      | undefined;
   },
 ) {
   const { userId, projectId, accountId, attemptId } = attempt;
+  const connectedAt = async () =>
+    (await listConnections(userId)).get("cloudflare");
   const mayConfirmAbsence = async () => {
-    const current = (await listConnections(userId)).get("cloudflare");
+    const current = await connectedAt();
     return current?.getTime() === attempt.cloudflareConnectedAt.getTime();
   };
   const [token, variables] = await Promise.allSettled([
     (async () => {
+      const created = immediate?.created;
       if (created) {
         // Only this run has the ID from creation. Revoke it even if the journal is unavailable.
         await rememberArtifactToken(
@@ -54,30 +66,89 @@ export async function cleanUpArtifactAttempt(
         );
       if (pending.revoked) return;
       const saved = artifactTokenReceiptOf(pending);
+      const receipt = saved
+        ? artifactTokenReceipt.parse(JSON.parse(saved))
+        : undefined;
+      const openedAt = receipt?.rawValue ? undefined : await connectedAt();
       const recovery = await artifactTokenRecovery(
         artifactConnectorContext(userId, "cloudflare"),
         accountId,
       );
-      const token = saved
-        ? artifactTokenReceipt.parse(JSON.parse(saved))
-        : await recovery.find(attemptId, mayConfirmAbsence);
-      if (!token) return;
-      const expected = saved ?? JSON.stringify(token);
-      if (!saved) await rememberArtifactToken(pending, expected);
-      await recovery.revoke(token, mayConfirmAbsence, async () => {
-        const receipt = await readProvisioning(projectId);
+      const checkReceipt = async (expected: string | undefined) => {
+        const current = await readProvisioning(projectId);
         if (
-          receipt?.attemptId !== attemptId ||
-          receipt.verified ||
-          receipt.revoked ||
-          artifactTokenReceiptOf(receipt) !== expected
+          current?.attemptId !== attemptId ||
+          current.verified ||
+          current.revoked ||
+          artifactTokenReceiptOf(current) !== expected
         )
           throw new ToolError(
             "internal",
             "The artifact cleanup receipt changed.",
           );
-      });
-      await rememberArtifactRevocation(pending);
+      };
+      if (receipt?.rawValue) {
+        await recovery.revoke(receipt, mayConfirmAbsence, () =>
+          checkReceipt(saved),
+        );
+        await rememberArtifactRevocation(pending);
+        return;
+      }
+
+      const inspection = await recovery.inspect(
+        attemptId,
+        priorArtifactTokenIds(pending),
+        receipt?.id,
+      );
+      if (!inspection.possible) {
+        if (!(await mayConfirmAbsence()))
+          throw new ToolError(
+            "upstream",
+            "Cloudflare didn't confirm absence of the artifact token.",
+          );
+        await checkReceipt(saved);
+        return;
+      }
+      const observedAt =
+        openedAt && openedAt.getTime() === (await connectedAt())?.getTime()
+          ? openedAt
+          : undefined;
+      let expected = saved;
+      if (!saved && inspection.namedId) {
+        expected = JSON.stringify({ id: inspection.namedId });
+        await rememberArtifactToken(
+          pending,
+          expected,
+          observedAt?.getTime() === pending.cloudflareConnectedAt.getTime()
+            ? undefined
+            : observedAt,
+        );
+      } else if (
+        receipt &&
+        receipt.id === inspection.observedId &&
+        observedAt &&
+        observedAt.getTime() !== pending.cloudflareConnectedAt.getTime()
+      ) {
+        await rememberArtifactObservation(pending, observedAt);
+      }
+
+      // Only the call that just sent the create request can revoke by its attempt name.
+      if (
+        immediate &&
+        !saved &&
+        inspection.namedId &&
+        observedAt?.getTime() === pending.cloudflareConnectedAt.getTime()
+      ) {
+        await checkReceipt(expected);
+        await recovery.revokeJustCreated(inspection.namedId, mayConfirmAbsence);
+        await rememberArtifactRevocation(pending);
+        return;
+      }
+      await checkReceipt(expected);
+      throw new ToolError(
+        "ambiguous",
+        `Cloudflare couldn't rule out a token from this attempt. ${artifactCleanupInstructions(attemptId)}`,
+      );
     })(),
     openArtifactVariables(
       artifactConnectorContext(userId, "vercel"),
@@ -111,7 +182,7 @@ export const artifactCleanup = {
             throw new ToolError(
               "upstream",
               ambiguity ??
-                "Artifact provisioning cleanup still needs access to Cloudflare and Vercel.",
+                `Artifact provisioning cleanup still needs access to Cloudflare and Vercel. ${artifactCleanupInstructions(attemptId)}`,
             );
         }
         await finishProvisioning(pending);

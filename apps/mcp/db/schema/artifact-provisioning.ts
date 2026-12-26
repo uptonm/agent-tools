@@ -8,6 +8,7 @@ export const artifactProvisioning = pgTable("artifact_provisioning", {
   accountId: text("account_id").notNull(),
   attemptId: uuid("attempt_id").notNull(),
   cloudflareConnectedAt: time("cloudflare_connected_at").notNull(),
+  encryptedPriorTokenIds: text("encrypted_prior_token_ids"),
   encryptedTokenReceipt: text("encrypted_token_receipt"),
   revoked: boolean("revoked").notNull().default(false),
   verified: boolean("verified").notNull().default(false),

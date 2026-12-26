@@ -1,5 +1,6 @@
 import { seal, ToolError, unseal } from "@agent-tools/internal";
 import { and, eq, isNull, lte, min, sql } from "drizzle-orm";
+import { z } from "zod";
 import { settings } from "../server/settings";
 import { db } from "./client";
 import { artifactProvisioning } from "./schema/artifact-provisioning";
@@ -51,9 +52,19 @@ export async function hasArtifactCleanup(userId: string): Promise<boolean> {
 }
 
 /** Commit the recovery record before attempting a provider write. */
-export async function startProvisioning(attempt: ProvisioningAttempt) {
+export async function startProvisioning(
+  attempt: ProvisioningAttempt,
+  priorTokenIds: string[],
+) {
   try {
-    await db().insert(artifactProvisioning).values(attempt);
+    const encryptedPriorTokenIds = seal(
+      settings().KEY_ENCRYPTION_KEY,
+      `${tokenLabel(attempt)}/prior`,
+      JSON.stringify(priorTokenIds),
+    );
+    await db()
+      .insert(artifactProvisioning)
+      .values({ ...attempt, encryptedPriorTokenIds });
   } catch {
     throw new ToolError(
       "internal",
@@ -66,6 +77,7 @@ export async function startProvisioning(attempt: ProvisioningAttempt) {
 export async function rememberArtifactToken(
   attempt: ProvisioningAttempt,
   receipt: string,
+  observedAt?: Date,
 ) {
   try {
     const encryptedTokenReceipt = seal(
@@ -75,7 +87,10 @@ export async function rememberArtifactToken(
     );
     const [saved] = await db()
       .update(artifactProvisioning)
-      .set({ encryptedTokenReceipt })
+      .set({
+        encryptedTokenReceipt,
+        ...(observedAt && { cloudflareConnectedAt: observedAt }),
+      })
       .where(
         and(
           attemptRow(attempt),
@@ -102,6 +117,30 @@ export function artifactTokenReceiptOf(attempt: ProvisioningAttempt) {
     tokenLabel(attempt),
     attempt.encryptedTokenReceipt,
   );
+}
+
+export function priorArtifactTokenIds(attempt: ProvisioningAttempt) {
+  if (!attempt.encryptedPriorTokenIds)
+    throw new ToolError(
+      "internal",
+      "The artifact cleanup journal has no record of the tokens listed before provisioning.",
+    );
+  const saved = unseal(
+    settings().KEY_ENCRYPTION_KEY,
+    `${tokenLabel(attempt)}/prior`,
+    attempt.encryptedPriorTokenIds,
+  );
+  return new Set(z.array(z.string()).parse(JSON.parse(saved)));
+}
+
+export async function rememberArtifactObservation(
+  attempt: ProvisioningAttempt,
+  at: Date,
+) {
+  await db()
+    .update(artifactProvisioning)
+    .set({ cloudflareConnectedAt: at })
+    .where(attemptRow(attempt));
 }
 
 export async function rememberArtifactRevocation(attempt: ProvisioningAttempt) {

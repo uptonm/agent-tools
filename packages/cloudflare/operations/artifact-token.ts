@@ -21,21 +21,19 @@ const rawValue = z
   .min(40)
   .max(80)
   .regex(/^[A-Za-z0-9_-]+$/);
-const suffix = z.string().length(4).optional().catch(undefined);
+const policyResources = z
+  .array(z.object({ resources: z.record(z.string(), z.unknown()) }))
+  .optional()
+  .catch(undefined);
 const token = z.object({
   id,
   name: z.string(),
-  token_suffix: suffix,
-  policies: z
-    .array(z.object({ resources: z.record(z.string(), z.unknown()) }))
-    .optional()
-    .catch(undefined),
+  policies: policyResources,
 });
 
 export const artifactTokenReceipt = z.object({
   id,
   rawValue: rawValue.optional(),
-  suffix,
 });
 export type ArtifactTokenReceipt = z.output<typeof artifactTokenReceipt>;
 const policy = z.object({
@@ -91,7 +89,7 @@ function accountTokens(client: CloudflareClient, accountId: string) {
       try {
         return await client.get(
           `${path}/${pathPart(tokenId)}`,
-          z.object({ id: z.literal(tokenId), token_suffix: suffix }),
+          z.object({ id: z.literal(tokenId), policies: policyResources }),
         );
       } catch (error) {
         if (error instanceof ToolError && error.code === "not_found")
@@ -179,7 +177,6 @@ function accountTokens(client: CloudflareClient, accountId: string) {
         receipt: {
           id: answer.id,
           rawValue: answer.value,
-          suffix: answer.value?.slice(-4),
         } satisfies ArtifactTokenReceipt,
         secretAccessKey:
           matches && answer.value
@@ -255,6 +252,7 @@ export async function artifactAccount(context: Parameters<typeof connect>[0]) {
           "A Cloudflare token already targets the artifact bucket. No new token was created.",
         );
       return {
+        priorTokenIds: listed.map(({ id }) => id),
         create: (attempt: string) => tokens.create(attempt, permission),
         revoke: tokens.revoke,
       };
@@ -272,11 +270,12 @@ export async function artifactTokenRecovery(
   );
   const tokens = accountTokens(client, accountId);
   return {
-    async find(
+    async inspect(
       attempt: string,
-      mayConfirmAbsence: () => Promise<boolean>,
-    ): Promise<ArtifactTokenReceipt | undefined> {
-      const listed = await tokens.list();
+      prior: ReadonlySet<string>,
+      knownId?: string,
+    ) {
+      const listed = (await tokens.list()).filter(({ id }) => !prior.has(id));
       const matches = listed.filter(
         ({ name }) => name === TOKEN_PREFIX + attempt,
       );
@@ -285,22 +284,18 @@ export async function artifactTokenRecovery(
           "ambiguous",
           "Cloudflare lists more than one token with this provisioning attempt's name. Cleanup didn't revoke any of them.",
         );
-      const [match] = matches;
-      if (match) return { id: match.id, suffix: match.token_suffix };
-      if (
-        listed.some(({ policies }) => opensArtifactBucket(policies, accountId))
-      )
-        throw new ToolError(
-          "ambiguous",
-          "Cloudflare lists a token that may open the artifact bucket under another name. Cleanup remains pending until the token can be identified or is removed.",
-        );
-      if (!(await mayConfirmAbsence()))
-        throw new ToolError(
-          "upstream",
-          "Cloudflare's current sign-in couldn't confirm whether the earlier token exists.",
-        );
-      return undefined;
+      const namedId = matches[0]?.id;
+      const observedId = listed.find(({ id }) => id === knownId)?.id ?? namedId;
+      if (observedId) return { namedId, observedId, possible: true };
+      for (const entry of listed) {
+        const policies =
+          entry.policies ?? (await tokens.details(entry.id))?.policies;
+        if (!policies || opensArtifactBucket(policies, accountId))
+          return { namedId, observedId, possible: true };
+      }
+      return { namedId, observedId, possible: false };
     },
+    revokeJustCreated: tokens.revoke,
     async revoke(
       receipt: ArtifactTokenReceipt,
       mayConfirmAbsence: () => Promise<boolean>,
@@ -320,10 +315,8 @@ export async function artifactTokenRecovery(
           "Cloudflare didn't confirm absence of the artifact token.",
         );
       }
-      const matchingSuffix =
-        receipt.suffix && receipt.suffix === current.token_suffix;
-      let matches = Boolean(matchingSuffix);
-      if (matchingSuffix && receipt.rawValue) {
+      let matches = false;
+      if (receipt.rawValue) {
         // Cloudflare authenticates this request with the original value, rather than with the ID.
         const original = createCloudflareClient(receipt.rawValue, {
           redirect: "error",
