@@ -468,23 +468,24 @@ function Now({
           />
         ))}
         {toReview.map(({ plan: { id, name, isRepoOff }, waiting }) => (
-          <ListRow
-            key={id}
-            lead={ICONS["no yes"]}
-            title={<Name text={name} isWhole />}
-            subtitle={`${count(waiting, "task")} to review`}
-            actions={
-              isRepoOff ? (
-                <TextLink href="/connectors/github">Turn repo on</TextLink>
-              ) : press ? (
-                <PlanReview
-                  id={id}
-                  waiting={waiting}
-                  action={press.lookAtPlan}
-                />
-              ) : undefined
-            }
-          />
+          <div key={id} className={styles.planWaiting}>
+            <ListRow
+              lead={ICONS["no yes"]}
+              title={<Name text={name} isWhole />}
+              subtitle={`${count(waiting, "task")} to review`}
+              actions={
+                isRepoOff ? (
+                  <TextLink href="/connectors/github">Turn repo on</TextLink>
+                ) : press ? (
+                  <PlanReview
+                    id={id}
+                    waiting={waiting}
+                    action={press.lookAtPlan}
+                  />
+                ) : undefined
+              }
+            />
+          </div>
         ))}
         {(waiting.length > 0 || failed.length > 0) && (
           <TextLink href="/approvals">Open Approvals</TextLink>

@@ -23,6 +23,19 @@
   background: var(--bg-base);
 }
 
+.planWaiting :global(.ls-lrow) {
+  flex-wrap: wrap;
+  row-gap: var(--space-4);
+}
+
+.planWaiting :global(.main) {
+  flex-basis: 12ch;
+}
+
+.planWaiting :global(.trail) {
+  margin-left: auto;
+}
+
 .attention > :global(.ls-link) {
   justify-self: start;
   margin-top: var(--space-4);
