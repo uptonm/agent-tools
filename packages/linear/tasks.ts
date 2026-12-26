@@ -1,7 +1,9 @@
 import type { ToolContext } from "@agent-tools/internal";
 import { connect } from "./connect";
-import { commentOnIssue } from "./operations/comments";
+
+import { commentOnIssue, listComments } from "./operations/comments";
 import {
+  findPlanIssue,
   listOpenProjects,
   listPlanIssues,
   listProjectsById,
@@ -12,6 +14,7 @@ import {
   type NewTaskIssue,
   type StateType,
 } from "./operations/task-changes";
+import { taskDetail } from "./operations/task-detail";
 import { listTaskIssues, type TaskListQuery } from "./operations/task-list";
 
 // What the hosted app's queue does in Linear, with the owner's own connection.
@@ -20,6 +23,7 @@ import { listTaskIssues, type TaskListQuery } from "./operations/task-list";
 
 export type { PlanIssue } from "./operations/plan-issues";
 export type { StateType } from "./operations/task-changes";
+export type { DetailIssue } from "./operations/task-detail";
 export type {
   TaskListCursors,
   TaskListIssue,
@@ -75,3 +79,33 @@ export async function noteCheckpoint(
     body: `Machine drain requested. Work is pushed at \`${commit}\`. The queue will resume this thread when the machine is available.`,
   });
 }
+
+export const readTaskDetail = async (context: ToolContext, id: string) =>
+  taskDetail(await clientOf(context), id);
+
+export async function saveResearchFindings(
+  context: ToolContext,
+  issue: string,
+  run: string,
+  words: string,
+) {
+  const client = await clientOf(context);
+  const body = `Research findings from Agent Tools (run ${run})\n\n${words}`;
+  let pageToken: string | undefined;
+  do {
+    const page = await listComments(client, {
+      issue,
+      limit: 100,
+      ...(pageToken && { pageToken }),
+    });
+    if (page.comments.some((comment) => comment.body === body)) return;
+    if (page.interrupted) {
+      throw new Error("Linear did not finish reading the research comments.");
+    }
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  await commentOnIssue(client, { issue, body });
+}
+
+export const pickupIssue = async (context: ToolContext, id: string) =>
+  findPlanIssue(await clientOf(context), id);

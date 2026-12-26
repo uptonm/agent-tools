@@ -53,6 +53,7 @@ import {
 } from "./runs";
 import {
   answered,
+  isResearch,
   NEVER,
   retrySpecWithRun,
   taskContext,
@@ -299,6 +300,12 @@ export async function report(
   }
   let run = await runOf(context, id);
   if (run.reads) return verdict(run, { ...said, words }, context.calledBy);
+  const research = isResearch(run.version);
+  if (research && pullRequest !== undefined)
+    throw new ToolError(
+      "not_allowed",
+      "A research run cannot report a pull request.",
+    );
   const { userId, issueId } = run;
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
@@ -307,7 +314,7 @@ export async function report(
   // or failed builder left. Check whether that earlier PR is still open now.
   const named = pullRequest ?? run.pullRequest ?? undefined;
   const earlier =
-    is === "done" && named === undefined
+    !research && is === "done" && named === undefined
       ? await earlierPullOf(userId, issueId, withdrawn ? undefined : repo)
       : undefined;
   const candidate = named ?? earlier;
@@ -471,6 +478,11 @@ export async function addTask(
   const run = await runOf(context, task.run);
   if (run.reads)
     throw new ToolError("not_allowed", "A reader may only report.");
+  if (isResearch(run.version))
+    throw new ToolError(
+      "not_allowed",
+      "A research worker cannot add build tasks.",
+    );
   const { userId, plan } = run;
   const { projects } = await readSettings(userId);
   if (!projects.some(({ id }) => id === plan)) {
@@ -528,6 +540,11 @@ export async function raiseLabels(
   const run = await runOf(context, id);
   if (run.reads)
     throw new ToolError("not_allowed", "A reader may only report.");
+  if (isResearch(run.version))
+    throw new ToolError(
+      "not_allowed",
+      "A research worker cannot add build tasks.",
+    );
   if (!difficulty && !sensitive)
     throw new ToolError("invalid_input", "Say which difficulty or Sensitive.");
   const pools = modelPools(await readSettings(run.userId));

@@ -8,9 +8,12 @@ import { labelsNeedApproval, linearLabelsOf, poolsOf } from "./labels";
 import type { PlanIssue } from "./linear";
 
 /** No agent's ideas start by themselves. Linear's label by its name: each team has its own ID for it. */
-const IDEA = "Idea";
-export const isIdea = (issue: PlanIssue) =>
-  issue.labels.some(({ name }) => name === IDEA);
+export const isIdea = (issue: Pick<PlanIssue, "labels">) =>
+  issue.labels.some(({ name }) => name === "Idea");
+export const isSpike = (issue: Pick<PlanIssue, "labels">) =>
+  issue.labels.some(({ name }) => name === "Spike");
+export const isEpic = (issue: Pick<PlanIssue, "labels">) =>
+  issue.labels.some(({ name }) => name === "Epic");
 
 export const stamp = (...parts: readonly unknown[]) =>
   createHash("sha256").update(JSON.stringify(parts)).digest("base64url");
@@ -51,8 +54,18 @@ const LOCAL_WORK = [
 export const primaryOnly = ({ labels }: Pick<PlanIssue, "labels">) =>
   labels.some(({ name }) => LOCAL_WORK.includes(name));
 
+// Research is a separate authorization. Removing an Idea or Spike label cannot turn it into a build.
+export const isResearch = (version: string | undefined) =>
+  version?.startsWith("research:") === true;
+
+export const researchVersion = (issue: PlanIssue) =>
+  `research:${stamp(versionOf(issue), isIdea(issue), isSpike(issue))}`;
+
+export const approvalVersion = (issue: PlanIssue, saved: string | undefined) =>
+  isResearch(saved) ? researchVersion(issue) : versionOf(issue);
+
 export const hasCurrentYes = (issue: PlanIssue, yes: Approved | undefined) =>
-  yes?.version === versionOf(issue) &&
+  yes?.version === approvalVersion(issue, yes?.version) &&
   !labelsNeedApproval(linearLabelsOf(issue), yes.labels);
 
 /** As much as the owner's page shows of one text. A longer one can't get a yes: nobody can have seen all of it. */
@@ -62,11 +75,18 @@ export const isTooLong = ({ description }: Pick<PlanIssue, "description">) =>
   description.length > MOST_TEXT;
 
 /** Whether the queue could take it, if the owner has said yes to its text and nothing blocks it. */
-export const couldStart = (issue: PlanIssue) =>
-  issue.state === "unstarted" &&
-  !issue.hasPerson &&
-  !isIdea(issue) &&
-  !isTooLong(issue);
+export const couldStart = (issue: PlanIssue, version?: string) => {
+  const research = isResearch(version);
+  const researchKind = isIdea(issue) || isSpike(issue);
+  return (
+    (issue.state === "unstarted" || (research && issue.state === "backlog")) &&
+    !issue.isGone &&
+    !issue.hasPerson &&
+    !isEpic(issue) &&
+    research === researchKind &&
+    !isTooLong(issue)
+  );
+};
 
 export const isBlocked = ({ waitsFor }: PlanIssue) => waitsFor.length > 0;
 
@@ -301,6 +321,7 @@ export function textFor(
   routing?: TaskRouting,
   approvedBy?: string,
   retryBy?: Approved["retryBy"],
+  research = false,
 ): string {
   // From Linear's name for the task, and never from its title. The same for each try.
   const branch = `tasks/${identifier.toLowerCase().replace(/[^a-z0-9-]/g, "")}`;
@@ -316,19 +337,28 @@ export function textFor(
     retryCredit(retryBy),
     routing &&
       `Difficulty: ${routing.difficulty}. Risk: ${routing.risk}. Builder pool: ${poolsOf(routing).builderPool}.`,
-    WORKER_RULES,
-    `Your branch is ${branch}, the same for every try of this task. Push there early and often, so nothing is lost when you stop. If it has commits already, look at them first and go on from them: they're an earlier worker's work, and no part of the task.`,
+    research
+      ? "Research only. Read the repo and investigate the idea. Report the findings and recommendations on this run. Do not change code, push, open a pull request, or start build work."
+      : WORKER_RULES,
+    !research &&
+      `Your branch is ${branch}, the same for every try of this task. Push there early and often, so nothing is lost when you stop. If it has commits already, look at them first and go on from them: they're an earlier worker's work, and no part of the task.`,
     "Your copy of the repo is new, and nothing is installed in it. Before you run a test or a check there, install what the repo needs, the way its README or AGENTS.md says.",
     specs,
     "Report with the CLI on the machine where you run. A connector's tools are refused. Each command takes its text from what you pipe in, on as many lines as you want:",
     [
-      `Done: ${tell("report", `--is done --pull-request https://${repo}/pull/NUMBER --words -`)}`,
+      research
+        ? `Findings: ${tell("report", "--is done --words -")}`
+        : `Done: ${tell("report", `--is done --pull-request https://${repo}/pull/NUMBER --words -`)}`,
       `It can't be done: ${tell("report", "--is failed --words -")}`,
       `You need the owner's answer: ${tell("report", "--is question --words -")}`,
       `You wait for the owner's yes to a call: ${tell("report", "--is waiting --request REQUEST")}`,
-      `Work that belongs to this plan and not to this task: ${tell("add-task", '--title "A FEW WORDS" --description -')}`,
-    ].join("\n"),
-    `If the owner enabled Raise the labels of your task for your agent, use ${tell("raise-labels", "--difficulty Hard")}, or pass --sensitive instead. You can pass both. If the queue says to stop, it will start a new builder on this task.`,
+      !research &&
+        `Work that belongs to this plan and not to this task: ${tell("add-task", '--title "A FEW WORDS" --description -')}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    !research &&
+      `If the owner enabled Raise the labels of your task for your agent, use ${tell("raise-labels", "--difficulty Hard")}, or pass --sensitive instead. You can pass both. If the queue says to stop, it will start a new builder on this task.`,
     "After a question, stop: the owner's answer is written to you here.",
     WAITING,
     left && "An earlier try didn't finish this task. Go on from what it left.",

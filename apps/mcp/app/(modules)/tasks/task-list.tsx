@@ -26,6 +26,7 @@ import { shortDayOf } from "../../../server/time";
 import { TaskLabels } from "../../task-labels";
 import { Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
+import { taskAddress } from "./task-address";
 import { TaskHeaders } from "./task-headers";
 import styles from "./task-list.module.css";
 import {
@@ -90,7 +91,7 @@ const types = {
   Spike: { icon: "search", color: "var(--teal)" },
 } as const;
 
-function TypeChip({ kind }: { kind: keyof typeof types }) {
+export function TypeChip({ kind }: { kind: keyof typeof types }) {
   const { icon, color } = types[kind];
   return (
     <span
@@ -206,8 +207,10 @@ function Row({
   branch,
   line,
   partial,
+  listAddress,
 }: {
   branch: Branch;
+  listAddress: string;
   line?: RowStatus;
   partial: boolean;
 }) {
@@ -265,7 +268,9 @@ function Row({
         <LinearNumber task={issue.identifier} url={issue.url} />
       </span>
       <span className={styles.title}>
-        <Name text={issue.title} isWhole />
+        <TextLink href={taskAddress(issue.id, listAddress)} tone="quiet">
+          <Name text={issue.title} isWhole />
+        </TextLink>
       </span>
       {kind !== "Epic" && (
         <span className={styles.labels}>
@@ -317,7 +322,9 @@ function Branches({
   queued,
   depth,
   partial,
+  listAddress,
 }: {
+  listAddress: string;
   branches: readonly Branch[];
   queued: ReadonlyMap<string, RowStatus>;
   depth: number;
@@ -331,7 +338,7 @@ function Branches({
         const { issue, children } = branch;
         const line = queued.get(issue.id) ?? queued.get(issue.identifier);
         return (
-          <li key={issue.id}>
+          <li key={issue.id} id={`task-${issue.id}`}>
             {children.length ? (
               <details open>
                 <summary
@@ -341,10 +348,16 @@ function Branches({
                   <span className={styles.caret}>
                     <Icon name="chevron-right" size={12} />
                   </span>
-                  <Row branch={branch} line={line} partial={partial} />
+                  <Row
+                    branch={branch}
+                    line={line}
+                    partial={partial}
+                    listAddress={listAddress}
+                  />
                 </summary>
                 <Branches
                   branches={children}
+                  listAddress={listAddress}
                   queued={queued}
                   depth={depth + 1}
                   partial={partial}
@@ -359,7 +372,12 @@ function Branches({
                   line?.is === "failed twice"
                 }
               >
-                <Row branch={branch} line={line} partial={partial} />
+                <Row
+                  branch={branch}
+                  line={line}
+                  partial={partial}
+                  listAddress={listAddress}
+                />
               </div>
             )}
           </li>
@@ -626,6 +644,7 @@ export function TaskList({
                   </span>
                 </summary>
                 <Branches
+                  listAddress={tasksAddress(filter, find, false, after)}
                   branches={branches}
                   queued={queued}
                   depth={1}

@@ -17,8 +17,8 @@ import {
 import { askIn, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
 import { notify } from "../notify/notify";
 import { workersOf } from "../workers";
-import { complete, putBack } from "./linear";
-import { stamp, withWords } from "./text";
+import { complete, putBack, researchFindings } from "./linear";
+import { isResearch, stamp, withWords } from "./text";
 
 /** Deliver only while this worker can still go on. */
 export const writeWorker = (
@@ -196,7 +196,11 @@ export async function end(
   const still = await findRun(userId, id);
   if (!still) return;
   const move = state === "done" ? complete : putBack;
-  await endRun(still, from, { state, now, more }, () => move(userId, issueId));
+  await endRun(still, from, { state, now, more }, async () => {
+    if (state === "done" && isResearch(still.version) && still.report)
+      await researchFindings(userId, issueId, id, still.report);
+    await move(userId, issueId);
+  });
 }
 
 /** Linear only gets a task back once no outstanding launch can own it. */
