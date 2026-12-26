@@ -1840,3 +1840,297 @@
   gap: var(--space-4);
   padding: var(--space-4) 0 var(--space-8) 20px;
 }
+
+/*
+ * Direction B in a smaller window. Under 1200 the list and Now take turns, and
+ * the page scrolls as one.
+ */
+.q-b.one {
+  display: block;
+  height: auto;
+}
+
+.q-b.one > [hidden] {
+  display: none;
+}
+
+.q-b.one .q-list,
+.q-b.one .q-now {
+  width: auto;
+  max-width: 760px;
+  margin: 0 auto;
+  overflow: visible;
+  border: 0;
+}
+
+.q-switch {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: var(--space-8) var(--space-12);
+  border-bottom: var(--hairline) solid var(--border);
+  background: var(--bg-base);
+}
+
+.q-switch .ls-segment {
+  display: flex;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.q-switch .ls-segment button {
+  flex: 1;
+  justify-content: center;
+}
+
+/*
+ * A phone. The frame stacks over the site's tabs, a row puts its title under
+ * its chip and number, and everything that's pressed is 44 high.
+ */
+.sk-shell.is-phone {
+  display: flex;
+  flex-direction: column;
+}
+
+.sk-shell.is-phone > .ls-shell {
+  flex: 1;
+  min-height: 0;
+}
+
+.sk-shell.is-phone .sk-corner {
+  top: 0;
+  right: var(--space-4);
+}
+
+.is-phone .q-b .q-list,
+.is-phone .q-b .q-now {
+  padding: var(--space-8);
+}
+
+.is-phone .q-bar > .ls-grow {
+  display: none;
+}
+
+.is-phone .q-bar > * {
+  width: 100%;
+}
+
+.is-phone .q-bar .ls-tabs {
+  gap: var(--space-4);
+}
+
+.is-phone .q-bar .ls-tabs button {
+  flex: 1 0 auto;
+  justify-content: center;
+  padding-inline: var(--space-8);
+}
+
+.is-phone .q-bar .ls-field-box {
+  width: 100%;
+}
+
+.is-phone .q-bar .ls-kbd {
+  display: none;
+}
+
+/* A task: chip, status, number and where it stands; its title below. */
+.is-phone .q-b .q-line.tree {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "chip mark id state act"
+    "title title title title title";
+  align-items: center;
+  gap: 0 var(--space-8);
+  padding: var(--space-4) var(--space-4) var(--space-8)
+    calc(var(--space-12) + (var(--level) - 1) * 20px);
+}
+
+.is-phone .q-b .q-line > .q-chip {
+  grid-area: chip;
+}
+
+.is-phone .q-b .q-line > .q-mark {
+  grid-area: mark;
+}
+
+.is-phone .q-b .q-line > .q-id {
+  grid-area: id;
+}
+
+.is-phone .q-b .q-line > .q-title {
+  grid-area: title;
+}
+
+.is-phone .q-b .q-line.tree > .q-state {
+  display: block;
+  grid-area: state;
+}
+
+.is-phone .q-b .q-line > .q-act {
+  grid-area: act;
+  align-self: center;
+  min-width: 0;
+}
+
+/* An epic: the same, with its automatic switch and its press below. */
+.is-phone .q-b .q-line.epic.tree {
+  grid-template-columns: auto auto auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "caret ring chip id state"
+    "title title title title title"
+    "all all all all all";
+  gap: 0 var(--space-8);
+  padding: var(--space-4) var(--space-12) var(--space-8);
+}
+
+.is-phone .q-b .q-line.epic > .q-caret {
+  grid-area: caret;
+}
+
+.is-phone .q-b .q-line.epic > .q-ring {
+  grid-area: ring;
+}
+
+.is-phone .q-b .q-line.epic.tree > .q-state {
+  justify-self: end;
+  margin: 0;
+}
+
+.is-phone .q-b .q-line.epic > .ls-btn {
+  grid-area: all;
+  justify-content: center;
+  width: 100%;
+  margin-top: var(--space-4);
+}
+
+.is-phone .q-b .q-title .sk-auto {
+  display: flex;
+  margin: var(--space-4) 0 0;
+}
+
+.is-phone .q-b .q-note {
+  padding: 0 var(--space-12) var(--space-8);
+}
+
+.is-phone .q-b .q-below {
+  padding: var(--space-8) var(--space-12) var(--space-12);
+}
+
+.is-phone .q-b .q-below .yes {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.is-phone .q-b .q-below .sk-delegate,
+.is-phone .q-b .q-below .sk-delegate > * {
+  display: flex;
+  width: 100%;
+}
+
+.is-phone .q-b .q-below .sk-delegate .ls-btn:not(.ls-iconbtn) {
+  flex: 1;
+  justify-content: center;
+}
+
+.is-phone .q-group > header {
+  min-height: var(--touch);
+}
+
+.is-phone .q-group > header > .count {
+  flex-basis: 100%;
+}
+
+/* Fingers. */
+.sk-shell.is-phone .ls-btn,
+.is-phone ~ .ls-overlay .ls-btn,
+.is-phone ~ .ls-overlay .ls-select-btn {
+  min-height: var(--touch);
+}
+
+.sk-shell.is-phone .q-places .ls-btn,
+.sk-shell.is-phone .ls-iconbtn,
+.is-phone ~ .ls-overlay .ls-iconbtn {
+  min-width: var(--touch);
+}
+
+.sk-shell.is-phone .ls-segment button {
+  height: var(--touch);
+  font: var(--text-ui);
+}
+
+.sk-shell.is-phone .ls-field-box {
+  min-height: var(--touch);
+}
+
+.is-phone .q-id {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+}
+
+.is-phone .q-short {
+  min-height: var(--touch);
+}
+
+.is-phone .q-b .q-short,
+.is-phone .q-b .q-short.whole {
+  align-items: center;
+}
+
+.is-phone .q-needs .what .own-name,
+.is-phone .q-places .what .own-name {
+  font: var(--text-ui);
+}
+
+/* The pools in a sheet or a panel. */
+.ls-sheet .sk-settings,
+.ls-panel .sk-settings {
+  padding: 0 var(--space-4) var(--space-12);
+  font: var(--text-ui);
+}
+
+.ls-sheet .sk-settings section,
+.ls-panel .sk-settings section {
+  align-items: stretch;
+}
+
+.ls-sheet .sk-settings section > .ls-btn {
+  align-self: flex-start;
+}
+
+.ls-sheet .q-pool,
+.ls-panel .q-pool {
+  background: var(--bg-selected);
+}
+
+.is-phone ~ .ls-overlay .q-entry .row > button:first-child {
+  min-height: var(--touch);
+}
+
+/* A number's link is 44 to a finger, without making its line that tall. */
+.is-phone .q-b .q-line .q-id {
+  margin-block: -6px;
+}
+
+.is-phone .q-b .q-line .q-title {
+  position: relative;
+}
+
+.is-phone .q-needs .q-id,
+.is-phone .q-places .q-id,
+.is-phone .q-b .q-short .q-id {
+  margin-block: -12px;
+}
+
+.sk-shell.is-phone .q-switch {
+  padding-block: var(--space-4);
+}
+
+/* Where a row's words and its press meet, the words wrap. */
+.is-phone .q-b .q-line.tree > .q-state {
+  min-width: 0;
+  white-space: normal;
+}

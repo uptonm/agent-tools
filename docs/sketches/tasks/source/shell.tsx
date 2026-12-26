@@ -8,6 +8,7 @@ import {
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import { SECTIONS, TABS } from "../../../../apps/mcp/frame/modules";
+import type { Size } from "./responsive";
 
 /** The site's own mark, as the account menu has it. */
 const Mark = () => (
@@ -28,6 +29,22 @@ const Account = () => (
   </button>
 );
 
+/** The site's tabs at the bottom of a phone. */
+const Tabbar = ({ waiting }: { waiting: number }) => (
+  <BottomTabBar
+    active="/tasks"
+    items={[
+      ...TABS.map(({ path, icon, label }) => ({
+        id: path,
+        icon,
+        label,
+        count: path === "/approvals" ? waiting : 0,
+      })),
+      { id: "more", icon: "menu", label: "More" },
+    ]}
+  />
+);
+
 /** The frame of the real site around a sketch: its sidebar with the same pages, and the bar on top. */
 export function Shell({
   waiting,
@@ -36,6 +53,7 @@ export function Shell({
   under,
   isUncovered,
   corner,
+  size,
   children,
 }: {
   /** How many requests wait in Approvals. */
@@ -49,10 +67,13 @@ export function Shell({
   isUncovered?: boolean;
   /** Stays at the top right of the window, whatever the card does. */
   corner?: ReactNode;
+  /** Given by a sketch that adapts to the window. */
+  size?: Size;
   children: ReactNode;
 }) {
+  const classes = ["sk-shell", isUncovered && "uncovered", size && `is-${size}`];
   return (
-    <div className={isUncovered ? "sk-shell uncovered" : "sk-shell"}>
+    <div className={classes.filter(Boolean).join(" ")}>
       {corner && <div className="sk-corner">{corner}</div>}
       {under && (
         <aside
@@ -87,6 +108,7 @@ export function Shell({
       >
         {children}
       </AppShell>
+      {size === "phone" && <Tabbar waiting={waiting} />}
     </div>
   );
 }
@@ -105,18 +127,7 @@ export function PhoneShell({
     <div className="sk-shell phone">
       <PageHeader title="Tasks" actions={actions} />
       <div className="sk-phone-scroll">{children}</div>
-      <BottomTabBar
-        active="/tasks"
-        items={[
-          ...TABS.map(({ path, icon, label }) => ({
-            id: path,
-            icon,
-            label,
-            count: path === "/approvals" ? waiting : 0,
-          })),
-          { id: "more", icon: "menu", label: "More" },
-        ]}
-      />
+      <Tabbar waiting={waiting} />
     </div>
   );
 }

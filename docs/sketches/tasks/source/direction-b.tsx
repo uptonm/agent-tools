@@ -3,12 +3,21 @@ import {
   EmptyState,
   Icon,
   SearchField,
+  SegmentedControl,
   Tabs,
 } from "@agent-tools/design-kit";
 import { type CSSProperties, useState } from "react";
-import { COUNTS, type Epic, isEpic, type Project, type Task } from "./data";
+import {
+  COUNTS,
+  type Epic,
+  isEpic,
+  needsYou,
+  type Project,
+  type Task,
+} from "./data";
 import { doneOf, Name, openOf } from "./parts";
 import { board, jump, kindOf, startAll, withNewEpic } from "./queue";
+import { useSize } from "./responsive";
 import {
   AutomaticPopover,
   Checks,
@@ -78,7 +87,7 @@ function Group({
           className="q-line epic tree"
           style={{ "--level": 1 } as CSSProperties}
           onClick={(event) => {
-            if ((event.target as Element).closest("button, a, .ls-pop")) return;
+            if ((event.target as Element).closest("button, a, .ls-pop, .ls-overlay")) return;
             setShutEpics((before) =>
               isOpen
                 ? [...before, item.id]
@@ -192,10 +201,30 @@ export function DirectionB({ scene }: { scene: Scene }) {
       setPicked(undefined);
     },
   };
+  // Side by side only where both have room. Otherwise it's one or the other.
+  const isWide = useSize() === "wide";
+  const [view, setView] = useState("list");
+  const waiting = needsYou(all).length;
   return (
-    <Page all={all} isOpen={scene === "settings"}>
-      <div className="q-b">
-        <div className="q-list">
+    <Page all={all} isOpen={scene === "settings"} adapts>
+      <div className={isWide ? "q-b" : "q-b one"}>
+        {!isWide && (
+          <div className="q-switch">
+            <SegmentedControl
+              label="What to show"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "list", label: "Tasks" },
+                {
+                  value: "now",
+                  label: waiting > 0 ? `Now · ${waiting} for you` : "Now",
+                },
+              ]}
+            />
+          </div>
+        )}
+        <div className="q-list" hidden={!isWide && view !== "list"}>
           <div className="q-bar">
             <Tabs
               label="Which tasks"
@@ -237,7 +266,11 @@ export function DirectionB({ scene }: { scene: Scene }) {
             ))
           )}
         </div>
-        <aside className="q-now" aria-label="Now">
+        <aside
+          className="q-now"
+          aria-label="Now"
+          hidden={!isWide && view !== "now"}
+        >
           <Needs all={all} />
           <Places all={all} />
           <Checks all={all} />

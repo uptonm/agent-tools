@@ -1,6 +1,7 @@
 /** What the three directions share: chips, rings, one-line rows and the settings under the card. */
 
 import {
+  BottomSheet,
   Button,
   ButtonGroup,
   DropdownMenu,
@@ -8,6 +9,7 @@ import {
   IconButton,
   Popover,
   PriorityIcon,
+  SidePanel,
   StatusIcon,
   Switch,
 } from "@agent-tools/design-kit";
@@ -27,6 +29,7 @@ import {
   stateOf,
 } from "./queue";
 import { PLACES } from "./data";
+import { useSize } from "./responsive";
 import { SettingsBody } from "./settings";
 import { Shell } from "./shell";
 
@@ -139,6 +142,7 @@ export function Now({
   task,
   isMain,
   isCompact,
+  isPlain,
   onPress,
 }: {
   all: Project[];
@@ -146,8 +150,12 @@ export function Now({
   isMain?: boolean;
   /** Only the icon, where there's no room for the words. */
   isCompact?: boolean;
+  /** Without the menu of models, which the task's text then has. */
+  isPlain?: boolean;
   onPress?: () => void;
 }) {
+  const size = useSize();
+  const [isPicking, setPicking] = useState(false);
   const what = nowOf(all, task);
   if (!what) return null;
   if (isCompact) {
@@ -156,44 +164,68 @@ export function Now({
     );
   }
   const variant = isMain ? "primary" : "secondary";
+  if (isPlain) {
+    return (
+      <Button size="sm" onClick={onPress}>
+        {what}
+      </Button>
+    );
+  }
+  const heading =
+    task.standing.is === "open"
+      ? "Approves this text. Builds on"
+      : "This one time, builds on";
+  const entries = [
+    {
+      label: `The ${labelsOf(task.id).difficulty} pool`,
+      description: "Who has usage left",
+      checked: true,
+    },
+    ...BUILDERS[labelsOf(task.id).difficulty].map(
+      ({ model, provider, effort }) => ({
+        label: model,
+        description: `${provider} · ${effort}`,
+      }),
+    ),
+  ];
+  const more = (
+    <IconButton
+      size="sm"
+      variant={variant}
+      icon="chevron-down"
+      label="Another model, this one time"
+      onClick={size === "phone" ? () => setPicking(true) : undefined}
+    />
+  );
   return (
     <span className="sk-delegate">
       <ButtonGroup label={what}>
         <Button size="sm" variant={variant} onClick={onPress}>
           {what}
         </Button>
-        <DropdownMenu
-          align="end"
-          width={252}
-          trigger={
-            <IconButton
-              size="sm"
-              variant={variant}
-              icon="chevron-down"
-              label="Another model, this one time"
-            />
-          }
-          items={[
-            {
-              heading:
-                task.standing.is === "open"
-                  ? "Approves this text. Builds on"
-                  : "This one time, builds on",
-            },
-            {
-              label: `The ${labelsOf(task.id).difficulty} pool`,
-              description: "Who has usage left",
-              checked: true,
-            },
-            ...BUILDERS[labelsOf(task.id).difficulty].map(
-              ({ model, provider, effort }) => ({
-                label: model,
-                description: `${provider} · ${effort}`,
-              }),
-            ),
-          ]}
-        />
+        {size === "phone" ? (
+          more
+        ) : (
+          <DropdownMenu
+            align="end"
+            width={252}
+            trigger={more}
+            items={[{ heading }, ...entries]}
+          />
+        )}
       </ButtonGroup>
+      {size === "phone" && (
+        <BottomSheet
+          open={isPicking}
+          onClose={() => setPicking(false)}
+          title={what}
+          description={heading}
+          items={entries.map((entry) => ({
+            ...entry,
+            onSelect: () => setPicking(false),
+          }))}
+        />
+      )}
     </span>
   );
 }
@@ -251,6 +283,7 @@ export function Line({
   const isYou = standing.is === "you";
   // In the tree the chip comes first, and the status stands by the number.
   const isTree = level > 0;
+  const isPhone = useSize() === "phone" && isTree;
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a sketch. */}
@@ -259,7 +292,7 @@ export function Line({
         className={`q-line ${standing.is}${picked === task.id ? " picked" : ""}${isTree ? " tree" : ""}`}
         style={{ "--level": level } as CSSProperties}
         onClick={(event) => {
-          if (!(event.target as Element).closest("button, a, .ls-pop")) {
+          if (!(event.target as Element).closest("button, a, .ls-pop, .ls-overlay")) {
             onPick(task.id);
           }
         }}
@@ -283,6 +316,9 @@ export function Line({
         <span className="q-act">
           {isYou ? (
             <Button size="sm">{standing.press}</Button>
+          ) : isPhone ? (
+            // In words, because it says yes to the text.
+            <Now all={all} task={task} isPlain onPress={() => onNow(task.id)} />
           ) : (
             <>
               <span className="q-wide">
@@ -307,28 +343,51 @@ export function Line({
   );
 }
 
-/** What "Automatic" means, where it's switched. */
-export const AutomaticPopover = ({ isOpen }: { isOpen?: boolean }) => (
-  <span className="sk-auto">
-    <Popover
-      defaultOpen={isOpen}
-      width={328}
-      label="Automatic"
-      trigger={
-        <Button size="sm" icon="zap">
+/** What "Automatic" means, where it's switched. A sheet on a phone. */
+export function AutomaticPopover({ isOpen }: { isOpen?: boolean }) {
+  const size = useSize();
+  const [isShown, setShown] = useState(Boolean(isOpen));
+  const body = (
+    <Switch
+      end
+      defaultChecked
+      label="Pick up new tasks by itself"
+      help="Every new task in this epic starts without your press, whoever wrote it. Nothing of it is merged before you've read it."
+    />
+  );
+  if (size === "phone") {
+    return (
+      <span className="sk-auto">
+        <Button size="sm" icon="zap" onClick={() => setShown(true)}>
           Automatic
         </Button>
-      }
-    >
-      <Switch
-        end
-        defaultChecked
-        label="Pick up new tasks by itself"
-        help="Every new task in this epic starts without your press, whoever wrote it. Nothing of it is merged before you've read it."
-      />
-    </Popover>
-  </span>
-);
+        <BottomSheet
+          open={isShown}
+          onClose={() => setShown(false)}
+          title="Automatic"
+        >
+          {body}
+        </BottomSheet>
+      </span>
+    );
+  }
+  return (
+    <span className="sk-auto">
+      <Popover
+        defaultOpen={isOpen}
+        width={328}
+        label="Automatic"
+        trigger={
+          <Button size="sm" icon="zap">
+            Automatic
+          </Button>
+        }
+      >
+        {body}
+      </Popover>
+    </span>
+  );
+}
 
 /** What waits for the owner, each with why and its one press. */
 export function Needs({ all }: { all: Project[] }) {
@@ -461,39 +520,82 @@ export function NextUp({ all }: { all: Project[] }) {
   );
 }
 
-/** The site's frame with the queue's settings lying under its main card. */
+/**
+ * The site's frame with the queue's settings. Where there's room they lie under
+ * its main card. A sketch that adapts puts them in a side panel in a middle
+ * window, and in a sheet on a phone.
+ */
 export function Page({
   all,
   isOpen,
+  adapts,
   children,
 }: {
   all: Project[];
   /** Starts with the settings uncovered. */
   isOpen?: boolean;
+  adapts?: boolean;
   children: ReactNode;
 }) {
   const [hasSettings, setSettings] = useState(Boolean(isOpen));
+  const measured = useSize();
+  const size = adapts ? measured : "wide";
+  const isUnder = size === "wide";
+  const toggle = () => setSettings((open) => !open);
   return (
-    <Shell
-      waiting={needsYou(all).length}
-      corner={
-        <Button
-          size="sm"
-          icon="sliders"
-          aria-expanded={hasSettings}
-          onClick={() => setSettings((open) => !open)}
+    <>
+      <Shell
+        size={adapts ? size : undefined}
+        waiting={needsYou(all).length}
+        corner={
+          size === "phone" ? (
+            <IconButton
+              icon="sliders"
+              label="Queue settings"
+              aria-expanded={hasSettings}
+              onClick={toggle}
+            />
+          ) : (
+            <Button
+              size="sm"
+              icon="sliders"
+              aria-expanded={hasSettings}
+              onClick={toggle}
+            >
+              Queue settings
+            </Button>
+          )
+        }
+        isUncovered={isUnder && hasSettings}
+        under={
+          isUnder ? (
+            <div className="scroll">
+              <SettingsBody />
+            </div>
+          ) : undefined
+        }
+      >
+        {children}
+      </Shell>
+      {size === "phone" && (
+        <BottomSheet
+          open={hasSettings}
+          onClose={() => setSettings(false)}
+          title="Queue settings"
         >
-          Queue settings
-        </Button>
-      }
-      isUncovered={hasSettings}
-      under={
-        <div className="scroll">
           <SettingsBody />
-        </div>
-      }
-    >
-      {children}
-    </Shell>
+        </BottomSheet>
+      )}
+      {size === "middle" && (
+        <SidePanel
+          open={hasSettings}
+          onClose={() => setSettings(false)}
+          title="Queue settings"
+          width={388}
+        >
+          <SettingsBody />
+        </SidePanel>
+      )}
+    </>
   );
 }
