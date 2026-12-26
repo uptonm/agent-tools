@@ -21,24 +21,37 @@ const links = (html: string) =>
 const ask = (address: string) =>
   renderToStaticMarkup(<AskToOpen address={address} onClose={() => {}} />);
 
+/** What Open asks the browser for. */
+function openedBy(address: string) {
+  const opened: unknown[] = [];
+  const before = globalThis.window;
+  Object.assign(globalThis, {
+    window: { open: (...all: unknown[]) => opened.push(all) },
+  });
+  openAddress(address);
+  Object.assign(globalThis, { window: before });
+  return opened;
+}
+
 test("finds an address, and leaves out what follows it", () => {
   for (const [text, address] of [
     ["See https://example.com/a.", "https://example.com/a"],
     ["(http://example.com/a?b=c#d), or", "http://example.com/a?b=c#d"],
-    ["HTTPS://Example.com/A!", "HTTPS://Example.com/A"],
+    ["Go to HTTPS://Example.com/A!", "HTTPS://Example.com/A"],
     ["**https://example.com**", "https://example.com"],
     ["“https://example.com/a/”", "https://example.com/a/"],
     ["<https://example.com>", "https://example.com"],
     ["`https://example.com/a`", "https://example.com/a"],
     ["Here: https://example.com", "https://example.com"],
     ["Here:[a](https://example.com)", "https://example.com"],
-    ["Here:(https://example.com)", "https://example.com"],
     ["[Fix:it](https://example.com)", "https://example.com"],
     ["At 12:30,https://example.com", "https://example.com"],
     ["https://example.com/a_(b)", "https://example.com/a_(b)"],
     ["(https://example.com/a_(b))", "https://example.com/a_(b)"],
     ["(see https://example.com/a).", "https://example.com/a"],
-    ["https://example.com/a).", "https://example.com/a"],
+    ["Go to https://example.com/a).", "https://example.com/a"],
+    ["https://example.com!", "https://example.com"],
+    ["**https://example.com!**", "https://example.com"],
     ["1.https://example.com", "https://example.com"],
     ["-https://example.com", "https://example.com"],
     ["http://[::1]:3000/a", "http://[::1]:3000/a"],
@@ -70,6 +83,35 @@ test("an address never hides behind other words", () => {
   ]);
 });
 
+test("an address on its own is taken exactly as it's written, in the dialog and by Open", () => {
+  for (const address of [
+    "https://example.com/download?name=final!",
+    "https://example.com/what?",
+    "https://example.com/a.",
+    "https://example.com/files/report)final.pdf",
+    "https://example.com/a?b=(c",
+    "https://example.com/*",
+  ]) {
+    for (const text of [
+      address,
+      `Get this:\n${address}\nThen run it.`,
+      `Get this\n\n  ${address}  `,
+      `- ${address}\n2. ${address}`,
+      `| Manual | ${address} |`,
+      `( ${address} )`,
+    ]) {
+      const found = goesTo(text);
+      expect([text, [...new Set(found)]]).toEqual([text, [address]]);
+      expect(links(show(text))[0]).toBe(address);
+      const [goes = ""] = found;
+      expect(ask(goes)).toContain(`<p>${address}</p>`);
+      expect(openedBy(goes)).toEqual([
+        [address, "_blank", "noopener,noreferrer"],
+      ]);
+    }
+  }
+});
+
 test("a bracket in the middle of an address stays in it, also where it opens", () => {
   for (const address of [
     "https://example.com/files/report)final.pdf",
@@ -92,14 +134,9 @@ test("asks with the host and all of the address, and the page can't reach back",
   );
   // Nothing that a phone could load by itself, also when somebody holds it.
   expect(asked).not.toMatch(/<a |href=|src=/);
-  const opened: unknown[] = [];
-  const before = globalThis.window;
-  Object.assign(globalThis, {
-    window: { open: (...all: unknown[]) => opened.push(all) },
-  });
-  openAddress(address);
-  Object.assign(globalThis, { window: before });
-  expect(opened).toEqual([[address, "_blank", "noopener,noreferrer"]]);
+  expect(openedBy(address)).toEqual([
+    [address, "_blank", "noopener,noreferrer"],
+  ]);
 });
 
 test("signs around an address say where it ends", () => {
@@ -128,7 +165,9 @@ test("signs around an address say where it ends", () => {
     "https://example.org/it's",
   ]);
   // Without them, it's the end of a sentence.
-  expect(written(`Get ${address}`)).toEqual([address.slice(0, -1)]);
+  expect(written("Look at https://example.com/a!")).toEqual([
+    "https://example.com/a",
+  ]);
 });
 
 test("a bracket in the middle of an address stays in it, also between brackets", () => {
@@ -164,6 +203,7 @@ test("every sign around an address keeps all of it, and gives away nothing of ot
         "https://example.com/a?b=final!",
         "https://example.com/a.",
         "https://example.com/a_(b)",
+        "https://example.com/files/report)final.pdf",
         "https://example.com/it's*all;here,now/",
         "http://[::1]:3000/a?b[]=c#d",
         "https://example.com/@mike?to=https://example.org/",
@@ -176,6 +216,7 @@ test("every sign around an address keeps all of it, and gives away nothing of ot
       for (const other of [
         "ftp://example.com/https://example.org",
         "web+calendar:https://example.com/calendar",
+        "custom:(https://example.com/manual)",
         "magnet:?xt=urn:btih:01&xs=https://example.com/a",
         "mailto:a@example.com?body=https://example.com",
         "https://google.com@example.com/a",
@@ -226,6 +267,8 @@ test("everything else stays text", () => {
     'javascript:open("https://example.com") data:text/html,<a>https://example.com',
     "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&xs=https://example.com/file.torrent",
     "tel:+15550109999;a=https://example.com urn:a:https://example.com",
+    "Here:(https://example.com) custom:(https://example.com/manual) custom:'https://example.com/a'",
+    "custom:*https://example.com/a* (custom:(https://example.com/manual))",
     "web+calendar:https://example.com/calendar here:https://example.com",
     "https://google.com)@example.com (https://google.com@example.com)",
     "[Your bank](https://google.com@example.com)@mike",

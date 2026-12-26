@@ -40,7 +40,7 @@ const askTool = defineTool({
       .max(LONGEST_STEPS)
       .optional()
       .describe(
-        `How to do it, or what they need to know, up to ${LONGEST_STEPS} characters. Only the page shows it, as plain text with its line breaks. They can tap an address that starts with http:// or https://, and see all of it before it opens.`,
+        `How to do it, or what they need to know, up to ${LONGEST_STEPS} characters. Only the page shows it, as plain text with its line breaks. They can tap an address that starts with http:// or https://, and see all of it before it opens. On a line of its own or in <…>, it's taken exactly as you write it. In a sentence, a mark at its end counts as the sentence's.`,
       ),
     answers: z
       .string()
