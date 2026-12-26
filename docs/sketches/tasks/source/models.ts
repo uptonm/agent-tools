@@ -19,8 +19,39 @@ export const PROVIDERS: Record<string, Record<string, string[]>> = {
   Antigravity: { "Gemini Neon": ["low", "medium", "high"] },
 };
 
-/** How much of each provider's usage is left, in percent. */
-export const HEADROOM = { Claude: 38, Codex: 71, xAI: 84, Antigravity: 92 };
+export interface Window {
+  label: string;
+  /** How much of it is used, in percent. */
+  used: number;
+  /** How much of its time has passed: even spending would be here. */
+  passed: number;
+  resets: string;
+}
+
+/** Each provider's usage, in the windows that T3 Code shows it in. */
+export const USAGE: Record<string, { credits?: string; windows: Window[] }> = {
+  Claude: {
+    credits: "1 reset banked",
+    windows: [
+      { label: "5 hour", used: 62, passed: 57, resets: "in 2h 10m" },
+      { label: "Week", used: 48, passed: 55, resets: "Tue 9 AM" },
+      { label: "Fable", used: 31, passed: 55, resets: "Tue 9 AM" },
+    ],
+  },
+  Codex: {
+    credits: "2 resets banked",
+    windows: [
+      { label: "5 hour", used: 29, passed: 40, resets: "in 3h 0m" },
+      { label: "Week", used: 44, passed: 41, resets: "Thu 4 PM" },
+    ],
+  },
+  xAI: {
+    windows: [{ label: "Month", used: 16, passed: 81, resets: "Jan 1" }],
+  },
+  Antigravity: {
+    windows: [{ label: "Day", used: 8, passed: 62, resets: "in 9h 5m" }],
+  },
+};
 
 export interface Choice {
   key: number;

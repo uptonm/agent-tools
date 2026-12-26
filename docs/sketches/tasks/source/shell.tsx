@@ -54,6 +54,7 @@ export function Shell({
   isUncovered,
   corner,
   size,
+  trail,
   children,
 }: {
   /** How many requests wait in Approvals. */
@@ -69,6 +70,8 @@ export function Shell({
   corner?: ReactNode;
   /** Given by a sketch that adapts to the window. */
   size?: Size;
+  /** A breadcrumb, in place of the title. */
+  trail?: ReactNode;
   children: ReactNode;
 }) {
   const classes = ["sk-shell", isUncovered && "uncovered", size && `is-${size}`];
@@ -103,7 +106,13 @@ export function Shell({
             }))}
           />
         }
-        header={<PageHeader title="Tasks" actions={actions} />}
+        header={
+          <PageHeader
+            title={trail ? undefined : "Tasks"}
+            breadcrumb={trail}
+            actions={actions}
+          />
+        }
         toolbar={toolbar}
       >
         {children}

@@ -1,5 +1,6 @@
 import {
   BottomSheet,
+  Breadcrumb,
   Button,
   EmptyState,
   Icon,
@@ -8,7 +9,8 @@ import {
   SegmentedControl,
   Tabs,
 } from "@agent-tools/design-kit";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
+import { crumbs, Detail, find } from "./detail";
 import {
   COUNTS,
   type Epic,
@@ -82,9 +84,12 @@ function Group({
     if (tasks.length === 0) return null;
     const isOpen = !shutEpics.includes(item.id);
     const toStart = openOf(item.tasks);
-    const toggle = (event: { target: EventTarget }) => {
+    const openIt = (event: { target: EventTarget }) => {
       const target = event.target as Element;
       if (target.closest("button, a, .ls-pop, .ls-overlay")) return;
+      press.onPick(item.id);
+    };
+    const toggle = () => {
       setShutEpics((before) =>
         isOpen
           ? [...before, item.id]
@@ -105,25 +110,24 @@ function Group({
         {isPhone ? (
           // biome-ignore lint/a11y/noStaticElementInteractions: a sketch.
           // biome-ignore lint/a11y/useKeyWithClickEvents: the same.
-          <div className="q-row epic" onClick={toggle}>
-            <span className="q-caret">
-              <Icon
-                name={isOpen ? "chevron-down" : "chevron-right"}
-                size={14}
+          <div className="q-row epic" onClick={openIt}>
+            <div className="q-name">
+              <IconButton
+                size="sm"
+                icon={isOpen ? "chevron-down" : "chevron-right"}
+                label={isOpen ? "Fold the epic" : "Unfold the epic"}
+                onClick={toggle}
               />
-            </span>
-            <div className="main">
               <Name text={item.title} />
-              <div className="meta">
-                <Chip kind="Epic" isSmall />
-                <Ring done={doneOf(item.tasks)} total={item.tasks.length} />
-                <span className="q-id">{item.id}</span>
-                <span>
-                  {doneOf(item.tasks)} of {item.tasks.length} done
-                </span>
-              </div>
+              <Icon name="chevron-right" size={12} />
             </div>
-            <div className="side">
+            <div className="q-meta">
+              <Chip kind="Epic" isSmall />
+              <Ring done={doneOf(item.tasks)} total={item.tasks.length} />
+              <span className="q-id">{item.id}</span>
+              <span className="q-state">
+                {doneOf(item.tasks)} of {item.tasks.length}
+              </span>
               {item.automatic && (
                 <AutomaticPopover isOpen={scene === "automatic"} />
               )}
@@ -136,10 +140,15 @@ function Group({
           <div
           className="q-line epic tree"
           style={{ "--level": 1 } as CSSProperties}
-          onClick={toggle}
+          onClick={openIt}
         >
           <span className="q-caret">
-            <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} />
+            <IconButton
+              size="sm"
+              icon={isOpen ? "chevron-down" : "chevron-right"}
+              label={isOpen ? "Fold the epic" : "Unfold the epic"}
+              onClick={toggle}
+            />
           </span>
           <Ring done={doneOf(item.tasks)} total={item.tasks.length} />
           <Chip kind="Epic" />
@@ -223,6 +232,12 @@ function Group({
   );
 }
 
+/** The task that the address names. */
+const pathId = () => location.pathname.split("/")[3];
+
+/** What scrolls on a phone, and on a task's page. */
+const scroller = () => document.querySelector(".ls-shell > .frame > .scroll");
+
 /**
  * Direction B: all tasks as a tree on the left, one line each, and what needs
  * you, who works and what's next on the right.
@@ -231,17 +246,32 @@ export function DirectionB({ scene }: { scene: Scene }) {
   const [all, setAll] = useState(() =>
     scene === "empty" ? [] : withNewEpic(board("running")),
   );
-  const [picked, setPicked] = useState<string | undefined>(
-    { task: "UPT-344", menu: "UPT-344" }[scene as string],
+  const [opened, setOpened] = useState<string | undefined>(
+    () => pathId() ?? (scene === "task" ? "UPT-344" : undefined),
   );
+  const [kept, setKept] = useState(0);
+  useEffect(() => {
+    const back = () => setOpened(pathId());
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, []);
+  const open = (id: string) => {
+    if (!opened) setKept(scroller()?.scrollTop ?? 0);
+    history.pushState(null, "", `/b/task/${id}`);
+    setOpened(id);
+  };
+  const back = () => {
+    history.pushState(null, "", "/b");
+    setOpened(undefined);
+  };
+  // A task's page starts at its top, and the list where it was left.
+  useEffect(() => {
+    scroller()?.scrollTo(0, opened ? 0 : kept);
+  }, [opened, kept]);
   const [which, setWhich] = useState<Which>("open");
   const press: Press = {
-    picked,
-    onPick: (id) => setPicked(picked === id ? undefined : id),
-    onNow: (id) => {
-      setAll((before) => jump(before, id));
-      setPicked(undefined);
-    },
+    onPick: open,
+    onNow: (id) => setAll((before) => jump(before, id)),
   };
   // Side by side only where both have room. Otherwise it's one or the other.
   const size = useSize();
@@ -251,6 +281,7 @@ export function DirectionB({ scene }: { scene: Scene }) {
   const [isSeeking, setSeeking] = useState(false);
   const [view, setView] = useState("list");
   const waiting = needsYou(all).length;
+  const found = opened ? find(all, opened) : undefined;
   const filters = (["open", "ideas", "done", "all"] as const).map((id) => ({
     id,
     label: `${id[0]?.toUpperCase()}${id.slice(1)}`,
@@ -268,8 +299,33 @@ export function DirectionB({ scene }: { scene: Scene }) {
     />
   );
   return (
-    <Page all={all} isOpen={scene === "settings"} adapts>
-      <div className={isWide ? "q-b" : "q-b one"}>
+    <Page
+      all={all}
+      isOpen={scene === "settings"}
+      adapts
+      trail={
+        found && !isPhone ? (
+          <Breadcrumb items={crumbs(found, back, open)} />
+        ) : undefined
+      }
+    >
+      {found && isPhone && (
+        <div className="q-top">
+          <IconButton icon="chevron-left" label="Back to Tasks" onClick={back} />
+          <span className="where">{found.task.id}</span>
+        </div>
+      )}
+      {found && (
+        <Detail
+          all={all}
+          found={found}
+          onOpen={open}
+          onBack={back}
+          onStart={(ids) => setAll((before) => startAll(before, ids))}
+          press={press}
+        />
+      )}
+      <div className={isWide ? "q-b" : "q-b one"} hidden={Boolean(found)}>
         {size === "middle" && (
           <div className="q-switch">
             {views(waiting > 0 ? `Now · ${waiting} for you` : "Now")}
@@ -364,6 +420,14 @@ export function DirectionB({ scene }: { scene: Scene }) {
           className="q-now"
           aria-label="Now"
           hidden={!isWide && view !== "now"}
+          onClick={(event) => {
+            const target = event.target as Element;
+            const id = target.closest<HTMLElement>("[data-open]")?.dataset.open;
+            const button = target.closest("button");
+            // A press that asks the owner to look goes to the task too.
+            const isLook = /^(Read it|Answer)$/.test(button?.textContent ?? "");
+            if (id && !target.closest("a") && (!button || isLook)) open(id);
+          }}
         >
           <Needs all={all} />
           <Places all={all} />

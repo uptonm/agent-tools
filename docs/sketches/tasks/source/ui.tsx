@@ -115,11 +115,11 @@ export function Labels({ id }: { id: string }) {
         {difficulty}
       </span>
       <span
-        className={isSensitive ? "q-label sensitive" : "q-label"}
-        title="Risk"
+        className={isSensitive ? "q-label sensitive" : "q-label routine"}
+        title={isSensitive ? "Sensitive" : "Risk"}
       >
         {isSensitive && <Icon name="lock" size={10} />}
-        {isSensitive ? "Sensitive" : "Routine"}
+        <span className="word">{isSensitive ? "Sensitive" : "Routine"}</span>
       </span>
     </span>
   );
@@ -166,7 +166,7 @@ export function Now({
   const variant = isMain ? "primary" : "secondary";
   if (isPlain) {
     return (
-      <Button size="sm" onClick={onPress}>
+      <Button size="sm" variant={isMain ? "primary" : "secondary"} onClick={onPress}>
         {what}
       </Button>
     );
@@ -268,6 +268,7 @@ const SHORT: Record<string, string> = {
   "When a place is idle": "When idle",
   "Needs your read": "Needs you",
   "Starts at the next free place": "Next",
+  "Asks about a permission": "Asks you",
 };
 
 /** New: a task in one line. What it is on the left, where it stands on the right. */
@@ -299,55 +300,44 @@ export function Line({
   };
   if (isPhone) {
     const words = stateOf(all, task);
+    const { difficulty, isSensitive } = labelsOf(task.id);
     return (
-      <>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: a sketch. */}
-        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
-        <div
-          className={`q-row ${standing.is}${picked === task.id ? " picked" : ""}`}
-          style={{ "--level": level } as CSSProperties}
-          onClick={open}
-        >
-          <div className="main">
-            <Name text={task.title} />
-            <div className="meta">
-              <Chip kind={kindOf(task)} isSmall />
-              <Mark task={task} />
-              <span className="q-id">{task.id}</span>
-              <Labels id={task.id} />
-              {!blocked && (
-                <span className={isYou ? "q-state you" : "q-state"}>
-                  {SHORT[words] ?? words}
-                </span>
-              )}
-            </div>
-            {blocked && <span className="q-sub">{blocked}</span>}
-          </div>
-          {!blocked && (isYou || nowOf(all, task)) && (
-            <div className="side">
-              {isYou ? (
-                <Button size="sm">{standing.press}</Button>
-              ) : (
-                // In words, because it says yes to the text.
-                <Now
-                  all={all}
-                  task={task}
-                  isPlain
-                  onPress={() => onNow(task.id)}
-                />
-              )}
-            </div>
+      // biome-ignore lint/a11y/noStaticElementInteractions: a sketch.
+      // biome-ignore lint/a11y/useKeyWithClickEvents: the same.
+      <div
+        className={`q-row ${standing.is}`}
+        style={{ "--level": level } as CSSProperties}
+        onClick={open}
+      >
+        <div className="q-name">
+          <Name text={task.title} />
+          <Icon name="chevron-right" size={12} />
+        </div>
+        <div className="q-meta">
+          <Chip kind={kindOf(task)} isSmall />
+          <Mark task={task} />
+          <span className="q-id">{task.id}</span>
+          {/* One chip for both labels. Red with a lock is Sensitive. */}
+          <span
+            className={isSensitive ? "q-label sensitive" : "q-label"}
+            title={`${difficulty}, ${isSensitive ? "Sensitive" : "Routine"}`}
+          >
+            {isSensitive && <Icon name="lock" size={10} />}
+            {difficulty}
+          </span>
+          <span className={isYou ? "q-state you" : "q-state"}>
+            {blocked ? `Blocked by ${task.after?.[0]}` : (SHORT[words] ?? words)}
+          </span>
+          {isYou ? (
+            <Button size="sm" onClick={() => onPick(task.id)}>
+              {standing.press}
+            </Button>
+          ) : (
+            // In words, because it can say yes to the text.
+            <Now all={all} task={task} isPlain onPress={() => onNow(task.id)} />
           )}
         </div>
-        {picked === task.id && (
-          <>
-            <Below all={all} task={task} onNow={() => onNow(task.id)} />
-            <p className="q-linear">
-              <IdLink id={task.id} />
-            </p>
-          </>
-        )}
-      </>
+      </div>
     );
   }
   return (
@@ -377,7 +367,9 @@ export function Line({
         )}
         <span className="q-act">
           {isYou ? (
-            <Button size="sm">{standing.press}</Button>
+            <Button size="sm" onClick={() => onPick(task.id)}>
+              {standing.press}
+            </Button>
           ) : (
             <>
               <span className="q-wide">
@@ -387,7 +379,7 @@ export function Line({
                 <Now
                   all={all}
                   task={task}
-                  isCompact
+                  isPlain
                   onPress={() => onNow(task.id)}
                 />
               </span>
@@ -460,15 +452,15 @@ export function Needs({ all }: { all: Project[] }) {
       </h2>
       <div className="cards">
         {tasks.map((task) => (
-          <article key={task.id}>
+          <article key={task.id} data-open={task.id}>
             <div className="what">
               <Chip kind={kindOf(task)} isSmall />
               <IdLink id={task.id} />
               <Name text={task.title} />
             </div>
             {task.standing.is === "you" && (
-              <div className="why">
-                <p>{task.standing.more}</p>
+              <div className="why" title={task.standing.more}>
+                <p>{task.standing.words}</p>
                 <Button size="sm" variant="primary">
                   {task.standing.press}
                 </Button>
@@ -502,7 +494,7 @@ export function Places({ all }: { all: Project[] }) {
           }
           const isSpike = kindOf(task) === "Spike";
           return (
-            <article key={task.id}>
+            <article key={task.id} data-open={task.id}>
               <div className="what">
                 <Mark task={task} />
                 <Chip kind={kindOf(task)} isSmall />
@@ -514,7 +506,7 @@ export function Places({ all }: { all: Project[] }) {
                 <span className="model">{task.standing.model}</span>
                 <span>
                   {task.standing.since}
-                  {isSpike ? ", idle time" : ""}
+                  {isSpike ? ", idle" : ""}
                 </span>
                 <Button size="sm" variant="ghost">
                   Stop
@@ -535,7 +527,7 @@ export function Checks({ all }: { all: Project[] }) {
     <section className="q-block">
       <h2>Review and checks</h2>
       {built.map(({ task }) => (
-        <div key={task.id} className="q-short whole">
+        <div key={task.id} data-open={task.id} className="q-short whole">
           <Mark task={task} />
           <IdLink id={task.id} />
           <span className="t" title={task.title}>
@@ -566,7 +558,7 @@ export function NextUp({ all }: { all: Project[] }) {
       </h2>
       {waiting.length === 0 && <p className="ls-help">Nothing waits.</p>}
       {waiting.map((task) => (
-        <div key={task.id} className="q-short">
+        <div key={task.id} data-open={task.id} className="q-short">
           <PriorityIcon level={task.priority ?? 0} />
           <Chip kind={kindOf(task)} isSmall />
           <IdLink id={task.id} />
@@ -588,12 +580,15 @@ export function Page({
   all,
   isOpen,
   adapts,
+  trail,
   children,
 }: {
   all: Project[];
   /** Starts with the settings uncovered. */
   isOpen?: boolean;
   adapts?: boolean;
+  /** Where a page below Tasks sits, in place of the title. */
+  trail?: ReactNode;
   children: ReactNode;
 }) {
   const [hasSettings, setSettings] = useState(Boolean(isOpen));
@@ -605,6 +600,7 @@ export function Page({
     <>
       <Shell
         size={adapts ? size : undefined}
+        trail={trail}
         waiting={needsYou(all).length}
         corner={
           size === "phone" ? (
