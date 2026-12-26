@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { AskToOpen } from "../apps/mcp/app/tap-address";
 import { Untrusted } from "../apps/mcp/app/untrusted";
 import { tappableIn } from "../apps/mcp/texts/tappable";
 
@@ -9,6 +10,16 @@ import { tappableIn } from "../apps/mcp/texts/tappable";
 const written = (text: string) =>
   tappableIn(text).map(({ start, end }) => text.slice(start, end));
 const goesTo = (text: string) => tappableIn(text).map((each) => each.address);
+
+const TAPPED = /<a [^>]*href="#"[^>]*>([^<]*)<\/a>/g;
+const show = (text: string, canTap = true) =>
+  renderToStaticMarkup(<Untrusted text={text} canTap={canTap} />);
+const links = (html: string) =>
+  [...html.matchAll(TAPPED)].map(([, words]) => words);
+
+/** What the owner sees after a tap. */
+const ask = (address: string) =>
+  renderToStaticMarkup(<AskToOpen address={address} onClose={() => {}} />);
 
 test("finds an address, and leaves out what follows it", () => {
   for (const [text, address] of [
@@ -22,6 +33,10 @@ test("finds an address, and leaves out what follows it", () => {
     ["Here:https://example.com", "https://example.com"],
     ["https://example.com/a_(b)", "https://example.com/a_(b)"],
     ["(https://example.com/a_(b))", "https://example.com/a_(b)"],
+    ["(see https://example.com/a).", "https://example.com/a"],
+    ["https://example.com/a).", "https://example.com/a"],
+    ["1.https://example.com", "https://example.com"],
+    ["-https://example.com", "https://example.com"],
     ["http://[::1]:3000/a", "http://[::1]:3000/a"],
     ["http://192.168.1.2:8123", "http://192.168.1.2:8123"],
     ["https://example.com/@mike", "https://example.com/@mike"],
@@ -42,6 +57,41 @@ test("an address never hides behind other words", () => {
     "https://bank.example",
     "https://example.com/x",
   ]);
+  expect(
+    written("[a](https://a.example/x),[b](https://b.example/y)now"),
+  ).toEqual(["https://a.example/x", "https://b.example/y"]);
+  expect(written("https://a.example),https://b.example")).toEqual([
+    "https://a.example",
+    "https://b.example",
+  ]);
+});
+
+test("a bracket in the middle of an address stays in it, also where it opens", () => {
+  for (const address of [
+    "https://example.com/files/report)final.pdf",
+    "https://example.com/files/report]final.pdf",
+    "https://example.com/a?b=c)d#e)f",
+  ]) {
+    expect(written(`See (this) ${address}.`)).toEqual([address]);
+    expect(goesTo(address)).toEqual([address]);
+    expect(links(show(address))).toEqual([address]);
+    const asked = ask(address);
+    expect(asked).toContain(`<p>${address}</p>`);
+    expect(asked).toContain(`href="${address}"`);
+  }
+});
+
+test("asks with the host and all of the address, and the page can't reach back", () => {
+  const [address = ""] = goesTo("https://аpple.com/a");
+  const asked = ask(address);
+  expect(asked.replace(/<[^>]*>/g, "|")).toMatch(
+    /\|xn--pple-43d\.com\|+https:\/\/xn--pple-43d\.com\/a\|.*\|Cancel\|+Open\|/,
+  );
+  expect(asked.match(/<a [^>]*>/g)).toEqual([
+    expect.stringMatching(
+      /target="_blank"[^>]*rel="noreferrer"|rel="noreferrer"[^>]*target="_blank"/,
+    ),
+  ]);
 });
 
 test("everything else stays text", () => {
@@ -50,6 +100,8 @@ test("everything else stays text", () => {
     "javascript:alert(1) data:text/html,a file:///etc/passwd",
     "ftp://example.com mailto:a@example.com tel:+15550109999",
     "git+https://example.com/a xhttps://example.com",
+    "git-https://example.com/a git.https://example.com/a",
+    "a1+b-c.https://example.com",
     "https:example.com https:/example.com https:// https:///example.com",
     // Another place than it looks like.
     "https://google.com@example.com",
@@ -79,12 +131,6 @@ test("letters from other alphabets stand in their plain form", () => {
   expect(goesTo("https://GOOGLE.com")).toEqual(["https://google.com/"]);
   expect(goesTo("http://0x7f.1/")).toEqual(["http://127.0.0.1/"]);
 });
-
-const TAPPED = /<a [^>]*href="#"[^>]*>([^<]*)<\/a>/g;
-const show = (text: string, canTap = true) =>
-  renderToStaticMarkup(<Untrusted text={text} canTap={canTap} />);
-const links = (html: string) =>
-  [...html.matchAll(TAPPED)].map(([, words]) => words);
 
 test("only a message has addresses to tap, and its words stay the same", () => {
   const text = "Look: [a](https://example.com/a), \u202Ethen\n<b>go</b>";

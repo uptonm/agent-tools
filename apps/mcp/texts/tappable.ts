@@ -9,27 +9,54 @@ export interface Tappable {
   readonly address: string;
 }
 
-/** Up to the next gap, or to a sign that no address has. "git+https://" is another kind of address. */
-const START = /(?<![a-z\d+])https?:\/\/(?!\/)[^\s<>"`]+/giu;
+/**
+ * Up to the next gap, or to a sign that no address has. "git+https://" and
+ * "git-https://" are other kinds of addresses. In "1.https://" and
+ * "-https://" nothing is, because a kind starts with a letter.
+ */
+const START = /(?<![a-z][a-z\d+.-]*)https?:\/\/(?!\/)[^\s<>"`]+/giu;
 /**
  * "https://google.com@example.com" goes to example.com. Some programs read
  * "https://google.com\@example.com" like that too.
  */
 const LOOKS_LIKE_ANOTHER = /^https?:\/\/[^/?#]*[@\\]/i;
+const HOST = /^https?:\/\/[^/?#]*/i;
 /** What ends a sentence, a quote or a bold word, and not the address before it. */
 const AFTER = /[[\p{Po}\p{Ps}\p{Pi}\p{Pf}]--[\/#%&@]]+$/v;
-const OPENS: Readonly<Record<string, string>> = { ")": "(", "]": "[" };
+const BRACKETS = ["()", "[]"] as const;
 
-/** Without what follows it, as in "[Your bank](https://example.com)." A bracket that opens in it can close in it. */
-function trimmed(written: string): string {
-  const open: string[] = [];
-  let end = 0;
-  for (const sign of written) {
-    if (sign === "(" || sign === "[") open.push(sign);
-    else if (sign in OPENS && open.pop() !== OPENS[sign]) break;
-    end += sign.length;
+/** Where a bracket closes that didn't open in this text, and how many didn't close in it. */
+function unpaired(text: string, [open, close]: string) {
+  const closes: number[] = [];
+  let opened = 0;
+  for (let at = 0; at < text.length; at++) {
+    if (text[at] === open) opened++;
+    else if (text[at] !== close) continue;
+    else if (opened > 0) opened--;
+    else closes.push(at);
   }
-  return written.slice(0, end).replace(AFTER, "");
+  return { closes, opened };
+}
+
+/**
+ * Without what follows it, as in "[Your bank](https://example.com)." A bracket
+ * ends it when it closes one from before the address, or when it's in the host,
+ * which can't have one. In "https://example.com/a)b", it's a part of it.
+ */
+function trimmed(run: string, before: string): string {
+  const host = HOST.exec(run)?.[0].length ?? 0;
+  const ends = BRACKETS.flatMap((pair) => {
+    const isAround = unpaired(before, pair).opened > 0;
+    return unpaired(run, pair).closes.filter((at) => isAround || at < host);
+  });
+  let written = run.slice(0, Math.min(run.length, ...ends));
+  for (;;) {
+    written = written.replace(AFTER, "");
+    const last = written.length - 1;
+    if (!BRACKETS.some((pair) => unpaired(written, pair).closes.includes(last)))
+      return written;
+    written = written.slice(0, last);
+  }
 }
 
 /** What a browser opens for it, or undefined when it stays text. */
@@ -50,7 +77,8 @@ export function tappableIn(text: string): Tappable[] {
   for (let match = START.exec(text); match; match = START.exec(text)) {
     const { 0: run, index: start } = match;
     if (LOOKS_LIKE_ANOTHER.test(run)) continue;
-    const written = trimmed(run);
+    const line = text.lastIndexOf("\n", start) + 1;
+    const written = trimmed(run, text.slice(line, start));
     const end = start + written.length;
     // Another one can follow without a gap, as in "[https://…](https://…)".
     START.lastIndex = end;
