@@ -297,7 +297,7 @@ function Model({ run }: { run: Run }) {
         width="14"
         height="14"
       />
-      {run.model}
+      {run.provider} · {run.model}
     </span>
   );
 }
@@ -335,6 +335,7 @@ const readings = {
   ],
 } satisfies Record<string, number[][]>;
 const metrics = ["Memory", "CPU", "Disk"];
+const pressureLimit = 85;
 
 function Trend({ values, large }: { values: number[]; large?: boolean }) {
   const points = values
@@ -348,14 +349,32 @@ function Trend({ values, large }: { values: number[]; large?: boolean }) {
       aria-hidden="true"
     >
       {large && (
-        <path d="M0 9H100 M0 16H100 M0 23H100" className="trend-grid" />
+        <>
+          <path d="M0 2H100 M0 16H100 M0 30H100" className="trend-grid" />
+          <line
+            x1="0"
+            x2="100"
+            y1={30 - pressureLimit * 0.28}
+            y2={30 - pressureLimit * 0.28}
+            className="trend-limit"
+            vectorEffect="non-scaling-stroke"
+          />
+        </>
       )}
       <polyline points={points} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
 
-function Resources({ machine, large }: { machine: Machine; large?: boolean }) {
+function Resources({
+  machine,
+  large,
+  compact,
+}: {
+  machine: Machine;
+  large?: boolean;
+  compact?: boolean;
+}) {
   const history = (readings as Record<string, number[][]>)[machine.name];
   if (!history) return null;
   return (
@@ -365,11 +384,11 @@ function Resources({ machine, large }: { machine: Machine; large?: boolean }) {
         const label = metrics[i];
         return (
           <div
-            className={`reading ${value >= 90 ? "high" : value >= 75 ? "watch" : ""}`}
+            className={`reading ${value >= pressureLimit ? "high" : ""}`}
             key={label}
           >
-            <span>
-              {label} <strong>{value}%</strong>
+            <span title={label}>
+              {compact ? label?.[0] : label} <strong>{value}%</strong>
             </span>
             <meter min={0} max={100} value={value} aria-label={label} />
             <Trend values={values} large={large} />
@@ -380,12 +399,12 @@ function Resources({ machine, large }: { machine: Machine; large?: boolean }) {
   );
 }
 
-function Slots({ workers }: { workers: Workers }) {
+function Slots({ workers, machine }: { workers: Workers; machine?: string }) {
   return (
     <span
       className={`machine-slots ${workers.state}`}
       role="img"
-      aria-label={`${workers.busy} of ${workers.places} places in use, ${workerStates[workers.state]}`}
+      aria-label={`${machine ? `${machine}, ` : ""}${workers.busy} of ${workers.places} places in use, ${workerStates[workers.state]}`}
     >
       {Array.from(
         { length: workers.places },
@@ -420,6 +439,7 @@ function FleetCapacity({ hosts }: { hosts: Machine[] }) {
     };
   });
   const total = groups.reduce((sum, group) => sum + group.places, 0);
+  const accepting = groups[0]?.places ?? 0;
   const free = (groups[0]?.machines ?? []).reduce(
     (sum, { workers }) => sum + workers.places - workers.busy,
     0,
@@ -434,32 +454,44 @@ function FleetCapacity({ hosts }: { hosts: Machine[] }) {
         <strong>{free}</strong> places ready
       </h1>
       <p className="capacity-total">
-        Across {hosts.length} worker machines · {total} places total
+        {free} free of {accepting} accepting places · {total} total
       </p>
-      <div
-        className="fleet-track"
-        aria-hidden="true"
-        style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}
-      >
+      <div className="fleet-track">
         {groups
-          .filter((group) => group.places > 0)
-          .map((group) => (
-            <div className="fleet-segment" key={group.state}>
-              {group.machines.map(({ name, workers }) => (
-                <Slots workers={workers} key={name} />
-              ))}
+          .flatMap((group) => group.machines)
+          .map(({ name, workers }) => (
+            <div
+              className="fleet-segment"
+              key={name}
+              title={name}
+              style={{ flexGrow: workers.places }}
+            >
+              <Slots workers={workers} machine={name} />
             </div>
           ))}
       </div>
       <div className="capacity-legend">
-        {groups.map((group) => (
-          <span className={group.state} key={group.state}>
-            <i /> <strong>{group.places}</strong> {workerStates[group.state]}
-          </span>
-        ))}
+        {groups
+          .filter((group) => group.state !== "available" && group.places > 0)
+          .map((group) => (
+            <span className={group.state} key={group.state}>
+              <i /> <strong>{group.places}</strong>{" "}
+              {group.state === "stuck"
+                ? "Timed out"
+                : workerStates[group.state]}
+            </span>
+          ))}
       </div>
       <p className="slot-key">
-        <i /> In use <i /> Free <i /> Blocked
+        <span>
+          <i /> In use
+        </span>
+        <span>
+          <i /> Free
+        </span>
+        <span>
+          <i /> Blocked
+        </span>
       </p>
     </section>
   );
@@ -478,10 +510,12 @@ function Attention({
       <p className="board-label">
         <Icon name="alert" size={14} /> Needs you
       </p>
-      <a className="attention-name" href={machineHref(host)}>
-        {host.name}
-      </a>
-      <p className="attention-state">Drain timed out at 14:25</p>
+      <div className="attention-heading">
+        <a className="attention-name" href={machineHref(host)}>
+          {host.name}
+        </a>
+        <p className="attention-state">Drain timed out · 14:25</p>
+      </div>
       {run && (
         <div className="attention-run">
           <strong>{run.task}</strong>
@@ -497,13 +531,14 @@ function Attention({
         </div>
       )}
       <Resources machine={host} />
-      <p className="attention-copy">
-        Checkpoint missing. This machine stays cordoned. Undrain lets new work
-        start here. Skipped runs stay skipped.
-      </p>
-      <Button size="sm" onClick={() => change("available")}>
-        Undrain
-      </Button>
+      <div className="attention-decision">
+        <p className="attention-copy">
+          Stays cordoned until you Undrain. Skipped runs won’t catch up.
+        </p>
+        <Button size="sm" onClick={() => change("available")}>
+          Undrain
+        </Button>
+      </div>
     </section>
   );
 }
@@ -515,8 +550,10 @@ function machineHref(machine: Machine) {
 function WorkerRow({
   machine,
   change,
+  compact,
 }: {
   machine: Machine;
+  compact: boolean;
   change: (state: WorkerState) => void;
 }) {
   const workers = machine.workers;
@@ -533,7 +570,7 @@ function WorkerRow({
         <Meta machine={machine} />
       </div>
       <div className="fleet-places">
-        <State state={workers.state} />
+        {workers.state !== "available" && <State state={workers.state} />}
         <Slots workers={workers} />
         {workers.checkpoints && <Checkpoints {...workers.checkpoints} />}
       </div>
@@ -549,7 +586,7 @@ function WorkerRow({
           <span className="machine-meta">No workers running</span>
         )}
       </div>
-      <Resources machine={machine} />
+      <Resources machine={machine} compact={compact} />
       <Actions state={workers.state} change={change} />
     </article>
   );
@@ -565,14 +602,7 @@ type RecordRow = {
 
 function Records({ title, rows }: { title: string; rows: RecordRow[] }) {
   return (
-    <section
-      className={
-        title === "Drain timeline"
-          ? "detail-group drain-timeline"
-          : "detail-group"
-      }
-      aria-label={title}
-    >
+    <section className="detail-group" aria-label={title}>
       <SectionHeader title={title} />
       <Card flush>
         {rows.map((row) => (
@@ -595,6 +625,28 @@ function Records({ title, rows }: { title: string; rows: RecordRow[] }) {
   );
 }
 
+function DrainTimeline({ rows }: { rows: RecordRow[] }) {
+  return (
+    <section className="detail-group" aria-label="Drain timeline">
+      <SectionHeader title="Drain timeline" />
+      <Card>
+        <ol className="drain-events">
+          {rows.map((row) => (
+            <li className={row.tone} key={row.title}>
+              <span className="event-node" />
+              <time>{row.status}</time>
+              <div>
+                <strong>{row.title}</strong>
+                {row.detail && <p>{row.detail}</p>}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </Card>
+    </section>
+  );
+}
+
 function MachineDetail({
   machine,
   change,
@@ -602,7 +654,7 @@ function MachineDetail({
   reroute,
 }: {
   machine: Machine;
-  reroute: string[];
+  reroute: { name: string; free: number }[];
   change: (state: WorkerState) => void;
   revoke: () => void;
 }) {
@@ -653,13 +705,21 @@ function MachineDetail({
                 <Slots workers={workers} />
                 {checkpoints && <Checkpoints {...checkpoints} />}
               </div>
-              <p>
-                {workers.state === "available"
-                  ? "This machine accepts new work."
-                  : reroute.length > 0
-                    ? `New work can go to ${reroute.join(", ")} while this machine is cordoned.`
-                    : "No other worker machine has a free place. New work waits."}
-              </p>
+              {workers.state === "available" ? (
+                <p>This machine accepts new work.</p>
+              ) : reroute.length > 0 ? (
+                <div className="reroute">
+                  <p>New work can run on</p>
+                  {reroute.map((target) => (
+                    <div key={target.name}>
+                      <span>{target.name}</span>
+                      <strong>{target.free} free</strong>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p>No other worker machine has a free place. New work waits.</p>
+              )}
             </section>
             <section className="resource-panel" aria-label="Resource history">
               <p className="board-label">
@@ -668,6 +728,9 @@ function MachineDetail({
               <Resources machine={machine} large />
               <p className="history-axis">
                 <span>30 min ago</span>
+                <span className="threshold-key">
+                  {pressureLimit}% pressure line
+                </span>
                 <span>Now</span>
               </p>
             </section>
@@ -714,8 +777,7 @@ function MachineDetail({
               )}
             />
             {checkpoints && (
-              <Records
-                title="Drain timeline"
+              <DrainTimeline
                 rows={[
                   {
                     title: "Cordon and request checkpoints",
@@ -1025,7 +1087,10 @@ export function Machines({ mark }: { mark: string }) {
                     host.workers?.state === "available" &&
                     host.workers.busy < host.workers.places,
                 )
-                .map((host) => host.name)}
+                .map(({ name, workers }) => ({
+                  name,
+                  free: workers ? workers.places - workers.busy : 0,
+                }))}
             />
           ) : (
             <>
@@ -1062,9 +1127,7 @@ export function Machines({ mark }: { mark: string }) {
                     {
                       title: "Cordoned & draining",
                       machines: hosts.filter(
-                        (host) =>
-                          host.workers?.state !== "available" &&
-                          host.workers?.state !== "stuck",
+                        (host) => host.workers?.state !== "available",
                       ),
                     },
                   ]
@@ -1080,8 +1143,9 @@ export function Machines({ mark }: { mark: string }) {
                           count={group.machines.length}
                         />
                         <Card flush>
-                          {group.machines.map((machine) => (
+                          {group.machines.map((machine, index) => (
                             <WorkerRow
+                              compact={index > 0}
                               machine={machine}
                               key={machine.name}
                               change={(state) =>
