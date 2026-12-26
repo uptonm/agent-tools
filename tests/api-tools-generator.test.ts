@@ -605,7 +605,7 @@ paths:
   expect(sent?.headers).toBeUndefined();
 });
 
-test("a colon in a path value is kept when no route has a verb after a colon", async () => {
+test("an unsuffixed path encodes value colons and rejects alternate verbs", async () => {
   const yaml = `
 openapi: 3.0.3
 info: { title: Emoji, version: "1" }
@@ -621,6 +621,17 @@ paths:
       summary: Get a reaction
       responses:
         "200": { description: A reaction }
+  /reactions/{name}:token:
+    get:
+      operationId: getReactionToken
+      summary: Get a reaction token
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: A token }
 `;
   const made = {
     ...generate("test", config, yaml, date),
@@ -634,21 +645,22 @@ paths:
   if (!call) throw new Error("Missing reaction call.");
   const { apiTool } = await import("@agent-tools/api-tools");
   const tool = apiTool(made, "Test", call);
-  expect(
-    await tool.run(
-      { name: "wave:12" },
-      {
-        userId: "test",
-        keys: {
-          async read() {
-            return {};
-          },
-        },
+  const context = {
+    userId: "test",
+    keys: {
+      async read() {
+        return {};
       },
-    ),
-  ).toEqual({
-    path: "/reactions/wave%3A12",
-  });
+    },
+  };
+  for (const name of ["wave:12", "wave%3A12"])
+    expect(await tool.run({ name }, context)).toEqual({
+      path: "/reactions/wave%3A12",
+    });
+  for (const name of ["wave:token", "wave%3Atoken"])
+    await expect(tool.run({ name }, context)).rejects.toMatchObject({
+      code: "invalid_input",
+    });
 });
 
 test("a rerun is stable and changing a call keeps its name but invalidates old permission", () => {

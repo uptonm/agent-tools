@@ -6,12 +6,16 @@ import type {
 } from "@agent-tools/internal/api";
 import { z } from "zod";
 
-function scalar(type: ApiInputType): z.ZodType {
+function valueSchema(input: ApiInput, type: ApiInputType): z.ZodType {
+  const { choices, minimum, maximum, maximumLength } = input;
   switch (type) {
     case "integer":
-      return z.number().int();
-    case "number":
-      return z.number();
+    case "number": {
+      const number = type === "integer" ? z.number().int() : z.number();
+      return number
+        .min(minimum ?? -Number.MAX_VALUE)
+        .max(maximum ?? Number.MAX_VALUE);
+    }
     case "boolean":
       return z.boolean();
     case "array":
@@ -19,26 +23,18 @@ function scalar(type: ApiInputType): z.ZodType {
     case "object":
       return z.record(z.string(), z.unknown());
     default:
-      return z.string();
+      return choices?.length
+        ? z.enum(choices)
+        : z.string().max(maximumLength ?? Number.MAX_SAFE_INTEGER);
   }
 }
 
 function inputSchema(input: ApiInput, isFile: boolean): z.ZodType {
-  const { type, items, choices, minimum, maximum, maximumLength } = input;
-  let schema: z.ZodType = scalar(type);
-  if (type === "number" || type === "integer") {
-    const number = type === "integer" ? z.number().int() : z.number();
-    schema = number
-      .min(minimum ?? -Number.MAX_VALUE)
-      .max(maximum ?? Number.MAX_VALUE);
-  }
-  if (type === "string") {
-    schema = choices?.length
-      ? z.enum(choices)
-      : z.string().max(maximumLength ?? Number.MAX_SAFE_INTEGER);
-  }
+  const { type, items } = input;
+  let schema = valueSchema(input, type);
   if (type === "array" || type === "object") {
-    const json = type === "array" && items ? z.array(scalar(items)) : schema;
+    const json =
+      type === "array" && items ? z.array(valueSchema(input, items)) : schema;
     // Inputs stay flat. Keep the JSON text intact for approvals and the log.
     schema = z.string().refine((text) => {
       try {

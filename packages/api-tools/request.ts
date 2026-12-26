@@ -25,7 +25,7 @@ function invalidPath(): never {
   );
 }
 
-const decoded = (value: string) => {
+export const decodedPathPart = (value: string) => {
   try {
     return decodeURIComponent(value);
   } catch {
@@ -36,7 +36,7 @@ const decoded = (value: string) => {
 function piece(part: string) {
   const match = variable.exec(part);
   if (match) return { variable: true, suffix: match[2]?.toLowerCase() ?? "" };
-  const text = decoded(part).toLowerCase();
+  const text = decodedPathPart(part).toLowerCase();
   const colon = text.indexOf(":");
   return colon > 0
     ? {
@@ -53,7 +53,6 @@ interface IndexedRoute {
 }
 
 interface RouteIndex {
-  readonly hasColonVerb: boolean;
   readonly byMethodAndLength: ReadonlyMap<string, readonly IndexedRoute[]>;
 }
 
@@ -64,9 +63,7 @@ function indexRoutes(routes: readonly ApiRoute[]): RouteIndex {
   const saved = indexByRoutes.get(routes);
   if (saved) return saved;
   const byMethodAndLength = new Map<string, IndexedRoute[]>();
-  let hasColonVerb = false;
   for (const route of routes) {
-    hasColonVerb ||= /\{[a-zA-Z0-9_.-]+\}:/.test(route.path);
     const pieces = segmentsOf(route.path).map(piece);
     const key = `${route.method} ${pieces.length}`;
     const entry = { shape: routeShape(route), pieces };
@@ -74,7 +71,7 @@ function indexRoutes(routes: readonly ApiRoute[]): RouteIndex {
     if (bucket) bucket.push(entry);
     else byMethodAndLength.set(key, [entry]);
   }
-  const index = { byMethodAndLength, hasColonVerb };
+  const index = { byMethodAndLength };
   indexByRoutes.set(routes, index);
   return index;
 }
@@ -97,7 +94,8 @@ function checkPath(
         const given = target[i] ?? "";
         if (left.variable)
           return left.suffix
-            ? given.endsWith(`:${left.suffix}`)
+            ? given.endsWith(`:${left.suffix}`) ||
+                given.includes(`:${left.suffix}:`)
             : !current[i]?.suffix;
         const want = left.suffix ? `${left.text}:${left.suffix}` : left.text;
         return given === want;
@@ -147,9 +145,6 @@ export function requestOf(
     invalidPath();
   if (!template.startsWith("/") || /[?#\\%]/.test(template)) invalidPath();
   const indexes = [api.calls, api.config.ours, api.leftOut].map(indexRoutes);
-  const forbidden = indexes.some(({ hasColonVerb }) => hasColonVerb)
-    ? /[\\/%?#:\p{Cc}]/u
-    : /[\\/%?#\p{Cc}]/u;
   const filled = segmentsOf(template).map((segment) => {
     const match = variable.exec(segment);
     if (!match) {
@@ -169,8 +164,12 @@ export function requestOf(
     const raw = input && values[input.name];
     if (!input || (typeof raw !== "string" && typeof raw !== "number"))
       return invalidPath();
-    const value = decoded(String(raw));
-    if (forbidden.test(value)) return invalidPath();
+    const value = decodedPathPart(String(raw));
+    if (
+      /[\\/%?#\p{Cc}]/u.test(value) ||
+      (match[2] && !input.allowColonBeforeVerb && value.includes(":"))
+    )
+      return invalidPath();
     const verb = match[2] ? `:${match[2]}` : "";
     const shown = showInput ? String(showInput(input, value)) : value;
     return { given: `${value}${verb}`, sent: `${pathPart(shown)}${verb}` };
