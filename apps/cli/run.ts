@@ -15,7 +15,12 @@ import {
 } from "./help";
 import { callTool, getConnectorStatuses, getWho } from "./hosted-app";
 import { login } from "./login";
-import { callMachineTool, machineCatalog } from "./machine-tools";
+import {
+  agentMachineTool,
+  callAgentMachineTool,
+  callMachineTool,
+  machineCatalog,
+} from "./machine-tools";
 import { namedAgent, refuseLateName, takeNamedAgent } from "./named-agent";
 import { askPerson } from "./question";
 import { fetchCatalog } from "./saved-catalog";
@@ -178,7 +183,13 @@ export async function run(given: string[]): Promise<void> {
     throw new ToolError("signed_out", signedOut());
   }
 
-  const catalog = saved && !isMachineService ? await fetchCatalog(saved) : [];
+  // Old local commands stay available even when the hosted app is unreachable.
+  const catalog = saved
+    ? await fetchCatalog(saved).catch((error) => {
+        if (isMachineService && (!action || action === "--help")) return [];
+        throw error;
+      })
+    : [];
   const tool = find(catalog);
   if (!saved || !tool) {
     let help: string;
@@ -190,14 +201,21 @@ export async function run(given: string[]): Promise<void> {
     }
     return console.log(help);
   }
+  const local = agentMachineTool(tool.name);
   if (wantsHelp) return console.log(toolHelp(tool));
+  if (local) {
+    return runTool(tool, flags, (input) =>
+      callAgentMachineTool(saved, local, input),
+    );
+  }
   return runTool(tool, flags, async (input) => {
     const { output } = await callTool(
       saved,
       tool.name,
       input,
       askPerson,
-      (request, run) => waitForApproval(saved, request, undefined, run),
+      (request, run) =>
+        waitForApproval(saved, request, undefined, undefined, run),
     );
     return output;
   });

@@ -36,7 +36,7 @@ export async function dispatchTool(
     return attempt(async () => {
       const whyNone = refusalFor(caller, "any tool");
       if (isStopped(caller)) throw new ToolError("not_allowed", whyNone);
-      const toolboxes = await toolboxesFor(caller, true);
+      const toolboxes = await toolboxesFor(caller, true, via);
       return findFor(
         toolboxes,
         input,

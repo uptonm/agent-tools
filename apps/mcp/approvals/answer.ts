@@ -1,5 +1,6 @@
 import {
   type ApprovalAnswer,
+  localRunSchema,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
@@ -80,13 +81,34 @@ async function readAnswer(caller: Caller, input: unknown, viaCli = false) {
   // What it may read can have changed since it asked.
   const result =
     found && answer.result ? heardBy(caller, found, answer.result) : undefined;
+  if (found?.tool.approvesLocalOutput && result?.ok) {
+    const grant = localRunSchema.safeParse(result.output);
+    if (!grant.success || grant.data.approvedOutput === undefined) {
+      throw new ToolError(
+        "not_allowed",
+        "This request needs approval of the Graphite output. Ask again.",
+      );
+    }
+  }
+  if (found?.tool.localChangePreview && result?.ok) {
+    const grant = localRunSchema.safeParse(result.output);
+    if (!grant.success || grant.data.approvedPlan === undefined) {
+      throw new ToolError(
+        "not_allowed",
+        "This request needs approval of the Graphite stack and revisions. Ask again.",
+      );
+    }
+  }
   return { status, tool, result, found };
 }
 
 /** An agent sees its own requests only. A machine never has any. */
 export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
   return attempt(async () => {
-    const { status, result } = await readAnswer(caller, input);
+    const { status, result, found } = await readAnswer(caller, input);
+    if (found?.tool.onCallingMachine) {
+      throw new ToolError("not_found", "You have no request with this ID.");
+    }
     if (!result) return { status, message: EXPLANATIONS[status] };
     if (result.ok) return result.output;
     const { code, message, preview } = result.error;

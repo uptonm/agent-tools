@@ -6,7 +6,7 @@ import type { listAgents } from "../../../db/agents";
 import type { Option } from "../../../design/choice";
 import { GROUPS } from "../../../services/groups";
 import { titleOf } from "../../../services/words";
-import { ownToolboxes, toolboxes } from "../../../toolboxes";
+import { machineToolboxes, ownToolboxes, toolboxes } from "../../../toolboxes";
 import type { Entry } from "../connectors/entries";
 import type { PermissionItem } from "./permission-rows";
 import { COLUMNS, columnsWith, fieldOf } from "./permission-words";
@@ -115,7 +115,7 @@ export const itemsFor = ({
 
 /** The parts of Agent Tools itself. They're always there, so none has to be connected. */
 const ownItems = (): PermissionItem[] =>
-  ownToolboxes.flatMap((toolbox) => {
+  [...ownToolboxes, ...machineToolboxes].flatMap((toolbox) => {
     const { service, icon, readsShow, writesChange } = toolbox;
     return partsOf(toolbox).map((part) => ({
       ...{ id: part.id, label: part.label, service, icon },
