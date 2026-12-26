@@ -59,6 +59,7 @@ function Rows({
   open,
   review,
   progress,
+  grouped = false,
 }: {
   title: string;
   list: Spec[];
@@ -66,7 +67,63 @@ function Rows({
   open: (spec: Spec) => void;
   review: (spec: Spec) => void;
   progress?: { done: number; total: number };
+  grouped?: boolean;
 }) {
+  const rows = (files: Spec[]) => (
+    <ul className="rows">
+      {files.map((spec) => {
+        const match =
+          words &&
+          spec.text
+            .split("\n")
+            .find((line) => line.toLowerCase().includes(words));
+        return (
+          <li
+            className={joins(spec) ? "spec-row pending" : "spec-row"}
+            key={keyOf(spec)}
+          >
+            <div className="spec-name">
+              <a
+                href={detailUrl(spec)}
+                onClick={(event) => {
+                  if (
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  open(spec);
+                }}
+              >
+                {spec.title}
+              </a>
+            </div>
+            {!grouped && <span className="row-repo">{spec.repo}</span>}
+            {spec.mark && !spec.gone ? (
+              <span className={`chip mark-${spec.mark}`}>
+                {marks[spec.mark]}
+              </span>
+            ) : (
+              <span className="state">{labelOf(spec)}</span>
+            )}
+            {joins(spec) && (
+              <Button size="sm" onClick={() => review(spec)}>
+                Review
+              </Button>
+            )}
+            {match && <p className="excerpt">{match.replace(/^#+\s*/, "")}</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  const byRepo = grouped
+    ? [...Map.groupBy(list, (spec) => spec.repo)].sort(([a], [b]) =>
+        a.localeCompare(b),
+      )
+    : [];
   return (
     <Card
       flush
@@ -84,63 +141,25 @@ function Rows({
         </div>
       }
     >
-      <ul className="rows">
-        {list.map((spec) => {
-          const match =
-            words &&
-            spec.text
-              .split("\n")
-              .find((line) => line.toLowerCase().includes(words));
-          return (
-            <li
-              className={joins(spec) ? "spec-row pending" : "spec-row"}
-              key={keyOf(spec)}
-            >
-              <div className="spec-name">
-                <a
-                  href={detailUrl(spec)}
-                  onClick={(event) => {
-                    if (
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey
-                    )
-                      return;
-                    event.preventDefault();
-                    open(spec);
-                  }}
-                >
-                  {spec.title}
-                </a>
-              </div>
-              <span className="row-repo">{spec.repo}</span>
-              {spec.mark && !spec.gone ? (
-                <span className={`chip mark-${spec.mark}`}>
-                  {marks[spec.mark]}
-                </span>
-              ) : (
-                <span className="state">{labelOf(spec)}</span>
-              )}
-              {joins(spec) && (
-                <Button size="sm" onClick={() => review(spec)}>
-                  Review
-                </Button>
-              )}
-              {match && (
-                <p className="excerpt">{match.replace(/^#+\s*/, "")}</p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {grouped
+        ? byRepo.map(([repo, files]) => (
+            <section key={repo} className="repo-group">
+              <h3 className="repo-heading">
+                <Icon name="folder" size={13} />
+                {repo}
+                <span>{files.length}</span>
+              </h3>
+              {rows(files)}
+            </section>
+          ))
+        : rows(list)}
     </Card>
   );
 }
 
 const summaries: Record<string, string> = {
   "backups.md":
-    "Nightly copies go from 7 to 30 days. The first copy of each month stays for a year.",
+    "Nightly copies go from 7 to 30 days. The first copy each month stays for a year.",
   "watering.md":
     "Adds an evening watering schedule and a dry-week exception for tomatoes.",
   "beds.md": "Records where tomatoes grow and why they stay there.",
@@ -226,23 +245,25 @@ function Reader({
           </p>
         )}
         {pending && (
-          <InlineAlert
-            tone={deleted || changed ? "warning" : "info"}
-            title={labelOf(spec)}
-          >
-            <p>
-              {deleted
-                ? "GitHub removed this file. Accepting the deletion removes the copy agents can read."
-                : summaries[basename]}
-            </p>
-            <p>
-              {deleted
-                ? "Restore the file from the last accepted copy, or recover it later from Git history."
-                : changed
-                  ? "Check that backups have enough space for the longer retention before accepting."
-                  : "Accepting makes this new guidance available to agents."}
-            </p>
-          </InlineAlert>
+          <div className="review-summary">
+            <InlineAlert
+              tone={deleted || changed ? "warning" : "info"}
+              title={labelOf(spec)}
+            >
+              <p>
+                {deleted
+                  ? "GitHub removed this file. Accepting the deletion removes the copy agents can read."
+                  : summaries[basename]}
+              </p>
+              <p>
+                {deleted
+                  ? "Restore the file from the last accepted copy, or recover it later from Git history."
+                  : changed
+                    ? "Check backup capacity first."
+                    : "Accepting makes this new guidance available to agents."}
+              </p>
+            </InlineAlert>
+          </div>
         )}
         {spec.gone && (
           <InlineAlert tone="warning" title="Repo is gone">
@@ -304,17 +325,17 @@ function Reader({
             />
             <div className="decision-actions">
               {spec.mark === "new" ? (
-                <Button size="sm" onClick={skip}>
+                <Button size="sm" variant="ghost" onClick={skip}>
                   Leave pending
                 </Button>
               ) : (
-                <Button size="sm" onClick={() => settle(true)}>
+                <Button size="sm" variant="ghost" onClick={() => settle(true)}>
                   {deleted ? "Restore file" : "Restore previous version"}
                 </Button>
               )}
               <Button
                 size="sm"
-                variant={spec.mark === "new" ? "primary" : "secondary"}
+                variant={canAccept ? "primary" : "secondary"}
                 disabled={!canAccept}
                 onClick={() => settle(false)}
               >
@@ -610,6 +631,7 @@ export function Sketch() {
                 {current.length > 0 && (
                   <Rows
                     title={words ? "Specs found" : "Library"}
+                    grouped={!words}
                     list={current}
                     words={words}
                     open={open}

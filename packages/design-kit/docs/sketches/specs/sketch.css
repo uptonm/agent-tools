@@ -13,6 +13,7 @@ body,
 }
 
 .sketch {
+  --sidebar-width: 192px;
   background: var(--bg-sidebar);
   overflow-wrap: anywhere;
 }
@@ -161,11 +162,34 @@ body,
   justify-self: end;
 }
 
-.spec-row .ls-btn,
-.ls-pagehead .ls-btn,
-.filters .ls-btn,
-.decision .ls-btn {
-  border-radius: var(--radius-6);
+.sketch .ls-btn {
+  border-radius: var(--radius-8);
+}
+
+.repo-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-8);
+  border-block: 1px solid var(--border);
+  background: var(--bg-control);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.repo-heading span {
+  margin-inline-start: var(--space-4);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.repo-group .spec-row {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  min-height: 32px;
+}
+
+.repo-group .state {
+  grid-column: 2;
 }
 
 .chip {
@@ -373,6 +397,14 @@ body,
   .reader-card {
     padding: var(--space-12);
   }
+
+  .repo-group .spec-row {
+    min-height: 40px;
+  }
+
+  .decision-actions .ls-btn {
+    height: 32px;
+  }
 }
 
 .undo-bar {
@@ -390,7 +422,12 @@ body,
   font: var(--text-ui-strong);
 }
 
-.reader-card .ls-alert p + p {
+.review-summary .ls-alert {
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8);
+}
+
+.review-summary p + p {
   margin-top: var(--space-4);
 }
 
