@@ -4,6 +4,8 @@ import { readTaskList } from "../../../queue/linear";
 import { overview } from "../../../queue/overview";
 import * as press from "./actions";
 import { QueueShortcut } from "./queue-shortcut";
+import * as settingsPress from "./settings/actions";
+import { QueueSettings } from "./settings/settings";
 import { shortcutsOf } from "./task-list";
 import type { Filter } from "./task-tree";
 import { TasksView } from "./view";
@@ -39,7 +41,9 @@ export default async function Tasks({ searchParams }: Props) {
   return (
     <>
       <PageHeader title="Tasks">
-        <QueueShortcut />
+        <QueueShortcut>
+          <QueueSettings overview={shown} press={settingsPress} />
+        </QueueShortcut>
       </PageHeader>
       <TasksView
         overview={shown}

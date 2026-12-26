@@ -27,6 +27,7 @@ const capabilitiesSchema = z.object({
   providers: z.array(
     z.object({
       providerInstanceId: z.string(),
+      driverKind: z.string().optional(),
       /** Such as "Claude". Null when nobody gave it one. */
       displayName: nameSchema.nullish(),
       // Left out when it would only say the ID again.
@@ -54,6 +55,7 @@ export interface Model {
   readonly provider: string;
   /** What T3 Code's own pages call the provider. */
   readonly providerName: string;
+  readonly providerDriver?: string;
   readonly model: string;
   /** The most that both the sign-in and the provider allow. */
   readonly level: Level;
@@ -102,6 +104,7 @@ export async function readModels(
     ({
       own,
       providerInstanceId: provider,
+      driverKind,
       displayName,
       models,
       runtimeModes,
@@ -114,6 +117,7 @@ export async function readModels(
       return models.map(({ id: model, label: name = model, options }) => ({
         ...{ id: `${own}/${model}`, name },
         ...{ provider, providerName: displayName || own, model, level },
+        ...(driverKind && driverKind !== own && { providerDriver: driverKind }),
         effort: effortOf(options),
       }));
     },
