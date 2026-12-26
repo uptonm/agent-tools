@@ -11,7 +11,7 @@ import {
 } from "../db/queue";
 import { ask, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
 import { complete, putBack } from "./linear";
-import { stamp } from "./text";
+import { stamp, withWords } from "./text";
 
 /** Their entries in `decision-kinds.ts`. */
 export const START_PLAN = "start-plan";
@@ -51,8 +51,8 @@ export const endRequestsIn = (userId: string, repo: string) =>
   withdrawTo(userId, START_PLAN, aboutPlan("", `github.com/${repo}`));
 
 /** What a run that waits for the owner's own merge has in `lastWords`: for that commit, and for no other. */
-export const ownersMerge = (commit: string | null) =>
-  stamp(MERGE_YOURSELF, commit);
+export const ownersMerge = (run: Pick<Run, "commit" | "lastWords">) =>
+  withWords(run, stamp(MERGE_YOURSELF, run.commit));
 
 /** A task is tried this often by itself. Then it's the owner's. */
 export const MOST_TRIES = 2;

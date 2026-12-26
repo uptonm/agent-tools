@@ -9,6 +9,15 @@ const IDEA = "Idea";
 export const stamp = (...parts: readonly unknown[]) =>
   createHash("sha256").update(JSON.stringify(parts)).digest("base64url");
 
+/** The stamp before the colon keeps the last conflict we sent. The rest is the run's usual note. */
+export function withWords({ lastWords }: Pick<Run, "lastWords">, words = "") {
+  const conflict = lastWords?.match(/^[^:]+:/)?.[0] ?? "";
+  return conflict + words;
+}
+
+export const FIX_CONFLICT =
+  "Your pull request has a conflict with the main branch. Merge the main branch into your own branch. Keep what both sides want. Never rebase or force-push. Never push to the main branch or merge the pull request yourself. Run the tests again and report again.";
+
 /**
  * Says which text the owner's yes is for: the issue, its title, its text and
  * its project. Anything else of an issue can change, and the yes stands.

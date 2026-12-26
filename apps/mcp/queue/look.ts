@@ -67,6 +67,7 @@ import {
   stamp,
   textFor,
   versionOf,
+  withWords,
 } from "./text";
 
 const HOUR_MS = 3_600_000;
@@ -145,9 +146,9 @@ async function urge(run: Run, lastWords: string): Promise<void> {
 
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
 async function hear(run: Run, words: string, asks: boolean, now: Date) {
-  const lastWords = stamp(asks, words);
+  const lastWords = withWords(run, stamp(asks, words));
   // What it said last, and that it was asked to go on since.
-  const urged = stamp(asks, words, "urged");
+  const urged = withWords(run, stamp(asks, words, "urged"));
   const isNew = ![lastWords, urged].includes(run.lastWords ?? "");
   const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
   const isQuiet = run.toldAt === null && quietFor >= HOUR_MS;
@@ -384,8 +385,7 @@ export async function look(userId: string, now: Date): Promise<void> {
       }
       const reader = listed.state === "read" && (await lookAtRead(listed, now));
       if (reader) {
-        const waits = { state: "waits", startedAt: now, toldAt: null } as const;
-        await send({ ...reader, ...waits, userId }, repo, now);
+        await send({ ...reader, state: "waits", userId }, repo, now);
       }
       // What a reader found is carried out by now, so a merge doesn't wait for the next look.
       const read =
@@ -398,7 +398,8 @@ export async function look(userId: string, now: Date): Promise<void> {
       if (run.state === "merging" && !(await isHeld(userId, run.plan))) {
         await lookAtMerge(run, now);
       }
-      if (run.state !== "waits") continue;
+      // A reader only starts once its author's pull request has been checked.
+      if (run.state !== "waits" || run.reads) continue;
       if (run.startedAt) {
         await send(run, repo, now);
       } else if (now.getTime() - run.createdAt.getTime() > LOOK_MS) {
