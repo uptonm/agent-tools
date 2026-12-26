@@ -8,6 +8,8 @@ import { workersOf } from "../workers";
 import type { WorkerNow } from "../workers/workers";
 import {
   CLEAR_NO,
+  HOUR_MS,
+  QUIET_WORKER,
   READ_TWICE,
   RUN_ASKS,
   tellWorker,
@@ -165,12 +167,11 @@ export async function handleCompletedTurn(
     if (workerTurn.id !== turn) {
       await recordUpdate(run, turn, words, "reminded", now);
     } else if (
-      !isWatching &&
       run.toldAt === null &&
-      now.getTime() - (run.heardAt ?? now).getTime() >= WAIT_MS &&
+      now.getTime() - (run.heardAt ?? now).getTime() >= HOUR_MS &&
       (await changeObservedRun(run, { toldAt: now }))
     ) {
-      tellWorker(run, "Its worker hasn't reported since the reminder.");
+      tellWorker(run, QUIET_WORKER);
     }
     return true;
   }

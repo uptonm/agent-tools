@@ -2668,16 +2668,20 @@ test.each([true, false])(
     );
     const [question] = await waiting(RUN_ASKS);
     expect(await say(question?.id, "no", "Blue.")).toBe("done");
-    const endTurn = async (lastMessage: string, isWatching = false) => {
-      const turn = pretend.state.runs.get(worker)?.turn ?? "";
+    const endTurn = async (
+      lastMessage: string,
+      watch = false,
+      elapsed = 0,
+      turn = pretend.state.runs.get(worker)?.turn ?? "",
+    ) => {
       pretend.set(worker, {
         state: "done",
         turn,
         messageTurn: turn,
         lastMessage,
-        isWatching,
+        isWatching: watch,
       });
-      await look();
+      await look(elapsed);
     };
     const beforeAck = [...titles];
     const beforeNotices = [...notices];
@@ -2686,34 +2690,27 @@ test.each([true, false])(
     expect(await app.countWaiting(OWNER)).toBe(0);
     expect(titles).toEqual(beforeAck);
     await endTurn("Thanks, continuing.", isWatching);
-    await look(10 * MINUTE);
-    await look(29 * MINUTE);
+    await look(59 * MINUTE);
     expect(await app.countWaiting(OWNER)).toBe(0);
     expect(await waiting(RUN_ASKS)).toEqual([]);
     expect(titles).toEqual(beforeAck);
+    expect((await app.overview(OWNER)).runs[0]?.isQuiet).toBeUndefined();
     expect(written(run.id)).toHaveLength(2);
     expect(written(run.id)[1]).toStartWith(
       "This reminder comes from the queue. It is no answer and no approval from the owner.",
     );
-    await Promise.all([look(31 * MINUTE), look(31 * MINUTE)]);
-    await look(65 * MINUTE);
+    await Promise.all([look(61 * MINUTE), look(61 * MINUTE)]);
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(paths).toEqual([...beforePaths, "/tasks"]);
+    await look(180 * MINUTE);
     expect(await app.countWaiting(OWNER)).toBe(0);
     expect(await waiting(RUN_ASKS)).toEqual([]);
     expect(written(run.id)).toHaveLength(2);
-    expect(titles).toEqual(
-      isWatching ? beforeAck : [...beforeAck, `Task: ${gate.identifier}`],
-    );
-    expect(notices).toEqual(
-      isWatching
-        ? beforeNotices
-        : [...beforeNotices, "Its worker hasn't reported since the reminder."],
-    );
-    expect(paths).toEqual(
-      isWatching ? beforePaths : [...beforePaths, "/tasks"],
-    );
-    expect((await app.overview(OWNER)).runs[0]?.isQuiet).toBe(
-      isWatching ? undefined : true,
-    );
+    expect(titles).toEqual([...beforeAck, `Task: ${gate.identifier}`]);
+    const quiet = "Its worker has been quiet for an hour.";
+    expect(notices).toEqual([...beforeNotices, quiet]);
+    expect(paths).toEqual([...beforePaths, "/tasks"]);
+    expect((await app.overview(OWNER)).runs[0]?.isQuiet).toBe(true);
     const { rows } = await database.query<{ id: string }>(
       "select id from decisions where status = 'recorded' and kind = 'worker-update' order by created_at",
     );
@@ -2749,6 +2746,19 @@ test.each([true, false])(
           "recorded",
         );
       }
+      await endTurn("The checks passed.", isWatching, 181 * MINUTE, "new-turn");
+      expect((await app.overview(OWNER)).runs[0]?.isQuiet).toBeUndefined();
+      await look(240 * MINUTE);
+      expect(notices).toEqual([...beforeNotices, quiet]);
+      await look(242 * MINUTE);
+      await look(365 * MINUTE);
+      expect(notices).toEqual([...beforeNotices, quiet, quiet]);
+      expect(paths).toEqual([...beforePaths, "/tasks", "/tasks"]);
+      expect(await app.countWaiting(OWNER)).toBe(0);
+      expect(written(run.id)).toHaveLength(2);
+      expect(ok(await asMuse("approvals_list_pending"))).toMatchObject({
+        pending: [],
+      });
     } finally {
       await database.query("delete from repo_looks; delete from repo_folders");
     }

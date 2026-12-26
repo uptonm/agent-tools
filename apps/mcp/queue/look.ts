@@ -55,12 +55,14 @@ import {
   end,
   endRequests,
   FAILED_TWICE,
+  HOUR_MS,
   isHeld,
   LOOK_MS,
   MOST_TRIES,
   needsOwner,
   OPEN,
   pausedPlans,
+  QUIET_WORKER,
   TASKS,
   tellWorker,
 } from "./runs";
@@ -84,8 +86,6 @@ import {
   sendingAnswer,
   WAIT_MS,
 } from "./worker-turn";
-
-const HOUR_MS = 3_600_000;
 
 // The queue gives out the work: it looks how each run is doing, and starts
 // the next task where a worker's place is free. It looks whenever a worker
@@ -180,9 +180,7 @@ async function hear(run: Run, words: string, asks: boolean, now: Date) {
   if (!tells) return;
   tellWorker(
     run,
-    asks
-      ? "Its worker asks you something where it runs."
-      : "Its worker has been quiet for an hour.",
+    asks ? "Its worker asks you something where it runs." : QUIET_WORKER,
   );
 }
 

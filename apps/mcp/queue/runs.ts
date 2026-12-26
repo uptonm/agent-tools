@@ -116,6 +116,8 @@ export const MOST_TRIES = 2;
 
 /** The page that a notification about the queue opens. */
 export const TASKS = "/tasks";
+export const HOUR_MS = 3_600_000;
+export const QUIET_WORKER = "Its worker has been quiet for an hour.";
 
 /** A Tasks notice about a worker, without an Approvals entry. */
 export function tellWorker({ userId, task }: Run, text: string) {
