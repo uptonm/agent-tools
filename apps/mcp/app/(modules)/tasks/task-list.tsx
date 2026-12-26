@@ -657,7 +657,7 @@ export function TaskList({
         <TaskHeaders>
           {shown.map(({ name, plan, key, branches, progress }) => (
             <Card key={key ?? "unprojected"} flush className={styles.project}>
-              <details open>
+              <details open={Boolean(query)}>
                 <summary className={styles.projectHeader} data-project-header>
                   <span className={styles.caret}>
                     <Icon name="chevron-right" size={14} />
@@ -672,6 +672,9 @@ export function TaskList({
                         {key !== null && !partial && <Ring {...progress} />}
                         {progressText(progress, partial)}
                       </span>
+                      {plan?.isRepoOff && filter === "open" && !find && (
+                        <Badge tone="warning">Repo off</Badge>
+                      )}
                     </span>
                   </span>
                 </summary>
