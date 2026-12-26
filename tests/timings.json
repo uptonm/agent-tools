@@ -111,7 +111,7 @@
     "tests/t3-code.test.ts": 5175,
     "tests/tasks-page.test.tsx": 221,
     "tests/terminal-question.test.ts": 913,
-    "tests/tested-once.test.ts": 36,
+    "tests/goes-live.test.ts": 36,
     "tests/texts.test.tsx": 26384,
     "tests/toolboxes.test.tsx": 4411,
     "tests/try-t3-code.test.ts": 234,

@@ -266,6 +266,7 @@ beforeEach(async () => {
     const state = prStates[index] ?? "OPEN";
     const headRefOid = String(pr.number).repeat(40);
     Object.assign(pr, { state, headRefOid, baseRefName: "main" });
+    Object.assign(pr, { isCrossRepository: false });
     Object.assign(pr, { mergeable: "MERGEABLE", mergeCommit: null });
   });
   for (const commit of Object.keys(commits)) delete commits[commit];
@@ -3473,6 +3474,24 @@ test("in a repo that has workflows, a commit without a run of them has no checks
   workflows.splice(0);
   await look(62 * MINUTE);
   expect((await runOf(task)).state).toBe("merged");
+});
+
+test("a pull request from a fork is never taken, at the report and at the merge", async () => {
+  const fence = issue("Paint the fence");
+  pr(4).isCrossRepository = true;
+  const { task, report, reader } = await reported();
+  const painted = { run: (await runOf(fence)).id, is: "done", words: "Done." };
+  const strangers = { ...painted, pullRequest: pull(4) };
+  expect(errorOf(await report(REPORT, strangers))).toBe("invalid_input");
+  expect((await runOf(fence)).state).toBe("works");
+  // GitHub's own word at the merge counts too, with a reader's yes and all checks passed.
+  pr(3).isCrossRepository = true;
+  commits[HEAD] = PASSED;
+  ok(await report(REPORT, fine(reader.id)));
+  expect(await firstOf(task)).toMatchObject({
+    state: "failed",
+    report: "Its pull request comes from a fork, and not from the repo itself.",
+  });
 });
 
 test("only a pull request into the main branch is taken, at the report and at the merge", async () => {
