@@ -1,0 +1,87 @@
+[
+  {
+    "method": "GET",
+    "path": "/v1/sites/{siteId}/devices/{deviceId}/statistics/latest",
+    "tools": ["unifi_get_device_stats"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sites/{siteId}/devices/{deviceId}/actions",
+    "tools": ["unifi_restart_device"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sites/{siteId}/devices/{deviceId}/interfaces/ports/{portIdx}/actions",
+    "tools": ["unifi_power_cycle_port"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sites/{siteId}/clients/{clientId}/actions",
+    "tools": ["unifi_authorize_guest", "unifi_end_guest_access"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sites/{siteId}/dns/policies",
+    "tools": ["unifi_list_dns_names"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sites/{siteId}/dns/policies",
+    "tools": ["unifi_create_dns_name"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/v1/sites/{siteId}/dns/policies/{dnsPolicyId}",
+    "tools": ["unifi_delete_dns_name"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sites/{siteId}/firewall/policies",
+    "tools": ["unifi_list_firewall_policies"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sites/{siteId}/firewall/policies",
+    "tools": ["unifi_create_firewall_policy"]
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/sites/{siteId}/firewall/policies/{firewallPolicyId}",
+    "tools": ["unifi_switch_firewall_policy"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/v1/sites/{siteId}/firewall/policies/{firewallPolicyId}",
+    "tools": ["unifi_delete_firewall_policy"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sites/{siteId}/hotspot/vouchers",
+    "tools": ["unifi_list_vouchers"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sites/{siteId}/hotspot/vouchers/{voucherId}",
+    "tools": ["unifi_get_voucher"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/sites/{siteId}/hotspot/vouchers",
+    "tools": ["unifi_create_vouchers"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/v1/sites/{siteId}/hotspot/vouchers/{voucherId}",
+    "tools": ["unifi_delete_voucher"]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/sites/{siteId}/wifi/broadcasts",
+    "tools": ["unifi_list_wlans"]
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId}",
+    "tools": ["unifi_switch_wlan", "unifi_change_wlan_password"]
+  }
+]

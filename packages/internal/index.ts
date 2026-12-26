@@ -72,6 +72,8 @@ export {
   type HomeApiAnswer,
   type HomeApiRequest,
   sendApiAtHome,
+  sendHomeApiRequest,
+  setHomeApiTransport,
 } from "./home-api";
 export {
   type Found,

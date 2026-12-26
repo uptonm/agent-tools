@@ -10,6 +10,33 @@ import { makeSure, type Recognise } from "./recognise";
 /** Same limits as the hosted API runner. */
 export const API_MOST_BYTES = 2_000_000;
 
+type HomeApiTransport = (
+  userId: string,
+  service: string,
+  request: HomeApiRequest,
+) => Promise<HomeApiAnswer>;
+
+let transport: HomeApiTransport | undefined;
+
+/** The hosted app sets this, so a connector's `send` never imports the site. */
+export function setHomeApiTransport(next: HomeApiTransport): void {
+  transport = next;
+}
+
+export async function sendHomeApiRequest(
+  userId: string,
+  service: string,
+  request: HomeApiRequest,
+): Promise<HomeApiAnswer> {
+  if (!transport) {
+    throw new ToolError(
+      "internal",
+      "Home Connection isn't ready to send this API request.",
+    );
+  }
+  return transport(userId, service, request);
+}
+
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 
 export interface HomeApiRequest {

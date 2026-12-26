@@ -403,7 +403,11 @@ const OFFICIAL_LISTS: Record<string, Data[]> = {
   clients: [
     // More than one page, with the one that counts at the end.
     ...Array.from({ length: 120 }, (_, n) => ({ id: `other-${n}` })),
-    { id: "client-phone", macAddress: PHONE_MAC },
+    {
+      id: "client-phone",
+      macAddress: PHONE_MAC,
+      uplinkDeviceId: "dev-switch",
+    },
   ],
   "wifi/broadcasts": [WIFI, OPEN_WIFI],
   "dns/policies": [

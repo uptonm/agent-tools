@@ -2,6 +2,7 @@ import { type ServedConnector, ToolError } from "@agent-tools/internal";
 import { isNetwork, isSurelyNetwork } from "./client";
 import { connect } from "./connect";
 import { checkStatus } from "./operations/controller";
+import { cutsOffHome } from "./own-api";
 import { tools } from "./tools";
 
 export const served: ServedConnector = {
@@ -28,6 +29,8 @@ export const served: ServedConnector = {
       }
       return { "x-api-key": saved.apiKey };
     },
+    own: (request, saved, ownAddresses) =>
+      cutsOffHome(request, saved, ownAddresses),
   },
   tools,
   status: async (context) => checkStatus(await connect(context)),

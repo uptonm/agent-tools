@@ -1,7 +1,9 @@
+import { homeBoxConnectors } from "@agent-tools/catalog/home-box";
 import {
   type Connector,
   type HomeBoxAsk,
   readFields,
+  setHomeApiTransport,
   type Tool,
   ToolError,
   type Values,
@@ -146,6 +148,14 @@ export async function sendApiOnHomeBox(
     bytes: number;
   };
 }
+
+setHomeApiTransport(async (userId, service, request) => {
+  const connector = homeBoxConnectors.find((each) => each.service === service);
+  if (!connector) {
+    throw new ToolError("internal", `No local connector ${service}.`);
+  }
+  return sendApiOnHomeBox(userId, connector, request);
+});
 
 /** Runs a home lab connector's status check on the home box, with `values` in place of what is saved. */
 export async function checkOnHomeBox(
