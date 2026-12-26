@@ -173,12 +173,16 @@ export function createAgent(
 }
 
 /** A signed-in MCP agent with explicit grants to read and answer approvals. */
-export async function approvalDelegate(stack: LocalStack, database: Pool) {
+export async function approvalDelegate(
+  stack: LocalStack,
+  database: Pool,
+  name = "Akira",
+) {
   Object.assign(stack.clerk.agents.settings, {
     registration: true,
     audience: true,
   });
-  const agent = createAgent(stack, { name: "Akira" });
+  const agent = createAgent(stack, { name });
   await agent.signIn();
   await agent.call("approvals_get_approval");
   const { rows } = await database.query(

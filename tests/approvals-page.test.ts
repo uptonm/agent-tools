@@ -462,7 +462,7 @@ test("a service's own question comes after Approve, with the service's own answe
 test("a service question credits the agent who approved the call and leaves the next answer open", async () => {
   const owner = clients.createBrowser(OWNER);
   const agent = await addAgent(["google"]);
-  const delegate = await approvalDelegate(stack, database);
+  const delegate = await approvalDelegate(stack, database, "Gmail helper");
   const id = await agent.ask(SEND, {
     ...MAIL,
     subject: "Delegate asked first",
@@ -471,7 +471,7 @@ test("a service question credits the agent who approved the call and leaves the 
   const page = await see(owner, `/approvals/${id}`);
   const words = visible(page).replace(/<[^>]*>/g, "");
   expect(words).toContain(
-    "Akira approved this for you. Gmail wants your answer as well",
+    "Gmail helper approved this for you. Gmail wants your answer as well",
   );
   expect(words).not.toContain("You approved this.");
   expect(await statusOf(id)).toBe("waiting");
