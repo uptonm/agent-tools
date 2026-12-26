@@ -41,7 +41,7 @@ const devices: Device[] = [
     id: "phone",
     name: "iPhone",
     isOn: true,
-    about: "Failed Dec 24 · Subscription expired",
+    about: "Last failed Dec 24",
     isFailing: true,
   },
   {
@@ -367,6 +367,11 @@ function DeviceLine({
       <div className="device-name">
         <span>{device.name}</span>
         {isHere && <Badge tone="info">This device</Badge>}
+        {device.isFailing && (
+          <Button href="/delivery-help" size="sm" variant="raised">
+            Repair
+          </Button>
+        )}
         {isHere && (
           <small className="permission">
             {blocked
@@ -377,19 +382,17 @@ function DeviceLine({
           </small>
         )}
       </div>
-      <div
-        className={device.isFailing ? "device-state warning" : "device-state"}
-      >
-        {blocked
-          ? "Blocked by browser"
-          : unsupported
-            ? "Unavailable in this browser"
-            : device.about}
+      <div className="device-state">
         {device.isFailing && (
-          <Button href="/delivery-help" size="sm" variant="raised">
-            Repair
-          </Button>
+          <strong className="warning">Subscription expired</strong>
         )}
+        <span>
+          {blocked
+            ? "Blocked by browser"
+            : unsupported
+              ? "Unavailable in this browser"
+              : device.about}
+        </span>
       </div>
       {!blocked && !unsupported && (
         <div className="device-control">
@@ -596,7 +599,12 @@ export function Notifications() {
             }
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
-              items: modules.map(({ path, label, icon }) => ({
+              items: [
+                ...modules,
+                ...(title
+                  ? []
+                  : [{ path: "/usage", label: "Usage", icon: "clock" }]),
+              ].map(({ path, label, icon }) => ({
                 id: path,
                 label,
                 icon,

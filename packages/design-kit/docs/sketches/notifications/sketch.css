@@ -82,7 +82,7 @@ body,
 
 .device {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.35fr) 44px;
+  grid-template-columns: 24px minmax(0, 1.26fr) minmax(0, 1fr) 44px;
   gap: var(--space-12);
   align-items: center;
   min-height: 46px;
@@ -115,13 +115,9 @@ body,
   text-align: right;
 }
 
-.device-state.warning {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-4) var(--space-8);
-  color: var(--warning);
+.device-state > strong {
+  display: block;
+  font-weight: 500;
 }
 
 .device-control {
@@ -297,10 +293,6 @@ body,
     text-align: left;
   }
 
-  .device-state.warning {
-    justify-content: flex-start;
-  }
-
   .device-control {
     grid-area: control;
   }
@@ -462,7 +454,7 @@ body,
 .history-link {
   position: relative;
   display: grid;
-  grid-template-columns: 66px minmax(0, 1fr) minmax(70px, auto) 15px;
+  grid-template-columns: 66px minmax(0, 1fr) 78px 15px;
   align-items: center;
   gap: var(--space-8);
   color: var(--text);
@@ -513,8 +505,7 @@ body,
 
 .history-status {
   display: grid;
-  justify-items: end;
-  white-space: nowrap;
+  justify-items: start;
 }
 
 .receipt {
@@ -698,7 +689,7 @@ body,
   }
 
   .history-link {
-    grid-template-columns: minmax(0, 1fr) minmax(58px, auto) 14px;
+    grid-template-columns: minmax(0, 1fr) 66px 14px;
     grid-template-areas: "copy stamp icon" "copy status icon";
     gap: 2px var(--space-8);
     padding-inline-start: var(--space-12);
@@ -722,6 +713,7 @@ body,
   .history-status {
     grid-area: status;
     align-self: start;
+    justify-items: end;
   }
   .history-link > .ls-icon {
     grid-area: icon;
