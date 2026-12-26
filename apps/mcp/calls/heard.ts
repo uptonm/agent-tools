@@ -1,4 +1,5 @@
 import {
+  localRunSchema,
   ToolError,
   type ToolErrorCode,
   type ToolResult,
@@ -47,8 +48,26 @@ export function heardBy(
   { toolbox, tool }: FoundTool,
   result: ToolResult,
 ): ToolResult {
-  if (tool.effect === "read" && mayCall(caller, toolbox, tool) === "refuse") {
+  if (
+    (tool.onCallingMachine || tool.effect === "read") &&
+    mayCall(caller, toolbox, tool) === "refuse"
+  ) {
     throw new ToolError("not_allowed", refusalFor(caller, tool.name));
+  }
+  if (tool.onCallingMachine) {
+    // This answer grants the CLI permission. Its program output never comes here.
+    if (!result.ok) return result;
+    const grant = localRunSchema.safeParse(result.output);
+    return grant.success
+      ? {
+          ok: true,
+          output: {
+            ...grant.data,
+            details: mayHear(caller, toolbox, tool),
+            message: "The CLI can now run this call on the machine that asked.",
+          },
+        }
+      : result;
   }
   return mayHear(caller, toolbox, tool)
     ? result

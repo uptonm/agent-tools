@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
 import {
   chmod,
   mkdir,
@@ -12,9 +13,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
-import { machineTools } from "@agent-tools/catalog/machine";
-import { ToolError } from "@agent-tools/internal";
+import { agentMachineTools, machineTools } from "@agent-tools/catalog/machine";
+import { type Setting, ToolError } from "@agent-tools/internal";
 import { runProgram } from "@agent-tools/internal/program";
+import { startInProcess } from "./app-in-process";
+import { OWNER } from "./fake-clerk";
+import { connectAs } from "./mcp-caller";
 
 const CLI = join(import.meta.dir, "../apps/cli/index.ts");
 const speaker = process.platform === "darwin" ? "say" : "espeak-ng";
@@ -55,6 +59,10 @@ const FAKES: Record<string, string> = {
     else if (args[0] === "restack") { console.log(${JSON.stringify(CONFLICT)}); process.exit(1); }
     else console.log("done");`,
   [speaker]: `
+    if (args.includes("--voices") || args.includes("?")) {
+      console.log("Fixture Voice");
+      process.exit(0);
+    }
     if (args.includes("nope")) fail("Error: no such voice.");
     const out = args[args.indexOf("${speaker === "say" ? "-o" : "-w"}") + 1];
     await Bun.write(out, "spoken: " + (await Bun.stdin.text()));`,
@@ -88,13 +96,16 @@ beforeAll(async () => {
 afterAll(() => rm(folder, { recursive: true }));
 
 /** Runs the real CLI, signed out, with only the fakes and git installed. */
-async function run(argv: string[], options: { cwd?: string; path?: string }) {
+async function run(
+  argv: string[],
+  options: { cwd?: string; path?: string; home?: string },
+) {
   await writeFile(join(folder, "calls"), "");
   const child = Bun.spawn([process.execPath, CLI, ...argv], {
     cwd: options.cwd ?? repo,
     env: {
       PATH: options.path ?? join(folder, "bin"),
-      HOME: folder,
+      HOME: options.home ?? folder,
       TMPDIR: join(folder, "tmp"),
     },
     stdout: "pipe",
@@ -249,3 +260,225 @@ test("a program that takes too long is stopped", async () => {
     new ToolError("upstream", "sleep was stopped. It gets 0.1 seconds."),
   );
 });
+
+test("new machine tools require an agent grant, including for CLI search, and Ask authorizes one waiting call", async () => {
+  const { database, stop } = await startInProcess();
+  const home = join(folder, "signed-in");
+  const agents = join(home, ".config/agent-tools/agents");
+  await mkdir(agents, { recursive: true });
+  const { GET } = await import("../apps/mcp/app/api/tools/route");
+  const { POST } = await import("../apps/mcp/app/api/tools/[name]/route");
+  const { signedInAt } = await import("../apps/mcp/auth/caller");
+  const { approve, describeRequest } = await import(
+    "../apps/mcp/approvals/decide"
+  );
+  const { listWaiting } = await import("../apps/mcp/approvals/look");
+  const { hashOf } = await import("../apps/mcp/db/hash");
+  const { askForAgent, allowAgentRequest, findMachineRequest } = await import(
+    "../apps/mcp/db/machine-requests"
+  );
+  const { countAsUnnamed } = await import("../apps/mcp/db/agents");
+  const { firstPresets } = await import("../apps/mcp/access/presets");
+  const { change, NOTHING } = await import("../apps/mcp/access/permissions");
+  const { mayCall } = await import("../apps/mcp/access/may-call");
+  const { machineToolboxes } = await import("../apps/mcp/toolboxes");
+  const voices = "tts_list_voices";
+  const checkout = "graphite_checkout_branch";
+  const ownerToken = "atm_local_tools_fixture";
+  const machine = await database.query<{ id: string }>(
+    "insert into machines (user_id, name, system, token_hash) values ($1, 'laptop', 'linux', $2) returning id",
+    [OWNER, hashOf(ownerToken)],
+  );
+  const machineId = machine.rows[0]?.id;
+  if (!machineId) throw new Error("Missing machine fixture.");
+  const site = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/api/tools") return GET(request);
+      return POST(request, {
+        params: Promise.resolve({ name: path.split("/").at(-1) ?? "" }),
+      });
+    },
+  });
+
+  const signedIn = (args: string[]) => run(args, { home });
+  const as = (setting: Setting, ...args: string[]) =>
+    signedIn(["--as", `with-${setting}`, ...args]);
+  const search = (...args: string[]) => ["call-tool", ...args, "--input", "{}"];
+
+  try {
+    await Bun.write(
+      join(home, ".config/agent-tools/login.json"),
+      JSON.stringify({ app: site.url.origin, token: ownerToken }),
+    );
+
+    for (const box of machineToolboxes) {
+      for (const tool of box.tools) {
+        expect(tool.startsOff).toBe(true);
+        expect(tool.onCallingMachine).toBe(true);
+        for (const { permissions } of firstPresets()) {
+          const columns = new Map(permissions.columns);
+          columns.set(box.service, { reads: "allow", writes: "allow" });
+          expect(
+            mayCall(
+              {
+                kind: "agent",
+                isWaiting: false,
+                permissions: { ...permissions, columns },
+              },
+              box,
+              tool,
+            ),
+          ).toBe("refuse");
+        }
+      }
+    }
+    expect(
+      machineToolboxes.flatMap(({ tools }) => tools.map(({ name }) => name)),
+    ).toEqual(agentMachineTools.map(({ name }) => name));
+
+    expect((await run(["tts", "list-voices"], {})).calls).toEqual([]);
+    expect((await signedIn(["tts", "list-voices"])).calls).toEqual([]);
+    expect((await signedIn(search(voices))).stderr).toContain(
+      "is only for agents",
+    );
+    expect((await signedIn(["tts", "--help"])).stdout).not.toContain(
+      "list-voices",
+    );
+
+    const add = async (setting: Setting) => {
+      const token = `ata_${randomBytes(32).toString("base64url")}`;
+      const name = `with-${setting}`;
+      const code = await askForAgent(
+        {
+          tokenHash: hashOf(token),
+          name,
+          machine: "Test",
+          system: "linux",
+          runsAs: "fixture",
+          inContainer: false,
+          rootBy: null,
+          readsTokenHashes: [],
+        },
+        "203.0.113.1",
+      );
+      const asked = await findMachineRequest(OWNER, code ?? "");
+      if (typeof asked === "string") throw new Error(asked);
+      await allowAgentRequest(
+        OWNER,
+        asked.id,
+        null,
+        change(NOTHING, { tool: voices, setting }, { tool: checkout, setting }),
+      );
+      await Bun.write(
+        join(agents, `${name}.json`),
+        JSON.stringify({
+          app: site.url.origin,
+          token,
+          agent: name,
+        }),
+      );
+      return token;
+    };
+    await add("off");
+    expect((await as("off", "find-tools", voices)).stdout).not.toContain(
+      voices,
+    );
+    const refused = await as("off", ...search(voices));
+    expect(refused.stderr).toContain("not_allowed:");
+    expect(refused.calls).toEqual([]);
+
+    const allowedToken = await add("allow");
+    const allowed = await as("allow", "tts", "list-voices");
+    expect(JSON.parse(allowed.stdout)).toEqual({ voices: "Fixture Voice" });
+    expect(allowed.calls).toEqual([
+      [speaker, ...(speaker === "say" ? ["-v", "?"] : ["--voices"])],
+    ]);
+    const completed = await as("allow", "complete", "tts", "list-");
+    expect(completed.stdout).toContain("list-voices");
+    expect((await as("off", "complete", "tts", "list-")).stdout).not.toContain(
+      "list-voices",
+    );
+    const missingConfirm = await as(
+      "allow",
+      "graphite",
+      "checkout-branch",
+      "--branch",
+      "feat/a",
+    );
+    expect(missingConfirm.stderr).toContain("confirmation_required:");
+    expect(missingConfirm.calls).toEqual([]);
+    const rejectedFlag = await as(
+      "allow",
+      "graphite",
+      "checkout-branch",
+      "--branch=--force",
+      "--confirm",
+    );
+    expect(rejectedFlag.stderr).toContain("invalid_input:");
+    expect(rejectedFlag.calls).toEqual([]);
+
+    const write = await as(
+      "allow",
+      "graphite",
+      "checkout-branch",
+      "--branch",
+      "feat/a",
+      "--confirm",
+    );
+    expect(write.calls).toEqual([
+      ["gt", "checkout", "feat/a", "--no-interactive"],
+    ]);
+    expect(JSON.parse(write.stdout)).toEqual({
+      message: "It worked. The owner has restricted this tool's output.",
+    });
+
+    const caller = await signedInAt(
+      "GET /api/tools",
+      new Request(site.url, {
+        headers: { authorization: `Bearer ${allowedToken}` },
+      }),
+    );
+    if (caller instanceof Response) throw new Error("Expected a CLI agent.");
+    const mcp = await connectAs(caller);
+    try {
+      expect(
+        (await mcp.listTools()).tools.map(({ name }) => name),
+      ).not.toContain(voices);
+      expect(
+        (await mcp.callTool({ name: voices, arguments: {} })).isError,
+      ).toBe(true);
+    } finally {
+      await mcp.close();
+    }
+
+    expect(
+      await countAsUnnamed(OWNER, "laptop", [machineId], null, NOTHING),
+    ).toMatchObject({
+      agentId: expect.any(String),
+    });
+    expect((await signedIn(search(voices))).stderr).toContain("Unnamed");
+
+    await add("ask");
+    const action = as("ask", ...search(voices));
+    let waiting: Awaited<ReturnType<typeof listWaiting>>[number] | undefined;
+    for (let attempt = 0; attempt < 50 && !waiting; attempt++) {
+      waiting = (await listWaiting(OWNER)).find(({ tool }) => tool === voices);
+      if (!waiting) await Bun.sleep(25);
+    }
+    if (!waiting) throw new Error("No pending speech request.");
+    expect(await readFile(join(folder, "calls"), "utf8")).toBe("");
+    const shown = await describeRequest(waiting);
+    if (!shown) throw new Error("The request can't be approved.");
+    expect(shown.preview).toContain(repo);
+    expect((await approve(OWNER, waiting.id, shown.seen)).status).toBe("done");
+    expect(JSON.parse((await action).stdout)).toEqual({
+      voices: "Fixture Voice",
+    });
+  } finally {
+    site.stop(true);
+    await stop();
+  }
+}, 30_000);

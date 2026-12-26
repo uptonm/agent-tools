@@ -68,7 +68,10 @@ async function readAnswer(caller: Caller, input: unknown) {
 /** An agent sees its own requests only. A machine never has any. */
 export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
   return attempt(async () => {
-    const { status, result } = await readAnswer(caller, input);
+    const { status, result, found } = await readAnswer(caller, input);
+    if (found?.tool.onCallingMachine) {
+      throw new ToolError("not_found", "You have no request with this ID.");
+    }
     if (!result) return { status, message: EXPLANATIONS[status] };
     if (result.ok) return result.output;
     const { code, message, preview } = result.error;

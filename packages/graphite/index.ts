@@ -9,6 +9,8 @@ import { previewSubmitTool, submitStackTool } from "./tools/submit-stack";
 import { syncStackTool } from "./tools/sync-stack";
 import { trackBranchTool } from "./tools/track-branch";
 
+export { graphiteExtraTools } from "./tools/extra";
+
 /** Graphite's gt, on the repository in the current folder. */
 export const graphiteTools: readonly Tool[] = [
   listBranchesTool,

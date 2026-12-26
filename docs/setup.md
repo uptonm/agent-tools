@@ -836,6 +836,24 @@ These run on the machine you call them from, not in the hosted app, so there's n
 
 For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth`. Run `gt init` once in each repository.
 
+The extra commands for both programs require a named agent's CLI sign-in or the
+Unnamed agent on a Guarded machine. In **Agents**, open **Graphite** or **Text to
+speech** and choose a setting for the tool. Each new command starts Off, even
+when its column is on. Run `agent-tools graphite` or `agent-tools tts` with
+that sign-in to see the commands the agent can use. On Ask, keep the CLI open
+while you approve the call. The program runs there and the terminal gets the
+result.
+
+Graphite's extra commands cover repository and stack work, pull requests, and
+local CLI preferences. They use Graphite 1.8.7's command reference. Authenticate
+in Graphite itself. Commands that require a person to use an editor or terminal
+wizard, such as reorder and split by hunk, are still run directly in Graphite.
+
+The speech commands use macOS `say` or Linux `espeak-ng`. Native audio output
+and playback work on both. Audio device and format listing and AUNetSend use
+macOS. Phoneme transcription, SSML controls, and voice data compilation use
+eSpeak NG.
+
 ## Agents
 
 An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you let it in there: select **Choose settings**, pick a preset, change what you like, and select **Allow**. It works from its next call.

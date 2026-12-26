@@ -1,6 +1,7 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
+import { machineToolboxes } from "./machine-permissions";
 import { messageTools } from "./messages/tools";
 import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
@@ -134,4 +135,7 @@ export const toolboxes: readonly AnyToolbox[] = [
   // Those without a tool are only for the site itself: see `onlyFor`.
   ...connectors.filter(({ tools }) => tools.length > 0),
   ...ownToolboxes,
+  ...machineToolboxes,
 ];
+
+export { machineToolboxes };

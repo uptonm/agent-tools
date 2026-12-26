@@ -83,6 +83,15 @@ export async function callTool(
 
     async function runForAgent(agent: AgentCaller, found: FoundTool) {
       const { toolbox, tool } = found;
+      if (tool.onCallingMachine) {
+        if (via !== "cli" || !agent.machine) {
+          throw new ToolError("invalid_input", "No such tool.");
+        }
+        hear = (result) => heardBy(agent, found, result);
+        return mayCall(agent, toolbox, tool) === "ask"
+          ? waitFor(await requestApproval(agent, found, input))
+          : runTool(agent, found, input);
+      }
       if (!mayHear(agent, toolbox, tool)) {
         // Its own refusal only knows the input. Everything after it may have looked something up.
         tool.check(input);

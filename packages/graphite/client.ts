@@ -40,6 +40,20 @@ async function requireGraphite(): Promise<void> {
  */
 export async function gt(args: string[], timeoutSeconds?: number) {
   await requireGraphite();
+  return runGt(args, timeoutSeconds);
+}
+
+/** The command that sets up Graphite has no existing configuration to check. */
+export async function initializeGraphite(trunk: string, reset = false) {
+  const { output } = await runGt([
+    "init",
+    `--trunk=${trunk}`,
+    ...(reset ? ["--reset"] : []),
+  ]);
+  return { output };
+}
+
+async function runGt(args: string[], timeoutSeconds?: number) {
   const { exitCode, stdout, stderr } = await runProgram(
     "gt",
     [...args, "--no-interactive"],
@@ -59,5 +73,17 @@ export async function gt(args: string[], timeoutSeconds?: number) {
 /** Runs a gt command that changes something. */
 export async function act(args: string[], timeoutSeconds?: number) {
   const { output } = await gt(args, timeoutSeconds);
+  return { output };
+}
+
+/** Graphite documents these as Git passthroughs. Keep their arguments typed at the tool. */
+export async function gitChange(args: string[]) {
+  await requireGraphite();
+  return { output: readable(await git(args)) };
+}
+
+/** Commands that operate on the Graphite CLI installation rather than a stack. */
+export async function graphCli(args: string[]) {
+  const { output } = await runGt(args);
   return { output };
 }

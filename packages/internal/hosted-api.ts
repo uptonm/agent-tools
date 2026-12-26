@@ -200,6 +200,12 @@ const catalogToolSchema = z.object({
       .optional(),
   }),
 });
+/** A verdict for one CLI invocation. Only that invocation can carry it out. */
+export const localRunSchema = z.object({
+  invocation: z.uuid(),
+  details: z.boolean(),
+});
+
 export const catalogSchema = z.object({ tools: z.array(catalogToolSchema) });
 export type CatalogTool = z.output<typeof catalogToolSchema>;
 

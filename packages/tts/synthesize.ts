@@ -31,9 +31,9 @@ const ESPEAK: Speaker = {
   ],
 };
 
-async function runOrThrow(...call: Parameters<typeof runProgram>) {
-  const { exitCode, stderr } = await runProgram(...call);
-  if (exitCode === 0) return;
+export async function runOrThrow(...call: Parameters<typeof runProgram>) {
+  const { exitCode, stdout, stderr } = await runProgram(...call);
+  if (exitCode === 0) return stdout;
   throw new ToolError("upstream", `${call[0]}: ${stderr.trim() || exitCode}`);
 }
 

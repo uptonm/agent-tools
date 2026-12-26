@@ -131,6 +131,8 @@ export interface Tool {
   };
   /** Starts Off for agents, independently of its column. */
   readonly startsOff?: true | undefined;
+  /** Execution belongs to the calling CLI. The hosted app only checks access. */
+  readonly onCallingMachine?: true;
   readonly name: string;
   readonly title: string | undefined;
   readonly description: string;

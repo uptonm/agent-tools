@@ -108,6 +108,7 @@ export {
   homeBoxStatusSchema,
   homeBoxTokenSchema,
   isUnnamedName,
+  localRunSchema,
   type MachineAnswer,
   machineAnswerSchema,
   machineCodeSchema,

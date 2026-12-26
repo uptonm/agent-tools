@@ -145,7 +145,12 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
           setting={<Setting {...{ request, setting }} />}
         />
       )}
-      {tried.ok ? (
+      {tried.ok && found.tool.onCallingMachine ? (
+        <InlineAlert tone="neutral">
+          Approval lets the waiting CLI run this call once, on the machine where
+          it was started.
+        </InlineAlert>
+      ) : tried.ok ? (
         <InlineAlert tone="neutral">
           {!isOwn(found.toolbox) &&
             found.toolbox.runsOn === "home-box" &&
@@ -309,7 +314,11 @@ function Setting({
 }
 
 const previewTitle = ({ tool }: FoundTool) =>
-  tool.effect === "read" ? "What the agent gets" : "What it would change";
+  tool.onCallingMachine
+    ? "Where it runs"
+    : tool.effect === "read"
+      ? "What the agent gets"
+      : "What it would change";
 
 function Details({
   title = "What will happen",
@@ -425,7 +434,9 @@ async function Ended({
         </InlineAlert>
       ) : (
         <InlineAlert tone={tone}>
-          {text}
+          {status === "done" && found?.tool.onCallingMachine
+            ? "Approved for the waiting CLI. See its terminal for the result."
+            : text}
           {status === "running" &&
             ` It started ${lengthOf(Date.now() - changedAt.getTime())} ago. If the server stopped, this page will say so in a few minutes.`}
           {status === "unknown" &&

@@ -53,11 +53,14 @@ export async function waitForApproval(
   login: SavedLogin,
   request: string,
   waitMs = LONGEST_WAIT_MS,
+  runsHere = false,
 ) {
   console.error(
     [
       "The owner has to approve this first. It's waiting in Approvals, and didn't run yet.",
-      `Ctrl-C stops the waiting here and loses nothing. To get the answer later: ${laterBy(request)}`,
+      runsHere
+        ? "Keep this CLI open so it can run the call after approval."
+        : `Ctrl-C stops the waiting here and loses nothing. To get the answer later: ${laterBy(request)}`,
       "Don't send this call again.",
     ].join("\n"),
   );
@@ -71,6 +74,12 @@ export async function waitForApproval(
       throw error;
     });
     const waited = Date.now() - start;
+    if (runsHere && waited >= waitMs && (!answer || isOpen(answer))) {
+      throw new ToolError(
+        "approval_required",
+        "The CLI stopped waiting. Nothing ran on this machine.",
+      );
+    }
     if (answer && (!isOpen(answer) || waited >= waitMs)) {
       return settled(answer, request);
     }

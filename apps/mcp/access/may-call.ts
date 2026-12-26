@@ -39,7 +39,10 @@ const partWith = (toolbox: Toolbox, name: string) =>
 export function mayCall(
   caller: MachineCaller | AgentAccess,
   toolbox: Toolbox,
-  tool: Pick<Tool, "name" | "effect" | "fromApi" | "startsOff">,
+  tool: Pick<
+    Tool,
+    "name" | "effect" | "fromApi" | "startsOff" | "onCallingMachine"
+  >,
 ): (typeof VERDICTS)[Setting] {
   if (caller.kind === "machine") return mayMachineCall(tool) ? "run" : "refuse";
   if (
