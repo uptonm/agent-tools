@@ -69,21 +69,28 @@ export async function Inbox({
   showRequests?: boolean;
   justAnswered?: string | undefined;
 }) {
-  // With that, the owner has looked: the next notification makes a sound again.
-  await Promise.all([seen(userId), tidyRequests()]);
-  const all = await listWaiting(userId);
+  const [[all, unsure], specAnswers] = await Promise.all([
+    tidyRequests().then(() =>
+      Promise.all([
+        listWaiting(userId),
+        listRequests(userId, ["running", "unknown"]),
+      ]),
+    ),
+    delegatedSpecs(userId),
+    // The next notification can make a sound once the owner has looked.
+    seen(userId),
+  ]);
   const waiting = all.flatMap((each) =>
     "request" in each ? [each.request] : [],
   );
   const decisions = all.flatMap((each) =>
     "decision" in each ? [each.decision] : [],
   );
-  const [unsure, ended, answered, over, specAnswers] = await Promise.all([
-    listRequests(userId, ["running", "unknown"]),
+  // Checking what waits can move it into history.
+  const [ended, answered, over] = await Promise.all([
     listEnded(userId),
     listAnswered(userId),
     listOver(userId),
-    delegatedSpecs(userId),
   ]);
   const foundTools = new Map(
     await Promise.all(
@@ -103,14 +110,16 @@ export async function Inbox({
   );
   const id =
     chosen ?? [...all, ...answered, ...unsure, ...ended, ...over][0]?.id;
-  const request = id ? await readRequest(userId, id) : undefined;
+  const [request, history] = await Promise.all([
+    id ? readRequest(userId, id) : undefined,
+    id ? delegatedAnswers(userId, id) : [],
+  ]);
   const decision =
     id && !request
       ? ([...decisions, ...answered].find((each) => each.id === id) ??
         (await findDecision(userId, id)))
       : undefined;
   if (chosen && !request && !decision) notFound();
-  const history = id ? await delegatedAnswers(userId, id) : [];
   const last = history[0];
   const callAnswer =
     request &&

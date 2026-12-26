@@ -1,12 +1,18 @@
 import type { ReactNode } from "react";
+import { requireOwner } from "../../auth/clerk";
 import { Frame } from "../../frame/frame";
 import { pushKeys } from "../../notify/keys";
 import { BackAgain } from "./back-again";
 
-/** Doesn't check who is asking: every page does that itself. */
-export default function ModulesLayout({ children }: { children: ReactNode }) {
+/** Checks who can see the frame. Pages also check because the router reuses the layout. */
+export default async function ModulesLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const userId = await requireOwner();
   return (
-    <Frame hasNotifications={pushKeys() !== undefined}>
+    <Frame userId={userId} hasNotifications={pushKeys() !== undefined}>
       <BackAgain />
       {children}
     </Frame>
