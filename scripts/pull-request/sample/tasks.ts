@@ -52,6 +52,7 @@ const STARTED = [
   // Its merge was taken back, so it's in line again.
   { title: "Give the search its own page", state: "Todo" },
   { title: "Test pull requests on two versions of Node", state: "In Progress" },
+  { title: "Recheck the build in a fresh browser", state: "In Progress" },
   { title: "Check links in the help pages", state: "In Progress" },
 ];
 
@@ -165,14 +166,47 @@ export async function addTasks(place: Place) {
   };
 
   const names: string[] = [];
+  const madeEpic = await call("linear_create_issue", {
+    title: "Get the release ready",
+    team: "ENG",
+    project: "Launch",
+    state: "Backlog",
+  });
+  const [, epic] = madeEpic.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
+  if (!epic) throw new Error("The release epic wasn't made.");
+  for (const name of ["Idea", "Spike", "Sensitive"]) {
+    await call("linear_create_label", { name });
+  }
   for (const issue of ISSUES) {
     const heard = await call("linear_create_issue", {
       ...{ ...issue, team: "ENG", project: "Launch", state: "Todo" },
+      parent: epic,
     });
     const [, name] = heard.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
     if (!name) throw new Error(`${issue.title} wasn't made: ${heard}`);
     names.push(name);
   }
+  await call("linear_create_issue", {
+    title: "Check the release links from a phone",
+    team: "ENG",
+    project: "Launch",
+    state: "Done",
+    parent: epic,
+  });
+  await call("linear_create_issue", {
+    title: "Show when a release is ready to review",
+    team: "ENG",
+    project: "Launch",
+    state: "Backlog",
+    labels: "Idea",
+  });
+  await call("linear_create_issue", {
+    title: "Find which browser checks need a signed-in user",
+    team: "ENG",
+    project: "Launch",
+    state: "Backlog",
+    labels: "Spike,Sensitive",
+  });
   // The last one comes after the first.
   await call("linear_link_issues", {
     ...{ issue: names[0], relation: "blocks", relatedIssue: names.at(-1) },

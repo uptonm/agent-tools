@@ -7,6 +7,8 @@ import {
   planIssues,
   projectsById,
   type StateType,
+  type TaskListQuery,
+  taskIssues,
 } from "@agent-tools/linear/tasks";
 import { toolContext } from "../calls/tool-context";
 
@@ -18,6 +20,9 @@ import { toolContext } from "../calls/tool-context";
 export type { PlanIssue };
 
 const connection = (userId: string) => toolContext(userId, linear);
+
+export const readTaskList = (userId: string, query: TaskListQuery) =>
+  taskIssues(connection(userId), query);
 
 /**
  * The issues of these projects that aren't closed, the most urgent first and
@@ -31,10 +36,23 @@ export const listIssues = async (userId: string, projects: readonly string[]) =>
 export const readIssues = (userId: string, projects: readonly string[]) =>
   planIssues(connection(userId), projects);
 
+/** The complete set for the owner's plan list and approval review. */
+export const ownerPlanIssues = async (
+  userId: string,
+  projects: readonly string[],
+) => (await planIssues(connection(userId), projects, true)).issues;
+
+export const allOpenPlanIssues = async (
+  userId: string,
+  projects: readonly string[],
+) => (await planIssues(connection(userId), projects, true, true)).issues;
+
 /** The projects that the owner can pick from. */
 export const listProjects = (userId: string) =>
   openProjects(connection(userId));
 
+export const ownerProjects = (userId: string) =>
+  openProjects(connection(userId), true);
 /** These projects as Linear has them now, each with its link, also ones that are completed there. */
 export const findProjects = (userId: string, ids: readonly string[]) =>
   projectsById(connection(userId), ids);
