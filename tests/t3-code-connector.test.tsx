@@ -602,7 +602,7 @@ test("the owner connects it, the queue gets its workers, and Disconnect ends it 
   const forged = await approve();
   forged.set("state", "another");
   await expect(oauth.finish(OWNER, t3Code, forged)).rejects.toThrow(
-    "not started here",
+    "does not match the latest attempt",
   );
   const theirs = await approve();
   await expect(oauth.finish("user_2", t3Code, theirs)).rejects.toThrow(

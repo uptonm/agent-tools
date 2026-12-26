@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { cloudflare } from "@agent-tools/cloudflare";
 import { attempt, type ToolContext } from "@agent-tools/internal";
 import { rerouteCloudflare } from "./fake-cloudflare-api";
@@ -710,6 +710,35 @@ test("a sign-in that may be left active says so", async () => {
   await expect(signIn()).rejects.toThrow(
     /returned 502\. The sign-in may be active all the same\. To end it, open https/,
   );
+});
+
+test("a timeout while reading the token response says how to retry", async () => {
+  const controller = new AbortController();
+  const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(
+    controller.signal,
+  );
+  const stalled = async () => {
+    const body = new ReadableStream({
+      start(stream) {
+        controller.abort(new DOMException("Synthetic timeout", "TimeoutError"));
+        stream.error(controller.signal.reason);
+      },
+    });
+    return new Response(body);
+  };
+  const send = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(stalled, globalThis.fetch),
+  );
+  try {
+    await expect(signIn()).rejects.toMatchObject({
+      code: "upstream",
+      message: expect.stringMatching(/timed out\..*Press Connect again/),
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    send.mockRestore();
+    timeout.mockRestore();
+  }
 });
 
 test("a code from someone else's sign-in page isn't used", async () => {

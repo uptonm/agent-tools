@@ -47,20 +47,26 @@ async function ask(
   path: "token" | "revoke",
   form: Record<string, string>,
 ): Promise<{ body: unknown } | { refusal: string }> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   let response: Response;
+  let body: unknown;
   try {
     // Never tried again: codes and refresh tokens may work only once.
     response = await fetch(`${ISSUER}/oauth2/${path}`, {
       method: "POST",
       headers: { authorization: basicAuth(app) },
       body: new URLSearchParams(form),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal,
     });
+    body = await response.json().catch(() => undefined);
+    signal.throwIfAborted();
   } catch (cause) {
-    throw new ToolError("upstream", "Cloudflare did not answer.", { cause });
+    const message = signal.aborted
+      ? "Cloudflare's sign-in timed out."
+      : "Cloudflare did not answer.";
+    throw new ToolError("upstream", message, { cause });
   }
   const { ok, status } = response;
-  const body = await response.json().catch(() => undefined);
   if (ok) return { body };
   const { data } = refusalSchema.safeParse(body);
   if (data?.error === "invalid_client") {
@@ -136,7 +142,7 @@ export async function exchange(
   const unclear = (message: string, cause?: unknown) =>
     new ToolError(
       "upstream",
-      `${message} The sign-in may be active all the same. To end it, open ${END_BY_HAND}.`,
+      `${message} The sign-in may be active all the same. To end it, open ${END_BY_HAND}. Press Connect again to retry.`,
       { cause },
     );
   const answer = await ask(app, "token", {
