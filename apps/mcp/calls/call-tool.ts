@@ -50,9 +50,10 @@ export async function callTool(
   }
   /** From here on, an agent only hears what it may read. The log has all of it. */
   let hear = (result: ToolResult) => result;
+  /** The request that the owner decides about, if this call made one or found one. */
+  let approvalId: string | undefined;
 
   const result = await logged(caller, via, name, input, async () => {
-    let approvalId: string | undefined;
     let question: TerminalQuestion | undefined;
 
     /** What the agent hears instead of an answer, while its owner has to decide. */
@@ -115,5 +116,11 @@ export async function callTool(
     const error = { ...result.error, question };
     return { result: { ...result, error }, approvalId };
   });
-  return hear(result);
+  const heard = hear(result);
+  // A CLI waits for the owner by itself, so it gets the request apart from the words.
+  const waits =
+    via === "cli" && !heard.ok && heard.error.code === "approval_required";
+  return waits && approvalId
+    ? { ...heard, error: { ...heard.error, request: approvalId } }
+    : heard;
 }

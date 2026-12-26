@@ -12,6 +12,19 @@ const ownNameSchema = z
   .regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
 
 /**
+ * The name of a machine as an agent's sign-in keeps it. Letters that are
+ * written in two ways become one (NFKC), and each run of spaces becomes one
+ * space. So two names that read the same on a page are the same name. "Boris"
+ * and "boris" stay two machines, and so do letters of another alphabet: a name
+ * gives no rights, so it only has to be what the owner reads.
+ */
+export const machineNameOf = (name: string) =>
+  name
+    .normalize("NFKC")
+    .replace(/\p{Zs}+/gu, " ")
+    .trim();
+
+/**
  * POST /api/machines: asks the owner to connect a machine. It makes its token
  * itself, and this hash is all that the app saves of it.
  */
@@ -32,6 +45,85 @@ export const machineAnswerSchema = z.object({
   answer: z.enum(["waiting", "connected", "denied", "expired"]),
 });
 export type MachineAnswer = z.output<typeof machineAnswerSchema>["answer"];
+
+/** Why a name that reads as Unnamed is refused: that agent is already there. */
+export const UNNAMED_AGENT =
+  "No agent may be called unnamed. That is the built-in agent for a call that gives no name.";
+
+/** Whether this name is Unnamed, in any case and with spaces around it. */
+export const isUnnamedName = (name: string) =>
+  name.trim().toLowerCase() === "unnamed";
+
+/**
+ * What an agent on a machine calls itself. Short and plain, so that no two
+ * names look alike, and so that it can stand in a command. Unnamed is taken.
+ */
+export const agentNameSchema = z
+  .string()
+  .refine((name) => !isUnnamedName(name), UNNAMED_AGENT)
+  .regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
+
+/** A way to become root that the CLI found. Root reads every sign-in on its machine. */
+export const ROOT_BY = [
+  /** It runs as root, and not in a container. */
+  "root",
+  /** `sudo` asked it for no password. */
+  "sudo",
+  /** It may use Docker, which can start a container as root over the whole machine. */
+  "docker",
+] as const;
+export type RootBy = (typeof ROOT_BY)[number];
+
+const tokenHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+/**
+ * POST /api/sign-ins: an agent on a machine asks its owner to let it in. Like a
+ * machine, it makes its token itself and sends only the hash. Everything else
+ * is what its own CLI found where it runs, and so it's a claim.
+ *
+ * Not /api/machines: a version of the app from before this would take it for a
+ * machine that asks, and a machine is its owner.
+ */
+export const newAgentSchema = z.object({
+  tokenHash: tokenHashSchema,
+  name: agentNameSchema,
+  /** The machine that it says it's on. Saved as `machineNameOf` makes it. */
+  machine: ownNameSchema.transform(machineNameOf).pipe(ownNameSchema),
+  system: ownNameSchema,
+  /** The user that it runs as there. */
+  runsAs: ownNameSchema,
+  inContainer: z.boolean(),
+  /** Null when it found no way. */
+  rootBy: z.enum(ROOT_BY).nullable(),
+  /** The hashes of the sign-ins that it could read there and that could be the owner's. The app knows which of them are. */
+  readsTokenHashes: z.array(tokenHashSchema).max(20),
+});
+export type NewAgent = z.output<typeof newAgentSchema>;
+
+/** GET /api/sign-ins, with the agent's own token as the bearer. */
+export const agentAnswerSchema = z.object({
+  answer: z.enum(["waiting", "allowed", "denied", "expired"]),
+});
+export type AgentAnswer = z.output<typeof agentAnswerSchema>["answer"];
+
+/** GET /api/who: whose the sign-in is that came with the call. The site says it, by the token alone. */
+export const whoSchema = z.discriminatedUnion("is", [
+  z.object({ is: z.literal("owner"), machine: z.string() }),
+  z.object({ is: z.literal("home-connection"), machine: z.string() }),
+  z.object({
+    is: z.literal("agent"),
+    name: z.string(),
+    machine: z.string(),
+    /** Empty for "Unnamed": nobody looked. */
+    runsAs: z.string(),
+    state: z.enum(["waiting", "paused", "allowed"]),
+    /** The sign-in was the owner's own there, until they said that it no longer counts as them. */
+    unnamed: z.boolean().optional(),
+    /** Where the owner changes what it may do. Only with `unnamed`. */
+    page: z.string().optional(),
+  }),
+]);
+export type Who = z.output<typeof whoSchema>;
 
 /** POST /api/home-box/token, from `agent-tools serve`. Null when that machine isn't the home box. */
 export const homeBoxTokenSchema = z.object({
@@ -147,6 +239,8 @@ export const toolResultSchema = z.discriminatedUnion("ok", [
       preview: z.string().optional(),
       /** Only for a CLI, which can ask the person who runs it. */
       question: terminalQuestionSchema.optional(),
+      /** Only for a CLI: the request that the owner decides about, to ask for its answer with. */
+      request: z.uuid().optional(),
     }),
   }),
 ]);
@@ -161,3 +255,24 @@ export const connectorStatusesSchema = z.object({
   connectors: z.array(connectorStatusSchema),
 });
 export type ConnectorStatus = z.output<typeof connectorStatusSchema>;
+
+/**
+ * POST /api/tools/get_approval_result, for a CLI: what became of a call that
+ * the owner had to approve. `result` is the tool's own, once there is one.
+ */
+export const approvalAnswerSchema = z.object({
+  status: z.enum([
+    "waiting",
+    "denied",
+    "expired",
+    "cancelled",
+    "running",
+    "done",
+    "unknown",
+  ]),
+  message: z.string(),
+  /** Which tool it was, so that a CLI knows what to do with a file. */
+  tool: z.string(),
+  result: toolResultSchema.optional(),
+});
+export type ApprovalAnswer = z.output<typeof approvalAnswerSchema>;

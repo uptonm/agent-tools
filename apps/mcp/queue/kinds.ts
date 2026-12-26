@@ -8,6 +8,7 @@ import {
   findRun,
   type Picked,
   readSettings,
+  requestOf,
   type Settings,
   type Stops,
   startPlan as savePlan,
@@ -23,6 +24,7 @@ import {
 import { knownRepo } from "../repo-texts/for-agents";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
+import { reposOff } from "./github";
 import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
 import { end, MOST_TRIES, ownersMerge } from "./runs";
@@ -30,6 +32,7 @@ import {
   couldStart,
   NEVER,
   NEVER_MAIN,
+  readersWords,
   stamp,
   taskOf,
   versionOf,
@@ -62,10 +65,13 @@ export interface PlanToStart {
   readonly repo: string;
   /**
    * Whether the yes also puts the project into the queue, with this repo. An
-   * agent named both. The name is Linear's and the repo is one that our App
-   * sees, so neither is the agent's word, but that they belong together is.
+   * agent named both. The name is Linear's and the repo is one that the owner
+   * switched on, so neither is the agent's word, but that they belong together
+   * is.
    */
   readonly adds: boolean;
+  /** Its repo was switched off while this waited. The yes counts, and nothing starts before it's on again. */
+  readonly isRepoOff?: boolean;
   /** How many workers run at once. */
   readonly workers: number;
   /** In the owner's order: the first one with usage left writes, and the next one reads. */
@@ -168,8 +174,10 @@ export const startPlan: DecisionKind<PlanToStart> = {
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
     }));
+    const isOff = (await reposOff(asked.userId))(picked.repo);
     const details = {
       ...{ plan: picked.name, repo: picked.repo, adds },
+      ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },
       models: await modelsOf(asked.userId, settings),
     };
@@ -210,6 +218,61 @@ export interface RunWords {
   readonly tries: readonly { readonly model: string; readonly words: string }[];
 }
 
+/** A run whose own words wait for the owner. One that waits for a request has that in Approvals, and no question. */
+async function asking(userId: string, about: string) {
+  const run = await findRun(userId, about);
+  return run?.state === "asks" && requestOf(run) === undefined
+    ? run
+    : undefined;
+}
+
+/**
+ * Writes the owner's answer to the worker that waits for it. After two
+ * readers, it didn't ask anything itself: then what the last one found goes
+ * along, or it wouldn't know what the answer is about.
+ */
+async function sendAnswer(
+  { userId, about, version }: Asked,
+  wrote: string | undefined,
+  isReaders: boolean,
+) {
+  const run = await asking(userId, about);
+  // Answered before, or over.
+  if (!run?.workerRun) return undefined;
+  if (version !== stamp(run.id, run.question ?? ""))
+    throw changedSince("What it asks");
+  if (await readPause(userId)) {
+    throw new NotNow(
+      "Your agents are paused. The worker gets your answer once they go on.",
+    );
+  }
+  const now = new Date();
+  const going = { state: "works", heardAt: now, toldAt: null } as const;
+  const answer = wrote?.trim() ?? "";
+  if (!(await changeRun(run, ["asks"], { ...going, answer }))) {
+    return undefined;
+  }
+  const said = answer
+    ? `The owner answered:\n\n${answer}`
+    : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
+  try {
+    const never = run.reads ? NEVER : NEVER_MAIN;
+    const text = isReaders
+      ? `A second reader found something wrong with your pull request again. What it found is at the end.\n\n${said}\n\n${never} ${readersWords(run.question ?? "")}`
+      : `${said}\n\n${never}`;
+    await workersOf(userId).write(run.workerRun, text);
+  } catch (error) {
+    // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
+    if (!(error instanceof NotSure)) {
+      await changeRun(run, ["works"], { state: "asks" });
+      throw error;
+    }
+  }
+  // It has a worker again, so the net looks at it.
+  lookSoon(userId);
+  return undefined;
+}
+
 /**
  * A worker that waits for the owner: it asked, or it ended without a report.
  * The answer is the owner's own sentence, and it only goes to the run that's
@@ -217,8 +280,8 @@ export interface RunWords {
  */
 export const runAsks: DecisionKind<RunWords> = {
   async show({ userId, about }) {
-    const run = await findRun(userId, about);
-    if (run?.state !== "asks") return undefined;
+    const run = await asking(userId, about);
+    if (!run) return undefined;
     return {
       title: `${run.task} waits for your answer`,
       line: "Task",
@@ -230,40 +293,7 @@ export const runAsks: DecisionKind<RunWords> = {
     };
   },
 
-  async no({ userId, about, version }, wrote) {
-    const run = await findRun(userId, about);
-    // Answered before, or over.
-    if (run?.state !== "asks" || !run.workerRun) return undefined;
-    if (version !== stamp(run.id, run.question ?? ""))
-      throw changedSince("What it asks");
-    if (await readPause(userId)) {
-      throw new NotNow(
-        "Your agents are paused. The worker gets your answer once they go on.",
-      );
-    }
-    const now = new Date();
-    const going = { state: "works", heardAt: now, toldAt: null } as const;
-    const answer = wrote?.trim() ?? "";
-    if (!(await changeRun(run, ["asks"], { ...going, answer }))) {
-      return undefined;
-    }
-    const text = answer
-      ? `The owner answered:\n\n${answer}`
-      : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
-    try {
-      const never = run.reads ? NEVER : NEVER_MAIN;
-      await workersOf(userId).write(run.workerRun, `${text}\n\n${never}`);
-    } catch (error) {
-      // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
-      if (!(error instanceof NotSure)) {
-        await changeRun(run, ["works"], { state: "asks" });
-        throw error;
-      }
-    }
-    // It has a worker again, so the net looks at it.
-    lookSoon(userId);
-    return undefined;
-  },
+  no: (asked, wrote) => sendAnswer(asked, wrote, false),
 };
 
 /** The tries that failed since the owner's last yes, the first one first. Undefined when they're fewer than two. */
@@ -334,8 +364,8 @@ export const failedTwice: DecisionKind<RunWords> = {
  */
 export const readTwice: DecisionKind<RunWords> = {
   async show({ userId, about }) {
-    const run = await findRun(userId, about);
-    if (run?.state !== "asks") return undefined;
+    const run = await asking(userId, about);
+    if (!run) return undefined;
     const wrongs = (await wrongsOf(run)).slice(-MOST_TRIES);
     const tries = wrongs.map(({ model, report: words = "" }) => ({
       ...{ model, words },
@@ -348,7 +378,7 @@ export const readTwice: DecisionKind<RunWords> = {
     };
   },
 
-  no: runAsks.no,
+  no: (asked, wrote) => sendAnswer(asked, wrote, true),
 };
 
 /** What the owner sees of a merge that keeps its plan paused: which one, and what became of it. */
@@ -407,7 +437,7 @@ export const mergeYourself: DecisionKind<ToMerge> = {
     const run = await findRun(userId, about);
     const { task, pullRequest, commit = null } = run ?? {};
     const waits =
-      run?.state === "merging" && run.lastWords === ownersMerge(commit);
+      run?.state === "merging" && run.lastWords === ownersMerge(run);
     if (!waits || !task || !pullRequest) return undefined;
     return {
       title: `${task}: only you can merge it`,
@@ -424,7 +454,7 @@ export const mergeYourself: DecisionKind<ToMerge> = {
     const run = await findRun(userId, about);
     // Merged or moved on meanwhile.
     if (run?.state !== "merging") return undefined;
-    if (run.lastWords !== ownersMerge(run.commit)) return undefined;
+    if (run.lastWords !== ownersMerge(run)) return undefined;
     if (version !== stamp(about, run.commit))
       throw changedSince("The pull request");
     await takeBack(userId, run.issueId);

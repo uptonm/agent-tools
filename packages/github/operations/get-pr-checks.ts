@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { GithubClient } from "../client";
+import type { GithubClient, Variables } from "../client";
 import { type ItemRef, nameOf } from "../refs";
 import {
   CHECK_FIELDS,
@@ -42,7 +42,7 @@ export async function getPrChecks(
   const checks: z.output<typeof checkSchema>[] = [];
   let after: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const variables: object = { ...repo, number, after };
+    const variables: Variables = { ...repo, number, after };
     const { repository }: z.output<typeof checksSchema> = await client.query(
       GET_PR_CHECKS,
       variables,

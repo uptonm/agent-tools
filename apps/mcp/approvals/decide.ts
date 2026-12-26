@@ -14,15 +14,14 @@ import { mayCall } from "../access/may-call";
 import type { AgentCaller } from "../auth/caller";
 import { logged } from "../calls/log-call";
 import { type FoundTool, findTool, runTool } from "../calls/run-tool";
-import { findAgent } from "../db/agents";
-import { startAndAlwaysAllow } from "../db/always-allow";
+import { findAgentToCarryOut } from "../db/agents";
+import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
 import {
   endRequest,
   finishRequest,
   listRequests,
   readRequest,
   type SavedRequest,
-  startRequest,
   tidyRequests,
 } from "../db/approvals";
 import { readPause } from "../db/pause";
@@ -61,7 +60,7 @@ async function findAllowed(
 ): Promise<Allowed | undefined> {
   const { userId, agentId, service, connection } = request;
   const found = await findTool(userId, request.tool);
-  const caller = await findAgent(userId, agentId);
+  const caller = await findAgentToCarryOut(userId, agentId);
   if (!found || !caller) return undefined;
   if (!isAsShown(found.tool, request.input)) return undefined;
   if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
@@ -180,9 +179,10 @@ async function decide(
   seen: string,
   /** What to send along, once it's certain that the owner saw this request with this question. */
   answerTo: (request: SavedRequest) => ToolContext["answer"] | "changed",
-  start: (request: SavedRequest, tool: Tool) => Promise<string | undefined> = (
-    request,
-  ) => startRequest(request),
+  start: (
+    request: SavedRequest,
+    found: FoundTool,
+  ) => Promise<string | undefined> = startIfAllowed,
 ): Promise<Decision> {
   await tidyRequests();
   const request = await readRequest(userId, id);
@@ -197,7 +197,7 @@ async function decide(
   if (now !== seen) return { status: "changed" };
   const answer = answerTo(request);
   if (answer === "changed") return { status: "changed" };
-  const startedAt = await start(request, allowed.tool);
+  const startedAt = await start(request, allowed);
   if (!startedAt) return whyNotStarted(userId, id);
   return run(request, allowed, startedAt, answer);
 }

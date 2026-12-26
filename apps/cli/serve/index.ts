@@ -11,7 +11,7 @@ import {
 import { readFlags } from "../args";
 import { pageOf } from "../home-connection/names";
 import { getHomeBoxTokens } from "../hosted-app";
-import { readLogin, SIGNED_OUT } from "../saved-login";
+import { readLogin, signedOut } from "../saved-login";
 import { answer } from "./answer";
 import { codeId } from "./code-id";
 import { createLock, MAX_AHEAD_MS } from "./lock";
@@ -62,7 +62,7 @@ export async function serve(argv: string[]): Promise<void> {
     throw new ToolError("invalid_input", "--port must be a port number.");
   }
   const login = await readLogin();
-  if (!login) throw new ToolError("signed_out", SIGNED_OUT);
+  if (!login) throw new ToolError("signed_out", signedOut());
   const lock = createLock(
     async () => (await getHomeBoxTokens(login)).token ?? undefined,
   );

@@ -1,16 +1,15 @@
-import { mayMachineCall } from "../../../access/machine-tools";
-import { resolveMachine } from "../../../auth/caller";
-import { offeredToolboxes } from "../../../calls/run-tool";
+import { signedInAt } from "../../../auth/caller";
+import { toolboxesFor } from "../../../calls/toolboxes-for";
 
 export async function GET(request: Request): Promise<Response> {
-  const caller = await resolveMachine(request);
+  const caller = await signedInAt("GET /api/tools", request);
   if (caller instanceof Response) return caller;
-  // Also the tools of Agent Tools itself, where a machine may call them.
-  const offered = await offeredToolboxes(caller.userId);
+  // The owner's own sign-in gets every handmade tool, also of Agent Tools itself.
+  // An agent gets the ones that it may call. Tools from a service's API aren't in this list yet.
+  const offered = await toolboxesFor(caller);
   return Response.json({
     tools: offered
       .flatMap(({ tools }) => tools)
-      .filter(mayMachineCall)
       .map(({ name, description, effect, returnsFile, inputSchema }) => ({
         name,
         description,
