@@ -585,7 +585,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
     for (const [tool, flag] of [
       [body, "--body"],
       [diff, "--diff"],
-    ]) {
+    ] as const) {
       const captured = `Words shown to the owner for ${tool}`;
       const later = `New words added after capture for ${tool}`;
       await writeFile(join(repo, "graphite-output"), captured);
