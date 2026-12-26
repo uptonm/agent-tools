@@ -586,7 +586,7 @@ For the first two, the server has to know its own address. In the Vercel project
 
 If a run is interrupted, Agent Tools checks for its token and variables and retries cleanup. Keep the Cloudflare sign-in that started the run and keep both connectors' provisioning permissions until cleanup finishes. If a variable already exists, the tool refuses to replace it. Vercel keeps existing Secret values write-only.
 
-If cleanup stays pending, look in Cloudflare for the `Agent Tools artifacts` attempt name shown in the error or a token made at that time. If you reconnected, let cleanup see the original token under the new sign-in before you remove it. If you removed it first, cleanup can still finish when Cloudflare rejects the saved original value. If Agent Tools has no saved value and the new sign-in never saw the original token, cleanup stays pending until Cloudflare can confirm its absence.
+If cleanup stays pending, look in Cloudflare for the `Agent Tools artifacts` attempt name shown in the error or a token made at that time. If Agent Tools could not verify the original value, check which token belongs to the attempt before removing it. If you reconnected, let cleanup see the original token under the new sign-in before you remove it. If you removed it first, cleanup can still finish when Cloudflare rejects the saved original value and the token is absent from both details and the list. If Agent Tools has no saved value and the new sign-in never saw the original token, cleanup stays pending until Cloudflare can confirm its absence.
 
 ## T3 Code
 

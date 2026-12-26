@@ -133,11 +133,13 @@ export async function provisionArtifacts(
       storing = true;
       await variables.store(attempt.attemptId, values);
     } catch (error) {
-      const { cleaned, ambiguity } = await cleanUpArtifactAttempt(attempt, {
-        created: created
+      // Once a write has started, use the saved receipt that authorized it.
+      const { cleaned, ambiguity } = await cleanUpArtifactAttempt(
+        attempt,
+        created && !storing
           ? { receipt: created, revoke: cloudflare.revoke }
           : undefined,
-      });
+      );
       // After a lost write response, give the providers time to settle and check again.
       if (cleaned && created && !storing) await finishProvisioning(attempt);
       const failure =

@@ -36,12 +36,13 @@ export const artifactTokenReceipt = z.object({
   rawValue: rawValue.optional(),
 });
 export type ArtifactTokenReceipt = z.output<typeof artifactTokenReceipt>;
+type VerifiedReceipt = { id: string; rawValue: string };
 const policy = z.object({
   effect: z.string(),
   resources: z.record(z.string(), z.unknown()),
   permission_groups: z.array(z.object({ id })),
 });
-// Keep the ID even if the policy or the value is missing. The caller can still revoke it.
+// Keep the ID even if the policy or the value is missing so cleanup can check for it.
 const createdToken = z.object({
   id,
   name: z.unknown().optional(),
@@ -83,26 +84,52 @@ function accountTokens(client: CloudflareClient, accountId: string) {
       () => Array.fromAsync(client.each(path, {}, token, 50, { strict: true })),
       "Cloudflare didn't list the account tokens.",
     );
+  const details = async (tokenId: string) => {
+    try {
+      return await client.get(
+        `${path}/${pathPart(tokenId)}`,
+        z.object({ id: z.literal(tokenId), policies: policyResources }),
+      );
+    } catch (error) {
+      if (error instanceof ToolError && error.code === "not_found")
+        return undefined;
+      if (error instanceof ToolError && error.code === "unauthorized")
+        throw missingPermission();
+      throw new ToolError(
+        "upstream",
+        "Cloudflare didn't confirm the current artifact token details.",
+      );
+    }
+  };
   return {
     list,
-    async details(tokenId: string) {
-      try {
-        return await client.get(
-          `${path}/${pathPart(tokenId)}`,
-          z.object({ id: z.literal(tokenId), policies: policyResources }),
-        );
-      } catch (error) {
-        if (error instanceof ToolError && error.code === "not_found")
-          return undefined;
-        if (error instanceof ToolError && error.code === "unauthorized")
-          throw missingPermission();
-        throw new ToolError(
-          "upstream",
-          "Cloudflare didn't confirm the current artifact token details.",
-        );
+    details,
+    async revoke(
+      { id, rawValue }: VerifiedReceipt,
+      checkReceipt?: () => Promise<void>,
+    ) {
+      const verify = () => verifyAccountToken(accountId, id, rawValue);
+      const confirmAbsence = async () => {
+        if (
+          (await list()).some((each) => each.id === id) ||
+          (await verify()) !== "rejected"
+        )
+          throw new ToolError(
+            "upstream",
+            "Cloudflare didn't confirm revocation of the artifact token.",
+          );
+      };
+      if (!(await details(id))) {
+        await confirmAbsence();
+        await checkReceipt?.();
+        return;
       }
-    },
-    async revoke(id: string, mayConfirmAbsence: () => Promise<boolean>) {
+      if ((await verify()) !== "active")
+        throw new ToolError(
+          "ambiguous",
+          "Cloudflare couldn't verify that the pending token still has its original value. Cleanup didn't revoke it.",
+        );
+      await checkReceipt?.();
       try {
         await client.change(
           "DELETE",
@@ -113,15 +140,12 @@ function accountTokens(client: CloudflareClient, accountId: string) {
       } catch (error) {
         if (error instanceof ToolError && error.code === "unauthorized")
           throw missingPermission();
-        // A different sign-in may only list tokens it created.
-        if (
-          (await list()).some((each) => each.id === id) ||
-          !(await mayConfirmAbsence())
-        )
+        if (await details(id))
           throw new ToolError(
             "upstream",
             "Cloudflare didn't confirm revocation of the artifact token.",
           );
+        await confirmAbsence();
       }
     },
     async permission() {
@@ -285,7 +309,11 @@ export async function artifactTokenRecovery(
           "Cloudflare lists more than one token with this provisioning attempt's name. Cleanup didn't revoke any of them.",
         );
       const namedId = matches[0]?.id;
-      const observedId = listed.find(({ id }) => id === knownId)?.id ?? namedId;
+      const known =
+        knownId &&
+        (listed.some(({ id }) => id === knownId) ||
+          (await tokens.details(knownId)));
+      const observedId = known ? knownId : namedId;
       if (observedId) return { namedId, observedId, possible: true };
       for (const entry of listed) {
         const policies =
@@ -295,35 +323,6 @@ export async function artifactTokenRecovery(
       }
       return { namedId, observedId, possible: false };
     },
-    revokeJustCreated: tokens.revoke,
-    async revoke(
-      receipt: { id: string; rawValue: string },
-      mayConfirmAbsence: () => Promise<boolean>,
-      checkReceipt: () => Promise<void>,
-    ) {
-      const verify = () =>
-        verifyAccountToken(accountId, receipt.id, receipt.rawValue);
-      const current = await tokens.details(receipt.id);
-      if (!current) {
-        if (
-          !(await tokens.list()).some(({ id }) => id === receipt.id) &&
-          ((await mayConfirmAbsence()) || (await verify()) === "rejected")
-        ) {
-          await checkReceipt();
-          return;
-        }
-        throw new ToolError(
-          "upstream",
-          "Cloudflare didn't confirm absence of the artifact token.",
-        );
-      }
-      if ((await verify()) !== "active")
-        throw new ToolError(
-          "ambiguous",
-          "Cloudflare couldn't verify that the pending token still has its original value. Cleanup didn't revoke it.",
-        );
-      await checkReceipt();
-      await tokens.revoke(receipt.id, mayConfirmAbsence);
-    },
+    revoke: tokens.revoke,
   };
 }

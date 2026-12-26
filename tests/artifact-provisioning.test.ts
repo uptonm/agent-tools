@@ -106,6 +106,7 @@ function fakeProviders() {
     failVercel: false,
     failVercelCleanup: false,
     loseCloudflareAnswer: false,
+    changeDuringLostCreate: undefined as "roll" | "replace" | undefined,
     loseAnswerBeforeCreation: false,
     loseDeleteReply: false,
     failCleanup: false,
@@ -340,14 +341,21 @@ function fakeProviders() {
             id: ACCESS_KEY,
             name: state.wrongName ? "Unexpected name" : name,
             policies: structuredClone(policies),
-            value: state.tokenValue,
+            value: RAW_TOKEN,
           };
           if (state.wrongScope && token.policies[0])
             token.policies[0].resources["com.cloudflare.edge.r2.bucket.*"] =
               "*";
           if (state.wrongGroup && token.policies[0])
             token.policies[0].permission_groups = [{ id: "d".repeat(32) }];
-          if (state.loseCloudflareAnswer) throw new Error(LEAK);
+          if (state.loseCloudflareAnswer) {
+            if (state.changeDuringLostCreate) {
+              token.value = ROLLED_TOKEN;
+              if (state.changeDuringLostCreate === "replace")
+                token.id = REPLACEMENT_KEY;
+            }
+            throw new Error(LEAK);
+          }
           if (state.omitName) {
             const { name: _, ...answer } = token;
             return envelope(answer);
@@ -356,7 +364,7 @@ function fakeProviders() {
             const { value: _, ...answer } = token;
             return envelope(answer);
           }
-          return envelope(token);
+          return envelope({ ...token, value: state.tokenValue });
         }
         if (tokenDeletion) {
           state.deletes.push(pathname);
@@ -824,8 +832,8 @@ for (const fault of [
     const decision = await app.approve(OWNER, id, seen);
     expect(decision).toMatchObject({ status: "done", result: { ok: false } });
     expect(fake.state.creates).toHaveLength(1);
-    expect(fake.state.revoked).toBe(1);
-    expect(fake.token()).toBeUndefined();
+    expect(fake.state.revoked).toBe(fault === "loseCloudflareAnswer" ? 0 : 1);
+    expect(Boolean(fake.token())).toBe(fault === "loseCloudflareAnswer");
     expect(fake.variables()).toEqual([]);
     if (
       fault === "wrongScope" ||
@@ -894,6 +902,71 @@ for (const [initialFailure, listFault] of [
     expect(fake.state.revoked).toBe(initialFailure === "failVercel" ? 1 : 0);
     expect(fake.token()).toBeUndefined();
     expect(await app.artifactCleanup.due()).toBeNull();
+  });
+}
+
+test("rollback leaves a same-ID roll made during the failed Vercel write pending", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.failVercel = true;
+  fetchMock.mockImplementation(
+    Object.assign(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const response = await fake.fetch(input, init);
+        if (
+          init?.method === "POST" &&
+          new URL(String(input)).pathname === envPath
+        )
+          fake.rollToken(ROLLED_TOKEN);
+        return response;
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ),
+  );
+  const decision = await app.approve(OWNER, id, seen);
+  expect(decision).toMatchObject({
+    result: {
+      ok: false,
+      error: { message: expect.stringContaining("Cleanup is pending") },
+    },
+  });
+  expect(fake.token()?.id).toBe(ACCESS_KEY);
+  expect(fake.state.deletes).toEqual([]);
+  expect(fake.variables()).toEqual([]);
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+  const retryAt = new Date(Date.now() + 10 * 60_000);
+  await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(
+    "still has its original value",
+  );
+  expect(fake.state.deletes).toEqual([]);
+  fake.removeToken();
+  await app.artifactCleanup.run(retryAt);
+  expect(await app.artifactCleanup.due()).toBeNull();
+});
+
+for (const change of ["roll", "replace"] as const) {
+  test(`rollback after a lost create reply leaves a concurrent ${change} under the same name pending`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state.loseCloudflareAnswer = true;
+    fake.state.changeDuringLostCreate = change;
+    const decision = await app.approve(OWNER, id, seen);
+    expect(decision).toMatchObject({
+      result: {
+        ok: false,
+        error: { message: expect.stringContaining("Cleanup is pending") },
+      },
+    });
+    expect(fake.token()?.id).toBe(
+      change === "roll" ? ACCESS_KEY : REPLACEMENT_KEY,
+    );
+    expect(fake.state.deletes).toEqual([]);
+    expect(fake.state.writes).toEqual([]);
+    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+    await expect(
+      app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
+    ).rejects.toThrow("couldn't rule out a token");
+    expect(fake.state.deletes).toEqual([]);
   });
 }
 
@@ -1030,17 +1103,15 @@ test("a discovered token with no saved value stays pending after a roll with the
   await grant();
   const { id, seen } = await ask();
   fake.state.loseCloudflareAnswer = true;
-  fake.state.failCleanup = true;
   expect(await app.approve(OWNER, id, seen)).toMatchObject({
     result: { ok: false },
   });
   fake.rollToken(ROLLED_TOKEN.slice(0, -4) + RAW_TOKEN.slice(-4));
-  fake.renameToken("Renamed after the first DELETE");
-  fake.state.failCleanup = false;
+  fake.renameToken("Renamed after discovery");
   await expect(
     app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
   ).rejects.toThrow("couldn't rule out a token from this attempt");
-  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  expect(fake.state.deletes).toEqual([]);
   expect(fake.token()?.id).toBe(ACCESS_KEY);
   expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
   fake.removeToken();
@@ -1052,7 +1123,6 @@ test("a token returned with an ID but no value stays pending after a roll at the
   await grant();
   const { id, seen } = await ask();
   fake.state.omitTokenValue = true;
-  fake.state.failCleanup = true;
   expect(await app.approve(OWNER, id, seen)).toMatchObject({
     result: { ok: false },
   });
@@ -1061,10 +1131,9 @@ test("a token returned with an ID but no value stays pending after a roll at the
   fake.rollToken(ROLLED_TOKEN.slice(0, -4) + RAW_TOKEN.slice(-4));
   expect(fake.token()).toMatchObject({ id: original.id, name: original.name });
   expect(fake.state.writes).toEqual([]);
-  fake.state.failCleanup = false;
   const retryAt = new Date(Date.now() + 10 * 60_000);
   await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(original.name);
-  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  expect(fake.state.deletes).toEqual([]);
   expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
   fake.removeToken();
   await app.artifactCleanup.run(retryAt);
@@ -1107,26 +1176,33 @@ test("a create reply with an ID and no name revokes only that token and leaves e
   noCredentials(decision);
 });
 
-test("a rediscovered and revoked token does not block cleanup after a reconnect", async () => {
+test("a rediscovered token with no value can be found after a reconnect and removed by the owner", async () => {
   await grant();
   const { id, seen } = await ask();
   fake.state.loseCloudflareAnswer = true;
   expect(await app.approve(OWNER, id, seen)).toMatchObject({
     result: { ok: false },
   });
-  expect(fake.token()).toBeUndefined();
+  const attemptName = fake.token()?.name;
+  expect(attemptName).toMatch(/^Agent Tools artifacts /);
   expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
   const journal = await local.database.query(
     "select revoked, encrypted_token_receipt from artifact_provisioning where project_id = $1",
     [PROJECT_ID],
   );
   expect(journal.rows).toEqual([
-    { revoked: true, encrypted_token_receipt: null },
+    { revoked: false, encrypted_token_receipt: expect.any(String) },
   ]);
   noCredentials(journal.rows);
   await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
-  await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
-  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  fake.state.otherMemberCanManageTokens = true;
+  const retryAt = new Date(Date.now() + 10 * 60_000);
+  await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(
+    "couldn't rule out a token",
+  );
+  fake.removeToken();
+  await app.artifactCleanup.run(retryAt);
+  expect(fake.state.deletes).toEqual([]);
   expect(await app.artifactCleanup.due()).toBeNull();
 });
 
@@ -1459,7 +1535,7 @@ for (const initialFailure of ["failVercel", "loseCloudflareAnswer"] as const) {
       initialFailure === "failVercel" ? 1 : 0,
     );
     expect(fake.state.tokenVerifications).toBe(
-      initialFailure === "failVercel" ? 1 : 0,
+      initialFailure === "failVercel" ? 2 : 0,
     );
     expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
     await app.getAnswer(await agent(), { request: id });
@@ -1570,7 +1646,7 @@ test("a token with the attempt name cannot substitute for a known ID hidden by a
     "didn't confirm the artifact token's absence",
   );
   expect(fake.token()?.id).toBe(ACCESS_KEY);
-  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  expect(fake.state.deletes).toEqual([]);
   expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
   fake.state.otherMemberCanManageTokens = true;
   await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(original.name);
@@ -1579,24 +1655,49 @@ test("a token with the attempt name cannot substitute for a known ID hidden by a
   expect(await app.artifactCleanup.due()).toBeNull();
 });
 
-test("a denied deletion cannot be confirmed by an empty token list even under the creating sign-in", async () => {
-  await grant();
-  const { id, seen } = await ask();
-  fake.state.failVercel = true;
-  fake.state.denyDelete = true;
-  fake.state.hideTokens = true;
-  expect(await app.approve(OWNER, id, seen)).toMatchObject({
-    result: {
+for (const failure of ["503", "403", "ID only"] as const) {
+  test(`an empty list cannot clear a live known token after ${failure}`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state.failVercel = failure !== "ID only";
+    fake.state.failCleanup = failure === "503";
+    fake.state.denyDelete = failure !== "503";
+    fake.state.omitTokenValue = failure === "ID only";
+    fake.state.hideTokens = true;
+    expect(await app.approve(OWNER, id, seen)).toMatchObject({
+      result: {
+        ok: false,
+        error: { message: expect.stringContaining("Cleanup is pending") },
+      },
+    });
+    const retryAt = new Date(Date.now() + 10 * 60_000);
+    await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(
+      failure === "ID only"
+        ? "couldn't rule out a token"
+        : "cleanup still needs access",
+    );
+    expect(fake.token()?.id).toBe(ACCESS_KEY);
+    expect(fake.state.deletes).toHaveLength(failure === "ID only" ? 0 : 2);
+    const journal = await local.database.query(
+      "select revoked, encrypted_token_receipt from artifact_provisioning where project_id = $1",
+      [PROJECT_ID],
+    );
+    expect(journal.rows).toEqual([
+      { revoked: false, encrypted_token_receipt: expect.any(String) },
+    ]);
+    noCredentials(journal.rows);
+    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+    await app.getAnswer(await agent(), { request: id });
+    expect(await viaCli()).toMatchObject({
       ok: false,
-      error: { message: expect.stringContaining("Cleanup is pending") },
-    },
+      error: { message: expect.stringContaining("still being checked") },
+    });
+    expect(fake.state.creates).toHaveLength(1);
+    fake.removeToken();
+    await app.artifactCleanup.run(retryAt);
+    expect(await app.artifactCleanup.due()).toBeNull();
   });
-  await expect(
-    app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
-  ).rejects.toThrow("cleanup still needs access");
-  expect(fake.token()).toBeDefined();
-  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
-});
+}
 
 test("a reconnect during token listing cannot confirm absence", async () => {
   await grant();
@@ -1640,6 +1741,13 @@ for (const vercelRemovalFails of [false, true]) {
     expect(fake.token()).toBeUndefined();
     expect(fake.variables()).toHaveLength(vercelRemovalFails ? 2 : 0);
     expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+    const journal = await local.database.query(
+      "select revoked, encrypted_token_receipt from artifact_provisioning where project_id = $1",
+      [PROJECT_ID],
+    );
+    expect(journal.rows).toEqual([
+      { revoked: true, encrypted_token_receipt: null },
+    ]);
     await app.getAnswer(await agent(), { request: id });
     await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
     fake.state.failVercelCleanup = false;
@@ -1783,7 +1891,7 @@ for (const [kind, value] of [
   ["oversized", "a".repeat(81)],
   ["masked", "*".repeat(40)],
 ] as const) {
-  test(`rolls back a ${kind} Cloudflare token value without writing any variables`, async () => {
+  test(`keeps cleanup pending for a ${kind} Cloudflare token value without writing variables`, async () => {
     await grant();
     const { id, seen } = await ask();
     fake.state.tokenValue = value;
@@ -1792,17 +1900,20 @@ for (const [kind, value] of [
       result: {
         ok: false,
         error: {
-          message: expect.stringContaining("The new token was revoked"),
+          message: expect.stringContaining("Cleanup is pending"),
         },
       },
     });
     expect(fake.state.writes).toEqual([]);
-    expect(fake.state.revoked).toBe(1);
-    expect(fake.token()).toBeUndefined();
-    expect(await app.artifactCleanup.due()).toBeNull();
+    expect(fake.state.deletes).toEqual([]);
+    expect(fake.token()?.id).toBe(ACCESS_KEY);
+    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
     noCredentials([
       decision,
       await app.getAnswer(await agent(), { request: id }),
     ]);
+    fake.removeToken();
+    await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+    expect(await app.artifactCleanup.due()).toBeNull();
   });
 }

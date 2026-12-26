@@ -26,16 +26,9 @@ export const artifactCleanupInstructions = (attemptId: string) =>
 
 export async function cleanUpArtifactAttempt(
   attempt: ProvisioningAttempt,
-  immediate?: {
-    created?:
-      | {
-          receipt: ArtifactTokenReceipt;
-          revoke(
-            id: string,
-            mayConfirmAbsence: () => Promise<boolean>,
-          ): Promise<void>;
-        }
-      | undefined;
+  created?: {
+    receipt: ArtifactTokenReceipt;
+    revoke(receipt: { id: string; rawValue: string }): Promise<void>;
   },
 ) {
   const { userId, projectId, accountId, attemptId } = attempt;
@@ -47,16 +40,23 @@ export async function cleanUpArtifactAttempt(
   };
   const [token, variables] = await Promise.allSettled([
     (async () => {
-      const created = immediate?.created;
       if (created) {
-        // Only this run has the ID from creation. Revoke it even if the journal is unavailable.
+        const { id, rawValue } = created.receipt;
         await rememberArtifactToken(
           attempt,
           JSON.stringify(created.receipt),
         ).catch(() => undefined);
-        await created.revoke(created.receipt.id, mayConfirmAbsence);
-        await rememberArtifactRevocation(attempt);
-        return;
+        if (rawValue) {
+          // The creating run holds the project lock and can verify the returned value even during a journal outage.
+          await created.revoke({ id, rawValue });
+          await rememberArtifactRevocation(attempt);
+          return;
+        }
+        // The response identified a token but did not prove its version. Keep the attempt pending.
+        throw new ToolError(
+          "ambiguous",
+          artifactCleanupInstructions(attemptId),
+        );
       }
       const pending = await readProvisioning(projectId);
       if (pending?.attemptId !== attemptId || pending.verified)
@@ -90,7 +90,6 @@ export async function cleanUpArtifactAttempt(
       if (receipt?.rawValue) {
         await recovery.revoke(
           { id: receipt.id, rawValue: receipt.rawValue },
-          mayConfirmAbsence,
           () => checkReceipt(saved),
         );
         await rememberArtifactRevocation(pending);
@@ -134,18 +133,6 @@ export async function cleanUpArtifactAttempt(
         await rememberArtifactObservation(pending, observedAt);
       }
 
-      // Only the call that just sent the create request can revoke by its attempt name.
-      if (
-        immediate &&
-        !saved &&
-        inspection.namedId &&
-        observedAt?.getTime() === pending.cloudflareConnectedAt.getTime()
-      ) {
-        await checkReceipt(expected);
-        await recovery.revokeJustCreated(inspection.namedId, mayConfirmAbsence);
-        await rememberArtifactRevocation(pending);
-        return;
-      }
       await checkReceipt(expected);
       throw new ToolError(
         "ambiguous",
