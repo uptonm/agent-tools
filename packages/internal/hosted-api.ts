@@ -203,6 +203,11 @@ const catalogToolSchema = z.object({
 export const catalogSchema = z.object({ tools: z.array(catalogToolSchema) });
 export type CatalogTool = z.output<typeof catalogToolSchema>;
 
+export const foundToolsSchema = catalogSchema.extend({
+  otherNames: z.array(z.string()),
+  andMore: z.number().optional(),
+});
+
 /**
  * What a service asks the owner itself, for whoever sits at the terminal. All
  * of its text comes from the service, and can quote anybody.
@@ -229,7 +234,12 @@ export type AnsweredCall = z.input<typeof answeredCallSchema>;
 
 /** POST /api/tools/:name. A tool that fails still answers 200: 401 only ever means signed out. */
 export const toolResultSchema = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), output: z.unknown() }),
+  z.object({
+    ok: z.literal(true),
+    output: z.unknown(),
+    /** Set by the hosted app, never by the service's output. */
+    returnsFile: z.boolean().optional(),
+  }),
   z.object({
     ok: z.literal(false),
     error: z.object({

@@ -111,6 +111,21 @@ test("bash completes commands, services, tools, flags, fixed values and files", 
   expect(tab("home-connection", "logs", "--")).toEqual(["--follow", "--json"]);
 });
 
+test("bash completes tool discovery commands and their flags", () => {
+  expect(tab("find-")).toEqual(["find-tools"]);
+  expect(tab("call-")).toEqual(["call-tool"]);
+  expect(tab("find-tools", "--")).toEqual(["--help"]);
+  expect(tab("call-tool", "spotify_api_get_multiple_albums", "--")).toEqual([
+    "--input",
+    "--out",
+    "--stdout",
+    "--help",
+  ]);
+  expect(
+    tab("call-tool", "spotify_api_get_multiple_albums", "--out", "a"),
+  ).toEqual(["a picture.png"]);
+});
+
 test("it offers nothing where anything goes, and no flag twice", () => {
   expect(tab("linear", "create-issue", "--title", "")).toEqual([]);
   expect(tab("linear", "no-such-tool", "")).toEqual([]);

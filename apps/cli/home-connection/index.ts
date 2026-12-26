@@ -15,16 +15,17 @@ import { createReport } from "./report";
 
 /** `agent-tools home-connection <command>`: Home Connection on this machine. */
 export async function homeConnection([name, ...argv]: string[]): Promise<void> {
-  if (name === AS_ROOT) return asRoot();
-  if (name === AS_SERVICE) return asService();
-  if (!name || name === "--help") return console.log(usage());
+  if (name === AS_ROOT || name === AS_SERVICE) {
+    readFlags(argv, {});
+    return name === AS_ROOT ? asRoot() : asService();
+  }
+  if (!name) return console.log(usage());
   if (!isCommand(name)) {
     throw new ToolError(
       "invalid_input",
       `There's no home-connection ${name}.\n\n${usage()}`,
     );
   }
-  if (argv.includes("--help")) return console.log(usage(name));
   const flags = readFlags(
     argv,
     Object.fromEntries(
