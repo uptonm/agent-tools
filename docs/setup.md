@@ -608,6 +608,45 @@ Leave the rest empty, so they use the sign-ins that are there. The ID has to be 
 
 It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
 
+### Cached provider limits on Boris
+
+`t3_usage_limits` is Off for every agent. Home Connection on Boris reads cached limits from the T3 Code virtual machine. The T3 Code owner first updates the running server to v0.1.18 or newer and uses the matching `t3` executable in the VM. [T3 Code usage commands](https://github.com/pingdotgg/t3code/blob/v0.1.18/docs/user/usage.md#read-usage-from-the-cli)
+
+On the VM, install `jq` and copy [the usage script](../scripts/t3-usage-on-vm.sh) to `/usr/local/libexec/agent-tools-t3-usage.sh`, owned by root. The script runs `t3 usage limits` as T3 Code's Unix user using the command's temporary one-minute read session. It sends only the quota rows, with their original checked times. T3 Code may group several instances that use one subscription under a single label.
+
+On the VM, save this as `/etc/systemd/system/agent-tools-t3-usage.socket`. Replace `192.168.122.14` with the VM's IPv4 address on its private network with Boris, and `192.168.122.1` with the address Boris connects from on that network.
+
+```ini
+[Socket]
+ListenStream=192.168.122.14:48542
+Accept=yes
+IPAddressDeny=any
+IPAddressAllow=192.168.122.1/32
+
+[Install]
+WantedBy=sockets.target
+```
+
+Save this as `/etc/systemd/system/agent-tools-t3-usage@.service`. Use the same Boris address in `ExecCondition`, T3 Code's Unix user in `User`, and the absolute path to the matching `t3` executable. If the server has a custom data directory, append `--base-dir /absolute/path` to `ExecStart`.
+
+```ini
+[Service]
+Type=exec
+User=t3code
+ExecCondition=/usr/bin/test "${REMOTE_ADDR}" = 192.168.122.1
+ExecStart=/bin/bash /usr/local/libexec/agent-tools-t3-usage.sh /home/t3code/.local/bin/t3
+StandardInput=null
+StandardOutput=socket
+StandardError=null
+RuntimeMaxSec=20s
+NoNewPrivileges=yes
+```
+
+1. On the VM, run `sudo systemctl daemon-reload` and `sudo systemctl enable --now agent-tools-t3-usage.socket`. Keep the listener on the private network and allow connections only from Boris.
+2. On Boris, run `agent-tools home-connection upgrade` once the release with this tool is available.
+3. On **Connectors → T3 Code**, connect T3 Code as above and save the VM endpoint under **Usage socket address**, for example `192.168.122.14:48542`.
+4. On **Agents**, open Akira, expand **T3 Code**, and set **Read cached usage limits** to **Allow**.
+
 ## Home Connection
 
 Local tools, such as Home Assistant's, run on a machine at home. The hosted app reaches it through Home Connection, which is a Cloudflare Tunnel. Two locks protect it: a Cloudflare Access service token, and a token of our own that only the two sides know. Everything sent is also encrypted with ours, so Cloudflare can't read the connectors' keys.

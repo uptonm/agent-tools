@@ -8,6 +8,7 @@ import {
 } from "@agent-tools/internal";
 import { ownHosts } from "../calls/own-hosts";
 import { toolContext } from "../calls/tool-context";
+import { pick, settingsOf } from "../connect/saved";
 import { markHomeBoxSeen } from "../db/home-box";
 import { note } from "../server/note";
 import { askHomeBox, openHomeBox } from "./request";
@@ -22,6 +23,14 @@ async function readSaved(connector: Connector, userId: string) {
   const context = toolContext(userId, connector);
   await readFields(service, fields, context);
   return context.keys.read(userId, service);
+}
+
+/** A hosted connector's local reads only get settings declared for Home Connection. */
+async function readLocalSettings(connector: Connector, userId: string) {
+  const names = Object.entries(connector.fields)
+    .filter(([, field]) => field.kind === "setting" && field.forHomeConnection)
+    .map(([name]) => name);
+  return pick(await settingsOf(userId, connector), names);
 }
 
 export async function runOnHomeBox(
@@ -63,7 +72,9 @@ export async function callOnHomeBox(
   const isConfirmed = checkInput(tool, input);
   const { service } = connector;
   const [saved, hosts] = await Promise.all([
-    readSaved(connector, userId),
+    tool.readsOnHomeConnection
+      ? readLocalSettings(connector, userId)
+      : readSaved(connector, userId),
     ownHostsFor(userId, tool),
   ]);
   const { name, effect } = tool;
