@@ -47,7 +47,7 @@ test("the Tasks list finds older queued issues, parents and workspace search hit
     { ...label, name: "Sensitive" },
     { ...label, name: "Hard", parent: { name: "Difficulty" } },
   ];
-  const newer = Array.from({ length: 250 }, (_, index) =>
+  const newer = Array.from({ length: 1000 }, (_, index) =>
     makeIssue({ number: 8100 + index, title: "Recent unrelated task" }),
   );
   issues.unshift(child, ...newer, parent, queued, unqueued);
@@ -81,6 +81,24 @@ test("the Tasks list finds older queued issues, parents and workspace search hit
     }
   } finally {
     issues.splice(0, newer.length + 4);
+  }
+});
+
+test("a visible child of an archived issue does not make the Tasks list incomplete", async () => {
+  const parent = makeIssue({ number: 9200, title: "Archived parent" });
+  const child = makeIssue({ number: 9201, title: "Visible child" });
+  parent.archivedAt = "2026-04-01T00:00:00.000Z";
+  child.parent = parent;
+  issues.unshift(parent, child);
+  try {
+    const result = await taskIssues(context(), { find: "", queuedIds: [] });
+    expect(result.incomplete).toBe(false);
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({ id: child.id, parentId: parent.id }),
+    );
+    expect(identifiersIn(result)).not.toContain(parent.identifier);
+  } finally {
+    issues.splice(0, 2);
   }
 });
 

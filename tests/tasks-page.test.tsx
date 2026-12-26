@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
-import type { TaskListIssue } from "@agent-tools/linear/tasks";
+import { type TaskListIssue, taskIssues } from "@agent-tools/linear/tasks";
 import type { ComponentProps } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { likelyRepo } from "../apps/mcp/app/(modules)/tasks/likely-repo";
 import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
 import type { Overview, TaskLine } from "../apps/mcp/queue/overview";
 import { visible } from "./clients";
+import { FAKE_KEY } from "./fake-linear";
+import { issues, makeIssue, projects, states } from "./fake-linear-data";
 
 // The words of the Tasks page, for a queue that's invented here. What the
 // overview finds in Linear and the database is in `queue.test.ts`.
@@ -478,6 +480,45 @@ test("Open keeps older plan issues and their start button when the workspace lis
   expect(overlap).toContain("|Open|1|");
   expect(overlap).toContain("|ENG-500|The latest title from Linear|");
   expect(overlap).not.toContain("An older task still waiting");
+});
+
+test("epic progress includes closed children beyond the first 250 closed issues", async () => {
+  const [project] = projects;
+  const done = states.find(({ type }) => type === "completed");
+  if (!project || !done) throw new Error("Missing Linear test data");
+  const epic = makeIssue({ number: 9300, project, title: "Release epic" });
+  const open = makeIssue({ number: 9301, project, title: "Open child" });
+  const closed = makeIssue({
+    number: 9302,
+    project,
+    state: done,
+    title: "Older closed child",
+  });
+  open.parent = epic;
+  closed.parent = epic;
+  const newer = Array.from({ length: 251 }, (_, index) =>
+    makeIssue({
+      number: 9500 + index,
+      state: done,
+      title: "Unrelated closed issue",
+    }),
+  );
+  issues.unshift(epic, open, ...newer, closed);
+  try {
+    const list = await taskIssues(
+      {
+        userId: "user_owner",
+        keys: { read: async () => ({ apiKey: FAKE_KEY }) },
+      },
+      { find: "", queuedIds: Promise.resolve([]) },
+    );
+    const view = await see(EMPTY, false, { list, find: "Release epic" });
+    expect(view.text).toContain("|Release epic|1 of 2 done|");
+    expect(view.text).toContain("|Open child|");
+    expect(view.text).not.toContain("|Older closed child|");
+  } finally {
+    issues.splice(0, newer.length + 3);
+  }
 });
 
 test("Next follows the global queue order when the workspace list omits an older urgent issue", async () => {

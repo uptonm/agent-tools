@@ -198,9 +198,11 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
       variables,
     ),
   }),
-  TaskList: (variables) => ({
+  TaskList: ({ archived, ...variables }) => ({
     issues: page(
-      issues.filter(({ archivedAt, trashed }) => !trashed && !archivedAt),
+      issues.filter(
+        ({ archivedAt, trashed }) => !trashed && (archived || !archivedAt),
+      ),
       variables,
     ),
   }),

@@ -4,6 +4,8 @@ import type { LinearClient } from "../client";
 import { collect, EVERYTHING, pageOf } from "../pages";
 import { CLOSED } from "./actionable-order";
 
+const RECENT_PER_STATE = 1000;
+
 const FIELDS = `
   id identifier title url priority archivedAt trashed
   project { id name }
@@ -14,8 +16,8 @@ const FIELDS = `
 const PAGE = `nodes { ${FIELDS} } pageInfo { hasNextPage endCursor }`;
 
 const LIST = `
-  query TaskList($filter: IssueFilter, $first: Int!, $after: String) {
-    issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) {
+  query TaskList($filter: IssueFilter, $first: Int!, $after: String, $archived: Boolean) {
+    issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt, includeArchived: $archived) {
       ${PAGE}
     }
   }
@@ -80,12 +82,18 @@ export interface TaskListResult {
 
 export interface TaskListQuery {
   readonly find: string;
-  readonly queuedIds: readonly string[];
+  readonly queuedIds: readonly string[] | Promise<readonly string[]>;
 }
 
-const byFilter = (client: LinearClient, filter: object, limit = EVERYTHING) =>
+const byFilter = (
+  client: LinearClient,
+  filter: object,
+  limit: number,
+  archived = false,
+) =>
   collect(limit, async (page) => {
-    return (await client.query(LIST, { filter, ...page }, listSchema)).issues;
+    return (await client.query(LIST, { filter, archived, ...page }, listSchema))
+      .issues;
   });
 
 async function search(client: LinearClient, term: string) {
@@ -115,6 +123,7 @@ export async function listTaskIssues(
   { find, queuedIds }: TaskListQuery,
 ): Promise<TaskListResult> {
   const issues = new Map<string, TaskListIssue>();
+  const found = new Set<string>();
   let incomplete = false;
   let hasMore = false;
   async function add(
@@ -124,6 +133,7 @@ export async function listTaskIssues(
       const page = await read;
       hasMore ||= page.hasMore;
       for (const node of page.nodes) {
+        found.add(node.id);
         if (node.archivedAt === null && !node.trashed) {
           issues.set(node.id, toTaskIssue(node));
         }
@@ -133,27 +143,32 @@ export async function listTaskIssues(
     }
   }
   await Promise.all([
-    add(byFilter(client, { state: { type: { nin: CLOSED } } })),
-    add(byFilter(client, { state: { type: { in: CLOSED } } })),
+    add(
+      byFilter(client, { state: { type: { nin: CLOSED } } }, RECENT_PER_STATE),
+    ),
+    add(
+      byFilter(client, { state: { type: { in: CLOSED } } }, RECENT_PER_STATE),
+    ),
     ...(find ? [add(search(client, find))] : []),
   ]);
 
   // A queue issue or a parent can fall outside either recent window. Fetch
   // those by ID, following ancestors until every known link has been tried.
+  const queued = await queuedIds;
   const tried = new Set<string>();
   const missing = () =>
     [
       ...new Set([
-        ...queuedIds,
+        ...queued,
         ...Array.from(issues.values(), ({ parentId }) => parentId),
       ]),
-    ].filter((id): id is string => !!id && !issues.has(id) && !tried.has(id));
+    ].filter((id): id is string => !!id && !found.has(id) && !tried.has(id));
   for (let ids = missing(); ids.length; ids = missing()) {
     for (let start = 0; start < ids.length; start += 50) {
       const batch = ids.slice(start, start + 50);
       for (const id of batch) tried.add(id);
-      await add(byFilter(client, { id: { in: batch } }, batch.length));
-      incomplete ||= batch.some((id) => !issues.has(id));
+      await add(byFilter(client, { id: { in: batch } }, batch.length, true));
+      incomplete ||= batch.some((id) => !found.has(id));
     }
   }
 

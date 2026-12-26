@@ -32,13 +32,17 @@ export default async function Tasks({ searchParams }: Props) {
   const filter: Filter =
     show === "ideas" || show === "done" || show === "all" ? show : "open";
   const words = typeof find === "string" ? find.trim().slice(0, 120) : "";
-  const [shown, repos] = await Promise.all([overview(userId), reposOf(userId)]);
-  const queuedIds = (shown.plans ?? []).flatMap(({ tasks }) =>
-    tasks.map(({ issueId }) => issueId),
+  const queue = overview(userId);
+  const queuedIds = queue.then(
+    ({ plans }) =>
+      (plans ?? []).flatMap(({ tasks }) => tasks.map(({ issueId }) => issueId)),
+    () => [],
   );
-  const list = await readTaskList(userId, { find: words, queuedIds }).catch(
-    () => undefined,
-  );
+  const [shown, repos, list] = await Promise.all([
+    queue,
+    reposOf(userId),
+    readTaskList(userId, { find: words, queuedIds }).catch(() => undefined),
+  ]);
   return (
     <>
       <PageHeader title="Tasks">
