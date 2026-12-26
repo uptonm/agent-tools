@@ -183,6 +183,7 @@ export const LOGBOOK = [
     when: "2026-12-24T09:01:00+00:00",
     name: "Pin",
     state: HIDE_ME,
+    message: HIDE_ME,
     entity_id: "input_text.pin",
   },
   {
@@ -192,6 +193,7 @@ export const LOGBOOK = [
     entity_id: "light.hall",
     context_entity_id: "input_text.pin",
     context_state: HIDE_ME,
+    context_message: HIDE_ME,
   },
   {
     when: "2026-12-24T09:02:00+00:00",

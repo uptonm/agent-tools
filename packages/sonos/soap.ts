@@ -3,18 +3,42 @@ import { escapeXml, parseXml } from "./xml";
 
 /** Where each of a speaker's services listens. */
 const PATHS = {
+  AudioIn: "/AudioIn/Control",
   AVTransport: "/MediaRenderer/AVTransport/Control",
+  ConnectionManager: "/MediaRenderer/ConnectionManager/Control",
   RenderingControl: "/MediaRenderer/RenderingControl/Control",
   GroupRenderingControl: "/MediaRenderer/GroupRenderingControl/Control",
+  GroupManagement: "/GroupManagement/Control",
+  HTControl: "/HTControl/Control",
+  Queue: "/MediaRenderer/Queue/Control",
+  QPlay: "/QPlay/Control",
   ContentDirectory: "/MediaServer/ContentDirectory/Control",
   ZoneGroupTopology: "/ZoneGroupTopology/Control",
   DeviceProperties: "/DeviceProperties/Control",
   AlarmClock: "/AlarmClock/Control",
   MusicServices: "/MusicServices/Control",
+  SystemProperties: "/SystemProperties/Control",
+  VirtualLineIn: "/MediaRenderer/VirtualLineIn/Control",
 } as const;
 
 export type SonosService = keyof typeof PATHS;
 export type SoapArguments = Record<string, string | number | boolean>;
+
+export const isSonosService = (name: string): name is SonosService =>
+  Object.hasOwn(PATHS, name);
+
+export const soapControlPath = (service: SonosService) => PATHS[service];
+
+export function soapAction(service: SonosService, action: string) {
+  const schema =
+    service === "Queue"
+      ? "sonos-com"
+      : service === "QPlay"
+        ? "tencent-com"
+        : "upnp-org";
+  const type = `urn:schemas-${schema}:service:${service}:1`;
+  return { type, header: `"${type}#${action}"` };
+}
 
 /** These three can have several instances. A speaker only has number 0. */
 const HAS_INSTANCES: ReadonlySet<SonosService> = new Set([
@@ -30,9 +54,13 @@ export function soapRequest(
   service: SonosService,
   action: string,
   args: SoapArguments,
+  defaultInstance = true,
 ) {
-  const type = `urn:schemas-upnp-org:service:${service}:1`;
-  const all = HAS_INSTANCES.has(service) ? { InstanceID: 0, ...args } : args;
+  const { type, header } = soapAction(service, action);
+  const all =
+    defaultInstance && HAS_INSTANCES.has(service)
+      ? { InstanceID: 0, ...args }
+      : args;
   const body = Object.entries(all)
     .map(([name, value]) => `<${name}>${wireValue(value)}</${name}>`)
     .join("");
@@ -40,7 +68,7 @@ export function soapRequest(
     path: PATHS[service],
     headers: {
       "content-type": 'text/xml; charset="utf-8"',
-      soapaction: `"${type}#${action}"`,
+      soapaction: header,
     },
     body: `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:${action} xmlns:u="${type}">${body}</u:${action}></s:Body></s:Envelope>`,
   };
