@@ -12,16 +12,25 @@ import { usageLimits } from "./tools/usage-limits";
 export const t3Code: Connector = {
   service: "t3-code",
   label: "T3 Code",
-  about: "starting agents and checking cached provider usage limits",
+  about: "starting agents, reading their threads and checking usage limits",
   cardText: "Starts agents on your machine.",
   group: "work",
-  abilities: { look: ["See how much of each plan is left"], change: [] },
-  readsShow: "how much of each provider plan is left",
+  abilities: {
+    look: [
+      "Read threads, projects, pull requests and issues",
+      "See how much of each plan is left",
+    ],
+    change: ["Start and message workers with your approval"],
+  },
+  readsShow: "how much of each plan is left",
+  permissionNote:
+    "T3 Code has one sign-in. A worker you approve can use the access it has on that machine.",
   runsOn: "hosted",
   access: "off",
   fields,
   connection,
   tools: [usageLimits],
+  api: () => import("./api"),
   async status(context) {
     const client = await connect(context);
     const { name, version } = await readMachine(client);

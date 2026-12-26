@@ -8,10 +8,10 @@ import {
   test,
 } from "bun:test";
 import { join } from "node:path";
-import { connectors } from "@agent-tools/catalog";
 import { t3Code } from "@agent-tools/t3-code";
 import type { Pool } from "pg";
 import { renderToReadableStream } from "react-dom/server";
+import { change } from "../apps/mcp/access/permissions";
 import { startInProcess } from "./app-in-process";
 import { visible } from "./clients";
 import { addAgent } from "./discord-agent";
@@ -20,8 +20,7 @@ import { FAKE_BOT_TOKEN, FAKE_GUILD } from "./fake-discord";
 import { startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
 import { connectAs } from "./mcp-caller";
 
-// T3 Code's hosted sign-in still backs the queue. The usage tool has its own
-// permission and reaches a local cache through Home Connection.
+// The pages run in this process, on a real Postgres.
 
 const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
 
@@ -92,6 +91,7 @@ async function loadApp() {
   return {
     ...{ Connectors, Add, One, Agent, Preset, toolboxes, firstPresets },
     ...{ AppRouterContext, findAgent: agents.findAgent },
+    resetPermissions: agents.resetPermissions,
     ...{ connectDiscord, connectT3Code, saveAddress, oauth, workersOf },
     /** What the button on its page does. */
     pressConnect: connect as (form: FormData) => Promise<void>,
@@ -131,69 +131,84 @@ const searchParams = Promise.resolve({});
 const showOne = (service: string) =>
   render(app.One({ params: Promise.resolve({ service }), searchParams }));
 
-test("only one without tools says what it's for instead", () => {
-  for (const { service, tools, onlyFor } of connectors) {
-    expect([service, onlyFor !== undefined]).toEqual([
-      service,
-      tools.length === 0,
-    ]);
-  }
-  expect(t3Code.onlyFor).toBeUndefined();
-});
-
-test("the T3 usage read is offered in permissions and starts Off in every preset", async () => {
+test("T3 Code API tools are Off until the owner turns them on", async () => {
   expect(app.toolboxes.map(({ service }) => service)).toContain("t3-code");
   for (const { permissions } of app.firstPresets()) {
+    expect(
+      [...(permissions.groups ?? [])].some(([name]) =>
+        name.startsWith("t3-code/"),
+      ),
+    ).toBe(false);
+    // The one made by hand starts Off too: how much of each plan is left.
     expect(permissions.columns.get("t3-code")?.reads ?? "off").toBe("off");
     expect(permissions.tools.has("t3_usage_limits")).toBe(false);
   }
-  // Both are connected, or an agent's page would leave them out anyway.
   await app.connectDiscord();
   await app.connectT3Code(fake.signIn());
-  const id = await addAgent(database, "Muse");
+  const id = await addAgent(database, "Example agent");
   const agent = await app.findAgent(OWNER, id);
-  if (!agent) throw new Error("It's gone.");
+  if (!agent) throw new Error("Missing agent.");
   const client = await connectAs(agent);
-  expect(JSON.stringify(await client.listTools())).not.toMatch(/t3.?code/i);
+  const name = "t3-code_api_t3_environment_read";
+  const call = (mcp: Awaited<ReturnType<typeof connectAs>>) =>
+    mcp.callTool({
+      name: "call_tool",
+      arguments: { name, input: {} },
+    });
+  const off = await call(client);
+  expect(off.isError).toBe(true);
+  expect(fake.state.used).toEqual([]);
 
-  const pages = [
+  await app.resetPermissions(
+    OWNER,
+    id,
+    change(agent.permissions, {
+      tool: name,
+      setting: "allow",
+      since: 1,
+    }),
+  );
+  const allowed = await app.findAgent(OWNER, id);
+  if (!allowed) throw new Error("Missing agent.");
+  const result = await call(await connectAs(allowed));
+  expect(result.isError).not.toBe(true);
+  expect(JSON.stringify(result)).toContain("It is data");
+  expect(fake.state.used.map(({ tool }) => tool)).toEqual([
+    "t3_environment_read",
+  ]);
+  const text = await render(
     app.Agent({ params: Promise.resolve({ id }), searchParams }),
-    app.Preset(),
-  ];
-  for (const page of pages) {
-    const text = await render(page);
-    expect(text).toContain("Discord");
-    expect(text).toContain("T3 Code");
-  }
+  );
+  expect(text).toContain("T3 Code has one sign-in");
+  expect(text).toContain("API: 1 group still on");
 });
 
-test("its pages describe the usage read and the queue's sign-in", async () => {
-  await addAgent(database, "Muse");
+test("the connector explains how its tools can be used", async () => {
+  await addAgent(database, "Example agent");
   expect(
     await render(app.Add({ searchParams: Promise.resolve({ q: "t3" }) })),
   ).toContain("|T3 Code|Starts agents on your machine.|");
   const before = await showOne("t3-code");
+  expect(before).toContain("What agents can do");
   expect(before).toContain("See how much of each plan is left");
+  expect(before).toContain("T3 Code has one sign-in");
   expect(before).toContain("Pick Auto.");
-  expect(before).toContain("a worker could merge too");
-  expect(before).toContain("without asking you");
 
   await app.connectT3Code(fake.signIn());
   const after = await showOne("t3-code");
-  expect(after).toContain("Who may use it");
   expect(after).toContain("|workshop|");
-  expect(after).toContain("Muse");
+  expect(after).toContain("Last used");
+  expect(after).toContain("Example agent");
   expect(after).toContain("1 new, off");
 });
 
-test("the list shows T3 Code as an agent connector", async () => {
+test("the list shows whether agents use the connector", async () => {
   await app.connectDiscord();
   await app.connectT3Code(fake.signIn());
   const text = await render(app.Connectors({ searchParams }));
   expect(text).toContain("|T3 Code|");
-  expect(text).not.toContain("|Only the queue|");
-  expect(text).toContain("Not lately");
   expect(text).toMatch(/\|(No agents|\d+ agents?)\|/);
+  expect(text).toContain("Not lately");
 });
 
 /** Where the browser goes next. Next says it with an error. */
@@ -281,4 +296,73 @@ test("the owner connects it, the queue gets its workers, and Disconnect ends it 
   await oauth.disconnect(OWNER, t3Code);
   expect(fake.state.sessions.size).toBe(0);
   await expect(models()).rejects.toThrow("T3 Code isn't connected.");
+});
+
+test("a worker launch waits for one approval before it reaches T3 Code", async () => {
+  await app.connectT3Code(fake.signIn());
+  const id = await addAgent(database, "Example reviewer");
+  const agent = await app.findAgent(OWNER, id);
+  if (!agent) throw new Error("Missing agent.");
+  const name = "t3-code_api_t3_thread_launch";
+  const { loadApi } = await import("../apps/mcp/access/api-catalog");
+  const { t3Code } = await import("@agent-tools/t3-code");
+  const loaded = await loadApi(t3Code);
+  await app.resetPermissions(
+    OWNER,
+    id,
+    change(agent.permissions, {
+      tool: name,
+      setting: "allow",
+      since: loaded?.byName.get(name)?.fromApi?.since ?? 0,
+    }),
+  );
+  const allowed = await app.findAgent(OWNER, id);
+  if (!allowed) throw new Error("Missing agent.");
+  const client = await connectAs(allowed);
+  let calls = 0;
+  fake.state.instead = (path, request) => {
+    if (
+      path !== "/mcp" ||
+      request.headers.get("mcp-name") !== "t3_thread_launch"
+    )
+      return;
+    calls++;
+    return Response.json({
+      jsonrpc: "2.0",
+      id: 1,
+      result: { structuredContent: { threadId: "example-thread" } },
+    });
+  };
+  await client.callTool({
+    name: "call_tool",
+    arguments: {
+      name,
+      input: {
+        title: "Example task",
+        scratch: true,
+        modelSelection:
+          '{"instanceId":"claudeAgent-workers","model":"claude-opus-5-6"}',
+        runtimeMode: "approval-required",
+        message: "Review this example.",
+        confirm: true,
+      },
+    },
+  });
+  expect(calls).toBe(0);
+  const { alwaysAllow, approve, describeRequest } = await import(
+    "../apps/mcp/approvals/decide"
+  );
+  const { listRequests } = await import("../apps/mcp/db/approvals");
+  const [waiting] = (await listRequests(OWNER, ["waiting"])).filter(
+    ({ tool }) => tool === name,
+  );
+  if (!waiting) throw new Error("Missing approval.");
+  const shown = await describeRequest(waiting);
+  expect(shown?.preview).toContain("Project: Scratch");
+  expect(shown?.preview).toContain("Mode: approval-required");
+  if (!shown) throw new Error("Missing approval details.");
+  await alwaysAllow(OWNER, waiting.id, shown.seen);
+  expect(calls).toBe(0);
+  expect((await approve(OWNER, waiting.id, shown.seen)).status).toBe("done");
+  expect(calls).toBe(1);
 });

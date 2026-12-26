@@ -1,6 +1,12 @@
 import { apiTool } from "@agent-tools/api-tools";
+import { hideApiText } from "@agent-tools/api-tools/answer";
+import { requestOf } from "@agent-tools/api-tools/request";
 import type { Connector, Tool } from "@agent-tools/internal";
-import type { ApiConnector } from "@agent-tools/internal/api";
+import type {
+  ApiCall,
+  ApiConnector,
+  PresentHelp,
+} from "@agent-tools/internal/api";
 import type { AnyToolbox } from "../toolboxes";
 import { apiServiceOf } from "./machine-tools";
 import type { Permissions } from "./permissions";
@@ -12,6 +18,12 @@ export interface LoadedApi {
   readonly toolbox: Connector & { readonly apiTools: readonly Tool[] };
 }
 
+const helpFor = (api: ApiConnector, call: ApiCall): PresentHelp => ({
+  requestOf: (values) => requestOf(api, call, values),
+  hideText: (text, secrets) =>
+    hideApiText(text, { values: secrets, marks: new Set() }),
+});
+
 const loaded = new WeakMap<Connector, Promise<LoadedApi>>();
 
 export function loadApi(connector: Connector): Promise<LoadedApi> | undefined {
@@ -22,7 +34,7 @@ export function loadApi(connector: Connector): Promise<LoadedApi> | undefined {
       ({ api }) => {
         const tools = api.calls.map((call) => {
           const tool = apiTool(api, connector.label, call);
-          return api.present?.(call, tool) ?? tool;
+          return api.present?.(call, tool, helpFor(api, call)) ?? tool;
         });
         return {
           api,

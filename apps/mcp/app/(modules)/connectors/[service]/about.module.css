@@ -28,6 +28,10 @@
   margin: 0;
 }
 
+.how + .abilities {
+  margin-top: var(--space-16);
+}
+
 @media (width <= 768px) {
   .abilities {
     grid-template-columns: 1fr;
