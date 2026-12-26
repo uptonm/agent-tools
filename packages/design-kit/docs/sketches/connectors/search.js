@@ -3,7 +3,6 @@ const groups = Array.from(document.querySelectorAll(".group"), (element) => ({
   element,
   rows: [...element.querySelectorAll("[data-search]")],
 }));
-const home = document.querySelector(".home-connection");
 const noResults = document.querySelector(".no-results");
 const status = document.getElementById("search-status");
 
@@ -18,7 +17,6 @@ function filter() {
     element.hidden = matches.length === 0;
     total += matches.length;
   }
-  home.hidden = document.querySelector(".group.local").hidden;
   noResults.hidden = total > 0;
   status.textContent = query
     ? `${total} matching ${total === 1 ? "connector" : "connectors"}`

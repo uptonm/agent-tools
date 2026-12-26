@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import {
   AppIconTile,
   AppShell,
+  Avatar,
   BottomTabBar,
   Button,
   CountBadge,
@@ -17,11 +18,12 @@ type Connection = {
   service: string;
   label: string;
   account: string;
-  mayUse: string;
+  agents: string[];
+  queueOnly?: boolean;
   lastUsed?: string;
 } & (
   | { state: "working" | "waiting" }
-  | { state: "reauthorize"; missing: string }
+  | { state: "reauthorize"; missing: string[] }
 );
 
 const hosted: Connection[] = [
@@ -29,16 +31,16 @@ const hosted: Connection[] = [
     service: "github",
     label: "GitHub",
     account: "uptonm",
-    mayUse: "Claude, Codex, Reviewer, Release, Docs, Home",
+    agents: ["Claude", "Codex", "Reviewer", "Release", "Docs", "Home"],
     lastUsed: "4 min ago",
     state: "reauthorize",
-    missing: "Actions (read and write), Deployments (read)",
+    missing: ["Actions · read and write", "Deployments · read"],
   },
   {
     service: "linear",
     label: "Linear",
     account: "Uptonm",
-    mayUse: "Claude, Codex, Reviewer, Release, Docs, Home",
+    agents: ["Claude", "Codex", "Reviewer", "Release", "Docs", "Home"],
     lastUsed: "2 min ago",
     state: "working",
   },
@@ -46,7 +48,7 @@ const hosted: Connection[] = [
     service: "google",
     label: "Google",
     account: "mike@example.com",
-    mayUse: "Claude, Codex, Docs",
+    agents: ["Claude", "Codex", "Docs"],
     lastUsed: "18 min ago",
     state: "working",
   },
@@ -54,7 +56,7 @@ const hosted: Connection[] = [
     service: "vercel",
     label: "Vercel",
     account: "uptonm",
-    mayUse: "Claude, Codex, Reviewer, Release",
+    agents: ["Claude", "Codex", "Reviewer", "Release"],
     lastUsed: "1 hour ago",
     state: "working",
   },
@@ -62,14 +64,15 @@ const hosted: Connection[] = [
     service: "t3-code",
     label: "T3 Code",
     account: "Mike’s workstation",
-    mayUse: "Only the queue",
+    agents: [],
+    queueOnly: true,
     state: "working",
   },
   {
     service: "spotify",
     label: "Spotify",
     account: "Mike",
-    mayUse: "Claude",
+    agents: ["Claude"],
     lastUsed: "Yesterday",
     state: "working",
   },
@@ -80,7 +83,7 @@ const local: Connection[] = [
     service: "assistant",
     label: "Home Assistant",
     account: "—",
-    mayUse: "Claude, Home",
+    agents: ["Claude", "Home"],
     lastUsed: "27 min ago",
     state: "waiting",
   },
@@ -88,7 +91,7 @@ const local: Connection[] = [
     service: "protect",
     label: "UniFi Protect",
     account: "—",
-    mayUse: "No agents",
+    agents: [],
     lastUsed: "Not lately",
     state: "waiting",
   },
@@ -119,65 +122,94 @@ function Ring({ working, total }: { working: number; total: number }) {
   );
 }
 
+function Logo({ entry, size = 24 }: { entry: Connection; size?: number }) {
+  return (
+    <span className="logo" aria-hidden="true">
+      <AppIconTile
+        name={entry.label}
+        src={`/logos/${entry.service}.svg`}
+        size={size}
+      />
+    </span>
+  );
+}
+
+function State({
+  entry,
+  disconnected = false,
+}: {
+  entry: Connection;
+  disconnected?: boolean;
+}) {
+  return (
+    <span
+      className="state chip"
+      data-tone={disconnected ? "neutral" : entry.state}
+    >
+      {disconnected
+        ? "Not connected"
+        : entry.state === "reauthorize"
+          ? "Needs reauthorization"
+          : entry.state === "waiting"
+            ? "Waiting"
+            : "Working"}
+    </span>
+  );
+}
+
+function Missing({ permissions }: { permissions: string[] }) {
+  return (
+    <div className="missing">
+      <span>Missing permissions</span>
+      {permissions.map((permission) => (
+        <span className="chip" data-tone="reauthorize" key={permission}>
+          {permission}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function Row({ entry }: { entry: Connection }) {
   const path = `/connectors/${entry.service}`;
-  const needsReauth = entry.state === "reauthorize";
+  const agents = entry.queueOnly
+    ? "Queue only"
+    : `${entry.agents.length} ${entry.agents.length === 1 ? "agent" : "agents"}`;
   return (
     <li
       className="connection"
       data-state={entry.state}
-      data-search={`${entry.label} ${entry.account} ${entry.mayUse}`}
+      aria-describedby={entry.state === "waiting" ? "home-offline" : undefined}
+      data-search={`${entry.label} ${entry.account} ${entry.agents.join(" ")} ${agents}`}
     >
-      <div className="identity">
-        <span aria-hidden="true">
-          <AppIconTile
-            name={entry.label}
-            src={`/logos/${entry.service}.svg`}
-            size={30}
-          />
-        </span>
-        <div className="identity-text">
-          {needsReauth ? (
-            <strong>{entry.label}</strong>
-          ) : (
-            <a href={path}>{entry.label}</a>
-          )}
-          <span className="account">
-            <span className="sr-only">Account </span>
-            {entry.account}
-          </span>
-        </div>
-      </div>
-      <div className="usage">
-        <span className="access">
-          <span>May use</span> {entry.mayUse}
-        </span>
-        {entry.lastUsed && (
-          <span>
-            <span className="sr-only">Last used </span>
-            {entry.lastUsed}
-          </span>
+      <Logo entry={entry} />
+      <a className="row-link" href={path}>
+        {entry.label}
+      </a>
+      <span className="account">
+        {entry.account === "—" ? (
+          <span className="desktop-only">—</span>
+        ) : (
+          entry.account
+        )}
+      </span>
+      <span className="agents">{agents}</span>
+      <span className="last-used">
+        {entry.lastUsed ?? <span className="desktop-only">—</span>}
+      </span>
+      <div className="row-state">
+        <State entry={entry} />
+        {entry.state !== "reauthorize" && (
+          <Icon name="chevron-right" size={13} />
         )}
       </div>
-      <span className="state">
-        {needsReauth
-          ? "Needs reauthorization"
-          : entry.state === "waiting"
-            ? "Waiting for Home Connection"
-            : "Working"}
-      </span>
-      {needsReauth && (
-        <>
-          <div className="action">
-            <Button href={path} size="sm" variant="primary">
-              Reauthorize
-            </Button>
-          </div>
-          <p className="missing">
-            <strong>Missing permissions</strong>
-            <span>{entry.missing}</span>
-          </p>
-        </>
+      {entry.state === "reauthorize" && (
+        <div className="row-repair">
+          <Missing permissions={entry.missing} />
+          <Button href={`${path}#permissions`} size="sm" variant="primary">
+            Reauthorize
+          </Button>
+        </div>
       )}
     </li>
   );
@@ -198,18 +230,25 @@ function Group({
 }) {
   const working = entries.filter(({ state }) => state === "working").length;
   return (
-    <section className={`group ${id}`} aria-labelledby={id}>
+    <section className="group" aria-labelledby={id}>
       <div className="group-heading">
         <Ring working={working} total={entries.length} />
-        <h2 className="chip" id={id}>
+        <h2 className="chip" data-tone={id} id={id}>
           <Icon name={icon} size={12} />
           {name}
         </h2>
-        <span className="group-count">
+        <span>
           {working} of {entries.length} working
         </span>
       </div>
       {children}
+      <div className="column-head desktop-only" aria-hidden="true">
+        <span>Connector</span>
+        <span>Account</span>
+        <span>Agent access</span>
+        <span>Last used</span>
+        <span>Status</span>
+      </div>
       <ul className="rows">
         {entries.map((entry) => (
           <Row key={entry.service} entry={entry} />
@@ -219,28 +258,201 @@ function Group({
   );
 }
 
-function HomeConnection() {
+function ConnectorList() {
   return (
-    <aside className="home-connection" aria-labelledby="home-heading">
-      <h2 id="home-heading">
-        <Icon name="home" size={16} />
-        Home Connection
-      </h2>
-      <div className="home-status">
-        <strong>Offline</strong>
-        <p>
-          The machine at home last answered 25 min ago. Local connectors wait
-          until it’s back.
-        </p>
-        <Button size="sm" href="/home-connection">
-          Fix Home Connection
-        </Button>
+    <main className="content" aria-label="Connected services">
+      <div className="connector-search">
+        <SearchField placeholder="Search connectors" kbd="/" />
+        <span className="sr-only" role="status" id="search-status" />
       </div>
-    </aside>
+      <p className="no-results" hidden>
+        No connectors match your search.
+      </p>
+      <Group id="hosted" name="Hosted" icon="globe" entries={hosted} />
+      <Group id="local" name="Local" icon="home" entries={local}>
+        <div className="home-connection">
+          <Icon name="home" size={14} />
+          <span>
+            <strong id="home-offline">Home Connection is offline</strong>
+          </span>
+          <Button size="sm" href="/home-connection">
+            Fix connection
+          </Button>
+        </div>
+      </Group>
+    </main>
   );
 }
 
-function Sketch() {
+const githubAccess = [
+  ["Repository contents", "Read and write", "Granted"],
+  ["Issues and pull requests", "Read and write", "Granted"],
+  ["Actions", "Read and write", "Missing"],
+  ["Deployments", "Read", "Missing"],
+];
+
+const githubTools = [
+  ["List repositories", "Read"],
+  ["Get pull request", "Read"],
+  ["Comment on pull request", "Write"],
+  ["Run a workflow", "Needs Actions"],
+  ["List deployments", "Needs Deployments"],
+] as const;
+
+function ConnectorDetail({
+  entry,
+  disconnected,
+}: {
+  entry: Connection;
+  disconnected: boolean;
+}) {
+  return (
+    <main className="content detail">
+      <header className="detail-title">
+        <Logo entry={entry} size={36} />
+        <div>
+          <h1>{entry.label}</h1>
+          <p>
+            {entry.service === "github"
+              ? "Repositories, pull requests and builds"
+              : entry.account}
+          </p>
+        </div>
+        <State entry={entry} disconnected={disconnected} />
+      </header>
+      {!disconnected && entry.state === "reauthorize" && (
+        <section
+          id="permissions"
+          className="detail-repair"
+          aria-label="Reauthorization required"
+        >
+          <Icon name="alert" size={16} />
+          <Missing permissions={entry.missing} />
+          <Button size="sm" variant="primary">
+            Reauthorize
+          </Button>
+        </section>
+      )}
+      <div className="detail-grid">
+        <div className="detail-stack">
+          <section className="detail-card">
+            <h2>Account</h2>
+            <dl className="facts">
+              <div>
+                <dt>
+                  {entry.service === "github" ? "GitHub account" : "Account"}
+                </dt>
+                <dd>{disconnected ? "—" : entry.account}</dd>
+              </div>
+              {entry.service === "github" && (
+                <div>
+                  <dt>Connection</dt>
+                  <dd>GitHub App</dd>
+                </div>
+              )}
+              {entry.lastUsed && !disconnected && (
+                <div>
+                  <dt>Last used</dt>
+                  <dd>{entry.lastUsed}</dd>
+                </div>
+              )}
+            </dl>
+            <div className="detail-actions">
+              {disconnected ? (
+                <Button size="sm" variant="primary">
+                  Connect {entry.label}
+                </Button>
+              ) : (
+                <Button size="sm" variant="danger">
+                  Disconnect
+                </Button>
+              )}
+            </div>
+          </section>
+          {entry.service === "github" && !disconnected && (
+            <>
+              <section className="detail-card">
+                <h2>GitHub App permissions</h2>
+                <ul className="detail-rows">
+                  {githubAccess.map(([name, access, state]) => (
+                    <li key={name}>
+                      <span>
+                        {name}
+                        <small>{access}</small>
+                      </span>
+                      <span
+                        className="chip"
+                        data-tone={
+                          state === "Missing" ? "reauthorize" : "working"
+                        }
+                      >
+                        {state}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              <section className="detail-card">
+                <h2>
+                  Tools <span className="subtle">Examples</span>
+                </h2>
+                <ul className="detail-rows">
+                  {githubTools.map(([name, access]) => (
+                    <li key={name}>
+                      <span>{name}</span>
+                      <span
+                        className="chip"
+                        data-tone={
+                          access.startsWith("Needs") ? "reauthorize" : "neutral"
+                        }
+                      >
+                        {access}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </>
+          )}
+        </div>
+        <section className="detail-card">
+          <h2>
+            Who may use it{" "}
+            <span className="subtle">
+              {!entry.queueOnly && !disconnected ? entry.agents.length : ""}
+            </span>
+          </h2>
+          {disconnected || entry.agents.length === 0 ? (
+            <p className="detail-note">
+              {entry.queueOnly && !disconnected
+                ? "Only the queue"
+                : "No agents"}
+            </p>
+          ) : (
+            <ul className="detail-rows roster">
+              {entry.agents.map((name) => (
+                <li key={name}>
+                  <span className="agent-name">
+                    <Avatar name={name} bot size={20} />
+                    {name}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function Sketch({
+  entry,
+  disconnected,
+}: {
+  entry?: Connection;
+  disconnected: boolean;
+}) {
   return (
     <div className="sketch">
       <AppShell
@@ -270,28 +482,33 @@ function Sketch() {
           />
         }
         header={
-          <PageHeader
-            title="Connectors"
-            actions={
-              <Button href="/connectors/add" icon="plus">
-                Add connector
-              </Button>
-            }
-          />
+          entry ? (
+            <PageHeader
+              breadcrumb={
+                <nav className="crumbs" aria-label="Breadcrumb">
+                  <a href="/connectors">Connectors</a>
+                  <Icon name="chevron-right" size={12} />
+                  <span aria-current="page">{entry.label}</span>
+                </nav>
+              }
+            />
+          ) : (
+            <PageHeader
+              title="Connectors"
+              actions={
+                <Button href="/connectors/add" size="sm" icon="plus">
+                  Add connector
+                </Button>
+              }
+            />
+          )
         }
       >
-        <main className="content" aria-label="Connected services">
-          <div className="connector-search">
-            <SearchField placeholder="Search connectors" kbd="/" />
-            <span className="sr-only" role="status" id="search-status" />
-          </div>
-          <p className="no-results" hidden>
-            No connectors match your search.
-          </p>
-          <Group id="hosted" name="Hosted" icon="globe" entries={hosted} />
-          <HomeConnection />
-          <Group id="local" name="Local" icon="home" entries={local} />
-        </main>
+        {entry ? (
+          <ConnectorDetail entry={entry} disconnected={disconnected} />
+        ) : (
+          <ConnectorList />
+        )}
       </AppShell>
       <div className="phone-nav">
         <BottomTabBar
@@ -317,16 +534,16 @@ const { renderToStaticMarkup } = fromApp("react-dom/server") as {
   renderToStaticMarkup: (element: ReactNode) => string;
 };
 
-const page = `<!doctype html>
+const page = (entry?: Connection, disconnected = false) => `<!doctype html>
 <html lang="en" data-theme="dark">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Connectors · Agent Tools</title>
+<title>${entry?.label ?? "Connectors"} · Agent Tools</title>
 <link rel="stylesheet" href="/kit.css">
 <link rel="stylesheet" href="/base.css">
 <link rel="stylesheet" href="/sketch.css">
-${renderToStaticMarkup(<Sketch />)}
-<script src="/search.js" defer></script>
+${renderToStaticMarkup(<Sketch entry={entry} disconnected={disconnected} />)}
+${entry ? "" : '<script src="/search.js" defer></script>'}
 </html>`;
 
 const kit = new URL("../../../built/", import.meta.url);
@@ -346,9 +563,12 @@ const server = Bun.serve({
   hostname: "127.0.0.1",
   port: Number(Bun.argv[2] ?? 4354),
   fetch(request) {
-    const { pathname } = new URL(request.url);
-    if (pathname === "/")
-      return new Response(page, {
+    const { pathname, searchParams } = new URL(request.url);
+    const entry = [...hosted, ...local].find(
+      (one) => pathname === `/connectors/${one.service}`,
+    );
+    if (pathname === "/" || pathname === "/connectors" || entry)
+      return new Response(page(entry, searchParams.has("disconnected")), {
         headers: { "content-type": "text/html; charset=utf-8" },
       });
     const asset =

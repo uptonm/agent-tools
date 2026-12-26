@@ -1,13 +1,11 @@
 # Connectors sketch
 
-[UPT-354](https://linear.app/uptonm/issue/UPT-354) · [Desktop](desktop.png) · [Phone](phone.png)
+[UPT-354](https://linear.app/uptonm/issue/UPT-354) · List [desktop](desktop.png) and [phone](phone.png) · GitHub detail [desktop](detail-desktop.png) and [phone](detail-phone.png)
 
-The sample uses the current Connectors page’s account, named agent access, last-used time, and Home Connection information. Hosted and local groups use Tasks B’s tinted chips and rings to show how many connections are working.
+Compact rows show the account, agent count, last-used time, and status. Selecting a row opens a separate connector page. The GitHub example shows the account, named agents, app permissions, available tools, and the tools blocked by missing permissions. The connected sketch shows Disconnect. Add `?disconnected=1` to the GitHub detail URL to see the Connect state.
 
-GitHub comes first, with **Needs reauthorization**, the specific missing permissions, and one action. A connection missing a required permission is excluded from the working count. The local rows say **Waiting for Home Connection** while Home Connection is offline. The fix lives on the shared Home Connection alert.
+GitHub stays first with **Needs reauthorization**, named missing permissions, and one **Reauthorize** action. The Local group explains the waiting state once in its offline banner. Search matches connector, account, or agent. The group rings report overall health.
 
-Search filters by connector, account, or agent. The rings show the health of each full group.
+From the repo root, run `bun run build:kit` and then `bun packages/design-kit/docs/sketches/connectors/serve.tsx`. Open the address printed by Bun. The sketch uses sample data and makes no service calls.
 
-From the repo root, run `bun run build:kit` and then `bun packages/design-kit/docs/sketches/connectors/serve.tsx`. Open the address printed by Bun. The controls illustrate where the live page would go. This sketch uses sample data and makes no service calls.
-
-Checked in Chromium at 1440 × 900 and 390 × 844 CSS pixels. All rows remain reachable with vertical scrolling, with no clipped text or horizontal scrolling. The 390 × 1520 phone capture shows the whole list in one image.
+Checked both routes in Chromium at 1440 × 900 and 390 × 844 CSS pixels. The full list fits at both sizes. The 390 × 1110 detail capture shows the entire page.
