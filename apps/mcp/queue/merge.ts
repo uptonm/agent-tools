@@ -10,6 +10,7 @@ import {
   runFailedAgain,
 } from "@agent-tools/github";
 import { MachineCordoned, NotSure, ToolError } from "@agent-tools/internal";
+import { resumeInPlace } from "../db/cordons";
 import { readPause } from "../db/pause";
 import {
   addRun,
@@ -103,7 +104,10 @@ async function writeBack(
     toldAt: null,
     lastWords,
   } as const;
-  if (!(await changeRun(run, [run.state], next))) return false;
+  const moved = workerRun
+    ? await resumeInPlace(run, next)
+    : await changeRun(run, [run.state], next);
+  if (!moved) return false;
   const works = { ...run, ...next };
   if (!workerRun) {
     await end(works, "failed", now, { report });
@@ -270,6 +274,7 @@ async function newReader(
     ...{ id, issueId: run.issueId, task: run.task, plan: run.plan, model },
     ...{ attempt, version: run.version, startedAt: now },
     ...{ reads: run.id, commit, pullRequest },
+    primaryOnly: run.primaryOnly,
     text: textForReader(run, repo, id, commit, specs),
   };
   return (await addRun(userId, reader))

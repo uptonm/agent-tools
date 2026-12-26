@@ -13,12 +13,13 @@ export async function sendMessage(
   client: T3CodeClient,
   threadId: string,
   text: string,
+  options?: { readonly mode: "steer" | "auto"; readonly requestId: string },
 ): Promise<void> {
   await client.change(
     "t3_thread_send",
     {
-      ...{ threadId, message: checkText(text), mode: "auto" },
-      clientRequestId: randomUUID(),
+      ...{ threadId, message: checkText(text), mode: options?.mode ?? "auto" },
+      clientRequestId: options?.requestId ?? randomUUID(),
     },
     z.object({ runId: z.string() }),
   );

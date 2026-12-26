@@ -1,8 +1,20 @@
-import { MachineCordoned, NotSure, ToolError } from "@agent-tools/internal";
+import {
+  MachineCordoned,
+  NotSure,
+  StartDeferred,
+  ToolError,
+} from "@agent-tools/internal";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "./client";
-import { placeOf, readSettings } from "./queue";
-import { machineCordons } from "./schema/machines";
+import { fleet, occupied } from "./fleet";
+import {
+  changeRun,
+  placeOf,
+  type Run,
+  type RunChange,
+  readSettings,
+} from "./queue";
+import { machineCordons, queueMachines } from "./schema/machines";
 import { runs } from "./schema/queue";
 
 type Database = Pick<ReturnType<typeof db>, "select">;
@@ -17,6 +29,7 @@ export function listCordons(userId: string, database: Database = db()) {
     .select({
       name: machineCordons.name,
       environment: machineCordons.environment,
+      drainAt: machineCordons.drainAt,
     })
     .from(machineCordons)
     .where(eq(machineCordons.userId, userId))
@@ -75,6 +88,106 @@ export function saveCordon(
   });
 }
 
+/** Cordon and request checkpoints in the same transaction as dispatch uses. */
+export function startDrain(
+  userId: string,
+  { name, environment }: CordonTarget,
+  now: Date,
+) {
+  return db().transaction(async (tx) => {
+    await lock(tx, ["machine-cordons", userId, environment]);
+    await tx
+      .insert(machineCordons)
+      .values({ userId, name, environment, drainAt: now })
+      .onConflictDoUpdate({
+        target: [machineCordons.userId, machineCordons.environment],
+        set: {
+          drainAt: sql`coalesce(${machineCordons.drainAt}, ${now.toISOString()}::timestamptz)`,
+        },
+      });
+  });
+}
+
+export function registerOverflow(
+  userId: string,
+  primary: Destination,
+  laptop: Destination,
+  capacity: number,
+) {
+  return db().transaction(async (tx) => {
+    await lock(tx, ["machine-cordons", userId, laptop.id]);
+    await lock(tx, ["worker-places", userId]);
+    const existing = (await fleet(userId, tx)).find(
+      (machine) => machine.primary,
+    );
+    if (existing && existing.environment !== primary.id) {
+      throw new ToolError(
+        "not_allowed",
+        "The connected primary machine differs from the saved primary.",
+      );
+    }
+    await tx
+      .insert(queueMachines)
+      .values({
+        userId,
+        environment: primary.id,
+        name: primary.name,
+        primary: true,
+        capacity: 0,
+      })
+      .onConflictDoNothing();
+    await tx
+      .insert(queueMachines)
+      .values({
+        userId,
+        environment: laptop.id,
+        name: laptop.name,
+        primary: false,
+        capacity,
+      })
+      .onConflictDoUpdate({
+        target: [queueMachines.userId, queueMachines.environment],
+        set: { capacity },
+      });
+  });
+}
+
+/** Resuming an existing thread spends a place on that same machine. */
+export function resumeInPlace(run: Run, change: RunChange, checkpoint = false) {
+  const { userId, workerRun } = run;
+  const environment = workerRun?.split("/", 1)[0];
+  if (!environment) return Promise.resolve(false);
+  return db().transaction(async (tx) => {
+    await lock(tx, ["machine-cordons", userId, environment], true);
+    if (blockedBy(await listCordons(userId, tx), { id: environment }))
+      return false;
+    const machines = await fleet(userId, tx);
+    const primary = machines.find((machine) => machine.primary);
+    if (primary || checkpoint) {
+      const target = machines.find(
+        (machine) => machine.environment === environment,
+      );
+      if (primary && !target) return false;
+      await lock(tx, ["worker-places", userId]);
+      const capacity =
+        target && !target.primary
+          ? target.capacity
+          : (await readSettings(userId, tx)).workers;
+      const places = await occupied(
+        userId,
+        primary?.environment ?? environment,
+        tx,
+      );
+      if (
+        places.filter((place) => place.environment === environment).length >=
+        capacity
+      )
+        return false;
+    }
+    return changeRun(run, [run.state], change, run, tx);
+  });
+}
+
 /** Orders the outgoing request with cordon changes to this destination. */
 export async function dispatchOnMachine<T>(
   userId: string,
@@ -115,7 +228,7 @@ export function admitStart(
     // A refusal can be returning this run to Linear. Wait for the run before
     // taking the capacity lock shared with other starts.
     const [waitingRun] = await tx
-      .select({ id: runs.id })
+      .select({ primaryOnly: runs.primaryOnly })
       .from(runs)
       .where(waiting)
       .for("update");
@@ -126,12 +239,31 @@ export function admitStart(
       );
     await lock(tx, ["worker-places", userId]);
     if (blockedBy(await listCordons(userId, tx), machine)) return false;
-    const place = await placeOf({ userId, id: request }, tx);
-    if (place > (await readSettings(userId, tx)).workers)
+    const configured = await fleet(userId, tx);
+    const primary = configured.find((entry) => entry.primary);
+    const settings = await readSettings(userId, tx);
+    if (primary) {
+      const target = configured.find(
+        ({ environment }) => environment === machine.id,
+      );
+      if (!target || (waitingRun.primaryOnly && !target.primary)) {
+        throw new StartDeferred("This worker waits for its eligible machine.");
+      }
+      const busy = (await occupied(userId, primary.environment, tx)).filter(
+        ({ id, environment }) => id !== request && environment === machine.id,
+      );
+      const capacity = target.primary ? settings.workers : target.capacity;
+      if (busy.length >= capacity) {
+        throw new StartDeferred("This machine's worker places are full.");
+      }
+    } else if (
+      (await placeOf({ userId, id: request }, tx)) > settings.workers
+    ) {
       throw new ToolError(
         "upstream",
         "The queue's worker places are full. It will check again.",
       );
+    }
     await tx
       .update(runs)
       .set({

@@ -11,6 +11,7 @@ import { INSTALL_CODE_MINUTES } from "../../../db/install-codes";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { TitledCard } from "../../../design/titled-card";
+import { availability } from "../../../machines/worker-machines";
 import { systemName } from "../../../server/system-name";
 import { ago } from "../../../server/time";
 import { Name } from "../../untrusted";
@@ -125,7 +126,7 @@ function whoIsOn({
 
 /** A machine, by the name that its sign-ins have. Its page has each of them, with a button of its own. */
 function SignedIn({ machine }: { machine: OnMachine }) {
-  const { name, environment, system, kind, lastSeenAt, agents, cordoned } =
+  const { name, environment, system, kind, lastSeenAt, agents, places } =
     machine;
   const { label, tone } = badgeOf(kind, agents.length);
   const who = whoIsOn(machine);
@@ -135,13 +136,11 @@ function SignedIn({ machine }: { machine: OnMachine }) {
       lead={<AppIconTile name={name} icon="laptop" size={28} />}
       title={<Name text={name} />}
       subtitle={
-        environment ? (
-          <>
-            T3 Code · <InlineCode>{environment}</InlineCode>
-          </>
-        ) : (
-          [who, systemName(system)].filter(Boolean).join(". ")
-        )
+        places
+          ? places.capacity === undefined
+            ? "T3 Code"
+            : `${places.busy} of ${places.capacity} worker places busy`
+          : [who, systemName(system)].filter(Boolean).join(". ")
       }
       trail={
         <>
@@ -153,7 +152,13 @@ function SignedIn({ machine }: { machine: OnMachine }) {
               <Badge tone={tone}>{label}</Badge>
             </>
           )}
-          {cordoned && <Badge tone="warning">Cordoned</Badge>}
+          {places && (
+            <Badge
+              tone={places.cordoned || !places.online ? "warning" : "info"}
+            >
+              {availability(places)}
+            </Badge>
+          )}
         </>
       }
     />

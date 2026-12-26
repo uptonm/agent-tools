@@ -24,6 +24,7 @@ const EMPTY: Overview = {
   },
   isPaused: false,
   cordonedMachines: [],
+  capacityByMachine: [],
   plans: [],
   models: [
     {

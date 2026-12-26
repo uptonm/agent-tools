@@ -35,6 +35,7 @@ interface Routing {
   isCordoned(machine: WorkerMachine): Promise<boolean>;
   admit(request: string, machine: WorkerMachine): Promise<boolean>;
   releaseRefused(request: string, machine: WorkerMachine): Promise<boolean>;
+  eligible?(machine: WorkerMachine): Promise<boolean>;
 }
 
 /** The host refused the launch, and no other attempt may have arrived. */
@@ -50,11 +51,13 @@ export async function t3CodeMachines(context: ToolContext) {
   const primary = await readMachine(client);
   const peers = await peersOf(client, primary).catch(() => []);
   return [
-    { ...primary, canStart: true },
-    ...peers.map(({ id, name, launchLevel }) => ({
+    { ...primary, canStart: true, online: true, primary: true },
+    ...peers.map(({ id, name, online, launchLevel }) => ({
       id,
       name,
       canStart: launchLevel !== undefined,
+      primary: false,
+      online,
     })),
   ];
 }
@@ -84,6 +87,8 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       thread: NewThread & {
         readonly environment?: string;
         readonly recoverPrimary?: true;
+        readonly primaryOnly?: boolean;
+        readonly previousEnvironment?: string;
       },
     ) {
       const client = await connect(context);
@@ -97,11 +102,24 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         maxLevel?: Level,
       ) => {
         const target = at(client, machine.id, primary);
-        const started = await startThread(target, thread, {
+        const moved =
+          thread.previousEnvironment &&
+          thread.previousEnvironment !== machine.id;
+        const job = moved
+          ? {
+              ...thread,
+              text: `${thread.text}\n\nThis retry is on a different machine. Use the saved branch or pull request for any earlier work.`,
+            }
+          : thread;
+        const started = await startThread(target, job, {
           maxLevel,
           async beforePrepare() {
             if (await routing.isCordoned(machine))
               throw new MachineCordoned([machine.name]);
+            if (routing.eligible && !(await routing.eligible(machine)))
+              throw new StartDeferred(
+                "This worker waits for its eligible machine.",
+              );
           },
           async launch(send) {
             admitted();
@@ -152,7 +170,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         });
       }
       const cordoned = new Set<string>();
-      let primaryRefusal: CannotStartHere | MachineCordoned;
+      let primaryRefusal: CannotStartHere | MachineCordoned | StartDeferred;
       let unavailable: ToolError | undefined;
       let discoveryError: ToolError | undefined;
       try {
@@ -162,12 +180,22 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       } catch (error) {
         if (
           !(
-            error instanceof MachineCordoned || error instanceof CannotStartHere
+            error instanceof MachineCordoned ||
+            error instanceof CannotStartHere ||
+            error instanceof StartDeferred
           )
         )
           throw error;
         primaryRefusal = error;
         if (error instanceof MachineCordoned) cordoned.add(primary.name);
+      }
+      if (thread.primaryOnly) {
+        if (
+          primaryRefusal instanceof CannotStartHere &&
+          primaryRefusal.code === "upstream"
+        )
+          throw new StartDeferred(primaryRefusal.message);
+        throw primaryRefusal;
       }
       const peers = await peersOf(client, primary).catch((error) => {
         if (
@@ -182,6 +210,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         return [];
       });
       for (const peer of peers) {
+        if (routing.eligible && !(await routing.eligible(peer))) continue;
         if (peer.canLaunchWhenReachable && (await routing.isCordoned(peer))) {
           cordoned.add(peer.name);
           continue;
@@ -219,6 +248,10 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
               unavailable ??= error;
             continue;
           }
+          if (error instanceof StartDeferred) {
+            unavailable ??= error;
+            continue;
+          }
           if (admitted || !(error instanceof ToolError)) throw error;
           unavailable ??= error;
         }
@@ -226,6 +259,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       if (cordoned.size > 0) throw new MachineCordoned([...cordoned]);
       if (unavailable) throw new StartDeferred(unavailable.message);
       if (discoveryError) throw discoveryError;
+      if (primaryRefusal instanceof StartDeferred) throw primaryRefusal;
       if (primaryRefusal.code === "upstream")
         throw new StartDeferred(primaryRefusal.message);
       throw primaryRefusal;
@@ -245,6 +279,10 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
     },
     async look(run: string) {
       const { machine, thread, target } = await forRun(run);
+      if (routing && (await readMachine(target)).id !== machine)
+        throw new StartDeferred(
+          "T3 Code could not verify the worker's machine.",
+        );
       const now = await readThread(target, thread);
       return { ...now, link: threadLink(machine, thread) };
     },
@@ -258,6 +296,18 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         return context.dispatchOnMachine(destination, send);
       }
       return send();
+    },
+    async steer(run: string, text: string, requestId: string) {
+      const { thread, target } = await forRun(run);
+      await sendMessage(target, thread, text, { mode: "steer", requestId });
+    },
+    async resume(run: string, text: string, requestId: string) {
+      const { machine, thread, target } = await forRun(run);
+      const send = () =>
+        sendMessage(target, thread, text, { mode: "auto", requestId });
+      await (context.dispatchOnMachine
+        ? context.dispatchOnMachine({ id: machine }, send)
+        : send());
     },
     async stop(run: string) {
       const { thread, target } = await forRun(run);

@@ -53,12 +53,23 @@ const reportTool = defineTool({
   name: "tasks_report",
   title: "Report on your run",
   description:
-    "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, ask the owner a question, or say that you wait for their yes to a call of yours. A task with a pull request counts as done once somebody else merged it: never merge it yourself. After a question, and when you wait, stop: the answer is written to you where you run. Needs confirm: true.",
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Report a result, ask the owner, wait for their approval or save a checkpoint when the machine drains. A task with a pull request counts as done once somebody else merged it. After a question, approval wait or accepted checkpoint, end your turn. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
     run,
-    is: z.enum(["done", "failed", "question", "waiting"]),
+    is: z.enum(["done", "failed", "question", "waiting", "checkpoint"]),
+    branch: z
+      .string()
+      .max(200)
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/)
+      .optional()
+      .describe("The branch pushed to GitHub for a requested checkpoint."),
+    commit: z
+      .string()
+      .regex(/^[0-9a-f]{40}$/)
+      .optional()
+      .describe("The full pushed commit ID for a requested checkpoint."),
     words: text()
       .max(4000)
       .optional()

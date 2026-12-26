@@ -15,6 +15,10 @@ export interface Workers {
   look(run: string): Promise<WorkerNow>;
   /** One that has ended goes on, and still knows all that it did. */
   write(run: string, text: string): Promise<void>;
+  /** A checkpoint request may steer a live turn even while the machine is cordoned. */
+  steer?(run: string, text: string, requestId: string): Promise<void>;
+  /** Resume the original thread with an idempotent message. */
+  resume?(run: string, text: string, requestId: string): Promise<void>;
   /** Twice does no harm. */
   stop(run: string): Promise<void>;
   /** What a worker can run on right now, for the user to pick from. */
@@ -27,6 +31,10 @@ export interface Job {
   readonly environment?: string;
   /** A saved run from before dispatch reservations can already have a thread on the primary. */
   readonly recoverPrimary?: true;
+  /** This work needs the always-on machine. */
+  readonly primaryOnly?: boolean;
+  /** Where the previous attempt ran, so a move is visible to the worker. */
+  readonly previousEnvironment?: string;
   /**
    * All that the worker gets. The first line is also its name where it runs.
    * It starts from the repo's default branch, so to go on with somebody's
@@ -64,6 +72,7 @@ export interface WorkerNow {
   readonly backAt?: Date;
   /** What the agent wrote last. It's never the user's word, whatever it says. */
   readonly lastMessage?: string;
+  readonly waitsInBackground?: boolean;
   /** Opens it where it runs. */
   readonly link: string;
 }

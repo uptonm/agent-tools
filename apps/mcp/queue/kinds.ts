@@ -1,4 +1,6 @@
 import { NotSure } from "@agent-tools/internal";
+import { resumeInPlace } from "../db/cordons";
+import { fleet } from "../db/fleet";
 import { readPause } from "../db/pause";
 import {
   approvals,
@@ -37,6 +39,7 @@ import {
   foundByEach,
   NEVER,
   NEVER_MAIN,
+  primaryOnly,
   readersWords,
   stamp,
   taskOf,
@@ -82,6 +85,7 @@ export interface PlanToStart {
   readonly isRepoOff?: boolean;
   /** How many workers run at once. */
   readonly workers: number;
+  readonly usesFleet?: boolean;
   /** In the owner's order: the first one with usage left writes, and the next one reads. */
   readonly models: readonly PlanModel[];
   /** Each task with its exact text: the yes counts for these words, and for no others. */
@@ -91,6 +95,7 @@ export interface PlanToStart {
     readonly text: string;
     /** The tasks that have to be done first. */
     readonly after: readonly string[];
+    readonly primaryOnly?: boolean;
   }[];
 }
 
@@ -141,13 +146,28 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
   if (waiting.length === 0) return undefined;
   const adds = !inQueue;
   const { workers, models } = settings;
+  const destinations = await fleet(userId);
   const efforts = models.map((model) => effortOf(settings, model));
   // All that the page shows and that a yes depends on. What a model is called isn't part of it.
   const version = stamp(
     ...[about, picked.name, picked.repo, adds],
     ...[workers, models, efforts, waiting.map(versionOf)],
+    ...(destinations.length > 0
+      ? [
+          destinations
+            .map(({ environment, capacity }) => [environment, capacity])
+            .sort(),
+        ]
+      : []),
   );
-  return { picked, adds, settings, waiting, version };
+  return {
+    picked,
+    adds,
+    settings,
+    waiting,
+    version,
+    usesFleet: destinations.length > 0,
+  };
 }
 
 /** The owner's models in their order, as the page names them. While nobody can ask where they run, each is only its ID. */
@@ -177,16 +197,18 @@ export const startPlan: DecisionKind<PlanToStart> = {
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
-    const { picked, adds, settings, waiting, version } = now;
+    const { picked, adds, settings, waiting, version, usesFleet } = now;
     const tasks = waiting.map((issue) => ({
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
+      ...(primaryOnly(issue) && { primaryOnly: true }),
     }));
     const isOff = (await reposOff(asked.userId))(picked.repo);
     const details = {
       ...{ plan: picked.name, repo: picked.repo, adds },
       ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },
+      ...(usesFleet && { usesFleet }),
       models: await modelsOf(asked.userId, settings),
     };
     // The project's name is Linear's, so it's in the details and not here.
@@ -309,9 +331,15 @@ async function sendAnswer(
   const answer = wrote?.trim() ?? "";
   const works = { state: "works", heardAt: now, toldAt: null } as const;
   const answered = { ...works, lastWords: null, answer };
-  if (!(await changeRun(run, ["asks"], answered, run))) {
-    if (await asking(userId, about)) throw changedSince("What it asks");
-    return undefined;
+  if (!(await resumeInPlace(run, answered))) {
+    const current = await asking(userId, about);
+    if (!current) return undefined;
+    if (version !== versionOfQuestion(current) || !isOfKind(current, kind)) {
+      throw changedSince("What it asks");
+    }
+    throw new NotNow(
+      "The worker's machine has no place for it right now. Your answer can be sent when a place opens.",
+    );
   }
   const said = answer
     ? `The owner answered:\n\n${answer}`

@@ -53,6 +53,7 @@ export interface Thread {
   readonly backAt?: Date;
   /** Markdown that an agent wrote. It may be from before the last thing that was sent. */
   readonly lastMessage?: string;
+  readonly waitsInBackground?: boolean;
 }
 
 const isGone = (error: unknown) =>
@@ -90,5 +91,9 @@ export async function readThread(
       : undefined;
   return usedUp
     ? { state: "out-of-usage", ...usedUp, ...said }
-    : { state, ...said };
+    : {
+        state,
+        ...said,
+        ...(thread.status === "waiting" && { waitsInBackground: true }),
+      };
 }

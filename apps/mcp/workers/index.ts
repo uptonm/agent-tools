@@ -8,6 +8,7 @@ import {
   listCordons,
   releaseRefusedLaunch,
 } from "../db/cordons";
+import { fleet } from "../db/fleet";
 import { workerMachines } from "../machines/worker-machines";
 import type { Workers } from "./workers";
 
@@ -17,6 +18,13 @@ const runner = (userId: string) =>
     admit: (request, machine) => admitStart(userId, request, machine),
     releaseRefused: (request, machine) =>
       releaseRefusedLaunch(userId, request, machine),
+    async eligible(machine) {
+      const machines = await fleet(userId);
+      return (
+        machines.length === 0 ||
+        machines.some(({ environment }) => environment === machine.id)
+      );
+    },
   });
 
 /** What runs this user's workers. Another one would go in here, and nowhere else. */

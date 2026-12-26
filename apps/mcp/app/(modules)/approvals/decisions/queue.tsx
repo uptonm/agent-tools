@@ -75,7 +75,8 @@ export const PlanLine = ({
 
 /** A plan before it starts: what the one press does, and every task with its exact text, because the yes is for these words. */
 export function PlanDetails({ details }: { details: PlanToStart }) {
-  const { plan, repo, adds, isRepoOff, workers, models, tasks } = details;
+  const { plan, repo, adds, isRepoOff, workers, usesFleet, models, tasks } =
+    details;
   return (
     <>
       <div className={request.action}>
@@ -96,20 +97,23 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
           </p>
         )}
         <p className={request.note}>
-          {workers === 1
-            ? "1 worker runs at a time."
-            : `Up to ${workers} workers run at once.`}{" "}
+          {usesFleet
+            ? `The primary machine has ${count(workers, "worker place")}. Work that can run elsewhere also uses free places on other registered machines.`
+            : workers === 1
+              ? "1 worker runs at a time."
+              : `Up to ${workers} workers run at once.`}{" "}
           Each one gets the text below. A second try of a task also gets what
           the first one left: its pull request, its report, and what it asked
           with your answer.
         </p>
         <Models models={models} />
       </div>
-      {tasks.map(({ task, title, text, after }) => (
+      {tasks.map(({ task, title, text, after, primaryOnly }) => (
         <div key={task} className={request.action}>
           <span>
             {task}
             {after.length > 0 && `, after ${after.join(" and ")}`}
+            {primaryOnly && " · Primary machine only"}
           </span>
           <div className={request.text}>
             <Untrusted text={title} />

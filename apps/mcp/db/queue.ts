@@ -284,7 +284,15 @@ export type NewRun = Pick<
   "id" | "issueId" | "task" | "plan" | "attempt" | "model" | "text" | "version"
 > &
   Partial<
-    Pick<Run, "reads" | "commit" | "pullRequest" | "startedAt" | "addedBy">
+    Pick<
+      Run,
+      | "reads"
+      | "commit"
+      | "pullRequest"
+      | "startedAt"
+      | "addedBy"
+      | "primaryOnly"
+    >
   >;
 
 /** Saves a run before its worker starts. False, and nothing saved, when the task has a run that isn't over, or that run a reader. */
@@ -568,7 +576,17 @@ export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
-  asRead: Partial<Pick<Run, "lastWords" | "sealedQuestion" | "toldAt">> = {},
+  asRead: Partial<
+    Pick<
+      Run,
+      | "lastWords"
+      | "sealedQuestion"
+      | "toldAt"
+      | "checkpointAskedAt"
+      | "checkpointedAt"
+      | "resumedAt"
+    >
+  > = {},
   within: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
@@ -597,6 +615,12 @@ export async function changeRun(
         asRead.toldAt === null
           ? isNull(runs.toldAt)
           : asRead.toldAt && eq(runs.toldAt, asRead.toldAt),
+        ...(["checkpointAskedAt", "checkpointedAt", "resumedAt"] as const).map(
+          (field) =>
+            asRead[field] === null
+              ? isNull(runs[field])
+              : asRead[field] && eq(runs[field], asRead[field]),
+        ),
       ),
     )
     .returning({ id: runs.id });
@@ -722,7 +746,7 @@ export async function ownersWithRuns(): Promise<string[]> {
     .where(
       or(
         inArray(runs.state, [
-          ...(["waits", "works", "read"] as const),
+          ...(["waits", "works", "checkpoint", "read"] as const),
           ...(["merging", "landing", "merged", "reverting"] as const),
         ]),
         and(eq(runs.state, "asks"), like(runs.lastWords, `${REQUEST}%`)),

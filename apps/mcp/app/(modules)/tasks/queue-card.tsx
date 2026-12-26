@@ -82,6 +82,7 @@ export interface ProjectRow {
 
 interface Props {
   readonly workers: number;
+  readonly usesFleet?: boolean;
   readonly models: readonly ModelRow[];
   /** Undefined while T3 Code can't be asked. */
   readonly moreModels: readonly OfferedModel[] | undefined;
@@ -128,17 +129,31 @@ function Part({
 
 const WORKERS = ["1", "2", "3", "4", "5", "6", "7", "8"];
 
-function Workers({ workers, press }: { workers: number; press: Press }) {
+function Workers({
+  workers,
+  press,
+  usesFleet,
+}: {
+  workers: number;
+  press: Press;
+  usesFleet: boolean;
+}) {
   const [shown, show] = useOptimistic(String(workers));
   const [isSaving, save] = useTransition();
   return (
     <Part
-      title="Workers at once"
-      help="How many tasks run at the same time. The others wait in line."
+      title={usesFleet ? "Primary machine capacity" : "Workers at once"}
+      help={
+        usesFleet
+          ? "Set capacity for other workers on Machines."
+          : "How many tasks run at the same time. The others wait in line."
+      }
       side={
         <div className={styles.number} aria-busy={isSaving}>
           <Select
-            aria-label="Workers at once"
+            aria-label={
+              usesFleet ? "Primary machine capacity" : "Workers at once"
+            }
             options={WORKERS}
             value={shown}
             onChange={(value) =>
@@ -694,6 +709,7 @@ function Projects({
 /** What the owner sets for the queue, in three parts. */
 export function QueueCard({
   workers,
+  usesFleet = false,
   models,
   moreModels,
   projects,
@@ -704,7 +720,11 @@ export function QueueCard({
   return (
     <TitledCard title="Queue" flush>
       <div className={styles.parts}>
-        <Workers workers={workers} press={press.setWorkers} />
+        <Workers
+          workers={workers}
+          press={press.setWorkers}
+          usesFleet={usesFleet}
+        />
         <Models models={models} more={moreModels} press={press} />
         <Projects
           projects={projects}

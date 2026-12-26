@@ -1,11 +1,10 @@
 import { listAgents } from "../../../db/agents";
-import { listCordons } from "../../../db/cordons";
 import { listMachines } from "../../../db/machines";
 import { listSaidSeparate } from "../../../db/separate";
 import { listSignIns } from "../../../db/sign-ins";
 import {
-  knownDestinations,
-  workerMachines,
+  type WorkerPlaces,
+  workerPlaces,
 } from "../../../machines/worker-machines";
 import {
   kindOf,
@@ -58,6 +57,7 @@ export interface OnMachine {
   readonly name: string;
   readonly environment?: string;
   readonly cordoned: boolean;
+  readonly places?: WorkerPlaces;
   readonly system: string;
   /** Those that work, newest first. Everything that uses one counts as the owner. */
   readonly yours: readonly OwnSignIn[];
@@ -88,13 +88,12 @@ export async function listOnMachines(userId: string): Promise<{
   /** Sign-ins of the owner's that no longer work for anybody. One that counts as Unnamed isn't among them: it works, as an agent's. */
   revoked: OwnSignIn[];
 }> {
-  const [own, agents, signIns, said, workers, cordons] = await Promise.all([
+  const [own, agents, signIns, said, places] = await Promise.all([
     listMachines(userId),
     listAgents(userId),
     listSignIns(userId),
     listSaidSeparate(userId),
-    workerMachines(userId),
-    listCordons(userId),
+    workerPlaces(userId),
   ]);
   const working = own.filter(({ revokedAt }) => !revokedAt);
   // One that's out has no sign-in. A row that's left from the version before doesn't count.
@@ -191,12 +190,13 @@ export async function listOnMachines(userId: string): Promise<{
       ),
     };
   });
-  for (const { id, name } of knownDestinations(workers, cordons)) {
+  for (const place of places) {
     machines.push({
-      name,
-      environment: id,
+      name: place.name,
+      environment: place.id,
+      places: place,
       system: "T3 Code",
-      cordoned: cordons.some(({ environment }) => environment === id),
+      cordoned: place.cordoned,
       yours: [],
       homeConnection: [],
       unnamed: [],

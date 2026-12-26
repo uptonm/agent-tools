@@ -10,10 +10,10 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 **This page gets redone** (UPT-337): a list of all your tasks, and not only of those in the queue. See [the decision](../decisions.md#december-25-2026). Below is how it is until then.
 
-- **The first line answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge.
+- **The first line answers "does anything need me?"** Then how many places are busy on each worker machine, how many tasks are in line, and how many wait for a merge.
 - **Workers, readers, and runs that wait for a reader, for their checks or for the main branch's,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.
 - **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line. So does one whose pull request only you can merge: the first line counts it, and its row leads to Approvals.
-- **What you set is one card, "Queue", in three parts:** how many workers run at once (2 to begin with), the models in the order in which they're tried with how hard each one thinks, and the projects with the repo of each. Every change saves itself, so there's no Save. When one couldn't be saved, the page says so and shows what's saved.
+- **What you set is one card, "Queue", in three parts:** the primary machine's worker capacity (2 to begin with), the models in the order in which they're tried with how hard each one thinks, and the projects with the repo of each. Set the capacity of additional destinations on Machines. Changes on the Queue card save themselves.
 - **Each model says whose it is,** below its name, such as "Claude" below "Claude Opus 5.6". Two providers can have a model with the same name, and they don't work the same. Its buttons name both.
 - **Each model says what it does right now:** "Writes" for the first one that has usage left, "Reads" for the next one of those, and "Writes and reads" when only one is left. The others are "Next in line". One that's out of usage says until when, by your device's clock.
 - **Two buttons move a model one place up or down.** They work with a keyboard, a screen reader and a thumb alike, and the one you pressed keeps the focus. A model moves by what it is, in the order that's saved at that moment, and never by the place that the page showed. So a page that's older than what's saved, or two presses at once, can't mix up the order, and no press is lost. At an end of the order, nothing changes.
@@ -27,7 +27,7 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 ## What may start
 
-A worker or second reader can only start on a machine that is [open for new work](starting-work.md#cordon-a-machine). When all worker machines are cordoned, Tasks names them and the work waits in the queue.
+A worker or second reader needs a free place on a machine that is [eligible for that task](starting-work.md#queue-machines-and-capacity). When all eligible places are busy, offline or cordoned, Tasks shows the work waiting. A checkpoint [resumes where it was made](starting-work.md#drain-a-machine).
 
 The queue may take an issue when all of this is true:
 
