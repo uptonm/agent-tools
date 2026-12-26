@@ -44,6 +44,11 @@ export const withinMost = (
 export const mayAlwaysAllow = (tool: Pick<Tool, "fromApi">) =>
   tool.fromApi?.mostIs !== "ask";
 
+export const offersAlwaysAllow = (
+  setting: Setting | undefined,
+  tool: Pick<Tool, "fromApi">,
+) => setting === "ask" && mayAlwaysAllow(tool);
+
 /** The tool's own setting, otherwise its group or column, otherwise Off. */
 export function settingOf(
   { columns, tools, toolVersions, groups }: Permissions,

@@ -14,6 +14,7 @@ import {
   reads,
   routeKey,
   routeShape,
+  runsFreeText,
   safeRead,
 } from "./classify";
 import { type Operation, readOpenApi } from "./read/openapi";
@@ -74,7 +75,13 @@ function matters(next: ApiCall, old: ApiCall): boolean {
     ]);
   return (
     policy(next) !== policy(old) ||
-    old.leavesOut.some((name) => !next.leavesOut.includes(name))
+    old.leavesOut.some((name) => !next.leavesOut.includes(name)) ||
+    old.inputs.some((input) => {
+      const now = next.inputs.find(
+        ({ name, at }) => name === input.name && at === input.at,
+      );
+      return Boolean(input.secret && now && !now.secret);
+    })
   );
 }
 
@@ -148,6 +155,10 @@ export function generate(
   );
   const names = { ...previous?.names };
   const taken = new Set(Object.values(names));
+  for (const group of config.groups) {
+    if (group.mostIs === "ask" && !group.note?.trim())
+      throw new Error(`A group without Allow needs a note: ${group.name}.`);
+  }
   const groups = new Map(config.groups.map((group) => [group.name, group]));
   const ours = new Map(
     config.ours.map((entry) => [routeShape(entry), entry.tools]),
@@ -172,6 +183,8 @@ export function generate(
     const words = groups.get(group);
     if (!words || !group.startsWith(`${service}/`))
       throw new Error(`No group for ${routeKey(op)}.`);
+    if (!/^[a-z0-9/-]+$/.test(group))
+      throw new Error(`A group name is [a-z0-9/-]: ${group}.`);
     return [
       {
         op,
@@ -198,6 +211,7 @@ export function generate(
   });
   const omitted: string[] = [...skipped];
   const keyReads: string[] = [];
+  const previewGets: ApiCall[] = [];
   const leftOut: ApiRoute[] = operations.flatMap((op) =>
     op.skip ? [{ method: op.method, path: op.path }] : [],
   );
@@ -221,8 +235,38 @@ export function generate(
           `${key} — ${never ?? `already made by ${covered?.join(", ")}`}`,
         );
         leftOut.push({ method: op.method, path: op.path });
+        if (covered && !never && op.method === "GET" && effect === "read")
+          previewGets.push({
+            name: "",
+            method: op.method,
+            path: op.path,
+            title,
+            description: op.description.slice(0, 300),
+            effect,
+            careful,
+            group,
+            ...(op.headers && { headers: op.headers }),
+            since: revision,
+            inputs: op.inputs,
+            leavesOut: op.leavesOut,
+            needs: op.needs,
+            showsNow: false,
+            old: op.old,
+            ...(op.alternatives && { alternatives: op.alternatives }),
+            ...(op.media && { media: op.media }),
+          });
         return [];
       }
+      if (
+        op.method === "POST" &&
+        config.readPosts?.some(
+          (route) => route.method === "POST" && route.path === op.path,
+        ) &&
+        runsFreeText(op.inputs)
+      )
+        throw new Error(
+          `${key} runs free text, so it cannot be a Read in readPosts.`,
+        );
       if (
         op.method === "GET" &&
         effect === "read" &&
@@ -288,7 +332,7 @@ export function generate(
     a.name.localeCompare(b.name),
   );
   const previews = new Map(
-    kept
+    [...kept, ...previewGets]
       .filter((call) => call.method === "GET" && call.effect === "read")
       .map((call) => [call.path, call]),
   );

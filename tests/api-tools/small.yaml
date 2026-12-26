@@ -33,6 +33,7 @@ paths:
                   type: array
                   items: { type: object }
                 backupCode: { type: string }
+                note: { type: string }
               required: [values]
       responses:
         "200": { description: Done }

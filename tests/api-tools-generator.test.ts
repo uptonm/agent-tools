@@ -108,11 +108,69 @@ paths:
       { name: "id", at: "path", required: true },
       { name: "values", at: "body", required: true, type: "array" },
       { name: "backupCode", at: "body", required: false, secret: true },
+      { name: "note", at: "body", required: false, secret: false },
     ],
   });
   expect(() =>
     generate("test", { ...config, group: () => "" }, source, date),
   ).toThrow("No group");
+  expect(() =>
+    generate(
+      "test",
+      {
+        ...config,
+        groups: [
+          {
+            name: "test/things",
+            label: "Things",
+            careful: "Changes test data",
+            mostIs: "ask",
+          },
+        ],
+      },
+      source,
+      date,
+    ),
+  ).toThrow("needs a note");
+  expect(() =>
+    generate(
+      "test",
+      {
+        ...config,
+        groups: [{ name: "test/Things", label: "Things" }],
+        group: () => "test/Things",
+      },
+      source,
+      date,
+    ),
+  ).toThrow("[a-z0-9/-]");
+  expect(
+    generate("test", config, source, date).calls.find(
+      ({ title }) => title === "Look",
+    )?.effect,
+  ).toBe("read");
+});
+
+test("an input that stops being a secret raises since", () => {
+  const first = generate("test", config, source, date);
+  const opened = source.replace(
+    "note: { type: string }",
+    "note: { type: string, format: password }",
+  );
+  const secret = generate("test", config, opened, date, {
+    previous: first,
+    update: true,
+  });
+  const plain = generate("test", config, source, date, {
+    previous: secret,
+    update: true,
+  });
+  expect(
+    secret.calls.find(({ name }) => name === "test_api_change_thing")?.since,
+  ).toBe(1);
+  expect(
+    plain.calls.find(({ name }) => name === "test_api_change_thing")?.since,
+  ).toBe(3);
 });
 
 test("readPosts, colon verbs, headers, duplicates and fixed values stay strict", () => {
@@ -633,4 +691,162 @@ test("a rerun is stable and changing a call keeps its name but invalidates old p
   expect(renamed.omitted).toContain(
     "GET /things/{id} — already made by test_get_ours",
   );
+});
+
+test("a POST that can run free text is a Write unless readPosts names a safe one", () => {
+  const yaml = `
+openapi: 3.0.3
+info: { title: Query, version: "1" }
+paths:
+  /d1/database/{id}/query:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: queryDatabase
+      summary: Query a database
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sql: { type: string }
+              required: [sql]
+      responses:
+        "200": { description: Rows }
+  /metrics/search:
+    post:
+      operationId: searchMetrics
+      summary: Search metrics
+      responses:
+        "200": { description: Found }
+  /sql/validate:
+    post:
+      operationId: validateSql
+      summary: Validate SQL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sql: { type: string }
+              required: [sql]
+      responses:
+        "200": { description: Fine }
+  /docs/link:
+    get:
+      operationId: getLinkedDoc
+      summary: Get a linked doc
+      description: "See [Spotify ID](/documentation/ids) and<br/>_range_start_ for <token>."
+      responses:
+        "200": { description: A doc }
+`;
+  const made = generate("test", config, yaml, date);
+  expect(
+    made.calls.find(({ path }) => path === "/d1/database/{id}/query")?.effect,
+  ).not.toBe("read");
+  expect(
+    made.calls.find(({ path }) => path === "/sql/validate")?.effect,
+  ).not.toBe("read");
+  expect(
+    made.calls.find(({ path }) => path === "/docs/link")?.description,
+  ).toBe("See Spotify ID and range_start for <token>.");
+  expect(
+    made.calls.find(({ path }) => path === "/metrics/search")?.effect,
+  ).toBe("read");
+  expect(() =>
+    generate(
+      "test",
+      {
+        ...config,
+        readPosts: [
+          {
+            method: "POST",
+            path: "/d1/database/{id}/query",
+            reason: "only looks",
+          },
+        ],
+      },
+      yaml,
+      date,
+    ),
+  ).toThrow("runs free text");
+});
+
+test("a preview can use a GET that a tool of ours already makes", () => {
+  const yaml = `
+openapi: 3.0.3
+info: { title: Preview, version: "1" }
+paths:
+  /ours:
+    get:
+      operationId: getOurs
+      summary: Get ours
+      responses:
+        "200": { description: Ours }
+    patch:
+      operationId: changeOurs
+      summary: Change ours
+      responses:
+        "200": { description: Done }
+  /login:
+    get:
+      operationId: getLogin
+      summary: Get login
+      responses:
+        "200": { description: Login }
+    patch:
+      operationId: changeLogin
+      summary: Change login
+      responses:
+        "200": { description: Done }
+  /token:
+    get:
+      operationId: getToken
+      summary: Get a token
+      responses:
+        "200":
+          description: A key
+          content:
+            application/json:
+              schema: { type: object, properties: { result: { type: string } } }
+    patch:
+      operationId: changeToken
+      summary: Change a token
+      responses:
+        "200": { description: Done }
+`;
+  const made = generate(
+    "test",
+    {
+      ...config,
+      never: (route) =>
+        route.method === "GET" && route.path === "/login"
+          ? "sign-in"
+          : config.never(route),
+    },
+    yaml,
+    date,
+  );
+  expect(
+    made.calls.find(
+      ({ method, path }) => method === "PATCH" && path === "/ours",
+    )?.before,
+  ).toBeDefined();
+  expect(
+    made.calls.find(
+      ({ method, path }) => method === "PATCH" && path === "/login",
+    )?.before,
+  ).toBeUndefined();
+  expect(
+    made.calls.find(
+      ({ method, path }) => method === "PATCH" && path === "/token",
+    )?.before,
+  ).toBeUndefined();
 });
