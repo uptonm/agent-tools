@@ -5,13 +5,12 @@ import {
   Button,
   Card,
   Checkbox,
+  DropdownMenu,
   EmptyState,
   Icon,
   InlineAlert,
   PageHeader,
   SearchField,
-  SegmentedControl,
-  Select,
   Sidebar,
   SkeletonRows,
   TextLink,
@@ -41,73 +40,15 @@ const labelOf = (spec: Spec) =>
         }[spec.mark]
       : ageOf(spec);
 
-function Chip({ repo = false }: { repo?: boolean }) {
-  return (
-    <span className={repo ? "chip repo-chip" : "chip"}>
-      <Icon name={repo ? "folder" : "file"} size={12} />
-      {repo ? "Repo" : "Spec"}
-    </span>
-  );
-}
+const marks = { new: "New", changed: "Changed", deleted: "Deleted" };
 
-function Review({
-  batches,
-  pending,
-  start,
-}: {
-  batches: Map<string, Spec[]>;
-  pending: Spec[];
-  start: (files: Spec[]) => void;
-}) {
+function Ring({ done, total }: { done: number; total: number }) {
   return (
-    <aside className="review" aria-label="Review">
-      <div className="review-panel">
-        <h2>
-          {pending.length
-            ? `${count(pending.length, "change")} to review`
-            : "Review complete"}
-        </h2>
-        <p className="review-note">
-          Read what changed and decide on each spec. Review opens the next
-          change after each decision.
-        </p>
-        {[...batches].map(([repo, original]) => {
-          const waiting = pending.filter((spec) => spec.repo === repo);
-          const reviewed = original.length - waiting.length;
-          return (
-            <Card key={repo}>
-              <div className="review-meta">
-                <span
-                  className="ring"
-                  aria-hidden="true"
-                  style={
-                    {
-                      "--reviewed": `${reviewed / original.length}turn`,
-                    } as CSSProperties
-                  }
-                />
-                <Chip repo />
-              </div>
-              <h3>{repo}</h3>
-              <div className="review-bottom">
-                <span>
-                  {reviewed} of {original.length} reviewed
-                </span>
-                {waiting.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() => start(waiting)}
-                  >
-                    Review {count(waiting.length, "change")}
-                  </Button>
-                )}
-              </div>
-            </Card>
-          );
-        })}
-      </div>
-    </aside>
+    <span
+      className="ring"
+      aria-hidden="true"
+      style={{ "--reviewed": `${done / total}turn` } as CSSProperties}
+    />
   );
 }
 
@@ -116,19 +57,31 @@ function Rows({
   list,
   words,
   open,
+  review,
+  progress,
 }: {
   title: string;
   list: Spec[];
   words: string;
   open: (spec: Spec) => void;
+  review: (spec: Spec) => void;
+  progress?: { done: number; total: number };
 }) {
   return (
     <Card
       flush
       title={
-        <h2 className="group-title">
-          {title} <span>{list.length}</span>
-        </h2>
+        <div className="group-head">
+          <h2 className="group-title">
+            {title} <span>{list.length}</span>
+          </h2>
+          {progress && (
+            <span className="group-progress">
+              <Ring {...progress} />
+              {progress.done} of {progress.total} reviewed
+            </span>
+          )}
+        </div>
       }
     >
       <ul className="rows">
@@ -143,7 +96,6 @@ function Rows({
               className={joins(spec) ? "spec-row pending" : "spec-row"}
               key={keyOf(spec)}
             >
-              <Chip />
               <div className="spec-name">
                 <a
                   href={detailUrl(spec)}
@@ -161,16 +113,22 @@ function Rows({
                 >
                   {spec.title}
                 </a>
-                <p>{spec.repo}</p>
-                {match && (
-                  <p className="excerpt">{match.replace(/^#+\s*/, "")}</p>
-                )}
               </div>
-              <span className="state">{labelOf(spec)}</span>
+              <span className="row-repo">{spec.repo}</span>
+              {spec.mark && !spec.gone ? (
+                <span className={`chip mark-${spec.mark}`}>
+                  {marks[spec.mark]}
+                </span>
+              ) : (
+                <span className="state">{labelOf(spec)}</span>
+              )}
               {joins(spec) && (
-                <Button size="sm" onClick={() => open(spec)}>
+                <Button size="sm" onClick={() => review(spec)}>
                   Review
                 </Button>
+              )}
+              {match && (
+                <p className="excerpt">{match.replace(/^#+\s*/, "")}</p>
               )}
             </li>
           );
@@ -193,11 +151,15 @@ const summaries: Record<string, string> = {
 function Reader({
   spec,
   progress,
+  reviewing,
   settle,
+  skip,
 }: {
   spec: Spec;
-  progress: string;
+  progress: { done: number; total: number };
+  reviewing: boolean;
   settle: (restore: boolean) => void;
+  skip: () => void;
 }) {
   const [wrap, setWrap] = useState(true);
   const [read, setRead] = useState(false);
@@ -206,20 +168,21 @@ function Reader({
     heading.current?.closest(".scroll")?.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
   }, []);
-  const pending = joins(spec);
+  const pending = reviewing && joins(spec);
   const deleted = spec.mark === "deleted";
-  const changed = spec.mark === "changed";
+  const changed = reviewing && spec.mark === "changed";
+  const text = !reviewing && spec.previous ? spec.previous : spec.text;
   const difference = changed
     ? compare(spec.previous ?? "", spec.text)
     : undefined;
   const canAccept = read && !difference?.missing;
   const basename = spec.path.split("/").at(-1) ?? "";
-  const headings = [...spec.text.matchAll(/^## (.+)$/gm)].map(
+  const headings = [...text.matchAll(/^## (.+)$/gm)].map(
     (match) => match[1] ?? "",
   );
   const fullText = (
     <>
-      {spec.text.includes("\n```") && (
+      {text.includes("\n```") && (
         <div className="wrap-control">
           <Button size="sm" onClick={() => setWrap(!wrap)}>
             {wrap ? "Turn off code wrapping" : "Wrap code"}
@@ -227,7 +190,7 @@ function Reader({
         </div>
       )}
       <div className="reader-copy">
-        <Markdown text={spec.text.replace(/^# .+\n+/, "")} />
+        <Markdown text={text.replace(/^# .+\n+/, "")} />
       </div>
     </>
   );
@@ -235,7 +198,7 @@ function Reader({
     <div className="reader">
       <article className={wrap ? "reader-card" : "reader-card unwrapped"}>
         <div className="reader-meta">
-          <Chip />
+          <Icon name="file" size={14} />
           <span>{spec.repo}</span>
           <TextLink
             href={`https://github.com/${spec.repo}/blob/main/${spec.path}`}
@@ -244,10 +207,24 @@ function Reader({
             {spec.path}
           </TextLink>
         </div>
-        {pending && <p className="review-note">{progress}</p>}
-        <h1 ref={heading} tabIndex={-1}>
-          {spec.title}
-        </h1>
+        <div className="reader-heading">
+          <h1 ref={heading} tabIndex={-1}>
+            {spec.title}
+          </h1>
+          {pending && (
+            <p className="group-progress">
+              <Ring {...progress} />
+              Change {progress.done + 1} of {progress.total}
+            </p>
+          )}
+        </div>
+        {!reviewing && joins(spec) && (
+          <p className="review-note">
+            {spec.mark === "new"
+              ? "New spec awaiting review."
+              : "Showing the last accepted copy."}
+          </p>
+        )}
         {pending && (
           <InlineAlert
             tone={deleted || changed ? "warning" : "info"}
@@ -326,12 +303,17 @@ function Reader({
               }
             />
             <div className="decision-actions">
-              {spec.mark !== "new" && (
-                <Button onClick={() => settle(true)}>
+              {spec.mark === "new" ? (
+                <Button size="sm" onClick={skip}>
+                  Leave pending
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => settle(true)}>
                   {deleted ? "Restore file" : "Restore previous version"}
                 </Button>
               )}
               <Button
+                size="sm"
                 variant={spec.mark === "new" ? "primary" : "secondary"}
                 disabled={!canAccept}
                 onClick={() => settle(false)}
@@ -354,14 +336,25 @@ export function Sketch() {
   const [decisions, setDecisions] = useState<
     Record<string, "accepted" | "restored">
   >({});
+  const [reading, setReading] = useState<string | null>(query.get("spec"));
   const [queue, setQueue] = useState<string[]>(() => {
-    const direct = query.get("spec");
+    const direct = query.get("review");
     return direct ? [direct] : [];
   });
+  useEffect(() => {
+    function onBack() {
+      const address = new URLSearchParams(location.search);
+      const review = address.get("review");
+      setReading(address.get("spec"));
+      setQueue(review ? [review] : []);
+    }
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, []);
+  const [skipped, setSkipped] = useState<string[]>([]);
   const [undo, setUndo] = useState<Spec>();
   const [repo, setRepo] = useState("");
   const [search, setSearch] = useState("");
-  const [view, setView] = useState("specs");
   const [more, setMore] = useState(false);
   const [checked, setChecked] = useState(false);
   const words = search.trim().toLowerCase();
@@ -378,26 +371,49 @@ export function Sketch() {
       },
     ];
   });
-  const nextKey = queue.find((key) => !decisions[key]);
-  const selected = list.find((spec) => keyOf(spec) === nextKey);
-  const inRepo = list.filter((spec) => !repo || repo === spec.repo);
-  const changes = inRepo.filter(joins);
-  const batches = Map.groupBy(
-    specs.filter((spec) => joins(spec) && (!repo || repo === spec.repo)),
-    (spec) => spec.repo,
+  const nextKey = queue.find(
+    (key) => !decisions[key] && !skipped.includes(key),
   );
+  const selected = list.find((spec) => keyOf(spec) === (reading ?? nextKey));
+  const inRepo = list.filter((spec) => !repo || repo === spec.repo);
   const shown = inRepo.filter((spec) =>
     spec.text.toLowerCase().includes(words),
   );
   const waiting = shown.filter(joins);
   const current = shown.filter((spec) => !joins(spec));
-  const showReview = !words && batches.size > 0;
-  const start = (files: Spec[]) => setQueue(files.map(keyOf));
+  const total = specs.filter(
+    (spec) => joins(spec) && (!repo || repo === spec.repo),
+  ).length;
+  const remaining = inRepo.filter(joins).length;
+  useEffect(() => {
+    const review = new URLSearchParams(location.search).has("review");
+    if (!reading && (nextKey || review))
+      history.replaceState(
+        null,
+        "",
+        nextKey ? `?${new URLSearchParams({ review: nextKey })}` : "/",
+      );
+  }, [nextKey, reading]);
   function open(spec: Spec) {
+    history.pushState(null, "", detailUrl(spec));
+    setQueue([]);
+    setReading(keyOf(spec));
+  }
+  function review(spec: Spec) {
     const next = waiting.indexOf(spec);
-    start(
-      next >= 0 ? [...waiting.slice(next), ...waiting.slice(0, next)] : [spec],
+    setSkipped([]);
+    history.pushState(
+      null,
+      "",
+      `?${new URLSearchParams({ review: keyOf(spec) })}`,
     );
+    setReading(null);
+    setQueue([...waiting.slice(next), ...waiting.slice(0, next)].map(keyOf));
+  }
+  function closeDetail() {
+    history.replaceState(null, "", "/");
+    setReading(null);
+    setQueue([]);
   }
   function settle(spec: Spec, restore: boolean) {
     setDecisions((before) => ({
@@ -464,7 +480,7 @@ export function Sketch() {
             title="Specs"
             breadcrumb={
               selected && (
-                <Button variant="ghost" onClick={() => setQueue([])}>
+                <Button variant="ghost" onClick={closeDetail}>
                   ← Specs
                 </Button>
               )
@@ -497,7 +513,9 @@ export function Sketch() {
           )}
           {!selected && queue.length > 0 && !nextKey && (
             <div className="checked" role="status">
-              {count(queue.length, "change")} reviewed
+              {count(queue.filter((key) => decisions[key]).length, "change")}{" "}
+              resolved
+              {skipped.length > 0 && ` · ${skipped.length} left pending`}
             </div>
           )}
           {scene === "loading" ? (
@@ -529,107 +547,93 @@ export function Sketch() {
             </div>
           ) : selected ? (
             <Reader
-              key={keyOf(selected)}
+              key={`${reading ? "spec" : "review"}:${keyOf(selected)}`}
               spec={selected}
-              progress={`Change ${queue.indexOf(keyOf(selected)) + 1} of ${queue.length}`}
+              reviewing={!reading}
+              progress={{
+                done: queue.indexOf(keyOf(selected)),
+                total: queue.length,
+              }}
               settle={(restore) => settle(selected, restore)}
+              skip={() => setSkipped((before) => [...before, keyOf(selected)])}
             />
           ) : (
             <>
               <header className="intro">
-                <div className="intro-copy">
-                  <p>How your systems work, kept alongside their code.</p>
-                  <p className="review-note">
-                    Public specs live in GitHub. Private artifacts are stored
-                    separately in R2.
-                  </p>
-                </div>
+                <p>Public specs in GitHub · Private artifacts in R2</p>
                 <search className="filters" aria-label="Find a spec">
                   <SearchField
                     aria-label="Search specs"
-                    placeholder={`Search ${count(inRepo.length, "spec")}`}
+                    placeholder="Search specs"
                     value={search}
                     onChange={setSearch}
                   />
-                  <Select
-                    aria-label="Repo"
-                    options={[
-                      { value: "", label: "All repos" },
-                      ...repos.map((label) => ({ value: label, label })),
-                    ]}
-                    value={repo}
-                    onChange={setRepo}
+                  <DropdownMenu
+                    align="end"
+                    trigger={
+                      <Button size="sm" iconEnd="chevron-down">
+                        {repo || "All repos"}
+                      </Button>
+                    }
+                    items={["", ...repos].map((value) => ({
+                      label: value || "All repos",
+                      checked: value === repo,
+                      onSelect: () => setRepo(value),
+                    }))}
                   />
                 </search>
               </header>
-              {showReview && (
-                <div className="view-switch">
-                  <SegmentedControl
-                    label="Show"
-                    value={view}
-                    onChange={setView}
-                    options={[
-                      { value: "specs", label: "Specs" },
-                      { value: "review", label: `Review · ${changes.length}` },
-                    ]}
+              <div className="spec-list">
+                {scene === "repo-error" && (
+                  <p className="stale-note" role="status">
+                    <Icon name="info" size={14} />
+                    example/garden couldn’t be read. Showing the last copy.
+                  </p>
+                )}
+                {words && shown.length > 0 && (
+                  <p className="results">
+                    {shown.length} of {count(inRepo.length, "spec")}
+                  </p>
+                )}
+                {waiting.length > 0 && (
+                  <Rows
+                    title={words ? "Changes found" : "Needs review"}
+                    progress={
+                      words ? undefined : { done: total - remaining, total }
+                    }
+                    list={waiting}
+                    words={words}
+                    open={open}
+                    review={review}
                   />
-                </div>
-              )}
-              <div
-                className={`library ${showReview ? "has-review" : ""} ${view === "review" && showReview ? "show-review" : ""}`}
-              >
-                <div className="spec-list">
-                  {scene === "repo-error" && (
-                    <InlineAlert
-                      tone="warning"
-                      title="Some repos couldn’t be read"
-                    >
-                      example/garden couldn’t be reached. Showing the last copy.
-                    </InlineAlert>
-                  )}
-                  {words && shown.length > 0 && (
-                    <p className="results">
-                      {shown.length} of {count(inRepo.length, "spec")}
-                    </p>
-                  )}
-                  {waiting.length > 0 && (
-                    <Rows
-                      title={words ? "Changes found" : "Needs review"}
-                      list={waiting}
-                      words={words}
-                      open={open}
-                    />
-                  )}
-                  {current.length > 0 && (
-                    <Rows
-                      title={words ? "Specs found" : "Library"}
-                      list={current}
-                      words={words}
-                      open={open}
-                    />
-                  )}
-                  {shown.length === 0 && (
-                    <EmptyState
-                      icon="search"
-                      title={
-                        words ? "No matching specs" : "No specs in this repo"
-                      }
-                      actions={
-                        words && (
-                          <Button onClick={() => setSearch("")}>
-                            Clear search
-                          </Button>
-                        )
-                      }
-                    >
-                      {words
-                        ? "Search for another word or choose a different repo."
-                        : "Choose another repo to keep browsing."}
-                    </EmptyState>
-                  )}
-                </div>
-                {showReview && (
-                  <Review batches={batches} pending={changes} start={start} />
+                )}
+                {current.length > 0 && (
+                  <Rows
+                    title={words ? "Specs found" : "Library"}
+                    list={current}
+                    words={words}
+                    open={open}
+                    review={review}
+                  />
+                )}
+                {shown.length === 0 && (
+                  <EmptyState
+                    icon="search"
+                    title={
+                      words ? "No matching specs" : "No specs in this repo"
+                    }
+                    actions={
+                      words && (
+                        <Button onClick={() => setSearch("")}>
+                          Clear search
+                        </Button>
+                      )
+                    }
+                  >
+                    {words
+                      ? "Search for another word or choose a different repo."
+                      : "Choose another repo to keep browsing."}
+                  </EmptyState>
                 )}
               </div>
             </>
