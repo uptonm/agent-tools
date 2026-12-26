@@ -109,7 +109,7 @@ const entries: readonly OwnEntry[] = [
       "what the owner's agents and machines did, what failed and what waits",
     icon: "activity",
     readsShow:
-      "what all your agents and machines did, and the words they sent to change something, which you may not have read, also in services that are off here",
+      "what all your agents and machines did, and on Allow the words they sent to change something, which you may not have read, also in services that are off here",
     tools: () => activityTools,
   },
 ];

@@ -12,12 +12,14 @@ import {
   ne,
   notInArray,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
+import { statusNow } from "./approvals";
 import { db } from "./client";
 import { activity, type Via } from "./schema/activity";
 import { agents } from "./schema/agents";
-import { type ApprovalStatus, approvals } from "./schema/approvals";
+import { approvals } from "./schema/approvals";
 import { machines } from "./schema/machines";
 
 const KEPT_DAYS = 30;
@@ -116,17 +118,30 @@ export const OUTCOMES = [
 ] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
-/** Of the request that a call made: it ran, or it's about to. */
-const APPROVED: ApprovalStatus[] = ["running", "done", "unknown"];
-
 /** A request that was denied, ran out of time or was cancelled never ran, so it failed. */
 const outcome = sql<Outcome>`case
   when ${activity.errorCode} is null then 'done'
   when ${activity.errorCode} = 'unfinished' then 'unfinished'
-  when ${activity.errorCode} = 'approval_required' and ${approvals.status} = 'waiting' then 'waiting'
-  when ${activity.errorCode} = 'approval_required' and ${inArray(approvals.status, APPROVED)} then 'approved'
+  when ${activity.errorCode} = 'approval_required' and ${statusNow} = 'waiting' then 'waiting'
+  when ${activity.errorCode} = 'approval_required' and ${statusNow} in ('running', 'done', 'unknown') then 'approved'
   else 'failed'
 end`;
+
+/** Where a call is in the list. Two can be from the same moment, so the time alone doesn't say it. */
+type Place = SQL;
+
+/** The place of one of this user's calls. Undefined when there's no such call, or not any more. */
+export async function placeOf(
+  userId: string,
+  id: string,
+): Promise<Place | undefined> {
+  const [call] = await db()
+    // As text, because the database counts smaller steps than a millisecond.
+    .select({ at: sql<string>`${activity.createdAt}::text` })
+    .from(activity)
+    .where(and(eq(activity.userId, userId), eq(activity.id, id)));
+  return call && sql`(${call.at}::timestamptz, ${id}::uuid)`;
+}
 
 /** Which calls to list. */
 export interface Wanted {
@@ -141,19 +156,20 @@ export interface Wanted {
   outcome?: Outcome | undefined;
   /** Only those from then on. */
   since?: Date | undefined;
-  /** Only those up to then, with the ones in that same millisecond. */
-  until?: Date | undefined;
+  /** Only those that come after this one in the list. */
+  after?: Place | undefined;
   most?: number | undefined;
 }
 
 /** The last calls that are wanted, 100 of them unless `most` says otherwise. */
 export function listCalls(
   userId: string,
-  { via, notOf, of, agentId, since, until, most = 100, ...wanted }: Wanted = {},
+  { via, notOf, of, agentId, since, after, most = 100, ...wanted }: Wanted = {},
 ) {
   return db()
     .select({
       id: activity.id,
+      machineId: activity.machineId,
       machine: machines.name,
       agentId: activity.agentId,
       agent: agents.name,
@@ -165,7 +181,7 @@ export function listCalls(
       errorCode: activity.errorCode,
       errorMessage: activity.errorMessage,
       approvalId: activity.approvalId,
-      approval: approvals.status,
+      approval: statusNow,
       durationMs: activity.durationMs,
       createdAt: activity.createdAt,
     })
@@ -187,11 +203,10 @@ export function listCalls(
         agentId === undefined ? undefined : eq(activity.agentId, agentId),
         wanted.outcome && eq(outcome, wanted.outcome),
         since && gte(activity.createdAt, since),
-        // The database counts smaller steps than a millisecond, and a caller only sees those.
-        until && lt(activity.createdAt, new Date(until.getTime() + 1)),
+        after && sql`(${activity.createdAt}, ${activity.id}) < ${after}`,
       ),
     )
-    .orderBy(desc(activity.createdAt))
+    .orderBy(desc(activity.createdAt), desc(activity.id))
     .limit(most);
 }
 

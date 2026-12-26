@@ -1,10 +1,10 @@
 {
   "access": ["auth/caller", "auth/mcp-address", "toolboxes"],
   "activity": [
+    "access/may-call",
     "calls/run-tool",
     "db/activity",
     "db/agents",
-    "db/approvals",
     "toolboxes"
   ],
   "approvals": [

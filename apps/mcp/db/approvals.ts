@@ -63,6 +63,19 @@ const isWaiting = and(
   gt(approvals.createdAt, ago(HOURS_TO_DECIDE, "hours")),
 );
 
+/** Its time to decide is over, though it may still be saved as `waiting`. */
+const isOver = sql`${approvals.status} = 'waiting' and ${approvals.createdAt} <= ${ago(HOURS_TO_DECIDE, "hours")}`;
+
+/** The server stopped before its end was saved. */
+const isLost = sql`${approvals.status} = 'running' and ${approvals.changedAt} < ${ago(MINUTES_TO_RUN, "minutes")}`;
+
+/** Where a request stands now, also when `tidyRequests` hasn't saved that yet. For whoever only looks. */
+export const statusNow = sql<ApprovalStatus | null>`case
+  when ${isOver} then 'expired'
+  when ${isLost} then 'unknown'
+  else ${approvals.status}
+end`;
+
 type What = "input" | "result" | "question";
 
 /** The agent and tool are part of it, so a row that somebody changed doesn't open. */
@@ -476,25 +489,15 @@ export async function cancelRequests(
 
 /** Ends what ran out, and deletes what nobody needs any more. */
 export async function tidyRequests(): Promise<void> {
-  const { status, createdAt, changedAt, fetchedAt } = approvals;
+  const { status, changedAt, fetchedAt } = approvals;
   await db()
     .update(approvals)
     .set({ status: "expired", ...NOTHING_LEFT, changedAt: now })
-    .where(
-      and(
-        eq(status, "waiting"),
-        sql`${createdAt} <= ${ago(HOURS_TO_DECIDE, "hours")}`,
-      ),
-    );
+    .where(isOver);
   await db()
     .update(approvals)
     .set({ status: "unknown", changedAt: now })
-    .where(
-      and(
-        eq(status, "running"),
-        sql`${changedAt} < ${ago(MINUTES_TO_RUN, "minutes")}`,
-      ),
-    );
+    .where(isLost);
   await db()
     .update(approvals)
     .set({ ...NOTHING_LEFT, encryptedResult: null })

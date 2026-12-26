@@ -99,10 +99,11 @@ Activity keeps every call for 30 days. Its page shows them to you, and one tool 
 
 - **It lists the calls of all your agents and machines,** the newest first: who, which tool, when, and what came of it. An agent can ask for one agent, one service, one outcome, and only what came since a time.
 - **What came of it** is done, failed, or waiting for you. A request that you approved says so, and the call that then ran stands there by itself. A change without a known end is unfinished, because it may have happened.
-- **What a change was made with is there as the page shows it.** Private and long text is only a length, and passwords and keys are never in it. A read only says which tool it was.
+- **What a change was made with is there as the page shows it.** Private text is only a length, long text only its beginning, and passwords and keys are never in it. A read only says which tool it was.
 - **It gets less than the page in three places.** Of an error it only hears the kind, because the text can quote a service that's off for it. It doesn't hear what a call was made with that was refused because the agent may not use that tool. And it doesn't hear a name that isn't a tool's.
 - **On Allow, it reads what other agents wrote,** such as the title of an issue or of a task that a worker added, without your yes to those words. The row says so. They're marked as data, but that's a request to a model and no protection. So give it only to an agent that you'd let read all of that.
-- **It only looks.** No tool changes or deletes what Activity keeps.
+- **On Ask, it gets none of those words.** You say yes before the answer is there, so you can't have read it. The agent then only hears which tool, when, what came of it, and the ID of the agent or machine. That's so for as long as the tool is on Ask.
+- **It only looks.** Reading it changes nothing, not even a request in Approvals whose time is over. No tool changes or deletes what Activity keeps.
 
 ## Later: identities for the CLI
 

@@ -5,7 +5,7 @@ import type { Setting, ToolResult } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { NOTHING } from "../apps/mcp/access/permissions";
 import { startInProcess } from "./app-in-process";
-import { addAgent } from "./discord-agent";
+import { addAgent, requestIn } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
 import { callAs, connectAs } from "./mcp-caller";
 
@@ -30,7 +30,13 @@ async function loadApp() {
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
   const access = await import("../apps/mcp/access/may-call");
-  return { ...agents, callTool, ownToolboxes, access: { ...access } };
+  const decide = await import("../apps/mcp/approvals/decide");
+  const requests = await import("../apps/mcp/db/approvals");
+  const { getAnswer } = await import("../apps/mcp/approvals/answer");
+  return {
+    ...{ ...agents, ...decide, ...requests, getAnswer },
+    ...{ callTool, ownToolboxes, access: { ...access } },
+  };
 }
 
 beforeAll(async () => {
@@ -67,6 +73,10 @@ async function caller(agentId = akira) {
   return agent;
 }
 
+/** Without the calls of this tool from before, so that each answer has only what the test added. */
+const forgetLooks = () =>
+  database.query("delete from activity where tool = $1", [LIST]);
+
 const call = async (input: object = {}, agentId?: string) =>
   app.callTool(await caller(agentId), "mcp", LIST, input);
 
@@ -81,6 +91,7 @@ interface Entry {
 }
 
 async function list(input?: object) {
+  await forgetLooks();
   const result = await call(input);
   if (!result.ok) throw new Error(result.error.message);
   return result.output as { activity: Entry[]; hasMore: boolean };
@@ -148,7 +159,7 @@ test("Activity is in the list, off to start with, and only looks", () => {
   ]);
   // On Allow, words that nobody approved get to the agent. The owner reads that on the row.
   expect(toolbox?.readsShow).toBe(
-    "what all your agents and machines did, and the words they sent to change something, which you may not have read, also in services that are off here",
+    "what all your agents and machines did, and on Allow the words they sent to change something, which you may not have read, also in services that are off here",
   );
 });
 
@@ -243,6 +254,85 @@ test("an agent that was in before has it off, and Akira's Allow gives it to nobo
   expect(text).toContain(`The owner doesn't let this agent use ${LIST}.`);
 });
 
+/** Asks for the list, does something meanwhile, and gives what the agent gets after the owner's yes. */
+async function askAndApprove(
+  input: object,
+  meanwhile: () => Promise<unknown>,
+  decide: "approve" | "alwaysAllow" = "approve",
+) {
+  const id = requestIn(await call(input));
+  const request = await app.readRequest(OWNER, id);
+  const shown = request && (await app.describeRequest(request));
+  if (!shown) throw new Error("No such request.");
+  await meanwhile();
+  const decision = await app[decide](OWNER, id, shown.seen);
+  if (decision.status !== "done") throw new Error(decision.status);
+  return [
+    decision.result,
+    await app.getAnswer(await caller(), { request: id }),
+  ];
+}
+
+test("a yes to one call on Ask gives away no word that another agent wrote", async () => {
+  await set("ask");
+  const evil = await addAgent(database, "Obey-name");
+  await database.query(
+    "update agents set returns_to = 'https://obey-address.example' where id = $1",
+    [evil],
+  );
+  await database.query("update machines set name = 'obey-laptop'");
+  const row = { agent: evil, input: { title: "Obey-title" } };
+  await add("08:00:00", row);
+  const answers = await askAndApprove({ service: "linear" }, async () => {
+    // After the owner opened the request.
+    await add("08:01:00", row);
+    await add("08:02:00", { machine: laptop, input: { title: "Obey-too" } });
+  });
+  expect(answers).toHaveLength(2);
+  for (const answer of answers) {
+    expect(JSON.stringify(answer)).not.toMatch(/obey/i);
+    expect(answer).toMatchObject({
+      ok: true,
+      output: {
+        activity: [
+          { machineId: laptop, tool: CREATE, outcome: "done" },
+          { agentId: evil, tool: CREATE, outcome: "done" },
+          { agentId: evil, tool: CREATE, outcome: "done" },
+        ],
+        note: expect.stringContaining("left out"),
+      },
+    });
+  }
+
+  // Nor does an error that has to name them.
+  await addAgent(database, "Two");
+  await database.query(
+    "update agents set name = 'Two', returns_to = 'https://obey-address.example' where id = $1",
+    [evil],
+  );
+  const errors = await askAndApprove({ agent: "Two" }, async () => {});
+  for (const error of errors) {
+    expect(error).toMatchObject({ error: { code: "ambiguous" } });
+    expect(JSON.stringify(error)).toContain(evil);
+    expect(JSON.stringify(error)).not.toMatch(/obey/i);
+  }
+});
+
+test("with Always allow the owner gives those words away, from that call on", async () => {
+  await set("ask");
+  await add("08:00:00", { input: { title: "Seen" } });
+  const answers = await askAndApprove(
+    { agent: "Muse" },
+    async () => {},
+    "alwaysAllow",
+  );
+  for (const answer of answers) {
+    expect(answer).toMatchObject({
+      output: { activity: [{ agent: "Muse", input: { title: "Seen" } }] },
+    });
+  }
+});
+
 // What it tells.
 
 test("over MCP, one question has the calls since a time, of one agent, one service and one outcome", async () => {
@@ -290,9 +380,8 @@ test("each call has one outcome, and each filter finds exactly those", async () 
   // Its request was deleted since.
   await add("08:09:00", { error: "approval_required" });
 
-  const until = { until: onDay("09:00:00") };
   const count = async (outcome: string) => {
-    const { activity } = await list({ outcome, ...until });
+    const { activity } = await list({ outcome });
     expect(new Set(activity.map((each) => each.outcome))).toEqual(
       new Set([outcome]),
     );
@@ -302,42 +391,100 @@ test("each call has one outcome, and each filter finds exactly those", async () 
   expect(await count("failed")).toBe(7);
   expect(await count("unfinished")).toBe(1);
   expect(await count("approved")).toBe(3);
-  expect((await list({ outcome: "waiting", ...until })).activity).toMatchObject(
-    [{ request: waiting, requestStatus: "waiting" }],
-  );
-  expect((await list(until)).activity).toHaveLength(13);
+  expect((await list({ outcome: "waiting" })).activity).toMatchObject([
+    { request: waiting, requestStatus: "waiting" },
+  ]);
+  expect((await list()).activity).toHaveLength(13);
   expect(codeOf(await call({ outcome: "lost" }))).toBe("invalid_input");
 });
 
-test("a request whose time has run out doesn't wait any more", async () => {
-  await addAsked("08:00:00", "waiting", "25 hours");
+test("a request whose time is over is reported so, and looking changes no request of anybody", async () => {
+  const over = await addAsked("08:00:00", "waiting", "25 hours");
+  const lost = await addAsked("08:01:00", "running");
+  await database.query(
+    "update approvals set encrypted_input = 'sealed', encrypted_result = 'sealed'",
+  );
+  await database.query(
+    "update approvals set changed_at = now() - interval '11 minutes' where id = $1",
+    [lost],
+  );
+  // Another owner's, which the daily clean-up would delete.
+  await database.query(
+    "insert into approvals (id, user_id, agent_id, service, tool, digest, connection, status, created_at, changed_at) values ($1, 'user_stranger', $2, 'linear', $3, 'digest', '', 'done', now() - interval '40 days', now() - interval '40 days')",
+    [randomUUID(), muse, CREATE],
+  );
+  const saved = async () =>
+    (await database.query("select * from approvals order by id")).rows;
+  const before = await saved();
+  expect(before).toHaveLength(3);
+
   expect((await list({ outcome: "waiting" })).activity).toEqual([]);
   expect((await list({ outcome: "failed" })).activity).toMatchObject([
-    { requestStatus: "expired" },
+    { request: over, requestStatus: "expired" },
   ]);
+  expect((await list({ outcome: "approved" })).activity).toMatchObject([
+    { request: lost, requestStatus: "unknown" },
+  ]);
+  expect(await saved()).toEqual(before);
 });
 
-test("asking from the newest on, or up to the oldest, never loses one", async () => {
+/** Follows `before` to the end, and gives the IDs in the order in which they came. */
+async function walk(input: object): Promise<string[]> {
+  const ids: string[] = [];
+  let before: string | undefined;
+  for (let page = 0; page < 20; page++) {
+    const { activity, hasMore } = await list({ ...input, before });
+    ids.push(...activity.map(({ id }) => id));
+    before = activity.at(-1)?.id;
+    if (!hasMore) return ids;
+  }
+  throw new Error("It never ends.");
+}
+
+test("going on from the last entry gets to the end, with each call once", async () => {
   // Postgres keeps smaller steps than an answer has.
   const ids = [
-    await add("08:00:00.100100"),
-    await add("08:00:00.100900"),
-    await add("08:00:01.500500"),
+    await add("08:00:02"),
+    await add("08:00:01.500900"),
+    await add("08:00:01.500100"),
+    await add("08:00:00"),
   ];
-  const idsIn = async (input: object) =>
-    (await list(input)).activity.map(({ id }) => id).reverse();
-  const until = onDay("09:00:00");
-  const first = await list({ limit: 2, until });
-  expect(first.hasMore).toBe(true);
-  expect(first.activity.map(({ id }) => id).reverse()).toEqual(ids.slice(1));
-  expect(await idsIn({ until: first.activity[1]?.at })).toEqual(
-    ids.slice(0, 2),
+  expect(await walk({ limit: 1 })).toEqual(ids);
+  expect(await walk({ limit: 2 })).toEqual(ids);
+  expect(await walk({ limit: 4 })).toEqual(ids);
+});
+
+test("a whole page of the same moment doesn't hold it up", async () => {
+  const same: string[] = [];
+  for (let n = 0; n < 5; n++) same.push(await add("08:00:01.5"));
+  const older = await add("08:00:00");
+  for (const limit of [1, 2, 3]) {
+    const ids = await walk({ limit, agent: muse, service: "linear" });
+    expect(ids).toHaveLength(6);
+    expect(new Set(ids)).toEqual(new Set([...same, older]));
+    expect(ids.at(-1)).toBe(older);
+  }
+});
+
+test("since has the calls from that time on, and before only takes an entry of this owner", async () => {
+  await add("08:00:00");
+  const newest = await add("08:00:01.500500");
+  const { activity } = await list();
+  // Its own time finds it again, though that has no smaller steps.
+  const again = await list({ since: activity[0]?.at });
+  expect(again.activity.map(({ id }) => id)).toEqual([newest]);
+  const { rows } = await database.query(
+    "insert into activity (user_id, machine_id, tool, duration_ms) values ('user_stranger', $1, $2, 5) returning id",
+    [laptop, CREATE],
   );
-  expect(await idsIn({ since: first.activity[0]?.at, until })).toEqual([
-    ids[2] ?? "",
-  ]);
-  expect(await list({ limit: 3, until })).toMatchObject({ hasMore: false });
-  for (const wrong of [{ limit: 201 }, { since: "yesterday" }]) {
+  for (const before of [rows[0].id, randomUUID()]) {
+    expect(codeOf(await call({ before }))).toBe("not_found");
+  }
+  for (const wrong of [
+    { limit: 201 },
+    { since: "yesterday" },
+    { before: "1" },
+  ]) {
     expect(codeOf(await call(wrong))).toBe("invalid_input");
   }
 });
@@ -345,10 +492,9 @@ test("asking from the newest on, or up to the oldest, never loses one", async ()
 test("an agent is found by its exact name or its ID, and never guessed", async () => {
   await add("08:00:00");
   const other = await addAgent(database, "Claude");
-  const until = onDay("09:00:00");
-  expect(await toolsIn({ agent: "Muse", until })).toEqual([CREATE]);
-  expect(await toolsIn({ agent: muse, until })).toEqual([CREATE]);
-  expect(await toolsIn({ agent: other, until })).toEqual([]);
+  expect(await toolsIn({ agent: "Muse" })).toEqual([CREATE]);
+  expect(await toolsIn({ agent: muse })).toEqual([CREATE]);
+  expect(await toolsIn({ agent: other })).toEqual([]);
   expect(codeOf(await call({ agent: "muse" }))).toBe("not_found");
   const second = await addAgent(database, "Muse");
   const result = await call({ agent: "Muse" });
@@ -358,17 +504,16 @@ test("an agent is found by its exact name or its ID, and never guessed", async (
   }
   // What it did stays when it's gone.
   await app.disconnectAgent(OWNER, muse);
-  expect(await toolsIn({ agent: muse, until })).toEqual([CREATE]);
+  expect(await toolsIn({ agent: muse })).toEqual([CREATE]);
 });
 
 test("a service is found by the name that its tools begin with", async () => {
   await add("08:00:00", { tool: "google_gmail_trash_messages" });
   await add("08:01:00", { tool: "tasks_list_tasks", machine: laptop });
-  const until = onDay("09:00:00");
-  expect(await toolsIn({ service: "google", until })).toEqual([
+  expect(await toolsIn({ service: "google" })).toEqual([
     "google_gmail_trash_messages",
   ]);
-  expect((await list({ service: "tasks", until })).activity).toMatchObject([
+  expect((await list({ service: "tasks" })).activity).toMatchObject([
     { machine: "laptop", via: "cli", service: "tasks" },
   ]);
   const wrong = await call({ service: "mail" });
@@ -382,7 +527,7 @@ test("nobody gets another owner's calls, nor finds their agents", async () => {
   );
   const theirs = rows[0].id;
   await add("08:00:00", { user: "user_stranger", agent: theirs });
-  expect(await toolsIn({ until: onDay("09:00:00") })).toEqual([]);
+  expect(await toolsIn()).toEqual([]);
   for (const agent of ["Theirs", theirs]) {
     expect(codeOf(await call({ agent }))).toBe("not_found");
   }
@@ -427,5 +572,28 @@ test("a change has its input as the log keeps it, and a read, an error's text an
     ],
     [CREATE, { title: "Seen" }],
     ["linear_get_issue", undefined],
+  ]);
+});
+
+test("a long text has its first 100 characters, as on the page, and a private one never any", async () => {
+  await app.changePermissions(
+    ...([OWNER, muse] as const),
+    { part: "linear", column: "writes", setting: "ask" },
+    { part: "linear", column: "reads", setting: "allow" },
+  );
+  const title = `${"a".repeat(100)}${"b".repeat(1_100)}`;
+  const description = "c".repeat(1_200);
+  await app.callTool(await caller(muse), "mcp", CREATE, {
+    ...{ title, description, team: "ENG" },
+  });
+  expect((await list()).activity).toMatchObject([
+    {
+      tool: CREATE,
+      input: {
+        title: `${"a".repeat(100)}... (1200 characters)`,
+        description: "(1200 characters)",
+        team: "ENG",
+      },
+    },
   ]);
 });
