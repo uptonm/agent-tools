@@ -386,7 +386,13 @@ beforeEach(async () => {
   discoverMachines = () => destinations;
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
-    ...["activity", "approvals", "machine_cordons", "queue_machines"],
+    ...[
+      "activity",
+      "approvals",
+      "machine_cordons",
+      "queue_machines",
+      "queue_power_signals",
+    ],
     ...["repo_texts", "repo_looks", "repo_folders"],
   ]) {
     await database.query(`delete from ${table}`);
@@ -5882,6 +5888,59 @@ test("an unregistered link does not hide a fully cordoned queue fleet", async ()
     "Travel laptop",
     "Workshop",
   ]);
+});
+
+test("power reports gate the laptop, and only an explicit unavailable report asks for a checkpoint", async () => {
+  const { pairPowerHelper, saveCordon, savePowerReport } = await import(
+    "../apps/mcp/db/cordons"
+  );
+  const { server, laptop } = await testFleet();
+  const environment = laptop.environmentId;
+  const destination = { environment, name: laptop.label };
+  const tokenHash = "ab".repeat(32);
+  const helper = { userId: OWNER, environment, tokenHash };
+  await pairPowerHelper(OWNER, environment, tokenHash);
+  for (let index = 0; index < 3; index++) issue(`Run checks ${index}`);
+  const task = issue("Repair latch");
+  expect(await startPlan()).toBe("done");
+  expect((await firstOf(task))?.workerRun ?? null).toBeNull();
+
+  expect(await savePowerReport(helper, true)).toBe(true);
+  await look();
+  const original = await runOf(task);
+  expect(original.startEnvironment).toBe(environment);
+  const worker = server.state.threads.find(({ id }) =>
+    original.workerRun?.endsWith(`/${id}`),
+  );
+  if (!worker) throw new Error("Missing fake worker.");
+
+  await database.query(
+    "update queue_power_signals set available_until = now() - interval '1 second'",
+  );
+  await look();
+  expect(worker.items.at(-1)?.text).not.toContain("Report the checkpoint");
+  expect((await runOf(task)).state).toBe("works");
+
+  expect(await savePowerReport(helper, false)).toBe(true);
+  await look();
+  expect(worker.items.at(-1)?.text).toContain("Report the checkpoint");
+  expect((await runOf(task)).workerRun).toBe(original.workerRun);
+  expect(await savePowerReport(helper, false)).toBe(false);
+
+  await saveCordon(OWNER, destination, true);
+  expect(await savePowerReport(helper, true)).toBe(true);
+  expect(
+    (await app.overview(OWNER)).capacityByMachine.find(
+      ({ id }) => id === environment,
+    ),
+  ).toMatchObject({ cordoned: true, powerMissing: false });
+  await pairPowerHelper(OWNER, environment, null);
+  expect(await savePowerReport(helper, true)).toBeUndefined();
+  expect(
+    (await app.overview(OWNER)).capacityByMachine.find(
+      ({ id }) => id === environment,
+    ),
+  ).toMatchObject({ cordoned: true, powerMissing: true });
 });
 
 test("drain holds a place until the worker yields with a pushed checkpoint and resumes the same thread", async () => {

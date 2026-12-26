@@ -267,6 +267,13 @@
       "when": 1798315782107,
       "tag": "0037_queue_machine_capacity_and_checkpoints",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798316654898,
+      "tag": "0038_worker_power_helper",
+      "breakpoints": true
     }
   ]
 }

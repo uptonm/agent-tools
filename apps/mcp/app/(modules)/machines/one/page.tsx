@@ -32,6 +32,7 @@ import {
   drainWorkerMachine,
   registerWorkerMachine,
   revoke,
+  savePowerHelper,
   setCordon,
   signOutEverything,
   signOutUnnamed,
@@ -264,6 +265,38 @@ function On({
           </div>
         </TitledCard>
       )}
+      {environment &&
+        places &&
+        !places.primary &&
+        places.capacity !== undefined && (
+          <TitledCard title="Power helper">
+            <div className={styles.add}>
+              <form action={savePowerHelper}>
+                <input type="hidden" name="environment" value={environment} />
+                <Field
+                  label="Pairing code"
+                  help="The helper prints this at installation."
+                >
+                  <TextField name="pairing" required />
+                </Field>
+                <SubmitButton working="Pairing">
+                  {places.powerPaired
+                    ? "Replace helper sign-in"
+                    : "Pair power helper"}
+                </SubmitButton>
+              </form>
+              {places.powerPaired && (
+                <form action={savePowerHelper}>
+                  <input type="hidden" name="environment" value={environment} />
+                  <input type="hidden" name="pairing" value="" />
+                  <SubmitButton working="Signing out">
+                    Sign out helper
+                  </SubmitButton>
+                </form>
+              )}
+            </div>
+          </TitledCard>
+        )}
       {count > 0 && (
         <section>
           <SectionHeader title="Who's on it" count={count} />
