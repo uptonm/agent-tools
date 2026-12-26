@@ -2261,7 +2261,9 @@ test("a second reader reads the pull request, and then the queue merges exactly 
     "Only read, and don't install or run any of it.",
     "never read that on the author's branch",
     "on the main branch, or the way that this text says next.",
-    "and the task doesn't ask for that, it's wrong",
+    "If the pull request changes what the repo's checks do, and the task doesn't ask for that, it's wrong",
+    "A change to a spec is right when it only says what this pull request makes true",
+    "Any other change to a spec that the task doesn't ask for is wrong",
     `${task.identifier} Fix the gate\n\nHow to: Fix the gate`,
   ]) {
     expect(text).toContain(part);
