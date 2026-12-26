@@ -23,7 +23,7 @@ A worker is an agent that does one task on a machine of yours. Today T3 Code run
 
 Open a T3 Code destination on Machines and press **Cordon machine** to stop new work there. Work that already started can finish. Its sign-ins still work and the machine stays cordoned until you press **Uncordon machine**. You can give a proxy agent the same control with `machines_set_cordon`. The tool starts Off for every agent and uses the usual Off, Ask and Allow settings.
 
-T3 Code destinations keep their cordons by environment ID, even if they change names. Give the MCP tool both the name and the environment ID from Machines. An approval still names that same destination if the labels change while it waits.
+T3 Code destinations keep their cordons by environment ID, even if they change names. Give the MCP tool both the name and the environment ID from Machines. You can also give it the exact name first to find its IDs. An approval still names that same destination if the labels change while it waits.
 
 The queue and Agent Tools' T3 Code launch and send tools check the cordon at dispatch. The queue can use a reachable linked T3 Code machine with write access and the project's repo and model, including when the connected machine lacks either. If a launch may already have reached a machine, its reserved place comes first and the queue looks for that worker there before retrying. A launch that T3 Code definitively refused releases its reservation once every attempt was refused. An unsent launch that waits for a cordoned machine gives its place to other eligible work. Further starts for the same repo and model stay in line while the waiting plan is active. Tasks names the cordoned destinations, and uncordoning makes the queue look again.
 

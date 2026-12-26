@@ -1311,9 +1311,10 @@ test("a renamed destination keeps its cordon when another machine reuses its lab
   expect(await isCordoned(OWNER, renamed)).toBe(true);
   expect(await isCordoned(OWNER, reused)).toBe(false);
   destinations = [one, { ...two, name: "Boris" }];
-  expect(
-    errorOf(await asMuse(tool, { machine: "Boris", cordoned: false })),
-  ).toBe("invalid_input");
+  const missing = await asMuse(tool, { machine: "Boris", cordoned: false });
+  expect(errorOf(missing)).toBe("invalid_input");
+  if (missing.ok) throw new Error("The tool accepted the missing ID.");
+  expect(missing.error.message).toContain("Matching IDs: one, two.");
   ok(
     await asMuse(tool, {
       machine: "Boris",
@@ -2890,9 +2891,8 @@ async function reported(number = 3, title = "Fix the gate") {
   return { ...sent, reader: await readerOf(sent.task) };
 }
 
-test("a reader waits for a cordoned peer's model while the primary starts independent work", async () => {
+async function connectWorkerMachines() {
   const { withTokens } = await import("../apps/mcp/connect/oauth-tokens");
-  const { saveCordon } = await import("../apps/mcp/db/cordons");
   t3 = serveFakeT3Code();
   const server = t3;
   const address = { address: T3_CODE_ADDRESS };
@@ -2916,26 +2916,36 @@ test("a reader waits for a cordoned peer's model while the primary starts indepe
     { id: ENVIRONMENT, name: "workshop", canStart: true },
     { id: peer.environmentId, name: peer.label, canStart: true },
   ];
-  const mainModel = "claude-haiku-5-5";
-  const peerModel = "claude-opus-5-6";
-  const modelA = `claudeAgent/${mainModel}`;
-  const modelB = `claudeAgent/${peerModel}`;
   server.state.instead = (_, request) => {
-    const tool = request.headers.get("mcp-name");
-    const respond = (structuredContent: unknown) =>
-      Response.json({
-        jsonrpc: "2.0",
-        id: 1,
-        result: { structuredContent },
-      });
-    if (tool === "t3_project_list") {
-      return respond({
+    if (request.headers.get("mcp-name") === "t3_project_list") {
+      return t3Result({
         projects: [
           { id: PROJECT, repositoryIdentity: { canonicalKey: PICKED.repo } },
         ],
         nextCursor: null,
       });
     }
+  };
+  return { server, peer };
+}
+
+const t3Result = (structuredContent: unknown) =>
+  Response.json({
+    jsonrpc: "2.0",
+    id: 1,
+    result: { structuredContent },
+  });
+
+test("a reader waits for a cordoned peer's model while the primary starts independent work", async () => {
+  const { saveCordon } = await import("../apps/mcp/db/cordons");
+  const { server, peer } = await connectWorkerMachines();
+  const mainModel = "claude-haiku-5-5";
+  const peerModel = "claude-opus-5-6";
+  const modelA = `claudeAgent/${mainModel}`;
+  const modelB = `claudeAgent/${peerModel}`;
+  const responds = server.state.instead;
+  server.state.instead = (path, request) => {
+    const tool = request.headers.get("mcp-name");
     if (tool === "orchestrator_capabilities") {
       return request
         .clone()
@@ -2945,7 +2955,7 @@ test("a reader waits for a cordoned peer's model while the primary starts indepe
             params.arguments.environmentId === peer.environmentId
               ? peerModel
               : mainModel;
-          return respond({
+          return t3Result({
             runtimeMode: "auto",
             providers: [
               {
@@ -2957,6 +2967,7 @@ test("a reader waits for a cordoned peer's model while the primary starts indepe
           });
         });
     }
+    return responds?.(path, request);
   };
   await app.saveSettings(OWNER, { workers: 1, models: [modelA, modelB] });
   const target = { environment: peer.environmentId, name: peer.label };
@@ -2996,6 +3007,66 @@ test("a reader waits for a cordoned peer's model while the primary starts indepe
       .map(({ input }) => input.environmentId),
   ).toEqual([undefined, undefined, peer.environmentId]);
 });
+
+test.each([false, true])(
+  "a clear launch refusal tries the peer and fails the task only if it refuses too: %s",
+  async (peerRefuses) => {
+    const { server, peer } = await connectWorkerMachines();
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: ["claudeAgent/claude-haiku-5-5"],
+    });
+    const responds = server.state.instead;
+    const refused: unknown[] = [];
+    server.state.instead = (path, request) => {
+      if (request.headers.get("mcp-name") !== "t3_thread_launch")
+        return responds?.(path, request);
+      return request
+        .clone()
+        .json()
+        .then(({ params }) => {
+          const environment = params.arguments.environmentId;
+          if (environment && !peerRefuses) return undefined;
+          refused.push(environment ?? ENVIRONMENT);
+          return Response.json({
+            jsonrpc: "2.0",
+            id: 1,
+            result: {
+              isError: true,
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify({ code: "model_unavailable" }),
+                },
+              ],
+            },
+          });
+        });
+    };
+    const first = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    if (peerRefuses) {
+      expect(refused).toEqual([ENVIRONMENT, peer.environmentId]);
+      expect(await firstOf(first)).toMatchObject({
+        state: "failed",
+        report: expect.stringContaining(
+          "T3 Code can't use this model right now",
+        ),
+        startEnvironment: null,
+        pendingLaunches: 0,
+      });
+    } else {
+      expect(refused).toEqual([ENVIRONMENT]);
+      expect(await runOf(first)).toMatchObject({
+        state: "works",
+        workerRun: expect.stringMatching(/^boris\//),
+      });
+    }
+    expect(
+      server.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+    ).toHaveLength(peerRefuses ? 0 : 1);
+  },
+);
 
 test("a reserved launch recovers before a new reader takes the only place", async () => {
   await app.saveSettings(OWNER, { workers: 1 });

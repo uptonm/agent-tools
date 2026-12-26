@@ -27,6 +27,9 @@ interface Routing {
   releaseRefused(request: string, machine: WorkerMachine): Promise<boolean>;
 }
 
+/** The host refused the launch, and no other attempt may have arrived. */
+class LaunchRefused extends CannotStartHere {}
+
 /** Linked environments are optional even on a server that can launch locally. */
 async function peersOf(client: T3CodeClient, primary: WorkerMachine) {
   const peers = await linkedMachines(client).catch(() => []);
@@ -93,8 +96,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
           async afterRefusal(error) {
             if (!(await routing.releaseRefused(thread.requestId, machine)))
               throw new NotSure();
-            // An admitted launch can retry on another destination after a refusal.
-            throw new ToolError("upstream", error.message);
+            throw new LaunchRefused(error.code, error.message);
           },
         });
         return `${machine.id}/${started}`;
@@ -114,7 +116,11 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
                 (peer) => peer.id === machine.id,
               );
         return startOn(machine, () => {}, link?.launchLevel).catch((error) => {
-          if (error instanceof CannotStartHere) throw new NotSure();
+          if (
+            error instanceof CannotStartHere &&
+            !(error instanceof LaunchRefused)
+          )
+            throw new NotSure();
           throw error;
         });
       }
@@ -155,8 +161,9 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
             for (const name of error.machines) cordoned.add(name);
             continue;
           }
+          if (error instanceof CannotStartHere) continue;
           if (admitted || !(error instanceof ToolError)) throw error;
-          if (!(error instanceof CannotStartHere)) unavailable ??= error;
+          unavailable ??= error;
         }
       }
       if (cordoned.size > 0) throw new MachineCordoned([...cordoned]);

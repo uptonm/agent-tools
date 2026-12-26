@@ -209,7 +209,6 @@ test.each(["refused", "lost then refused", "lost alongside refusal"] as const)(
       status: "reachable",
       access: "auto",
     } as const;
-    fake.state.links = [peer];
     const text = "Start a task";
     const model = "claudeAgent/claude-haiku-5-5";
     const id = crypto.randomUUID();
@@ -278,6 +277,7 @@ test.each(["refused", "lost then refused", "lost alongside refusal"] as const)(
       pendingLaunches: sentPossibly ? 1 : 0,
     });
     fake.state.instead = undefined;
+    fake.state.links = [peer];
     await saveCordon(
       OWNER,
       { environment: ENVIRONMENT, name: "workshop" },
