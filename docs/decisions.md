@@ -4,6 +4,11 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 **Whoever hears a decision from Mike adds it here the same day,** changes the spec that it touches, and puts it on its Linear issue. Until Agent Tools has its own page for specs, this repo and Linear are the record. If they disagree, the newest line here counts.
 
+## December 26, 2026
+
+- **Agent Tools may read how much of each plan is left with T3 Code's own command, and the one-minute sign-in that the command makes for itself** (UPT-342). "Allow Home Connection to run the official t3 usage limits command … with its temporary one-minute orchestration:read session. No separate credential." He said it late on December 25, in Approvals. So no sign-in is saved for this, and the one that the command makes can only read.
+- **This repo is public, so GitHub's checks cost nothing.** He made it public after a security check that found no live key, and Akira passed it on. The full tests run on GitHub again, for every pull request and once more on `main` before each deploy.
+
 ## December 25, 2026
 
 - **Agent Tools has tools of its own for the agent that looks after the others, Akira** (UPT-340). They go through Off, Ask and Allow like every other tool. The first two read Approvals: everything that waits for him, and one of them in full. They start on Off, and he turns them on for Akira. No tool ever answers one, because an agent could say yes to its own call. This is the third exception to the rule that [no agent gets more through another](#identity-and-permissions): Akira reads words that nobody approved, also from services that are off for it. He said yes to that with the text of the task, which asks for the exact calls and texts. That specs which wait to be accepted are in the list too, that a secret is only there with its length, and that what's there now isn't in it, are Claude's picks. So is that on Ask he sees the whole answer first, Akira gets exactly that one, and until then hears only that it waits. So is that reading ends nothing that's over: his own page and the background do that. See [agent identities](specs/agent-identities.md#an-agent-that-reads-approvals).
