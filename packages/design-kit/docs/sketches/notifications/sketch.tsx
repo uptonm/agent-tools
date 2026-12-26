@@ -7,6 +7,7 @@ import {
   CountBadge,
   Dialog,
   Icon,
+  IconButton,
   PageHeader,
   SearchField,
   Select,
@@ -15,7 +16,14 @@ import {
 } from "@agent-tools/design-kit";
 import { useState } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
-import { type Event, events, type Reason, reasons } from "./events";
+import {
+  type Event,
+  events,
+  type Reason,
+  reasons,
+  type Sender,
+  senders,
+} from "./events";
 
 const reasonNames = Object.keys(reasons) as Reason[];
 const devices = [
@@ -23,21 +31,21 @@ const devices = [
     name: "Chrome",
     full: "Chrome on a Mac",
     isOn: true,
-    since: "Today, 00:29",
+    since: "Today, 18:35",
     icon: "laptop",
   },
   {
     name: "iPad",
     full: "iPad",
     isOn: true,
-    since: "Today, 00:29",
+    since: "Today, 18:35",
     icon: "phone",
   },
   {
     name: "iPhone",
     full: "iPhone",
     isOn: true,
-    since: "Last failed Dec 26, 00:29",
+    since: "Last failed Dec 26, 18:35",
     icon: "phone",
   },
   {
@@ -50,7 +58,15 @@ const devices = [
 ] as const;
 type Device = (typeof devices)[number];
 
-const outcomes = ["All outcomes", "Delivered", "Failed", "Opened"];
+const outcomes = [
+  "All outcomes",
+  "Delivered",
+  "Partial",
+  "Failed",
+  "Opened",
+  "Answered",
+  "Any failure",
+];
 const chips = ["All", ...reasonNames] as const;
 
 function ReasonChip({ reason }: { reason: Reason }) {
@@ -207,40 +223,43 @@ function PopupSettings({
   );
 }
 
-function targetsIPhone(event: Event) {
+function SenderMark({ sender }: { sender: Sender }) {
+  const { mark, provider } = senders[sender];
+  return (
+    <span className="sender">
+      <img src={`/providers/${mark}`} alt={provider} width="13" height="13" />
+      <span>{sender}</span>
+    </span>
+  );
+}
+
+function deliveryCount(event: Event) {
+  return event.status === "Failed" ? 0 : event.status === "Partial" ? 2 : 3;
+}
+
+function deviceFailed(event: Event, name: Device["name"]) {
   return (
     event.status === "Failed" ||
-    event.date === "Dec 24" ||
-    (event.date === "Dec 25" && event.minute < "23:54")
+    (event.status === "Partial" && name === "iPhone")
   );
 }
 
 function DeviceMarks({ event }: { event: Event }) {
-  const failed = event.status === "Failed";
-  const targeted = targetsIPhone(event);
   return (
     <div className="marks">
-      <span
-        title={`Chrome: ${event.status === "Opened" || event.status === "Answered" ? "opened" : "delivered"}`}
-      >
-        Chrome <Icon name="check" size={11} />
-      </span>
-      <span title="iPad: delivered">
-        iPad <Icon name="check" size={11} />
-      </span>
-      <span
-        className={failed ? "failed" : ""}
-        title={`iPhone: ${failed ? "subscription expired" : targeted ? "delivered" : "skipped"}`}
-      >
-        iPhone{" "}
-        {targeted ? <Icon name={failed ? "x" : "check"} size={11} /> : "–"}
-      </span>
+      <span className="tabular">{deliveryCount(event)}/3</span>
+      {event.status === "Partial" && (
+        <span className="failed">iPhone expired</span>
+      )}
+      {event.status === "Failed" && (
+        <span className="failed">Push unavailable</span>
+      )}
     </div>
   );
 }
 
 function EventRow({ event }: { event: Event }) {
-  const failed = event.status === "Failed";
+  const failed = event.status === "Failed" || event.status === "Partial";
   return (
     <li>
       <a
@@ -257,23 +276,21 @@ function EventRow({ event }: { event: Event }) {
         <time>{event.minute}</time>
         <ReasonChip reason={event.reason} />
         <strong className="event-title">{event.title}</strong>
-        <span className="agent">{event.agent}</span>
+        <span className="agent">
+          <SenderMark sender={event.agent} />
+        </span>
         <DeviceMarks event={event} />
-        <span className="sound">{event.sounded ? "Sounded" : "Silent"}</span>
+        <span className="sound">
+          {event.sounded ? (
+            <>
+              <Icon name="bell" size={12} /> Sounded
+            </>
+          ) : (
+            "–"
+          )}
+        </span>
         <span className={`outcome${failed ? " failed" : ""}`}>
-          <span className="outcome-text">{event.status}</span>
-          <span className="outcome-icon" role="img" aria-label={event.status}>
-            <Icon
-              name={
-                failed
-                  ? "x"
-                  : event.status === "Delivered"
-                    ? "check"
-                    : "external"
-              }
-              size={13}
-            />
-          </span>
+          {event.status}
         </span>
       </a>
     </li>
@@ -290,13 +307,14 @@ function EventLog({
   const [reason, setReason] = useState<(typeof chips)[number]>("All");
   const [outcome, setOutcome] = useState(outcomes[0] ?? "");
   const [search, setSearch] = useState("");
+  const [queryOpen, setQueryOpen] = useState(false);
   const source = empty ? [] : events;
   const filtered = source.filter(
     (event) =>
       (reason === "All" || event.reason === reason) &&
       (outcome === "All outcomes" ||
         event.status === outcome ||
-        (outcome === "Opened" && event.status === "Answered")) &&
+        (outcome === "Any failure" && deliveryCount(event) < 3)) &&
       `${event.title} ${event.agent} ${event.reason}`
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -323,7 +341,19 @@ function EventLog({
             </button>
           ))}
         </fieldset>
-        <div className="query">
+        <div className="phone-filter">
+          <IconButton
+            icon="search"
+            label={
+              queryOpen
+                ? "Hide search and outcome filters"
+                : "Show search and outcome filters"
+            }
+            size="sm"
+            onClick={() => setQueryOpen(!queryOpen)}
+          />
+        </div>
+        <div className={queryOpen ? "query query-open" : "query"}>
           <Select
             options={outcomes}
             value={outcome}
@@ -454,17 +484,7 @@ function DeliveryTrace({ event }: { event: Event }) {
         <span>Latency</span>
       </div>
       {devices.slice(0, 3).map((device: Device, index) => {
-        const failed = device.name === "iPhone" && event.status === "Failed";
-        if (device.name === "iPhone" && !targetsIPhone(event)) {
-          return (
-            <div key={device.name} className="trace-grid trace-group">
-              <time>{fromEvent(event, "00")}</time>
-              <strong>iPhone</strong>
-              <span>Skipped · No subscription</span>
-              <span>—</span>
-            </div>
-          );
-        }
+        const failed = deviceFailed(event, device.name);
         return (
           <div key={device.name} className="trace-group">
             <div className="trace-grid">
@@ -477,7 +497,11 @@ function DeliveryTrace({ event }: { event: Event }) {
               <time>{fromEvent(event, "01")}</time>
               <span />
               <span className={failed ? "failed" : ""}>
-                {failed ? "Failed · Subscription expired" : "Delivered"}
+                {failed
+                  ? event.status === "Partial"
+                    ? "Failed · Subscription expired"
+                    : "Failed · Push unavailable"
+                  : "Delivered"}
               </span>
               <span>{failed ? "0.8 s" : index === 0 ? "1.0 s" : "1.4 s"}</span>
             </div>
@@ -518,7 +542,12 @@ function EventDetail({
           </time>
         </div>
         <h2>{event.title}</h2>
-        <p>From {event.agent}</p>
+        <div>
+          <SenderMark sender={event.agent} />
+          <span className={deliveryCount(event) < 3 ? "failed" : ""}>
+            {event.status} · {deliveryCount(event)} of 3 delivered
+          </span>
+        </div>
       </div>
       {source ? (
         <section className="message">
@@ -528,37 +557,100 @@ function EventDetail({
         </section>
       ) : (
         <>
-          <section className="message">
-            <h2>Message sent</h2>
-            <p>
-              <strong>
-                {event.agent} · {event.title}
-              </strong>
-            </p>
-            <p>{reasons[event.reason].body}</p>
-          </section>
-          <DeliveryTrace event={event} />
-          <div className="entry-footer">
-            <div>
-              <Icon name="bell" size={15} />
-              <strong>{event.sounded ? "Sounded" : "Silent"}</strong>
-              <span>
-                {event.sounded
-                  ? "First notification since the sound timer reset."
-                  : "A previous notification is still in its four-hour window."}
-              </span>
+          <div className="entry-layout">
+            <div className="entry-main">
+              <section className="message">
+                <h2>Message sent</h2>
+                <p>
+                  <strong>
+                    {event.agent} · {event.title}
+                  </strong>
+                </p>
+                <p>{reasons[event.reason].body}</p>
+              </section>
+              <DeliveryTrace event={event} />
+              <div className="sound-decision">
+                <Icon name="bell" size={15} />
+                <strong>
+                  {event.sounded
+                    ? "Sounded"
+                    : event.status === "Failed"
+                      ? "Not sent"
+                      : "Silent"}
+                </strong>
+                <span>
+                  {event.sounded
+                    ? "First notification since the sound timer reset."
+                    : event.status === "Failed"
+                      ? "No device received this notification."
+                      : "A previous notification is still in its four-hour window."}
+                </span>
+              </div>
             </div>
-            <div>
-              <Button href={`/request/${event.id}`} size="sm">
-                Open {event.reason.toLowerCase()} request
-              </Button>
-              {event.status === "Failed" && (
-                <Button size="sm" variant="raised" onClick={repair}>
-                  Repair iPhone delivery
+            <aside
+              className="entry-context"
+              aria-label="Request and device state"
+            >
+              <section>
+                <h2>Source request</h2>
+                <p className="tabular">{event.ref}</p>
+                <p>{event.title}</p>
+                <p>
+                  {event.status === "Answered" ? "Answered" : "Waiting for you"}
+                </p>
+                <Button href={`/request/${event.id}`} size="sm">
+                  Open {event.reason.toLowerCase()} request
                 </Button>
-              )}
-            </div>
+              </section>
+              <section>
+                <h2>Devices at send time</h2>
+                <dl>
+                  {devices.map((device) => (
+                    <div key={device.name}>
+                      <dt>{device.name}</dt>
+                      <dd
+                        className={
+                          device.name === "iPhone" && event.status === "Partial"
+                            ? "failed"
+                            : ""
+                        }
+                      >
+                        {device.name === "Firefox"
+                          ? "Off"
+                          : device.name === "iPhone" &&
+                              event.status === "Partial"
+                            ? "Subscription expired"
+                            : "On"}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                {event.status === "Partial" && (
+                  <Button size="sm" variant="raised" onClick={repair}>
+                    Repair iPhone delivery
+                  </Button>
+                )}
+              </section>
+            </aside>
           </div>
+          <nav className="entry-nav" aria-label="Nearby notifications">
+            {events[events.indexOf(event) - 1] && (
+              <Button
+                href={`/history/${events[events.indexOf(event) - 1]?.id}`}
+                size="sm"
+              >
+                Newer entry
+              </Button>
+            )}
+            {events[events.indexOf(event) + 1] && (
+              <Button
+                href={`/history/${events[events.indexOf(event) + 1]?.id}`}
+                size="sm"
+              >
+                Older entry
+              </Button>
+            )}
+          </nav>
         </>
       )}
     </main>

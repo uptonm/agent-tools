@@ -7,6 +7,12 @@ const files: Record<string, string> = {
   "/base.css": join(app, "design/base.css"),
   "/mark.svg": join(app, "public/mark.svg"),
   "/sketch.css": join(import.meta.dir, "sketch.css"),
+  "/providers/muse.png": join(import.meta.dir, "providers/muse.png"),
+  "/providers/claudeAgent.svg": join(
+    import.meta.dir,
+    "providers/claudeAgent.svg",
+  ),
+  "/providers/codex.png": join(import.meta.dir, "providers/codex.png"),
 };
 
 const html = `<!doctype html>
