@@ -121,8 +121,12 @@ export async function lookUp(
   /** Its kind says so. After an error, nobody knows. */
   let isNothingLeft = false;
   try {
-    const show = async () =>
-      isOpen ? kind?.show(askedOf(decision), { onlyLooks }) : undefined;
+    const show = async () => {
+      if (isOpen) return kind?.show(askedOf(decision), { onlyLooks });
+      if (!onlyLooks && (status === "recorded" || status === "done")) {
+        return decision.context as Shown | undefined;
+      }
+    };
     const now = await inTime(show(), TO_SHOW);
     // This fails for what isn't plain JSON. Then it can't be shown, and the
     // rest of the page can: one kind's mistake is only its own.
@@ -243,7 +247,7 @@ export async function listOver(userId: string): Promise<Decision[]> {
   const over = await listDecisions(
     userId,
     kindNames(),
-    ["done", "dropped", "late", "gone"],
+    ["done", "dropped", "late", "gone", "recorded"],
     new Date(Date.now() - DAY_MS),
   );
   return over.filter((each) => !each.isUnreadable);

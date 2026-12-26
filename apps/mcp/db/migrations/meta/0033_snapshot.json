@@ -1,5 +1,5 @@
 {
-  "id": "db06a286-0234-46e4-8bad-4e5beeb588ab",
+  "id": "9b8422ed-c62f-4326-9af8-2d765020d1dd",
   "prevId": "a3575ec6-1136-44b0-ac06-56de7a51090c",
   "version": "7",
   "dialect": "postgresql",
@@ -648,81 +648,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.artifact_provisioning": {
-      "name": "artifact_provisioning",
-      "schema": "",
-      "columns": {
-        "project_id": {
-          "name": "project_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempt_id": {
-          "name": "attempt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cloudflare_connected_at": {
-          "name": "cloudflare_connected_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "encrypted_prior_token_ids": {
-          "name": "encrypted_prior_token_ids",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "encrypted_token_receipt": {
-          "name": "encrypted_token_receipt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked": {
-          "name": "revoked",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "verified": {
-          "name": "verified",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "check_after": {
-          "name": "check_after",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.jobs": {
       "name": "jobs",
       "schema": "",
@@ -1034,6 +959,12 @@
         },
         "encrypted_ending": {
           "name": "encrypted_ending",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encrypted_context": {
+          "name": "encrypted_context",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -2087,6 +2018,12 @@
         "last_words": {
           "name": "last_words",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "worker_turn": {
+          "name": "worker_turn",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
