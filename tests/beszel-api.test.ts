@@ -58,7 +58,7 @@ test("Beszel hides notification settings and single monitor destinations", () =>
   for (const [collection, name] of [
     ["user_settings", "settings"],
     ["network_monitors", "target"],
-  ]) {
+  ] as const) {
     const path = `/api/collections/${collection}/records/{id}`;
     const patch = api.calls.find(
       (call) => call.method === "PATCH" && call.path === path,

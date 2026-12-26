@@ -5,4 +5,8 @@ export const secretField = (path: string, name: string) =>
   (path === "/api/beszel/heartbeat-status" && name === "url") ||
   (path.startsWith("/api/collections/network_monitors/records") &&
     name === "target") ||
+  (path === "/api/beszel/systemd/info" &&
+    /^(?:Environment|Documentation|Exec(?!MainPID|MainStartTimestampRealtime))/i.test(
+      name,
+    )) ||
   (path === "/api/beszel/containers/info" && name === "info");

@@ -120,7 +120,10 @@ const mediaLinks = new Set([
 
 export const group: ApiConfig["group"] = ({ path }, [tag]) => {
   if (mediaLinks.has(path)) return "sonos/media-links";
-  if (/^\/soap\/GroupManagement\/(?:Add|Remove)Member$/.test(path)) {
+  if (
+    path === "/soap/AVTransport/EndDirectControlSession" ||
+    /^\/soap\/GroupManagement\/(?:Add|Remove)Member$/.test(path)
+  ) {
     return "sonos/system";
   }
   if (/^\/soap\/AVTransport\/(?:\w*Queue|\w*Queue\w+)$/.test(path))
