@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
-import { agentMachineTools, machineTools } from "@agent-tools/catalog/machine";
+import { machineTools } from "@agent-tools/catalog/machine";
 import { type Setting, ToolError } from "@agent-tools/internal";
 import { runProgram } from "@agent-tools/internal/program";
 import { startInProcess } from "./app-in-process";
@@ -85,6 +85,16 @@ const FAKES: Record<string, string> = {
     }
     if (args.includes("--pho") && args.includes("-q") && await Bun.stdin.text() === "Hello there") {
       console.log("_ 100");
+      process.exit(0);
+    }
+    if (args.includes("--ipa") && args.includes("-q")) {
+      console.log("t͡ʃ");
+      process.exit(0);
+    }
+    if (args.includes("--split=1")) {
+      const path = args.find((arg) => arg.startsWith("-w")).slice(2, -4);
+      await Bun.write(path + "_01.wav", "first WAV");
+      await Bun.write(path + "_02.wav", "second WAV");
       process.exit(0);
     }
     if (args.includes("nope")) fail("Error: no such voice.");
@@ -324,6 +334,10 @@ test("new machine tools require an agent grant, including for CLI search, and As
   const log = "graphite_show_log";
   const publish = "graphite_publish_stack";
   const queue = "graphite_queue_stack";
+  const downstack = "graphite_submit_downstack";
+  const restack = "graphite_restack_branches";
+  const phonemes = "tts_transcribe_phonemes";
+  const espeak = "tts_render_with_espeak";
   const prCommands = [
     ["comment-on-pr", ["--message=--draft"], "--comment=--draft"],
     [
@@ -399,9 +413,24 @@ test("new machine tools require an agent grant, including for CLI search, and As
         }
       }
     }
-    expect(
-      machineToolboxes.flatMap(({ tools }) => tools.map(({ name }) => name)),
-    ).toEqual(agentMachineTools.map(({ name }) => name));
+    const names = machineToolboxes.flatMap(({ tools }) =>
+      tools.map(({ name }) => name),
+    );
+    // Coverage targets from the program references, independent of the catalog.
+    for (const name of [
+      "graphite_show_log",
+      "graphite_restack_branches",
+      "graphite_submit_downstack",
+      "graphite_comment_on_pr",
+      "graphite_request_reviewers",
+      "graphite_request_team_reviewers",
+      "graphite_rerequest_review",
+      "tts_render_with_espeak",
+      "tts_transcribe_phonemes",
+      "tts_get_mbrola_phonemes",
+    ]) {
+      expect(names).toContain(name);
+    }
 
     expect((await run(["tts", "list-voices"], {})).calls).toEqual([]);
     expect((await signedIn(["tts", "list-voices"])).calls).toEqual([]);
@@ -444,6 +473,10 @@ test("new machine tools require an agent grant, including for CLI search, and As
           { tool: log, setting },
           { tool: publish, setting },
           { tool: queue, setting },
+          { tool: downstack, setting },
+          { tool: restack, setting },
+          { tool: phonemes, setting },
+          { tool: espeak, setting },
           { tool: "tts_list_audio_formats", setting },
           { tool: "tts_render_audio", setting },
           ...prCommands.map(([command]) => ({
@@ -577,6 +610,65 @@ test("new machine tools require an agent grant, including for CLI search, and As
       expect(result.calls).toEqual([
         ["espeak-ng", "-vmb-us1", "-s175", "--stdin", "-q", "--pho"],
       ]);
+      for (const [tie, flag] of [
+        ["default", "--tie"],
+        ["z", "--tie=z"],
+      ] as const) {
+        const tied = await as(
+          "allow",
+          "tts",
+          "transcribe-phonemes",
+          "--text=Church",
+          `--tie=${tie}`,
+        );
+        expect(JSON.parse(tied.stdout)).toMatchObject({ phonemes: "t͡ʃ" });
+        expect(tied.calls).toEqual([
+          ["espeak-ng", "-s175", "--stdin", "-q", "--ipa", flag],
+        ]);
+      }
+      const conflicted = await as(
+        "allow",
+        "tts",
+        "transcribe-phonemes",
+        "--text=Church",
+        "--tie=default",
+        "--separator=_",
+      );
+      expect(conflicted.stderr).toContain(
+        "Choose either a phoneme separator or a tie character",
+      );
+      expect(conflicted.calls).toEqual([]);
+      const path = join(folder, "split.zip");
+      const split = await as(
+        "allow",
+        "tts",
+        "render-with-espeak",
+        "--text=What? Yes!",
+        "--punctuation-characters=?!",
+        "--split-minutes=1",
+        `--out=${path}`,
+      );
+      expect(split.exitCode).toBe(0);
+      expect(split.calls).toEqual([
+        [
+          "espeak-ng",
+          "-s175",
+          "--stdin",
+          "-a100",
+          "-p50",
+          "-P50",
+          "-g0",
+          "-k0",
+          "-l0",
+          "--punct=?!",
+          expect.stringMatching(/^-w.*speech\.wav$/),
+          "--split=1",
+        ],
+      ]);
+      const parts = await new Bun.Archive(await Bun.file(path).bytes()).files();
+      expect([...parts.keys()]).toEqual(["speech_01.wav", "speech_02.wav"]);
+      expect(await parts.get("speech_02.wav")?.text()).toBe("second WAV");
+      expect(await readdir(join(folder, "tmp"))).toEqual([]);
     }
 
     for (const scope of ["current", "tracked", "all-trunks"]) {
@@ -602,6 +694,27 @@ test("new machine tools require an agent grant, including for CLI search, and As
     expect(short.calls).toEqual([
       ["gt", "log", "short", "--stack", "--no-interactive"],
     ]);
+    const plain = await as(
+      "allow",
+      "graphite",
+      "show-log",
+      "--format=default",
+      "--scope=all-trunks",
+    );
+    expect(plain.calls).toEqual([["gt", "log", "--all", "--no-interactive"]]);
+    for (const scope of ["only", "upstack", "downstack"]) {
+      const restacked = await as(
+        "allow",
+        "graphite",
+        "restack-branches",
+        `--scope=${scope}`,
+        "--branch=b",
+        "--confirm",
+      );
+      expect(restacked.calls).toEqual([
+        ["gt", "restack", `--${scope}`, "--branch=b", "--no-interactive"],
+      ]);
+    }
 
     const mac = (...args: string[]) =>
       run(["--as", "with-allow", "tts", ...args], { home, mac: true });
@@ -810,8 +923,87 @@ test("new machine tools require an agent grant, including for CLI search, and As
       "--no-ai",
       "--no-interactive",
     ]);
+
+    const tip = (await Bun.$`git -C ${repo} rev-parse b`.text()).trim();
+    const commentCall = as(
+      "ask",
+      "graphite",
+      "comment-on-pr",
+      "--message=Looks good",
+      "--confirm",
+    );
+    const commentRequest = await waitFor("graphite_comment_on_pr");
+    const commentReview = await describeRequest(commentRequest);
+    if (!commentReview) throw new Error("Missing implicit downstack preview.");
+    expect(commentReview.preview).toContain("Submit downstack at: b");
+    expect(commentReview.preview).toContain(`b @ ${tip} (parent: feat/a)`);
+    expect(commentReview.preview).toContain(
+      `feat/a @ ${revision} (parent: main)`,
+    );
+    expect(commentReview.preview).not.toContain("c @");
+    await Bun.$`git -C ${repo} switch -q c`;
+    expect(
+      (await approve(OWNER, commentRequest.id, commentReview.seen)).status,
+    ).toBe("done");
+    const refusedComment = await commentCall;
+    expect(refusedComment.stderr).toContain(
+      "stack changed while waiting for approval",
+    );
+    expect(refusedComment.calls.some((args) => args.includes("submit"))).toBe(
+      false,
+    );
+
+    const downstackCall = as(
+      "ask",
+      "graphite",
+      "submit-downstack",
+      "--branch=c",
+      "--confirm",
+    );
+    const downstackRequest = await waitFor(downstack);
+    const downstackReview = await describeRequest(downstackRequest);
+    if (!downstackReview)
+      throw new Error("Missing explicit downstack preview.");
+    expect(downstackReview.preview).toContain(
+      `c @ ${revision} (parent: feat/a)`,
+    );
+    expect(downstackReview.preview).not.toContain("b @");
+    await Bun.$`git -C ${repo} -c user.name=Test -c user.email=test@example.com commit --quiet --allow-empty -m advance-downstack`;
+    expect(
+      (await approve(OWNER, downstackRequest.id, downstackReview.seen)).status,
+    ).toBe("done");
+    const refusedDownstack = await downstackCall;
+    expect(refusedDownstack.stderr).toContain(
+      "stack changed while waiting for approval",
+    );
+    expect(refusedDownstack.calls.some((args) => args.includes("submit"))).toBe(
+      false,
+    );
+
+    const reviewCall = as("ask", "graphite", "rerequest-review", "--confirm");
+    const reviewRequest = await waitFor("graphite_rerequest_review");
+    const approvedReviewRequest = await describeRequest(reviewRequest);
+    if (!approvedReviewRequest)
+      throw new Error("Missing unchanged downstack preview.");
+    expect(
+      (await approve(OWNER, reviewRequest.id, approvedReviewRequest.seen))
+        .status,
+    ).toBe("done");
+    const approvedRerequest = await reviewCall;
+    expect(approvedRerequest.exitCode).toBe(0);
+    expect(approvedRerequest.calls.at(-1)).toEqual([
+      "gt",
+      "submit",
+      "--no-stack",
+      "--update-only",
+      "--no-edit",
+      "--no-ai",
+      "--branch=c",
+      "--rerequest-review",
+      "--no-interactive",
+    ]);
   } finally {
     site.stop(true);
     await stop();
   }
-}, 45_000);
+}, 60_000);

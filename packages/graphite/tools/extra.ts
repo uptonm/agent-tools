@@ -2,6 +2,7 @@ import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act, gitChange, graphCli, initializeGraphite } from "../client";
 import { branch, branchToRead } from "./inputs";
+import { withSubmitPreview } from "./submit-preview";
 
 const empty = z.strictObject({});
 const currentBranch = z.strictObject({ branch: branchToRead });
@@ -77,10 +78,10 @@ export const graphiteExtraTools: readonly Tool[] = [
   ),
   read(
     "graphite_show_log",
-    "Show tracked stacks, or show all branch history with the long format.",
+    "Show tracked stacks with optional worktree paths, or show all branch history with the long format.",
     z
       .strictObject({
-        format: z.enum(["short", "long"]).default("short"),
+        format: z.enum(["default", "short", "long"]).default("short"),
         scope: z
           .enum(["current", "tracked", "all-trunks", "all-branches"])
           .default("tracked"),
@@ -90,13 +91,13 @@ export const graphiteExtraTools: readonly Tool[] = [
           (format === "long") === (scope === "all-branches"),
         {
           message:
-            "Graphite's long log shows all branches. Use all-branches with the long format, or choose a tracked scope with the short format.",
+            "Graphite's long log shows all branches. Use all-branches with the long format, or choose a tracked scope with the default or short format.",
           path: ["scope"],
         },
       ),
     ({ format, scope }) => [
       "log",
-      format,
+      ...(format === "default" ? [] : [format]),
       ...{
         current: ["--stack"],
         tracked: [],
@@ -357,23 +358,38 @@ export const graphiteExtraTools: readonly Tool[] = [
       ...(remoteUpstack ? ["--remote-upstack"] : []),
     ],
   ),
+  withSubmitPreview(
+    change(
+      "graphite_submit_downstack",
+      "Push the selected branch and its ancestors and open or update their pull requests.",
+      "Sends to other people",
+      currentBranch.extend({
+        draft: z.boolean().default(false),
+        updateOnly: z.boolean().default(false),
+      }),
+      ({ branch, draft, updateOnly }) => [
+        "submit",
+        "--no-stack",
+        "--no-ai",
+        "--no-edit",
+        ...(branch ? [`--branch=${branch}`] : []),
+        ...(draft ? ["--draft"] : []),
+        ...(updateOnly ? ["--update-only"] : []),
+      ],
+    ),
+    "downstack",
+  ),
   change(
-    "graphite_submit_downstack",
-    "Push the selected branch and its ancestors and open or update their pull requests.",
-    "Sends to other people",
-    currentBranch.extend({
-      draft: z.boolean().default(false),
-      updateOnly: z.boolean().default(false),
-    }),
-    ({ branch, draft, updateOnly }) => [
-      "submit",
-      "--no-stack",
-      "--no-ai",
-      "--no-edit",
+    "graphite_restack_branches",
+    "Rebase just one branch, its upstack, or its downstack onto their parents.",
+    false,
+    currentBranch.extend({ scope: z.enum(["only", "upstack", "downstack"]) }),
+    ({ branch, scope }) => [
+      "restack",
+      `--${scope}`,
       ...(branch ? [`--branch=${branch}`] : []),
-      ...(draft ? ["--draft"] : []),
-      ...(updateOnly ? ["--update-only"] : []),
     ],
+    (args) => act(args, 60),
   ),
   defineTool({
     name: "graphite_send_feedback",

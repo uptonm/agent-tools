@@ -104,23 +104,24 @@ export async function callAgentMachineTool(
 
   let grant = await authorize();
   if (grant.capture && tool.localChangePreview) {
-    const preview = await tool.localChangePreview(input).catch(() => null);
-    const captured = localSnapshotSchema.safeParse(preview);
+    const plan = await tool.localChangePreview(input).catch(() => null);
+    const captured = localSnapshotSchema.safeParse(plan?.preview);
     grant = await authorize(captured.success ? captured.data : null);
-    if (preview === null || grant.approvedPlan === undefined) {
+    if (plan === null || grant.approvedPlan === undefined) {
       throw new ToolError(
         "upstream",
         "The app didn't approve the Graphite stack and revisions.",
       );
     }
-    const approved = createHash("sha256").update(preview).digest("hex");
+    const approved = createHash("sha256").update(plan.preview).digest("hex");
     const current = await tool.localChangePreview(input).catch(() => null);
-    if (grant.approvedPlan !== approved || current !== preview) {
+    if (grant.approvedPlan !== approved || current?.preview !== plan.preview) {
       throw new ToolError(
         "not_allowed",
         "The checked-out branch or the Graphite stack changed while waiting for approval. Ask again with the current stack.",
       );
     }
+    input = plan.input;
   } else if (grant.capture) {
     if (!tool.approvesLocalOutput || tool.effect !== "read") {
       throw new ToolError(

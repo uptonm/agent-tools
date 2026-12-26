@@ -892,15 +892,22 @@ local CLI preferences. They use Graphite 1.8.7's command reference. Authenticate
 in Graphite itself. Commands that require a person to use an editor or terminal
 wizard, such as reorder and split by hunk, are still run directly in Graphite.
 Publishing or queuing a stack takes a tracked branch name. On Ask, Approvals
-shows the stack's branches and commit revisions. The CLI checks them again
-after approval and stops if the checkout or stack changed. The long Graphite
-log requires `--scope all-branches`.
+shows the relevant branches and commits for publishing, queueing, downstack
+submissions, and updates to pull requests. The CLI checks them again after
+approval and stops if the checkout or stack changed. `graphite show-log
+--format default` includes worktree paths when Graphite has them. The long log
+requires `--scope all-branches`. Use `graphite restack-branches --scope only`,
+`--scope upstack`, or `--scope downstack` to limit a restack.
 
 The speech commands use macOS `say` or Linux `espeak-ng`. Native audio output
 and playback work on both. Audio device and format listing and AUNetSend use
 macOS. Phoneme transcription, SSML controls, and voice data compilation use
 eSpeak NG. MBROLA phoneme output also needs the MBROLA backend and an installed
 MBROLA voice.
+On Linux, `tts render-with-espeak --punctuation-characters '?!'` speaks just
+those marks. `--split-minutes` returns a ZIP of numbered WAVs, split at sentence
+boundaries. `tts transcribe-phonemes --tie default` joins multi-letter phonemes
+with eSpeak NG's default tie character.
 On macOS, use `tts list-audio-formats --format m4a --list bit-rates` to look up
 bit rates before setting the encoding, bit rate or quality with
 `tts render-audio`.

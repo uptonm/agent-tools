@@ -1,8 +1,8 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act } from "../client";
-import { submitPreview } from "../operations/submit-preview";
 import { branch } from "./inputs";
+import { withSubmitPreview } from "./submit-preview";
 
 const input = z.strictObject({
   branch: branch.describe("A tracked branch in the stack to submit."),
@@ -35,13 +35,7 @@ function stackChange(
         120,
       ),
   });
-  return {
-    ...tool,
-    async localChangePreview(raw) {
-      tool.check(raw);
-      return submitPreview(branch.parse(tool.clean(raw).branch));
-    },
-  };
+  return withSubmitPreview(tool, "stack");
 }
 
 export const stackPublishingTools = [

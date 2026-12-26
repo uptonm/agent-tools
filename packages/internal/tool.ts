@@ -139,7 +139,10 @@ export interface Tool {
   /** On Ask, the owner approves the captured output before the CLI can show it. */
   readonly approvesLocalOutput?: true;
   /** Describes the local state to verify immediately before executing an approved change. */
-  localChangePreview?(input: unknown): Promise<string>;
+  localChangePreview?(input: unknown): Promise<{
+    preview: string;
+    input: Record<string, unknown>;
+  }>;
   readonly name: string;
   readonly title: string | undefined;
   readonly description: string;

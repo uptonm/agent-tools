@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -66,6 +66,11 @@ const espeakSpeech = speech.extend({
     .boolean()
     .default(false)
     .describe("Speak punctuation marks aloud."),
+  punctuationCharacters: z
+    .string()
+    .regex(/^[!-/:-@\x5b-\x60{-~]{1,32}$/)
+    .optional()
+    .describe("Speak only these ASCII punctuation marks, such as ?!."),
   noFinalPause: z.boolean().default(false),
   deterministic: z.boolean().default(false),
 });
@@ -93,6 +98,7 @@ function espeakArgs(values: EspeakSpeech) {
     capitals,
     lineLength,
     punctuation,
+    punctuationCharacters,
     noFinalPause,
     deterministic,
   } = values;
@@ -104,10 +110,15 @@ function espeakArgs(values: EspeakSpeech) {
     `-g${wordGap}`,
     `-k${capitals}`,
     `-l${lineLength}`,
-    ...(punctuation ? ["--punct"] : []),
+    ...punctuationArgs(punctuation, punctuationCharacters),
     ...(noFinalPause ? ["-z"] : []),
     ...(deterministic ? ["-D"] : []),
   ];
+}
+
+function punctuationArgs(all: boolean, characters: string | undefined) {
+  if (characters) return [`--punct=${characters}`];
+  return all ? ["--punct"] : [];
 }
 
 function onMac() {
@@ -130,6 +141,7 @@ async function render(
   mimeType: string,
   args: (path: string) => string[],
   stdin: string,
+  split = false,
 ) {
   const folder = await mkdtemp(join(tmpdir(), "agent-tools-tts-"));
   const path = join(folder, name);
@@ -139,7 +151,20 @@ async function render(
       stdin,
       timeoutSeconds: 120,
     });
-    return { file: toolFile(name, mimeType, await readFile(path)) };
+    if (!split) return { file: toolFile(name, mimeType, await readFile(path)) };
+    const names = (await readdir(folder))
+      .filter((name) => /^speech(?:_\d+)?\.wav$/.test(name))
+      .sort();
+    if (names.length === 0) {
+      throw new ToolError("upstream", "eSpeak NG produced no WAV files.");
+    }
+    const parts = Object.fromEntries(
+      names.map((name) => [name, Bun.file(join(folder, name))]),
+    );
+    const archive = new Bun.Archive(parts, { format: "zip" });
+    return {
+      file: toolFile("speech.zip", "application/zip", await archive.bytes()),
+    };
   } finally {
     await rm(folder, { recursive: true });
   }
@@ -295,7 +320,7 @@ export const ttsExtraTools: readonly Tool[] = [
   defineTool({
     name: "tts_render_with_espeak",
     description:
-      "Make a WAV with eSpeak NG pitch, volume, timing and punctuation controls. Can interpret local SSML markup.",
+      "Make a WAV with eSpeak NG speech controls, or split it into numbered WAV files in a ZIP. Can interpret local SSML markup.",
     effect: "read",
     returnsFile: true,
     privateInputs: ["text"],
@@ -312,10 +337,18 @@ export const ttsExtraTools: readonly Tool[] = [
         .max(500)
         .default(100)
         .describe("SSML break duration as a percentage."),
+      splitMinutes: z
+        .int()
+        .min(1)
+        .max(1440)
+        .optional()
+        .describe(
+          "Start a new WAV at a sentence boundary after this many minutes. Returns a ZIP.",
+        ),
     }),
     run(values) {
       onLinux();
-      const { markup, text, breakScale } = values;
+      const { markup, text, breakScale, splitMinutes } = values;
       if (
         markup &&
         /<\s*[!?]|<\s*(?:[\w-]+:)?(?:audio|lexicon|lookup)\b|\b(?:src|href|uri)\s*=/i.test(
@@ -334,9 +367,11 @@ export const ttsExtraTools: readonly Tool[] = [
         (path) => [
           ...espeakArgs(values),
           `-w${path}`,
+          ...(splitMinutes ? [`--split=${splitMinutes}`] : []),
           ...(markup ? ["-m", `--ssml-break=${breakScale}`] : []),
         ],
         text,
+        splitMinutes !== undefined,
       );
     },
   }),
@@ -346,16 +381,31 @@ export const ttsExtraTools: readonly Tool[] = [
       "Show how eSpeak NG pronounces text using IPA, phoneme mnemonics or a translation trace.",
     effect: "read",
     privateInputs: ["text"],
-    input: speech.extend({
-      format: z.enum(["ipa", "mnemonics", "trace"]).default("ipa"),
-      separator: z.string().regex(/^\S$/u).optional(),
-    }),
+    input: speech
+      .extend({
+        format: z.enum(["ipa", "mnemonics", "trace"]).default("ipa"),
+        separator: z.string().regex(/^\S$/u).optional(),
+        tie: z
+          .string()
+          .regex(/^(?:default|\S)$/u)
+          .optional()
+          .describe(
+            "Tie multi-letter phonemes using one character, 'default' for the combining tie, or 'z' for a zero-width joiner.",
+          ),
+      })
+      .refine(({ separator, tie }) => !separator || !tie, {
+        message: "Choose either a phoneme separator or a tie character.",
+        path: ["tie"],
+      }),
     async run(values) {
       onLinux();
       const mode = { ipa: "--ipa", mnemonics: "-x", trace: "-X" }[
         values.format
       ];
       const separator = values.separator ? [`--sep=${values.separator}`] : [];
+      const tie = values.tie
+        ? [values.tie === "default" ? "--tie" : `--tie=${values.tie}`]
+        : [];
       return {
         phonemes: (
           await spokenText(values.text, [
@@ -363,6 +413,7 @@ export const ttsExtraTools: readonly Tool[] = [
             "-q",
             mode,
             ...separator,
+            ...tie,
           ])
         ).trim(),
       };

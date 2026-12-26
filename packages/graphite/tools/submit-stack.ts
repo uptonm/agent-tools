@@ -2,6 +2,7 @@ import { defineTool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act } from "../client";
 import { branchToRead } from "./inputs";
+import { withSubmitPreview } from "./submit-preview";
 
 const input = z.strictObject({
   draft: z
@@ -116,4 +117,4 @@ export const pullRequestTools = [
       "push updates to existing downstack pull requests and request review again",
     run: ({ branch }) => updateExisting(branch, "--rerequest-review"),
   }),
-];
+].map((tool) => withSubmitPreview(tool, "downstack"));

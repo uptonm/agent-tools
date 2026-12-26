@@ -1,10 +1,14 @@
 import { ToolError } from "@agent-tools/internal";
 import { git } from "../client";
-import { listBranches } from "./list-branches";
+import { listBranches, pickBranch } from "./list-branches";
 
-/** What gt submit --stack selects, including the trunk its first PR targets. */
-export async function submitPreview(branch: string): Promise<string> {
+/** Which refs gt submit can change, including the trunk its first PR targets. */
+export async function submitPreview(
+  asked: string | undefined,
+  scope: "stack" | "downstack",
+) {
   const { current, branches } = await listBranches();
+  const branch = pickBranch(asked, current);
   const byName = new Map(branches.map((each) => [each.name, each]));
   const target = byName.get(branch);
   if (!target || target.isTrunk) {
@@ -30,7 +34,7 @@ export async function submitPreview(branch: string): Promise<string> {
 
   const children = new Map<string, string[]>();
   for (const { name, parent } of branches) {
-    if (!parent) continue;
+    if (scope === "downstack" || !parent) continue;
     const existing = children.get(parent) ?? [];
     existing.push(name);
     children.set(parent, existing);
@@ -68,13 +72,14 @@ export async function submitPreview(branch: string): Promise<string> {
       );
     return `${name} @ ${revision}`;
   };
-  return [
+  const preview = [
     `Checked out: ${current ?? "(detached HEAD)"}`,
-    `Submit stack at: ${branch}`,
+    `Submit ${scope} at: ${branch}`,
     `Trunk: ${at(ancestor.name)}`,
     "Branches to submit:",
     ...[...affected]
       .sort()
       .map((name) => `  ${at(name)} (parent: ${byName.get(name)?.parent})`),
   ].join("\n");
+  return { branch, preview };
 }
