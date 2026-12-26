@@ -43,6 +43,8 @@ const spelled = (name: string) =>
 
 /** A tool's name without its service. */
 const shortName = (service: Name, tool: string) => {
+  if (service === "t3-code" && tool === "t3_usage_limits")
+    return "get_cached_usage_limits";
   const start = `${service}_`;
   return tool.startsWith(start) ? tool.slice(start.length) : tool;
 };
