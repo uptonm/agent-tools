@@ -7,7 +7,7 @@ export const usageLimits = defineTool({
   effect: "read",
   startsOff: true,
   readsOnHomeConnection: true,
-  careful: "Shows remaining plan usage",
+  careful: "Shows remaining quota",
   title: "Read cached usage limits",
   description:
     "Read T3 Code's cached provider usage limits, with remaining percentages, reset times, reset credits where reported, and when each snapshot was checked. Uses Home Connection on the T3 Code host.",

@@ -17,6 +17,7 @@ const report = z.object({
       sourceLabel: z.string().nullable(),
       driver: z.string().regex(/^[a-z][a-zA-Z0-9._-]*$/),
       displayName: label.nullable().optional(),
+      id: z.string().optional(),
       email: z.string().nullish(),
       plan: z.string().nullish(),
       workspaceId: z.string().nullish(),
@@ -68,6 +69,7 @@ function project(raw: string) {
         const { driver, limits } = account;
         const privateLabels = [
           account.email,
+          account.id,
           account.plan,
           account.workspaceId,
         ].flatMap((value) =>
@@ -105,9 +107,9 @@ const badReport = () =>
   );
 
 /** Opening this local socket starts the fixed `t3 usage limits` command as T3's Unix user. */
-export async function readUsageLimits(path = SOCKET) {
+export async function readUsageLimits() {
   const socket = createConnection({
-    path,
+    path: SOCKET,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const chunks: Buffer[] = [];

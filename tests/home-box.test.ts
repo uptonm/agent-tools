@@ -21,7 +21,7 @@ import {
 } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createAgents } from "./agent";
-import { createAgent } from "./agent-client";
+import { MCP_ADDRESS } from "./agent-client";
 import { checkConnectorCase } from "./check-connector-case";
 import { buildEditedCli, startServe } from "./cli-binary";
 import {
@@ -951,24 +951,29 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     Object.fromEntries(approved.searchParams),
   );
 
-  const agent = createAgent(stack, { name: "Akira" });
-  await agent.signIn();
-  await agent.connect();
+  if ((await statusFor(box)).state === "not-set-up") await setUp();
+  const clientId = randomUUID();
   const {
     rows: [row],
-  } = await database.query("select id from agents where client_id = $1", [
-    agent.clientId,
-  ]);
+  } = await database.query(
+    "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, 'Akira', 'https://agent.example/callback', now()) returning id",
+    [OWNER, clientId],
+  );
+  const agentToken = stack.clerk.issueToken(clientId, OWNER, {
+    audience: MCP_ADDRESS,
+  });
+  const askMcp = (name: string, input: Record<string, unknown>) =>
+    clients.callMcp(agentToken, name, input);
   const name = "t3_usage_limits";
   const page = `/agents/${row.id}`;
-  await owner.submit(page, ">Allow<");
+  cloudflare.seen.length = 0;
   await owner.submit(page, 'name="reads:t3-code"', {
     "reads:t3-code": "allow",
   });
   const call = (input: Record<string, unknown> = {}) =>
-    agent.call("call_tool", { name, input });
+    askMcp("call_tool", { name, input });
   expect((await call()).text).toStartWith("not_allowed:");
-  expect((await agent.call("find_tools", { query: name })).text).not.toContain(
+  expect((await askMcp("find_tools", { query: name })).text).not.toContain(
     `"name": "${name}"`,
   );
   expect(cloudflare.seen).toEqual([]);
@@ -991,9 +996,10 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     },
   );
   let reports = 0;
+  let output = JSON.stringify(USAGE_REPORT);
   const socket = createServer((client) => {
     reports++;
-    client.end(JSON.stringify(USAGE_REPORT));
+    client.end(output);
   });
   await new Promise<void>((resolve) => socket.listen(path, resolve));
   await serve.stop();
@@ -1001,13 +1007,11 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     serve = await startServe(cli, { home: box.home, port: serve.port });
     const open = `${page}?open=t3-code`;
     const html = await readPage(open);
-    expect(html).toContain("Shows remaining plan usage");
+    expect(html).toContain("Shows remaining quota");
     await owner.submit(open, `name="tool:${name}"`, {
       [`tool:${name}`]: "allow",
     });
-    expect((await agent.call("find_tools", { query: name })).text).toContain(
-      name,
-    );
+    expect((await askMcp("find_tools", { query: name })).text).toContain(name);
     expect((await call({ refresh: true })).text).toStartWith("invalid_input:");
     const result = await call();
     expect(result.isError).toBe(false);
@@ -1034,9 +1038,13 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
       },
     ]);
 
+    output = JSON.stringify({ ...USAGE_REPORT, cached: false });
+    const refused = await call();
+    expect(refused.text).toStartWith("upstream:");
+    for (const text of ACCOUNT_TEXT) expect(refused.text).not.toContain(text);
     await owner.submit(open, `name="tool:${name}"`, { [`tool:${name}`]: "" });
     expect((await call()).text).toStartWith("not_allowed:");
-    expect(reports).toBe(1);
+    expect(reports).toBe(2);
   } finally {
     socket.close();
     await serve.stop();
