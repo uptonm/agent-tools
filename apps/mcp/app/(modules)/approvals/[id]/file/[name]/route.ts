@@ -1,6 +1,8 @@
 import { soundTypeOf } from "@agent-tools/internal";
 import { z } from "zod";
+import { fileIn } from "../../../../../../approvals/file-input";
 import { requireOwner } from "../../../../../../auth/clerk";
+import { findShownTool } from "../../../../../../calls/run-tool";
 import { readRequest } from "../../../../../../db/approvals";
 
 /** A file that an agent wants to send, for the owner to check first. Only ever a download, so it can't act as a page of ours. */
@@ -13,12 +15,9 @@ export async function GET(
   const request = z.uuid().safeParse(id).success
     ? await readRequest(userId, id)
     : undefined;
-  const { data: values = {} } = z
-    .record(z.string(), z.unknown())
-    .safeParse(request?.input);
-  const { data: file } = z.base64().safeParse(values[name]);
-  if (!file) return new Response("Not found", { status: 404 });
-  const bytes = Buffer.from(file, "base64");
+  const found = request && (await findShownTool(request.tool));
+  const bytes = found && fileIn(found.tool, request.input, name);
+  if (!bytes) return new Response("Not found", { status: 404 });
   const { extension = "bin" } = soundTypeOf(bytes) ?? {};
   return new Response(bytes, {
     headers: {
