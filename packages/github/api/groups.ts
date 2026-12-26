@@ -81,8 +81,8 @@ export const groups: readonly ApiGroup[] = [
   { name: "github/projects", label: "Projects and their issues" },
   { name: "github/gists", label: "Gists" },
   { name: "github/activity", label: "Stars, thumbs, notifications" },
-  { name: "github/repo-activity", label: "Repository commit activity" },
-  { name: "github/account", label: "His own account" },
+  { name: "github/repo-activity", label: "How active a repo is" },
+  { name: "github/account", label: "Your own account" },
   { name: "github/billing", label: "Costs" },
   {
     name: "github/orgs",
