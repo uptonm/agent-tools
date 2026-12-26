@@ -53,6 +53,7 @@ export const spotify: Connector = {
   access: "allow",
   fields: {},
   connection,
+  api: () => import("./api"),
   tools: [
     searchTool,
     getTrackTool,

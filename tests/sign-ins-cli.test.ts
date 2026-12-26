@@ -28,6 +28,7 @@ import {
 } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
+import { FAKE_SPOTIFY_APP } from "./fake-spotify";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 // An agent on a machine, from its side: the compiled CLI in a home folder of
@@ -57,8 +58,10 @@ let clients: Awaited<ReturnType<typeof createClients>>;
 /** Only a `sudo` that asks for a password, or one that doesn't. The CLI needs nothing else from the path. */
 let standIns: { asks: string; asksNothing: string };
 
+const APPS = { linear: LINEAR_APP };
+
 beforeAll(async () => {
-  stack = await startLocalStack({ linear: LINEAR_APP });
+  stack = await startLocalStack(APPS);
   clients = await createClients(stack);
   database = new Pool({ connectionString: stack.databaseUrl });
   await clients.connectLinear(clients.createBrowser(OWNER));
@@ -1861,6 +1864,73 @@ It's only for Home Connection, and can't use any tool.
   });
 }, 120_000);
 
+test("guard shows and checks the preset's API settings as services become offered", async () => {
+  const mike = await user("mike");
+  expect((await mike.login()).exitCode).toBe(0);
+  await see("/agents");
+  const guardPage = `/machines/one/guard?${new URLSearchParams({ name: hostname() })}`;
+  const {
+    rows: [preset],
+  } = await database.query(
+    "select id, permissions from presets where user_id = $1 and name = 'Standard'",
+    [OWNER],
+  );
+  const group = "spotify/player";
+  const tool = "spotify_api_seek_to_position_in_currently_playing_track";
+  const permissions = {
+    ...preset.permissions,
+    groups: { [group]: { reads: "off", writes: "allow", upTo: 1 } },
+    tools: { ...preset.permissions.tools, [tool]: "off" },
+    toolVersions: { [tool]: 1 },
+  };
+  const update = (permissions: object) =>
+    database.query("update presets set permissions = $1 where id = $2", [
+      permissions,
+      preset.id,
+    ]);
+  await update(permissions);
+  try {
+    const page = await see(guardPage);
+    expect(wordsOf(page)).not.toContain("From the services' APIs");
+    const body = new FormData();
+    for (const [name, value] of findForm(page, ">Count as Unnamed<").untouched)
+      body.append(name, value);
+    await stack.deploy({ ...APPS, spotify: FAKE_SPOTIFY_APP });
+
+    const refused = await owner().open(guardPage, { method: "POST", body });
+    const where = refused.headers.get("location") ?? "";
+    expect(where).toEndWith("&problem=preset");
+    expect(await count("agents")).toBe(0);
+
+    const shown = wordsOf(await see(where));
+    for (const words of [
+      "The preset changed. Open the page again.",
+      "From the services' APIs",
+      "Spotify · Playback and devices",
+      "Reads Off · Writes Allow",
+      "Spotify · Seek To Position Off",
+    ])
+      expect(shown).toContain(words);
+    const own = wordsOf(await see(`/agents/presets/${preset.id}`));
+    expect(own).toContain("Reads Off · Writes Allow");
+    expect(own).toContain("Spotify · Seek To Position Off");
+
+    const { response } = await owner().submit(where, ">Count as Unnamed<");
+    expect(response.headers.get("location")).toEndWith("&after=guarded");
+    const { rows } = await database.query(
+      "select tool, setting, since from agent_tools where tool = any($1) order by tool",
+      [[`api:${group}:writes`, tool]],
+    );
+    expect(rows).toEqual([
+      { tool: `api:${group}:writes`, setting: "allow", since: 1 },
+      { tool, setting: "off", since: 1 },
+    ]);
+  } finally {
+    await update(preset.permissions);
+    await stack.deploy(APPS);
+  }
+}, 60_000);
+
 test("the owner guards a machine: a page says first what changes, and then their sign-in there is Unnamed's, from its next call", async () => {
   const here = machinePage();
   const guardPage = `/machines/one/guard?${new URLSearchParams({ name: hostname() })}`;
@@ -1869,6 +1939,11 @@ test("the owner guards a machine: a page says first what changes, and then their
   expect((await mike.login()).exitCode).toBe(0);
   const saved = await savedBy(mike);
   const token: string = JSON.parse(saved).token;
+  // The page distinguishes a converted sign-in from one created as Unnamed at the same time.
+  await database.query(
+    "update machines set created_at = now() - interval '1 minute' where token_hash = $1",
+    [hashOf(token)],
+  );
   expect((await mike.run("linear", "list-my-issues")).exitCode).toBe(0);
 
   // The machine's page only leads to the one that says what changes.

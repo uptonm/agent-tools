@@ -8,8 +8,9 @@ import {
 } from "@agent-tools/design-kit";
 import { type ReactNode, useId } from "react";
 import { mayCall } from "../../../access/may-call";
+import { offersAlwaysAllow } from "../../../access/permissions";
 import { describeRequest } from "../../../approvals/decide";
-import { type FoundTool, findToolIn } from "../../../calls/run-tool";
+import { type FoundTool, findTool } from "../../../calls/run-tool";
 import { findAgent } from "../../../db/agents";
 import type { SavedRequest } from "../../../db/approvals";
 import { Fold } from "../../../design/fold";
@@ -21,11 +22,12 @@ import { attempt } from "../../../server/attempt";
 import { ago, lengthOf } from "../../../server/time";
 import { iconOf, ToolboxTile } from "../../../services/toolbox-tile";
 import { titleOf } from "../../../services/words";
-import { type AnyToolbox, isOwn, toolboxes } from "../../../toolboxes";
+import { type AnyToolbox, isOwn } from "../../../toolboxes";
 import { AgentPlace } from "../../agent-place";
 import { isFolded, Name, Untrusted } from "../../untrusted";
 import { labelOf } from "../agents/permission-words";
 import { alwaysAllowRequest, approveRequest } from "./actions";
+import { ApiDetails } from "./api-details";
 import { Decision } from "./decision";
 import { Deny } from "./deny";
 import { actionOf, type Inputs, readInputs } from "./inputs";
@@ -62,7 +64,7 @@ interface Props {
 
 /** One request: everything the owner has to know about it, and then what they can do. */
 export async function Request({ request, notRun, isPaused, isAlone }: Props) {
-  const found = findToolIn(toolboxes, request.tool);
+  const found = await findTool(request.userId, request.tool);
   if (request.status !== "waiting") {
     return <Ended {...{ request, found, isAlone }} />;
   }
@@ -82,14 +84,17 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
     ...(question && isFolded(question.title)
       ? [`What ${question.from} asks`]
       : []),
-    ...(action && isFolded(action) ? ["Wants to"] : []),
-    ...(preview && isFolded(preview) ? ["What it would change"] : []),
-    ...inputs.outOfSight,
+    ...(action && !found.tool.fromApi && isFolded(action) ? ["Wants to"] : []),
+    ...(preview && !found.tool.fromApi && isFolded(preview)
+      ? ["What it would change"]
+      : []),
+    ...(found.tool.fromApi ? [] : inputs.outOfSight),
   ];
   return (
     <Frame
       request={request}
       action={action}
+      apiTitle={found.tool.fromApi ? found.tool.title : undefined}
       isAlone={isAlone}
       end={<TimeLeft request={request} prefix="Expires in" />}
       decision={
@@ -110,7 +115,8 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
             <Decide
               request={request}
               seen={isPaused ? undefined : seen}
-              canAlways={setting === "ask"}
+              canAlways={offersAlwaysAllow(setting, found.tool)}
+              toolTitle={found.tool.title}
             />
           )}
         </>
@@ -130,10 +136,14 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
       {question && (
         <QuestionCard question={question} askedAt={request.changedAt} />
       )}
-      <Details
-        {...{ request, found, inputs, preview }}
-        setting={<Setting {...{ request, setting }} />}
-      />
+      {found.tool.fromApi ? (
+        <ApiDetails found={found} input={request.input} preview={preview} />
+      ) : (
+        <Details
+          {...{ request, found, inputs, preview }}
+          setting={<Setting {...{ request, setting }} />}
+        />
+      )}
       {tried.ok ? (
         <InlineAlert tone="neutral">
           {!isOwn(found.toolbox) &&
@@ -163,19 +173,24 @@ const Decide = ({
   request: { id, service, tool, agentName },
   seen,
   canAlways,
+  toolTitle,
 }: {
   request: SavedRequest;
   /** Undefined when nothing can be approved now. A no always can. */
   seen: string | undefined;
   /** Not for a tool that's on Allow by now. */
   canAlways: boolean;
+  toolTitle?: string | undefined;
 }) => (
   <>
     {seen && canAlways && (
       <p className="ls-help">
         “Always allow” approves this one, and gives <Name text={agentName} /> a
-        custom setting: “{titleOf(service, tool)}” on Allow. It then runs at
-        once.
+        custom setting: “{toolTitle ?? titleOf(service, tool)}” on Allow. It
+        then runs at once.
+        {tool.includes("_api_")
+          ? " Always allow counts for this version only."
+          : ""}
       </p>
     )}
     <div className={styles.buttons}>
@@ -208,6 +223,7 @@ const Decide = ({
 function Frame({
   request: { id: requestId, service, tool, status, agentName, agentReturnsTo },
   action,
+  apiTitle,
   isAlone,
   end,
   decision,
@@ -215,6 +231,7 @@ function Frame({
 }: {
   request: SavedRequest;
   action: string | undefined;
+  apiTitle?: string | undefined;
   isAlone: boolean;
   end: ReactNode;
   decision?: ReactNode;
@@ -232,10 +249,11 @@ function Frame({
         </div>
         <div className={styles.end}>{end}</div>
       </div>
+      {apiTitle && action && <p className="ls-help">{action}</p>}
       <Title id={id} className="ls-h1">
-        {titleOf(service, tool)}
+        {apiTitle ?? titleOf(service, tool)}
       </Title>
-      {action !== undefined && (
+      {!apiTitle && action !== undefined && (
         <div className={styles.action}>
           {status === "waiting" ? "Wants to" : "Wanted to"}{" "}
           <Untrusted text={action} />
@@ -386,6 +404,7 @@ async function Ended({
     <Frame
       request={request}
       action={actionOf(request, found?.tool)}
+      apiTitle={found?.tool.fromApi ? found.tool.title : undefined}
       isAlone={isAlone}
       end={<span className="ls-time">{ago(changedAt)}</span>}
     >
@@ -407,7 +426,9 @@ async function Ended({
             ` Look in ${label} before you let the agent try again.`}
         </InlineAlert>
       )}
-      {found && input !== undefined ? (
+      {found?.tool.fromApi && input !== undefined ? (
+        <ApiDetails found={found} input={input} />
+      ) : found && input !== undefined ? (
         <Details
           title="What it was"
           request={request}

@@ -25,6 +25,8 @@ async function filesInCli(): Promise<string[]> {
 const SITE_ONLY = [
   "apps/mcp/",
   "packages/design-kit/",
+  "packages/api-tools/",
+  ...connectors.map(({ service }) => `packages/${service}/api/`),
   "packages/catalog/index.ts",
   "packages/catalog/home-box.ts",
   "packages/internal/access.ts",

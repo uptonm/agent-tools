@@ -78,7 +78,7 @@ const everyTool = parts.flatMap(({ connector, part }) =>
 );
 
 const now = (permissions: Permissions, part: PartId, tool: Tool) =>
-  settingOf(permissions, part, columnOf(tool), tool.name);
+  settingOf(permissions, part, columnOf(tool), tool);
 
 /** Every migration in its order, and `atTools` right before the one that brings a setting for each tool. */
 async function migrate(atTools: () => Promise<void>) {

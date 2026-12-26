@@ -2,13 +2,14 @@
 
 import { InlineAlert } from "@agent-tools/design-kit";
 import { type ReactNode, useState } from "react";
-import type { Preset } from "../../../db/presets";
 import { ActionBar } from "../../../design/action-bar";
 import { OneOf } from "../../../design/one-of";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { allow, disconnect } from "./actions";
 import { allowRequest, denyRequest } from "./add/actions";
+import type { ShownPreset } from "./api-preset";
+import { ApiPresetRows } from "./api-preset-rows";
 import {
   ChoosePermissions,
   PermissionInputs,
@@ -16,6 +17,7 @@ import {
 } from "./choose-permissions";
 import { Legend, type PermissionItem } from "./permission-rows";
 import { PresetCards } from "./preset-cards";
+import { PresetInputs } from "./preset-inputs";
 import { bringBack } from "./presets/actions";
 import { Section, Sections } from "./sections";
 
@@ -41,7 +43,7 @@ export function LetIn({
   /** Whether the owner disconnected it before. */
   wasIn: boolean;
   items: readonly PermissionItem[];
-  presets: readonly Preset[];
+  presets: readonly ShownPreset[];
   /** Who it is. */
   about: ReactNode;
 }) {
@@ -102,6 +104,7 @@ export function LetIn({
               whyNew={`Newer than ${preset?.name}, so it's off`}
             />
           </Section>
+          {preset && <ApiPresetRows lines={preset.api.lines} />}
         </Sections>
       </Page>
       <ActionBar
@@ -129,6 +132,7 @@ export function LetIn({
           )}
           <form action={requestId ? allowRequest : allow}>
             {which}
+            <PresetInputs preset={preset} />
             <PermissionInputs chosen={chosen} />
             <SubmitButton
               size="lg"

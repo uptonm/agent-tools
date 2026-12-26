@@ -13,16 +13,31 @@ export interface NewPreset {
 const allParts = () => toolboxes.flatMap(partsOf);
 
 /** With two columns for everything that this version has. What `permissions` doesn't name is off. */
-export const fillIn = ({ columns, tools }: Permissions): Permissions => ({
-  columns: new Map(allParts().map(({ id }) => [id, columns.get(id) ?? OFF])),
-  tools,
+export const fillIn = (permissions: Permissions): Permissions => ({
+  ...permissions,
+  columns: new Map(
+    allParts().map(({ id }) => [id, permissions.columns.get(id) ?? OFF]),
+  ),
 });
 
 /** What it names has its Reads on Allow, and these Writes. Everything else is off. */
 function withWrites(writes: Partial<Record<PartId, Setting>>): Permissions {
-  const parts = allParts().flatMap(({ id, startOnAsk = [] }) => {
+  const parts = allParts().flatMap(({ id, tools, startOnAsk = [] }) => {
     const setting = writes[id];
-    return setting ? [{ id, writes: setting, startOnAsk }] : [];
+    return setting
+      ? [
+          {
+            id,
+            writes: setting,
+            startOnAsk: startOnAsk.filter((name) =>
+              tools.some(
+                (tool) =>
+                  tool.name === name && !tool.startsOff && !tool.fromApi,
+              ),
+            ),
+          },
+        ]
+      : [];
   });
   const onAllow = parts.filter(({ writes }) => writes === "allow");
   return {

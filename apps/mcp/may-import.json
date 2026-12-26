@@ -1,5 +1,10 @@
 {
-  "access": ["auth/caller", "auth/mcp-address", "toolboxes"],
+  "access": [
+    "auth/caller",
+    "auth/mcp-address",
+    "packages/api-tools",
+    "toolboxes"
+  ],
   "approvals": [
     "access",
     "auth/caller",
@@ -8,7 +13,6 @@
     "home-box/call",
     "notify",
     "server",
-    "services/words",
     "toolboxes"
   ],
   "auth": ["access", "db/agents", "db/machines", "server", "sign-ins"],
@@ -22,6 +26,7 @@
     "home-box/call",
     "packages/catalog",
     "server",
+    "services/words",
     "toolboxes"
   ],
   "clock": ["db/clock", "server"],

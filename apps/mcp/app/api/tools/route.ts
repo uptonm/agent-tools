@@ -4,8 +4,8 @@ import { toolboxesFor } from "../../../calls/toolboxes-for";
 export async function GET(request: Request): Promise<Response> {
   const caller = await signedInAt("GET /api/tools", request);
   if (caller instanceof Response) return caller;
-  // A machine is its owner, so it gets every tool, also of Agent Tools itself.
-  // An agent gets the ones that it may call, as over MCP.
+  // The owner's own sign-in gets every handmade tool, also of Agent Tools itself.
+  // An agent gets the ones that it may call. Tools from a service's API aren't in this list yet.
   const offered = await toolboxesFor(caller);
   return Response.json({
     tools: offered

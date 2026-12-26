@@ -1,6 +1,6 @@
+import { titleShown } from "../calls/run-tool";
 import { readRequest } from "../db/approvals";
 import { notify } from "../notify/notify";
-import { titleOf } from "../services/words";
 import type { AnyToolbox } from "../toolboxes";
 
 /**
@@ -17,7 +17,7 @@ export function tellOwner(
     if (request?.status !== "waiting") return undefined;
     const { service, tool, agentName, expiresAt } = request;
     return {
-      title: `Approval: ${titleOf(service, tool)}`,
+      title: `Approval: ${await titleShown(service, tool)}`,
       from: agentName,
       text: `asks, in ${label}.`,
       path: `/approvals/${id}`,

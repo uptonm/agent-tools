@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { change, NOTHING } from "../../../../../access/permissions";
+import { NOTHING } from "../../../../../access/permissions";
 import { requireOwner } from "../../../../../auth/clerk";
 import { countAsUnnamed } from "../../../../../db/agents";
-import { readChanges } from "../../../agents/permissions";
+import { startWith } from "../../../agents/start-with";
 import { guardPageOf, LONGEST_NAME, pageOf } from "../../on-machines";
 
 /**
@@ -32,16 +32,14 @@ export async function guard(form: FormData) {
     .uuid()
     .nullable()
     .parse(form.get("joins") || null);
-  const changes = joins ? [] : readChanges(form);
-  if (!joins && changes.length === 0) {
-    throw new Error("The form has no settings.");
-  }
+  const permissions = joins ? NOTHING : await startWith(userId, form);
+  if (!permissions) redirect(guardPageOf(name, { problem: "preset" }));
   const counted = await countAsUnnamed(
     userId,
     name,
     machines,
     joins,
-    change(NOTHING, ...changes),
+    permissions,
   );
   if (counted === "changed")
     redirect(guardPageOf(name, { problem: "changed" }));

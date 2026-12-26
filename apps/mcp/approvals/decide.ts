@@ -15,14 +15,13 @@ import type { AgentCaller } from "../auth/caller";
 import { logged } from "../calls/log-call";
 import { type FoundTool, findTool, runTool } from "../calls/run-tool";
 import { findAgentToCarryOut } from "../db/agents";
-import { startAndAlwaysAllow } from "../db/always-allow";
+import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
 import {
   endRequest,
   finishRequest,
   listRequests,
   readRequest,
   type SavedRequest,
-  startRequest,
   tidyRequests,
 } from "../db/approvals";
 import { readPause } from "../db/pause";
@@ -67,7 +66,9 @@ async function findAllowed(
   if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
     return undefined;
   }
-  const isSame = connection === (await connectionVersion(userId, service));
+  const isSame =
+    connection ===
+    (await connectionVersion(userId, service, found.tool.fromApi?.since));
   return isSame ? { ...found, caller } : undefined;
 }
 
@@ -178,7 +179,10 @@ async function decide(
   seen: string,
   /** What to send along, once it's certain that the owner saw this request with this question. */
   answerTo: (request: SavedRequest) => ToolContext["answer"] | "changed",
-  start: (request: SavedRequest) => Promise<string | undefined> = startRequest,
+  start: (
+    request: SavedRequest,
+    found: FoundTool,
+  ) => Promise<string | undefined> = startIfAllowed,
 ): Promise<Decision> {
   await tidyRequests();
   const request = await readRequest(userId, id);
@@ -193,7 +197,7 @@ async function decide(
   if (now !== seen) return { status: "changed" };
   const answer = answerTo(request);
   if (answer === "changed") return { status: "changed" };
-  const startedAt = await start(request);
+  const startedAt = await start(request, allowed);
   if (!startedAt) return whyNotStarted(userId, id);
   return run(request, allowed, startedAt, answer);
 }
