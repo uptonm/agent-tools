@@ -3,6 +3,7 @@ import { z } from "zod";
 import { plansForAgents } from "./overview";
 import { addTask, askToStart, report } from "./report";
 import { MOST_TEXT } from "./text";
+import { REPORT_TOOL } from "./tool-names";
 
 const text = () => z.string().trim().min(1);
 
@@ -50,7 +51,7 @@ const askToStartTool = defineTool({
 });
 
 const reportTool = defineTool({
-  name: "tasks_report",
+  name: REPORT_TOOL,
   title: "Report on your run",
   description:
     "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, ask the owner a question, or say that you wait for their yes to a call of yours. A task with a pull request counts as done once somebody else merged it: never merge it yourself. After a question, and when you wait, stop: the answer is written to you where you run. Needs confirm: true.",

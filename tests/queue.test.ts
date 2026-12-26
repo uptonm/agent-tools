@@ -384,7 +384,9 @@ async function machineSignIn() {
       const request = new Request(`http://localhost/api/tools/${tool}`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...input, ...YES }),
+        body: JSON.stringify(
+          tool === "call_tool" ? input : { ...input, ...YES },
+        ),
       });
       const response = await app.postTool(request, {
         params: Promise.resolve({ name: tool }),
@@ -2601,6 +2603,92 @@ test("a run's agent can report as the worker and as its reader", async () => {
     agentId,
     state: "failed",
   });
+});
+
+test("a paused Unnamed sign-in can report as a worker and reader on its own runs", async () => {
+  const task = issue("Fix the gate");
+  const otherTask = issue("Oil the hinge");
+  expect(await startPlan()).toBe("done");
+  const worker = await runOf(task);
+  const other = await runOf(otherTask);
+  const { call, agentId } = await unnamed();
+  const elsewhere = await unnamed();
+  ok(await elsewhere.call(REPORT, { ...fine(other.id), is: "question" }));
+  await app.setAgentPaused(OWNER, agentId, true);
+  const paused = await call(LIST, {});
+  expect(paused).toMatchObject({
+    ok: false,
+    error: {
+      code: "not_allowed",
+      message: expect.stringContaining("paused Unnamed"),
+    },
+  });
+  expect(await call(REPORT, fine(other.id))).toEqual(paused);
+  expect(await call(REPORT, fine(randomUUID()))).toEqual(paused);
+  expect(await call("find_tools", { query: "tasks" })).toEqual(paused);
+  expect(
+    await call(ADD, {
+      run: worker.id,
+      title: "Another task",
+      description: "Work",
+    }),
+  ).toEqual(paused);
+  expect(await call("call_tool", { name: LIST })).toEqual(paused);
+  expect(await call(ANSWER_TOOL.name, { request: worker.id })).toEqual(paused);
+
+  await app.setAgentPaused(OWNER, muse, true);
+  const mcp = await asMuse(REPORT, fine(worker.id));
+  expect(mcp).toMatchObject({
+    ok: false,
+    error: {
+      code: "not_allowed",
+      message: expect.stringContaining("The owner paused you"),
+    },
+  });
+  await app.setAgentPaused(OWNER, muse, false);
+  expect(await app.findRun(OWNER, worker.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+    report: undefined,
+  });
+
+  await app.pauseAgents(OWNER);
+  expect(errorOf(await call(REPORT, fine(worker.id)))).toBe("not_allowed");
+  expect(await app.findRun(OWNER, worker.id)).toMatchObject({
+    agentId: null,
+    state: "works",
+    report: undefined,
+  });
+  await app.resumeAgents(OWNER);
+  ok(await call(REPORT, { ...fine(worker.id), pullRequest: pull(3) }));
+  expect(await app.findRun(OWNER, worker.id)).toMatchObject({
+    agentId,
+    state: "read",
+  });
+  const reader = await readerOf(task);
+  ok(
+    await call("call_tool", {
+      name: REPORT,
+      input: { ...wrong(reader.id), ...YES },
+    }),
+  );
+  expect(await app.findRun(OWNER, reader.id)).toMatchObject({
+    agentId,
+    state: "failed",
+  });
+  expect(await call(REPORT, fine(reader.id))).toEqual(paused);
+});
+
+test("a paused worker's report still follows Off and Ask", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  const { call, agentId } = await unnamed("off");
+  await app.setAgentPaused(OWNER, agentId, true);
+  expect(await call(REPORT, fine(run.id))).toEqual(await call(LIST, {}));
+  await app.changePermissions(OWNER, agentId, { tool: REPORT, setting: "ask" });
+  expect(errorOf(await call(REPORT, fine(run.id)))).toBe("approval_required");
+  expect(await app.findRun(OWNER, run.id)).toEqual(run);
 });
 
 test("a run's agent is the only agent that hears anything about it", async () => {

@@ -9,7 +9,9 @@ import { AGENTS_ONLY, mayMachineCall } from "../access/machine-tools";
 import { isStopped, mayCall, mayHear, refusalFor } from "../access/may-call";
 import { requestApproval, runUnlessAsked } from "../approvals/request";
 import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
+import { canReportRun } from "../db/queue";
 import type { Via } from "../db/schema/activity";
+import { REPORT_TOOL } from "../queue/tool-names";
 import { attempt } from "../server/attempt";
 import { heardBy } from "./heard";
 import { knownName, listedTool, logged } from "./log-call";
@@ -103,10 +105,35 @@ export async function callTool(
 
     const result = await attempt(async () => {
       // The same for every name, or it could tell which services are set up here.
-      if (isStopped(caller)) throw notAllowed(caller, name);
+      const worker =
+        caller.kind === "agent" &&
+        caller.machine &&
+        !caller.isWaiting &&
+        caller.isIndividuallyPaused &&
+        !caller.isGloballyPaused &&
+        via === "cli" &&
+        name === REPORT_TOOL
+          ? caller
+          : undefined;
+      if (isStopped(caller) && !worker) throw notAllowed(caller, name);
       const found = await findTool(caller.userId, name);
+      const permission = found && mayCall(caller, found.toolbox, found.tool);
+      // A queue worker proves its role with a live run ID and its machine sign-in.
+      // Keep the agent's report permission and let the report itself claim the run.
+      if (
+        worker &&
+        (!permission ||
+          permission === "refuse" ||
+          !(await canReportRun(
+            worker.userId,
+            worker.agentId,
+            Object(input).run,
+          )))
+      ) {
+        throw notAllowed(caller, name);
+      }
       if (!found) throw new ToolError("invalid_input", "No such tool.");
-      if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
+      if (permission === "refuse") {
         if (caller.kind === "machine")
           throw new ToolError("not_allowed", AGENTS_ONLY);
         throw notAllowed(caller, name);

@@ -304,6 +304,7 @@ export async function findAgentWithName(
     isWaiting,
     isPaused: pausedSince !== null || agent.pausedAt !== null,
     ...(agent.pausedAt !== null && { isIndividuallyPaused: true }),
+    ...(pausedSince !== null && { isGloballyPaused: true }),
     permissions: permissions ?? NOTHING,
     toolList: agent.toolList,
     name: agent.name,

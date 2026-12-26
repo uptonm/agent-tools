@@ -160,7 +160,11 @@ test("resuming brings back exactly what each one could do", async () => {
     );
   const tools = await namesFor();
   await app.pauseAgents(owner);
-  expect(await callerFor(id)).toEqual({ ...before, isPaused: true });
+  expect(await callerFor(id)).toEqual({
+    ...before,
+    isPaused: true,
+    isGloballyPaused: true,
+  });
   // A client may keep the list, so it stays as it is.
   expect(await namesFor()).toEqual(tools);
   await app.resumeAgents(owner);

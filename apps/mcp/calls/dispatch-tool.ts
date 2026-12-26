@@ -3,6 +3,7 @@ import { API_SEARCH_AGENTS_ONLY } from "../access/machine-tools";
 import { isStopped, refusalFor } from "../access/may-call";
 import { ANSWER_TOOL, getAnswer, getAnswerInParts } from "../approvals/answer";
 import type { Caller } from "../auth/caller";
+import { REPORT_TOOL } from "../queue/tool-names";
 import { attempt } from "../server/attempt";
 import { callTool } from "./call-tool";
 import { catalogEntry } from "./catalog-entry";
@@ -44,8 +45,10 @@ export async function dispatchTool(
       );
     });
   }
-  if (isStopped(caller)) return callTool(caller, via, name, input);
   const { data, error } = callInput.safeParse(input);
+  if (isStopped(caller) && data?.name !== REPORT_TOOL) {
+    return callTool(caller, via, name, input);
+  }
   if (error) return attempt(async () => refuse(error));
   return dispatchTool(caller, via, data.name, data.input);
 }

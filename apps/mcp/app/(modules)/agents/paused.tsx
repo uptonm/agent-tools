@@ -49,22 +49,22 @@ export async function Paused({
             </p>
           </div>
         </div>
-        {signedIn > 0 && (
-          <InlineAlert
-            tone="warning"
-            title="The CLI isn't paused"
-            actions={
+        <InlineAlert
+          tone="warning"
+          title="Your own CLI sign-in keeps working"
+          actions={
+            signedIn > 0 ? (
               <Button size="sm" href="/machines">
                 {signedIn === 1
                   ? "See your machine"
                   : `See your ${signedIn} machines`}
               </Button>
-            }
-          >
-            Whatever runs it on a signed-in machine counts as you and goes on, a
-            coding agent too. To stop that, revoke the machine.
-          </InlineAlert>
-        )}
+            ) : undefined
+          }
+        >
+          CLI sign-ins that count as you keep working. Agent CLI sign-ins,
+          including Unnamed, are paused with the MCP agents.
+        </InlineAlert>
         <dl className={styles.facts}>
           {running.length > 0 && (
             <div>

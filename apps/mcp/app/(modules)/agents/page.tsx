@@ -111,8 +111,10 @@ export default async function Agents() {
               />
               {allowed.length > 0 && (
                 <p className={styles.scope}>
-                  Pausing one agent stops its tool access. Workers and scheduled
-                  runs keep going. Manage machine sign-ins on{" "}
+                  Pausing one agent leaves other agents, workers and scheduled
+                  runs going. A worker using the paused sign-in can still report
+                  on its run. Its other tools are paused. Manage machine
+                  sign-ins on{" "}
                   <TextLink inline href="/machines">
                     Machines
                   </TextLink>

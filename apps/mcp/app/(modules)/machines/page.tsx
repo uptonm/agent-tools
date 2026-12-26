@@ -30,7 +30,8 @@ export default async function Machines() {
       <Page>
         <div className={styles.sections}>
           <p>
-            Manage machine sign-ins here. To pause an agent’s tool access, go to{" "}
+            Manage machine sign-ins and isolation here. Use Tasks to manage
+            queue runs. To pause an agent’s tool access, go to{" "}
             <TextLink inline href="/agents">
               Agents
             </TextLink>

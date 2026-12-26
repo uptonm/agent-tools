@@ -26,6 +26,7 @@
     "db",
     "home-box/call",
     "packages/catalog",
+    "queue/tool-names",
     "server",
     "services/words",
     "toolboxes"

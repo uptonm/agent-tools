@@ -43,6 +43,7 @@ export interface AgentCaller {
   /** While this agent or all agents are paused. */
   readonly isPaused: boolean;
   readonly isIndividuallyPaused?: true;
+  readonly isGloballyPaused?: true;
   readonly permissions: Permissions;
   readonly toolList: ToolList;
   /** Only when it signed in with the CLI on a machine, and not at Clerk. It's an agent like any other: this says nothing about what it may do. */

@@ -330,6 +330,27 @@ export async function findRun(
   return row && toRun(row);
 }
 
+/** The worker's run ID and machine sign-in may only report on a live run it owns or can claim. */
+export async function canReportRun(
+  userId: string,
+  agentId: string,
+  id: unknown,
+): Promise<boolean> {
+  if (typeof id !== "string" || !UUID.test(id)) return false;
+  const [run] = await db()
+    .select({ id: runs.id })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        or(isNull(runs.agentId), eq(runs.agentId, agentId)),
+        inArray(runs.state, ["works", "asks"]),
+      ),
+    );
+  return run !== undefined;
+}
+
 /** Saves the first agent that names a run that can still hear from its worker. */
 export async function claimRun(
   userId: string,
