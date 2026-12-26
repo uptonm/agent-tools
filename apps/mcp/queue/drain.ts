@@ -56,18 +56,18 @@ export async function lookAtCheckpoint(
         `resume-${run.id}-${checkpointedAt.getTime()}`,
       );
     } catch (error) {
-      if (!resumedAt && error instanceof MachineCordoned) {
+      if (!resumedAt && !(error instanceof NotSure)) {
         await changeRun(
           run,
           ["works"],
           { state: "checkpoint", resumedAt: null },
           { resumedAt: now },
         );
-        return true;
       }
       // Keep both the place and the request ID. A lost acknowledgement can
       // only be retried in this same thread with the same request ID.
-      if (!(error instanceof NotSure)) throw error;
+      if (!(error instanceof NotSure) && !(error instanceof MachineCordoned))
+        throw error;
       return true;
     }
     await changeRun(
@@ -95,7 +95,7 @@ export async function lookAtCheckpoint(
       run,
       ["works"],
       { state: "checkpoint" },
-      { checkpointedAt },
+      { checkpointedAt, resumedAt: null },
     );
   } else if (
     current.state === "works" &&

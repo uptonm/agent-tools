@@ -6,6 +6,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ## December 26, 2026
 
+- **Implementation agents merge their own pull requests once the current checks pass.** Mike removed the lead and second-reader gates for now. Update from the main branch, resolve conflicts and fix failed checks before merging. Verify the deploy and close out the issue once the change is live. The standing approval boundaries are still in effect. Mike will revisit a connected reviewer after the queue is empty.
 - **A second queue machine uses the native T3 Code desktop app.** Mike waived the separate VM in UPT-408. Workers still use their own provider entries with personal connectors off. The primary and the second machine each start with three places. The primary takes long suites, schedules and work that needs local data. The laptop takes overflow when available. See [queue machines](specs/starting-work.md#queue-machines-and-capacity) and [drain](specs/starting-work.md#drain-a-machine). Mike asked for the work to start by direct dispatch.
 
 - **The Tasks page and the Approvals page get built as sketched** (UPT-379 to 382, UPT-377 and 378). Akira passed on that he approved the final pictures of both, and he started both plans in Approvals. Queue settings is a dialog on a computer and a page of its own on a phone. What has been used in detail gets a page of its own too, Usage (UPT-374).

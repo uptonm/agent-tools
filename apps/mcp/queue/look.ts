@@ -675,25 +675,29 @@ async function ownersDue(): Promise<string[]> {
 }
 
 /**
- * After a merge, a look stays for the main branch's checks. So what the task
- * blocked starts right after them, and not with the net. Checks that take
- * longer are the net's, and so is a merge in a repo that's off now.
+ * After a merge or a checkpoint report, stay for the checks or the worker's
+ * turn to end. The next task or a finished drain can show before the net.
  */
-async function stayForMain(userId: string, until: number): Promise<void> {
-  const listMerged = async () => {
+async function stayForSettling(userId: string, until: number): Promise<void> {
+  const pending = async () => {
     const isOff = await reposOff(userId);
     return (await listRuns(userId, new Date())).filter(
-      ({ state, pullRequest }) =>
-        state === "merged" && !isOff(repoOf(pullRequest) ?? ""),
+      ({ state, pullRequest, checkpointedAt, resumedAt }) =>
+        (state === "merged" && !isOff(repoOf(pullRequest) ?? "")) ||
+        (state === "works" && checkpointedAt !== null && resumedAt === null),
     );
   };
-  let merged = await listMerged();
-  if (merged.length === 0) return;
+  let waiting = await pending();
+  if (waiting.length === 0) return;
   while (Date.now() + patience.everyMs < until) {
     await sleep(patience.everyMs);
-    for (const run of merged) await lookAtMain(run, new Date());
-    merged = await listMerged();
-    if (merged.length === 0) return look(userId, new Date());
+    const drains = await drainsOf(userId);
+    for (const run of waiting) {
+      if (run.state === "merged") await lookAtMain(run, new Date());
+      else await lookAtCheckpoint(run, drains, new Date(), false);
+    }
+    waiting = await pending();
+    if (waiting.length === 0) return look(userId, new Date());
   }
 }
 
@@ -702,7 +706,7 @@ async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
   for (const userId of owners) {
     try {
       await look(userId, now);
-      await stayForMain(userId, until);
+      await stayForSettling(userId, until);
     } catch (error) {
       console.error(`The queue couldn't look: ${codeOf(error)}`);
     }

@@ -3162,8 +3162,31 @@ test("drain holds a place until the worker yields with a pushed checkpoint and r
       : undefined;
   ok(await report(REPORT, checkpoint));
   expect((await runOf(task)).state).toBe("works");
-  thread.status = "completed";
-  await look();
+  const respond = server.state.instead;
+  const every = app.patience.everyMs;
+  app.patience.everyMs = 10;
+  app.patience.stayMs = 2_000;
+  let reads = 0;
+  server.state.instead = async (path, request) => {
+    if (request.headers.get("mcp-name") === "t3_thread_read") {
+      const { params } = await request.clone().json();
+      if (params.arguments.threadId === thread.id && ++reads === 2) {
+        thread.status = "completed";
+      }
+    }
+    return respond?.(path, request);
+  };
+  try {
+    // A report can arrive before the worker has ended its turn. The
+    // background look observes the turn ending without waiting for cron.
+    const { lookSoon } = await import("../apps/mcp/queue/look");
+    lookSoon(OWNER);
+    await settle();
+  } finally {
+    server.state.instead = respond;
+    app.patience.everyMs = every;
+    app.patience.stayMs = 0;
+  }
   expect(await runOf(task)).toMatchObject({
     id: original.id,
     state: "checkpoint",

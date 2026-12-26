@@ -86,6 +86,7 @@ async function checkpoint(
   if (
     !run.checkpointAskedAt ||
     run.state !== "works" ||
+    run.resumedAt !== null ||
     !words ||
     pullRequest ||
     request ||
@@ -95,6 +96,19 @@ async function checkpoint(
     throw new ToolError(
       "invalid_input",
       "A requested checkpoint needs a progress note and the pushed branch and commit. Readers with no changed files can report only a note.",
+    );
+  }
+  if (run.checkpointedAt !== null) {
+    if (
+      run.checkpointBranch === (branch ?? null) &&
+      run.checkpointCommit === (commit ?? null) &&
+      run.report === words
+    ) {
+      return "Checkpoint saved. End your turn now. The queue will resume this thread when the machine is available.";
+    }
+    throw new ToolError(
+      "not_allowed",
+      "This drain already has a checkpoint for the worker.",
     );
   }
   if (branch && commit) {
@@ -116,7 +130,11 @@ async function checkpoint(
       checkpointedAt: new Date(),
       report: words,
     },
-    { checkpointAskedAt: run.checkpointAskedAt },
+    {
+      checkpointAskedAt: run.checkpointAskedAt,
+      checkpointedAt: null,
+      resumedAt: null,
+    },
   );
   if (!noted) throw new ToolError("not_found", NO_WORKER);
   lookSoon(run.userId);
