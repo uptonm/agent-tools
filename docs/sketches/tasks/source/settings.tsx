@@ -16,7 +16,7 @@ import {
 } from "./models";
 
 /** What a pool lacks, in everyday words. */
-function lacks(pool: Choice[]): string | undefined {
+export function lacks(pool: Choice[]): string | undefined {
   const more = 3 - pool.length;
   const isOne = new Set(pool.map(({ provider }) => provider)).size < 2;
   if (more > 0) {
@@ -28,7 +28,7 @@ function lacks(pool: Choice[]): string | undefined {
 }
 
 /** A provider, one of its models, and one of that model's efforts. */
-function Edit({
+export function Edit({
   choice,
   onChange,
 }: {
@@ -67,7 +67,7 @@ function Edit({
 }
 
 /** A model's name without its provider's, which stands next to it. */
-const short = ({ provider, model }: Choice) =>
+export const short = ({ provider, model }: Choice) =>
   model.startsWith(`${provider} `) ? model.slice(provider.length + 1) : model;
 
 /**

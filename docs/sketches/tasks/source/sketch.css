@@ -2622,136 +2622,181 @@ html:has(.sk-shell[class*="is-"]) body {
 }
 
 /*
- * Project, epic, task. A rail in the project's color runs down all that's in
- * it, one in the epic's color down its tasks, and each row has a tick off its
- * own rail. They're backgrounds, so no row grows for them.
+ * Project, epic, task. Each parent's line drops from under its caret and turns
+ * into each child with a round corner, ending at the last. One quiet family:
+ * the project's is fainter, the epic's stronger. Drawn beside the rows, so no
+ * row grows for them.
  */
 .q-b .q-group {
-  --project: color-mix(in srgb, var(--warning) 60%, transparent);
-  --epic: color-mix(in srgb, var(--orange) 75%, transparent);
+  --project: color-mix(in srgb, var(--accent) 34%, var(--bg-panel));
+  --epic: color-mix(in srgb, var(--accent) 78%, var(--bg-panel));
+  --line: 2px;
+  --turn: 9px;
   --p: 18px;
-  --e: 42px;
+  --e: 46px;
   --y: 50%;
+  --from: 50%;
 }
 
 .q-b .q-group > header {
-  border-bottom: 2px solid var(--project);
+  position: relative;
+  border-bottom: var(--hairline) solid var(--border-strong);
   border-radius: var(--radius-12) var(--radius-12) 0 0;
-  background: color-mix(in srgb, var(--warning) 11%, var(--bg-panel));
+  background: color-mix(in srgb, var(--text-strong) 5%, var(--bg-panel));
 }
 
 .q-b .q-group .rows > :first-child {
   border-top: 0;
 }
 
-/* Straight in the project: a tick off its rail. */
+.q-b .q-group .rows :is(.q-line, .q-row, .q-note) {
+  position: relative;
+}
+
+/* The turn into a row: down from above, then round to the right. */
+.q-b .q-group .rows > :is(.q-line, .q-row)::before,
+.q-b .q-group .q-branch > :is(.q-line, .q-row)::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: var(--x);
+  box-sizing: border-box;
+  width: 11px;
+  height: calc(var(--y) + 1px);
+  border-bottom: var(--line) solid var(--c);
+  border-left: var(--line) solid var(--c);
+  border-bottom-left-radius: var(--turn);
+  pointer-events: none;
+}
+
+/* And on down to the next one, which the last has none of. */
+.q-b .q-group .rows > :is(.q-line, .q-row):not(:last-child)::after,
+.q-b .q-group .q-branch > :is(.q-line, .q-row):not(.epic, :last-child)::after,
+.q-b .q-group .q-branch:not(:last-child) > .epic::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--y) - var(--turn));
+  bottom: 0;
+  left: var(--x);
+  width: var(--line);
+  background: var(--c);
+  pointer-events: none;
+}
+
 .q-b .q-group .rows > :is(.q-line, .q-row),
 .q-b .q-group .q-branch > .epic {
+  --x: var(--p);
+  --c: var(--project);
+}
+
+.q-b .q-group .q-branch > :not(.epic) {
+  --x: var(--e);
+  --c: var(--epic);
+}
+
+/* The project's line passes an epic's tasks by, unless the epic is its last. */
+.q-b .q-group .q-branch:not(:last-child) > :not(.epic) {
+  background-image: linear-gradient(var(--project), var(--project));
+  background-position: var(--p) 0;
+  background-size: var(--line) 100%;
+  background-repeat: no-repeat;
+}
+
+/* A note between an epic and its tasks: the epic's line goes by it. */
+.q-b .q-group .q-branch > .q-note {
   background-image:
-    linear-gradient(var(--project), var(--project)),
+    linear-gradient(var(--epic), var(--epic)),
     linear-gradient(var(--project), var(--project));
   background-position:
-    var(--p) 0,
-    var(--p) var(--y);
+    var(--e) 0,
+    var(--p) 0;
   background-size:
-    2px 100%,
-    8px 2px;
+    var(--line) 100%,
+    var(--line) 100%;
+  background-repeat: no-repeat;
+}
+
+.q-b .q-group .q-branch:last-child > .q-note {
+  background-size:
+    var(--line) 100%,
+    0 0;
+}
+
+/* The start of a line, under its parent's caret. */
+.q-b .q-group > header::after {
+  content: "";
+  position: absolute;
+  top: calc(50% + 9px);
+  bottom: -1px;
+  left: var(--p);
+  width: var(--line);
+  border-radius: var(--line) var(--line) 0 0;
+  background: var(--project);
+}
+
+.q-b .q-group .q-branch > .epic:not(:only-child) {
+  background-image: linear-gradient(
+    transparent calc(var(--from) + 10px),
+    var(--epic) 0
+  );
+  background-position: var(--e) 0;
+  background-size: var(--line) 100%;
   background-repeat: no-repeat;
 }
 
 /* The epic itself reads as a parent. */
 .q-b .q-group .q-branch > .epic {
-  background-color: color-mix(in srgb, var(--orange) 10%, var(--bg-panel));
+  background-color: color-mix(in srgb, var(--text-strong) 3.5%, var(--bg-panel));
   font: var(--text-ui-strong);
-}
-
-.q-b .q-group .q-branch > :not(.epic) {
-  background-image:
-    linear-gradient(var(--project), var(--project)),
-    linear-gradient(var(--epic), var(--epic)),
-    linear-gradient(var(--epic), var(--epic));
-  background-position:
-    var(--p) 0,
-    var(--e) 0,
-    var(--e) var(--y);
-  background-size:
-    2px 100%,
-    2px 100%,
-    8px 2px;
-  background-repeat: no-repeat;
-}
-
-/* Each rail stops at its last tick. */
-.q-b .q-group .rows > :is(.q-line, .q-row):last-child {
-  background-size:
-    2px var(--y),
-    8px 2px;
-}
-
-.q-b .q-group .q-branch > :not(.epic):last-child {
-  background-size:
-    2px 100%,
-    2px var(--y),
-    8px 2px;
-}
-
-.q-b .q-group .q-branch:last-child > .epic {
-  background-size:
-    2px var(--y),
-    8px 2px;
-}
-
-.q-b .q-group .q-branch:last-child > :not(.epic) {
-  background-size:
-    0 0,
-    2px 100%,
-    8px 2px;
-}
-
-.q-b .q-group .q-branch:last-child > :not(.epic):last-child {
-  background-size:
-    0 0,
-    2px var(--y),
-    8px 2px;
 }
 
 .q-b .q-group .q-line.epic.tree {
   padding-left: 36px;
 }
 
+.q-b .q-group .rows > .q-line.tree {
+  padding-left: 40px;
+}
+
+.q-b .q-group .q-branch > .q-line.tree:not(.epic) {
+  padding-left: 68px;
+}
+
+.q-b .q-group .q-branch > .q-note {
+  padding-left: 68px;
+}
+
 @container (width < 760px) {
   .q-b .q-group {
-    --e: 36px;
+    --e: 38px;
   }
 
-  .q-b .q-group .q-line.tree {
-    padding-left: 56px;
+  .q-b .q-group .q-branch > .q-line.epic.tree {
+    padding-left: 28px;
   }
 
   .q-b .q-group .rows > .q-line.tree {
     padding-left: 32px;
   }
 
-  .q-b .q-group .q-line.epic.tree {
-    padding-left: 28px;
-  }
-
-  .q-b .q-group .q-note {
-    padding-left: 56px;
+  .q-b .q-group .q-branch > .q-line.tree:not(.epic),
+  .q-b .q-group .q-branch > .q-note {
+    padding-left: 58px;
   }
 }
 
 .is-phone .q-b .q-group {
-  --e: 39px;
+  --e: 41px;
   --y: 16px;
+  --from: 16px;
 }
 
 .is-phone .q-b .q-group .rows > .q-row {
-  padding-left: 30px;
+  padding-left: 34px;
 }
 
 .is-phone .q-b .q-group .q-branch > .q-row {
-  padding-left: 50px;
+  padding-left: 56px;
 }
 
 .is-phone .q-b .q-group .q-branch > .q-row.epic {
@@ -2759,7 +2804,7 @@ html:has(.sk-shell[class*="is-"]) body {
 }
 
 .is-phone .q-b .q-group .q-branch > .q-note {
-  padding: var(--space-4) var(--space-8) var(--space-6) 50px;
+  padding: var(--space-4) var(--space-8) var(--space-6) 56px;
 }
 
 .is-phone .q-b .q-row .q-meta {
@@ -2787,68 +2832,19 @@ html:has(.sk-shell[class*="is-"]) body {
 }
 
 /* The settings over Tasks: the list behind keeps its whole width. */
-.ls-overlay:has(.sk-settings) {
+.ls-overlay:has(.q-queue) {
   padding-top: 6vh;
   overscroll-behavior: none;
 }
 
-.ls-dialog.lg:has(.sk-settings) {
-  max-width: 1080px;
+.ls-dialog.lg:has(.q-queue) {
+  max-width: 1000px;
 }
 
-.ls-dialog:has(.sk-settings) .bd {
+.ls-dialog:has(.q-queue) .bd {
   max-height: calc(94vh - 160px);
   overflow: auto;
   overscroll-behavior: none;
-}
-
-.ls-dialog .sk-settings {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: auto 1fr;
-  align-items: start;
-  gap: var(--space-12) var(--space-16);
-}
-
-.ls-dialog .sk-settings section {
-  align-items: stretch;
-}
-
-.ls-dialog .sk-settings section:nth-child(1) {
-  grid-area: 1 / 1;
-}
-
-.ls-dialog .sk-settings section:nth-child(2) {
-  grid-area: 2 / 1;
-}
-
-.ls-dialog .sk-settings section:nth-child(3) {
-  grid-area: 1 / 2 / 3;
-}
-
-.ls-dialog .sk-settings section:nth-child(4) {
-  grid-area: 1 / 3 / 3;
-}
-
-/* A pool and a provider stand off the dialog's own ground. */
-.ls-dialog .q-usage .provider,
-.ls-dialog .q-pool {
-  background: var(--bg-base);
-}
-
-@media (width < 1100px) {
-  .ls-dialog .sk-settings {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto 1fr auto;
-  }
-
-  .ls-dialog .sk-settings section:nth-child(3) {
-    grid-area: 1 / 2 / 3;
-  }
-
-  .ls-dialog .sk-settings section:nth-child(4) {
-    grid-area: 3 / 2;
-  }
 }
 
 /* The settings' own page on a phone. */
@@ -2862,20 +2858,6 @@ html:has(.sk-shell[class*="is-"]) body {
 
 .q-set {
   padding: var(--space-12) var(--space-12) var(--space-24);
-}
-
-.q-set .sk-settings {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.q-set .sk-settings section {
-  align-items: stretch;
-}
-
-.q-set .sk-settings .q-once {
-  align-items: center;
 }
 
 /* A long epic's title wraps under itself, not under its caret. */
@@ -2895,4 +2877,555 @@ html:has(.sk-shell[class*="is-"]) body {
 
 .sk-shell.is-phone .q-b .q-row .q-meta {
   gap: 4px;
+}
+
+/* Queue settings: room first, then one ranked pool. */
+.q-queue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  container-type: inline-size;
+  font: var(--text-ui);
+}
+
+.q-queue h3 {
+  margin: 0;
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.q-queue h3 span,
+.q-queue .ls-help,
+.q-capacity .atonce p {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-capacity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.q-capacity .atonce {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.q-capacity .stepper {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 2px;
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-full);
+}
+
+.q-capacity .stepper button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text-strong);
+  font: var(--text-heading);
+  line-height: 1;
+}
+
+.q-capacity .stepper button:hover {
+  background: var(--bg-hover);
+}
+
+.q-capacity .stepper button:disabled {
+  opacity: 0.35;
+}
+
+.q-capacity .stepper output {
+  min-width: 28px;
+  color: var(--text-strong);
+  font: var(--text-heading);
+  text-align: center;
+}
+
+.q-room {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-room li {
+  padding: var(--space-8) var(--space-12) var(--space-12);
+  border-radius: var(--radius-12);
+  background: var(--bg-base);
+  font: var(--text-caption);
+}
+
+.q-room .head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.q-room .head strong {
+  color: var(--text-strong);
+}
+
+.q-room .big {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  margin: var(--space-4) 0 var(--space-8);
+  color: var(--text-muted);
+}
+
+.q-room .big b {
+  color: var(--text-strong);
+  font-size: 24px;
+  line-height: 28px;
+}
+
+.q-room .big span {
+  margin-left: auto;
+}
+
+.q-room .big.fast span {
+  color: var(--warning);
+}
+
+.q-room .window {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+
+.q-room .window .ls-num {
+  text-align: right;
+}
+
+.q-room .window .resets {
+  grid-column: 2 / -1;
+  color: var(--text-muted);
+  font: var(--text-micro);
+}
+
+.q-room .gauge {
+  position: relative;
+}
+
+.q-room .gauge i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--text-strong);
+}
+
+.q-room .window.fast .ls-progress .bar {
+  background: var(--warning);
+}
+
+.q-pools {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: var(--space-16);
+  align-items: start;
+}
+
+.q-pools nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.q-pools nav h3 {
+  margin-bottom: var(--space-4);
+}
+
+.q-pools .picks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.q-pools .picks button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 34px;
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-10);
+  background: none;
+  color: var(--text-muted);
+  font: var(--text-caption);
+  text-align: left;
+}
+
+.q-pools .picks strong {
+  color: var(--text-strong);
+  font: var(--text-ui);
+}
+
+.q-pools .picks button:hover {
+  background: var(--bg-hover);
+}
+
+.q-pools .picks button[aria-pressed="true"] {
+  background: var(--bg-selected);
+}
+
+.q-pools .picks button.wrong strong {
+  color: var(--warning);
+}
+
+.q-pools .list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.q-ranked {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-12);
+  background: var(--bg-base);
+  list-style: none;
+}
+
+.q-ranked li + li {
+  border-top: var(--hairline) solid var(--border);
+}
+
+.q-ranked li.dragged {
+  background: var(--bg-selected);
+}
+
+.q-ranked .entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding-right: var(--space-8);
+}
+
+.q-ranked button.grip,
+.q-ranked button.what {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.q-ranked .grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 36px;
+  color: var(--text-faint);
+  cursor: grab;
+  touch-action: none;
+}
+
+.q-ranked .rank {
+  width: 14px;
+  color: var(--text-muted);
+}
+
+.q-ranked .what {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto 12px;
+  align-items: center;
+  column-gap: var(--space-8);
+  min-width: 0;
+  padding: var(--space-6) 0 var(--space-6) var(--space-4);
+}
+
+.q-ranked .model {
+  color: var(--text-strong);
+}
+
+.q-ranked .model em {
+  margin-left: var(--space-6);
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font: var(--text-micro);
+}
+
+.q-ranked .from {
+  grid-column: 1;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-ranked .has {
+  grid-area: 1 / 2 / 3;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-ranked .what > .ls-icon {
+  grid-area: 1 / 3 / 3;
+  color: var(--text-muted);
+}
+
+.q-ranked .editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8) var(--space-8) 58px;
+}
+
+.q-ranked .editor .selects {
+  display: grid;
+  flex: 1 1 320px;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  gap: var(--space-6);
+}
+
+.q-wrong {
+  margin: 0;
+  color: var(--warning);
+  font: var(--text-caption);
+}
+
+.q-pool-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+@container (width < 720px) {
+  .q-room {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .q-pools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .q-pools nav {
+    gap: var(--space-8);
+  }
+
+  .q-pools .picks {
+    flex-direction: row;
+  }
+
+  .q-pools .picks button {
+    flex: 1;
+    justify-content: center;
+    min-width: 0;
+    padding: 0 var(--space-6);
+    background: var(--bg-panel);
+  }
+
+  .q-pools .picks span {
+    display: none;
+  }
+}
+
+@container (width < 500px) {
+  .q-capacity .atonce {
+    justify-content: space-between;
+  }
+
+  .q-room {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .q-room .big b {
+    font-size: 20px;
+    line-height: 24px;
+  }
+
+  .q-room .big {
+    margin-block: 0 var(--space-4);
+  }
+
+  .q-room li {
+    padding-block: var(--space-6) var(--space-8);
+  }
+
+  .q-room .window {
+    grid-template-columns: 40px minmax(0, 1fr) 32px 66px;
+    margin-top: 2px;
+  }
+
+  .q-room .window .resets {
+    grid-column: auto;
+    text-align: right;
+    font: var(--text-caption);
+  }
+
+  .q-ranked .editor {
+    padding-left: var(--space-8);
+  }
+
+  .q-ranked .editor .selects {
+    flex-basis: 100%;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .q-ranked .editor .selects > :nth-child(2) {
+    order: -1;
+    grid-column: 1 / -1;
+  }
+}
+
+.is-phone .q-capacity .stepper button {
+  width: 44px;
+  height: 36px;
+}
+
+.is-phone .q-pools .picks button {
+  min-height: var(--touch);
+}
+
+.is-phone .q-ranked .what {
+  min-height: var(--touch);
+}
+
+/* The room each provider has is the headline. */
+.q-room li {
+  padding: var(--space-12);
+}
+
+.q-room .big {
+  margin: var(--space-6) 0 var(--space-4);
+}
+
+.q-room .big b {
+  font-size: 40px;
+  line-height: 44px;
+  letter-spacing: -1px;
+}
+
+.q-room .meter {
+  height: 10px;
+  margin-bottom: var(--space-12);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text-strong) 9%, transparent);
+}
+
+.q-room .meter i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.q-room li.fast .meter i {
+  background: var(--warning);
+}
+
+.q-pools .upnext {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-12) var(--space-16);
+  border: var(--hairline) solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--radius-12);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-base));
+}
+
+.q-pools .upnext span {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-pools .upnext strong {
+  color: var(--text-strong);
+  font: var(--text-heading);
+}
+
+@container (width < 500px) {
+  .q-room li {
+    padding: var(--space-8) var(--space-12);
+  }
+
+  .q-room .big {
+    margin: 0 0 var(--space-4);
+  }
+
+  .q-room .big b {
+    font-size: 28px;
+    line-height: 32px;
+  }
+
+  .q-room .meter {
+    margin-bottom: var(--space-6);
+  }
+}
+
+/* Over the rows that follow, which are positioned for their lines. */
+.sk-shell.is-phone .q-row .ls-btn::after {
+  z-index: 1;
+}
+
+.q-ranked .model em.waits {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
+}
+
+/* A phone: the name and its room on one line, then the windows. */
+@container (width < 500px) {
+  .q-room {
+    gap: var(--space-6);
+  }
+
+  .q-room li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    padding: var(--space-6) var(--space-12) var(--space-8);
+  }
+
+  .q-room li > * {
+    grid-column: 1 / -1;
+  }
+
+  .q-room li > .head {
+    grid-column: 1;
+    grid-row: 1;
+    justify-content: flex-start;
+  }
+
+  .q-room li > .big {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+
+  .q-room .big b {
+    font-size: 22px;
+    line-height: 26px;
+  }
+
+  .q-room .big span,
+  .q-room .meter {
+    display: none;
+  }
+
+  .q-room li.fast .big b {
+    color: var(--warning);
+  }
 }

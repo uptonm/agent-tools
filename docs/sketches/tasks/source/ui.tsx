@@ -36,6 +36,7 @@ import {
 } from "./queue";
 import { PLACES } from "./data";
 import { useSize } from "./responsive";
+import { QueueSettings } from "./headroom";
 import { SettingsBody } from "./settings";
 import { Shell } from "./shell";
 
@@ -674,7 +675,7 @@ export function Page({
               <span className="where">Queue settings</span>
             </div>
             <div className="q-set">
-              <SettingsBody />
+              <QueueSettings />
             </div>
           </>
         )}
@@ -692,7 +693,7 @@ export function Page({
             </Button>
           }
         >
-          <SettingsBody />
+          <QueueSettings />
         </Dialog>
       )}
     </>
