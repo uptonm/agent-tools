@@ -2311,7 +2311,7 @@ test("a completed watched turn records an update and gets one reminder before as
   ).toHaveLength(1);
 });
 
-test("a worker still running with a watch gets no reminder", async () => {
+test("a working turn with a watch gets the usual reminder to report once", async () => {
   const gate = issue("Fix the gate");
   await app.saveSettings(OWNER, { workers: 1 });
   expect(await startPlan()).toBe("done");
@@ -2323,8 +2323,15 @@ test("a worker still running with a watch gets no reminder", async () => {
     lastMessage: "The checks are running.",
   });
   await look();
-  await look(31 * MINUTE);
+  await look(29 * MINUTE);
   expect(written(run.id)).toEqual([]);
+  await look(31 * MINUTE);
+  await look(32 * MINUTE);
+  expect(written(run.id)).toHaveLength(1);
+  expect(written(run.id)[0]).toStartWith(
+    "You've said nothing for half an hour.",
+  );
+  expect(written(run.id)[0]).toContain("stop waiting and report it now");
   expect(await app.countWaiting(OWNER)).toBe(0);
 });
 

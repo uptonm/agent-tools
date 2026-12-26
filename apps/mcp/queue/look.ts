@@ -156,26 +156,14 @@ async function urge(run: Run, lastWords: string): Promise<void> {
 }
 
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
-async function hear(
-  run: Run,
-  words: string,
-  asks: boolean,
-  now: Date,
-  isWatching: boolean,
-) {
+async function hear(run: Run, words: string, asks: boolean, now: Date) {
   const lastWords = withWords(run, stamp(asks, words));
   // What it said last, and that it was asked to go on since.
   const urged = withWords(run, stamp(asks, words, "urged"));
   const isNew = ![lastWords, urged].includes(run.lastWords ?? "");
   const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
   const isQuiet = run.toldAt === null && quietFor >= HOUR_MS;
-  const waits =
-    !asks &&
-    !isWatching &&
-    !run.reads &&
-    !isNew &&
-    run.lastWords !== urged &&
-    run.workerTurn?.kind !== "reminded";
+  const waits = !asks && !run.reads && !isNew && run.lastWords !== urged;
   if (waits && quietFor >= WAIT_MS) await urge(run, urged);
   const tells = asks ? isNew : !isNew && isQuiet;
   if (isNew) {
@@ -201,13 +189,7 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
   const worker = await workersOf(userId).look(run.workerRun);
   const { state, lastMessage, backAt } = worker;
   if (state === "works" || state === "asks") {
-    await hear(
-      run,
-      lastMessage ?? "",
-      state === "asks",
-      now,
-      worker.isWatching === true,
-    );
+    await hear(run, lastMessage ?? "", state === "asks", now);
   } else if (state === "done") {
     // It ended by itself and reported nothing, or what it asked there ran out.
     if (!(await handleCompletedTurn(run, worker, now))) {
