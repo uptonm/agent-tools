@@ -314,6 +314,20 @@ export const TOOLS: Record<string, FakeTool> = {
       };
     },
   },
+  t3_project_read: {
+    takes: ["projectId"],
+    answer: ({ projectId }) => {
+      const project = PROJECTS.find(({ id }) => id === projectId);
+      return project
+        ? { success: project }
+        : {
+            failure: {
+              code: "invalid_request",
+              message: "The project was not found.",
+            },
+          };
+    },
+  },
   t3_thread_read: {
     takes: [
       ...["environmentId", "threadId", "itemId", "textOffset", "view"],

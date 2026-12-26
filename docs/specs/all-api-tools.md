@@ -6,7 +6,7 @@ Before this, there were 511 tools, made by hand. Your services' APIs have about 
 
 | | Made by hand | From the API |
 | --- | --- | --- |
-| How many | 511 | About 5,400, from thirteen services |
+| How many | 511 | 5,490 from fourteen services |
 | For an agent | The 511 follow their column. A new one is off, too | **Off, until you turn it on** |
 | On the CLI | Yes | **For an agent with its own sign-in or Unnamed on a Guarded machine.** Use `agent-tools find-tools <words>` and `agent-tools call-tool <name> --input <JSON>` |
 | Its answer | Checked by us | Passed on, without any secret |
@@ -68,6 +68,12 @@ Nothing is cut. A request that's too long to read doesn't run.
 
 Everything else is in, also what costs money or deletes: off, with careful words.
 
+### T3 Code
+
+T3 Code offers 18 Reads and 24 Writes, all Off. T3 Code has one sign-in. A worker you approve can use the access it has on that machine.
+
+Starting, messaging, configuring or answering a worker requires approval each time. The approval shows the project, thread and model by name, the worker's mode, and the full message or question and answer. Approvals for schedule and workflow changes show the work by name. Changes to threads require a worker entry and a mode below Full access. Calls that need a different T3 Code sign-in or a caller running inside a T3 Code thread stay in T3 Code.
+
 ## Rights
 
 A tool whose right you haven't given is in, and says which one is missing when it's called. Nobody asks you for one now.
@@ -81,7 +87,7 @@ Today GitHub takes 271 of the 959 calls open to an App, Cloudflare 1,292 of 3,66
 3. **The ones at home:** UniFi, Protect, Sonos, Beszel, Home Assistant and Uptime Kuma. The last four publish no description, so we write one from what's known.
 4. **Cloudflare last, alone.** It has 4,159 calls. The site stays fast: nothing loads until it's asked for, and a page shows groups, not calls.
 
-**These wait:** Clerk, for its own spec. T3 Code, because it first becomes a connector like any other, which is being planned. Graphite and text to speech, because they run inside the CLI.
+**These wait:** Clerk, for its own spec. Graphite and text to speech, because they run inside the CLI.
 
 ## Not decided yet
 

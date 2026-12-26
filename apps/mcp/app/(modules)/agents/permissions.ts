@@ -101,10 +101,11 @@ export const itemsFor = ({
   connector,
   isConnected,
 }: Pick<Entry, "connector" | "isConnected">): PermissionItem[] => {
-  const { service, group, readsShow } = connector;
+  const { service, group, readsShow, permissionNote } = connector;
   const notes = [
     ...(isConnected ? [] : ["Not connected yet"]),
     ...(readsShow ? [`Reads show ${readsShow}`] : []),
+    ...(permissionNote ? [permissionNote] : []),
   ];
   return partsOf(connector).map((part) => ({
     ...{ id: part.id, label: part.label, service, group, notes },
@@ -133,8 +134,7 @@ export const itemsOf = (entries: readonly Entry[]): PermissionItem[] => [
   ...Object.keys(GROUPS).flatMap((group) =>
     entries
       .filter(({ connector }) => connector.group === group)
-      // One that's only for the site itself has nothing to set.
-      .filter(({ connector }) => connector.tools.length > 0)
+      .filter(({ connector }) => connector.tools.length > 0 || connector.api)
       .flatMap(itemsFor),
   ),
 ];
