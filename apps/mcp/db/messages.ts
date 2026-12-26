@@ -104,19 +104,20 @@ export const digestOf = (
     .digest("base64url");
 
 /** What an agent calls itself. */
-export async function readSender({ userId, agentId }: Sender): Promise<string> {
+export async function readSender({ userId, agentId }: Sender) {
   const [agent] = await db()
-    .select({ name: agents.name })
+    .select({ name: agents.name, returnsTo: agents.returnsTo })
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.userId, userId)));
   if (!agent) throw new ToolError("not_allowed", "There's no such agent.");
-  return agent.name;
+  return agent;
 }
 
 /** Saves one together with its decision. Throws when the agent has too many waiting, and then neither is saved. */
 export async function saveMessage(
   transaction: Transaction,
   message: NewMessage,
+  status: "waiting" | "recorded" = "waiting",
 ): Promise<void> {
   const { id, userId, agentId, kind, digest } = message;
   // One at a time for each agent. Otherwise two could both be the last that fits.
@@ -129,13 +130,16 @@ export async function saveMessage(
   if (!agent || agent.disconnectedAt) {
     throw new ToolError("not_allowed", "The owner disconnected this agent.");
   }
-  const waiting = await transaction.$count(
-    messagesToOwner,
-    and(
-      eq(messagesToOwner.agentId, agentId),
-      eq(messagesToOwner.status, "waiting"),
-    ),
-  );
+  const waiting =
+    status === "waiting"
+      ? await transaction.$count(
+          messagesToOwner,
+          and(
+            eq(messagesToOwner.agentId, agentId),
+            eq(messagesToOwner.status, "waiting"),
+          ),
+        )
+      : 0;
   if (waiting >= MOST_WAITING) {
     throw new ToolError(
       "rate_limited",
@@ -143,13 +147,17 @@ export async function saveMessage(
     );
   }
   const names = { id, userId, agentId, kind };
-  await transaction
-    .insert(messagesToOwner)
-    .values({ ...names, digest, encryptedWords: sealWords(names, message) });
+  await transaction.insert(messagesToOwner).values({
+    ...names,
+    status,
+    digest,
+    encryptedWords: sealWords(names, message),
+  });
 }
 
 /** One message, for the owner. */
 export interface SavedMessage extends Names, MessageWords {
+  readonly digest: string;
   readonly status: MessageStatus;
   readonly agentName: string;
   readonly agentReturnsTo: string;
@@ -175,8 +183,42 @@ export async function readMessage(
     .where(one(message));
   if (!found) return undefined;
   const { row, ...agent } = found;
-  const { id, userId, agentId, kind, status } = row;
-  return { id, userId, agentId, kind, status, ...agent, ...openWords(row) };
+  const { id, userId, agentId, kind, digest, status } = row;
+  return {
+    id,
+    userId,
+    agentId,
+    kind,
+    digest,
+    status,
+    ...agent,
+    ...openWords(row),
+  };
+}
+
+/** The old task messages that might only be acknowledgments. */
+export const waitingMessages = (kind: string) =>
+  db()
+    .select({ userId: messagesToOwner.userId, id: messagesToOwner.id })
+    .from(messagesToOwner)
+    .where(
+      and(
+        eq(messagesToOwner.kind, kind),
+        eq(messagesToOwner.status, "waiting"),
+      ),
+    );
+
+/** Moves a message out of Waiting alongside its decision, if neither has been answered. */
+export async function markMessageRecorded(
+  transaction: Transaction,
+  message: Pick<Row, "id" | "userId">,
+): Promise<boolean> {
+  const [recorded] = await transaction
+    .update(messagesToOwner)
+    .set({ status: "recorded", changedAt: now })
+    .where(and(one(message), eq(messagesToOwner.status, "waiting")))
+    .returning({ id: messagesToOwner.id });
+  return recorded !== undefined;
 }
 
 /** Notes what came of one, once. What came of it first stays. */

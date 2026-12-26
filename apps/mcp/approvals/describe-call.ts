@@ -38,7 +38,8 @@ const answerToShow = ({ toolbox, tool }: FoundTool) =>
  * something isn't there, or is too long, would already say something about it.
  */
 export const isForOwnerFirst = (found: FoundTool): boolean =>
-  answerToShow(found) !== undefined;
+  answerToShow(found) !== undefined ||
+  found.tool.localChangePreview !== undefined;
 
 /**
  * What a write would do as things are now, for whoever approves it. Throws when
@@ -60,6 +61,16 @@ export async function describeCall(
     const answer = inPlainSight(await makeAnswer(tool.name, input, about));
     const preview = asLines(answer);
     refuseUnreadable(preview);
+    if (tool.approvesLocalOutput && typeof answer === "string") {
+      return {
+        preview,
+        answer: {
+          invocation: Object(input).invocation,
+          details: true,
+          approvedOutput: answer,
+        },
+      };
+    }
     return { preview, answer };
   }
   if (!tool.describe || !tool.actionOf) return {};

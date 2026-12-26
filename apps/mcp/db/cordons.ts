@@ -8,7 +8,7 @@ import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "./client";
 import { fleet, occupied } from "./fleet";
 import {
-  changeRun,
+  changeApprovedRun,
   placeOf,
   type Run,
   type RunChange,
@@ -184,7 +184,7 @@ export function resumeInPlace(run: Run, change: RunChange, checkpoint = false) {
       )
         return false;
     }
-    return changeRun(run, [run.state], change, run, tx);
+    return changeApprovedRun(run, [run.state], change, run, tx);
   });
 }
 
@@ -269,6 +269,7 @@ export function admitStart(
       .set({
         startEnvironment: machine.id,
         pendingLaunches: sql`coalesce(${runs.pendingLaunches}, 1) + 1`,
+        startAdmittedAt: sql`greatest(date_trunc('milliseconds', clock_timestamp()), ${runs.startAdmittedAt} + interval '1 millisecond')`,
         cordonedMachines: null,
         startDeferred: false,
       })

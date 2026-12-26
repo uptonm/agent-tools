@@ -76,7 +76,12 @@ const parts = forAgents
   .flatMap((connector) =>
     partsOf(connector).map((part) => ({ connector, part })),
   );
-const NEWER_PARTS: readonly PartId[] = ["t3-code", ...OWN_PARTS];
+const NEWER_PARTS: readonly PartId[] = [
+  "t3-code",
+  ...OWN_PARTS,
+  "graphite",
+  "tts",
+];
 const everyTool = parts.flatMap(({ connector, part }) =>
   part.tools.map((tool) => ({ connector, part, tool })),
 );
@@ -281,6 +286,7 @@ test.each([...LEVELS])("a preset that had %p has the same", async (level) => {
   const preset = await app.findPreset(OWNER, id);
   if (!preset) throw new Error("No such preset.");
   expectSame(preset.permissions, level);
+  // Permission rows added after this preset are off in it.
   expect(preset.newer).toEqual(NEWER_PARTS);
 });
 

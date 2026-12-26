@@ -44,26 +44,27 @@ export async function Paused({
             <h2>All agents are paused</h2>
             <p>
               You paused them {agoAfter(since)}. No agent can look at or change
-              anything until you resume.
+              anything until you resume. The task queue holds new work while
+              this pause is on.
             </p>
           </div>
         </div>
-        {signedIn > 0 && (
-          <InlineAlert
-            tone="warning"
-            title="The CLI isn't paused"
-            actions={
+        <InlineAlert
+          tone="warning"
+          title="Your own CLI sign-in keeps working"
+          actions={
+            signedIn > 0 ? (
               <Button size="sm" href="/machines">
                 {signedIn === 1
                   ? "See your machine"
                   : `See your ${signedIn} machines`}
               </Button>
-            }
-          >
-            Whatever runs it on a signed-in machine counts as you and goes on, a
-            coding agent too. To stop that, revoke the machine.
-          </InlineAlert>
-        )}
+            ) : undefined
+          }
+        >
+          CLI sign-ins that count as you keep working. Agent CLI sign-ins,
+          including Unnamed, are paused with the MCP agents.
+        </InlineAlert>
         <dl className={styles.facts}>
           {running.length > 0 && (
             <div>
@@ -106,8 +107,8 @@ export async function Paused({
           <div>
             <dt>Settings</dt>
             <dd>
-              Stay as they are. Resuming brings back exactly what each agent
-              could do.
+              Stay as they are. Resuming restores tool access for agents marked
+              “Paused with all agents”. Individually paused agents stay paused.
             </dd>
           </div>
           <div>

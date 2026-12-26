@@ -13,4 +13,5 @@ ALTER TABLE "runs" ADD COLUMN "checkpoint_asked_at" timestamp with time zone;-->
 ALTER TABLE "runs" ADD COLUMN "checkpoint_branch" text;--> statement-breakpoint
 ALTER TABLE "runs" ADD COLUMN "checkpoint_commit" text;--> statement-breakpoint
 ALTER TABLE "runs" ADD COLUMN "checkpointed_at" timestamp with time zone;--> statement-breakpoint
-ALTER TABLE "runs" ADD COLUMN "resumed_at" timestamp with time zone;
+ALTER TABLE "runs" ADD COLUMN "resumed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "runs" ADD COLUMN "previous_environment" text;

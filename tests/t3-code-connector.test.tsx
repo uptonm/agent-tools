@@ -177,6 +177,18 @@ test("a cordon needs a worker destination and blocks dispatch when discovery rec
     attempt: 1,
     version: "yes",
     startedAt: new Date(),
+    routing: {
+      difficulty: "Light",
+      risk: "Routine",
+      raisedByScan: false,
+      choice: {
+        pool: "Light",
+        model,
+        family: "claude",
+        effort: null,
+        reason: "order",
+      },
+    },
   });
   const workers = app.workersOf(OWNER);
   const job = { requestId: id, text, model };

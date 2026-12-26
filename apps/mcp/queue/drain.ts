@@ -4,7 +4,7 @@ import { destinationOf } from "../db/fleet";
 import { changeRun, type Run } from "../db/queue";
 import { workersOf } from "../workers";
 import { isHeld } from "./runs";
-import { NEVER_MAIN } from "./text";
+import { WORKER_RULES } from "./text";
 
 export async function drainsOf(userId: string) {
   const draining = new Map<string, Date>();
@@ -42,6 +42,7 @@ export async function lookAtCheckpoint(
         {
           state: "works",
           resumedAt: now,
+          workerTurn: null,
           heardAt: now,
           toldAt: null,
         },
@@ -52,7 +53,7 @@ export async function lookAtCheckpoint(
     try {
       await workers.resume(
         workerRun,
-        `The machine is available again. Continue this task from the checkpoint you saved.${run.checkpointBranch ? ` Your checkpoint was ${run.checkpointBranch} at ${run.checkpointCommit}.` : ""} ${NEVER_MAIN}`,
+        `The machine is available again. Continue this task from the checkpoint you saved.${run.checkpointBranch ? ` Your checkpoint was ${run.checkpointBranch} at ${run.checkpointCommit}.` : ""} ${WORKER_RULES}`,
         `resume-${run.id}-${checkpointedAt.getTime()}`,
       );
     } catch (error) {
@@ -100,6 +101,7 @@ export async function lookAtCheckpoint(
   } else if (
     current.state === "works" &&
     !current.waitsInBackground &&
+    !current.isWatching &&
     !checkpointAskedAt &&
     workers.steer
   ) {

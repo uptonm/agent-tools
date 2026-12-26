@@ -14,6 +14,12 @@ export const mayMachineCall = ({
   effect,
   fromApi,
   startsOff,
+  onCallingMachine,
 }: Pick<Tool, "name"> &
-  Partial<Pick<Tool, "effect" | "fromApi" | "startsOff">>) =>
-  !apiServiceOf(name) && !fromApi && !(startsOff && effect !== "read");
+  Partial<
+    Pick<Tool, "effect" | "fromApi" | "startsOff" | "onCallingMachine">
+  >) =>
+  !onCallingMachine &&
+  !apiServiceOf(name) &&
+  !fromApi &&
+  !(startsOff && effect !== "read");

@@ -12,6 +12,7 @@
     "db",
     "home-box/call",
     "notify",
+    "queue/tool-names",
     "server",
     "texts/hidden",
     "toolboxes"
@@ -26,6 +27,7 @@
     "db",
     "home-box/call",
     "packages/catalog",
+    "queue/tool-names",
     "server",
     "services/words",
     "toolboxes"
@@ -44,6 +46,7 @@
     "access",
     "auth",
     "packages/cloudflare/home-box",
+    "queue/tool-names",
     "server",
     "toolboxes"
   ],
@@ -101,10 +104,12 @@
     "db",
     "db/decisions",
     "decisions/carry-out",
+    "messages/send",
     "queue/look",
     "repo-texts/daily",
     "repo-texts/leftovers"
   ],
+  "machine-permissions": ["packages/catalog", "toolboxes"],
   "machines": [
     "calls/tool-context",
     "db/cordons",
@@ -117,7 +122,8 @@
     "db/messages",
     "decisions/ask",
     "decisions/kind",
-    "notify/quoted"
+    "notify/quoted",
+    "texts/owner-update"
   ],
   "next.config": [],
   "notify": ["db", "server"],
@@ -143,6 +149,7 @@
     "packages/linear",
     "repo-texts/for-agents",
     "server/trace",
+    "texts/owner-update",
     "workers"
   ],
   "repo-texts": [
@@ -172,6 +179,7 @@
   "toolboxes": [
     "inbox/tools",
     "machines/tools",
+    "machine-permissions",
     "messages/tools",
     "packages/catalog",
     "queue/tools",
@@ -181,6 +189,7 @@
     "calls/tool-context",
     "db/cordons",
     "db/fleet",
+    "home-box/call",
     "machines/worker-machines",
     "packages/t3-code"
   ]

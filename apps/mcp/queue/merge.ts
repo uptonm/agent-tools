@@ -1,10 +1,7 @@
-import { randomUUID } from "node:crypto";
 import {
   changedPaths,
   checksOf,
   hasWorkflows,
-  mergeCommit,
-  RepoIsOff,
   readPull,
   revertPull,
   runFailedAgain,
@@ -13,22 +10,15 @@ import { MachineCordoned, NotSure, ToolError } from "@agent-tools/internal";
 import { resumeInPlace } from "../db/cordons";
 import { readPause } from "../db/pause";
 import {
-  addRun,
   approvals,
+  changeApprovedRun,
   changeRun,
-  listRuns,
-  modelsOut,
-  type NewRun,
   type Run,
-  readersOf,
-  readSettings,
+  runIsApproved,
   type Stops,
   takeBack,
-  wrongsOf,
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
-import { notify } from "../notify/notify";
-import { workersOf } from "../workers";
 import { hubOf, repoOf, reposOff } from "./github";
 import {
   CLEAR_NO,
@@ -36,33 +26,12 @@ import {
   isHeld,
   LOOK_MS,
   MERGE_YOURSELF,
-  MOST_TRIES,
   ownersMerge,
   PLAN_PAUSED,
-  putToOwner,
-  READ_TWICE,
-  retireWaitingReader,
-  SETTLING,
-  TASKS,
+  writeWorker,
 } from "./runs";
-import { noteOnSpecs } from "./specs";
-import {
-  FIX_CONFLICT,
-  foundByEach,
-  NEVER_MAIN,
-  readersWords,
-  stamp,
-  textForReader,
-  withWords,
-} from "./text";
+import { WORKER_RULES } from "./text";
 
-// From a worker's pull request to the main branch, with no person there. The
-// queue merges, and nobody else: exactly the commit that a second reader
-// found fine, once GitHub's checks passed on it. Which commit that is, is our
-// own note from GitHub, and never anybody's word. While GitHub can't say
-// something, these throw, and the run waits.
-
-const HOUR_MS = 3_600_000;
 /** A main branch that shows no checks this long after a merge has none for that change. */
 const NO_CHECKS_MS = 1_800_000;
 
@@ -77,348 +46,158 @@ const titleOf = ({ text }: Pick<Run, "text">, number: number) =>
 
 type Pull = Awaited<ReturnType<typeof readPull>>;
 
-/** Merged by somebody else is done. Closed is a failed try, and so is one that doesn't go into the main branch, or that comes from a fork. */
-async function isOver(run: Run, pull: Pull, now: Date): Promise<boolean> {
-  const isWrong = !pull.isIntoMain || pull.isFromFork;
-  const report = pull.isFromFork
-    ? "Its pull request comes from a fork, and not from the repo itself."
-    : "Its pull request doesn't go into the repo's main branch.";
-  if (pull.state === "MERGED") await end(run, "done", now);
-  else if (pull.state === "CLOSED") await end(run, "failed", now);
-  else if (isWrong) await end(run, "failed", now, { report });
-  return pull.state !== "OPEN" || isWrong;
-}
-
-/** Gives the same worker more to do. Only the look that changes the run writes to it. */
-async function writeBack(
-  run: Run,
-  text: string,
-  report: string,
-  now: Date,
-  lastWords = run.lastWords,
-): Promise<boolean> {
-  const { userId, workerRun } = run;
-  const next = {
-    state: "works",
-    heardAt: now,
-    toldAt: null,
-    lastWords,
-  } as const;
-  const moved = workerRun
-    ? await resumeInPlace(run, next)
-    : await changeRun(run, [run.state], next);
-  if (!moved) return false;
-  const works = { ...run, ...next };
-  if (!workerRun) {
-    await end(works, "failed", now, { report });
-    return true;
-  }
-  try {
-    await workersOf(userId).write(workerRun, text);
-  } catch (error) {
-    if (error instanceof MachineCordoned) {
-      await changeRun(works, ["works"], {
-        state: run.state,
-        lastWords: run.lastWords,
-        heardAt: run.heardAt,
-        toldAt: run.toldAt,
-      });
-      return false;
-    }
-    if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
-      await end(works, "failed", now, { report });
-    } else if (!(error instanceof NotSure)) {
-      // The next look writes it again. If it may have arrived, leave it alone.
-      await changeRun(run, ["works"], {
-        state: run.state,
-        lastWords: run.lastWords,
-      });
-      throw error;
-    }
-  }
-  return true;
-}
-
-const CONFLICT = "Its pull request has a conflict with the main branch.";
-
-async function returnConflict(run: Run, head: string, now: Date) {
-  const { userId, plan, pullRequest, lastWords } = run;
-  const repo = repoOf(pullRequest);
-  if (repo && (await reposOff(userId))(repo)) return;
-  if (await isHeld(userId, plan)) return;
-  const note = `${stamp("conflict", head)}:`;
-  if (lastWords?.startsWith(note)) return fail(run, CONFLICT, now);
-  await writeBack(run, FIX_CONFLICT, CONFLICT, now, note);
-}
-
-/**
- * Carries out what a reader found: fine, and the queue merges that commit, or
- * what's wrong, which goes to the author, and every second time to the owner.
- * The author's run changes first and only from `read`, so two looks do it
- * once, and then the reader is marked, so it's never done again. Nothing is
- * written while the owner's agents are paused.
- */
-async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
-  const { userId, task } = author;
-  const words = reader.report ?? "";
-  const mark = () => changeRun(reader, [reader.state], { toldAt: now });
-  if (reader.state === "done") {
-    const merging = { state: "merging", commit: reader.commit } as const;
-    const fresh = {
-      heardAt: now,
-      toldAt: null,
-      lastWords: withWords(author) || null,
-    };
-    await changeRun(author, ["read"], { ...merging, ...fresh });
-    await mark();
-    return;
-  }
-  if (await readPause(userId)) return;
-  const wrongs = await wrongsOf(author);
-  const told = wrongs.filter(({ toldAt }) => toldAt !== null);
-  const asks = (told.length + 1) % MOST_TRIES === 0;
-  if (asks) {
-    const text = "Two readers found something wrong with its pull request.";
-    const notice = { title: `Task: ${task}`, text };
-    const both = foundByEach(wrongs.slice(-MOST_TRIES));
-    if (!(await putToOwner(author, ["read"], READ_TWICE, both, notice))) return;
-  } else {
-    const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} ${readersWords(words)}`;
-    if (!(await writeBack(author, text, words, now))) return;
-  }
-  await mark();
-}
-
-type ReaderToStart = NewRun &
-  Pick<Run, "startedAt" | "toldAt"> &
-  Partial<Pick<Run, "startEnvironment" | "pendingLaunches">>;
-
-/**
- * A run that waits for a reader. What its last one found counts for the
- * commit that it read, and is carried out here. Otherwise it gets a reader:
- * on the next model in the owner's order that isn't the author's, or on the
- * same one when that's the only one. The head as GitHub has it now is the
- * reader's commit. Returns the reader for the look to start, like any run.
- */
-export async function lookAtRead(
-  run: Run,
-  now: Date,
-): Promise<ReaderToStart | undefined> {
-  const { userId, pullRequest } = run;
-  const { projects } = await readSettings(userId);
-  // Its plan was taken out while its worker was still on it. Nothing of such a plan is read or merged.
-  if (!projects.some(({ id }) => id === run.plan)) {
-    await end(run, "stopped", now);
-    return undefined;
-  }
-  if (!pullRequest) return undefined;
-  const hub = await hubOf(userId, pullRequest);
-  const pull = await readPull(hub.client, hub);
-  if (await isOver(run, pull, now)) return undefined;
-  const readers = await readersOf(run);
-  const last = readers.at(-1);
-  if (!last) return newReader(run, pull, 1, now);
-  if (last.endedAt === null) {
-    if (last.state !== "waits") return undefined;
-    if (pull.mergeable === "CONFLICTING") {
-      try {
-        await returnConflict(run, pull.head, now);
-      } finally {
-        await retireWaitingReader(last, now);
-      }
-      return undefined;
-    }
-    if (last.commit === pull.head) return last;
-    if (!(await retireWaitingReader(last, now))) return undefined;
-    return newReader(run, pull, readers.length + 1, now);
-  }
-  const { state, toldAt } = last;
-  // Only its own report ends a reader as `done` or `failed`.
-  if ((state === "done" || state === "failed") && toldAt === null) {
-    if (last.commit === pull.head) {
-      await carryOut(run, last, now);
-      return undefined;
-    }
-    // The head has moved since, so what it found doesn't count.
-    await changeRun(last, [state], { toldAt: now });
-  }
-  // One that broke off found nothing. The next one starts an hour later, so one that keeps breaking off costs little.
-  const since = now.getTime() - last.endedAt.getTime();
-  const brokeOff =
-    state === "stopped" && last.workerRun !== null && last.modelBackAt === null;
-  if (brokeOff && since < HOUR_MS) return undefined;
-  return newReader(run, pull, readers.length + 1, now);
-}
-
-async function newReader(
-  run: Run,
-  pull: Pull,
-  attempt: number,
-  now: Date,
-): Promise<ReaderToStart | undefined> {
-  const { head: commit, mergeable } = pull;
-  if (mergeable === "CONFLICTING") {
-    await returnConflict(run, commit, now);
-    return undefined;
-  }
-  const { userId, pullRequest } = run;
-  const { models, projects } = await readSettings(userId);
-  const out = await modelsOut(userId, now);
-  const free = models.filter((id) => !out.has(id));
-  const model = free.find((id) => id !== run.model) ?? free[0];
-  const repo = projects.find(({ id }) => id === run.plan)?.repo;
-  if (model === undefined || repo === undefined) return undefined;
-  const id = randomUUID();
-  const specs = await noteOnSpecs(userId, repo);
-  const reader = {
-    ...{ id, issueId: run.issueId, task: run.task, plan: run.plan, model },
-    ...{ attempt, version: run.version, startedAt: now },
-    ...{ reads: run.id, commit, pullRequest },
-    primaryOnly: run.primaryOnly,
-    text: textForReader(run, repo, id, commit, specs),
-  };
-  return (await addRun(userId, reader))
-    ? { ...reader, toldAt: null }
-    : undefined;
-}
-
-/**
- * The workflows and the rest of `.github` decide over a repo's checks and its
- * deploy, as a folder, a file or a link, however it's spelled. The queue never
- * merges a change to that by itself: a reader is a model, and can be talked
- * into it. Other files that do, such as a build script, are the reader's to judge.
- */
+/** Changes to checks and deploys require the owner's own merge. */
 const decidesChecks = (path: string) =>
   path.toLowerCase().split("/").includes(".github");
 
-/**
- * A run that the version before this one started has no note of the worker that
- * added its task. The task's yes still says it then.
- */
-async function withWhoAddedIt(run: Run): Promise<Run> {
-  if (run.addedBy) return run;
-  const yes = (await approvals(run.userId)).get(run.issueId);
-  const addedBy = yes?.addedByRunId;
-  if (!addedBy) return run;
-  await changeRun(run, ["merging"], { addedBy });
-  return { ...run, addedBy };
-}
-
-/**
- * One request in Approvals with the link, for a pull request that the queue
- * never merges by itself: it touches `.github`, or a worker added its task
- * and the owner never read that. The owner's yes is their own merge on
- * GitHub, and no button of ours merges it.
- */
-async function askToMerge(run: Run): Promise<void> {
-  const { userId, id, task } = run;
-  const asked = ownersMerge(run);
-  if (run.lastWords !== asked) {
-    await changeRun(run, ["merging"], { lastWords: asked });
-  }
+async function askToMerge({ userId, id, task, addedBy }: Run) {
   if (await isUnfinished(userId, MERGE_YOURSELF, id)) return;
-  const text = run.addedBy
+  const text = addedBy
     ? "A worker added this task, and you haven't read it. Only you can merge its pull request."
-    : "Its pull request changes the repo's checks or its deploy. Only you can merge it.";
+    : "Its pull request changes the repo's checks or its deploy, or GitHub can't show every file it changes. Only you can merge it.";
   const notice = { title: `Task: ${task}`, text };
   await ask(userId, { kind: MERGE_YOURSELF, about: id, notice });
 }
 
-/**
- * A reader found its commit fine. The queue merges that one once its checks
- * passed, and no other, and one at a time for each repo: while a merge isn't
- * settled, something merged after it would keep it from being taken back.
- * That it merges is noted before GitHub is asked, and only from `merging`:
- * a Stop before that note ends the run and nothing is merged, and after it
- * the run is the queue's to finish. What the owner merged themselves at that
- * commit goes on like the queue's own. Returns why it isn't merged, where
- * that stays so until the owner does something.
- */
-async function merge(noted: Run, now: Date): Promise<string | undefined> {
-  const run = await withWhoAddedIt(noted);
-  const { userId, pullRequest: url, commit } = run;
-  if (!url || !commit) return undefined;
-  const { client, repo, number } = await hubOf(userId, url);
-  const ref = { repo, number };
-  const pull = await readPull(client, ref);
-  // The owner's own merge: it has the commit that was read.
-  if (pull.state === "MERGED" && pull.head === commit && pull.mergeCommit) {
-    await watch(run, pull.mergeCommit, now);
-    return undefined;
-  }
-  if (await isOver(run, pull, now)) return undefined;
-  if (pull.head !== commit) {
-    // The head has moved, so that "fine" doesn't count. A new reader starts.
-    await changeRun(run, ["merging"], { state: "read", commit: null });
-    return undefined;
-  }
-  if (pull.mergeable === "CONFLICTING") {
-    await returnConflict(run, commit, now);
-    return undefined;
-  }
-  const { verdict } = await checksOf(client, repo, commit);
-  // GitHub doesn't know yet whether it can be merged: asking made it find out.
-  if (verdict === "running" || pull.mergeable === "UNKNOWN") return undefined;
-  const changing = await hubOf(userId, url, true);
-  if (verdict === "failed") {
-    // Once more first: a test can fail by its own timing.
-    const again = await runFailedAgain(changing.client, repo, commit);
-    return again === "again" ? undefined : fail(run, FAILED_CHECKS, now);
-  }
-  // No checks yet isn't a repo without checks: only there, the reader's word is enough.
-  if (verdict === "none" && (await hasWorkflows(client, repo))) {
-    return "It has no checks, so the queue doesn't merge it.";
-  }
-  // A task that a worker added is one that the owner never read. And GitHub's
-  // list for exactly this commit says what it would change on the main branch.
-  const paths = run.addedBy
+/** The worker reports an open PR to check who merges it. This only reads GitHub. */
+export async function checkWorkerPull(
+  run: Run,
+  url: string,
+  words: string,
+  { client, repo }: Awaited<ReturnType<typeof hubOf>>,
+  pull: Pull,
+): Promise<string | undefined> {
+  if (await isHeld(run.userId, run.plan))
+    return "The queue or this plan is paused. Wait for the owner before merging.";
+  if (pull.mergeable === "CONFLICTING")
+    return "Merge the main branch into your own branch, resolve the conflicts, push, and run the checks again. Then report the pull request again.";
+  if (pull.mergeable === "UNKNOWN")
+    return "GitHub is still checking whether this pull request can merge. Report it again once GitHub has an answer.";
+  const { verdict } = await checksOf(client, repo, pull.head);
+  if (verdict === "failed")
+    return "The pull request's checks failed. Fix them, push, and report again after the checks pass.";
+  if (
+    verdict === "running" ||
+    (verdict === "none" && (await hasWorkflows(client, repo)))
+  )
+    return "Wait for the pull request's required checks to pass, then report it again.";
+
+  const addedBy =
+    run.addedBy ??
+    (await approvals(run.userId)).get(run.issueId)?.addedByRunId ??
+    null;
+  const paths = addedBy
     ? undefined
-    : await changedPaths(client, repo, pull.mainHead, commit);
-  if (!paths || paths.some(decidesChecks)) {
-    await askToMerge(run);
-    return undefined;
+    : await changedPaths(client, repo, pull.mainHead, pull.head);
+  // Approval, Pause and repo access can change while GitHub is answering.
+  const address = repoOf(url);
+  if (!address || (await reposOff(run.userId))(address))
+    return "The owner switched off this repo. Wait until it is on before merging.";
+  if (await isHeld(run.userId, run.plan))
+    return "The queue or this plan is paused. Wait for the owner before merging.";
+  const ownerMerges = !paths || paths.some(decidesChecks);
+  const next = { commit: pull.head, addedBy, pullRequest: url, report: words };
+  const ownerWait = {
+    state: "merging",
+    lastWords: ownersMerge({ ...run, ...next }),
+    heardAt: new Date(),
+    toldAt: null,
+  } as const;
+  const change = ownerMerges ? { ...next, ...ownerWait } : next;
+  if (!(await changeApprovedRun(run, ["works"], change))) return;
+  if (ownerMerges) {
+    await askToMerge({ ...run, ...next, ...ownerWait });
+    return "The owner must merge this pull request. Its link is in Approvals. Stop here.";
   }
-  const others = await listRuns(userId, now);
-  const isBusy = others.some(
-    ({ state, pullRequest }) =>
-      SETTLING.includes(state) && repoOf(pullRequest) === repoOf(url),
-  );
-  // Pause once more, right before the merge: several calls to GitHub lie behind.
-  if (isBusy || (await isHeld(userId, run.plan))) return undefined;
-  const lands = { state: "landing", heardAt: new Date() } as const;
-  if (!(await changeRun(run, ["merging"], lands))) return undefined;
-  const landing = { ...run, ...lands };
+  return `You can merge your own pull request at commit ${pull.head}. Use a merge commit. If the head or the main branch moves, check again before merging. Report it again once merged and verify the deploy.`;
+}
+
+/** The queue watches only. An open legacy PR goes back to its builder. */
+export async function lookAtPull(run: Run, now: Date): Promise<void> {
+  const { userId, pullRequest: url } = run;
+  if (!url) return;
+  const hub = await hubOf(userId, url);
+  const pull = await readPull(hub.client, hub);
+  if (
+    pull.state === "MERGED" &&
+    pull.mergeCommit &&
+    pull.isIntoMain &&
+    !pull.isFromFork
+  ) {
+    await watch(run, pull.mergeCommit, now);
+    return;
+  }
+  if (!(await runIsApproved(run))) {
+    await end(run, "stopped", now);
+    return;
+  }
+  if (pull.state === "CLOSED" || !pull.isIntoMain || pull.isFromFork) {
+    await end(run, "failed", now);
+    return;
+  }
+  if (await isHeld(userId, run.plan)) return;
+  if (run.state === "merging" && run.lastWords === ownersMerge(run)) {
+    if (run.commit !== pull.head) {
+      const updated = { ...run, commit: pull.head };
+      const lastWords = ownersMerge(updated);
+      if (
+        !(await changeApprovedRun(run, ["merging"], {
+          commit: pull.head,
+          lastWords,
+        }))
+      )
+        return;
+      await askToMerge(updated);
+    } else {
+      await askToMerge(run);
+    }
+    return;
+  }
+  // Runs that reported under the earlier workflow still have their builder.
+  const works = {
+    state: "works",
+    workerTurn: null,
+    heardAt: now,
+    toldAt: null,
+    lastWords: null,
+  } as const;
+  if (!run.workerRun) {
+    await end(run, "failed", now, {
+      report: "The builder is gone. Go on from its pull request.",
+    });
+    return;
+  }
+  if (!(await resumeInPlace(run, works))) return;
   try {
-    const title = titleOf(run, number);
-    const merged = await mergeCommit(changing.client, ref, commit, title);
-    if (verdict === "none") await end(landing, "done", now);
-    else await watch(landing, merged, now);
+    await writeWorker(
+      run,
+      `Your pull request ${url} is back with you. Report it again when its checks pass.\n\n${WORKER_RULES}`,
+    );
   } catch (error) {
-    // Only GitHub's own no says that nothing was merged. After anything else, the next look reads what became of it.
-    const isNo = error instanceof ToolError && error.code !== "upstream";
-    if (!isNo) throw error;
-    // It waits again, since when it did before.
-    const waits = { state: "merging", heardAt: run.heardAt } as const;
-    if (!CLEAR_NO.includes(error.code)) {
-      // Not for good, such as a rule of the repo: no failed try.
-      await changeRun(landing, ["landing"], waits);
+    if (error instanceof MachineCordoned) {
+      const { state, lastWords, workerTurn, heardAt, toldAt } = run;
+      await changeRun(
+        run,
+        ["works"],
+        { state, lastWords, workerTurn, heardAt, toldAt },
+        works,
+      );
+      return;
+    }
+    if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
+      await end({ ...run, ...works }, "failed", now, {
+        report: "The builder is gone. Go on from its pull request.",
+      });
+    } else if (!(error instanceof NotSure)) {
+      await changeRun(
+        run,
+        ["works"],
+        { state: run.state, lastWords: run.lastWords },
+        { lastWords: null },
+      );
       throw error;
     }
-    // Somebody can have merged or closed it meanwhile: the next look reads that too.
-    const after = await readPull(client, ref);
-    if (after.state !== "OPEN") return undefined;
-    if (after.mergeable === "CONFLICTING") {
-      if (await changeRun(landing, ["landing"], waits)) {
-        await returnConflict(run, after.head, now);
-      }
-      return undefined;
-    }
-    // GitHub also says no right after another merge, and means "not yet". Only the same no twice is a failed try.
-    const no = withWords(run, stamp(commit, error.message, error.preview));
-    if (run.lastWords === no) return fail(landing, error.message, now);
-    await changeRun(landing, ["landing"], { ...waits, lastWords: no });
   }
-  return undefined;
 }
 
 /** After a merge, the main branch's checks say whether the task is done. */
@@ -427,11 +206,6 @@ const watch = (run: Run, merged: string, now: Date) =>
     ...{ state: "merged", commit: merged },
     ...{ heardAt: now, toldAt: null },
   });
-
-async function fail(run: Run, report: string, now: Date) {
-  await end(run, "failed", now, { report });
-  return undefined;
-}
 
 /**
  * A merge that a look noted and never said the end of. GitHub says what
@@ -447,38 +221,12 @@ export async function lookAtLanding(run: Run, now: Date): Promise<void> {
     await watch(run, pull.mergeCommit, now);
     return;
   }
-  if (await isOver(run, pull, now)) return;
+  if (pull.state === "CLOSED") {
+    await end(run, "failed", now);
+    return;
+  }
   const since = now.getTime() - (run.heardAt ?? now).getTime();
   if (since > LOOK_MS) await changeRun(run, ["landing"], { state: "merging" });
-}
-
-const FAILED_CHECKS = "Its pull request's checks failed.";
-
-/**
- * The same, and when a run has waited for its merge for an hour, the owner
- * hears it, once: it has no checks, or GitHub doesn't let the App merge it,
- * mostly because of a rule of the repo. Not for Pause, another merge in that
- * repo, checks that still run, or a merge that's the owner's own: those they
- * know of, or they pass by themselves.
- */
-export async function lookAtMerge(run: Run, now: Date): Promise<void> {
-  const { userId, task } = run;
-  const answer = await merge(run, now).catch((error: unknown) => error);
-  const isError = answer !== undefined && typeof answer !== "string";
-  const isRefused =
-    answer instanceof ToolError &&
-    (answer.code === "unauthorized" || answer instanceof RepoIsOff);
-  const why = isRefused ? answer.message : isError ? undefined : answer;
-  const since = now.getTime() - (run.heardAt ?? now).getTime();
-  const tells = why !== undefined && since >= HOUR_MS && run.toldAt === null;
-  if (tells && (await changeRun(run, ["merging"], { toldAt: now }))) {
-    notify(userId, async () => ({
-      title: `Task: ${task}`,
-      text: `Its pull request has waited for its merge for an hour. ${why}`,
-      path: TASKS,
-    }));
-  }
-  if (isError) throw answer;
 }
 
 /**
@@ -520,7 +268,7 @@ async function checksBefore(
 }
 
 /**
- * Merged by the queue, and the main branch's checks say whether the task is
+ * After a merge, the main branch's checks say whether the task is
  * done. When they failed, they run again once. The merge is only taken back
  * when it alone can have broken them: they passed on the commit before, and
  * nothing was merged after it. One that touches `.github` is the owner's to

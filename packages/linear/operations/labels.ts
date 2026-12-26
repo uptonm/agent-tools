@@ -44,6 +44,8 @@ interface NewLabel {
   team?: string;
   description?: string;
   color?: string;
+  isGroup?: boolean;
+  parentId?: string;
 }
 
 export async function createLabel(

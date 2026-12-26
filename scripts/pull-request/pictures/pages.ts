@@ -240,6 +240,25 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   { name: "A request that's done", path: request("done"), state: "in use" },
+  {
+    name: "A worker update",
+    path: async (database) =>
+      (await decision("worker-update")(database)) ??
+      decision("run-asks")(database),
+    state: "in use",
+  },
+  {
+    name: "A message update",
+    path: async (database) => {
+      const recorded = await decision("message-update")(database);
+      if (recorded) return recorded;
+      const { rows } = await database.query(
+        "select id from decisions where kind = 'message-task' order by created_at asc limit 1",
+      );
+      return rows[0] && `/approvals/${rows[0].id}`;
+    },
+    state: "in use",
+  },
   { name: "Tasks", path: "/tasks", state: "in use" },
   {
     name: "A plan that waits to start",

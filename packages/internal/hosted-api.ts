@@ -200,6 +200,21 @@ const catalogToolSchema = z.object({
       .optional(),
   }),
 });
+/** Null records an unavailable local result without exposing why to the agent. */
+export const localSnapshotSchema = z.string().max(20_000).nullable();
+
+/** A verdict for one CLI invocation. Only that invocation can carry it out. */
+export const localRunSchema = z.object({
+  invocation: z.uuid(),
+  details: z.boolean(),
+  capture: z.literal(true).optional(),
+  approvedOutput: z.string().optional(),
+  approvedPlan: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+});
+
 export const catalogSchema = z.object({ tools: z.array(catalogToolSchema) });
 export type CatalogTool = z.output<typeof catalogToolSchema>;
 

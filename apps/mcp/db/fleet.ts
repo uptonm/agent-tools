@@ -1,4 +1,4 @@
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "./client";
 import { queueMachines } from "./schema/machines";
 import { runs } from "./schema/queue";
@@ -41,7 +41,7 @@ export async function occupied(
         eq(runs.userId, userId),
         isNull(runs.endedAt),
         or(
-          eq(runs.state, "works"),
+          inArray(runs.state, ["works", "handoff"]),
           and(
             eq(runs.state, "waits"),
             sql`${runs.pendingLaunches} is distinct from 0`,

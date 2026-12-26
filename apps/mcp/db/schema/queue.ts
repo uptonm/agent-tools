@@ -4,6 +4,7 @@ import {
   index,
   integer,
   json,
+  jsonb,
   pgTable,
   text,
   uniqueIndex,
@@ -21,6 +22,49 @@ export interface Picked {
   readonly repo: string;
 }
 
+export type Difficulty = "Light" | "Standard" | "Hard";
+
+export interface TaskRouting {
+  readonly difficulty: Difficulty;
+  readonly risk: "Routine" | "Sensitive";
+  readonly raisedByScan: boolean;
+}
+
+export interface ModelChoice {
+  readonly pool: PoolName;
+  readonly model: string;
+  readonly family: "claude" | "codex" | "gemini" | "xai";
+  readonly effort: string | null;
+  readonly reason: "order" | "headroom" | "retry";
+}
+
+export type PoolName = Difficulty | TaskRouting["risk"];
+
+export interface PoolMember {
+  /** The worker runner's provider/model ID. */
+  readonly model: string;
+  readonly effort: string;
+}
+
+export type ModelPools = Readonly<Record<PoolName, readonly PoolMember[]>>;
+
+interface RunRouting extends TaskRouting {
+  readonly choice?: ModelChoice;
+}
+
+export interface TaskLabelState {
+  /** The highest Linear labels seen since the last owner approval. */
+  readonly linear: {
+    readonly difficulty: Difficulty | null;
+    readonly sensitive: boolean;
+  };
+  readonly routing: TaskRouting;
+  /** The difficulty the owner approved in place of a higher one for this text. */
+  readonly ownerDifficulty?: Difficulty | undefined;
+  /** The owner approved removing Sensitive from this exact task text. */
+  readonly ownerRoutine: boolean;
+}
+
 /** What the owner set for the queue. One row each. */
 export const queueSettings = pgTable("queue_settings", {
   userId: text("user_id").primaryKey(),
@@ -33,6 +77,7 @@ export const queueSettings = pgTable("queue_settings", {
     .$type<Readonly<Record<string, string>>>()
     .notNull()
     .default({}),
+  pools: json("pools").$type<ModelPools>(),
   projects: json("projects").$type<readonly Picked[]>().notNull(),
   /** When they were told that the queue runs low. Emptied once there's work again. */
   toldLowAt: time("told_low_at"),
@@ -53,6 +98,11 @@ export const tasks = pgTable(
     issueId: text("issue_id").notNull(),
     /** Says which text the yes is for. `queue/text.ts` makes it. */
     version: text("version").notNull(),
+    /** The text version travels with the labels, including across a rollback to an app that only updates version. */
+    labels: json("labels").$type<{
+      readonly version: string;
+      readonly state: TaskLabelState;
+    }>(),
     /** Linear's ID of the project that it was in. In another one, the yes doesn't count. */
     plan: text("plan").notNull(),
     approvedAt: time("approved_at").notNull(),
@@ -64,7 +114,9 @@ export const tasks = pgTable(
 
 /**
  * `waits` until its worker is known to run. The others up to `reverting` have
- * no worker: `asks` waits for the owner's answer, `read` for a second reader,
+ * no worker, except `handoff` while the queue stops the old builder.
+ * `asks` waits for the owner's answer, `reported` for a report to reach Linear,
+ * `read` for a second reader,
  * `merging` for the checks of the commit that the reader found fine, and
  * `merged` for the checks of the main branch after the queue's merge.
  * `landing` is noted before GitHub is asked to merge, and `reverting` before
@@ -73,7 +125,16 @@ export const tasks = pgTable(
  * Stop ends it.
  */
 export type RunState =
-  | ("waits" | "works" | "asks" | "checkpoint" | "read" | "merging")
+  | (
+      | "waits"
+      | "works"
+      | "asks"
+      | "handoff"
+      | "reported"
+      | "checkpoint"
+      | "read"
+      | "merging"
+    )
   | ("landing" | "merged" | "reverting")
   | ("done" | "failed" | "stopped");
 
@@ -88,6 +149,24 @@ export type RunState =
 export type Stops =
   | ("taken back" | "red before" | "merged after" | "not run again")
   | ("only yours" | "no revert" | "not known");
+
+/** What the queue knows about the worker's turn, independently of its words. */
+export type WorkerTurn =
+  | { readonly kind: "question" }
+  | { readonly kind: "sending"; readonly id: string }
+  | {
+      readonly kind: "answer";
+      readonly id: string;
+      readonly approvalId: string;
+    }
+  | {
+      readonly kind: "watching" | "reminding" | "reminded" | "quiet";
+      readonly id: string;
+      readonly approvalId?: string;
+      readonly retryTurn?: string;
+      readonly firstIsUpdate?: boolean;
+      readonly before?: string;
+    };
 
 /** One try of one worker at one task, or one read of that try's pull request. */
 export const runs = pgTable(
@@ -110,12 +189,17 @@ export const runs = pgTable(
     checkpointCommit: text("checkpoint_commit"),
     checkpointedAt: time("checkpointed_at"),
     resumedAt: time("resumed_at"),
+    previousEnvironment: text("previous_environment"),
+    /** Routing as picked for this run, including any raise from its worker. */
+    routing: json("routing").$type<RunRouting>(),
     /** What the runner calls it. Only this table says it: never a caller, a page or an address. */
     workerRun: text("worker_run"),
     /** The destination of a launch that might already have been sent. */
     startEnvironment: text("start_environment"),
     /** Admitted launches without a definite refusal. Null for runs from before reservations. */
     pendingLaunches: integer("pending_launches"),
+    /** The latest admission time, also used to recognize a reservation after a thread lookup. */
+    startAdmittedAt: time("start_admitted_at"),
     /** Destinations that blocked the last launch. An unsent start gives up its worker place. */
     cordonedMachines: text("cordoned_machines").array(),
     /** A temporary refusal left the run unsent and its worker place free. */
@@ -139,6 +223,8 @@ export const runs = pgTable(
      * gone or replaced. The queue doesn't merge such a task by itself.
      */
     addedBy: uuid("added_by"),
+    /** When taking the plan out withdrew this run's approval. */
+    approvalWithdrawnAt: time("approval_withdrawn_at"),
     /**
      * The queue's own note, from GitHub and never from a worker. A reader's:
      * the head that it was started on. Its "fine" counts for that one only.
@@ -159,6 +245,8 @@ export const runs = pgTable(
      * `reverting`: when that began.
      */
     lastWords: text("last_words"),
+    workerTurn: jsonb("worker_turn").$type<WorkerTurn>(),
+    /** While a builder waits, a start was sent or its answer is still uncertain. */
     heardAt: time("heard_at"),
     /**
      * When the owner was told that it's quiet, that it asks where it runs, or

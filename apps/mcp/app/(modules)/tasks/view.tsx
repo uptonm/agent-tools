@@ -22,8 +22,9 @@ import type {
   Standing,
   TaskLine,
 } from "../../../queue/overview";
-import { ago, agoAfter } from "../../../server/time";
-import { Address, Name } from "../../untrusted";
+import { ago, agoAfter, shortDayOf } from "../../../server/time";
+import { TaskLabels } from "../../task-labels";
+import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
 import { QueueCard, type QueuePresses } from "./queue-card";
@@ -54,12 +55,14 @@ const STANDS: Record<Standing, string> = {
   retrying: "Waits to retry its worker",
   checkpoint: "Checkpoint saved. Waits for its machine",
   works: "A worker is on it",
+  handoff: "Changing builder",
   asks: "Its worker waits for your answer",
-  read: "A second reader reads its pull request",
-  merging: "Waits for its checks. Then the queue merges it",
+  read: "Its pull request is going back to the worker",
+  merging: "Its pull request is waiting to merge",
   merged: "Merged. Waits for the checks on the main branch",
   "your merge": "Only you can merge it. Its link is in Approvals",
   "in line": "In line",
+  "waiting for model": "Waiting for a model",
   blocked: "Waits for",
   "no yes": "Waits for your yes",
   "failed twice": "Failed twice. Try again or leave it, in Approvals",
@@ -73,12 +76,14 @@ const ICONS: Record<Standing, ReactNode> = {
   retrying: <StatusIcon status="todo" label="Waits" />,
   checkpoint: <StatusIcon status="todo" label="Checkpoint saved" />,
   works: <StatusIcon status="progress" label="Works" />,
+  handoff: <StatusIcon status="progress" label="Changing builder" />,
   asks: <Icon name="user" size={16} color="var(--accent)" />,
   read: <StatusIcon status="review" label="In review" />,
   merging: <StatusIcon status="review" label="In review" />,
   merged: <StatusIcon status="review" label="In review" />,
   "your merge": <Icon name="user" size={16} color="var(--accent)" />,
   "in line": <StatusIcon status="todo" label="In line" />,
+  "waiting for model": <StatusIcon status="todo" label="Waiting for a model" />,
   blocked: <StatusIcon status="todo" label="Waits" />,
   "no yes": <Icon name="user" size={16} color="var(--accent)" />,
   "failed twice": <Icon name="user" size={16} color="var(--accent)" />,
@@ -87,24 +92,62 @@ const ICONS: Record<Standing, ReactNode> = {
 };
 
 function TaskRow({ line }: { line: TaskLine }) {
-  const { task, title, url, is, after, cordonedMachines } = line;
-  const subtitle =
-    is === "blocked" ? (
-      `${STANDS[is]} ${after.join(" and ")}`
-    ) : is === "cordoned" ? (
-      <>
-        {STANDS.cordoned}. <CordonedDestinations machines={cordonedMachines} />
-      </>
-    ) : (
-      STANDS[is]
-    );
+  const {
+    task,
+    title,
+    url,
+    is,
+    after,
+    cordonedMachines,
+    labels,
+    kind,
+    waitingForModel,
+    builder,
+    reviewer,
+  } = line;
+  const waiting =
+    waitingForModel &&
+    (waitingForModel.provider && waitingForModel.resets
+      ? `Waiting for ${waitingForModel.pool}. ${waitingForModel.provider} resets ${shortDayOf(new Date(waitingForModel.resets))}`
+      : `Waiting for an eligible model in ${waitingForModel.pool}`);
+  const reason = {
+    order: "first eligible in the pool",
+    headroom: "most usage left per day until reset",
+    retry: "different provider for the retry",
+  };
   return (
     <ListRow
       href={linkToLinear(url)}
       lead={ICONS[is]}
       id={task}
       title={<Name text={title} />}
-      subtitle={subtitle}
+      subtitle={
+        <>
+          {is === "blocked" ? (
+            `${STANDS[is]} ${after.join(" and ")}`
+          ) : is === "cordoned" ? (
+            <>
+              {STANDS.cordoned}.{" "}
+              <CordonedDestinations machines={cordonedMachines} />
+            </>
+          ) : (
+            (waiting ?? STANDS[is])
+          )}
+          <TaskLabels labels={labels} kind={kind} />
+          {builder && (
+            <div>
+              {builder.pool} builder · <Name text={builder.model} /> ·{" "}
+              {reason[builder.reason]}
+            </div>
+          )}
+          {reviewer && (
+            <div>
+              {reviewer.pool} reviewer · <Name text={reviewer.model} /> ·{" "}
+              {reason[reviewer.reason]}
+            </div>
+          )}
+        </>
+      }
     />
   );
 }
@@ -142,7 +185,10 @@ function CordonedDestinations({
  * the queue watches it to its end.
  */
 function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
-  const { id, task, state, isReader, model, since } = run;
+  const { id, task, state, isReader, model, since, update, isQuiet } = run;
+  const standing = isQuiet
+    ? "Hasn't reported since the reminder"
+    : STANDS[state];
   return (
     <ListRow
       href={
@@ -150,13 +196,14 @@ function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
       }
       lead={ICONS[state]}
       id={task}
-      title={isReader ? `Second reader. ${STANDS[state]}` : STANDS[state]}
+      title={isReader ? `Second reader. ${standing}` : standing}
       subtitle={
         state === "cordoned" ? (
           <CordonedDestinations machines={run.cordonedMachines} />
         ) : (
           <>
             On <Name text={model} />, since {ago(since).toLowerCase()}
+            {update && <Untrusted text={update} />}
           </>
         )
       }
@@ -182,7 +229,10 @@ function FirstLine({ overview }: { overview: Overview }) {
   const of = (is: Standing) => tasks.filter((task) => task.is === is).length;
   const working = runs.filter(
     ({ state, holdsPlace }) =>
-      state === "starts" || state === "works" || holdsPlace,
+      state === "starts" ||
+      state === "works" ||
+      state === "handoff" ||
+      holdsPlace,
   ).length;
   const answers = of("asks") + of("failed twice") + of("your merge");
   const yours = answers + of("no yes");
@@ -216,7 +266,8 @@ function FirstLine({ overview }: { overview: Overview }) {
             of("blocked") +
             of("cordoned") +
             of("retrying") +
-            of("checkpoint")}{" "}
+            of("checkpoint") +
+            of("waiting for model")}{" "}
           in line, {of("read") + of("merging") + of("merged")} waiting for a
           merge
         </p>
@@ -256,9 +307,9 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
                 </Button>
               }
             >
-              The queue starts and merges nothing in <Address text={repo} />{" "}
-              until you turn that repo on. A worker that's on a task goes on,
-              and its pull request waits.
+              The queue starts no work in <Address text={repo} /> until you turn
+              that repo on. A worker that's on a task goes on, and its pull
+              request waits.
             </InlineAlert>
           </div>
         )}
@@ -283,7 +334,7 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
 
 /** What has or waits for a worker, a reader or a merge. */
 const UNDER_WAY: readonly Standing[] = [
-  ...(["starts", "works", "asks"] as const),
+  ...(["starts", "works", "asks", "handoff"] as const),
   ...(["read", "merging", "merged", "your merge"] as const),
 ];
 

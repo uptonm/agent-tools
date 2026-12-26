@@ -9,3 +9,5 @@ export const branch = z
 export const branchToRead = branch
   .optional()
   .describe("The branch. Defaults to the one that's checked out.");
+
+export const navigationSteps = z.int().positive().default(1);

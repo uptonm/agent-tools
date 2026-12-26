@@ -22,6 +22,7 @@ import {
   STEADY_LABEL,
   STEADY_LINK,
   states,
+  taskLabels,
   teams,
 } from "./fake-linear-data.ts";
 import { answerSignIn, scopesOf } from "./fake-linear-sign-in.ts";
@@ -137,7 +138,9 @@ function change(issue: Issue, input: Variables["input"]): void {
     issue.parent = parent && briefly(parent);
   }
   const labelled = (ids: string[]): Label[] =>
-    ids.map((id) => find("IssueLabel", labels, id));
+    ids.map((id) =>
+      find("IssueLabel", [...labels, ...Object.values(taskLabels)], id),
+    );
   if (labelIds) issue.labels = { nodes: labelled(labelIds) };
   const kept = issue.labels.nodes.filter(
     ({ id }) => !(removedLabelIds ?? []).includes(id),
@@ -329,9 +332,11 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
     Object.assign(found.comment, input);
     return { commentUpdate: { success: true, comment: found.comment } };
   },
-  Labels: (variables) => ({ issueLabels: page(labels, variables) }),
+  Labels: (variables) => ({
+    issueLabels: page([...labels, ...Object.values(taskLabels)], variables),
+  }),
   CreateLabel: ({ input }) => {
-    const { teamId, ...rest } = input;
+    const { teamId, parentId, ...rest } = input;
     const team = lookUp("Team", teams, teamId ?? null);
     const isTaken = labels.some(
       (each) => each.name === rest.name && each.team === team,
@@ -339,7 +344,15 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
     if (isTaken) throw new Refusal("Duplicate label name");
     const [first] = labels;
     if (!first) throw new Error("The fake has no labels.");
-    const issueLabel = { ...first, ...rest, id: newId(), team };
+    const group = parentId ? find("IssueLabel", labels, parentId) : null;
+    if (group && !group.isGroup) throw new Refusal("Parent must be a group");
+    const issueLabel = {
+      ...first,
+      ...rest,
+      id: newId(),
+      team,
+      parent: group && { name: group.name },
+    };
     if (issueLabel.name !== STEADY_LABEL) labels.push(issueLabel);
     return { issueLabelCreate: { success: true, issueLabel } };
   },

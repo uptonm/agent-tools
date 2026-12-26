@@ -1,10 +1,12 @@
 import type { OwnPart, Service } from "@agent-tools/internal";
-import { ownToolboxes } from "../toolboxes";
+import { machineToolboxes, ownToolboxes } from "../toolboxes";
 import { ServiceTile } from "./service-tile";
 
 /** The icon of a part of Agent Tools itself. Undefined for a service, which has a logo. */
 export const iconOf = (service: Service | OwnPart): string | undefined =>
-  ownToolboxes.find((each) => each.service === service)?.icon;
+  [...ownToolboxes, ...machineToolboxes].find(
+    (each) => each.service === service,
+  )?.icon;
 
 /**
  * The picture of whatever a tool belongs to. Not for a client component: that

@@ -121,9 +121,11 @@ export async function answer(
     if (version === lookedUp.shown?.version) return "changed";
     if (!(await stillCounts(decision, version, said))) return "changed";
   }
-  const saved = { answer: said.answer, words: wordsOf(said), version };
   // Only now: looking it up can take seconds, and its time can end meanwhile.
   const now = new Date();
+  const context =
+    isSame && kindOf(decision)?.keepHistory ? lookedUp.shown : undefined;
+  const saved = { answer: said.answer, words: wordsOf(said), version, context };
   if (await saveAnswer(decision, saved, now)) {
     return carryOut(decision, { now, isOwnerHere: true });
   }
