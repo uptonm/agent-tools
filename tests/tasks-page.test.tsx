@@ -176,7 +176,7 @@ test("the model card describes pools and marks models out of usage", async () =>
     out: new Map([["big", new Date(Date.now() + 1e7)]]),
   });
   expect(text).toContain(
-    "The queue chooses an eligible model from each task’s pool.",
+    "Review waits for an eligible model from a different family.",
   );
   expect(text).toContain("|The big one|Acme|Out of usage|");
   expect(text).toContain("|The big one|Ajax|Its own default|");

@@ -53,9 +53,8 @@ function Pools({ pools }: Pick<PlanToStart, "pools">) {
         </p>
       ))}
       <p>
-        The queue picks models with capacity. For Routine work it prefers a
-        reader from another model family. Sensitive work needs a frontier reader
-        from a different family.
+        The queue picks models with capacity. A pull request always has a reader
+        from another model family.
       </p>
     </div>
   );

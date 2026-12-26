@@ -337,7 +337,7 @@ function Models({
   return (
     <Part
       title="Models"
-      help="The queue chooses an eligible model from each task’s pool. Order breaks ties. Routine review can use the builder’s model."
+      help="The queue chooses from the task’s pools and uses this order to break ties. Review waits for an eligible model from a different family."
       side={
         more &&
         more.length > 0 && <AddModel models={more} press={press.addModel} />

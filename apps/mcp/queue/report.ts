@@ -41,6 +41,7 @@ import {
   RUN_ASKS,
   START_PLAN,
 } from "./runs";
+import { eligibleInPool } from "./selection";
 import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
 
 const NO_WORKER = "The queue has no worker on that run.";
@@ -331,10 +332,11 @@ export async function raiseLabels(
       return (
         (routing.risk === "Sensitive" && current.choice?.pool === "Light") ||
         (builderPool !== poolsOf(current).builderPool &&
-          !pools[builderPool].some(
-            ({ model: member, effort }) =>
-              member === model && effort === current.choice?.effort,
-          ))
+          (!eligibleInPool(model, builderPool) ||
+            !pools[builderPool].some(
+              ({ model: member, effort }) =>
+                member === model && effort === current.choice?.effort,
+            )))
       );
     },
   );

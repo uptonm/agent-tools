@@ -74,11 +74,17 @@ interface PickModel {
 export function eligibleReader(pool: Pool, author: string, reader: string) {
   const candidate = profile(reader);
   if (!candidate || !permits(candidate, pool)) return false;
-  if (pool === "Routine") return true;
   const builderFamily = authorFamily(author);
-  return builderFamily
-    ? candidate.family !== builderFamily
-    : providerOf(reader) !== providerOf(author);
+  if (!builderFamily) return providerOf(reader) !== providerOf(author);
+  return (
+    candidate.family !== builderFamily &&
+    // Sol's routine reviews go to Sonnet or Gemini.
+    !(
+      pool === "Routine" &&
+      builderFamily === "codex" &&
+      candidate.family === "xai"
+    )
+  );
 }
 
 function permits(candidate: (typeof models)[number], pool: Pool) {
@@ -103,7 +109,12 @@ function usageFamily(provider: string): Family | undefined {
 
 /** Older runs can have a recognized provider and a model outside the current pools. */
 function authorFamily(model: string) {
-  return profile(model)?.family ?? usageFamily(providerOf(model));
+  const name = model.slice(model.lastIndexOf("/") + 1);
+  return (
+    profile(model)?.family ??
+    usageFamily(providerOf(model)) ??
+    (/^gpt[-\d]/i.test(name) ? "codex" : usageFamily(name))
+  );
 }
 
 function blockedProviders(out: SelectionInputs["out"]) {
@@ -217,22 +228,7 @@ export function pickModel({
   const different = ready.filter(
     ({ provider }) => provider !== previousProvider,
   );
-  const builderFamily = author === undefined ? undefined : authorFamily(author);
-  const readers =
-    pool === "Routine" && builderFamily
-      ? ready.filter(
-          ({ family }) =>
-            family !== builderFamily &&
-            // Prefer Sonnet or Gemini for an author on Sol.
-            !(builderFamily === "codex" && family === "xai"),
-        )
-      : [];
-  const ranked =
-    retry && different.length > 0
-      ? different
-      : readers.length > 0
-        ? readers
-        : ready;
+  const ranked = retry && different.length > 0 ? different : ready;
   const winner = ranked.toSorted(
     (a, b) => (b.score ?? -1) - (a.score ?? -1) || a.position - b.position,
   )[0];

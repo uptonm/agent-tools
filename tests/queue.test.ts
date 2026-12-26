@@ -4969,15 +4969,43 @@ test("a reader's fine counts only while its author's run waits for it", async ()
   expect(merges()).toEqual([]);
 });
 
-test("a single configured model can build and review a Routine task", async () => {
-  await app.saveSettings(OWNER, { workers: 1, models: [SONNET] });
-  const { task, report, author, reader } = await reported();
+test("a reader never falls back to its builder's family", async () => {
+  await app.saveSettings(OWNER, {
+    workers: 1,
+    pools: {
+      ...NO_MODELS,
+      Standard: [{ model: SONNET, effort: "medium" }],
+      Routine: [{ model: SONNET, effort: "medium" }],
+    },
+  });
+  const { task, report, author } = await submitted();
   expect(author.model).toBe(SONNET);
-  expect(reader).toMatchObject({ model: SONNET, state: "works" });
-  expect(reader.routing?.choice?.pool).toBe("Routine");
-  commits[HEAD] = PASSED;
-  ok(await report(REPORT, fine(reader.id)));
-  expect((await runOf(task)).state).toBe("merged");
+  expect(await readers()).toEqual([]);
+  expect((await app.plansOf(OWNER))[0]?.tasks).toContainEqual(
+    expect.objectContaining({
+      task: task.identifier,
+      is: "waiting for model",
+      waitingForModel: { pool: "Routine" },
+    }),
+  );
+  const fence = issue("Paint the fence");
+  expect(await startPlan()).toBe("done");
+  expect(jobs()).toEqual([task.identifier, fence.identifier]);
+  await app.saveSettings(OWNER, {
+    pools: {
+      ...NO_MODELS,
+      Routine: [{ model: SOL, effort: "medium" }],
+    },
+  });
+  ok(
+    await report(REPORT, {
+      run: (await runOf(fence)).id,
+      is: "done",
+      words: "Painted it.",
+    }),
+  );
+  const reader = await readerOf(task);
+  expect(reader).toMatchObject({ model: SOL, state: "works" });
 });
 
 test("a reader goes before a task that waited for a place longer, and what runs already keeps its own", async () => {
