@@ -119,21 +119,6 @@ function* currentWindows(windows: ProviderUsage["windows"], now: Date) {
   }
 }
 
-/** The smallest percentage left across the provider's current usage windows. */
-export function remainingUsage({
-  usage,
-  now,
-}: Pick<SelectionInputs, "usage" | "now">) {
-  const remaining = new Map<string, number>();
-  for (const { provider, windows } of usage) {
-    const key = usageKey(provider);
-    for (const { remainingPercent } of currentWindows(windows, now)) {
-      remaining.set(key, Math.min(remaining.get(key) ?? 100, remainingPercent));
-    }
-  }
-  return remaining;
-}
-
 /** Older runs can have a recognized provider and a model outside the current pools. */
 function authorFamily(model: string) {
   const name = model.slice(model.lastIndexOf("/") + 1);

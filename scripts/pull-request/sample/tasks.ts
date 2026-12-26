@@ -187,7 +187,13 @@ export async function addTasks(place: Place) {
   // The same model as Claude's, from another provider.
   const { providers } = stack.t3Code.state;
   const models = providers[0]?.models.slice(0, 1) ?? [];
-  const other = { displayName: "Grok Build", models, constraints: [] };
+  const other = {
+    displayName: "Grok Build",
+    driverKind: "grokBuild",
+    models,
+    constraints: [],
+  };
+  const grokOpus = "grok-build/claude-opus-5-6";
   const poolProviders = Array.from(
     new Set(SEED_MODELS.map(({ id }) => providerOf(id))),
   );
@@ -223,18 +229,22 @@ export async function addTasks(place: Place) {
         ),
     ),
     ...inPools,
-    { ...other, providerInstanceId: "cursor" },
-    { ...other, providerInstanceId: "cursor-workers" },
+    { ...other, providerInstanceId: "grok-build" },
+    { ...other, providerInstanceId: "grok-build-workers" },
   ];
   await insert(place, "queue_settings", [
     {
       ...{ user_id: OWNER, workers: 2 },
       // The first one is out of usage: `runs.ts` has the run that says so.
       models: JSON.stringify([
-        ...["claudeAgent", "cursor"].map((id) => `${id}/claude-opus-5-6`),
+        "claudeAgent/claude-opus-5-6",
+        grokOpus,
         "claudeAgent/claude-haiku-5-5",
       ]),
-      pools: JSON.stringify(DEFAULT_POOLS),
+      pools: JSON.stringify({
+        ...DEFAULT_POOLS,
+        Hard: [...DEFAULT_POOLS.Hard, { model: grokOpus, effort: "medium" }],
+      }),
       projects: JSON.stringify([
         { id: LAUNCH, name: "Launch", repo: "github.com/acme/web" },
       ]),

@@ -20,10 +20,12 @@ const limits = z.object({
   providers: z.array(
     z.object({
       provider: z.string(),
+      checkedAt: z.iso.datetime({ offset: true }).optional(),
       windows: z.array(
         z.object({
           remainingPercent: z.number().min(0).max(100),
           resetsAt: z.iso.datetime({ offset: true }).optional(),
+          windowDurationMins: z.int().nonnegative().optional(),
         }),
       ),
     }),

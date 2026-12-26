@@ -253,7 +253,7 @@ export async function addRuns(
   });
   await add({
     ...{ ...done, id: randomUUID(), state: "done", asked: "100 minutes" },
-    ...{ attempt: 2, model: "cursor/claude-opus-5-6", commit: COMMIT },
+    ...{ attempt: 2, model: "grok-build/claude-opus-5-6", commit: COMMIT },
     ended_at: ago("40 minutes"),
   });
 

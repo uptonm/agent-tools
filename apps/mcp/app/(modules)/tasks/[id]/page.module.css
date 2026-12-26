@@ -38,15 +38,10 @@
 }
 
 .facts,
-.action,
-.model {
+.action {
   display: flex;
   align-items: center;
   gap: var(--space-8);
-}
-
-.facts,
-.action {
   flex-wrap: wrap;
   margin-bottom: var(--space-12);
 }
@@ -64,10 +59,6 @@
 
 .action > .help {
   flex: 1 1 240px;
-}
-
-.model > :first-child {
-  flex: none;
 }
 
 .taskText {

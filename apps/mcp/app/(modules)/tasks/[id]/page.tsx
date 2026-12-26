@@ -10,7 +10,6 @@ import type { ReactNode } from "react";
 import { requireOwner } from "../../../../auth/clerk";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
-import { ProviderMark, providerOf } from "../../../../design/worker-provider";
 import { repoOf } from "../../../../queue/github";
 import { labelChips, poolsOf } from "../../../../queue/labels";
 import { standOf } from "../../../../queue/overview";
@@ -18,10 +17,12 @@ import { ownersMerge } from "../../../../queue/runs";
 import { taskDetailOf } from "../../../../queue/task-detail";
 import { MOST_TEXT } from "../../../../queue/text";
 import { ago } from "../../../../server/time";
+import { workersOf } from "../../../../workers";
+import type { WorkerModel } from "../../../../workers/workers";
 import { TaskLabels } from "../../../task-labels";
 import { Name, UntrustedMarkdown } from "../../../untrusted";
 import { listAddress, taskAddress } from "../task-address";
-import { LinearNumber, statusText, TypeChip } from "../task-list";
+import { LinearNumber, statusText, TaskModel, TypeChip } from "../task-list";
 import { pressNow, stopFromTask } from "./actions";
 import styles from "./page.module.css";
 import { TaskText } from "./task-text";
@@ -30,19 +31,18 @@ export const metadata = { title: "Task" };
 
 type Detail = NonNullable<Awaited<ReturnType<typeof taskDetailOf>>>;
 
-function Model({ model }: { model: string }) {
-  const provider = providerOf(model.split("/")[0] ?? model);
-  return (
-    <span className={styles.model}>
-      <ProviderMark provider={provider} />
-      <Name text={model.split("/").slice(1).join("/") || model} isWhole />
-      <span className="ls-sr">{provider.name}</span>
-    </span>
-  );
-}
-
-function Steps({ detail }: { detail: Detail }) {
+async function Steps({ detail, userId }: { detail: Detail; userId: string }) {
   const { kind, author, reader, routing } = detail;
+  const ids = [author, reader].flatMap((run) => (run ? [run.model] : []));
+  const offered =
+    ids.length > 0
+      ? await workersOf(userId)
+          .models(ids)
+          .catch((): readonly WorkerModel[] => [])
+      : [];
+  const modelName = (id: string) => (
+    <TaskModel model={id} offered={offered.find((model) => model.id === id)} />
+  );
   const research = kind === "Spike" || kind === "Idea";
   const state = author?.state;
   const { builderPool, reviewerPool } = poolsOf(routing);
@@ -64,7 +64,7 @@ function Steps({ detail }: { detail: Detail }) {
   }[] = [
     {
       name: research ? "Research" : "Build",
-      who: author ? <Model model={author.model} /> : `The ${builderPool} pool`,
+      who: author ? modelName(author.model) : `The ${builderPool} pool`,
       status:
         state === "failed" || state === "stopped"
           ? "canceled"
@@ -79,11 +79,7 @@ function Steps({ detail }: { detail: Detail }) {
     steps.push(
       {
         name: "Review",
-        who: reader ? (
-          <Model model={reader.model} />
-        ) : (
-          `The ${reviewerPool} pool`
-        ),
+        who: reader ? modelName(reader.model) : `The ${reviewerPool} pool`,
         status: reviewed ? "done" : state === "read" ? "progress" : "todo",
       },
       {
@@ -372,7 +368,7 @@ export default async function TaskPage({
           )}
         </article>
         <aside className={styles.rail}>
-          {!asEpic && <Steps detail={detail} />}
+          {!asEpic && <Steps detail={detail} userId={userId} />}
           <section>
             <h2>Details</h2>
             <DescriptionList

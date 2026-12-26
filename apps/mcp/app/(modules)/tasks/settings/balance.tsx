@@ -2,17 +2,25 @@
 
 import { Button, ProgressBar, TextLink } from "@agent-tools/design-kit";
 import { useEffect, useRef, useState } from "react";
-import type { PoolName } from "../../../../db/queue";
-import { ProviderMark } from "../../../../design/worker-provider";
+import type { ModelChoice, PoolName } from "../../../../db/queue";
+import {
+  type Provider,
+  ProviderMark,
+} from "../../../../design/worker-provider";
 import { BUILDER_POOLS, REVIEWER_POOLS } from "../../../../queue/pools";
 import type { ModelRow } from "./controls";
 import styles from "./settings.module.css";
+import type { UsageRoom } from "./usage";
 
 export interface PoolRoute {
   pool: PoolName;
   next?: string;
+  reason?: ModelChoice["reason"];
+  note?: string;
   waiting: readonly string[];
 }
+
+export type ProviderRoom = Provider & { usage: UsageRoom };
 
 const groups = [
   { label: "Builds", pools: BUILDER_POOLS },
@@ -28,11 +36,15 @@ interface Line {
 export function Balance({
   models,
   routes,
+  providers,
+  reviewFrom,
   pool,
   select,
 }: {
   models: readonly ModelRow[];
   routes: readonly PoolRoute[];
+  providers: readonly ProviderRoom[];
+  reviewFrom?: PoolName;
   pool: PoolName;
   select: (pool: PoolName) => void;
 }) {
@@ -42,14 +54,7 @@ export function Balance({
     models.find(
       ({ id }) => id === routes.find(({ pool }) => pool === tier)?.next,
     );
-  const providers = Array.from(
-    new Set(models.map(({ provider }) => provider.id)),
-  ).flatMap((id) => {
-    const model = models.find(({ provider }) => provider.id === id);
-    return model ? [{ ...model.provider, left: model.left }] : [];
-  });
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new routes or models change the nodes measured by the observer.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Changes to the routes or providers can replace the observed nodes.
   useEffect(() => {
     const element = diagram.current;
     if (!element) return;
@@ -86,7 +91,7 @@ export function Balance({
     for (const item of [element, ...tiers, ...targets]) observer.observe(item);
     read();
     return () => observer.disconnect();
-  }, [routes, models]);
+  }, [routes, providers]);
 
   return (
     <section className={styles.balance} aria-label="Where the next task goes">
@@ -112,16 +117,11 @@ export function Balance({
                     <span className={styles.caption}>
                       {model ? (
                         <>
-                          <ProviderMark provider={model.provider} />
-                          <span>
-                            <span className="ls-sr">
-                              {model.provider.name}{" "}
-                            </span>
-                            {model.name}
-                          </span>
+                          <ProviderMark provider={model.provider} named />
+                          <span>{model.name}</span>
                         </>
                       ) : (
-                        "Waiting for a model"
+                        routes.find(({ pool }) => pool === name)?.note
                       )}
                     </span>
                   </Button>
@@ -150,6 +150,7 @@ export function Balance({
         )}
         <ul className={styles.providers} aria-label="Providers">
           {providers.map((provider) => {
+            const { usage } = provider;
             const takes = routes.filter(
               ({ pool }) => next(pool)?.provider.id === provider.id,
             ).length;
@@ -170,21 +171,25 @@ export function Balance({
                     <ProviderMark provider={provider} />
                     {provider.name}
                   </span>
-                  {provider.left !== undefined && <span>{provider.left}%</span>}
+                  {usage.status === "fresh" && <span>{usage.left}%</span>}
                 </div>
-                {provider.left !== undefined && (
+                {usage.status === "fresh" && (
                   <div
+                    aria-hidden="true"
                     style={{ color: `var(--${provider.color})` }}
                     className={styles.meter}
                   >
-                    <ProgressBar value={provider.left} />
+                    <ProgressBar value={usage.left} />
                   </div>
                 )}
                 <p className="ls-help">
-                  {takes
-                    ? `Next for ${takes} of ${routes.length} tiers`
-                    : "Nothing next"}
-                  {provider.left === undefined && " · Usage unknown"}
+                  {usage.status === "fresh"
+                    ? usage.pace
+                    : usage.status === "stale"
+                      ? "Usage is out of date"
+                      : "Usage unavailable"}
+                  {takes > 0 &&
+                    ` · Shown for ${takes} ${takes === 1 ? "tier" : "tiers"}`}
                 </p>
               </li>
             );
@@ -192,8 +197,15 @@ export function Balance({
         </ul>
       </div>
       <p className="ls-help">
-        Percent is room left. <TextLink href="/usage">See Usage</TextLink>
+        Percent is room left in the tightest usage limit.{" "}
+        <TextLink href="/usage">See Usage</TextLink>
       </p>
+      {reviewFrom && (
+        <p className="ls-help">
+          Reviews assume the {reviewFrom} model shown did the build. Choose a
+          build tier to see its review routes.
+        </p>
+      )}
     </section>
   );
 }
