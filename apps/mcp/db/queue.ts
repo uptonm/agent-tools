@@ -12,6 +12,7 @@ import {
   like,
   notInArray,
   or,
+  type SQLWrapper,
   sql,
 } from "drizzle-orm";
 import { settings } from "../server/settings";
@@ -116,10 +117,20 @@ export async function changeSettings(
 }
 
 /** The owner's yes for one task. */
-export type Approved = Omit<SavedApproval, "id" | "userId" | "labels"> & {
+export type Approved = Omit<
+  SavedApproval,
+  "id" | "userId" | "labels" | "encryptedApprovedBy" | "encryptedRetryBy"
+> & {
   readonly labels: TaskLabelState | null;
+  readonly approvedBy?: string | undefined;
+  /** Null for the owner's retry. Undefined until the task gets extra tries. */
+  readonly retryBy?: string | null | undefined;
 };
 
+const taskApprover = (userId: string, issueId: string) =>
+  JSON.stringify(["task-approver", userId, issueId]);
+const taskRetry = (userId: string, issueId: string) =>
+  JSON.stringify(["task-retry", userId, issueId]);
 type SavedApproval = typeof tasks.$inferSelect;
 
 /** A previous app can change the text while leaving the label snapshot behind. */
@@ -135,7 +146,25 @@ export async function approvals(
 ): Promise<Map<string, Approved>> {
   const rows = await db().select().from(tasks).where(eq(tasks.userId, userId));
   return new Map(
-    rows.map((row) => [row.issueId, { ...row, labels: labelsOf(row) }]),
+    rows.map(({ encryptedApprovedBy, encryptedRetryBy, ...row }) => [
+      row.issueId,
+      {
+        ...row,
+        labels: labelsOf(row),
+        ...(encryptedApprovedBy !== null && {
+          approvedBy: unseal(
+            key(),
+            taskApprover(userId, row.issueId),
+            encryptedApprovedBy,
+          ),
+        }),
+        ...(encryptedRetryBy !== null && {
+          retryBy: JSON.parse(
+            unseal(key(), taskRetry(userId, row.issueId), encryptedRetryBy),
+          ) as string | null,
+        }),
+      },
+    ]),
   );
 }
 
@@ -160,7 +189,7 @@ export async function openBuilders(
 }
 
 /** The text that a yes is for. */
-type Text = Pick<Approved, "issueId" | "version" | "plan"> &
+type Text = Pick<Approved, "issueId" | "version" | "plan" | "approvedBy"> &
   Partial<Pick<Approved, "labels">>;
 
 /** Saves a yes for each of these texts, all or none. A newer one replaces the one before. */
@@ -176,11 +205,15 @@ export async function approve(
   await within
     .insert(tasks)
     .values(
-      texts.map(({ labels, ...text }) => ({
+      texts.map(({ labels, approvedBy, ...text }) => ({
         ...text,
         ...said,
         userId,
         labels: labels ? { version: text.version, state: labels } : null,
+        encryptedApprovedBy:
+          approvedBy === undefined
+            ? null
+            : seal(key(), taskApprover(userId, text.issueId), approvedBy),
       })),
     )
     .onConflictDoUpdate({
@@ -189,9 +222,41 @@ export async function approve(
         ...said,
         version: sql`excluded.version`,
         plan: sql`excluded.plan`,
+        encryptedApprovedBy: sql`excluded.encrypted_approved_by`,
+        encryptedRetryBy: null,
         labels: sql`excluded.labels`,
       },
     });
+}
+
+/** Gives the same approved task two more tries, without changing who approved its text. */
+export async function grantTaskRetry(
+  userId: string,
+  before: Approved,
+  approvedAt: Date,
+  retryBy: string | null,
+) {
+  const rows = await db()
+    .update(tasks)
+    .set({
+      approvedAt,
+      encryptedRetryBy: seal(
+        key(),
+        taskRetry(userId, before.issueId),
+        JSON.stringify(retryBy),
+      ),
+    })
+    .where(
+      and(
+        eq(tasks.userId, userId),
+        eq(tasks.issueId, before.issueId),
+        eq(tasks.version, before.version),
+        eq(tasks.plan, before.plan),
+        eq(tasks.approvedAt, before.approvedAt),
+      ),
+    )
+    .returning({ id: tasks.id });
+  return rows.length > 0;
 }
 
 /**
@@ -332,6 +397,7 @@ const WORDS = {
   text: "encryptedText",
   question: "encryptedQuestion",
   answer: "encryptedAnswer",
+  answerAgent: "encryptedAnswerAgent",
   report: "encryptedReport",
 } as const;
 type Words = keyof typeof WORDS;
@@ -343,8 +409,14 @@ const labelOf = (userId: string, id: string, what: Words) =>
 type Row = typeof runs.$inferSelect;
 
 function toRun(row: Row) {
-  const { encryptedText, encryptedQuestion, encryptedAnswer, ...rest } = row;
-  const { encryptedReport, ...plain } = rest;
+  const {
+    encryptedText,
+    encryptedQuestion,
+    encryptedAnswer,
+    encryptedAnswerAgent,
+    encryptedReport,
+    ...plain
+  } = row;
   const open = (what: Words, sealed: string | null) =>
     sealed === null
       ? undefined
@@ -356,6 +428,7 @@ function toRun(row: Row) {
     // Sealed anew each time, so it also tells the same words from words that were asked again.
     sealedQuestion: encryptedQuestion,
     answer: open("answer", encryptedAnswer),
+    answerAgent: open("answerAgent", encryptedAnswerAgent),
     report: open("report", encryptedReport),
   };
 }
@@ -389,13 +462,14 @@ export type NewRun = Pick<
       | "routing"
       | "question"
       | "answer"
+      | "answerAgent"
     >
   >;
 
 /** Saves a run before its worker starts. False, and nothing saved, when the task has a run that isn't over, or that run a reader. */
 export async function addRun(
   userId: string,
-  { text, question, answer, ...run }: NewRun,
+  { text, question, answer, answerAgent, ...run }: NewRun,
   within: Pick<ReturnType<typeof db>, "insert"> = db(),
 ): Promise<boolean> {
   const encrypt = (what: Words, words: string) =>
@@ -413,6 +487,9 @@ export async function addRun(
       }),
       ...(answer !== undefined && {
         encryptedAnswer: encrypt("answer", answer),
+      }),
+      ...(answerAgent !== undefined && {
+        encryptedAnswerAgent: encrypt("answerAgent", answerAgent),
       }),
     })
     .onConflictDoNothing()
@@ -1120,13 +1197,47 @@ export async function doneByPlan(userId: string): Promise<Map<string, Done>> {
 }
 
 const REQUEST = "request ";
+export const SENDING = "sending";
+const SENDING_REQUEST = `${SENDING} `;
+const SEND_LIMIT_MS = 120_000;
 
 /**
  * What a run has in `lastWords` while its worker waits for the owner's answer
  * to a call of its own: the request's ID from Approvals. It only says which
  * run waits, and lets nobody in.
  */
-export const waitingFor = (request: string) => `${REQUEST}${request}`;
+export const waitingFor = (request: string) =>
+  `${REQUEST}${request.toLowerCase()}`;
+
+export const sendingRequest = (request: string) =>
+  `${SENDING_REQUEST}${request.toLowerCase()}`;
+
+/** After the transport's deadline an abandoned send no longer holds the run. */
+export const isSending = (
+  { lastWords, heardAt }: Pick<Run, "lastWords" | "heardAt">,
+  now: Date,
+) =>
+  (lastWords === SENDING || lastWords?.startsWith(SENDING_REQUEST)) &&
+  heardAt !== null &&
+  now.getTime() - heardAt.getTime() < SEND_LIMIT_MS;
+
+/** A wait also keeps the outcome while a look is attempting delivery. */
+export const hasRunWaitingFor = (userId: SQLWrapper, request: SQLWrapper) =>
+  db()
+    .select({ id: runs.id })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        or(
+          and(
+            eq(runs.state, "asks"),
+            sql`lower(${runs.lastWords}) = ${REQUEST} || ${request}::text`,
+          ),
+          sql`lower(${runs.lastWords}) = ${SENDING_REQUEST} || ${request}::text and ${runs.heardAt} > now() - ${SEND_LIMIT_MS} * interval '1 millisecond'`,
+        ),
+      ),
+    );
 
 /** The request that a run waits for. Undefined for one that asked the owner a question, and for one that doesn't wait. */
 export const requestOf = ({
@@ -1137,14 +1248,21 @@ export const requestOf = ({
     ? lastWords.slice(REQUEST.length)
     : undefined;
 
-/** Nothing is asked of a column whose words aren't given. Null is a value here. */
+/** An omitted value leaves a column unchecked. Null compares with SQL NULL. */
 const isStill = (
-  column: typeof runs.lastWords | typeof runs.encryptedQuestion,
-  words: string | null | undefined,
+  column:
+    | typeof runs.lastWords
+    | typeof runs.encryptedQuestion
+    | typeof runs.answerDecisionId
+    | typeof runs.agentId
+    | typeof runs.workerRun
+    | typeof runs.heardAt
+    | typeof runs.toldAt,
+  value: string | Date | null | undefined,
 ) =>
-  words === undefined
+  value === undefined
     ? undefined
-    : sql`${column} is not distinct from ${words}::text`;
+    : sql`${column} is not distinct from ${value instanceof Date ? value.toISOString() : value}`;
 
 /** What changes in a run. Its words are sealed here, and null empties them. */
 export type RunChange = Partial<
@@ -1160,6 +1278,10 @@ export type RunRead = Pick<
   | "sealedQuestion"
   | "workerTurn"
   | "toldAt"
+  | "agentId"
+  | "workerRun"
+  | "answerDecisionId"
+  | "heardAt"
   | "checkpointAskedAt"
   | "checkpointedAt"
   | "resumedAt"
@@ -1168,28 +1290,32 @@ export type RunRead = Pick<
 /**
  * Changes a run that's still in one of these states, in one step. False, and
  * nothing changed, when it isn't: then somebody else was faster. With
- * `asRead`, it also still has to have what it had when it was read: the
- * question, the request that it waits for, or the worker turn.
+ * `asRead`, it also still has to match the supplied question, wait, worker
+ * identity and worker turn.
  */
 export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
-  { question, answer, report, ...change }: RunChange,
+  { question, answer, answerAgent, report, ...change }: RunChange,
   asRead: Partial<RunRead> & { onlyUnsent?: boolean } = {},
   within: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
-  const sealed = Object.entries({ question, answer, report }).flatMap(
-    ([what, words]) =>
-      words === undefined
-        ? []
-        : [
-            [
-              WORDS[what as Words],
-              words === null
-                ? null
-                : seal(key(), labelOf(userId, id, what as Words), words),
-            ],
+  const sealed = Object.entries({
+    question,
+    answer,
+    answerAgent,
+    report,
+  }).flatMap(([what, words]) =>
+    words === undefined
+      ? []
+      : [
+          [
+            WORDS[what as Words],
+            words === null
+              ? null
+              : seal(key(), labelOf(userId, id, what as Words), words),
           ],
+        ],
   );
   const changed = await within
     .update(runs)
@@ -1211,11 +1337,11 @@ export async function changeRun(
           : undefined,
         isStill(runs.lastWords, asRead.lastWords),
         isStill(runs.encryptedQuestion, asRead.sealedQuestion),
-        asRead.toldAt === undefined
-          ? undefined
-          : asRead.toldAt === null
-            ? isNull(runs.toldAt)
-            : eq(runs.toldAt, asRead.toldAt),
+        isStill(runs.agentId, asRead.agentId),
+        isStill(runs.workerRun, asRead.workerRun),
+        isStill(runs.answerDecisionId, asRead.answerDecisionId),
+        isStill(runs.heardAt, asRead.heardAt),
+        isStill(runs.toldAt, asRead.toldAt),
         asRead.workerTurn === undefined
           ? undefined
           : asRead.workerTurn === null
@@ -1305,6 +1431,7 @@ export async function withWorkingRun<Result>(
   { userId, id, workerRun }: Pick<Run, "userId" | "id" | "workerRun">,
   use: (worker: string) => Promise<Result>,
   state: "works" | "asks" = "works",
+  answer?: Pick<Run, "agentId" | "workerTurn">,
 ): Promise<Result | undefined> {
   if (!workerRun) return;
   return db().transaction(async (transaction) => {
@@ -1317,6 +1444,10 @@ export async function withWorkingRun<Result>(
           eq(runs.id, id),
           eq(runs.state, state),
           eq(runs.workerRun, workerRun),
+          isStill(runs.agentId, answer?.agentId),
+          answer?.workerTurn
+            ? eq(runs.workerTurn, answer.workerTurn)
+            : undefined,
         ),
       )
       .for("update");

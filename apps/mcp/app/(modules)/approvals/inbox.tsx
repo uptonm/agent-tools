@@ -10,6 +10,12 @@ import type { ReactNode } from "react";
 import { actionOf } from "../../../approvals/look";
 import { findShownTool, titleShown } from "../../../calls/run-tool";
 import {
+  delegatedActivity,
+  delegatedAnswers,
+  delegatedDecisions,
+  delegatedSpecs,
+} from "../../../db/approval-answers";
+import {
   listEnded,
   listRequests,
   readRequest,
@@ -29,6 +35,7 @@ import type { NotSaved } from "./decisions/outcome";
 import { answeredGroups, OverRow, waitingGroups } from "./decisions/rows";
 import { OneUnreadable } from "./decisions/unreadable";
 import { viewOf } from "./decisions/views";
+import { DelegatedBy, Delegation } from "./delegation";
 import styles from "./inbox.module.css";
 import { NoNotifications } from "./no-notifications";
 import { type NotRun, outcomeOf } from "./outcome";
@@ -59,11 +66,12 @@ export async function Inbox({
   const decisions = all.flatMap((each) =>
     "decision" in each ? [each.decision] : [],
   );
-  const [unsure, ended, answered, over] = await Promise.all([
+  const [unsure, ended, answered, over, specAnswers] = await Promise.all([
     listRequests(userId, ["running", "unknown"]),
     listEnded(userId),
     listAnswered(userId),
     listOver(userId),
+    delegatedSpecs(userId),
   ]);
   const foundTools = new Map(
     await Promise.all(
@@ -90,6 +98,26 @@ export async function Inbox({
         (await findDecision(userId, id)))
       : undefined;
   if (chosen && !request && !decision) notFound();
+  const history = id ? await delegatedAnswers(userId, id) : [];
+  const last = history[0];
+  const callAnswer =
+    request &&
+    history.find(
+      ({ activityId }) => activityId === request.delegatedActivityId,
+    );
+  const acceptedSpecs = specAnswers.length > 0 && (
+    <GroupedList
+      groups={[
+        {
+          title: "Specs accepted for you",
+          count: specAnswers.length,
+          children: specAnswers.map((answer) => (
+            <Delegation key={answer.activityId} answer={answer} />
+          )),
+        },
+      ]}
+    />
+  );
   if (!request && !decision) {
     return (
       <>
@@ -99,6 +127,7 @@ export async function Inbox({
           <EmptyState icon="inbox" title="Nothing is waiting for you.">
             An agent asks here before it uses what you set to Ask.
           </EmptyState>
+          {acceptedSpecs}
         </div>
       </>
     );
@@ -178,25 +207,53 @@ export async function Inbox({
     });
   }
   const decided = [
-    ...ended.map((each) => ({
-      at: each.changedAt,
-      row: row(each, {
-        subtitle: `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`,
-        trail: each.status === "done" && <HowItWent ending={each.ending} />,
-      }),
-    })),
-    ...over.map((each) => ({
-      at: each.changedAt,
-      row: <OverRow key={each.id} decision={each} isChosen={each.id === id} />,
-    })),
+    ...ended.map((call) => ({ at: call.changedAt, call })),
+    ...over.map((decision) => ({ at: decision.changedAt, decision })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, MOST_DECIDED);
+  const [byDecision, byActivity] = await Promise.all([
+    delegatedDecisions(
+      userId,
+      decided.flatMap((item) => ("decision" in item ? [item.decision.id] : [])),
+    ),
+    delegatedActivity(
+      userId,
+      decided.flatMap((item) =>
+        "call" in item && item.call.delegatedActivityId
+          ? [item.call.delegatedActivityId]
+          : [],
+      ),
+    ),
+  ]);
+  const subtitleOf = (each: SavedRequest) => {
+    if (!each.delegatedActivityId) {
+      return `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`;
+    }
+    const answer = byActivity.get(each.delegatedActivityId);
+    return answer ? <DelegatedBy answer={answer} /> : "Answered for you";
+  };
   if (decided.length > 0) {
     groups.push({
       title: "Decided",
       count: decided.length,
-      children: decided.map((each) => each.row),
+      children: decided.map((each) =>
+        "call" in each ? (
+          row(each.call, {
+            subtitle: subtitleOf(each.call),
+            trail: each.call.status === "done" && (
+              <HowItWent ending={each.call.ending} />
+            ),
+          })
+        ) : (
+          <OverRow
+            key={each.decision.id}
+            decision={each.decision}
+            isChosen={each.decision.id === id}
+            delegated={byDecision.get(each.decision.id)}
+          />
+        ),
+      ),
     });
   }
   const isAlone = chosen !== undefined;
@@ -214,14 +271,24 @@ export async function Inbox({
         <div className={styles.list}>
           <NoNotifications userId={userId} />
           <GroupedList groups={groups} />
+          {acceptedSpecs}
         </div>
         <div className={styles.one}>
-          {request && <Request {...{ request, notRun, isAlone }} />}
+          {request && (
+            <Request {...{ request, notRun, isAlone }} delegated={callAnswer} />
+          )}
+          {request &&
+            history.map((answer) => (
+              <Delegation key={answer.activityId} answer={answer} />
+            ))}
           {decision &&
             (decision.isUnreadable ? (
               <OneUnreadable {...{ decision, isAlone }} />
             ) : (
-              <OneDecision {...{ decision, notSaved, isAlone }} />
+              <OneDecision
+                {...{ decision, notSaved, isAlone }}
+                delegated={decision.status === "gone" ? undefined : last}
+              />
             ))}
         </div>
       </div>

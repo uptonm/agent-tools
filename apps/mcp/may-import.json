@@ -78,6 +78,7 @@
   ],
   "decisions": [
     "clock/tell",
+    "db/approval-answers",
     "db/decisions",
     "db/schema/decisions",
     "decision-kinds",
@@ -104,15 +105,29 @@
     "server"
   ],
   "inbox": [
+    "access/may-call",
+    "access/permissions",
+    "approvals/as-lines",
     "approvals/count",
+    "approvals/decide",
+    "approvals/delegation",
+    "approvals/describe-access",
+    "approvals/describe-call",
     "approvals/exact-call",
     "approvals/look",
     "calls/run-tool",
+    "db/agents",
+    "db/approval-answers",
+    "db/approvals",
+    "db/sealed-values",
     "db/sign-ins",
+    "decisions/decide",
+    "decisions/kind",
     "decisions/look",
     "notify/quoted",
     "repo-texts/address",
     "repo-texts/read",
+    "repo-texts/specs",
     "repo-texts/unaccepted",
     "server",
     "texts/in-short"
@@ -139,6 +154,7 @@
     "queue/look"
   ],
   "messages": [
+    "db/approval-answers",
     "db/messages",
     "decisions/ask",
     "decisions/kind",
@@ -151,10 +167,12 @@
   "public": [],
   "queue": [
     "approvals/asked",
+    "approvals/as-lines",
     "calls/tool-context",
     "clock/daily",
     "clock/job",
     "clock/tell",
+    "db/approval-answers",
     "db/cordons",
     "db/fleet",
     "db/pause",

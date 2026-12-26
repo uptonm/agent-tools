@@ -271,8 +271,15 @@
     {
       "idx": 38,
       "version": "7",
-      "when": 1798316654898,
-      "tag": "0038_worker_power_helper",
+      "when": 1798316384315,
+      "tag": "0038_delegated_approval_answers",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798317818931,
+      "tag": "0039_worker_power_helper",
       "breakpoints": true
     }
   ]

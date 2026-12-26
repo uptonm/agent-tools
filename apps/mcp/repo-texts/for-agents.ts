@@ -123,7 +123,7 @@ const about = (spec: Listed) => ({
 });
 
 /**
- * How many the owner never approved. Neither what they're called nor where they
+ * How many have never been approved. Neither what they're called nor where they
  * are: whoever can push picks both, and an agent would read them as a spec.
  */
 async function newIn(
@@ -134,8 +134,8 @@ async function newIn(
   const many = await countUnapproved(specsOf(userId), ids);
   if (many === 0) return undefined;
   return many === 1
-    ? "1 spec is new in its repo, and the owner hasn't approved it yet."
-    : `${many} specs are new in their repos, and the owner hasn't approved them yet.`;
+    ? "1 spec is new in its repo and has yet to be approved."
+    : `${many} specs are new in their repos and have yet to be approved.`;
 }
 
 /** The specs of these repos. */
@@ -162,20 +162,20 @@ export async function listSpecs(
 const NOT_AS_APPROVED = {
   new: undefined,
   changed:
-    "The repo has something else by now, and the owner hasn't approved that. Build by approvedText, also when your checkout has the other one.",
+    "The repo has something else by now, and that version hasn't been approved. Build by approvedText, also when your checkout has the other one.",
   deleted:
-    "The file is gone from the repo, and the owner hasn't accepted that. Build by approvedText until they do.",
+    "The file is gone from the repo, and the deletion hasn't been accepted. Build by approvedText until it is.",
 } as const satisfies Record<Mark, string | undefined>;
 
 const NOT_SHOWN =
-  "What the owner approved can't be read here: it's too long, it isn't text, or GitHub doesn't have it any more. Look for it in the history of the file in its repo.";
+  "The approved text can't be read here: it's too long, it isn't text, or GitHub doesn't have it any more. Look for it in the history of the file in its repo.";
 
 export async function getSpec(userId: string, place: string) {
   const { looked } = await lookFor(userId);
   const spec = await open(specsOf(userId), "agent", place);
   if (!spec) {
     const unknown =
-      "There's no such spec, or the owner hasn't approved it. specs_list_specs says what each one is called.";
+      "There's no such spec, or it hasn't been approved. specs_list_specs says what each one is called.";
     throw missing(looked, new ToolError("not_found", unknown));
   }
   const { mark, repo, text } = spec;
@@ -189,7 +189,7 @@ export async function getSpec(userId: string, place: string) {
   };
 }
 
-/** What in a repo isn't as the owner approved it, for whoever sends an agent there. */
+/** Specs that differ from their approved versions, for whoever sends an agent to the repo. */
 export interface NotAsApproved {
   /** Each spec that was changed or deleted there since, as `specs_get_spec` calls it. Whoever pushed the file picked its name, and it can have anything in it. */
   readonly changed: readonly string[];

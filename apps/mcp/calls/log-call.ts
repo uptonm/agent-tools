@@ -77,7 +77,7 @@ export async function logged(
   via: Via,
   name: string,
   input: unknown,
-  run: () => Promise<{
+  run: (activityId: string) => Promise<{
     result: ToolResult;
     approvalId?: string | undefined;
     previewOnly?: boolean;
@@ -113,7 +113,7 @@ export async function logged(
     );
   }
   const startedAt = performance.now();
-  const { result, approvalId, previewOnly } = await run();
+  const { result, approvalId, previewOnly } = await run(call.id);
   // The CLI is only collecting a preview. The approval request gets its own row.
   if (previewOnly && result.ok) return result;
   const durationMs = Math.round(performance.now() - startedAt);

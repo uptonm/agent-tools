@@ -5,7 +5,12 @@ import { OneOf } from "../../../design/one-of";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import { agoAfter } from "../../../server/time";
-import { ButtonWords, Untrusted, UntrustedMarkdown } from "../../untrusted";
+import {
+  ButtonWords,
+  Name,
+  Untrusted,
+  UntrustedMarkdown,
+} from "../../untrusted";
 import { answerRequest } from "./actions";
 import { Deny } from "./deny";
 import styles from "./request.module.css";
@@ -14,18 +19,33 @@ type Question = NonNullable<SavedRequest["question"]>;
 
 /** What the service itself wants to know from the owner, before it does what the agent asked for. */
 export const QuestionCard = ({
-  question: { from, message, isApproved },
+  question: { from, message, isApproved, approvedByActivityId },
   askedAt,
+  approver,
 }: {
   question: Question;
   /** What the service says is from then, and may have changed since. */
   askedAt: Date;
+  approver?: string | undefined;
 }) => (
   <TitledCard title={`${from} asks you too`}>
     <p>
-      {isApproved
-        ? `You approved this. ${from} wants your answer as well before it does it.`
-        : `This is on Allow for this agent, but ${from} wants your answer first.`}{" "}
+      {isApproved ? (
+        <>
+          {approver !== undefined ? (
+            <>
+              <Name text={approver} /> approved this for you.
+            </>
+          ) : approvedByActivityId ? (
+            "This was approved for you."
+          ) : (
+            "You approved this."
+          )}{" "}
+          {from} wants your answer as well before it does it.
+        </>
+      ) : (
+        `This is on Allow for this agent, but ${from} wants your answer first.`
+      )}{" "}
       It asked {agoAfter(askedAt)}. Nothing was changed yet.
     </p>
     {message && (

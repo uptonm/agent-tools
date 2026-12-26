@@ -40,11 +40,15 @@ export const approvals = pgTable(
     encryptedQuestion: text("encrypted_question"),
     /** Null until it ran, and again soon after the agent got it. */
     encryptedResult: text("encrypted_result"),
+    /** The logged delegated answer that started or denied this revision. */
+    delegatedActivityId: uuid("delegated_activity_id"),
     createdAt: time("created_at").notNull().defaultNow(),
     /** When the status last changed. */
     changedAt: time("changed_at").notNull().defaultNow(),
     /** When the agent first got its final answer. */
     fetchedAt: time("fetched_at"),
+    /** A worker that just heard the outcome has this long to fetch the receipt. */
+    workerFetchUntil: time("worker_fetch_until"),
   },
   (table) => [index().on(table.userId, table.createdAt)],
 );

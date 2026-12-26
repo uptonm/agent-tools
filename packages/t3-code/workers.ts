@@ -30,6 +30,7 @@ import {
 import { threadLink } from "./shown";
 
 export type { WorkerMachine } from "./operations/machine";
+export { MOST_LETTERS } from "./operations/start";
 
 interface Routing {
   isCordoned(machine: WorkerMachine): Promise<boolean>;

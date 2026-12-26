@@ -52,7 +52,12 @@ export interface OwnToolbox {
   readonly answerToShow?: (
     tool: string,
     input: unknown,
-    about: { readonly userId: string; readonly request: string | undefined },
+    about: {
+      readonly userId: string;
+      readonly agentId: string | undefined;
+      readonly request: string | undefined;
+      readonly depth: number;
+    },
   ) => Promise<unknown>;
   readonly tools: readonly Tool[];
 }
@@ -107,6 +112,8 @@ const entries: readonly OwnEntry[] = [
     // An exception to what an agent may hear of others: see AGENTS.md.
     readsShow:
       "all that waits for you in full, such as another agent's mail to send, also from what's off here",
+    writesChange:
+      "answers what waits for you and can run calls or put a tool on Allow",
     answerToShow: (...call) => approvalAnswer(...call),
     tools: () => approvalTools,
   },

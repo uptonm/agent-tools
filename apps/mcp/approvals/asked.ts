@@ -1,5 +1,10 @@
+import { delegatedAnswer } from "../db/approval-answers";
 import { findAsked, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
+import { originalRequest } from "./delegation";
+
+export { keepWorkerReceipt } from "../db/approvals";
+
 import { findSignInOf } from "../db/sign-ins";
 
 export { recoverWorkerApprovals } from "../db/approvals";
@@ -10,6 +15,9 @@ export interface Asked {
   /** The tool's name, which is ours. */
   readonly tool: string;
   readonly agentId: string;
+  readonly delegatedActivityId: string | null;
+  readonly changedAt: Date;
+  readonly hasResult: boolean;
   readonly workerRunId: string | null;
   readonly retrySpecWithRun: boolean;
   readonly unscopedSpecIsRunning: boolean;
@@ -40,5 +48,31 @@ export async function askedOf(
       (asked.status === "waiting" ||
         (asked.status === "done" && individuallyPaused)),
     unscopedSpecIsRunning: unscopedCliSpec && asked.status === "running",
+  };
+}
+
+const original = (context: string) => JSON.stringify(originalRequest(context));
+
+export interface WorkerApproval {
+  readonly agentName: string;
+  readonly receipt?: { readonly context: string; readonly answer: string };
+}
+
+/** Attribution goes to the worker. The exact receipt requires the requester's identity. */
+export async function answerForWorker(
+  userId: string,
+  asked: Asked | undefined,
+  agentId: string | null,
+): Promise<WorkerApproval | undefined> {
+  const activityId = asked?.delegatedActivityId;
+  const saved = activityId
+    ? await delegatedAnswer(userId, activityId)
+    : undefined;
+  if (!saved) return undefined;
+  return {
+    agentName: saved.agentName,
+    ...(asked?.agentId === agentId && {
+      receipt: { context: original(saved.context), answer: saved.answer },
+    }),
   };
 }

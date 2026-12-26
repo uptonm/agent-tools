@@ -3,7 +3,7 @@ import { daily } from "./clock/daily";
 import type { Job } from "./clock/job";
 import { renewSignIns } from "./connect/renew";
 import { tidyRequests } from "./db/approvals";
-import { tidyDecisions } from "./db/decisions";
+import { tidyApprovalAnswers, tidyDecisions } from "./db/decisions";
 import { tidyMachineRequests } from "./db/machine-requests";
 import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
@@ -29,6 +29,7 @@ export const jobs: readonly Job[] = [
   artifactCleanup,
   // Requests are also tidied whenever one is used. This is for when nobody does.
   cleanUp("tidy-requests", tidyRequests),
+  cleanUp("tidy-approval-answers", tidyApprovalAnswers),
   cleanUp("tidy-machine-requests", () => tidyMachineRequests()),
   daily("renew-sign-ins", renewSignIns),
   cleanUp("tidy-decisions", tidyDecisions),

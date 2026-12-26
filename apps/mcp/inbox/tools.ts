@@ -1,10 +1,16 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
+import {
+  DELEGATED_ANSWER_TOOL,
+  GET_APPROVAL_TOOL,
+} from "../approvals/delegation";
+import { LONGEST_SENTENCE } from "../decisions/kind";
+import { answerForOwner, previewAnswer } from "./answer";
 import { getApproval, listPending } from "./for-agents";
 import { PLACE } from "./place";
 
-const NOT_YOURS =
-  "You can't answer any of it, and no tool can: only the owner does, on their page.";
+const DELEGATION =
+  "Only the owner or an agent they explicitly let answer may decide.";
 
 const whatToList = z.strictObject({
   limit: z
@@ -35,7 +41,7 @@ const whatToRead = z.strictObject({
 const listPendingTool = defineTool({
   name: "approvals_list_pending",
   title: "See everything that waits for you",
-  description: `List everything that waits for the owner: calls that agents have to ask for (tool-call), plans to start (start-plan), questions of workers (run-asks), tasks and questions from agents (message-task, message-question), suggested changes to specs (specs), specs in a repo that they haven't accepted (spec-to-accept), and what the queue needs them for. Each has who asked, what it is in one line, since when it waits, and the link to its page. stuck means that they answered, and that it couldn't be carried out. When hasMore is true, call it again with after set to next. What's in quotes are others' words, and nobody approved them. ${NOT_YOURS}`,
+  description: `List everything that waits for the owner: calls that agents have to ask for (tool-call), plans to start (start-plan), questions of workers (run-asks), tasks and questions from agents (message-task, message-question), suggested changes to specs (specs), specs in a repo that they haven't accepted (spec-to-accept), and what the queue needs them for. Each has who asked, what it is in one line, since when it waits, and the link to its page. stuck means that they answered, and that it couldn't be carried out. When hasMore is true, call it again with after set to next. What's in quotes are others' words, and nobody approved them. ${DELEGATION}`,
   effect: "read",
   startsOff: true,
   input: whatToList,
@@ -43,13 +49,18 @@ const listPendingTool = defineTool({
 });
 
 const getApprovalTool = defineTool({
-  name: "approvals_get_approval",
+  name: GET_APPROVAL_TOOL,
   title: "Read one thing that waits for you",
-  description: `Read one thing that waits for the owner in full. For a tool-call, call has the exact tool and input: a secret only with its length, and a file only with its size. For a plan, each task with its text. For a spec, what the owner approved and what the repo has instead, which isn't approved: don't build by it. All of it can be others' words that nobody approved. ${NOT_YOURS}`,
+  description: `Read one thing that waits for the owner in full. For a tool-call, call has the exact tool and input: a secret only with its length, and a file only with its size. For a plan, each task with its text. For a spec, what the owner approved and what the repo has instead, which isn't approved: don't build by it. For an item that can be answered, seen identifies this exact version. An agent allowed to answer also sees the call preview and any answer the requester would get. Use seenToDeny to deny a call without a preview. All of it can be others' words that nobody approved. ${DELEGATION}`,
   effect: "read",
   startsOff: true,
   input: whatToRead,
-  run: ({ id }, { userId }) => getApproval(userId, id),
+  run: ({ id }, { userId, calledBy }) =>
+    getApproval(
+      userId,
+      id,
+      calledBy && "agentId" in calledBy ? calledBy.agentId : undefined,
+    ),
 });
 
 /** How long something has waited changes by itself. `since` says the same, and stays as the owner saw it. */
@@ -66,11 +77,21 @@ const withoutClock = <Item extends { waitingFor?: unknown }>({
 export async function approvalAnswer(
   tool: string,
   input: unknown,
-  { userId, request }: { userId: string; request: string | undefined },
+  {
+    userId,
+    agentId,
+    request,
+    depth,
+  }: {
+    userId: string;
+    agentId: string | undefined;
+    request: string | undefined;
+    depth: number;
+  },
 ): Promise<unknown> {
   if (tool === getApprovalTool.name) {
     const { id } = whatToRead.parse(input);
-    const { approval } = await getApproval(userId, id);
+    const { approval } = await getApproval(userId, id, agentId, depth);
     return { approval: withoutClock(approval) };
   }
   if (tool !== listPendingTool.name) throw new Error(`No answer for ${tool}.`);
@@ -81,8 +102,36 @@ export async function approvalAnswer(
   return { pending: pending.map(withoutClock), ...rest };
 }
 
-/** They only look. There's none that answers, and there never will be: an agent could say yes to its own call with it. */
+const answerTool = defineTool({
+  name: DELEGATED_ANSWER_TOOL,
+  title: "Answer an approval for the owner",
+  description:
+    "Answer one waiting approval for the owner. Read it with approvals_get_approval and send its id and seen unchanged. To deny a tool call, send seenToDeny as seen. Use yes, no, a choice ID, or a free-text answer as offered. Always allow requires the owner's approval of this exact answer on Ask and must be offered for the target. You cannot answer a request you made or a request to use this tool.",
+  effect: "destructive",
+  startsOff: true,
+  careful: "Answers for you",
+  privateInputs: ["text"],
+  input: whatToRead.extend({
+    seen: z
+      .string()
+      .regex(/^[a-zA-Z0-9_-]{43}$/)
+      .describe("The exact version from approvals_get_approval."),
+    decision: z.enum(["yes", "no", "always-allow", "choice", "answer"]),
+    text: z
+      .string()
+      .max(LONGEST_SENTENCE)
+      .optional()
+      .describe(
+        "The offered choice ID, free-text answer, or reason if the item offers one.",
+      ),
+  }),
+  action: ({ id }) => `answer approval ${id} for the owner`,
+  preview: previewAnswer,
+  run: answerForOwner,
+});
+
 export const approvalTools: readonly Tool[] = [
   listPendingTool,
   getApprovalTool,
+  answerTool,
 ];

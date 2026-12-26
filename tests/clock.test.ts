@@ -1173,6 +1173,7 @@ test("the site's jobs include artifact recovery, which only runs when due", asyn
   expect(clock.jobs.map(({ name }) => name)).toEqual([
     "clean-up-artifact-provisioning",
     "tidy-requests",
+    "tidy-approval-answers",
     "tidy-machine-requests",
     "renew-sign-ins",
     "tidy-decisions",
@@ -1189,6 +1190,7 @@ test("the site's jobs include artifact recovery, which only runs when due", asyn
     clock.jobs.filter(({ isOurs }) => isOurs).map(({ name }) => name),
   ).toEqual([
     "tidy-requests",
+    "tidy-approval-answers",
     "tidy-machine-requests",
     "tidy-decisions",
     "tidy-suggestions",
@@ -1208,6 +1210,7 @@ test("the site's jobs include artifact recovery, which only runs when due", asyn
     "look-at-repos",
     "queue-daily",
     "renew-sign-ins",
+    "tidy-approval-answers",
     "tidy-decisions",
     "tidy-machine-requests",
     "tidy-messages",

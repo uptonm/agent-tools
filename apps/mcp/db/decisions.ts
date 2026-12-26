@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  notExists,
   or,
   type SQL,
   sql,
@@ -16,8 +17,12 @@ import {
 import { z } from "zod";
 import { settings } from "../server/settings";
 import { traceOf } from "../server/trace";
+import type { SaveDelegation } from "./approval-answers";
 import { db } from "./client";
+import { hasRunWaitingFor } from "./queue";
 import { agents } from "./schema/agents";
+import { approvalAnswers } from "./schema/approval-answers";
+import { approvals } from "./schema/approvals";
 import {
   type AnswerKind,
   type AskedBy,
@@ -465,6 +470,27 @@ export async function readIfPossible(
   return row && tryRow(row);
 }
 
+/** The decision for a saved request of a part that uses its own request ID. */
+export async function decisionIdAbout(
+  userId: string,
+  kind: string,
+  about: string,
+) {
+  const [row] = await db()
+    .select({ id: decisions.id })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        eq(decisions.kind, kind),
+        eq(decisions.about, about),
+      ),
+    )
+    .orderBy(desc(decisions.createdAt))
+    .limit(1);
+  return row?.id;
+}
+
 /** With these statuses and of these kinds, newest first. */
 export async function listDecisions(
   userId: string,
@@ -524,8 +550,9 @@ async function move(
   from: DecisionStatus | DecisionStatus[],
   change: Partial<Row>,
   condition?: SQL,
+  database: Pick<ReturnType<typeof db>, "update"> = db(),
 ): Promise<boolean> {
-  const moved = await db()
+  const moved = await database
     .update(decisions)
     .set({ ...change, changedAt: sql`now()` })
     .where(
@@ -553,25 +580,35 @@ export const saveAnswer = (
   decision: Decision,
   saved: SavedAnswer,
   now: Date,
-): Promise<boolean> =>
-  move(
-    decision,
-    "waiting",
-    {
-      status: "answered",
-      answer: saved.answer,
-      ...sealAnswer(decision, saved),
-      ...(saved.context !== undefined && {
-        encryptedContext: seal(
-          key(),
-          labelOf(decision, "context"),
-          JSON.stringify(saved.context),
-        ),
-      }),
-      nextTryAt: now,
-    },
-    or(isNull(decisions.endsAt), gt(decisions.endsAt, now)),
-  );
+  alongside?: SaveDelegation,
+): Promise<boolean> => {
+  const save = (database?: Pick<ReturnType<typeof db>, "update">) =>
+    move(
+      decision,
+      "waiting",
+      {
+        status: "answered",
+        answer: saved.answer,
+        ...sealAnswer(decision, saved),
+        ...(saved.context !== undefined && {
+          encryptedContext: seal(
+            key(),
+            labelOf(decision, "context"),
+            JSON.stringify(saved.context),
+          ),
+        }),
+        nextTryAt: now,
+      },
+      or(isNull(decisions.endsAt), gt(decisions.endsAt, now)),
+      database,
+    );
+  if (!alongside) return save();
+  return db().transaction(async (transaction) => {
+    if (!(await save(transaction))) return false;
+    await alongside(transaction);
+    return true;
+  });
+};
 
 /**
  * Lets one that got stuck be carried out again, as often as at first. With
@@ -677,7 +714,7 @@ export const markStuck = (
  */
 export async function endAnswered(
   decision: Decision,
-  status: "done" | "dropped" | "late",
+  status: "done" | "dropped" | "late" | "gone",
   ending?: SavedEnding,
 ): Promise<boolean> {
   const encryptedEnding =
@@ -811,6 +848,43 @@ export async function tidyDecisions(): Promise<void> {
           "recorded",
         ]),
         sql`${decisions.changedAt} < now() - ${`${DAYS_LISTED} days`}::interval`,
+      ),
+    );
+}
+
+export async function tidyApprovalAnswers(): Promise<void> {
+  const database = db();
+  // A decision can wait for a retry indefinitely. Keep its actor and exact
+  // answer until its own history has been removed.
+  const hasDecision = database
+    .select({ id: decisions.id })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, approvalAnswers.userId),
+        eq(sql`${decisions.id}::text`, approvalAnswers.itemId),
+      ),
+    );
+  const hasFetchWindow = database
+    .select({ id: approvals.id })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.userId, approvalAnswers.userId),
+        eq(approvals.delegatedActivityId, approvalAnswers.activityId),
+        sql`${approvals.workerFetchUntil} > now()`,
+      ),
+    );
+  await database
+    .delete(approvalAnswers)
+    .where(
+      and(
+        sql`${approvalAnswers.answeredAt} <= now() - ${`${DAYS_LISTED} days`}::interval`,
+        notExists(hasDecision),
+        notExists(hasFetchWindow),
+        notExists(
+          hasRunWaitingFor(approvalAnswers.userId, approvalAnswers.itemId),
+        ),
       ),
     );
 }

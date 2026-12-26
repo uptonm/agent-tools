@@ -72,8 +72,11 @@ export async function lookAtSpecs(
  * out what no longer fits, and `leftovers.ts` does it when nobody does. Says
  * whether something is left to do.
  */
-export async function lookOnly(userId: string): Promise<boolean> {
-  const { changed, hasNews } = await look(specsOf(userId));
+export async function lookOnly(
+  userId: string,
+  options?: LookOptions,
+): Promise<boolean> {
+  const { changed, hasNews } = await look(specsOf(userId), options);
   const isLeft = hasNews || changed.length > 0;
   if (isLeft) await leaveForLater(specsOf(userId));
   return isLeft;

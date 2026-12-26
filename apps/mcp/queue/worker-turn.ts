@@ -40,11 +40,14 @@ export async function deliverAnswer(
   run: Run,
   approvalId: string,
   text: string,
-): Promise<void> {
-  const turn = await withWorkingRun(run, (worker) =>
-    workersOf(run.userId).write(worker, text),
+): Promise<boolean> {
+  const turn = await withWorkingRun(
+    run,
+    (worker) => workersOf(run.userId).write(worker, text),
+    "works",
+    run,
   );
-  if (turn === undefined) return;
+  if (turn === undefined) return false;
   try {
     await changeObservedRun(run, {
       workerTurn: { kind: "answer", id: turn, approvalId },
@@ -53,6 +56,7 @@ export async function deliverAnswer(
     // The message already reached the worker. Do not write it twice.
     throw new NotSure();
   }
+  return true;
 }
 
 type Reminder = Extract<NonNullable<Run["workerTurn"]>, { before?: string }>;

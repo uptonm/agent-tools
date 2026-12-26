@@ -53,6 +53,19 @@ export interface LookedUp extends Decision {
   readonly can: Buttons;
 }
 
+/** The owner's page can use the same form to decline or to send a reply. The tool names them separately. */
+export function delegatedChoices(decision: LookedUp) {
+  const { can } = decision;
+  const noWords = kindOf(decision)?.noWords;
+  return {
+    yes: can.yes,
+    no: can.no && noWords !== "answer",
+    choice: can.choose,
+    answer: can.no && noWords === "answer",
+    reason: can.no && noWords === "reason",
+  };
+}
+
 /** A form changes some characters on their way, such as new lines. So the version is encoded. */
 function seenOf({ id }: Decision, shown: Shown): string {
   const all = createHash("sha256")
@@ -201,6 +214,16 @@ export async function askerOf(
   const asker = await readAsker(userId, askedBy);
   if (!asker || "agentId" in askedBy) return asker;
   return { name: `The machine ${quoted(asker.name, NAME_CHARACTERS)}` };
+}
+
+/** Use saved identities, never the name or address that an agent can pick. */
+export async function askedByAgent(decision: Decision, agentId: string) {
+  const by = decision.askedBy;
+  if (by && "agentId" in by && by.agentId === agentId) return true;
+  return (
+    (await kindOf(decision)?.askedByAgent?.(askedOf(decision), agentId)) ??
+    false
+  );
 }
 
 /** With nothing to look up for one that can't be read. */

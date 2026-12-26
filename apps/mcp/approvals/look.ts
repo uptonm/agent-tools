@@ -79,11 +79,13 @@ export async function listWaiting(
 export async function findWaiting(
   userId: string,
   id: string,
-): Promise<{ request: SavedRequest; tool: Tool } | undefined> {
+): Promise<
+  { request: SavedRequest; tool: Tool; allowed: Allowed } | undefined
+> {
   const request = await readRequest(userId, id);
   if (request?.status !== "waiting" || isLate(request)) return undefined;
   const allowed = await findAllowed(request);
-  return allowed && { request, tool: allowed.tool };
+  return allowed && { request, tool: allowed.tool, allowed };
 }
 
 /** Nobody can decide about it any more, though the clean-up may not have noted that yet. */

@@ -141,7 +141,9 @@ beforeEach(async () => {
   spyOn(console, "error").mockImplementation(() => {});
   setSystemTime();
   owner = OWNER;
-  await database.query("delete from decisions; delete from approvals");
+  await database.query(
+    "delete from decisions; delete from approvals; delete from approval_answers",
+  );
   done = [];
   whileDoing = async () => {};
   ending = undefined;
@@ -209,6 +211,79 @@ const read = (html: string) =>
 
 const see = async (chosen?: string, notSaved?: string) =>
   read(await open(chosen, notSaved));
+
+test("newer delegated spec acceptances do not displace a plan's attribution", async () => {
+  const { db } = await import("../apps/mcp/db/client");
+  const { recordDelegation } = await import("../apps/mcp/db/approval-answers");
+  const agentId = randomUUID();
+  const save =
+    (itemId: string, agentName: string, answer: string) =>
+    (transaction: Parameters<typeof recordDelegation>[0]) =>
+      recordDelegation(
+        transaction,
+        {
+          userId: OWNER,
+          activityId: randomUUID(),
+          agentId,
+          itemId,
+        },
+        {
+          agentName,
+          agentPlace: "https://agent.example/callback",
+          answer,
+          context: "{}",
+        },
+      );
+
+  const gate = kinds.gate;
+  if (!gate) throw new Error("No test decision kind.");
+  kinds["start-plan"] = gate;
+  const id = (await ask("start-plan")) ?? "";
+  const plan = await app.readDecision(OWNER, id);
+  if (!plan) throw new Error("Plan didn't wait for an answer.");
+  const now = new Date();
+  await app.saveAnswer(
+    plan,
+    { answer: "yes", version: "v1" },
+    now,
+    save(id, "Akira", "Yes"),
+  );
+  await app.runDue(now);
+  await database.query(
+    "update approval_answers set answered_at = now() - interval '1 minute'",
+  );
+  await db().transaction(async (transaction) => {
+    for (let index = 0; index < 10; index++) {
+      await save(
+        `42/docs/specs/spec-${index}.md`,
+        "Spec reviewer",
+        "Accept",
+      )(transaction);
+    }
+  });
+
+  const waiting = await ask("gate");
+  const page = await see(waiting);
+  expect(page).toMatch(/\|Decided\|.*\|Answered by\|Akira\|for you\|/s);
+  expect(page).toContain("|Specs accepted for you|");
+  expect(page).not.toContain("You started it");
+  const { default: Detail } = await import(
+    "../apps/mcp/app/(modules)/approvals/[id]/page"
+  );
+  const mixed = id.replace(/[a-f]/, (letter) => letter.toUpperCase());
+  expect(mixed).not.toBe(id);
+  const stream = await renderToReadableStream(
+    await Detail({
+      params: Promise.resolve({ id: mixed }),
+      searchParams: Promise.resolve({}),
+    }),
+  );
+  await stream.allReady;
+  const detail = read(await new Response(stream).text());
+  expect(detail).toMatch(/\|Answered by\|Akira\|for you\|/);
+  expect(detail).not.toContain("You started it");
+  delete kinds["start-plan"];
+});
 
 /** What the button of each action says. */
 const BUTTONS: Record<keyof typeof app.actions, RegExp> = {

@@ -423,7 +423,7 @@ test("the owner can say that they won't do a task, and why", async () => {
     "a task that they won't do is declined there, with their reason if they gave one",
   );
   expect(about(LIST)).toContain(
-    "A declined task is one that they won't do, with what they wrote if they gave a reason",
+    "A declined task is one that won't be done: don't go on as if it were done. It can include a reason.",
   );
 });
 

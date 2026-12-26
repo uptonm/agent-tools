@@ -37,11 +37,11 @@ const request = (status: string) => async (database: Pool) => {
  * a request is about a project with its repo, which come with a space between.
  */
 const decision =
-  (kind: string, isNew = false) =>
+  (kind: string, isNew = false, status?: string) =>
   async (database: Pool) => {
     const { rows } = await database.query(
-      "select id from decisions where kind = $1 and (about like '% %') = $2 order by created_at desc limit 1",
-      [kind, isNew],
+      "select id from decisions where kind = $1 and (about like '% %') = $2 and ($3::text is null or status = $3) order by created_at desc limit 1",
+      [kind, isNew, status ?? null],
     );
     return rows[0] && `/approvals/${rows[0].id}`;
   };
@@ -230,6 +230,16 @@ export const PAGES: readonly PagePlan[] = [
   { name: "Approvals", path: "/approvals", state: "in use" },
   { name: "A request that waits", path: request("waiting"), state: "in use" },
   {
+    name: "A service question after approval",
+    path: async (database) => {
+      const { rows } = await database.query(
+        "select id from approvals where tool = 'google_gmail_send_message' and status = 'waiting' and encrypted_question is not null order by created_at desc limit 1",
+      );
+      return rows[0] && `/approvals/${rows[0].id}`;
+    },
+    state: "in use",
+  },
+  {
     name: "A Spotify API request that waits",
     path: async (database) => {
       const { rows } = await database.query(
@@ -292,7 +302,21 @@ export const PAGES: readonly PagePlan[] = [
   },
   {
     name: "A question that waits",
-    path: decision("message-question"),
+    path: decision("message-question", false, "waiting"),
+    state: "in use",
+  },
+  {
+    name: "An answer for the owner",
+    path: async (database) => {
+      const known = await database.query(
+        "select to_regclass('approval_answers') as answers",
+      );
+      if (!known.rows[0].answers) return undefined;
+      const { rows } = await database.query(
+        "select item_id from approval_answers order by answered_at desc limit 1",
+      );
+      return rows[0] && `/approvals/${rows[0].item_id}`;
+    },
     state: "in use",
   },
   { name: "Activity", path: "/activity", state: "in use" },

@@ -126,7 +126,7 @@ export default async function Agents() {
           {stillOut.length > 0 && (
             <Section
               title="Couldn't connect"
-              description="You approved these, and they still got nothing."
+              description="These were approved, and they still got nothing."
             >
               <Stack>
                 {stillOut.map((refusal) => (

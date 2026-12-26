@@ -19,7 +19,13 @@ import { note } from "../server/note";
 import { traceOf } from "../server/trace";
 import { linkToGitHub } from "./ending";
 import { inTime, NotInThisVersion, ours, problemOf, TO_DO } from "./failures";
-import { type Asked, type DecisionKind, type Ending, NotAgain } from "./kind";
+import {
+  type Asked,
+  type DecisionKind,
+  type Ending,
+  NoLongerWaiting,
+  NotAgain,
+} from "./kind";
 import { askedOf, kindNames, kindOf } from "./kinds";
 
 /**
@@ -180,6 +186,9 @@ export async function carryOut(
     const work = async () => doIt(kind, decision, askedOf(decision));
     ending = await inTime(work(), TO_DO);
   } catch (error) {
+    if (error instanceof NoLongerWaiting) {
+      return (await endAnswered(decision, "gone")) ? "gone" : statusNow(before);
+    }
     const problem = problemOf(error, `A ${decision.kind}`);
     if (error instanceof NotAgain || decision.tries === MOST_TRIES) {
       return giveUp(decision, problem, isOwnerHere);
