@@ -411,6 +411,7 @@ export const failedTwice: DecisionKind<RunWords> = {
  * own question. After that, two more readers may find something.
  */
 export const readTwice: DecisionKind<RunWords> = {
+  keepHistory: true,
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run) return undefined;

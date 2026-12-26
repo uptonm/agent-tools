@@ -17,7 +17,7 @@ const threadSchema = z.object({
     pendingRequestCount: z.number(),
     pullRequests: z
       .array(z.object({ watching: z.boolean().optional() }))
-      .optional(),
+      .nullish(),
   }),
   items: z.array(
     z.object({
@@ -59,6 +59,7 @@ export interface Thread {
   readonly lastMessage?: string;
   readonly turn?: string;
   readonly messageTurn?: string;
+  readonly messageTruncated?: boolean;
   readonly isWatching?: boolean;
 }
 
@@ -87,6 +88,7 @@ export async function readThread(
   const said = last && {
     lastMessage: `${last.text}${last.textTruncated ? " […]" : ""}`,
     ...(last.runId && { messageTurn: last.runId }),
+    ...(last.textTruncated && { messageTruncated: true }),
   };
   if (thread.pendingRequestCount > 0) return { state: "asks", ...said };
   const state = Object.hasOwn(STATES, thread.status) && STATES[thread.status];

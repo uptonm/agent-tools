@@ -36,7 +36,7 @@ export interface FakeThread {
   project: string;
   runs: string[];
   isArchived?: boolean;
-  pullRequests?: { watching: boolean }[];
+  pullRequests?: { watching: boolean }[] | null;
   /** What an agent that it started runs with. */
   helperLevel?: FakeThread["level"];
 }
@@ -241,7 +241,9 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
         readOnly: false,
         ...{ runCount: run ? 1 : 0, itemCount: items.length },
         pendingRequestCount: found.pendingRequests,
-        ...(found.pullRequests && { pullRequests: found.pullRequests }),
+        ...(found.pullRequests !== undefined && {
+          pullRequests: found.pullRequests,
+        }),
         ...{ archived: false, settled: false, settledAt: null },
         ...{ snoozed: false, snoozedUntil: null },
         ...{ createdAt: AT, updatedAt: AT },

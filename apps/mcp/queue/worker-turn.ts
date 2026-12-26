@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { NotSure, ToolError } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
 import { changeObservedRun, type Run, reportedQuestion } from "../db/queue";
-import { record } from "../decisions/ask";
+import { lastAnswerAt, record } from "../decisions/ask";
 import { workersOf } from "../workers";
 import type { WorkerNow } from "../workers/workers";
-import { CLEAR_NO, LOOK_MS, RUN_ASKS, WORKER_UPDATE } from "./runs";
+import { CLEAR_NO, LOOK_MS, READ_TWICE, RUN_ASKS, WORKER_UPDATE } from "./runs";
 import { NEVER, NEVER_MAIN, stamp } from "./text";
 
 /** After half an hour without progress, nudge the worker once. */
@@ -98,15 +98,32 @@ async function remind(run: Run, id: string, now: Date) {
   }
 }
 
-/** Record a watched turn or the turn that received an answer, and give the
- * worker one chance to continue before asking the owner. */
+/** A question mark is enough for this to need the owner, even in an address. */
+function updateWords({
+  turn,
+  messageTurn,
+  lastMessage,
+  messageTruncated,
+}: WorkerNow): string | undefined {
+  if (
+    turn &&
+    turn === messageTurn &&
+    !messageTruncated &&
+    lastMessage?.trim() &&
+    !lastMessage.includes("?")
+  ) {
+    return lastMessage;
+  }
+}
+
+/** Give a worker that ended with an update one chance to continue or report. */
 export async function handleCompletedTurn(
   run: Run,
   worker: WorkerNow,
   now: Date,
 ): Promise<boolean> {
   const { workerTurn } = run;
-  const { turn, messageTurn, lastMessage, isWatching } = worker;
+  const { turn, isWatching } = worker;
   const recent = now.getTime() - (run.heardAt ?? now).getTime() < LOOK_MS;
   if (workerTurn?.kind === "sending" && recent) return true;
   if (turn === undefined) return false;
@@ -114,7 +131,8 @@ export async function handleCompletedTurn(
     // The runner may still show the old turn just after the write.
     return workerTurn.id === turn && recent;
   }
-  const words = messageTurn === turn ? (lastMessage ?? "") : "";
+  const words = updateWords(worker);
+  if (words === undefined) return false;
   if (workerTurn?.kind === "acknowledged" && workerTurn.id === turn) {
     await remind(run, turn, now);
     return true;
@@ -129,34 +147,44 @@ export async function handleCompletedTurn(
     await recordUpdate(run, turn, words, "watching", now);
     return true;
   }
-  if (workerTurn?.kind === "answer" && workerTurn.id === turn) {
-    if (await recordUpdate(run, turn, words, "acknowledged", now)) {
-      const workerTurn = { kind: "acknowledged", id: turn } as const;
-      await remind({ ...run, workerTurn, heardAt: now }, turn, now);
-    }
-    return true;
+  if (await recordUpdate(run, turn, words, "acknowledged", now)) {
+    const workerTurn = { kind: "acknowledged", id: turn } as const;
+    await remind({ ...run, workerTurn, heardAt: now }, turn, now);
   }
-  return false;
+  return true;
 }
 
-/** Recover older automatic questions when the exact turn is still being watched
- * and there is no recorded question from the worker. */
+/** Reclassify older queue questions when their worker's turn is still known. */
 export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
   if (!run.workerRun || run.workerTurn !== null || run.lastWords !== null)
     return;
   const worker = await workersOf(run.userId).look(run.workerRun);
-  const { state, turn, messageTurn, lastMessage, isWatching } = worker;
+  const { state, turn, isWatching } = worker;
+  const words = updateWords(worker);
   if (
     state === "done" &&
-    isWatching &&
     turn &&
-    messageTurn === turn &&
-    lastMessage !== undefined &&
-    run.question === lastMessage &&
-    !(await reportedQuestion(run))
+    words !== undefined &&
+    run.question === words
   ) {
-    if (await recordUpdate(run, turn, lastMessage, "watching", now, RUN_ASKS))
-      return;
+    const since = await lastAnswerAt(run.userId, run.id, [
+      RUN_ASKS,
+      READ_TWICE,
+    ]);
+    if (!(await reportedQuestion(run, since))) {
+      const kind = isWatching ? "watching" : "acknowledged";
+      if (await recordUpdate(run, turn, words, kind, now, RUN_ASKS)) {
+        if (!isWatching) {
+          const workerTurn = { kind, id: turn } as const;
+          await remind(
+            { ...run, state: "works", workerTurn, heardAt: now },
+            turn,
+            now,
+          );
+        }
+        return;
+      }
+    }
   }
   await changeObservedRun(run, { workerTurn: { kind: "question" } });
 }

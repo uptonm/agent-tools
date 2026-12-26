@@ -14,6 +14,8 @@ import { notify } from "../notify/notify";
 import { quoted } from "../notify/quoted";
 import type { NewDecision, Shown } from "./kind";
 
+export { lastAnswerAt } from "../db/decisions";
+
 /**
  * What the parts of the site use that need the owner. It doesn't know the
  * kinds, because each of them imports this. What an answer does is in decide.ts.

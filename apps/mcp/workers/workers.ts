@@ -59,6 +59,7 @@ export interface WorkerNow {
   /** The latest turn, and the turn that produced lastMessage if known. */
   readonly turn?: string;
   readonly messageTurn?: string;
+  readonly messageTruncated?: boolean;
   /** The runner will wake the worker for a watched pull request. */
   readonly isWatching?: boolean;
   /** Opens it where it runs. */

@@ -592,10 +592,10 @@ export const changeObservedRun = (
   });
 
 /** Older asks have no source saved. Keep them if a worker reported a question. */
-export async function reportedQuestion({
-  userId,
-  id,
-}: Pick<Run, "userId" | "id">): Promise<boolean> {
+export async function reportedQuestion(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  since: Date | undefined,
+): Promise<boolean> {
   const [reported] = await db()
     .select({ id: activity.id })
     .from(activity)
@@ -603,6 +603,7 @@ export async function reportedQuestion({
       and(
         eq(activity.userId, userId),
         eq(activity.tool, "tasks_report"),
+        since && gte(activity.createdAt, since),
         sql`${activity.input}->>'run' = ${id}`,
         sql`${activity.input}->>'is' = 'question'`,
       ),

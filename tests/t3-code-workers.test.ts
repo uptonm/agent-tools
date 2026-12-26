@@ -448,7 +448,10 @@ test("reads a thread's state and the agent's last message", async () => {
   expect(await errorOf(workers.look(on("newer-1")))).toBe(
     "upstream: T3 Code sent an answer that Agent Tools doesn't understand.",
   );
-  const { lastMessage = "" } = await workers.look(on("long-1"));
+  const { lastMessage = "", messageTruncated } = await workers.look(
+    on("long-1"),
+  );
+  expect(messageTruncated).toBe(true);
   expect(lastMessage).toEndWith(" […]");
   expect(LONG).toStartWith(lastMessage.slice(0, -" […]".length));
 });
@@ -475,6 +478,14 @@ test("reads the active pull request watch and the turn that wrote the worker's u
     state: "works",
     isWatching: true,
   });
+});
+
+test("a null pull request list means there is no watch", async () => {
+  const thread = threadOf("done-1");
+  thread.pullRequests = null;
+  const turn = await signedIn().look(on(thread.id));
+  expect(turn).toMatchObject({ state: "done", turn: "run-1" });
+  expect(turn.isWatching).toBeUndefined();
 });
 
 test("a link only ever leads to T3 Code's app", async () => {

@@ -6,6 +6,7 @@ import {
   eq,
   gt,
   inArray,
+  isNotNull,
   isNull,
   lte,
   or,
@@ -201,6 +202,29 @@ export async function recordDecision(
     }
     return true;
   });
+}
+
+/** When the last answer for this run finished. */
+export async function lastAnswerAt(
+  userId: string,
+  about: string,
+  kinds: string[],
+): Promise<Date | undefined> {
+  const [last] = await db()
+    .select({ at: decisions.changedAt })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        eq(decisions.about, about),
+        inArray(decisions.kind, kinds),
+        eq(decisions.status, "done"),
+        isNotNull(decisions.answer),
+      ),
+    )
+    .orderBy(desc(decisions.changedAt))
+    .limit(1);
+  return last?.at;
 }
 
 /** Opens it if it can be read. One that can't doesn't stop the others. */

@@ -2347,7 +2347,7 @@ test("an old watched update leaves Waiting in place, and a reported question sta
     messageTurn: turn,
     lastMessage,
   } as const;
-  pretend.set(watched.workerRun ?? "", ended);
+  pretend.set(watched.workerRun ?? "", { state: "done", lastMessage });
   const report = await machine();
   ok(
     await report(REPORT, {
@@ -2377,7 +2377,137 @@ test("an old watched update leaves Waiting in place, and a reported question sta
   });
 });
 
-test("a worker that still needs help after the reminder waits for the owner", async () => {
+test("an old unwatched acknowledgment clears after an earlier question on the same run was answered", async () => {
+  const gate = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const worker = run.workerRun ?? "";
+  const report = await machine();
+  ok(
+    await report(REPORT, {
+      run: run.id,
+      is: "question",
+      words: "Blue or green?",
+    }),
+  );
+  const [question] = await waiting(RUN_ASKS);
+  expect(await say(question?.id, "no", "Blue.")).toBe("done");
+  const words = "Thanks, received.";
+  const turn = pretend.state.runs.get(worker)?.turn ?? "";
+  // Model an old queue that saved a turn without marking its source.
+  pretend.set(worker, { state: "done", lastMessage: words });
+  await look();
+  const [old] = await waiting(RUN_ASKS);
+  expect(old?.id).toBeDefined();
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  await database.query("update runs set worker_turn = null where id = $1", [
+    run.id,
+  ]);
+  pretend.set(worker, {
+    state: "done",
+    turn,
+    messageTurn: turn,
+    lastMessage: words,
+  });
+  const before = [...titles];
+  await look();
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(titles).toEqual(before);
+  expect(await app.findDecision(OWNER, old?.id ?? "")).toMatchObject({
+    status: "recorded",
+    shown: { details: { tries: [{ words }] } },
+  });
+  expect(await app.findDecision(OWNER, question?.id ?? "")).toMatchObject({
+    status: "done",
+    saved: { words: "Blue." },
+  });
+  // A report that actually belongs to the pending question protects it.
+  ok(await report(REPORT, { run: run.id, is: "question", words }));
+  await database.query("update runs set worker_turn = null where id = $1", [
+    run.id,
+  ]);
+  pretend.set(worker, {
+    state: "done",
+    turn,
+    messageTurn: turn,
+    lastMessage: words,
+  });
+  await look();
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(await waiting(RUN_ASKS)).toHaveLength(1);
+});
+
+test.each([
+  ["after an answer", false, true],
+  ["while a pull request is watched", true, false],
+] as const)(
+  "a worker question waits immediately %s",
+  async (_, isWatching, afterAnswer) => {
+    const gate = issue("Fix the gate");
+    await app.saveSettings(OWNER, { workers: 1 });
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = run.workerRun ?? "";
+    if (afterAnswer) {
+      const report = await machine();
+      ok(
+        await report(REPORT, {
+          run: run.id,
+          is: "question",
+          words: "Blue or green?",
+        }),
+      );
+      const [asked] = await waiting(RUN_ASKS);
+      expect(await say(asked?.id, "no", "Blue.")).toBe("done");
+    }
+    const before = titles.filter(
+      (title) => title === `Question: ${gate.identifier}`,
+    ).length;
+    const turn = pretend.state.runs.get(worker)?.turn ?? "watched-turn";
+    const words = "Blue is out of stock. What should I buy?";
+    pretend.set(worker, {
+      state: "done",
+      turn,
+      messageTurn: turn,
+      lastMessage: words,
+      isWatching,
+    });
+    await look();
+    expect(await app.countWaiting(OWNER)).toBe(1);
+    const [asked] = await waiting(RUN_ASKS);
+    expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+      tries: [{ words }],
+    });
+    expect(
+      titles.filter((title) => title === `Question: ${gate.identifier}`),
+    ).toHaveLength(before + 1);
+    expect(written(run.id)).toHaveLength(afterAnswer ? 1 : 0);
+  },
+);
+
+test("an unwatched status is recorded silently and gets one reminder to report", async () => {
+  const gate = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const words = "The checks are running.";
+  const turn = "checks";
+  pretend.set(run.workerRun ?? "", {
+    state: "done",
+    turn,
+    messageTurn: turn,
+    lastMessage: words,
+  });
+  const before = [...titles];
+  await look();
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(titles).toEqual(before);
+  expect(written(run.id)).toHaveLength(1);
+  expect((await app.overview(OWNER)).runs).toMatchObject([{ update: words }]);
+});
+
+test("two acknowledgments surface a worker that stops again after its reminder", async () => {
   const gate = issue("Fix the gate");
   expect(await startPlan()).toBe("done");
   const run = await runOf(gate);
@@ -2403,10 +2533,15 @@ test("a worker that still needs help after the reminder waits for the owner", as
     });
     await look();
   };
+  const title = `Question: ${gate.identifier}`;
+  const before = titles.filter((each) => each === title).length;
+  const beforeAck = [...titles];
   await endTurn("Noted.");
   expect(await app.countWaiting(OWNER)).toBe(0);
-  await endTurn("The store is out of blue paint. What should I buy?", true);
+  expect(titles).toEqual(beforeAck);
+  await endTurn("Thanks, continuing.", true);
   expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(titles.filter((each) => each === title)).toHaveLength(before + 1);
   expect(written(run.id)).toHaveLength(2);
 });
 
@@ -3275,8 +3410,28 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
       { model: "small", words: rust },
     ],
   });
+  // Older rows did not identify their source. A reader decision stays pending.
+  const reviewing = await runOf(task);
+  await database.query("update runs set worker_turn = null where id = $1", [
+    author.id,
+  ]);
+  pretend.set(author.workerRun ?? "", {
+    state: "done",
+    turn: "readers",
+    messageTurn: "readers",
+    lastMessage: reviewing.question ?? "",
+    isWatching: true,
+  });
+  await look();
+  expect(await waiting(READ_TWICE)).toMatchObject([{ id: asked?.id }]);
   // The owner's sentence goes to the author with what the reader found, which it hasn't seen yet. It goes on, and then two more readers may find something.
   expect(await say(asked?.id, "no", "Change the hinge.")).toBe("done");
+  expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
+    status: "done",
+    saved: { answer: "no", words: "Change the hinge." },
+    shown: { details: shown.details },
+    can: { no: false, yes: false, choose: false },
+  });
   expect((await runOf(task)).state).toBe("works");
   const [answered, found] = (written(author.id)[1] ?? "").split(
     "the reader's own words",
