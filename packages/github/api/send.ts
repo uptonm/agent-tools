@@ -30,9 +30,14 @@ const templateOf = (method: string, path: string) => {
     const template = call.path.split("/");
     return (
       template.length === parts.length &&
-      template.every(
-        (part, index) => part.startsWith("{") || part === parts[index],
-      )
+      template.every((part, index) => {
+        const filled = parts[index] ?? "";
+        const verb = part.match(/^\{[a-zA-Z0-9_.-]+\}(:[A-Za-z0-9._-]+)$/)?.[1];
+        return (
+          (part.startsWith("{") && (!verb || filled.endsWith(verb))) ||
+          part === filled
+        );
+      })
     );
   });
 };
@@ -84,6 +89,7 @@ export const send: ApiConnector["send"] = async (request, context) => {
   const response = await fetch(address, {
     method: request.method,
     headers: {
+      ...request.headers,
       accept: "application/vnd.github+json",
       authorization: `Bearer ${token}`,
       "user-agent": "agent-tools",

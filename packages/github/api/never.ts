@@ -161,6 +161,11 @@ const NEVER: readonly (ApiRoute & { readonly why: string })[] = [
     path: "/user/ssh_signing_keys/{ssh_signing_key_id}",
     why: "keys of his own account",
   },
+  {
+    method: "GET",
+    path: "/",
+    why: "the runner refuses a path with an empty part",
+  },
 ];
 
 const found = new Map(

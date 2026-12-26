@@ -34,6 +34,7 @@ export const groups: readonly ApiGroup[] = [
     name: "github/repo-rules",
     label: "A repo's rules",
     careful: "Changes protection",
+    mostIs: "ask",
     note: "No Allow here. These calls can turn off what protects main.",
   },
   {
@@ -96,8 +97,11 @@ export const group: ApiConfig["group"] = ({ path }) => {
   )
     return "github/app";
   if (
-    /\/(?:rulesets|rules)(?:\/|$)/.test(path) ||
-    /\/branches\/\{branch\}\/protection(?:\/|$)/.test(path)
+    path
+      .split("/")
+      .some((part) =>
+        ["rulesets", "rules", "protection"].includes(part.toLowerCase()),
+      )
   )
     return "github/repo-rules";
   if (/\/(?:actions\/)?(?:secrets|variables)(?:\/|$)/.test(path))
