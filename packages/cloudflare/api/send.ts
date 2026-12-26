@@ -22,10 +22,10 @@ export const send: ApiConnector["send"] = async (request, context) => {
   const response = await fetch(address, {
     method: request.method,
     headers: {
+      ...request.headers,
       authorization: `Bearer ${accessToken}`,
-      ...(request.body !== undefined && {
-        "content-type": request.media ?? "application/json",
-      }),
+      ...(request.media &&
+        request.body !== undefined && { "content-type": request.media }),
     },
     ...(request.body !== undefined && { body: request.body }),
     redirect: "manual",

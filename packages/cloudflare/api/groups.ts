@@ -26,22 +26,30 @@ export const groups: readonly ApiGroup[] = [
     name: "cloudflare/money",
     label: "Money",
     careful: "Can cost money",
+    mostIs: "ask",
+    note: "No Allow here. These calls include rules that can change what a site charges.",
   },
   {
     name: "cloudflare/site",
     label: "How a site is served",
     careful: "Can break a site",
+    mostIs: "ask",
+    note: "No Allow here. These calls include rules that can take a site offline.",
   },
   {
     name: "cloudflare/rules",
     label: "Redirects and other rules",
     careful: "Changes a live address",
+    mostIs: "ask",
+    note: "No Allow here. These calls can turn off what protects a site.",
   },
   { name: "cloudflare/certificates", label: "Certificates" },
   {
     name: "cloudflare/protection",
     label: "Protection from attacks",
     careful: "Changes protection",
+    mostIs: "ask",
+    note: "No Allow here. These calls can turn off what protects a site.",
   },
   {
     name: "cloudflare/turnstile",
@@ -50,16 +58,22 @@ export const groups: readonly ApiGroup[] = [
   {
     name: "cloudflare/devices",
     label: "Protecting a company's devices",
+    mostIs: "ask",
+    note: "No Allow here. These calls include rules that can cut devices off.",
   },
   {
     name: "cloudflare/mail",
     label: "Mail",
     careful: "Changes where mail goes",
+    mostIs: "ask",
+    note: "No Allow here. These calls include rules that decide where mail goes.",
   },
   {
     name: "cloudflare/workers",
     label: "Workers: small programs at Cloudflare",
     careful: "May go live",
+    mostIs: "ask",
+    note: "No Allow here. These calls include rules that can change what runs live.",
   },
   { name: "cloudflare/pages", label: "Pages", careful: "May go live" },
   {
@@ -77,14 +91,26 @@ export const groups: readonly ApiGroup[] = [
     label: "Video, pictures and calls",
     careful: "Can cost money",
   },
-  { name: "cloudflare/logs", label: "Numbers and logs of visits" },
+  {
+    name: "cloudflare/logs",
+    label: "Numbers and logs of visits",
+    mostIs: "ask",
+    note: "No Allow here. These calls include rules that decide what is logged.",
+  },
   { name: "cloudflare/alerts", label: "Alerts and health checks" },
   {
     name: "cloudflare/load-balancing",
     label: "Several servers for one address",
     careful: "Can cost money",
+    mostIs: "ask",
+    note: "No Allow here. These calls include rules that can change where visitors go.",
   },
-  { name: "cloudflare/networks", label: "Networks of big companies" },
+  {
+    name: "cloudflare/networks",
+    label: "Networks of big companies",
+    mostIs: "ask",
+    note: "No Allow here. These calls include rules that can take a network offline.",
+  },
   {
     name: "cloudflare/people",
     label: "People and rights",
@@ -94,6 +120,8 @@ export const groups: readonly ApiGroup[] = [
   {
     name: "cloudflare/attackers",
     label: "Attackers and dangerous addresses",
+    mostIs: "ask",
+    note: "No Allow here. These calls include rules that decide what is blocked.",
   },
   {
     name: "cloudflare/radar",
