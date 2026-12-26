@@ -13,8 +13,14 @@ export function ProviderModel({
   provider?: string | undefined;
 }) {
   const [instance, model] = (modelId ?? name).split("/", 2);
-  const named = providerOf(provider?.replace(/-workers$/iu, "") ?? "");
-  const source = named.mark ? named : providerOf(model ? (instance ?? "") : "");
+  const fromId = providerOf(
+    model ? (instance?.replace(/-workers$/iu, "") ?? "") : "",
+  );
+  const source = fromId.mark
+    ? fromId
+    : providerOf(
+        provider?.replace(/-workers$/iu, "").replaceAll(" ", "") ?? "",
+      );
   return (
     <span className={styles.model}>
       {source.mark ? (

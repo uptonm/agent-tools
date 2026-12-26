@@ -11,7 +11,7 @@ import type {
   ToMerge,
 } from "../../../../queue/kinds";
 import { TaskLabels } from "../../../task-labels";
-import { Address, Name, Untrusted } from "../../../untrusted";
+import { Address, Name, Untrusted, UntrustedLine } from "../../../untrusted";
 import { taskAddress } from "../../tasks/task-address";
 import { ApprovalOption, Brief } from "../brief";
 import request from "../request.module.css";
@@ -320,7 +320,7 @@ export function RunQuestion({ details }: { details: RunWords }) {
         </span>
         <div className={request.text}>
           {last?.words ? (
-            <Untrusted text={last.words} />
+            <Untrusted text={last.words} canTap />
           ) : (
             <p>The worker stopped before reporting a question.</p>
           )}
@@ -339,6 +339,11 @@ export function RunQuestion({ details }: { details: RunWords }) {
       </TitledCard>
     </>
   );
+}
+
+export function RunQuestionLine({ details }: { details: RunWords }) {
+  const first = details.tries.at(-1)?.words.trim().split("\n", 1)[0];
+  return first ? <UntrustedLine text={first} /> : "The worker stopped";
 }
 
 /** A pull request that two readers didn't find right: what each of them said. */

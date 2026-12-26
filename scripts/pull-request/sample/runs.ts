@@ -112,9 +112,9 @@ export async function addRuns(
     ]);
   };
 
-  const [pictures, search, checks, browser, links] = issues;
-  if (!pictures || !search || !checks || !browser || !links)
-    throw new Error("Five issues, please.");
+  const [pictures, search, checks, browser, links, helpRedirect] = issues;
+  if (!pictures || !search || !checks || !browser || !links || !helpRedirect)
+    throw new Error("Six issues, please.");
   const about = ({ id: issueId, name: task, version }: Started) => ({
     ...{ id: randomUUID(), issueId, task, version },
   });
@@ -221,7 +221,7 @@ export async function addRuns(
       "The new help page is ready. Old links still lead there from onboarding emails. I recommend a redirect so readers reach the current guide. We can remove the redirect if we need to restore the old page.",
       "Options:\n- Keep the old address as a redirect.\n- Keep both pages for one week.",
     ].join("\n\n");
-    const example = about(links);
+    const example = about(helpRedirect);
     const model = "grokBuild/claude-opus";
     const taskText = `${example.task} Move help links to the new guide.`;
     await add({

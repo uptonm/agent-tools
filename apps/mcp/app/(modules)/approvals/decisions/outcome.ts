@@ -42,9 +42,9 @@ export function outcomeOf(decision: Decision): Outcome {
   switch (status) {
     case "recorded":
       return {
-        text: "No answer needed.",
+        text: "No decision needed.",
         tone: "neutral",
-        short: "No answer needed",
+        short: "No decision needed",
       };
     case "done": {
       if (viewOf(decision.kind).question) {

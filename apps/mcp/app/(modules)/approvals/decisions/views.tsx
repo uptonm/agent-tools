@@ -23,6 +23,7 @@ import {
   ReadDetails,
   RunDetails,
   RunQuestion,
+  RunQuestionLine,
 } from "./queue";
 import { Suggested } from "./suggested";
 
@@ -193,6 +194,7 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
       },
     },
     Details: RunQuestion,
+    Line: RunQuestionLine,
   }),
   [WORKER_UPDATE]: view<RunWords>({
     group: "Worker updates",
