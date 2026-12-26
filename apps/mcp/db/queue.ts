@@ -10,12 +10,15 @@ import {
   isNotNull,
   isNull,
   like,
+  notInArray,
   or,
   sql,
 } from "drizzle-orm";
 import { settings } from "../server/settings";
 import type { Transaction } from "./agents";
 import { db } from "./client";
+import { activity } from "./schema/activity";
+import { approvals as callApprovals } from "./schema/approvals";
 import {
   type Difficulty,
   type ModelChoice,
@@ -1097,17 +1100,22 @@ export type RunChange = Partial<
   Omit<Row, "id" | "userId" | "agentId" | (typeof WORDS)[Words]>
 > & { readonly [What in Exclude<Words, "text">]?: string | null };
 
+export type RunRead = Pick<
+  Run,
+  "lastWords" | "sealedQuestion" | "workerTurn" | "toldAt"
+>;
+
 /**
  * Changes a run that's still in one of these states, in one step. False, and
  * nothing changed, when it isn't: then somebody else was faster. With
  * `asRead`, it also still has to have what it had when it was read: the
- * question, the request that it waits for, or both.
+ * question, the request that it waits for, or the worker turn.
  */
 export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
-  asRead: Partial<Pick<Run, "lastWords" | "sealedQuestion">> = {},
+  asRead: Partial<RunRead> = {},
   within: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
@@ -1133,11 +1141,71 @@ export async function changeRun(
         inArray(runs.state, [...from]),
         isStill(runs.lastWords, asRead.lastWords),
         isStill(runs.encryptedQuestion, asRead.sealedQuestion),
+        asRead.toldAt === undefined
+          ? undefined
+          : asRead.toldAt === null
+            ? isNull(runs.toldAt)
+            : eq(runs.toldAt, asRead.toldAt),
+        asRead.workerTurn === undefined
+          ? undefined
+          : asRead.workerTurn === null
+            ? isNull(runs.workerTurn)
+            : eq(runs.workerTurn, asRead.workerTurn),
       ),
     )
     .returning({ id: runs.id });
   return changed.length > 0;
 }
+
+/** A worker observation cannot replace a report or a newer observation. */
+export const changeObservedRun = (
+  run: Pick<Run, "userId" | "id" | "state"> & RunRead,
+  change: RunChange,
+  within?: Pick<Transaction, "update">,
+): Promise<boolean> => changeRun(run, [run.state], change, run, within);
+
+/** Older asks have no source saved. Keep them if a worker reported a question. */
+export async function reportedQuestion(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  since: Date | undefined,
+): Promise<boolean> {
+  const [reported] = await db()
+    .select({ id: activity.id })
+    .from(activity)
+    .leftJoin(callApprovals, eq(callApprovals.id, activity.approvalId))
+    .where(
+      and(
+        eq(activity.userId, userId),
+        eq(activity.tool, "tasks_report"),
+        or(
+          isNull(activity.errorCode),
+          inArray(activity.errorCode, ["unfinished", "upstream", "internal"]),
+          and(
+            eq(activity.errorCode, "approval_required"),
+            or(
+              isNull(callApprovals.status),
+              notInArray(callApprovals.status, [
+                "denied",
+                "expired",
+                "cancelled",
+              ]),
+            ),
+          ),
+        ),
+        since && gte(activity.createdAt, since),
+        sql`${activity.input}->>'run' = ${id}`,
+        sql`${activity.input}->>'is' = 'question'`,
+      ),
+    )
+    .limit(1);
+  return reported !== undefined;
+}
+
+const unclassifiedQuestion = and(
+  eq(runs.state, "asks"),
+  or(isNull(runs.workerTurn), sql`${runs.workerTurn}->>'kind' = 'unreported'`),
+  or(isNull(runs.lastWords), eq(runs.lastWords, "run-asks")),
+);
 
 /**
  * The same, together with what belongs to it: both are saved, or neither is.
@@ -1148,26 +1216,22 @@ export const changeRunWith = (
   from: readonly RunState[],
   change: RunChange,
   also: (transaction: Transaction) => Promise<void>,
+  asRead?: Partial<RunRead>,
 ): Promise<boolean> =>
   db().transaction(async (transaction) => {
-    const isChanged = await changeRun(
-      run,
-      from,
-      change,
-      undefined,
-      transaction,
-    );
+    const isChanged = await changeRun(run, from, change, asRead, transaction);
     if (isChanged) await also(transaction);
     return isChanged;
   });
 
 /** Keep a handoff or Stop from overtaking a delivery that could resume a worker. */
-export async function withWorkingRun(
+export async function withWorkingRun<Result>(
   { userId, id, workerRun }: Pick<Run, "userId" | "id" | "workerRun">,
-  use: (worker: string) => Promise<void>,
-) {
+  use: (worker: string) => Promise<Result>,
+  state: "works" | "asks" = "works",
+): Promise<Result | undefined> {
   if (!workerRun) return;
-  await db().transaction(async (transaction) => {
+  return db().transaction(async (transaction) => {
     const [current] = await transaction
       .select({ id: runs.id })
       .from(runs)
@@ -1175,12 +1239,12 @@ export async function withWorkingRun(
         and(
           eq(runs.userId, userId),
           eq(runs.id, id),
-          eq(runs.state, "works"),
+          eq(runs.state, state),
           eq(runs.workerRun, workerRun),
         ),
       )
       .for("update");
-    if (current) await use(workerRun);
+    if (current) return use(workerRun);
   });
 }
 
@@ -1200,6 +1264,7 @@ export async function ownersWithRuns(): Promise<string[]> {
           ...(["merging", "landing", "merged", "reverting"] as const),
         ]),
         and(eq(runs.state, "asks"), like(runs.lastWords, `${REQUEST}%`)),
+        unclassifiedQuestion,
       ),
     );
   return rows.map(({ userId }) => userId);

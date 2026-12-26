@@ -214,6 +214,8 @@ export interface RunLine {
   readonly isReader: boolean;
   readonly model: string;
   readonly since: Date;
+  readonly update?: string;
+  readonly isQuiet?: boolean;
 }
 
 /** Where a run stands that isn't over, as the page says it. */
@@ -304,9 +306,27 @@ export async function overview(userId: string) {
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
     const state = standOf(run);
-    return state === undefined
-      ? []
-      : [{ id, task, state, isReader: run.reads !== null, model, since }];
+    if (state === undefined) return [];
+    const isUpdate =
+      run.workerTurn?.kind === "watching" ||
+      run.workerTurn?.kind === "quiet" ||
+      run.workerTurn?.kind === "reminded";
+    return [
+      {
+        id,
+        task,
+        state,
+        isReader: run.reads !== null,
+        model,
+        since,
+        ...(state === "works" &&
+          isUpdate &&
+          run.report && { update: run.report }),
+        ...(state === "works" &&
+          run.workerTurn?.kind === "quiet" &&
+          run.toldAt !== null && { isQuiet: true }),
+      },
+    ];
   });
   return {
     ...{ settings, isPaused, plans, models, projects, runs: stoppable },

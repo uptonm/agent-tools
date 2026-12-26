@@ -51,6 +51,7 @@ const STARTED = [
   // Its merge was taken back, so it's in line again.
   { title: "Give the search its own page", state: "Todo" },
   { title: "Test pull requests on two versions of Node", state: "In Progress" },
+  { title: "Check links in the help pages", state: "In Progress" },
 ];
 
 /**

@@ -156,7 +156,14 @@ function Said({
 
 /** A run that needs the owner: which task it is, and what each worker said. */
 export const RunDetails = ({ details }: { details: RunWords }) => (
-  <Said details={details} who="worker" />
+  <>
+    <Said details={details} who="worker" />
+    {details.approvalId && (
+      <TextLink href={`/approvals/${details.approvalId}`}>
+        View the approval
+      </TextLink>
+    )}
+  </>
 );
 
 /** A pull request that two readers didn't find right: what each of them said. */

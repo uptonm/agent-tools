@@ -11,6 +11,7 @@ import {
   type Approved,
   addTaskRun,
   approvals,
+  changeObservedRun,
   changeRun,
   claimHandoffNotice,
   dispatchRun,
@@ -60,13 +61,15 @@ import {
   endQuestions,
   endRequests,
   FAILED_TWICE,
+  HOUR_MS,
   isHeld,
   LOOK_MS,
   MOST_TRIES,
-  needsOwner,
   OPEN,
   pausedPlans,
+  QUIET_WORKER,
   TASKS,
+  tellWorker,
   unreviewedReportOf,
   writeWorker,
 } from "./runs";
@@ -84,10 +87,13 @@ import {
   WORKER_RULES,
   withWords,
 } from "./text";
-
-const HOUR_MS = 3_600_000;
-/** After this much silence a worker is asked not to wait any longer. Longer than any of its own steps should take. */
-const WAIT_MS = 1_800_000;
+import {
+  clearOldUpdate,
+  deliverAnswer,
+  handleCompletedTurn,
+  sendingAnswer,
+  WAIT_MS,
+} from "./worker-turn";
 
 // The queue gives out the work: it looks how each run is doing, and starts
 // the next task where a worker's place is free. It looks whenever a worker
@@ -246,11 +252,12 @@ async function send(
  * from then on it's the queue that waits. Noted before it's written, so a
  * worker is rather not told than told at every look.
  */
-async function urge(run: Run, lastWords: string): Promise<void> {
-  if (!run.workerRun || (await readPause(run.userId))) return;
-  if (!(await changeRun(run, ["works"], { lastWords }))) return;
+async function urge(run: Run, lastWords: string): Promise<boolean> {
+  if (!run.workerRun || (await readPause(run.userId))) return false;
+  if (!(await changeObservedRun(run, { lastWords }))) return false;
   const text = `You've been quiet for half an hour. If you're waiting for GitHub's checks, check their status and fix any failures. Keep going with your task. ${WORKER_RULES}`;
   await writeWorker(run, text);
+  return true;
 }
 
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
@@ -261,37 +268,45 @@ async function hear(run: Run, words: string, asks: boolean, now: Date) {
   const isNew = ![lastWords, urged].includes(run.lastWords ?? "");
   const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
   const isQuiet = run.toldAt === null && quietFor >= HOUR_MS;
-  const waits = !asks && !run.reads && !isNew && run.lastWords !== urged;
-  if (waits && quietFor >= WAIT_MS) await urge(run, urged);
+  const reminded = run.workerTurn?.kind;
+  const waits =
+    !asks &&
+    !run.reads &&
+    !isNew &&
+    run.lastWords !== urged &&
+    reminded !== "reminding" &&
+    reminded !== "reminded" &&
+    reminded !== "quiet";
+  const didUrge = waits && quietFor >= WAIT_MS && (await urge(run, urged));
   const tells = asks ? isNew : !isNew && isQuiet;
   if (isNew) {
     const toldAt = tells ? now : null;
-    await changeRun(run, ["works"], { lastWords, heardAt: now, toldAt });
+    if (!(await changeObservedRun(run, { lastWords, heardAt: now, toldAt })))
+      return;
   } else if (tells) {
-    await changeRun(run, ["works"], { toldAt: now });
+    const observed = didUrge ? { ...run, lastWords: urged } : run;
+    if (!(await changeObservedRun(observed, { toldAt: now }))) return;
   }
   if (!tells) return;
-  notify(run.userId, async () => ({
-    title: `Task: ${run.task}`,
-    text: asks
-      ? "Its worker asks you something where it runs."
-      : "Its worker has been quiet for an hour.",
-    path: TASKS,
-  }));
+  tellWorker(
+    run,
+    asks ? "Its worker asks you something where it runs." : QUIET_WORKER,
+  );
 }
 
 /** The run's ID there is the one in our row. What the worker wrote last is never the owner's word. */
 async function lookAtWorker(run: Run, now: Date): Promise<void> {
   if (!run.workerRun) return;
+  const recent = now.getTime() - (run.heardAt ?? now).getTime() < LOOK_MS;
+  if (run.workerTurn?.kind === "sending" && recent) return;
   const { userId, issueId } = run;
-  const { state, lastMessage, backAt } = await workersOf(userId).look(
-    run.workerRun,
-  );
+  const worker = await workersOf(userId).look(run.workerRun);
+  const { state, lastMessage, backAt } = worker;
   if (state === "works" || state === "asks") {
     await hear(run, lastMessage ?? "", state === "asks", now);
   } else if (state === "done") {
     // It ended by itself and reported nothing, or what it asked there ran out.
-    await needsOwner(run, lastMessage ?? "");
+    await handleCompletedTurn(run, worker, now);
   } else if (state === "failed") {
     // Only a reader's own report says what it found. One that broke off found nothing, and the next one reads.
     await end(run, run.reads ? "stopped" : "failed", now, {
@@ -326,22 +341,32 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   const text = answered(await askedOf(userId, request), request);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
-  const going = { state: "works", heardAt: now, toldAt: null } as const;
-  if (!(await changeRun(run, ["asks"], { ...going, lastWords: null }, run))) {
+  const going = {
+    state: "works",
+    heardAt: now,
+    toldAt: null,
+    workerTurn: sendingAnswer(),
+    lastWords: null,
+  } as const;
+  if (!(await changeObservedRun(run, going))) {
     return;
   }
   try {
     const rules = run.reads ? NEVER : WORKER_RULES;
-    await writeWorker(run, `${text}\n\n${rules}`);
+    await deliverAnswer({ ...run, ...going }, request, `${text}\n\n${rules}`);
   } catch (error) {
-    const works = { ...run, state: "works" } as const;
+    const works = { ...run, ...going };
     if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
       // Its worker is gone for good. A failed try, and after a reader, the next one reads.
       const report = "Its worker was gone when the owner had answered.";
       await end(works, run.reads ? "stopped" : "failed", now, { report });
     } else if (!(error instanceof NotSure)) {
       // The next look writes it again. When nobody knows whether it arrived, twice would arrive twice.
-      await changeRun(works, ["works"], { state: "asks", lastWords: waits });
+      await changeObservedRun(works, {
+        state: "asks",
+        lastWords: waits,
+        workerTurn: run.workerTurn,
+      });
       throw error;
     }
   }
@@ -625,10 +650,12 @@ export async function look(userId: string, now: Date): Promise<void> {
       if (repo !== undefined && isOff(repo)) {
         // A worker that's there goes on. All else waits, and is no failed try.
         if (listed.state === "works") await lookAtWorker(listed, now);
+        if (listed.state === "asks") await clearOldUpdate(listed, now);
         continue;
       }
       const run = listed;
       if (run.state === "works") await lookAtWorker(run, now);
+      if (run.state === "asks") await clearOldUpdate(run, now);
       const request = requestOf(run);
       if (request !== undefined) await lookAtRequest(run, request, now);
       if (run.state === "landing") await lookAtLanding(run, now);

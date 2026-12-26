@@ -156,6 +156,7 @@ export async function lookAtPull(run: Run, now: Date): Promise<void> {
   // Runs that reported under the earlier workflow still have their builder.
   const works = {
     state: "works",
+    workerTurn: null,
     heardAt: now,
     toldAt: null,
     lastWords: null,

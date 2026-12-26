@@ -132,7 +132,11 @@ async function waits(
   }
   const told = answered(asked, request);
   if (told) return `${told}\n\n${run.reads ? NEVER : WORKER_RULES}`;
-  const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
+  const waiting = {
+    state: "asks",
+    lastWords: waitingFor(request),
+    workerTurn: null,
+  } as const;
   // What it asked the owner before is no question any more: it went on by itself.
   const isNoted = await changeRunWith(run, HEARD, waiting, (transaction) =>
     endQuestions(run, transaction),
@@ -242,7 +246,11 @@ export async function report(
     await needsOwner(run, words);
     return STOP;
   }
-  const left = { report: words, ...(url && { pullRequest: url }) };
+  const left = {
+    report: words,
+    workerTurn: null,
+    ...(url && { pullRequest: url }),
+  };
   if (is === "done" && url) {
     if (!hub || !pull || pull.state === "OPEN") {
       if (!(await changeApprovedRun(run, HEARD, { ...left, state: "works" }))) {
