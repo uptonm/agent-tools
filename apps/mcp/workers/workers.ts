@@ -19,7 +19,12 @@ export interface Workers {
   /** One that has ended goes on. Returns the turn started by this message. */
   write(run: string, text: string): Promise<string>;
   /** A checkpoint request may steer a live turn even while the machine is cordoned. */
-  steer?(run: string, text: string, requestId: string): Promise<void>;
+  steer?(
+    run: string,
+    text: string,
+    requestId: string,
+    dispatch?: (send: () => Promise<void>) => Promise<void>,
+  ): Promise<void>;
   /** Resume the original thread with an idempotent message. */
   resume?(run: string, text: string, requestId: string): Promise<void>;
   /** Twice does no harm. */

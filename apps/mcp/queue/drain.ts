@@ -135,33 +135,17 @@ export async function lookAtCheckpoint(
     );
     if (asked) {
       try {
-        const steer = workers.steer;
-        const send = () =>
-          steer(
-            workerRun,
-            [
-              "This machine is draining. Save your work immediately. Commit your changes on your own branch and push it. Never push to the default branch.",
-              "Include progress and next steps in the private report. The queue will note the verified commit on the issue.",
-              `Report the checkpoint: agent-tools tasks report --run ${run.id} --is checkpoint --words 'progress and next step' --branch YOUR_BRANCH --commit PUSHED_COMMIT --confirm`,
-              "A reader with no changed files may omit the branch and commit. After the checkpoint is accepted, end this turn. Do not continue or start more work.",
-            ].join("\n\n"),
-            `checkpoint-${run.id}-${now.getTime()}`,
-          );
-        if (observed) {
-          const sent = await whileDraining(
-            userId,
-            environment,
-            observed.drain.id,
-            send,
-          );
-          if (!sent)
-            await changeRun(
-              run,
-              ["works"],
-              { checkpointAskedAt: null },
-              { checkpointAskedAt: now, checkpointedAt: null },
-            );
-        } else await send();
+        await workers.steer(
+          workerRun,
+          [
+            "This machine is draining. Save your work immediately. Commit your changes on your own branch and push it. Never push to the default branch.",
+            "Include progress and next steps in the private report. The queue will note the verified commit on the issue.",
+            `Report the checkpoint: agent-tools tasks report --run ${run.id} --is checkpoint --words 'progress and next step' --branch YOUR_BRANCH --commit PUSHED_COMMIT --confirm`,
+            "A reader with no changed files may omit the branch and commit. After the checkpoint is accepted, end this turn. Do not continue or start more work.",
+          ].join("\n\n"),
+          `checkpoint-${run.id}-${now.getTime()}`,
+          observed ? whileDraining(observed.drain) : undefined,
+        );
       } catch (error) {
         if (error instanceof NotSure) return true;
         await changeRun(

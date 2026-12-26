@@ -6,6 +6,7 @@ import {
 } from "@agent-tools/internal";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "./client";
+import type { Drain } from "./drains";
 import { fleet, isPowerHeld, occupied } from "./fleet";
 import {
   changeApprovedRun,
@@ -145,29 +146,25 @@ export function startDrain(
 }
 
 /** An uncordon waits for in-flight steers and fences out stale observers. */
-export function whileDraining(
-  userId: string,
-  environment: string,
-  id: string,
-  send: () => Promise<void>,
-) {
-  return db().transaction(async (tx) => {
-    await lock(tx, ["machine-cordons", userId, environment], true);
-    const [drain] = await tx
-      .select({ id: machineDrains.id })
-      .from(machineDrains)
-      .where(
-        and(
-          eq(machineDrains.userId, userId),
-          eq(machineDrains.environment, environment),
-          eq(machineDrains.id, id),
-          isNull(machineDrains.releasedAt),
-        ),
-      );
-    if (!drain) return false;
-    await send();
-    return true;
-  });
+export function whileDraining({ userId, environment, id }: Drain) {
+  return (send: () => Promise<void>) =>
+    db().transaction(async (tx) => {
+      await lock(tx, ["machine-cordons", userId, environment], true);
+      const [drain] = await tx
+        .select({ id: machineDrains.id })
+        .from(machineDrains)
+        .where(
+          and(
+            eq(machineDrains.userId, userId),
+            eq(machineDrains.environment, environment),
+            eq(machineDrains.id, id),
+            isNull(machineDrains.releasedAt),
+          ),
+        );
+      if (!drain)
+        throw new ToolError("not_allowed", "This drain was released.");
+      await send();
+    });
 }
 
 export function registerOverflow(

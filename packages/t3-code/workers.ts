@@ -340,9 +340,18 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       }
       return send();
     },
-    async steer(run: string, text: string, requestId: string) {
+    async steer(
+      run: string,
+      text: string,
+      requestId: string,
+      dispatch = (send: () => Promise<void>) => send(),
+    ) {
+      // Resolve credentials before taking a dispatch lock. A busy drain
+      // must not reserve every database connection while waiting for keys.
       const { thread, target } = await forRun(run);
-      await sendMessage(target, thread, text, { mode: "steer", requestId });
+      await dispatch(async () => {
+        await sendMessage(target, thread, text, { mode: "steer", requestId });
+      });
     },
     async resume(run: string, text: string, requestId: string) {
       const { machine, thread, target } = await forRun(run);

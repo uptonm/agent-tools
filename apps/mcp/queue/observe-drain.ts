@@ -52,7 +52,7 @@ async function observeThread(
   run: Run | undefined,
   previous: DrainThread | undefined,
 ): Promise<DrainThread> {
-  const { userId, environment } = drain;
+  const { environment } = drain;
   const { id, turn } = thread;
   const workerRun = `${environment}/${id}`;
   const named = { id, name: run?.task ?? thread.name };
@@ -122,7 +122,7 @@ async function observeThread(
     }
     if (!turn || current.turn !== turn)
       return problem("Could not confirm the active turn");
-    if (current.state === "done" && previous?.turn === turn) {
+    if (current.state === "done" && previous) {
       const receipt = await verify(
         drain,
         thread,
@@ -145,16 +145,15 @@ async function observeThread(
       const steer = workers.steer;
       if (!steer) return problem("Cannot steer this thread");
       const token = requestFor(drain, thread);
-      await whileDraining(userId, environment, drain.id, () =>
-        steer(
-          workerRun,
-          [
-            "This machine is draining. Save your work now. Commit on your own branch and push it. Never push to the default branch or force-push.",
-            "Note your progress, next step, branch and commit on your issue if authorized. Coordinate any read-only helpers. Stop after the checkpoint. If you cannot save, explain why and stop.",
-            `For a successful push, send only this final message with the branch and full commit ID substituted: CHECKPOINT ${token} YOUR_BRANCH PUSHED_COMMIT`,
-          ].join("\n\n"),
-          token,
-        ),
+      await steer(
+        workerRun,
+        [
+          "This machine is draining. Save your work now. Commit on your own branch and push it. Never push to the default branch or force-push.",
+          "Note your progress, next step, branch and commit on your issue if authorized. Coordinate any read-only helpers. Stop after the checkpoint. If you cannot save, explain why and stop.",
+          `For a successful push, send only this final message with the branch and full commit ID substituted: CHECKPOINT ${token} YOUR_BRANCH PUSHED_COMMIT`,
+        ].join("\n\n"),
+        token,
+        whileDraining(drain),
       );
     }
     return {
@@ -188,24 +187,52 @@ export async function observeDrain(drain: Drain, drains: Drains) {
     report?.threads.map((thread) => [thread.id, thread]),
   );
   const monitors = new Set(report?.monitors);
-  const pending: Promise<DrainThread>[] = [];
-  for (const thread of inventory ?? []) {
+  const active = (inventory ?? []).filter((thread) => {
     const run = known.get(thread.id);
     for (const monitor of thread.monitors)
       monitors.add(`${run?.task ?? thread.name} · ${monitor}`);
     const before = previous.get(thread.id);
-    if (!run && !thread.running && !thread.waiting && !before) continue;
-    if (
-      !run &&
-      !thread.running &&
-      !thread.waiting &&
-      before?.state === "waiting" &&
-      !before.turn
-    )
-      continue;
-    pending.push(observeThread(drain, drains, workers, thread, run, before));
+    return (
+      run ||
+      thread.running ||
+      thread.waiting ||
+      (before && (before.state !== "waiting" || before.turn))
+    );
+  });
+  // Remember new turns before sending anything. If the observer disappears
+  // after a steer, a later scan must still check the stopped thread's receipt.
+  const discovered = active.filter(
+    (thread) => !previous.has(thread.id) && thread.running && !thread.waiting,
+  );
+  if (discovered.length) {
+    const saved = await saveProgress(drain, {
+      unavailable: true,
+      monitors: [...monitors],
+      threads: [
+        ...previous.values(),
+        ...discovered.map((thread) => ({
+          id: thread.id,
+          name: known.get(thread.id)?.task ?? thread.name,
+          state: "running" as const,
+          reason: "Checking the current turn",
+        })),
+      ],
+    });
+    if (!saved) return;
+    drain = saved;
   }
-  const threads = await Promise.all(pending);
+  const threads = await Promise.all(
+    active.map((thread) =>
+      observeThread(
+        drain,
+        drains,
+        workers,
+        thread,
+        known.get(thread.id),
+        previous.get(thread.id),
+      ),
+    ),
+  );
   const seen = new Set(threads.map((thread) => thread.id));
   for (const run of runs) {
     const id = run.workerRun?.slice(environment.length + 1) ?? run.id;

@@ -6778,6 +6778,69 @@ test("one proxy drain fences dispatch, steers only live turns and keeps checkpoi
   });
 });
 
+test("one drain call follows more live threads than the connection pool to verified zero", async () => {
+  const { drainActivity, progressOf } = await import("../apps/mcp/db/drains");
+  const { server, laptop } = await testFleet();
+  const input = { machine: laptop.label, environment: laptop.environmentId };
+  const tool = "machines_drain_machine";
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  const live = Array.from(
+    { length: 12 },
+    (_, index): FakeThread => ({
+      id: `busy-${index}`,
+      title: `Work ${index}`,
+      environment: input.environment,
+      project: PROJECT,
+      status: "running",
+      runs: ["run-1"],
+      model: SONNET,
+      provider: "claudeAgent-workers",
+      level: "auto",
+      pendingRequests: 0,
+      items: [],
+    }),
+  );
+  server.state.threads.push(...live);
+  server.state.instead = (_, request) =>
+    request.headers.get("mcp-name") === "t3_project_read"
+      ? t3Result({
+          id: PROJECT,
+          repositoryIdentity: { canonicalKey: PICKED.repo },
+        })
+      : undefined;
+  githubSays = (request) =>
+    request.url.includes("/commits/refs%2Fheads%2Fbusy-")
+      ? new Response(HEAD)
+      : undefined;
+  const previous = { ...app.patience };
+  Object.assign(app.patience, { everyMs: 30, stayMs: 3000 });
+  try {
+    expect(ok(await asMuse(tool, input))).toMatchObject({ outstanding: 12 });
+    for (const thread of live) {
+      const token = thread.items[0]?.text.match(
+        /CHECKPOINT ([0-9a-f]{64})/,
+      )?.[1];
+      expect(token).toBeDefined();
+      thread.items.push({
+        type: "assistant_message",
+        text: `CHECKPOINT ${token} ${thread.id} ${HEAD}`,
+      });
+      thread.status = "completed";
+    }
+    await settle();
+    const [done] = await drainActivity(OWNER);
+    expect(done && progressOf(done).zero).toBe(true);
+    expect(done?.report?.threads.map((thread) => thread.branch).sort()).toEqual(
+      live.map((thread) => thread.id).sort(),
+    );
+    expect(
+      server.state.used.filter((call) => call.tool === "t3_thread_send"),
+    ).toHaveLength(12);
+  } finally {
+    Object.assign(app.patience, previous);
+  }
+}, 15000);
+
 test("a drain never declares zero when the inventory is lost and names stuck turns after timeout", async () => {
   const { drainActivity, progressOf } = await import("../apps/mcp/db/drains");
   const { server, laptop } = await testFleet();
