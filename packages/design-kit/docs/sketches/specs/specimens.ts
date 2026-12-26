@@ -1,10 +1,10 @@
 export const areas = [
-  ["Tasks and queue", "checklist", "How work starts, waits and finishes"],
-  ["Access and approvals", "lock", "What agents can do, and when you decide"],
-  ["Connectors", "grid", "How services connect to your agents"],
-  ["Home and machines", "home", "The computers that make calls"],
-  ["Updates and messages", "bell", "What people and agents hear"],
-  ["Specs and memory", "file", "What the workspace keeps"],
+  ["Tasks & queue", "checklist"],
+  ["Access & approvals", "lock"],
+  ["Connectors", "grid"],
+  ["Home & machines", "home"],
+  ["Notifications & messages", "bell"],
+  ["Specs & memory", "file"],
 ] as const;
 
 const entries = [
@@ -99,7 +99,7 @@ export const queueSections: [string, string][] = [
   ],
   [
     "Picking the next task",
-    "The queue looks for work that is ready. It uses the order of ready tasks and the places the owner set for workers.",
+    "The queue takes ready tasks in order. The owner sets how many workers can run.",
   ],
   [
     "While a worker runs",
@@ -107,7 +107,7 @@ export const queueSections: [string, string][] = [
   ],
   [
     "When a place opens",
-    "A completed run frees its place. The queue looks again for a ready task and starts it when a place is available.",
+    "When a run ends, the queue looks for the next ready task.",
   ],
   [
     "What the run records",
@@ -115,81 +115,175 @@ export const queueSections: [string, string][] = [
   ],
 ];
 
-export const queueBefore =
-  "The queue looks for work that is ready. It uses the order of ready tasks and the places the owner set for workers.";
-export const queueAfter =
-  "The queue looks for work that is ready. It starts approved tasks before research marked to run when idle. The number of worker places stays as the owner set it.";
+export interface Proposal {
+  doc: string;
+  title: string;
+  author: string;
+  task: number;
+  time: string;
+  why: string;
+  risk: string;
+  recommendation: string;
+  hunks: [section: string, before: string, after: string][];
+}
 
-export const history = [
+export const proposals: Proposal[] = [
   {
     doc: "queue",
-    title: "Give ready builds the next free place",
-    time: "4:40 PM",
-    day: "Dec 26",
-    pending: true,
-  },
-  {
-    doc: "connectors",
-    title: "Show when a service needs reconnecting",
-    time: "2:15 PM",
-    day: "Dec 26",
-  },
-  {
-    doc: "home-connection",
-    title: "Say when the home machine last checked in",
-    time: "11:08 AM",
-    day: "Dec 26",
+    title: "Give ready builds priority over idle research",
+    author: "Queue worker",
+    task: 345,
+    time: "Today, 12:16 AM",
+    why: "Research marked for idle time can currently take the place a ready build needs.",
+    risk: "Idle research may wait longer while builds keep arriving.",
+    recommendation:
+      "Accept if builds should take the next free worker. Send it back if idle research should eventually get a turn.",
+    hunks: [
+      [
+        "Picking the next task",
+        queueSections[1]?.[1] ?? "",
+        "The queue takes ready builds before research marked to run when idle. The owner sets how many workers can run.",
+      ],
+      [
+        "When a place opens",
+        queueSections[3]?.[1] ?? "",
+        "When a run ends, the queue checks for a ready build first.\n\nIf no build is ready, the next waiting research task can take the place.",
+      ],
+    ],
   },
   {
     doc: "notifications",
-    title: "Wait for one unanswered request before following up",
-    time: "9:32 AM",
-    day: "Dec 26",
-    pending: true,
-  },
-  {
-    doc: "tasks",
-    title: "Describe how tasks waiting for a dependency appear",
-    time: "4:12 PM",
-    day: "Dec 25",
-  },
-  {
-    doc: "agent-identities",
-    title: "List how tools inherit Reads and Writes",
-    time: "3:20 PM",
-    day: "Dec 25",
-  },
-  {
-    doc: "machines",
-    title: "Explain signing out a single computer",
-    time: "12:41 PM",
-    day: "Dec 25",
-  },
-  {
-    doc: "approvals",
-    title: "Keep the decision with the original request",
-    time: "10:16 AM",
-    day: "Dec 25",
-  },
-  {
-    doc: "specs-and-artifacts",
-    title: "Record where specs and private files live",
-    time: "3:38 PM",
-    day: "Dec 24",
-  },
-  {
-    doc: "messages",
-    title: "Describe where replies appear",
-    time: "11:22 AM",
-    day: "Dec 24",
+    title: "Wait for an unanswered request before notifying again",
+    author: "Notifications worker",
+    task: 358,
+    time: "Dec 25, 11:48 PM",
+    why: "Repeated alerts for a request can distract from the decision itself.",
+    risk: "A missed first notification could delay a response.",
+    recommendation:
+      "Accept if one reminder is enough. Send it back if urgent requests need a separate rule.",
+    hunks: [
+      [
+        "When a notification goes out",
+        "When a request needs a decision, Agent Tools sends a notification.",
+        "Agent Tools sends one notification when a request needs a decision. It follows up only if the same request is still unanswered.",
+      ],
+    ],
   },
 ];
 
-export const changes = history.filter((event) => event.pending);
-export const notificationBefore =
-  "When a request needs a decision, Agent Tools sends a notification.";
-export const notificationAfter =
-  "When a request needs a decision, Agent Tools sends one notification. A follow-up goes out only after that request remains unanswered.";
+export function statsOf(proposal: Proposal) {
+  return proposal.hunks.reduce(
+    ({ added, removed }, [, before, after]) => ({
+      added: added + after.split("\n").filter(Boolean).length,
+      removed: removed + before.split("\n").filter(Boolean).length,
+    }),
+    { added: 0, removed: 0 },
+  );
+}
+
+interface Revision {
+  date: string;
+  author: string;
+  title: string;
+  pr?: number;
+}
+
+const revisions: Record<string, Revision[]> = {
+  queue: [
+    {
+      date: "Dec 25",
+      author: "Mike",
+      title: "Describe when a worker gets a free place",
+      pr: 87,
+    },
+    {
+      date: "Dec 24",
+      author: "Mike",
+      title: "Start a plan from one press",
+      pr: 83,
+    },
+    {
+      date: "Dec 23",
+      author: "Mike",
+      title: "Merge after a second reader signs off",
+      pr: 80,
+    },
+  ],
+  tasks: [
+    {
+      date: "Dec 25",
+      author: "Mike",
+      title: "Finish a small task in half the time",
+      pr: 87,
+    },
+  ],
+  "agent-identities": [
+    {
+      date: "Dec 23",
+      author: "Mike",
+      title: "Give every tool its own access setting",
+      pr: 76,
+    },
+  ],
+  connectors: [
+    {
+      date: "Dec 25",
+      author: "Mike",
+      title: "Pick the GitHub repos the app can see",
+      pr: 92,
+    },
+  ],
+  machines: [
+    {
+      date: "Dec 25",
+      author: "Mike",
+      title: "Give an agent its own machine sign-in",
+      pr: 95,
+    },
+  ],
+  notifications: [
+    {
+      date: "Dec 24",
+      author: "Mike",
+      title: "Record when a worker needs the owner",
+      pr: 78,
+    },
+  ],
+};
+
+const verified: Record<string, string> = {
+  queue: "12:24 AM",
+  tasks: "12:24 AM",
+  "starting-work": "12:24 AM",
+  "agent-identities": "12:23 AM",
+  approvals: "12:23 AM",
+  "cli-identities": "12:23 AM",
+  connectors: "12:21 AM",
+  github: "12:21 AM",
+  clerk: "12:21 AM",
+  "home-connection": "Dec 24",
+  machines: "12:20 AM",
+  "local-tools": "12:20 AM",
+  notifications: "12:19 AM",
+  messages: "12:19 AM",
+  events: "12:19 AM",
+  "specs-and-artifacts": "12:18 AM",
+  memory: "Dec 24",
+  "rules-and-skills": "12:18 AM",
+};
+
+export function snapshotOf(doc: Doc) {
+  const history = revisions[doc.id] ?? [
+    {
+      date: doc.area < 3 ? "Dec 24" : "Dec 23",
+      author: doc.area === 5 ? "Docs worker" : "Mike",
+      title: `Update ${doc.title.toLowerCase()} reference`,
+    },
+  ];
+  const checkedAt = verified[doc.id] ?? "Dec 24";
+  const latest = history[0];
+  return { latest, history, checkedAt, stale: !checkedAt.includes("AM") };
+}
 
 const sourcePaths: Record<string, string> = {
   queue: "docs/specs/tasks.md",
@@ -303,3 +397,15 @@ export const supportingSections: Record<string, [string, string][]> = {
     ],
   ],
 };
+
+export function sectionsOf(doc: Doc): [string, string][] {
+  if (doc.id === "queue") return queueSections;
+  if (doc.id === "notifications")
+    return [
+      ["When a notification goes out", proposals[1]?.hunks[0]?.[1] ?? ""],
+    ];
+  return [
+    ["What this covers", doc.description],
+    ...(supportingSections[doc.id] ?? []),
+  ];
+}

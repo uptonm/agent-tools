@@ -1,60 +1,58 @@
 import {
   AppShell,
+  Badge,
   BottomSheet,
   BottomTabBar,
   Button,
-  Card,
   Checkbox,
+  Dialog,
   EmptyState,
   Icon,
   PageHeader,
   SearchField,
   Sidebar,
-  Tabs,
+  TextArea,
   TextLink,
 } from "@agent-tools/design-kit";
-import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { MORE, SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 import { Changes } from "../../../../../apps/mcp/texts/changes";
 import { compare } from "../../../../../apps/mcp/texts/compare";
 import { Markdown } from "../../../../../apps/mcp/texts/markdown";
 import {
   areas,
-  changes,
   type Doc,
   docs,
-  history,
-  notificationAfter,
-  notificationBefore,
-  queueAfter,
-  queueBefore,
-  queueSections,
+  type Proposal,
+  proposals,
+  sectionsOf,
+  snapshotOf,
   sourceOf,
-  supportingSections,
+  statsOf,
 } from "./specimens";
 
-type View = "handbook" | "changes";
-type Place = { view?: View; doc?: string; review?: string };
+type Place = { doc?: string; review?: string };
+type Outcome = "accepted" | "sent back" | "pending";
+type Navigate = (place: Place) => void;
 const product = "uptonm/agent-tools";
+const github = `https://github.com/${product}`;
 
 function url(place: Place = {}) {
-  const query = new URLSearchParams({
-    view: place.view ?? locationOf().view ?? "handbook",
-  });
+  const query = new URLSearchParams();
   if (place.doc) query.set("doc", place.doc);
   if (place.review) query.set("review", place.review);
-  return `?${query}`;
-}
-
-function startingAt(ids: string[], start?: string) {
-  const index = start ? ids.indexOf(start) : -1;
-  return index < 0 ? ids : [...ids.slice(index), ...ids.slice(0, index)];
+  return query.size ? `?${query}` : "/";
 }
 
 function locationOf(): Place {
   const query = new URLSearchParams(location.search);
   return {
-    view: query.get("view") === "changes" ? "changes" : "handbook",
     doc: query.get("doc") ?? undefined,
     review: query.get("review") ?? undefined,
   };
@@ -65,16 +63,19 @@ function Link({
   go,
   children,
   label,
+  className,
 }: {
   to: Place;
-  go: (place: Place) => void;
+  go: Navigate;
   children: ReactNode;
   label?: string;
+  className?: string;
 }) {
   return (
     <a
       href={url(to)}
       aria-label={label}
+      className={className}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
           return;
@@ -87,256 +88,260 @@ function Link({
   );
 }
 
-function Boundary() {
+function Ticket({ id }: { id: number }) {
   return (
-    <span className="boundary">
-      Public specs in GitHub <span aria-hidden="true">·</span> Private artifacts
-      in R2
+    <TextLink external href={`https://linear.app/uptonm/issue/UPT-${id}`}>
+      UPT-{id}
+    </TextLink>
+  );
+}
+
+function DiffStats({ proposal }: { proposal: Proposal }) {
+  const { added, removed } = statsOf(proposal);
+  return (
+    <span className="diff-stats">
+      <span aria-hidden="true">+{added}</span>
+      <span className="ls-sr">
+        {added} lines added, {removed} removed
+      </span>
+      <span aria-hidden="true">−{removed}</span>
     </span>
   );
 }
 
-function Handbook({
-  visible,
-  pending,
-  go,
-}: {
-  visible: Doc[];
-  pending: string[];
-  go: (place: Place) => void;
-}) {
+function Decisions({ waiting, go }: { waiting: Proposal[]; go: Navigate }) {
   return (
-    <section aria-label="Browse by topic">
-      <div className="directory-head">
-        <h2>Browse by topic</h2>
-        <span className="muted">
-          {visible.length} {visible.length === 1 ? "spec" : "specs"}
-        </span>
-      </div>
-      <div className="handbook-grid">
-        {areas.map(([title, icon, description], index) => {
-          const entries = visible.filter((doc) => doc.area === index);
-          if (!entries.length) return null;
-          return (
-            <Card key={title} className="topic">
-              <div className="topic-head">
-                <span className="topic-icon">
-                  <Icon name={icon} size={17} />
-                </span>
-                <h2>{title}</h2>
-              </div>
-              <p className="muted topic-description">{description}</p>
-              <ul className="topic-links">
-                {entries.map((doc) => (
-                  <li key={doc.id}>
-                    <div className="topic-entry">
-                      <Link to={{ doc: doc.id }} go={go}>
-                        {doc.title}
-                      </Link>
-                      <p className="muted">{doc.description}</p>
-                    </div>
-                    {pending.includes(doc.id) && (
-                      <span className="pending-label">
-                        <Link
-                          to={{ review: doc.id }}
-                          go={go}
-                          label={`Review change to ${doc.title}`}
-                        >
-                          Review change <Icon name="chevron-right" size={12} />
-                        </Link>
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          );
-        })}
-      </div>
+    <section className="decision-queue" aria-labelledby="needs-decision">
+      <header className="section-bar">
+        <div>
+          <Icon name="inbox" size={15} />
+          <h2 id="needs-decision">Needs a decision</h2>
+          <span className="total">{waiting.length}</span>
+        </div>
+        <span className="muted queue-note">Proposed changes</span>
+      </header>
+      {waiting.length ? (
+        <ul className="proposal-list">
+          {waiting.map((proposal) => {
+            const doc = docs.find(({ id }) => id === proposal.doc);
+            return (
+              <li key={proposal.doc} className="proposal-row">
+                <div className="proposal-title">
+                  <Link to={{ review: proposal.doc }} go={go}>
+                    {proposal.title}
+                  </Link>
+                  <span className="muted">
+                    {doc?.title} <span aria-hidden="true">·</span>{" "}
+                    {proposal.time}
+                  </span>
+                </div>
+                <div className="proposal-details">
+                  <div className="proposer">
+                    <Icon name="bot" size={14} />
+                    {proposal.author}
+                  </div>
+                  <div className="proposal-meta">
+                    <Ticket id={proposal.task} />
+                    <DiffStats proposal={proposal} />
+                  </div>
+                </div>
+                <Link
+                  className="review-entry"
+                  to={{ review: proposal.doc }}
+                  label={`Review ${doc?.title}`}
+                  go={go}
+                >
+                  Review <Icon name="chevron-right" size={13} />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="queue-clear">
+          <Icon name="check" size={15} /> No proposals waiting for a decision.
+        </p>
+      )}
     </section>
   );
 }
 
-function Timeline({
+function Freshness({ doc }: { doc: Doc }) {
+  const { stale } = snapshotOf(doc);
+  return (
+    <span className={stale ? "freshness stale" : "freshness"}>
+      <Icon name={stale ? "clock" : "check"} size={13} />
+      {stale ? "Sync overdue" : "On main"}
+    </span>
+  );
+}
+
+function Index({
   visible,
-  pending,
+  waiting,
   go,
 }: {
   visible: Doc[];
-  pending: string[];
-  go: (place: Place) => void;
+  waiting: Proposal[];
+  go: Navigate;
 }) {
-  const [onlyPending, setOnlyPending] = useState(false);
-  const events = history.filter((event) =>
-    visible.some(({ id }) => event.doc === id),
-  );
-  const needsDecision = events.filter((event) => pending.includes(event.doc));
-  const shown = onlyPending ? needsDecision : events;
   return (
-    <div className="timeline-layout">
-      <section className="timeline-feed" aria-label="Spec history">
-        <header className="feed-filters">
-          <span className="muted">
-            {shown.length} {shown.length === 1 ? "change" : "changes"}
-          </span>
-          <Checkbox
-            checked={onlyPending}
-            onChange={setOnlyPending}
-            label={`Needs a decision · ${needsDecision.length}`}
-          />
-        </header>
-        {shown.length === 0 && (
-          <p className="muted timeline-empty">There are no matching changes.</p>
-        )}
-        {[...Map.groupBy(shown, (event) => event.day)].map(([day, items]) => (
-          <section className="day" key={day}>
-            <h2>{day}</h2>
+    <section className="repository-index" aria-label="Spec index">
+      <header className="section-bar index-head">
+        <div>
+          <Icon name="branch" size={16} />
+          <h2>Main branch</h2>
+          <span className="total">{visible.length} specs</span>
+        </div>
+        <span className="muted">GitHub sync status</span>
+      </header>
+      <div className="index-columns index-labels" aria-hidden="true">
+        <span>Spec</span>
+        <span>Sections</span>
+        <span>Last changed</span>
+        <span>Changed by</span>
+        <span>Source</span>
+      </div>
+      {areas.map(([title, icon], index) => {
+        const items = visible.filter((doc) => doc.area === index);
+        if (!items.length) return null;
+        return (
+          <section key={title} className="index-group">
+            <h3>
+              <Icon name={icon} size={14} />
+              {title}
+              <span>{items.length}</span>
+            </h3>
             <ul>
-              {items.map((event) => {
-                const doc = docs.find(({ id }) => id === event.doc);
-                const waiting = pending.includes(event.doc);
+              {items.map((doc) => {
+                const { latest, stale, checkedAt } = snapshotOf(doc);
+                const hasProposal = waiting.some(
+                  ({ doc: id }) => id === doc.id,
+                );
                 return (
-                  <li className="event" key={event.doc}>
-                    <time>{event.time}</time>
-                    <span
-                      className={waiting ? "event-mark pending" : "event-mark"}
-                    >
-                      <Icon name={waiting ? "file" : "branch"} size={13} />
-                    </span>
-                    <div className="event-copy">
-                      <Link
-                        to={
-                          waiting ? { review: event.doc } : { doc: event.doc }
-                        }
-                        go={go}
-                      >
-                        {event.title}
+                  <li key={doc.id} className="index-columns spec-row">
+                    <div className="spec-name">
+                      <Link className="spec-title" to={{ doc: doc.id }} go={go}>
+                        {doc.title}
                       </Link>
-                      <p className="muted">
-                        {doc?.title} <span aria-hidden="true">·</span>{" "}
-                        {waiting
-                          ? "Proposed"
-                          : event.pending
-                            ? "Decision recorded"
-                            : "On main"}
-                      </p>
+                      {hasProposal && (
+                        <Link
+                          className="proposal-marker"
+                          to={{ review: doc.id }}
+                          label={`Review proposal for ${doc.title}`}
+                          go={go}
+                        >
+                          Proposal
+                        </Link>
+                      )}
                     </div>
+                    <span className="spec-sections">
+                      {sectionsOf(doc).length}
+                      <span className="mobile-sections"> sections</span>
+                    </span>
+                    <span className="changed-meta">
+                      <span className="spec-date">{latest?.date}</span>
+                      <span className="spec-author">{latest?.author}</span>
+                    </span>
+                    <span
+                      className="source-state"
+                      title={`Last checked ${checkedAt}`}
+                    >
+                      <Freshness doc={doc} />
+                      {stale && (
+                        <span className="source-check">{checkedAt}</span>
+                      )}
+                    </span>
                   </li>
                 );
               })}
             </ul>
           </section>
-        ))}
-      </section>
-      <aside className="timeline-index" id="browse-specs">
-        <Card title="Browse specs" icon="file">
-          {areas.map(([title], index) => {
-            const entries = visible.filter((doc) => doc.area === index);
-            if (!entries.length) return null;
-            return (
-              <section className="index-group" key={title}>
-                <h3>{title}</h3>
-                <div>
-                  {entries.map((doc) => (
-                    <Link key={doc.id} to={{ doc: doc.id }} go={go}>
-                      {doc.title}
-                    </Link>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-        </Card>
-      </aside>
-    </div>
+        );
+      })}
+    </section>
   );
 }
 
-function Home({
-  view,
-  pending,
-  go,
-}: {
-  view: View;
-  pending: string[];
-  go: (place: Place) => void;
-}) {
+function Home({ waiting, go }: { waiting: Proposal[]; go: Navigate }) {
   const [search, setSearch] = useState("");
   const term = search.trim().toLowerCase();
   const visible = docs.filter((doc) =>
-    `${doc.title} ${doc.description}`.toLowerCase().includes(term),
+    `${doc.title} ${doc.description} ${sourceOf(doc.id)}`
+      .toLowerCase()
+      .includes(term),
   );
-  const handbook = view === "handbook";
+  const overdue = docs.filter((doc) => snapshotOf(doc).stale).length;
   return (
-    <div className="home">
-      <header className="home-head">
+    <div className="spec-home">
+      <header className="home-intro">
         <div>
-          <p className="repo-id">
+          <p className="eyeline">
             <Icon name="branch" size={14} />
-            {product} <span aria-hidden="true">/</span> main
+            {product}
           </p>
-          <h1>How Agent Tools works</h1>
+          <h1>Specs on main</h1>
           <p className="muted">
-            Living documentation, kept alongside the code.
+            Public specs in GitHub <span aria-hidden="true">·</span> Private
+            artifacts in R2
           </p>
         </div>
-        <div className="home-tools">
+        <div className="home-search">
           <SearchField
             aria-label="Search specs"
-            placeholder="Search specs"
+            placeholder="Find a spec"
             value={search}
             onChange={setSearch}
           />
-          <Boundary />
         </div>
       </header>
-      <div className="view-bar">
-        <Tabs
-          label="Specs view"
-          value={view}
-          onChange={(id) =>
-            go({ view: id === "changes" ? "changes" : "handbook" })
-          }
-          items={[
-            { id: "handbook", label: "Handbook", icon: "file" },
-            { id: "changes", label: "Recent changes", icon: "branch" },
-          ]}
-        />
-        {!handbook && visible.length > 0 && (
-          <a className="mobile-browse" href="#browse-specs">
-            Browse specs
-          </a>
-        )}
+      <div className="freshness-strip">
+        <span>
+          <Icon name="check" size={14} />
+          {docs.length - overdue} checked
+        </span>
+        <span className="stale">
+          <Icon name="clock" size={14} />
+          {overdue} overdue
+        </span>
+        <span className="muted">Latest check 12:24 AM</span>
       </div>
-      {!visible.length ? (
-        <EmptyState title="No matching specs" icon="search">
-          Try another title or topic.
-        </EmptyState>
-      ) : handbook ? (
-        <Handbook visible={visible} pending={pending} go={go} />
+      {!term && <Decisions waiting={waiting} go={go} />}
+      {visible.length ? (
+        <Index visible={visible} waiting={waiting} go={go} />
       ) : (
-        <Timeline visible={visible} pending={pending} go={go} />
+        <EmptyState title="No matching specs" icon="search">
+          Try a title, path, or topic.
+        </EmptyState>
       )}
     </div>
   );
 }
 
-function sectionsOf(doc: Doc): [string, string][] {
-  if (doc.id === "queue") return queueSections;
-  if (doc.id === "notifications")
-    return [["When a notification goes out", notificationBefore]];
-  return [
-    ["What this covers", doc.description],
-    ...(supportingSections[doc.id] ?? []),
+function Contents({
+  sections,
+  active,
+  close,
+}: {
+  sections: [string, string][];
+  active: number;
+  close?: () => void;
+}) {
+  const anchors = [
+    ...sections.map(([title], index) => ({ title, id: `section-${index}` })),
+    { title: "History on main", id: "spec-history" },
   ];
-}
-
-function Contents({ sections }: { sections: [string, string][] }) {
   return (
     <ol className="contents-links">
-      {sections.map(([title], index) => (
-        <li key={title}>
-          <a href={`#section-${index}`}>{title}</a>
+      {anchors.map(({ title, id }, index) => (
+        <li key={id}>
+          <a
+            onClick={close}
+            aria-current={index === active ? "location" : undefined}
+            href={`#${id}`}
+          >
+            {title}
+          </a>
         </li>
       ))}
     </ol>
@@ -345,47 +350,140 @@ function Contents({ sections }: { sections: [string, string][] }) {
 
 function Reading({
   doc,
-  needsReview,
+  proposal,
   go,
 }: {
   doc: Doc;
-  needsReview: boolean;
-  go: (place: Place) => void;
+  proposal?: Proposal;
+  go: Navigate;
 }) {
   const [wrap, setWrap] = useState(true);
+  const [active, setActive] = useState(0);
+  const [contentsOpen, setContentsOpen] = useState(false);
+  const article = useRef<HTMLElement>(null);
   const sections = sectionsOf(doc);
-  const event = history.find((event) => event.doc === doc.id);
+  const { latest, history, stale, checkedAt } = snapshotOf(doc);
+  const related = docs.filter(
+    (other) => other.area === doc.area && other.id !== doc.id,
+  );
+  useEffect(() => {
+    const scroll = article.current?.closest(".scroll");
+    const headings = [
+      ...(article.current?.querySelectorAll(".doc-section, .history") ?? []),
+    ];
+    function sync() {
+      const edge = (scroll?.getBoundingClientRect().top ?? 0) + 130;
+      if (
+        scroll &&
+        scroll.scrollTop > 0 &&
+        scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 3
+      ) {
+        setActive(headings.length - 1);
+        return;
+      }
+      setActive(
+        Math.max(
+          0,
+          headings.findLastIndex(
+            (heading) => heading.getBoundingClientRect().top <= edge,
+          ),
+        ),
+      );
+    }
+    scroll?.addEventListener("scroll", sync, { passive: true });
+    window.addEventListener("resize", sync);
+    sync();
+    return () => {
+      scroll?.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
   return (
-    <div className="detail">
-      <header className="doc-head">
-        <p className="repo-id">
-          <Icon name="branch" size={14} />
-          {product} <span aria-hidden="true">/</span> main
+    <div className="detail reader">
+      <header className="detail-head">
+        <p className="eyeline">
+          <Icon name={areas[doc.area]?.[1] ?? "file"} size={14} />
+          {areas[doc.area]?.[0]}
         </p>
         <h1>{doc.title}</h1>
         <p className="lede">{doc.description}</p>
-        <div className="doc-links">
-          <TextLink
-            external
-            href={`https://github.com/${product}/blob/main/${sourceOf(doc.id)}`}
-          >
-            Open in GitHub
+        <div className="file-strip">
+          <TextLink external href={`${github}/blob/main/${sourceOf(doc.id)}`}>
+            {sourceOf(doc.id)}
           </TextLink>
-          {needsReview && (
-            <Link to={{ review: doc.id }} go={go}>
-              Review proposed change
-            </Link>
-          )}
+          <Freshness doc={doc} />
+          <span>
+            Changed {latest?.date} · {latest?.author}
+          </span>
+          <span>{sections.length} sections</span>
+          <span className={stale ? "stale" : undefined}>
+            Checked {checkedAt}
+          </span>
         </div>
       </header>
-      <div className="reading-layout">
-        <article className={wrap ? "paper" : "paper nowrap"}>
-          {sections.length > 1 && (
-            <details className="mobile-contents">
-              <summary>On this page</summary>
-              <Contents sections={sections} />
-            </details>
+      {proposal && (
+        <div className="proposal-banner">
+          <Icon name="file" size={16} />
+          <div>
+            <strong>Pending proposal</strong>
+            <p>
+              {proposal.title} <span aria-hidden="true">·</span>{" "}
+              {proposal.author}
+            </p>
+          </div>
+          <DiffStats proposal={proposal} />
+          <Link to={{ review: doc.id }} go={go} className="review-entry">
+            Review diff <Icon name="chevron-right" size={13} />
+          </Link>
+        </div>
+      )}
+      <div className="reader-layout">
+        <aside className="contents">
+          <header>
+            <h2>On this page</h2>
+            <span>
+              {Math.min(active + 1, sections.length)} of {sections.length}
+            </span>
+          </header>
+          <Contents sections={sections} active={active} />
+          {related.length > 0 && (
+            <section className="related">
+              <h2>Related specs</h2>
+              {related.map((other) => (
+                <Link key={other.id} to={{ doc: other.id }} go={go}>
+                  {other.title}
+                </Link>
+              ))}
+            </section>
           )}
+          {proposal && (
+            <section className="related">
+              <h2>Related work</h2>
+              <Ticket id={proposal.task} />
+            </section>
+          )}
+        </aside>
+        <article
+          ref={article}
+          className={wrap ? "document" : "document nowrap"}
+        >
+          <details
+            className="mobile-contents"
+            open={contentsOpen}
+            onToggle={(event) => setContentsOpen(event.currentTarget.open)}
+          >
+            <summary>
+              <span>On this page</span>
+              <span className="muted">
+                {Math.min(active + 1, sections.length)} of {sections.length}
+              </span>
+            </summary>
+            <Contents
+              sections={sections}
+              active={active}
+              close={() => setContentsOpen(false)}
+            />
+          </details>
           {sections.map(([title, body], index) => (
             <section
               className="doc-section"
@@ -405,83 +503,77 @@ function Reading({
               <Markdown text={body} />
             </section>
           ))}
+          <section
+            className="history"
+            id="spec-history"
+            aria-label="Spec history"
+          >
+            <h2>History on main</h2>
+            <ul>
+              {history.map((revision) => (
+                <li key={revision.title}>
+                  <time>{revision.date}</time>
+                  <span>
+                    <strong>{revision.title}</strong>
+                    <small>{revision.author}</small>
+                  </span>
+                  {revision.pr && (
+                    <TextLink external href={`${github}/pull/${revision.pr}`}>
+                      #{revision.pr}
+                    </TextLink>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+          {related.length > 0 && (
+            <section className="mobile-related">
+              <h2>Related specs</h2>
+              {related.map((other) => (
+                <Link key={other.id} to={{ doc: other.id }} go={go}>
+                  {other.title}
+                </Link>
+              ))}
+              {proposal && <Ticket id={proposal.task} />}
+            </section>
+          )}
         </article>
-        <aside className="reading-rail">
-          {sections.length > 1 && (
-            <Card title="On this page" className="desktop-contents">
-              <Contents sections={sections} />
-            </Card>
-          )}
-          {event && (
-            <Card title="Recent activity" icon="branch">
-              <div className="revision">
-                <Icon name={needsReview ? "file" : "branch"} size={14} />
-                <div>
-                  <strong>{event.title}</strong>
-                  <p className="muted">
-                    {event.day} ·{" "}
-                    {needsReview
-                      ? "Proposed"
-                      : event.pending
-                        ? "Decision recorded"
-                        : "On main"}
-                  </p>
-                </div>
-              </div>
-            </Card>
-          )}
-        </aside>
       </div>
     </div>
   );
 }
 
 function Review({
+  proposal,
   doc,
   index,
   total,
+  next,
   settle,
   go,
 }: {
+  proposal: Proposal;
   doc: Doc;
   index: number;
   total: number;
-  settle: (approve: boolean) => void;
-  go: (place: Place) => void;
+  next?: Proposal;
+  settle: (outcome: Outcome) => void;
+  go: Navigate;
 }) {
   const [read, setRead] = useState(false);
-  const queue = doc.id === "queue";
-  const difference = compare(
-    queue ? queueBefore : notificationBefore,
-    queue ? queueAfter : notificationAfter,
-  );
-  const event = changes.find((change) => change.doc === doc.id);
-  const summary = (
-    <div className="change-summary">
-      <h2>What this changes</h2>
-      <p>
-        {queue
-          ? "Ready builds get the next free place ahead of research set to run when idle."
-          : "Agent Tools sends one notification per request, then follows up only if it stays unanswered."}
-      </p>
-      <p className="risk">
-        <strong>Watch for</strong>{" "}
-        {queue
-          ? "Idle research may wait longer when builds keep arriving."
-          : "A missed first notification could delay a decision."}
-      </p>
-    </div>
-  );
+  const [respond, setRespond] = useState(false);
+  const [note, setNote] = useState("");
+  const hunks = proposal.hunks.map(([title, before, after]) => ({
+    title,
+    diff: compare(before, after),
+  }));
+  const canAccept = read && hunks.every(({ diff }) => !diff.missing);
   return (
-    <div className="detail review-detail">
-      <header className="doc-head">
-        <p className="repo-id">
-          <Icon name="branch" size={14} />
-          {product} <span aria-hidden="true">/</span> Proposed change
-        </p>
-        <div className="review-title">
-          <h1>{event?.title ?? doc.title}</h1>
-          <span className="progress">
+    <div className="detail review">
+      <header className="detail-head">
+        <div className="review-kicker">
+          <Badge tone="warning">Proposed change</Badge>
+          <span className="step">
             <progress
               value={index - 1}
               max={total}
@@ -490,60 +582,157 @@ function Review({
             {index} of {total}
           </span>
         </div>
-        <p className="muted">
-          {doc.title} · {event?.day} at {event?.time} · Current text stays on
-          main
-        </p>
+        <h1>{proposal.title}</h1>
+        <div className="file-strip">
+          <Link to={{ doc: doc.id }} go={go}>
+            {sourceOf(doc.id)}
+          </Link>
+          <span className="identity">
+            <Icon name="bot" size={14} />
+            {proposal.author}
+          </span>
+          <Ticket id={proposal.task} />
+          <span>{proposal.time}</span>
+          <DiffStats proposal={proposal} />
+          <a className="mobile-decision-link" href="#your-decision">
+            Your decision ↓
+          </a>
+        </div>
       </header>
       <div className="review-layout">
-        <aside className="review-context">
-          {summary}
-          <Card title="Around this change" className="document-context">
-            {(queue
-              ? queueSections.filter((_, index) => index === 0 || index === 2)
-              : [["Notifications", notificationBefore]]
-            ).map(([title, description]) => (
-              <div key={title} className="context-section">
-                <h3>{title}</h3>
-                <p className="muted">{description}</p>
-              </div>
-            ))}
-            <Link to={{ doc: doc.id }} go={go}>
-              Read the current spec
-            </Link>
-          </Card>
-        </aside>
-        <article className="paper diff-paper">
-          <h2>
-            {queue ? "Picking the next task" : "When a notification goes out"}
-          </h2>
-          <div className="diff-key">
-            <span>− Current text</span>
-            <span>+ Proposed text</span>
-          </div>
-          <Changes difference={difference} />
-          <div className="decision">
-            <Checkbox
-              label="I read the diff"
-              checked={read}
-              onChange={setRead}
-            />
+        <article className="review-document">
+          <dl className="impact">
             <div>
-              <Button size="sm" variant="ghost" onClick={() => settle(false)}>
-                Leave pending
-              </Button>
+              <dt>Why this was proposed</dt>
+              <dd>{proposal.why}</dd>
+            </div>
+            <div>
+              <dt>Risk</dt>
+              <dd>{proposal.risk}</dd>
+            </div>
+          </dl>
+          <section className="diff-sheet" aria-label="Proposed diff">
+            <header className="section-bar">
+              <div>
+                <Icon name="file" size={15} />
+                <h2>Diff</h2>
+                <span className="total">
+                  {hunks.length} {hunks.length === 1 ? "section" : "sections"}
+                </span>
+              </div>
+              <div className="diff-key">
+                <span>− Current</span>
+                <span>+ Proposed</span>
+              </div>
+            </header>
+            {hunks.map(({ title, diff }) => (
+              <section className="diff-section" key={title}>
+                <h3>{title}</h3>
+                <Changes difference={diff} />
+              </section>
+            ))}
+            <div className="read-confirm" id="read-diff">
+              <Checkbox
+                label="I read the diff"
+                checked={read}
+                onChange={setRead}
+              />
+            </div>
+          </section>
+        </article>
+        <aside className="review-rail">
+          <section
+            className="choice"
+            id="your-decision"
+            aria-labelledby="decision-heading"
+          >
+            <div className="choice-heading">
+              <Icon name="checklist" size={17} />
+              <h2 id="decision-heading">Your decision</h2>
+            </div>
+            <p className="recommendation">
+              <strong>Recommendation</strong> {proposal.recommendation}
+            </p>
+            <p className="decision-state" role="status">
+              {canAccept ? (
+                "Ready to accept. The current spec stays on main until the change lands."
+              ) : (
+                <>
+                  <a href="#read-diff">Confirm you read the diff</a> to enable
+                  Accept.
+                </>
+              )}
+            </p>
+            <Button
+              size="md"
+              variant={canAccept ? "primary" : "secondary"}
+              disabled={!canAccept}
+              onClick={() => settle("accepted")}
+            >
+              Accept change
+            </Button>
+            <div className="choice-secondary">
               <Button
                 size="sm"
-                variant={read ? "primary" : "secondary"}
-                disabled={!read || Boolean(difference.missing)}
-                onClick={() => settle(true)}
+                variant="ghost"
+                onClick={() => settle("pending")}
               >
-                Accept change
+                Leave pending
+              </Button>
+              <Button size="sm" onClick={() => setRespond(true)}>
+                Send back
               </Button>
             </div>
-          </div>
-        </article>
+          </section>
+          <section className="review-context">
+            <h2>Current on main</h2>
+            <Link to={{ doc: doc.id }} go={go}>
+              {doc.title}
+            </Link>
+            <p>
+              Last changed {snapshotOf(doc).latest?.date} by{" "}
+              {snapshotOf(doc).latest?.author}.
+            </p>
+            {next && (
+              <div className="next-change">
+                <strong>Next in review</strong>
+                <p>{next.title}</p>
+              </div>
+            )}
+          </section>
+        </aside>
       </div>
+      <Dialog
+        open={respond}
+        onClose={() => setRespond(false)}
+        title="Send the proposal back"
+        description={`Tell the ${proposal.author.toLowerCase()} what should change.`}
+        footer={
+          <>
+            <Button size="sm" onClick={() => setRespond(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!note.trim()}
+              onClick={() => settle("sent back")}
+            >
+              Send back
+            </Button>
+          </>
+        }
+      >
+        <label className="reply-label" htmlFor="review-note">
+          What should change?
+        </label>
+        <TextArea
+          id="review-note"
+          rows={4}
+          value={note}
+          onChange={(event) => setNote(event.currentTarget.value)}
+        />
+      </Dialog>
     </div>
   );
 }
@@ -566,32 +755,45 @@ export function Sketch() {
   }, []);
   useEffect(() => {
     const heading = document.querySelector(
-      place.doc || place.review ? ".doc-head h1" : ".home-head h1",
+      place.doc || place.review ? ".detail h1" : ".spec-home h1",
     );
     heading?.closest(".scroll")?.scrollTo(0, 0);
   }, [place]);
-  const pending = changes
-    .map((event) => event.doc)
-    .filter((id) => !done.includes(id));
+
+  const waiting = proposals.filter(({ doc }) => !done.includes(doc));
   const doc = docs.find(({ id }) => id === (place.review ?? place.doc));
-  const order = batch.length ? batch : startingAt(pending, place.review);
-  function go(next: Place) {
-    setBatch(startingAt(pending, next.review));
-    setStatus("");
-    const address = { view: place.view, ...next };
-    window.history.pushState(null, "", url(address));
-    setPlace(address);
+  const proposal = waiting.find(({ doc: id }) => id === place.review);
+  function sequence(start?: string) {
+    const ids = waiting.map(({ doc }) => doc);
+    const from = ids.indexOf(start ?? "");
+    return from > 0 ? [...ids.slice(from), ...ids.slice(0, from)] : ids;
   }
-  function settle(approve: boolean) {
-    if (!place.review) return;
+  const order = batch.length ? batch : sequence(place.review);
+  const index = Math.max(0, order.indexOf(place.review ?? ""));
+  const next = waiting.find(
+    ({ doc }) =>
+      doc === order.slice(index + 1).find((id) => !done.includes(id)),
+  );
+  function go(target: Place) {
+    setBatch(sequence(target.review));
+    setStatus("");
+    window.history.pushState(null, "", url(target));
+    setPlace(target);
+  }
+  function settle(outcome: Outcome) {
     const reviewed = place.review;
-    if (approve) setDone((before) => [...before, reviewed]);
-    const index = order.indexOf(place.review);
-    const next = order.slice(index + 1).find((id) => !done.includes(id));
-    const address = { view: place.view, review: next };
-    setStatus(approve ? "Decision recorded." : "Left pending.");
-    window.history.replaceState(null, "", url(address));
-    setPlace(address);
+    if (!reviewed) return;
+    if (outcome !== "pending") setDone((before) => [...before, reviewed]);
+    setStatus(
+      outcome === "accepted"
+        ? "Change accepted."
+        : outcome === "sent back"
+          ? "Proposal sent back."
+          : "Proposal left pending.",
+    );
+    const target = next ? { review: next.doc } : {};
+    window.history.replaceState(null, "", url(target));
+    setPlace(target);
   }
   return (
     <div className="sketch">
@@ -634,12 +836,14 @@ export function Sketch() {
             {status}
           </div>
         )}
-        {doc && place.review && pending.includes(doc.id) ? (
+        {doc && proposal ? (
           <Review
             key={doc.id}
             doc={doc}
-            index={Math.max(0, order.indexOf(doc.id)) + 1}
+            proposal={proposal}
+            index={index + 1}
             total={order.length}
+            next={next}
             settle={settle}
             go={go}
           />
@@ -647,11 +851,11 @@ export function Sketch() {
           <Reading
             key={doc.id}
             doc={doc}
-            needsReview={pending.includes(doc.id)}
+            proposal={waiting.find(({ doc: id }) => id === doc.id)}
             go={go}
           />
         ) : (
-          <Home view={place.view ?? "handbook"} pending={pending} go={go} />
+          <Home waiting={waiting} go={go} />
         )}
       </AppShell>
       <div className="phone-nav">
