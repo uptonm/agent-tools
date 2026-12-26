@@ -7,6 +7,9 @@ import { z } from "zod";
  */
 export class Refused extends ToolError {}
 
+/** This destination answered but cannot start this repo or model. */
+export class CannotStartHere extends Refused {}
+
 const NO_CHOICE =
   "T3 Code can't use this model right now. Pick another one, or look at it in T3 Code's settings.";
 const TOO_MUCH_ACCESS =
@@ -62,14 +65,15 @@ export const notUnderstood = () =>
   );
 
 /** For a model that T3 Code doesn't list, or not as one that can be used. */
-export const noSuchModel = () => new Refused("invalid_input", NO_CHOICE);
+export const noSuchModel = () =>
+  new CannotStartHere("invalid_input", NO_CHOICE);
 
 /**
  * For a provider that only has the user's own entry. It's no fault of the
  * task, so it isn't `invalid_input`: the start can wait until there is one.
  */
 export const noEntryForWorkers = () =>
-  new Refused(
+  new CannotStartHere(
     "upstream",
     "T3 Code has no entry for workers next to yours for this provider, so nothing was started. Yours brings the connectors of your account there, such as Gmail. The setup guide says how to add one.",
   );

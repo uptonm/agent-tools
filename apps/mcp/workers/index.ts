@@ -1,7 +1,13 @@
 import { t3Code } from "@agent-tools/t3-code";
 import { t3CodeWorkers } from "@agent-tools/t3-code/workers";
 import { toolContext } from "../calls/tool-context";
-import { admitStart, blockedBy, isCordoned, listCordons } from "../db/cordons";
+import {
+  admitStart,
+  blockedBy,
+  isCordoned,
+  listCordons,
+  releaseRefusedLaunch,
+} from "../db/cordons";
 import { workerMachines } from "../machines/worker-machines";
 import type { Workers } from "./workers";
 
@@ -9,6 +15,8 @@ const runner = (userId: string) =>
   t3CodeWorkers(toolContext(userId, t3Code), {
     isCordoned: (machine) => isCordoned(userId, machine),
     admit: (request, machine) => admitStart(userId, request, machine),
+    releaseRefused: (request, machine) =>
+      releaseRefusedLaunch(userId, request, machine),
   });
 
 /** What runs this user's workers. Another one would go in here, and nowhere else. */

@@ -1,5 +1,5 @@
 {
-  "id": "7fe3cd54-625c-4baf-9cd4-800087ae0d97",
+  "id": "1d0091b0-87fd-43d6-acb6-6660f8b90f47",
   "prevId": "ed8508ac-e978-4031-853e-0d3143ee32a0",
   "version": "7",
   "dialect": "postgresql",
@@ -1954,6 +1954,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "pending_launches": {
+          "name": "pending_launches",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "cordoned_machines": {
           "name": "cordoned_machines",

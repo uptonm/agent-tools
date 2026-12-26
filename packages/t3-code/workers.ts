@@ -1,5 +1,6 @@
 import {
   MachineCordoned,
+  NotSure,
   type ToolContext,
   ToolError,
 } from "@agent-tools/internal";
@@ -15,6 +16,7 @@ import { readModels } from "./operations/models";
 import { sendMessage, stopThread } from "./operations/send";
 import { type NewThread, startThread } from "./operations/start";
 import { readThread } from "./operations/thread";
+import { CannotStartHere } from "./refusals";
 import { threadLink } from "./shown";
 
 export type { WorkerMachine } from "./operations/machine";
@@ -22,6 +24,7 @@ export type { WorkerMachine } from "./operations/machine";
 interface Routing {
   isCordoned(machine: WorkerMachine): Promise<boolean>;
   admit(request: string, machine: WorkerMachine): Promise<boolean>;
+  releaseRefused(request: string, machine: WorkerMachine): Promise<boolean>;
 }
 
 /** Linked environments are optional even on a server that can launch locally. */
@@ -87,6 +90,12 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
             if (!(await routing.admit(thread.requestId, machine)))
               throw new MachineCordoned([machine.name]);
           },
+          async afterRefusal(error) {
+            if (!(await routing.releaseRefused(thread.requestId, machine)))
+              throw new NotSure();
+            // An admitted launch can retry on another destination after a refusal.
+            throw new ToolError("upstream", error.message);
+          },
         });
         return `${machine.id}/${started}`;
       };
@@ -104,21 +113,36 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
             : (await peersOf(client, primary)).find(
                 (peer) => peer.id === machine.id,
               );
-        return startOn(machine, () => {}, link?.launchLevel);
+        return startOn(machine, () => {}, link?.launchLevel).catch((error) => {
+          if (error instanceof CannotStartHere) throw new NotSure();
+          throw error;
+        });
       }
       const cordoned = new Set<string>();
+      let primaryRefusal: CannotStartHere | MachineCordoned;
+      let unavailable: ToolError | undefined;
       try {
         return await startOn(primary, () => {});
       } catch (error) {
-        if (!(error instanceof MachineCordoned)) throw error;
-        for (const name of error.machines) cordoned.add(name);
+        if (
+          !(
+            error instanceof MachineCordoned || error instanceof CannotStartHere
+          )
+        )
+          throw error;
+        primaryRefusal = error;
+        if (error instanceof MachineCordoned) cordoned.add(primary.name);
       }
       for (const peer of await peersOf(client, primary)) {
         if (!peer.launchLevel) continue;
         let admitted = false;
         try {
           const machine = await readMachine(atEnvironment(client, peer.id));
-          if (machine.id !== peer.id) continue;
+          if (machine.id !== peer.id)
+            throw new ToolError(
+              "upstream",
+              "T3 Code could not verify a linked destination.",
+            );
           return await startOn(
             machine,
             () => {
@@ -132,9 +156,12 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
             continue;
           }
           if (admitted || !(error instanceof ToolError)) throw error;
+          if (!(error instanceof CannotStartHere)) unavailable ??= error;
         }
       }
-      throw new MachineCordoned([...cordoned]);
+      if (cordoned.size > 0) throw new MachineCordoned([...cordoned]);
+      if (unavailable) throw new ToolError("upstream", unavailable.message);
+      throw primaryRefusal;
     },
     async look(run: string) {
       const { machine, thread, target } = await forRun(run);

@@ -13,11 +13,9 @@ const setCordon = definePlannedTool(
     careful: "Changes dispatch availability",
     input: z.object({
       machine: machineName.describe("Exact machine name from Machines."),
-      environment: environmentId
-        .optional()
-        .describe(
-          "T3 Code environment ID from Machines. Use this when names are shared.",
-        ),
+      environment: environmentId.describe(
+        "T3 Code environment ID from the machine's detail page.",
+      ),
       cordoned: z.boolean().describe("True to cordon, false to uncordon."),
     }),
     action: ({ machine, cordoned }) =>

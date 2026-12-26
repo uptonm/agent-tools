@@ -113,7 +113,7 @@ beforeEach(async () => {
   fake = startFakeT3Code();
   cookies.clear();
   await database.query(
-    "delete from connections; delete from connector_fields; delete from machine_cordons; delete from runs",
+    "delete from connections; delete from connector_fields; delete from machine_cordons; delete from runs; delete from queue_settings",
   );
 });
 afterEach(() => fake.stop());
@@ -147,21 +147,18 @@ test("a cordon needs a worker destination and blocks dispatch when discovery rec
         })
       : undefined;
   fake.state.instead = noDiscovery;
-  await expect(cordonPlan(OWNER, "workshop", true)).rejects.toMatchObject({
-    code: "not_found",
-  });
+  await expect(
+    cordonPlan(OWNER, "workshop", true, ENVIRONMENT),
+  ).rejects.toMatchObject({ code: "not_found" });
   expect(
     (await database.query("select environment from machine_cordons")).rows,
   ).toEqual([]);
 
   fake.state.instead = undefined;
-  expect(await (await cordonPlan(OWNER, "workshop", true)).apply()).toEqual({
-    cordoned: true,
-  });
+  expect(
+    await (await cordonPlan(OWNER, "workshop", true, ENVIRONMENT)).apply(),
+  ).toEqual({ cordoned: true });
   fake.state.instead = noDiscovery;
-  await expect(cordonPlan(OWNER, "workshop", false)).rejects.toMatchObject({
-    code: "not_found",
-  });
   expect(
     await (await cordonPlan(OWNER, "workshop", true, ENVIRONMENT)).apply(),
   ).toEqual({ cordoned: true });
@@ -196,6 +193,106 @@ test("a cordon needs a worker destination and blocks dispatch when discovery rec
     fake.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
   ).toHaveLength(1);
 });
+
+test.each(["refused", "lost then refused", "lost alongside refusal"] as const)(
+  "only a fully refused launch gives up its reservation: %s",
+  async (scenario) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { addRun, findRun, saveSettings } = await import(
+      "../apps/mcp/db/queue"
+    );
+    await saveSettings(OWNER, { workers: 1 });
+    await app.connectT3Code(fake.signIn());
+    const peer = {
+      environmentId: "laptop",
+      label: "Laptop",
+      status: "reachable",
+      access: "auto",
+    } as const;
+    fake.state.links = [peer];
+    const text = "Start a task";
+    const model = "claudeAgent/claude-haiku-5-5";
+    const id = crypto.randomUUID();
+    await addRun(OWNER, {
+      id,
+      text,
+      model,
+      issueId: "issue",
+      task: "ENG-1",
+      plan: "plan",
+      attempt: 1,
+      version: "yes",
+      startedAt: new Date(),
+    });
+    const workers = app.workersOf(OWNER);
+    const job = { requestId: id, text, model };
+    const pinned = { ...job, environment: ENVIRONMENT };
+    const lost = () => new Response("", { status: 502 });
+    const declined = () =>
+      Response.json({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({ code: "provider_unavailable" }),
+            },
+          ],
+        },
+      });
+    const arrived = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<Response>();
+    let attempts = 0;
+    fake.state.instead = (_, request) => {
+      if (request.headers.get("mcp-name") !== "t3_thread_launch") return;
+      if (++attempts === 1 && scenario === "lost alongside refusal") {
+        arrived.resolve();
+        return reply.promise;
+      }
+      return attempts === 1 && scenario === "lost then refused"
+        ? lost()
+        : declined();
+    };
+    const first = workers.start(job).catch((error: unknown) => error);
+    if (scenario === "lost alongside refusal") {
+      await arrived.promise;
+      try {
+        await expect(workers.start(pinned)).rejects.toThrow("answer got lost");
+        expect(await findRun(OWNER, id)).toMatchObject({
+          startEnvironment: ENVIRONMENT,
+          pendingLaunches: 1,
+        });
+      } finally {
+        reply.resolve(lost());
+      }
+    }
+    expect(await first).toBeInstanceOf(Error);
+    if (scenario === "lost then refused")
+      await expect(workers.start(pinned)).rejects.toThrow("answer got lost");
+    const sentPossibly = scenario !== "refused";
+    expect(attempts).toBe(sentPossibly ? 2 : 1);
+    expect(await findRun(OWNER, id)).toMatchObject({
+      startEnvironment: sentPossibly ? ENVIRONMENT : null,
+      pendingLaunches: sentPossibly ? 1 : 0,
+    });
+    fake.state.instead = undefined;
+    await saveCordon(
+      OWNER,
+      { environment: ENVIRONMENT, name: "workshop" },
+      true,
+    );
+    if (sentPossibly)
+      await expect(workers.start(pinned)).rejects.toMatchObject({
+        machines: ["workshop"],
+      });
+    else expect(await workers.start(job)).toStartWith("laptop/");
+    expect(
+      fake.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+    ).toHaveLength(sentPossibly ? 0 : 1);
+  },
+);
 
 const searchParams = Promise.resolve({});
 const showOne = (service: string) =>

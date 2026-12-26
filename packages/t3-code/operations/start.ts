@@ -3,7 +3,7 @@ import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
 import { type Level, levelsUpTo } from "../levels";
-import { noEntryForWorkers, noSuchModel } from "../refusals";
+import { noEntryForWorkers, noSuchModel, Refused } from "../refusals";
 import { short } from "../shown";
 import { readModels } from "./models";
 import { findProject } from "./projects";
@@ -68,6 +68,7 @@ export async function startThread(
   dispatch?: {
     readonly beforePrepare: () => Promise<void>;
     readonly beforeLaunch: () => Promise<void>;
+    readonly afterRefusal: (error: Refused) => Promise<void>;
     readonly maxLevel: Level | undefined;
   },
 ): Promise<string> {
@@ -104,18 +105,23 @@ export async function startThread(
       }
     : { scratch: true };
   await dispatch?.beforeLaunch();
-  const { threadId } = await client.change(
-    "t3_thread_launch",
-    {
-      ...{ title: titleOf(message, mark), message, ...place },
-      modelSelection: {
-        ...{ instanceId: provider, model },
-        ...(values.includes(effort) && { options: { [option]: effort } }),
+  const { threadId } = await client
+    .change(
+      "t3_thread_launch",
+      {
+        ...{ title: titleOf(message, mark), message, ...place },
+        modelSelection: {
+          ...{ instanceId: provider, model },
+          ...(values.includes(effort) && { options: { [option]: effort } }),
+        },
+        ...{ runtimeMode, interactionMode: "default" },
+        clientRequestId: requestId,
       },
-      ...{ runtimeMode, interactionMode: "default" },
-      clientRequestId: requestId,
-    },
-    startedSchema,
-  );
+      startedSchema,
+    )
+    .catch(async (error) => {
+      if (error instanceof Refused) await dispatch?.afterRefusal(error);
+      throw error;
+    });
   return threadId;
 }

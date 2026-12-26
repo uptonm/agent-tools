@@ -54,6 +54,8 @@ import {
   projects,
   states,
 } from "./fake-linear-data";
+import { serveFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
+import { ENVIRONMENT, PROJECT } from "./fake-t3-code-data";
 import { pretendWorkers } from "./pretend-workers";
 import { switchAllOn, switchReposOn } from "./switch-repos-on";
 
@@ -102,6 +104,8 @@ let app: Awaited<ReturnType<typeof loadApp>>;
 let muse: string;
 let pretend = pretendWorkers();
 let destinations: { id: string; name: string; canStart: boolean }[] = [];
+let discoverMachines = () => destinations;
+let t3: ReturnType<typeof serveFakeT3Code> | undefined;
 /** What the fakes have before any test. */
 const steady = new Set(issues);
 const prStates = prs.map(({ state }) => state);
@@ -148,6 +152,10 @@ async function settle() {
 async function watchedFetch(input: string | URL | Request, init?: RequestInit) {
   const request = new Request(input, init);
   const { host } = new URL(request.url);
+  if (t3 && new URL(request.url).origin === new URL(T3_CODE_ADDRESS).origin) {
+    const { pathname, search } = new URL(request.url);
+    return answering(new Request(new URL(pathname + search, t3.url), request));
+  }
   if (host === "api.github.com" && isGithubDown) {
     return new Response("", { status: 502 });
   }
@@ -166,13 +174,14 @@ async function watchedFetch(input: string | URL | Request, init?: RequestInit) {
 
 /** After the settings are in place. */
 async function loadApp() {
+  const { workersOf } = await import("../apps/mcp/workers");
   await mock.module("../apps/mcp/workers", () => ({
-    workersOf: () => pretend.workers,
+    workersOf: (userId: string) => (t3 ? workersOf(userId) : pretend.workers),
   }));
   const machines = await import("../apps/mcp/machines/worker-machines");
   await mock.module("../apps/mcp/machines/worker-machines", () => ({
     ...machines,
-    workerMachines: async () => destinations,
+    workerMachines: async () => discoverMachines(),
   }));
   // The site's own copy: the tests have none.
   const site = join(import.meta.dir, "../apps/mcp");
@@ -269,11 +278,14 @@ afterAll(async () => {
   globalThis.fetch = answering;
   putBack?.();
   await fake.stop();
+  await t3?.stop();
   await stop?.();
 });
 
 beforeEach(async () => {
   await settle();
+  await t3?.stop();
+  t3 = undefined;
   notices = [];
   titles = [];
   issues.splice(0, issues.length, ...issues.filter((each) => steady.has(each)));
@@ -304,12 +316,14 @@ beforeEach(async () => {
   isGithubDown = false;
   pretend = pretendWorkers();
   destinations = [];
+  discoverMachines = () => destinations;
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
     ...["activity", "approvals", "machine_cordons"],
   ]) {
     await database.query(`delete from ${table}`);
   }
+  await database.query("delete from connections where service = 't3-code'");
   // A test that fails halfway leaves the fake Linear's names as they were.
   projects.forEach((project, index) => {
     project.name = projectNames[index] ?? project.name;
@@ -1093,7 +1107,11 @@ test("only an explicitly granted agent can cordon or uncordon a named machine", 
   const callFromMachine = await machine();
   destinations = [{ id: "worker-laptop", name: "laptop", canStart: true }];
   const tool = "machines_set_cordon";
-  const input = { machine: "laptop", cordoned: true };
+  const input = {
+    machine: "laptop",
+    environment: "worker-laptop",
+    cordoned: true,
+  };
   expect((await asMuse(tool, input)).ok).toBe(false);
   expect((await callFromMachine(tool, input)).ok).toBe(false);
   const set = (setting: Setting) =>
@@ -1209,26 +1227,93 @@ test("the queue is not low while its only task waits for a cordoned machine", as
   expect((await settings()).restsSince).toBeNull();
 });
 
+test("a paused plan's cordon wait does not hold a shared repo and model after uncordoning", async () => {
+  const first = issue("Fix the gate");
+  const next = issue("Fix the latch", { project: twin });
+  const other = { ...PICKED, id: twin.id, name: "Twin" };
+  await app.saveSettings(OWNER, { workers: 1, projects: [PICKED, other] });
+  pretend.state.cordonedFor = () => ["Boris"];
+  expect(await startPlan()).toBe("done");
+  expect(await runOf(first)).toMatchObject({
+    state: "waits",
+    cordonedMachines: ["Boris"],
+  });
+
+  const id = randomUUID();
+  const now = new Date();
+  await app.addRun(OWNER, {
+    id,
+    issueId: "reverted",
+    task: "ENG-1",
+    plan: PICKED.id,
+    attempt: 1,
+    model: "big",
+    text: "The earlier task",
+    version: "yes",
+  });
+  await app.changeRun({ id, userId: OWNER }, ["waits"], {
+    state: "failed",
+    endedAt: now,
+    stops: "taken back",
+  });
+  const { listIssues } = await import("../apps/mcp/queue/linear");
+  const approved = (await listIssues(OWNER, [other.id])).find(
+    ({ id }) => id === next.id,
+  );
+  if (!approved) throw new Error("The issue was not found.");
+  await app.approve(
+    OWNER,
+    [{ issueId: next.id, plan: other.id, version: versionOf(approved) }],
+    now,
+  );
+  pretend.state.cordonedFor = () => undefined;
+  await look();
+  expect(await runOf(first)).toMatchObject({
+    state: "waits",
+    cordonedMachines: ["Boris"],
+  });
+  expect(await runOf(next)).toMatchObject({ state: "works", model: "big" });
+  expect(jobs()).toEqual([next.identifier]);
+});
+
 test("a renamed destination keeps its cordon when another machine reuses its label", async () => {
   const two = { id: "two", name: "Laptop", canStart: true };
   const one = { id: "one", name: "Boris", canStart: true };
   destinations = [one, two];
   const tool = "machines_set_cordon";
   await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
-  ok(await asMuse(tool, { machine: "Boris", cordoned: true }));
+  ok(
+    await asMuse(tool, {
+      machine: "Boris",
+      environment: one.id,
+      cordoned: true,
+    }),
+  );
   const renamed = { ...one, name: "Workshop" };
   const reused = { ...two, name: "Boris" };
   destinations = [renamed, reused];
   const { isCordoned } = await import("../apps/mcp/db/cordons");
   expect(await isCordoned(OWNER, reused)).toBe(false);
-  ok(await asMuse(tool, { machine: "Boris", cordoned: true }));
-  ok(await asMuse(tool, { machine: "Boris", cordoned: false }));
+  ok(
+    await asMuse(tool, {
+      machine: "Boris",
+      environment: reused.id,
+      cordoned: true,
+    }),
+  );
+  ok(
+    await asMuse(tool, {
+      machine: "Boris",
+      environment: reused.id,
+      cordoned: false,
+    }),
+  );
   expect(await isCordoned(OWNER, renamed)).toBe(true);
   expect(await isCordoned(OWNER, reused)).toBe(false);
   destinations = [one, { ...two, name: "Boris" }];
   expect(
     errorOf(await asMuse(tool, { machine: "Boris", cordoned: false })),
-  ).toBe("ambiguous");
+  ).toBe("invalid_input");
   ok(
     await asMuse(tool, {
       machine: "Boris",
@@ -1237,6 +1322,44 @@ test("a renamed destination keeps its cordon when another machine reuses its lab
     }),
   );
   expect(await isCordoned(OWNER, one)).toBe(false);
+});
+
+test("an approved uncordon cannot switch destinations if labels swap before it runs", async () => {
+  const one = { id: "one", name: "Boris", canStart: true };
+  const two = { id: "two", name: "Laptop", canStart: true };
+  destinations = [one, two];
+  const { isCordoned, saveCordon } = await import("../apps/mcp/db/cordons");
+  for (const { id, name } of destinations)
+    await saveCordon(OWNER, { name, environment: id }, true);
+  const tool = "machines_set_cordon";
+  await app.changePermissions(OWNER, muse, { tool, setting: "ask" });
+  const asked = await asMuse(tool, {
+    machine: one.name,
+    environment: one.id,
+    cordoned: false,
+  });
+  expect(errorOf(asked)).toBe("approval_required");
+  const [, id = ""] =
+    (asked.ok ? "" : asked.error.message).match(/request "([^"]+)"/) ?? [];
+  const saved = await app.readRequest(OWNER, id);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(shown?.preview).toContain('environment "one"');
+  let discoveries = 0;
+  discoverMachines = () =>
+    ++discoveries === 1
+      ? destinations
+      : [
+          { ...one, name: two.name },
+          { ...two, name: one.name },
+        ];
+  const decision = await app.requests.approve(OWNER, id, shown?.seen ?? "");
+  expect(decision).toMatchObject({
+    status: "done",
+    result: { ok: false, error: { code: "not_found" } },
+  });
+  expect(discoveries).toBe(2);
+  expect(await isCordoned(OWNER, one)).toBe(true);
+  expect(await isCordoned(OWNER, two)).toBe(true);
 });
 
 test("pause and the number of workers are checked right before each start", async () => {
@@ -2767,22 +2890,111 @@ async function reported(number = 3, title = "Fix the gate") {
   return { ...sent, reader: await readerOf(sent.task) };
 }
 
-test("a reader waiting for a cordoned model leaves the repo available to a different model", async () => {
-  await app.saveSettings(OWNER, { workers: 1 });
-  pretend.state.cordonedFor = ({ repo, model }) =>
-    repo === PICKED.repo && model === "small" ? ["Boris"] : undefined;
-  const { task } = await submitted();
+test("a reader waits for a cordoned peer's model while the primary starts independent work", async () => {
+  const { withTokens } = await import("../apps/mcp/connect/oauth-tokens");
+  const { saveCordon } = await import("../apps/mcp/db/cordons");
+  t3 = serveFakeT3Code();
+  const server = t3;
+  const address = { address: T3_CODE_ADDRESS };
+  await app.changeFields(OWNER, "t3-code", () => address);
+  await app.saveConnection(
+    OWNER,
+    "t3-code",
+    withTokens(
+      { redirectUri: "https://agent.example/back", tied: address },
+      { accessToken: server.signIn() },
+    ),
+  );
+  const peer = {
+    environmentId: "boris",
+    label: "Boris",
+    status: "reachable",
+    access: "auto",
+  } as const;
+  server.state.links = [peer];
+  destinations = [
+    { id: ENVIRONMENT, name: "workshop", canStart: true },
+    { id: peer.environmentId, name: peer.label, canStart: true },
+  ];
+  const mainModel = "claude-haiku-5-5";
+  const peerModel = "claude-opus-5-6";
+  const modelA = `claudeAgent/${mainModel}`;
+  const modelB = `claudeAgent/${peerModel}`;
+  server.state.instead = (_, request) => {
+    const tool = request.headers.get("mcp-name");
+    const respond = (structuredContent: unknown) =>
+      Response.json({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { structuredContent },
+      });
+    if (tool === "t3_project_list") {
+      return respond({
+        projects: [
+          { id: PROJECT, repositoryIdentity: { canonicalKey: PICKED.repo } },
+        ],
+        nextCursor: null,
+      });
+    }
+    if (tool === "orchestrator_capabilities") {
+      return request
+        .clone()
+        .json()
+        .then(({ params }) => {
+          const model =
+            params.arguments.environmentId === peer.environmentId
+              ? peerModel
+              : mainModel;
+          return respond({
+            runtimeMode: "auto",
+            providers: [
+              {
+                providerInstanceId: "claudeAgent-workers",
+                models: [{ id: model }],
+                constraints: [],
+              },
+            ],
+          });
+        });
+    }
+  };
+  await app.saveSettings(OWNER, { workers: 1, models: [modelA, modelB] });
+  const target = { environment: peer.environmentId, name: peer.label };
+  await saveCordon(OWNER, target, true);
+  const { task, report } = await submitted();
   expect(await readerOf(task)).toMatchObject({
     state: "waits",
-    model: "small",
+    model: modelB,
     cordonedMachines: ["Boris"],
     startEnvironment: null,
   });
 
   const next = issue("Fix the latch");
   expect(await startPlan()).toBe("done");
-  expect(await runOf(next)).toMatchObject({ state: "works", model: "big" });
+  expect(await runOf(next)).toMatchObject({
+    state: "works",
+    model: modelA,
+    startEnvironment: ENVIRONMENT,
+  });
   expect((await readerOf(task)).state).toBe("waits");
+  await saveCordon(OWNER, target, false);
+  ok(
+    await report(REPORT, {
+      run: (await runOf(next)).id,
+      is: "done",
+      words: "Done.",
+    }),
+  );
+  expect(await readerOf(task)).toMatchObject({
+    state: "works",
+    workerRun: expect.stringMatching(/^boris\//),
+    cordonedMachines: null,
+  });
+  expect(
+    server.state.used
+      .filter(({ tool }) => tool === "t3_thread_launch")
+      .map(({ input }) => input.environmentId),
+  ).toEqual([undefined, undefined, peer.environmentId]);
 });
 
 test("a reserved launch recovers before a new reader takes the only place", async () => {

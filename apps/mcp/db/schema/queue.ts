@@ -107,6 +107,8 @@ export const runs = pgTable(
     workerRun: text("worker_run"),
     /** The destination of a launch that might already have been sent. */
     startEnvironment: text("start_environment"),
+    /** Admitted launches without a definite refusal. */
+    pendingLaunches: integer("pending_launches").notNull().default(0),
     /** Destinations that blocked the last launch. An unsent start gives up its worker place. */
     cordonedMachines: text("cordoned_machines").array(),
     state: text("state").$type<RunState>().notNull(),

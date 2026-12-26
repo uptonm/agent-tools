@@ -12,30 +12,19 @@ export async function cordonPlan(
   userId: string,
   name: string,
   cordoned: boolean,
-  environment?: string,
+  environment: string,
 ) {
   const [workers, cordons] = await Promise.all([
     workerMachines(userId),
     listCordons(userId),
   ]);
-  const matches = knownDestinations(workers, cordons).filter(
-    (worker) =>
-      worker.name === name &&
-      (environment === undefined || worker.id === environment),
+  const target = knownDestinations(workers, cordons).find(
+    (worker) => worker.id === environment && worker.name === name,
   );
-  if (matches.length > 1)
-    throw new ToolError(
-      "ambiguous",
-      "More than one machine has that name. Choose the machine on Machines or give its T3 Code environment ID.",
-    );
-  const [target] = matches;
-  if (
-    !target ||
-    (environment === undefined && !workers.some(({ id }) => id === target.id))
-  ) {
+  if (!target) {
     throw new ToolError(
       "not_found",
-      "No T3 Code destination could be resolved. Choose its environment on Machines.",
+      "No T3 Code destination has that name and environment ID. Check Machines.",
     );
   }
   const changes = cordoned

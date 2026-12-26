@@ -1,5 +1,5 @@
 import { ToolError } from "@agent-tools/internal";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "./client";
 import { placeOf, readSettings } from "./queue";
 import { machineCordons } from "./schema/machines";
@@ -89,7 +89,11 @@ export function admitStart(
       );
     const [run] = await tx
       .update(runs)
-      .set({ startEnvironment: machine.id, cordonedMachines: null })
+      .set({
+        startEnvironment: machine.id,
+        pendingLaunches: sql`${runs.pendingLaunches} + 1`,
+        cordonedMachines: null,
+      })
       .where(
         and(
           eq(runs.id, request),
@@ -110,4 +114,30 @@ export function admitStart(
       );
     return true;
   });
+}
+
+/** A definite refusal accounts for exactly one launch. Earlier lost replies still count. */
+export async function releaseRefusedLaunch(
+  userId: string,
+  request: string,
+  machine: Destination,
+) {
+  const [run] = await db()
+    .update(runs)
+    .set({
+      pendingLaunches: sql`${runs.pendingLaunches} - 1`,
+      startEnvironment: sql`case when ${runs.pendingLaunches} = 1 then null else ${runs.startEnvironment} end`,
+    })
+    .where(
+      and(
+        eq(runs.id, request),
+        eq(runs.userId, userId),
+        eq(runs.state, "waits"),
+        isNull(runs.endedAt),
+        eq(runs.startEnvironment, machine.id),
+        gt(runs.pendingLaunches, 0),
+      ),
+    )
+    .returning({ pendingLaunches: runs.pendingLaunches });
+  return run?.pendingLaunches === 0;
 }

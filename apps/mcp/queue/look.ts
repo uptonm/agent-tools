@@ -155,6 +155,7 @@ async function send(
   const works = {
     state: "works",
     workerRun,
+    pendingLaunches: 0,
     heardAt: now,
     toldAt: null,
     cordonedMachines: null,
@@ -400,6 +401,7 @@ async function fill(userId: string, now: Date): Promise<void> {
   const repoByPlan = new Map(projects.map(({ id, repo }) => [id, repo]));
   const cordonedJobs = new Set(
     open.filter(waitsForMachine).flatMap(({ plan, model }) => {
+      if (paused.has(plan)) return [];
       const repo = repoByPlan.get(plan);
       return repo ? [dispatchKey(repo, model)] : [];
     }),

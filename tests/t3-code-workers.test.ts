@@ -94,6 +94,7 @@ test("checks the cordon at launch, routes around it, and recovers a lost launch 
   let assigned: string | undefined;
   const workers = signedIn("auto", {
     isCordoned: async ({ id }) => blocked.has(id),
+    releaseRefused: async () => true,
     async admit(_, { id }) {
       // The primary was available during preparation.
       if (id === ENVIRONMENT) blocked.add(id);
@@ -143,10 +144,31 @@ test("a reachable linked machine needs the requested repo before it can take the
   const workers = signedIn("auto", {
     isCordoned: async ({ id }) => id === ENVIRONMENT,
     admit: async () => true,
+    releaseRefused: async () => true,
   });
   await expect(
     workers.start({ ...JOB, repo: "github.com/octo/missing" }),
   ).rejects.toMatchObject({ machines: ["workshop"] });
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
+test("a fresh start cannot move to a peer if the primary could already have its thread", async () => {
+  fake.state.links = [
+    {
+      environmentId: "laptop",
+      label: "Laptop",
+      status: "reachable",
+      access: "auto",
+    },
+  ];
+  answerWith(["t3_thread_list"], () => new Response("", { status: 502 }));
+  const workers = signedIn("auto", {
+    isCordoned: async () => false,
+    admit: async () => true,
+    releaseRefused: async () => true,
+  });
+  await expect(workers.start(JOB)).rejects.toBeInstanceOf(ToolError);
+  expect(usedFor("t3_environment_links")).toEqual([]);
   expect(usedFor("t3_thread_launch")).toEqual([]);
 });
 
