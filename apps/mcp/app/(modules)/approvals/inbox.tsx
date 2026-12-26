@@ -22,7 +22,6 @@ import {
   type SavedRequest,
   tidyRequests,
 } from "../../../db/approvals";
-import { readPause } from "../../../db/pause";
 import { findDecision, listAnswered, listOver } from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
 import { listWaiting } from "../../../inbox/list";
@@ -67,15 +66,13 @@ export async function Inbox({
   const decisions = all.flatMap((each) =>
     "decision" in each ? [each.decision] : [],
   );
-  const [unsure, ended, answered, over, pausedSince, specAnswers] =
-    await Promise.all([
-      listRequests(userId, ["running", "unknown"]),
-      listEnded(userId),
-      listAnswered(userId),
-      listOver(userId),
-      readPause(userId),
-      delegatedSpecs(userId),
-    ]);
+  const [unsure, ended, answered, over, specAnswers] = await Promise.all([
+    listRequests(userId, ["running", "unknown"]),
+    listEnded(userId),
+    listAnswered(userId),
+    listOver(userId),
+    delegatedSpecs(userId),
+  ]);
   const foundTools = new Map(
     await Promise.all(
       [...waiting, ...unsure, ...ended].map(
@@ -278,11 +275,7 @@ export async function Inbox({
         </div>
         <div className={styles.one}>
           {request && (
-            <Request
-              {...{ request, notRun, isAlone }}
-              delegated={callAnswer}
-              isPaused={pausedSince !== undefined}
-            />
+            <Request {...{ request, notRun, isAlone }} delegated={callAnswer} />
           )}
           {request &&
             history.map((answer) => (

@@ -5,6 +5,10 @@ import { originalRequest } from "./delegation";
 
 export { keepWorkerReceipt } from "../db/approvals";
 
+import { findSignInOf } from "../db/sign-ins";
+
+export { recoverWorkerApprovals } from "../db/approvals";
+
 /** What somebody else than the owner and the agent may know of a request. */
 export interface Asked {
   readonly status: ApprovalStatus;
@@ -14,6 +18,9 @@ export interface Asked {
   readonly delegatedActivityId: string | null;
   readonly changedAt: Date;
   readonly hasResult: boolean;
+  readonly workerRunId: string | null;
+  readonly retrySpecWithRun: boolean;
+  readonly unscopedSpecIsRunning: boolean;
 }
 
 /**
@@ -25,10 +32,23 @@ export interface Asked {
 export async function askedOf(
   userId: string,
   request: string,
+  forRun?: string,
 ): Promise<Asked | undefined> {
   // One that ran out counts as that from now on.
   await tidyRequests();
-  return findAsked(userId, request);
+  const found = await findAsked(userId, request, forRun);
+  if (!found) return undefined;
+  const { unscopedSpec, individuallyPaused, ...asked } = found;
+  const unscopedCliSpec =
+    unscopedSpec && (await findSignInOf(userId, asked.agentId)) !== undefined;
+  return {
+    ...asked,
+    retrySpecWithRun:
+      unscopedCliSpec &&
+      (asked.status === "waiting" ||
+        (asked.status === "done" && individuallyPaused)),
+    unscopedSpecIsRunning: unscopedCliSpec && asked.status === "running",
+  };
 }
 
 const original = (context: string) => JSON.stringify(originalRequest(context));

@@ -10,7 +10,8 @@ import { mayCall } from "../access/may-call";
 import { offersAlwaysAllow } from "../access/permissions";
 import { logged } from "../calls/log-call";
 import { markOutside } from "../calls/outside-text";
-import { runTool } from "../calls/run-tool";
+import { runTool, runWorkerSpec } from "../calls/run-tool";
+import { findAgent } from "../db/agents";
 import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
 import type { SaveDelegation } from "../db/approval-answers";
 import {
@@ -22,14 +23,14 @@ import {
   tidyRequests,
 } from "../db/approvals";
 import { db } from "../db/client";
-import { readPause } from "../db/pause";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
 import { isCliPlace } from "../db/sign-ins";
+import { WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { attempt } from "../server/attempt";
 import { note } from "../server/note";
 import { type Description, describeSavedCall } from "./describe-call";
-import { type Allowed, findAllowed } from "./look";
+import { type Allowed, findAllowed, pausesRequest } from "./look";
 
 /** Carries out approvals from the owner's page or the delegated answer gateway. */
 
@@ -52,7 +53,7 @@ export async function describeRequest(
 export type Decision =
   /** Where the request is now, and what came of the call if this decision ran it. */
   | { readonly status: ApprovalStatus; readonly result?: ToolResult }
-  /** Not run, because it would no longer do what the owner was shown, or because all agents are paused. */
+  /** Not run because the request changed or its agent is paused. */
   | { readonly status: "changed" | "paused" };
 
 async function statusOf(userId: string, id: string): Promise<Decision> {
@@ -65,10 +66,16 @@ async function statusOf(userId: string, id: string): Promise<Decision> {
  * Looking the call up can take seconds, and the owner may pause or decide
  * meanwhile. Or the service asked something on another device.
  */
-async function whyNotStarted(userId: string, id: string): Promise<Decision> {
+async function whyNotStarted({
+  userId,
+  id,
+  agentId,
+  workerRunId,
+}: SavedRequest): Promise<Decision> {
   const decision = await statusOf(userId, id);
   if (decision.status !== "waiting") return decision;
-  const isPaused = (await readPause(userId)) !== undefined;
+  const agent = await findAgent(userId, agentId);
+  const isPaused = agent && (await pausesRequest(agent, workerRunId));
   return { status: isPaused ? "paused" : "changed" };
 }
 
@@ -82,7 +89,7 @@ async function run(
   shown: unknown,
   delegatedActivityId?: string,
 ): Promise<Decision> {
-  const { userId, id, tool, input } = request;
+  const { userId, id, tool, input, workerRunId } = request;
   /** Both say for certain that nothing was changed. Any other failure is the end of the request. */
   let undone: ServiceAsks | AnswerOutdated | undefined;
   // It still runs for the agent, by the way that it has in.
@@ -96,10 +103,12 @@ async function run(
       const result = await attempt(async () => {
         if (shown !== undefined) return markOutside(shown);
         try {
-          return await runTool(allowed.caller, allowed, input, answer, {
-            activityId,
-            approvedRequest: id,
-          });
+          return workerRunId && WORKER_SPEC_TOOLS.includes(tool)
+            ? await runWorkerSpec(allowed.caller, allowed, input, workerRunId)
+            : await runTool(allowed.caller, allowed, input, answer, {
+                activityId,
+                approvedRequest: id,
+              });
         } catch (error) {
           if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {
             undone = error;
@@ -161,7 +170,8 @@ async function decide(
     await endRequest(userId, id, "cancelled");
     return statusOf(userId, id);
   }
-  if (allowed.caller.isPaused) return { status: "paused" };
+  if (await pausesRequest(allowed.caller, request.workerRunId))
+    return { status: "paused" };
   const description = await describeSavedCall(request, allowed);
   if (
     typeof seen === "string" ? description.seen !== seen : !seen(description)
@@ -173,7 +183,7 @@ async function decide(
   const startedAt = await start(request, allowed, description);
   if (!startedAt) {
     return expectedRevision === undefined
-      ? whyNotStarted(userId, id)
+      ? whyNotStarted(request)
       : { status: "changed" };
   }
   return run(

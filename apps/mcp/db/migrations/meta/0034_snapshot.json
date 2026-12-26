@@ -1,5 +1,5 @@
 {
-  "id": "eb16bf54-c729-4a58-a29e-97a21d188107",
+  "id": "df68a17b-2b7a-483c-8b82-01f0537c4f11",
   "prevId": "9b8422ed-c62f-4326-9af8-2d765020d1dd",
   "version": "7",
   "dialect": "postgresql",
@@ -409,6 +409,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "paused_at": {
+          "name": "paused_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "last_seen_at": {
           "name": "last_seen_at",
           "type": "timestamp with time zone",
@@ -516,84 +522,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.approval_answers": {
-      "name": "approval_answers",
-      "schema": "",
-      "columns": {
-        "activity_id": {
-          "name": "activity_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "item_id": {
-          "name": "item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "encrypted_answer": {
-          "name": "encrypted_answer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "answered_at": {
-          "name": "answered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "approval_answers_user_id_item_id_answered_at_index": {
-          "name": "approval_answers_user_id_item_id_answered_at_index",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "answered_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.approvals": {
       "name": "approvals",
       "schema": "",
@@ -627,6 +555,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "worker_run_id": {
+          "name": "worker_run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "digest": {
           "name": "digest",
@@ -665,12 +599,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "delegated_activity_id": {
-          "name": "delegated_activity_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -687,12 +615,6 @@
         },
         "fetched_at": {
           "name": "fetched_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "worker_fetch_until": {
-          "name": "worker_fetch_until",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -2051,18 +1973,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "encrypted_answer_agent": {
-          "name": "encrypted_answer_agent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "answer_decision_id": {
-          "name": "answer_decision_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "encrypted_report": {
           "name": "encrypted_report",
           "type": "text",
@@ -2265,18 +2175,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "encrypted_approved_by": {
-          "name": "encrypted_approved_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "encrypted_retry_by": {
-          "name": "encrypted_retry_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "added_by_run_id": {
           "name": "added_by_run_id",

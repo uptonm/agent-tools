@@ -603,6 +603,7 @@ export async function addTaskRun(
 /** A worker raises the labels of its own open task and of its current run together. */
 export async function raiseRunLabels(
   { userId, issueId, id, version }: Run,
+  agentId: string | undefined,
   update: (routing: TaskRouting, approved: TaskLabelState) => TaskRouting,
   needsHandoff: (
     model: string,
@@ -628,6 +629,7 @@ export async function raiseRunLabels(
       authorOf(userId, issueId, version),
       eq(runs.id, id),
       inArray(runs.state, ["works", "asks"]),
+      agentId ? or(isNull(runs.agentId), eq(runs.agentId, agentId)) : undefined,
     );
     const [run] = await transaction
       .select({ routing: runs.routing, model: runs.model })
@@ -640,6 +642,7 @@ export async function raiseRunLabels(
     await transaction
       .update(runs)
       .set({
+        ...(agentId && { agentId }),
         routing: { ...run.routing, ...routing },
         ...(handoff && { state: "handoff", toldAt: null }),
       })
@@ -944,11 +947,36 @@ export async function findRun(
   return row && toRun(row);
 }
 
+export const START_PENDING =
+  "The queue doesn't know yet that you started. Say it again in a few minutes.";
+
+/** The state of the named run an agent owns or may claim. A start may still be unconfirmed. */
+export async function workerRunFor(
+  userId: string,
+  agentId: string,
+  id: string,
+) {
+  if (!UUID.test(id)) return undefined;
+  const [run] = await db()
+    .select({ id: runs.id, state: runs.state })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        or(isNull(runs.agentId), eq(runs.agentId, agentId)),
+        inArray(runs.state, ["waits", "works", "asks"]),
+      ),
+    );
+  return run;
+}
+
 /** Saves the first agent that names a run that can still hear from its worker. */
 export async function claimRun(
   userId: string,
   id: string,
   agentId: string,
+  activeOnly = false,
 ): Promise<Run | undefined> {
   if (!UUID.test(id)) return undefined;
   const [row] = await db()
@@ -958,8 +986,13 @@ export async function claimRun(
       and(
         eq(runs.userId, userId),
         eq(runs.id, id),
-        isNull(runs.agentId),
-        inArray(runs.state, ["waits", "works", "asks"]),
+        activeOnly
+          ? or(isNull(runs.agentId), eq(runs.agentId, agentId))
+          : isNull(runs.agentId),
+        inArray(
+          runs.state,
+          activeOnly ? ["works", "asks"] : ["waits", "works", "asks"],
+        ),
       ),
     )
     .returning();
@@ -1216,7 +1249,10 @@ const isStill = (
 /** What changes in a run. Its words are sealed here, and null empties them. */
 export type RunChange = Partial<
   Omit<Row, "id" | "userId" | "agentId" | (typeof WORDS)[Words]>
-> & { readonly [What in Exclude<Words, "text">]?: string | null };
+> & { readonly [What in Exclude<Words, "text">]?: string | null } & {
+  /** Claim it in the same update, only if it is unclaimed or already theirs. */
+  readonly agentId?: string;
+};
 
 export type RunRead = Pick<
   Run,
@@ -1268,6 +1304,9 @@ export async function changeRun(
         eq(runs.userId, userId),
         eq(runs.id, id),
         inArray(runs.state, [...from]),
+        change.agentId
+          ? or(isNull(runs.agentId), eq(runs.agentId, change.agentId))
+          : undefined,
         isStill(runs.lastWords, asRead.lastWords),
         isStill(runs.encryptedQuestion, asRead.sealedQuestion),
         isStill(runs.agentId, asRead.agentId),

@@ -4,6 +4,7 @@ import type { FoundTool } from "../calls/run-tool";
 import { type CalledBy, ownContext, toolContext } from "../calls/tool-context";
 import type { SavedRequest } from "../db/approvals";
 import { previewOnHomeBox } from "../home-box/call";
+import { WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { spelledOut } from "../texts/hidden";
 import { isOwn } from "../toolboxes";
 import { asLines } from "./as-lines";
@@ -17,14 +18,16 @@ export interface CallSummary extends Partial<ToolSummary> {
 
 /** The page and delegated approvals compare the same description before a yes. */
 export async function describeSavedCall(
-  { id, input, question }: SavedRequest,
+  { id, input, question, workerRunId }: SavedRequest,
   found: Allowed,
   depth = 0,
 ) {
   const summary = await describeCall(found.caller, found, input, id, depth);
-  const seen = createHash("sha256")
-    .update(JSON.stringify([found.tool.name, input, summary, question]))
-    .digest("hex");
+  const parts = [found.tool.name, input, summary, question];
+  if (workerRunId && WORKER_SPEC_TOOLS.includes(found.tool.name)) {
+    parts.push(workerRunId);
+  }
+  const seen = createHash("sha256").update(JSON.stringify(parts)).digest("hex");
   return { ...summary, seen };
 }
 

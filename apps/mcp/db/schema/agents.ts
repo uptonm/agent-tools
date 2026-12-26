@@ -26,6 +26,8 @@ export const agents = pgTable(
     approvedAt: time("approved_at").notNull().defaultNow(),
     /** When the owner allowed it on our own page. Null while it waits for that, and then it may do nothing. */
     allowedAt: time("allowed_at"),
+    /** A pause for this agent alone, independent of the account-wide pause. */
+    pausedAt: time("paused_at"),
     lastSeenAt: time("last_seen_at"),
     disconnectedAt: time("disconnected_at"),
   },

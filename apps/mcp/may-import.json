@@ -12,6 +12,7 @@
     "db",
     "home-box/call",
     "notify",
+    "queue/tool-names",
     "server",
     "texts/hidden",
     "toolboxes"
@@ -26,6 +27,7 @@
     "db",
     "home-box/call",
     "packages/catalog",
+    "queue/tool-names",
     "server",
     "services/words",
     "toolboxes"
@@ -44,6 +46,7 @@
     "access",
     "auth",
     "packages/cloudflare/home-box",
+    "queue/tool-names",
     "server",
     "toolboxes"
   ],

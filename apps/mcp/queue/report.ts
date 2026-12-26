@@ -17,6 +17,7 @@ import {
   readSettings,
   requestOf,
   runIsApproved,
+  START_PENDING,
   waitingFor,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
@@ -47,7 +48,16 @@ import {
   REPORTED_FAILED,
   START_PLAN,
 } from "./runs";
-import { answered, taskContext, versionOf, withApprovalContext } from "./text";
+import {
+  answered,
+  NEVER,
+  NEVER_MAIN,
+  retrySpecWithRun,
+  taskContext,
+  versionOf,
+  withApprovalContext,
+} from "./text";
+import { WORKER_SPEC_TOOLS } from "./tool-names";
 
 const NO_WORKER = "The queue has no worker on that run.";
 
@@ -62,16 +72,13 @@ async function runOf(
       "Only a worker that the queue started can say something about a run, and only with the CLI on the machine where it runs: agent-tools tasks report.",
     );
   }
-  const run =
-    "agentId" in calledBy
-      ? ((await claimRun(userId, id, calledBy.agentId)) ??
-        (await findRun(userId, id, calledBy.agentId)))
-      : await findRun(userId, id);
+  const agentId = "agentId" in calledBy ? calledBy.agentId : undefined;
+  const run = await findRun(userId, id);
+  if (agentId && run?.agentId && run.agentId !== agentId) {
+    throw new ToolError("not_found", NO_WORKER);
+  }
   if (run?.state === "waits") {
-    throw new ToolError(
-      "upstream",
-      "The queue doesn't know yet that you started. Say it again in a few minutes.",
-    );
+    throw new ToolError("upstream", START_PENDING);
   }
   // One that asked may have gone on by itself, or with an answer where it runs.
   if (run?.state !== "works" && run?.state !== "asks") {
@@ -82,6 +89,14 @@ async function runOf(
 
 /** A worker is heard while its run works, or waits for the owner's answer. */
 const HEARD = ["works", "asks"] as const;
+
+/** Validating a call can take time. Claim only a run that's still available. */
+async function claimActiveRun(run: Run, calledBy: ToolContext["calledBy"]) {
+  if (!calledBy || !("agentId" in calledBy)) return run;
+  const claimed = await claimRun(run.userId, run.id, calledBy.agentId, true);
+  if (!claimed) throw new ToolError("not_found", NO_WORKER);
+  return claimed;
+}
 
 export interface Report {
   readonly run: string;
@@ -106,12 +121,11 @@ const STOP =
  * One that's answered already is said right here, and nothing is written:
  * otherwise the run would wait for what has happened.
  */
-async function waits(
-  run: Run,
-  said: Report,
-  calledBy: ToolContext["calledBy"],
-): Promise<string> {
-  const { userId } = run;
+async function waits(context: ToolContext, said: Report): Promise<string> {
+  const run = await runOf(context, said.run);
+  const { userId, calledBy } = context;
+  const agentId =
+    calledBy && "agentId" in calledBy ? calledBy.agentId : undefined;
   const request = said.request?.toLowerCase();
   const isAlone = said.words === undefined && said.pullRequest === undefined;
   if (request === undefined || !isAlone) {
@@ -120,29 +134,42 @@ async function waits(
       "That you wait takes the request's ID, and nothing else.",
     );
   }
-  const asked = await askedOf(userId, request);
-  if (
-    !asked ||
-    (calledBy && "agentId" in calledBy && asked.agentId !== calledBy.agentId)
-  ) {
+  const asked = await askedOf(userId, request, run.id);
+  if (!asked || (agentId && asked.agentId !== agentId)) {
     throw new ToolError(
       "not_found",
       "The owner has no request with that ID. It's in the answer of the call that has to be approved.",
     );
   }
-  const delegated = await answerForWorker(userId, asked, run.agentId);
-  const told = answered(asked, request, delegated);
-  if (told) {
+  if (asked.unscopedSpecIsRunning) {
+    throw new ToolError(
+      "upstream",
+      "The earlier spec read is still running. Try this report again in a few minutes.",
+    );
+  }
+  if (asked.retrySpecWithRun) {
+    return `${retrySpecWithRun(run.id)}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
+  }
+  if (asked.status !== "waiting" && asked.status !== "running") {
+    // A finished unscoped spec may no longer have the input that named a run.
+    const active =
+      asked.workerRunId || !WORKER_SPEC_TOOLS.includes(asked.tool)
+        ? await claimActiveRun(run, calledBy)
+        : run;
+    const delegated = await answerForWorker(userId, asked, active.agentId);
+    const told = answered(asked, request, delegated);
     const task = delegated
-      ? await taskContext(run, (id) => findRun(userId, id))
+      ? await taskContext(active, (id) => findRun(userId, id))
       : "";
-    return withApprovalContext(told, run, delegated, task, request);
+    if (told)
+      return withApprovalContext(told, active, delegated, task, request);
   }
   const waiting = {
     state: "asks",
     lastWords: waitingFor(request),
     ...(requestOf(run) !== request && { toldAt: null }),
     workerTurn: null,
+    ...(agentId && { agentId }),
   } as const;
   // What it asked the owner before is no question any more: it went on by itself.
   const isNoted = await changeRunWith(run, HEARD, waiting, (transaction) =>
@@ -160,15 +187,20 @@ async function waits(
  * do. The next look carries it out, for the commit that the queue noted for
  * this reader, and while its author's run still waits for it.
  */
-async function verdict(reader: Run, said: Report & { words: string }) {
+async function verdict(
+  reader: Run,
+  said: Report & { words: string },
+  calledBy: ToolContext["calledBy"],
+) {
   const { is, words } = said;
   if (said.pullRequest !== undefined) {
     throw new ToolError("invalid_input", "A reader names no pull request.");
   }
-  if (is === "question") return needsOwner(reader, words).then(() => STOP);
+  const run = await claimActiveRun(reader, calledBy);
+  if (is === "question") return needsOwner(run, words).then(() => STOP);
   const found = { report: words, toldAt: null };
-  await end(reader, is === "done" ? "done" : "failed", new Date(), found);
-  lookSoon(reader.userId);
+  await end(run, is === "done" ? "done" : "failed", new Date(), found);
+  lookSoon(run.userId);
   return "Noted. You can stop now.";
 }
 
@@ -178,15 +210,15 @@ export async function report(
   said: Report,
 ): Promise<string> {
   const { run: id, is, words, pullRequest } = said;
-  const run = await runOf(context, id);
-  if (is === "waiting") return waits(run, said, context.calledBy);
+  if (is === "waiting") return waits(context, said);
   if (words === undefined || said.request !== undefined) {
     throw new ToolError(
       "invalid_input",
       "Say it in words, and name a request only when you wait for one.",
     );
   }
-  if (run.reads) return verdict(run, { ...said, words });
+  let run = await runOf(context, id);
+  if (run.reads) return verdict(run, { ...said, words }, context.calledBy);
   const { userId, issueId } = run;
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
@@ -210,8 +242,10 @@ export async function report(
     lookSoon(userId);
     return "Noted. The approval was taken back. You can stop now.";
   };
-  if (withdrawn && candidate && repoOf(candidate))
+  if (withdrawn && candidate && repoOf(candidate)) {
+    run = await claimActiveRun(run, context.calledBy);
     return stopWithPull(candidate);
+  }
   if (pullRequest !== undefined && !(repo && isIn(repo, pullRequest))) {
     throw new ToolError(
       "invalid_input",
@@ -251,6 +285,7 @@ export async function report(
       "The pull request has to go into the repo's main branch, from a branch of the repo itself.",
     );
   }
+  run = await claimActiveRun(run, context.calledBy);
   if (is === "question") {
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
@@ -332,6 +367,7 @@ export async function addTask(
   const { title, description } = task;
   const { teamId } = own;
   const wanted = { title, description, teamId, projectId: plan };
+  await claimActiveRun(run, context.calledBy);
   const issue = await addIssue(userId, wanted).catch(leftToDo);
   const yes = (await approvals(userId)).get(run.issueId);
   const starts = yes?.addedByRunId === null && issue.plan === plan;
@@ -371,8 +407,10 @@ export async function raiseLabels(
   if (!difficulty && !sensitive)
     throw new ToolError("invalid_input", "Say which difficulty or Sensitive.");
   const pools = modelPools(await readSettings(run.userId));
+  const { calledBy } = context;
   const raised = await raiseRunLabels(
     run,
+    calledBy && "agentId" in calledBy ? calledBy.agentId : undefined,
     (saved, approved) =>
       raiseRouting(saved, { difficulty, sensitive }, approved),
     (model, current, routing) =>

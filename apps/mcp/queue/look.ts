@@ -6,6 +6,7 @@ import {
   answerForWorker,
   askedOf,
   keepWorkerReceipt,
+  recoverWorkerApprovals,
 } from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
@@ -90,6 +91,7 @@ import {
   hasCurrentYes,
   isBlocked,
   NEVER_MAIN,
+  retrySpecWithRun,
   stamp,
   taskContext,
   textFor,
@@ -350,8 +352,12 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   const { userId, workerRun } = run;
   if (!workerRun) return;
   const asked = await askedOf(userId, request);
+  if (asked?.workerRunId && asked.workerRunId !== run.id) return;
+  const retry = asked?.retrySpecWithRun && asked.agentId === run.agentId;
   const delegated = await answerForWorker(userId, asked, run.agentId);
-  const text = answered(asked, request, delegated);
+  const text = retry
+    ? retrySpecWithRun(run.id)
+    : answered(asked, request, delegated);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
   const sendingAt = new Date(Math.max(now.getTime(), Date.now()));
@@ -533,7 +539,7 @@ async function begin(
       failed[0],
     );
     if (!choice) return "waiting";
-    specs ??= noteOnSpecs(userId, picked.repo);
+    specs ??= noteOnSpecs(userId, picked.repo, id);
     inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
     const [note, pullRequest] = await Promise.all([specs, inheritedPull]);
     const run = {
@@ -714,6 +720,12 @@ export async function look(userId: string, now: Date): Promise<void> {
   for (const listed of await listRuns(userId, now)) {
     try {
       if (isSending(listed, now)) continue;
+      if (
+        listed.agentId &&
+        (listed.state === "works" || listed.state === "asks")
+      ) {
+        await recoverWorkerApprovals(userId, listed.agentId);
+      }
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
       if (listed.state === "handoff") {
         await releaseHandoff(listed, now);

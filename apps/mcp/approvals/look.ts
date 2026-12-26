@@ -10,6 +10,7 @@ import {
   readRequest,
   type SavedRequest,
 } from "../db/approvals";
+import { workerRunFor } from "../db/queue";
 import { connectionVersion } from "./connection-version";
 
 /** The calls that wait for the owner. Nothing here answers one: that's `decide.ts`. */
@@ -24,6 +25,18 @@ function isAsShown({ clean }: Tool, input: unknown): boolean {
 }
 
 export type Allowed = FoundTool & { caller: AgentCaller };
+
+/** A live worker run can lift an individual pause for its own request. */
+export async function pausesRequest(
+  caller: AgentCaller,
+  workerRunId?: string | null,
+): Promise<boolean> {
+  if (!caller.isPaused) return false;
+  if (caller.isGloballyPaused || !caller.isIndividuallyPaused || !workerRunId)
+    return true;
+  const run = await workerRunFor(caller.userId, caller.agentId, workerRunId);
+  return !run || run.state === "waits";
+}
 
 /** What still allows a request to run, or undefined when something changed since it was asked. */
 export async function findAllowed(

@@ -175,6 +175,7 @@ const AGENTS = [
     returns_to: "http://localhost:6274",
     approved_at: ago("8 days"),
     allowed_at: ago("8 days"),
+    paused_at: ago("2 hours"),
   },
   {
     id: NEWCOMER,

@@ -14,6 +14,7 @@ import {
   and,
   desc,
   eq,
+  exists,
   getTableColumns,
   gt,
   inArray,
@@ -23,14 +24,17 @@ import {
   notExists,
   or,
   type SQL,
+  type SQLWrapper,
   sql,
 } from "drizzle-orm";
+import { WORKER_RUN_TOOLS, WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { settings } from "../server/settings";
 import { db } from "./client";
 import { hasRunWaitingFor } from "./queue";
 import { activity } from "./schema/activity";
 import { agents, pauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
+import { runs } from "./schema/queue";
 
 /** Somebody who looks at their phone a few times a day has seen it by then. */
 export const HOURS_TO_DECIDE = 24;
@@ -54,9 +58,17 @@ export interface AskedCall {
   readonly tool: string;
   readonly input: unknown;
   readonly connection: string;
+  readonly workerRunId?: string | null | undefined;
 }
 
 type Row = typeof approvals.$inferSelect;
+
+const callFields = {
+  userId: approvals.userId,
+  agentId: approvals.agentId,
+  tool: approvals.tool,
+  id: approvals.id,
+};
 
 const ago = (amount: number, unit: "minutes" | "hours" | "days") =>
   sql`now() - ${`${amount} ${unit}`}::interval`;
@@ -83,8 +95,30 @@ const now = sql`now()`;
 
 const key = () => settings().KEY_ENCRYPTION_KEY;
 
-const open = (row: Row, what: What, sealed: string): unknown =>
-  JSON.parse(unseal(key(), labelOf(row, what), sealed));
+const liveWorkerRun = (
+  userId: string,
+  agentId: string | SQLWrapper,
+  runId: string | SQLWrapper,
+) =>
+  exists(
+    db()
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.id, runId),
+          eq(runs.userId, userId),
+          or(isNull(runs.agentId), eq(runs.agentId, agentId)),
+          inArray(runs.state, ["works", "asks"]),
+        ),
+      ),
+  );
+
+const open = (
+  row: Pick<Row, "userId" | "agentId" | "tool" | "id">,
+  what: What,
+  sealed: string,
+): unknown => JSON.parse(unseal(key(), labelOf(row, what), sealed));
 
 /** The same for the same call, whatever the order of its values. */
 function digestOf({
@@ -138,18 +172,37 @@ interface SameRequest {
   readonly isNew?: boolean;
 }
 
+type ComparedCall = Pick<
+  AskedCall,
+  "userId" | "agentId" | "tool" | "input" | "workerRunId"
+>;
+
 /** A request for the same call that the agent has no final answer to yet. */
 async function findSame(
   database: Pick<ReturnType<typeof db>, "select">,
-  call: Pick<AskedCall, "agentId" | "tool" | "input">,
-): Promise<SameRequest | undefined> {
+  call: ComparedCall,
+) {
+  const { userId, agentId, tool, workerRunId } = call;
+  // Queue writes already include the run in the digest, even before workerRunId existed.
+  const comparesRun = WORKER_SPEC_TOOLS.includes(tool);
+  const scope = comparesRun ? workerRunId : undefined;
   const [same] = await database
-    .select({ id: approvals.id, status: approvals.status })
+    .select({
+      id: approvals.id,
+      status: approvals.status,
+      workerRunId: approvals.workerRunId,
+    })
     .from(approvals)
     .where(
       and(
-        eq(approvals.agentId, call.agentId),
+        eq(approvals.userId, userId),
+        eq(approvals.agentId, agentId),
         eq(approvals.digest, digestOf(call)),
+        scope
+          ? eq(approvals.workerRunId, scope)
+          : comparesRun
+            ? isNull(approvals.workerRunId)
+            : undefined,
         isNull(approvals.fetchedAt),
         gt(approvals.changedAt, ago(HOURS_KEPT, "hours")),
       ),
@@ -159,9 +212,37 @@ async function findSame(
   return same;
 }
 
-export const findRequestFor = (
-  call: Pick<AskedCall, "agentId" | "tool" | "input">,
-) => findSame(db(), call);
+/** The verified run also lets a paused worker pick up a reply saved before run scoping. */
+async function bindWorkerRun(
+  database: Pick<ReturnType<typeof db>, "update">,
+  call: ComparedCall,
+  same: SameRequest & { workerRunId: string | null },
+) {
+  const { userId, agentId, tool, workerRunId } = call;
+  if (
+    !workerRunId ||
+    same.workerRunId !== null ||
+    !WORKER_RUN_TOOLS.includes(tool)
+  )
+    return;
+  await database
+    .update(approvals)
+    .set({ workerRunId })
+    .where(
+      and(
+        eq(approvals.id, same.id),
+        isNull(approvals.workerRunId),
+        liveWorkerRun(userId, agentId, workerRunId),
+      ),
+    );
+}
+
+export async function findRequestFor(call: ComparedCall) {
+  const database = db();
+  const same = await findSame(database, call);
+  if (same) await bindWorkerRun(database, call, same);
+  return same;
+}
 
 /**
  * Saves a call, or finds the request that it repeats. Undefined when the agent
@@ -172,8 +253,17 @@ export async function saveRequest(
   call: AskedCall,
   asks?: ServiceAsks,
 ): Promise<SameRequest | undefined> {
-  const { userId, agentId, service, tool, input, connection } = call;
-  const row = { id: randomUUID(), userId, agentId, service, tool, connection };
+  const { userId, agentId, service, tool, input, connection, workerRunId } =
+    call;
+  const row = {
+    id: randomUUID(),
+    userId,
+    agentId,
+    service,
+    tool,
+    connection,
+    workerRunId,
+  };
   const encryptedInput = seal(
     key(),
     labelOf(row, "input"),
@@ -191,7 +281,10 @@ export async function saveRequest(
       throw new ToolError("not_allowed", "The owner disconnected this agent.");
     }
     const same = await findSame(transaction, call);
-    if (same) return same;
+    if (same) {
+      await bindWorkerRun(transaction, call, same);
+      return same;
+    }
     const waiting = await transaction.$count(
       approvals,
       and(eq(approvals.agentId, agentId), isWaiting),
@@ -328,26 +421,126 @@ export async function readRequest(
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+type SealedCall = Pick<
+  Row,
+  "userId" | "agentId" | "tool" | "id" | "encryptedInput"
+>;
+
+function savedWorkerRun(row: SealedCall): string | undefined {
+  if (!row.encryptedInput) return;
+  const { run } = Object(open(row, "input", row.encryptedInput));
+  if (typeof run === "string" && UUID.test(run)) return run.toLowerCase();
+}
+
+/** Older pending writes can be recovered for the first day after worker approvals start storing run IDs. */
+export async function recoverWorkerApprovals(
+  userId: string,
+  agentId: string,
+  database: Pick<ReturnType<typeof db>, "select" | "update"> = db(),
+): Promise<void> {
+  const saved = await database
+    .select({ ...callFields, encryptedInput: approvals.encryptedInput })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.userId, userId),
+        eq(approvals.agentId, agentId),
+        isNull(approvals.workerRunId),
+        inArray(approvals.tool, WORKER_RUN_TOOLS),
+        isWaiting,
+      ),
+    );
+  for (const call of saved) {
+    const run = savedWorkerRun(call);
+    if (!run) continue;
+    await database
+      .update(approvals)
+      .set({ workerRunId: run })
+      .where(
+        and(
+          eq(approvals.id, call.id),
+          isNull(approvals.workerRunId),
+          isWaiting,
+          exists(
+            database
+              .select({ id: runs.id })
+              .from(runs)
+              .where(
+                and(
+                  eq(runs.id, run),
+                  eq(runs.userId, userId),
+                  eq(runs.agentId, agentId),
+                  inArray(runs.state, ["works", "asks"]),
+                ),
+              ),
+          ),
+        ),
+      );
+  }
+}
+
 /**
  * Where one of this owner's requests stands, which tool it's for and which
  * agent asked. Nothing of what the call says or what came of it. Undefined
  * when they have none with this ID.
  */
-export async function findAsked(userId: string, id: string) {
+export async function findAsked(
+  userId: string,
+  id: string,
+  forRun?: string,
+): Promise<
+  | {
+      status: ApprovalStatus;
+      tool: string;
+      agentId: string;
+      workerRunId: string | null;
+      delegatedActivityId: string | null;
+      changedAt: Date;
+      hasResult: boolean;
+      unscopedSpec: boolean;
+      individuallyPaused: boolean;
+    }
+  | undefined
+> {
   if (!UUID.test(id)) return undefined;
-  const { status, tool, agentId, delegatedActivityId, changedAt } = approvals;
+  const { status, workerRunId, encryptedInput } = approvals;
+  const specTool = inArray(approvals.tool, WORKER_SPEC_TOOLS);
   const [row] = await db()
     .select({
+      ...callFields,
       status,
-      tool,
-      agentId,
-      delegatedActivityId,
-      changedAt,
+      workerRunId,
+      pausedAt: agents.pausedAt,
+      delegatedActivityId: approvals.delegatedActivityId,
+      changedAt: approvals.changedAt,
       hasResult: sql<boolean>`${approvals.encryptedResult} is not null`,
+      encryptedInput: sql<
+        string | null
+      >`case when ${workerRunId} is null and (${specTool} or (${forRun !== undefined} and ${inArray(approvals.tool, WORKER_RUN_TOOLS)})) then ${encryptedInput} end`,
     })
     .from(approvals)
+    .innerJoin(agents, eq(agents.id, approvals.agentId))
     .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
-  return row;
+  if (!row) return undefined;
+  const run = row.workerRunId ?? savedWorkerRun(row);
+  if (forRun !== undefined) {
+    if (
+      (run || WORKER_RUN_TOOLS.includes(row.tool)) &&
+      run !== forRun.toLowerCase()
+    )
+      return undefined;
+  }
+  return {
+    status: row.status,
+    tool: row.tool,
+    agentId: row.agentId,
+    workerRunId: row.workerRunId,
+    delegatedActivityId: row.delegatedActivityId,
+    changedAt: row.changedAt,
+    hasResult: row.hasResult,
+    unscopedSpec: !run && WORKER_SPEC_TOOLS.includes(row.tool),
+    individuallyPaused: row.pausedAt !== null,
+  };
 }
 
 /** Keeps the outcome available to its original requester after the worker is told. */
@@ -443,7 +636,11 @@ export const startRequest = (
     id,
     encryptedQuestion,
     revision,
-  }: Pick<SavedRequest, "userId" | "id" | "encryptedQuestion"> & {
+    workerRunId,
+  }: Pick<
+    SavedRequest,
+    "userId" | "id" | "encryptedQuestion" | "workerRunId"
+  > & {
     revision?: string;
   },
   database?: Pick<ReturnType<typeof db>, "update">,
@@ -458,7 +655,19 @@ export const startRequest = (
       revision === undefined
         ? undefined
         : sql`${approvals.changedAt} = ${revision}::timestamptz`,
+      sql`${approvals.workerRunId} is not distinct from ${workerRunId ?? null}::uuid`,
       notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
+      or(
+        notExists(
+          db()
+            .select({ id: agents.id })
+            .from(agents)
+            .where(
+              and(eq(agents.id, approvals.agentId), isNotNull(agents.pausedAt)),
+            ),
+        ),
+        liveWorkerRun(userId, approvals.agentId, approvals.workerRunId),
+      ),
     ),
     database,
   );
@@ -512,6 +721,8 @@ export async function finishRequest(
 export async function fetchAnswer(
   agentId: string,
   id: string,
+  workerRunId?: string,
+  onlyWorker = false,
 ): Promise<
   | {
       status: ApprovalStatus;
@@ -524,7 +735,18 @@ export async function fetchAnswer(
   const [row] = await db()
     .select()
     .from(approvals)
-    .where(and(eq(approvals.id, id), eq(approvals.agentId, agentId)));
+    .where(
+      and(
+        eq(approvals.id, id),
+        eq(approvals.agentId, agentId),
+        workerRunId
+          ? or(
+              eq(approvals.workerRunId, workerRunId),
+              onlyWorker ? undefined : isNull(approvals.workerRunId),
+            )
+          : undefined,
+      ),
+    );
   if (!row) return undefined;
   const { status, fetchedAt } = row;
   if (!fetchedAt && status !== "waiting" && status !== "running") {

@@ -16,7 +16,7 @@ export const SIGN_INS = [
   "homeConnection",
   /** An agent on a machine that the owner hasn't allowed yet. */
   "waiting",
-  /** An agent that's allowed, while the owner has paused all agents. */
+  /** An allowed agent whose tool access the owner has paused. */
   "paused",
   /** An agent that's allowed. */
   "allowed",

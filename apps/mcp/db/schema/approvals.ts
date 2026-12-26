@@ -27,6 +27,8 @@ export const approvals = pgTable(
       .references(() => agents.id),
     service: text("service").$type<Service | OwnPart>().notNull(),
     tool: text("tool").notNull(),
+    /** The open queue run that authorized this CLI worker call. */
+    workerRunId: uuid("worker_run_id"),
     /** Tells the same call from another one, and says nothing about what it was. */
     digest: text("digest").notNull(),
     /** Which connection it was asked for: see `connectionVersion`. */
