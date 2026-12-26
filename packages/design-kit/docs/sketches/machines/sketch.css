@@ -13,7 +13,10 @@ body {
 
 .machines-shell .scroll,
 .machine-rail,
-.install-code pre {
+.install-code pre,
+.ls-overlay,
+.ls-pop,
+.ls-menu {
   overscroll-behavior: none;
 }
 
@@ -50,7 +53,7 @@ body {
   border-radius: 0;
 }
 
-.machine-content .ls-lrow + .ls-lrow {
+.machine-entry + .machine-entry {
   border-top: var(--hairline) solid var(--border-panel);
 }
 
@@ -66,7 +69,8 @@ body {
   color: var(--success);
 }
 
-.machine-content .ls-lrow .main {
+.machine-content .ls-lrow :is(.main, .t, .s) {
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
@@ -82,6 +86,47 @@ body {
 .machine-state {
   color: var(--text-muted);
   font: var(--text-caption);
+}
+
+.cordon-warning {
+  margin-bottom: var(--space-12);
+}
+
+.worker-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-16);
+  row-gap: var(--space-4);
+  padding: 0 var(--space-12) var(--space-12) calc(128px + 2 * var(--space-12));
+  color: var(--text-muted);
+  font: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+
+.worker-detail p {
+  flex-basis: 100%;
+}
+
+.worker-places strong {
+  color: var(--text);
+  font-weight: 550;
+}
+
+.worker-checkpoints {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--warning-text);
+}
+
+.stuck .worker-checkpoints,
+.stuck .machine-state {
+  color: var(--danger-text);
+}
+
+.draining .machine-state {
+  color: var(--warning-text);
 }
 
 .install-body,
@@ -110,14 +155,18 @@ body {
   color: var(--accent);
 }
 
-.install-time circle {
+.machine-ring {
+  flex: none;
+}
+
+.machine-ring circle {
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
 }
 
-.install-time .ring-track {
-  stroke: var(--accent-tint);
+.machine-ring .ring-track {
+  stroke: color-mix(in srgb, currentColor 22%, transparent);
 }
 
 .install-code {
@@ -170,6 +219,10 @@ body {
 }
 
 @media (width <= 1024px) {
+  .worker-detail {
+    padding-left: calc(112px + var(--space-12) + var(--space-8));
+  }
+
   .machine-content .ls-lrow {
     grid-template-columns: 112px minmax(0, 1fr) max-content;
     gap: var(--space-8);
@@ -190,8 +243,12 @@ body {
     margin-bottom: var(--space-8);
   }
 
+  .worker-detail {
+    padding-left: var(--space-12);
+  }
+
   .machine-content .ls-lrow {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
     gap: var(--space-4) var(--space-8);
     align-items: center;
     padding-block: var(--space-8);
@@ -201,12 +258,15 @@ body {
     grid-area: 1 / 1;
   }
 
-  .machine-content .ls-lrow .main {
-    grid-area: 2 / 1;
+  .machine-content .ls-lrow :is(.main, .t, .s) {
+    white-space: normal;
+    grid-area: 2 / 1 / auto / -1;
   }
 
   .machine-content .ls-lrow .trail {
     grid-area: 1 / 2;
+    min-width: 0;
+    text-align: right;
   }
 
   .ls-lrow .ls-btn,
