@@ -1087,19 +1087,23 @@ test("pickup records the two pool keys, the defaults and the scan", async () => 
 
 test("a press approves the labels shown, and only a new owner yes can remove Sensitive", async () => {
   const task = issue("Fix permissions on the gate");
-  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
   await app.saveSettings(OWNER, { models: [] });
   const request = await app.askToStart(OWNER, PICKED.id);
   const { seen } = await decisionOf(request);
-  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+  task.labels = { nodes: [taskLabels.standard, taskLabels.sensitive] };
   expect(await app.answer(OWNER, request, seen ?? "", { answer: "yes" })).toBe(
     "changed",
   );
-  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
   expect(await say(request, "yes")).toBe("done");
 
-  task.labels = { nodes: [taskLabels.light] };
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
   await app.saveSettings(OWNER, { models: ["big", "small"] });
+  await look();
+  expect(await runs()).toEqual([]);
+
+  task.labels = { nodes: [taskLabels.light] };
   await look();
   expect(await runs()).toEqual([]);
   const [plan] = await app.plansOf(OWNER);
@@ -1107,7 +1111,7 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
     plan?.tasks.find((line) => line.task === task.identifier),
   ).toMatchObject({
     is: "no yes",
-    labels: { risk: "Sensitive" },
+    labels: { difficulty: "Hard", risk: "Sensitive" },
   });
   const lower = await app.askToStart(OWNER, PICKED.id);
   const { shown } = await decisionOf(lower);
