@@ -23,6 +23,12 @@ export function outcomeOf(decision: Decision): Outcome {
   const said = saidOf(decision);
   const { status, saved, ending } = decision;
   switch (status) {
+    case "recorded":
+      return {
+        text: "No answer needed.",
+        tone: "neutral",
+        short: "No answer needed",
+      };
     case "done": {
       // Nothing came of a no, nor of an answer that only tells the agent something.
       const isPlain =

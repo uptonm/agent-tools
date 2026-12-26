@@ -5,12 +5,14 @@ import {
   findRun,
   type Run,
   type RunChange,
+  type RunRead,
   type RunState,
   stopping,
   type Transaction,
   withWorkingRun,
 } from "../db/queue";
 import { askIn, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
+import { notify } from "../notify/notify";
 import { workersOf } from "../workers";
 import { complete, putBack } from "./linear";
 import { stamp, withWords } from "./text";
@@ -24,6 +26,7 @@ export const writeWorker = (
 /** Their entries in `decision-kinds.ts`. */
 export const START_PLAN = "start-plan";
 export const RUN_ASKS = "run-asks";
+export const WORKER_UPDATE = "worker-update";
 export const FAILED_TWICE = "task-failed-twice";
 export const READ_TWICE = "read-twice";
 export const PLAN_PAUSED = "plan-paused";
@@ -81,17 +84,27 @@ export async function putToOwner(
   words: string,
   notice: { readonly title: string; readonly text: string },
   also?: (transaction: Transaction) => Promise<void>,
+  asRead?: RunRead,
 ): Promise<boolean> {
   const { userId, id } = run;
-  const asks = { state: "asks", question: words, answer: null } as const;
+  const asks = {
+    state: "asks",
+    question: words,
+    answer: null,
+    lastWords: kind,
+    workerTurn: { kind: "question" },
+  } as const;
   let tell: (() => void) | undefined;
   const isChanged = await changeRunWith(
-    ...([run, from, { ...asks, lastWords: kind }] as const),
+    run,
+    from,
+    asks,
     async (transaction) => {
       await endQuestions(run, transaction);
       await also?.(transaction);
       tell = await askIn(transaction, userId, { kind, about: id, notice });
     },
+    asRead,
   );
   tell?.();
   return isChanged;
@@ -111,6 +124,13 @@ export const MOST_TRIES = 2;
 
 /** The page that a notification about the queue opens. */
 export const TASKS = "/tasks";
+export const HOUR_MS = 3_600_000;
+export const QUIET_WORKER = "Its worker has been quiet for an hour.";
+
+/** A Tasks notice about a worker, without an Approvals entry. */
+export function tellWorker({ userId, task }: Run, text: string) {
+  notify(userId, async () => ({ title: `Task: ${task}`, text, path: TASKS }));
+}
 
 /** With these, whatever a run was sent to said a clear no, and says the same next time. Anything else may pass. */
 export const CLEAR_NO = [
@@ -183,8 +203,23 @@ export const unreviewedReportOf = (run: Run) =>
  * place is free, and the task is no failed try. The words are the worker's.
  * An answer to an earlier question goes: it was never one to this.
  */
-export async function needsOwner(run: Run, words: string): Promise<void> {
-  await putToOwner(run, ["works", "asks"], RUN_ASKS, words, {
-    ...{ title: `Question: ${run.task}`, text: "Its worker waits for you." },
-  });
+export async function needsOwner(
+  run: Run,
+  words: string,
+  observed = false,
+): Promise<void> {
+  const notice = {
+    title: `Question: ${run.task}`,
+    text: "Its worker waits for you.",
+  };
+  const from = observed ? [run.state] : (["works", "asks"] as const);
+  await putToOwner(
+    run,
+    from,
+    RUN_ASKS,
+    words,
+    notice,
+    undefined,
+    observed ? run : undefined,
+  );
 }

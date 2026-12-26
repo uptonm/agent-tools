@@ -1,5 +1,5 @@
 {
-  "id": "c82c9cd1-5bcb-4010-9dd1-073cb91135d2",
+  "id": "9b8422ed-c62f-4326-9af8-2d765020d1dd",
   "prevId": "a3575ec6-1136-44b0-ac06-56de7a51090c",
   "version": "7",
   "dialect": "postgresql",
@@ -409,12 +409,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "paused_at": {
-          "name": "paused_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "last_seen_at": {
           "name": "last_seen_at",
           "type": "timestamp with time zone",
@@ -555,12 +549,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "worker_run_id": {
-          "name": "worker_run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         },
         "digest": {
           "name": "digest",
@@ -971,6 +959,12 @@
         },
         "encrypted_ending": {
           "name": "encrypted_ending",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encrypted_context": {
+          "name": "encrypted_context",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -2024,6 +2018,12 @@
         "last_words": {
           "name": "last_words",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "worker_turn": {
+          "name": "worker_turn",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

@@ -158,6 +158,7 @@ async function waits(context: ToolContext, said: Report): Promise<string> {
   const waiting = {
     state: "asks",
     lastWords: waitingFor(request),
+    workerTurn: null,
     ...(agentId && { agentId }),
   } as const;
   // What it asked the owner before is no question any more: it went on by itself.
@@ -284,6 +285,7 @@ export async function report(
     const reported = {
       ...left,
       state,
+      workerTurn: null,
       ...(is === "failed" && { lastWords: REPORTED_FAILED }),
     } as const;
     const saved =
