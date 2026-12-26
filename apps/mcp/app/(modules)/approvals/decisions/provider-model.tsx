@@ -1,28 +1,7 @@
 import { BrandMark, Icon } from "@agent-tools/design-kit";
+import { providerOf } from "../../../../design/worker-provider";
 import { Name } from "../../../untrusted";
 import styles from "./one.module.css";
-
-const marks = {
-  claude: "claudecode-color",
-  claudeagent: "claudecode-color",
-  claudecode: "claudecode-color",
-  codex: "codex-color",
-  cursor: "cursor",
-  grok: "grok",
-  grokbuild: "grok",
-  opencode: "opencode",
-  antigravity: "antigravity-color",
-} as const;
-
-function markFor(provider: string | undefined) {
-  const key = provider
-    ?.toLowerCase()
-    .replace(/-workers$/, "")
-    .replace(/[^a-z0-9]/g, "");
-  return key && Object.hasOwn(marks, key)
-    ? marks[key as keyof typeof marks]
-    : undefined;
-}
 
 export function ProviderModel({
   name,
@@ -34,15 +13,22 @@ export function ProviderModel({
   provider?: string | undefined;
 }) {
   const [instance, model] = (modelId ?? name).split("/", 2);
-  const mark = markFor(provider) ?? markFor(model ? instance : undefined);
+  const fromId = providerOf(
+    model ? (instance?.replace(/-workers$/iu, "") ?? "") : "",
+  );
+  const source = fromId.mark
+    ? fromId
+    : providerOf(
+        provider?.replace(/-workers$/iu, "").replaceAll(" ", "") ?? "",
+      );
   return (
     <span className={styles.model}>
-      {mark ? (
+      {source.mark ? (
         <BrandMark
-          src={`/logos/providers/${mark}.svg`}
-          name={!provider ? instance : undefined}
+          src={`/logos/providers/${source.mark}.svg`}
+          name={source.name}
           size={14}
-          mono={!mark.endsWith("-color")}
+          mono={source.mono}
         />
       ) : (
         <Icon name="bot" size={14} />

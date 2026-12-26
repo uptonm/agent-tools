@@ -68,3 +68,56 @@
 .model > :last-child {
   min-width: 0;
 }
+
+.reply,
+.replies {
+  display: grid;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+.replies {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.replies > label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-8);
+  background: var(--bg-panel);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.replies > label:has(input:checked) {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: -1px;
+}
+
+.replies input {
+  flex: none;
+}
+
+.replyFooter,
+.updateFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+}
+
+.replyFooter > p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.replyFooter > p > svg {
+  flex: none;
+}

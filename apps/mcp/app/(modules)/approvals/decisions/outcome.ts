@@ -1,5 +1,7 @@
 import type { InlineAlertProps } from "@agent-tools/design-kit";
+import type { Shown } from "../../../../decisions/kind";
 import type { Decision } from "../../../../decisions/look";
+import { RUN_ASKS, START_PLAN } from "../../../../queue/runs";
 import { lengthOf } from "../../../../server/time";
 import { viewOf, wordsOf } from "./views";
 
@@ -9,6 +11,25 @@ export function saidOf({ kind, saved }: Pick<Decision, "kind" | "saved">) {
   if (saved?.answer === "late") return "Nobody answered";
   if (saved?.answer === "drop") return "You dropped this";
   return saved?.answer === "no" ? saidNo : saidYes;
+}
+
+export function recordedAnswer({ kind, saved, context }: Decision) {
+  if (kind !== RUN_ASKS && kind !== START_PLAN && kind !== "message-question") {
+    return undefined;
+  }
+  if (saved?.answer === "no") {
+    return (
+      saved.words ??
+      (viewOf(kind).question ? "No written reply" : wordsOf(kind).no)
+    );
+  }
+  if (saved?.answer === "yes") return wordsOf(kind).yes;
+  if (saved?.answer === "choice") {
+    const choice = (context as Shown | undefined)?.choices?.find(
+      ({ value }) => value === saved.words,
+    );
+    return choice?.words ?? choice?.label ?? wordsOf(kind).choose;
+  }
 }
 
 interface Outcome {
@@ -25,11 +46,14 @@ export function outcomeOf(decision: Decision): Outcome {
   switch (status) {
     case "recorded":
       return {
-        text: "No answer needed.",
+        text: "No decision needed.",
         tone: "neutral",
-        short: "No answer needed",
+        short: "No decision needed",
       };
     case "done": {
+      if (viewOf(decision.kind).question) {
+        return { text: "Answer sent.", tone: "success", short: "Answer sent" };
+      }
       // Nothing came of a no, nor of an answer that only tells the agent something.
       const isPlain =
         saved?.answer === "no" || Boolean(viewOf(decision.kind).onlyTells);

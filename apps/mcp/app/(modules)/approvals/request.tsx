@@ -522,9 +522,11 @@ async function Ended({
     >
       {!delegated &&
         ["done", "denied", "running", "unknown"].includes(status) && (
-          <p className="ls-help">
-            {wasDelegated ? "Answered for you" : "Answered by you"}
-          </p>
+          <TitledCard
+            title={wasDelegated ? "Answered for you" : "Answered by you"}
+          >
+            {status === "denied" ? "Deny" : "Approve"}
+          </TitledCard>
         )}
       {ending?.ok === false ? (
         <InlineAlert tone="danger" title="Approved, but it didn't work:">
