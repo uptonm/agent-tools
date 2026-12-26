@@ -1,5 +1,6 @@
 import { findAsked, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
+import { findSignInOf } from "../db/sign-ins";
 
 export { recoverWorkerApprovals } from "../db/approvals";
 
@@ -26,5 +27,11 @@ export async function askedOf(
 ): Promise<Asked | undefined> {
   // One that ran out counts as that from now on.
   await tidyRequests();
-  return findAsked(userId, request, forRun);
+  const found = await findAsked(userId, request, forRun);
+  if (!found) return undefined;
+  const { unscopedSpecWait, ...asked } = found;
+  const retrySpecWithRun =
+    unscopedSpecWait &&
+    (await findSignInOf(userId, asked.agentId)) !== undefined;
+  return { ...asked, retrySpecWithRun };
 }

@@ -34,7 +34,6 @@ import { activity } from "./schema/activity";
 import { agents, pauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
 import { runs } from "./schema/queue";
-import { agentSignIns } from "./schema/sign-ins";
 
 /** Somebody who looks at their phone a few times a day has seen it by then. */
 export const HOURS_TO_DECIDE = 24;
@@ -481,7 +480,7 @@ export async function findAsked(
       tool: string;
       agentId: string;
       workerRunId: string | null;
-      retrySpecWithRun: boolean;
+      unscopedSpecWait: boolean;
     }
   | undefined
 > {
@@ -493,17 +492,6 @@ export async function findAsked(
       ...callFields,
       status,
       workerRunId,
-      cliSignIn: exists(
-        db()
-          .select({ id: agentSignIns.agentId })
-          .from(agentSignIns)
-          .where(
-            and(
-              eq(agentSignIns.userId, approvals.userId),
-              eq(agentSignIns.agentId, approvals.agentId),
-            ),
-          ),
-      ),
       encryptedInput: sql<
         string | null
       >`case when ${workerRunId} is null and (${specTool} or (${forRun !== undefined} and ${inArray(approvals.tool, WORKER_RUN_TOOLS)})) then ${encryptedInput} end`,
@@ -524,11 +512,8 @@ export async function findAsked(
     tool: row.tool,
     agentId: row.agentId,
     workerRunId: row.workerRunId,
-    retrySpecWithRun:
-      row.status === "waiting" &&
-      row.cliSignIn === true &&
-      !run &&
-      WORKER_SPEC_TOOLS.includes(row.tool),
+    unscopedSpecWait:
+      row.status === "waiting" && !run && WORKER_SPEC_TOOLS.includes(row.tool),
   };
 }
 
