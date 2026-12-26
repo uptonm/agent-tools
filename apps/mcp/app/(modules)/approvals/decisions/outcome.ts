@@ -1,6 +1,7 @@
 import type { InlineAlertProps } from "@agent-tools/design-kit";
 import type { Shown } from "../../../../decisions/kind";
 import type { Decision } from "../../../../decisions/look";
+import { RUN_ASKS, START_PLAN } from "../../../../queue/runs";
 import { lengthOf } from "../../../../server/time";
 import { viewOf, wordsOf } from "./views";
 
@@ -13,6 +14,9 @@ export function saidOf({ kind, saved }: Pick<Decision, "kind" | "saved">) {
 }
 
 export function recordedAnswer({ kind, saved, context }: Decision) {
+  if (kind !== RUN_ASKS && kind !== START_PLAN && kind !== "message-question") {
+    return undefined;
+  }
   if (saved?.answer === "no") {
     return (
       saved.words ??
