@@ -16,17 +16,21 @@ import {
   taskIdentifierPrefix,
 } from "@agent-tools/linear/tasks";
 import { type CSSProperties, Fragment, type ReactNode } from "react";
+import { ProviderMark, providerOf } from "../../../design/worker-provider";
 import type {
   PlanLine,
   RunLine,
   Standing,
   TaskLine,
 } from "../../../queue/overview";
+import { providerOf as modelProvider } from "../../../queue/selection";
 import { shortDayOf } from "../../../server/time";
 import { TaskLabels } from "../../task-labels";
 import { Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import { taskAddress } from "./task-address";
+import { TaskTab } from "./task-controls";
+import controls from "./task-controls.module.css";
 import { TaskHeaders } from "./task-headers";
 import styles from "./task-list.module.css";
 import {
@@ -96,6 +100,7 @@ export function TypeChip({ kind }: { kind: keyof typeof types }) {
   return (
     <span
       className={styles.type}
+      data-kind={kind}
       style={{ "--type-color": color } as CSSProperties}
     >
       <Icon name={icon} size={12} />
@@ -184,18 +189,27 @@ const reasons = {
   retry: "different provider for the retry",
 };
 
+export function TaskModel({ model }: { model: string }) {
+  return (
+    <span className={styles.model}>
+      <ProviderMark provider={providerOf(modelProvider(model))} />
+      <Name text={model} />
+    </span>
+  );
+}
+
 function ModelChoices({ builder, reviewer }: RowStatus) {
   return (
     <>
       {builder && (
         <span className={styles.modelChoice}>
-          {builder.pool} builder · <Name text={builder.model} /> ·{" "}
+          {builder.pool} builder · <TaskModel model={builder.model} /> ·{" "}
           {reasons[builder.reason]}
         </span>
       )}
       {reviewer && (
         <span className={styles.modelChoice}>
-          {reviewer.pool} reviewer · <Name text={reviewer.model} /> ·{" "}
+          {reviewer.pool} reviewer · <TaskModel model={reviewer.model} /> ·{" "}
           {reasons[reviewer.reason]}
         </span>
       )}
@@ -258,50 +272,51 @@ function Row({
         ? "Read it"
         : undefined;
   return (
-    <>
-      <span className={styles.identity}>
-        {kind === "Epic" && !partial && <Ring {...progress} />}
-        <TypeChip kind={kind} />
-        {kind !== "Epic" && (
-          <StatusIcon size={14} status={status} label={standing} />
-        )}
-        <LinearNumber task={issue.identifier} url={issue.url} />
-      </span>
-      <span className={styles.title}>
+    <span className={styles.content}>
+      <span className={styles.title} title={issue.title}>
         <TextLink href={taskAddress(issue.id, listAddress)} tone="quiet">
           <Name text={issue.title} isWhole />
         </TextLink>
       </span>
-      {kind !== "Epic" && (
-        <span className={styles.labels}>
-          {line?.labels ? (
-            <TaskLabels labels={line.labels} />
-          ) : difficulty || sensitive ? (
-            <>
-              <Badge>{difficulty ?? "Standard"}</Badge>
-              <Badge tone={sensitive ? "danger" : "neutral"}>
-                {sensitive ? "Sensitive" : "Routine"}
-              </Badge>
-            </>
-          ) : (
-            <Badge>
-              {issue.detailsUnavailable || issue.labelsUnavailable
-                ? "Labels unavailable"
-                : "Unlabeled"}
-            </Badge>
-          )}
+      <span className={styles.meta}>
+        <span className={styles.identity}>
+          <TypeChip kind={kind} />
+          <LinearNumber task={issue.identifier} url={issue.url} />
         </span>
-      )}
-      <span
-        className={`${styles.standing}${approval ? ` ${styles.approval}` : ""}`}
-      >
-        {kind === "Epic" ? progressText(progress, partial) : standing}
-        {state === "cordoned" && (
-          <>
-            . <CordonedDestinations machines={line?.cordonedMachines} />
-          </>
+        {kind === "Epic" ? (
+          <span className={styles.progress}>
+            {!partial && <Ring {...progress} />}
+            {progressText(progress, partial)}
+          </span>
+        ) : (
+          <span className={styles.standing} data-state={state}>
+            <StatusIcon size={14} status={status} />
+            <span>
+              {standing}
+              {state === "cordoned" && (
+                <>
+                  . <CordonedDestinations machines={line?.cordonedMachines} />
+                </>
+              )}
+            </span>
+          </span>
         )}
-        {line && kind !== "Epic" && <ModelChoices {...line} />}
+        {kind !== "Epic" && (
+          <span className={styles.labels}>
+            {line?.labels ? (
+              <TaskLabels labels={line.labels} showUnlabeled={false} />
+            ) : difficulty || sensitive ? (
+              <>
+                <Badge>{difficulty ?? "Standard"}</Badge>
+                <Badge tone={sensitive ? "danger" : "neutral"}>
+                  {sensitive ? "Sensitive" : "Routine"}
+                </Badge>
+              </>
+            ) : issue.detailsUnavailable || issue.labelsUnavailable ? (
+              <Badge>Labels unavailable</Badge>
+            ) : null}
+          </span>
+        )}
         {approval && (
           <Button
             href="/approvals"
@@ -313,7 +328,8 @@ function Row({
           </Button>
         )}
       </span>
-    </>
+      {line && kind !== "Epic" && <ModelChoices {...line} />}
+    </span>
   );
 }
 
@@ -514,6 +530,7 @@ export function TaskList({
   const laterPage = Object.values(after).some(Boolean);
   const partial =
     !list || !!(list.incomplete || next?.open || next?.closed || laterPage);
+  const countsArePartial = partial || !!next?.search || numberUnavailable;
   const pages = [
     ...(filter !== "done" && next?.open
       ? [{ kind: "open", token: next.open, label: "Older open tasks" } as const]
@@ -539,26 +556,22 @@ export function TaskList({
   ];
   return (
     <>
-      <div className={styles.tools}>
-        <nav aria-label="Which tasks" className={styles.filters}>
+      <div className={controls.tools}>
+        <nav aria-label="Which tasks" className={controls.segments}>
           {Object.entries(filters).map(([key, label]) => (
-            <Button
+            <TaskTab
               key={key}
-              className={styles.filter}
-              size="sm"
               href={tasksAddress(key as Filter, find, false, after)}
-              aria-current={key === filter ? "page" : undefined}
+              current={key === filter}
+              count={countOf(key as Filter)}
+              countLabel={countsArePartial ? "shown" : undefined}
             >
-              {label}{" "}
-              <span>
-                {countOf(key as Filter)}
-                {(partial || !!next?.search || numberUnavailable) && " shown"}
-              </span>
-            </Button>
+              {label}
+            </TaskTab>
           ))}
         </nav>
         <search>
-          <form className={styles.search} action="/tasks">
+          <form className={controls.search} action="/tasks">
             <input type="hidden" name="show" value={filter} />
             <label className="ls-sr" htmlFor="task-search">
               Find a task
@@ -567,17 +580,36 @@ export function TaskList({
               key={find}
               id="task-search"
               type="search"
-              icon="search"
               placeholder="Find a task"
               name="find"
               defaultValue={find}
               maxLength={MAX_TASK_SEARCH}
+              suffix={
+                <>
+                  {find && (
+                    <Button
+                      href={tasksAddress(filter, "")}
+                      size="sm"
+                      variant="ghost"
+                      icon="x"
+                      aria-label="Clear task search"
+                    />
+                  )}
+                  <Button
+                    size="sm"
+                    type="submit"
+                    variant="ghost"
+                    icon="search"
+                    aria-label="Find"
+                  />
+                </>
+              }
             />
-            <Button size="sm" type="submit">
-              Find
-            </Button>
           </form>
         </search>
+        {countsArePartial && (
+          <p className={controls.countsNote}>Counts show loaded tasks</p>
+        )}
       </div>
       {searchShortened && (
         <InlineAlert tone="warning">
@@ -630,17 +662,17 @@ export function TaskList({
                   <span className={styles.caret}>
                     <Icon name="chevron-right" size={14} />
                   </span>
-                  {key !== null && (
-                    <>
-                      {!partial && <Ring {...progress} />}
-                      <TypeChip kind="Project" />
-                    </>
-                  )}
-                  <span className={styles.projectName}>
-                    <Name text={name} isWhole />
-                  </span>
-                  <span className={styles.standing}>
-                    {progressText(progress, partial)}
+                  <span className={styles.content}>
+                    <span className={styles.title} title={name}>
+                      <Name text={name} isWhole />
+                    </span>
+                    <span className={styles.meta}>
+                      {key !== null && <TypeChip kind="Project" />}
+                      <span className={styles.progress}>
+                        {key !== null && !partial && <Ring {...progress} />}
+                        {progressText(progress, partial)}
+                      </span>
+                    </span>
                   </span>
                 </summary>
                 <Branches

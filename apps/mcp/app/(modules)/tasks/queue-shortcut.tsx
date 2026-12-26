@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@agent-tools/design-kit";
+import styles from "./task-controls.module.css";
 
 /** Scroll the frame alone, so the page header stays in view. */
 export function QueueShortcut() {
@@ -8,6 +9,8 @@ export function QueueShortcut() {
     <Button
       size="sm"
       icon="settings"
+      variant="ghost"
+      className={styles.shortcut}
       onClick={() => {
         const card = document.getElementById("queue-settings");
         const frame = card?.closest(".scroll");
@@ -20,7 +23,7 @@ export function QueueShortcut() {
         card.focus({ preventScroll: true });
       }}
     >
-      Go to Queue settings
+      Queue settings
     </Button>
   );
 }

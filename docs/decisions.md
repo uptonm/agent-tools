@@ -6,6 +6,8 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ## December 26, 2026
 
+- **Make the Tasks list fit real names on a phone** ([UPT-425](https://linear.app/uptonm/issue/UPT-425)). After seeing the live page on his phone, Mike asked for smaller top controls and a pass on how the page looks with real names. Tasks gets compact view and filter controls, and titles get their own space ahead of status and labels. See [Tasks](specs/tasks.md#what-you-open-it-for).
+
 - **Make GitHub's checks much faster** (UPT-419). Mike said “Yes 100%” at 2:09 PM ET. The full gate still runs on the pull request's merge checkout and on `main` before deploy. The dispatch asks for real run timings and a deliberate failure to verify the gate.
 
 - **Workers on the second machine may reach personal files after their other access is separated and checked.** Mike approved the power and sleep helper in the same answer. Personal sign-ins, the keychain, browser sessions and devices at home stay out of reach. Linking and registration wait for the access check. The helper has its own issue, UPT-416, and Mike approves its sign-in separately.

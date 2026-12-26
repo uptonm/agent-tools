@@ -160,6 +160,29 @@ test("an empty queue says what to do first and the Now switch has no waiting cou
   expect(text).toContain("Queue settings");
 });
 
+test("the Tasks and Now links retain the filter, query and cursor, and clear resets the search page", async () => {
+  const { html } = await see(IN_USE, false, {
+    filter: "ideas",
+    find: "release notes",
+    after: { search: "250" },
+    showNow: true,
+  });
+  expect(html).toMatch(
+    /href="\/tasks\?show=ideas&find=release\+notes&searchAfter=250"[^>]*>Tasks<\/a>/,
+  );
+  expect(html).toMatch(
+    /aria-current="page"[^>]*href="\/tasks\?show=ideas&find=release\+notes&view=now&searchAfter=250"[^>]*>Now/,
+  );
+  expect(html).toContain(
+    'href="/tasks?show=done&find=release+notes&searchAfter=250"',
+  );
+  expect(html).toMatch(
+    /aria-label="Clear task search"[^>]*href="\/tasks\?show=ideas"/,
+  );
+  expect(html).toContain('name="show" value="ideas"');
+  expect(html).toMatch(/aria-label="Find" type="submit"/);
+});
+
 test("Tasks names the cordoned worker machines when work has to wait", async () => {
   const { html, text } = await see({
     ...IN_USE,
@@ -221,7 +244,8 @@ test("a temporarily unavailable worker leaves its place free and shows a retry",
 
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
   const { text, html } = await see(IN_USE);
-  expect(text).toContain("Standard|Sensitive|Unlabeled|Raised by scan");
+  expect(text).toContain("Standard|Sensitive|Raised by scan");
+  expect(section(html, "Tasks list")).not.toContain(">Unlabeled<");
   expect(html).toContain('<span class="ls-badge warning">Sensitive</span>');
   // A task that failed twice is the owner's too, and so is a merge that only they can make.
   // A run that waits for its merge takes no worker's place.
@@ -232,7 +256,7 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   expect(text).toContain("|Failed twice. Try again or leave it.|");
   expect(html.split('href="/approvals"')).toHaveLength(7);
   expect(html).toMatch(
-    /href="\/tasks\?view=now"[^>]*>Now [\s\S]*?5 waiting<\/span><\/a>/,
+    /aria-label="Now 5 waiting"[^>]*href="\/tasks\?view=now"[^>]*>Now<span class="ls-count accent">5<\/span><\/a>/,
   );
   const attention = section(html, "Does anything need you");
   expect(attention).toContain("2 tasks to review");
@@ -291,7 +315,7 @@ test("Now routes a plan-only wait to the same plan review form from every filter
     showNow: true,
   });
   expect(html).toMatch(
-    /href="\/tasks\?show=done&view=now"[^>]*>Now [\s\S]*?1 waiting<\/span><\/a>/,
+    /aria-label="Now 1 waiting"[^>]*href="\/tasks\?show=done&view=now"[^>]*>Now<span class="ls-count accent">1<\/span><\/a>/,
   );
   const attention = section(html, "Does anything need you");
   expect(attention).toContain("1 task waits for you");
@@ -511,7 +535,7 @@ test("an exact issue search keeps hierarchy and skips similar numbers, titles an
     find: "UPT-35",
   });
   expect(moved.text).toContain("|Parent epic|");
-  expect(moved.text).toContain("|OPS-88|Exact issue|");
+  expect(moved.text).toContain("|Exact issue|Epic|OPS-88|");
 });
 
 test("a missing issue number stays exact when the team has no issues on this page", async () => {
@@ -686,9 +710,9 @@ test("search paging beyond 250 reconciles filter counts with unique rendered res
       find,
       list: first,
     });
-    expect(pageOne.text).toContain(
-      "|Open|249 shown|Ideas|1 shown|Done|1 shown|All|250 shown|",
-    );
+    expect(pageOne.text).toContain("|Open|249|Ideas|1|Done|1|All|250|");
+    expect(pageOne.text).toContain("|Counts show loaded tasks|");
+    expect(pageOne.html).toContain('aria-label="Open 249 shown"');
     expect(pageOne.text).toContain("Epic for context");
     expect(pageOne.text).not.toContain(unrelatedChild.title);
     expect(pageOne.text).not.toContain("Found from project name");
@@ -700,9 +724,9 @@ test("search paging beyond 250 reconciles filter counts with unique rendered res
       list: rest,
       after,
     });
-    expect(pageTwo.text).toContain(
-      "|Open|2 shown|Ideas|0 shown|Done|0 shown|All|2 shown|",
-    );
+    expect(pageTwo.text).toContain("|Open|2|Ideas|0|Done|0|All|2|");
+    expect(pageTwo.text).toContain("|Counts show loaded tasks|");
+    expect(pageTwo.html).toContain('aria-label="All 2 shown"');
     expect(pageTwo.text).not.toContain("Boundary search match 0");
     expect(pageTwo.text).toContain("Boundary search match 250");
     expect(pageTwo.text).toContain("Found from project name");
@@ -737,7 +761,7 @@ test("unavailable plans and list keep known attention and don't report an empty 
   expect(text).toContain("Tasks unavailable");
   expect(text).toContain("Next unavailable");
   expect(text).toContain("Finished plans could not be checked in Linear");
-  expect(text).toContain("2 known");
+  expect(html).toContain('aria-label="Now 2 known waiting"');
   expect(text).not.toContain("Nothing waits for you");
   expect(section(html, "Does anything need you")).toContain(
     'href="/approvals"',
@@ -775,7 +799,7 @@ test("Now reconciles distinct waiting issues, worker roles, checks and Next when
       },
     ],
   });
-  expect(text).toContain("5 waiting");
+  expect(html).toContain('aria-label="Now 5 waiting"');
   expect(text).toContain(
     "2 of 2 workers busy, 1 in line, 2 in review and checks, 1 waiting for your merge",
   );
@@ -823,11 +847,15 @@ test("open and done keep the epic above the matching issues in a project outside
   });
   expect(open.text).toContain("Outside the queue");
   expect(open.text).toContain("|Epic|UPT-500|");
-  expect(open.text).toContain("|Task|UPT-502|An open child|");
+  expect(open.text).toContain("|An open child|Task|UPT-502|");
   expect(open.text).toContain("|1 of 2 done|");
   expect(open.html).toContain(
     'href="https://linear.app/example/issue/UPT-502"',
   );
+  expect(open.html).toContain(
+    'href="/tasks/UPT-502?list=%2Ftasks%3Ffind%3DUPT-502%23task-UPT-502"',
+  );
+  expect(open.html).toContain('id="task-UPT-502"');
   expect(open.text).not.toContain("The finished child");
   const done = await see(EMPTY, false, { list, filter: "done" });
   expect(done.text).toContain("The finished child");
@@ -853,16 +881,16 @@ test("Open keeps older plan issues and their start button when the workspace lis
     closed: true,
     labels: [],
   };
-  const { text } = await see(overview, false, {
+  const { text, html } = await see(overview, false, {
     list: { hasMore: true, next: { open: "1000" }, issues: [recent] },
   });
-  expect(text).toContain("|Open|1 shown|");
-  expect(text).toContain("|Launch|1 of 2 loaded done|");
-  expect(text).toContain("|ENG-500|An older task still waiting|");
+  expect(html).toContain('aria-label="Open 1 shown"');
+  expect(text).toContain("|Launch|Project|1 of 2 loaded done|");
+  expect(text).toContain("|An older task still waiting|Task|ENG-500|");
   expect(text).toContain("|Look at 1 task and start|");
   expect(text).not.toContain("A completed sibling");
 
-  const { text: overlap } = await see(overview, false, {
+  const overlap = await see(overview, false, {
     list: {
       hasMore: true,
       next: { open: "1000" },
@@ -880,9 +908,9 @@ test("Open keeps older plan issues and their start button when the workspace lis
       ],
     },
   });
-  expect(overlap).toContain("|Open|1 shown|");
-  expect(overlap).toContain("|ENG-500|The latest title from Linear|");
-  expect(overlap).not.toContain("An older task still waiting");
+  expect(overlap.html).toContain('aria-label="Open 1 shown"');
+  expect(overlap.text).toContain("|The latest title from Linear|Task|ENG-500|");
+  expect(overlap.text).not.toContain("An older task still waiting");
 });
 
 test("Open keeps the picked project when all its workspace issues are closed", async () => {
@@ -904,7 +932,9 @@ test("Open keeps the picked project when all its workspace issues are closed", a
     { list: { hasMore: false, issues: [finished] } },
   );
   expect(text).toContain("|Open|0|Ideas|0|Done|1|All|1|");
-  expect(text).toContain("|Launch|1 of 1 done|It has no open queue tasks.|");
+  expect(text).toContain(
+    "|Launch|Project|1 of 1 done|It has no open queue tasks.|",
+  );
   expect(text).not.toContain(finished.title);
 });
 
@@ -954,8 +984,10 @@ test("epic progress is marked as partial on both pages past the 1,000-issue cuto
       list: firstList,
       find: project.name,
     });
-    expect(first.text).toContain("|Release epic|1 of 1 loaded done|");
-    expect(first.text).toContain("|Open|1 shown|");
+    expect(first.text).toContain(
+      "|Release epic|Epic|ENG-9300|1 of 1 loaded done|",
+    );
+    expect(first.html).toContain('aria-label="Open 1 shown"');
     expect(first.text).not.toContain("|Open child|");
     expect(first.html).not.toContain("--done:");
 
@@ -967,8 +999,10 @@ test("epic progress is marked as partial on both pages past the 1,000-issue cuto
       after,
       find: project.name,
     });
-    expect(older.text).toContain("|Release epic|1 of 2 loaded done|");
-    expect(older.text).toMatch(/\|Open\|\d+ shown\|/);
+    expect(older.text).toContain(
+      "|Release epic|Epic|ENG-9300|1 of 2 loaded done|",
+    );
+    expect(older.html).toMatch(/aria-label="Open \d+ shown"/);
     expect(older.text).toContain("|Open child|");
     expect(older.html).not.toContain("--done:");
 
@@ -979,14 +1013,16 @@ test("epic progress is marked as partial on both pages past the 1,000-issue cuto
       list: complete,
       find: project.name,
     });
-    expect(view.text).toContain("|Release epic|1 of 2 done|");
-    expect(section(view.html, "Tasks list")).not.toContain(" shown");
+    expect(view.text).toContain("|Release epic|Epic|ENG-9300|1 of 2 done|");
+    expect(section(view.html, "Tasks list")).not.toContain(
+      "Counts show loaded tasks",
+    );
     expect(view.html).toContain("--done:50%");
     const search = await see(EMPTY, false, {
       list: { ...complete, hasMore: true, next: { search: "250" } },
       find: project.name,
     });
-    expect(search.text).toContain("|Release epic|1 of 2 done|");
+    expect(search.text).toContain("|Release epic|Epic|ENG-9300|1 of 2 done|");
     expect(search.html).toContain("--done:50%");
   } finally {
     issues.splice(0, inserted);

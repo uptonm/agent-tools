@@ -4324,7 +4324,7 @@ test("the owner's Tasks page finds plan reviews beyond the combined 250-issue cu
     createElement(TasksView, { overview, press }),
   );
   expect(html).toMatch(
-    /href="\/tasks\?view=now"[^>]*>Now .*?1 waiting<\/span><\/a>/s,
+    /aria-label="Now 1 waiting"[^>]*href="\/tasks\?view=now"[^>]*>Now<span class="ls-count accent">1<\/span><\/a>/,
   );
   const [now] =
     html.match(
