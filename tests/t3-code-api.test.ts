@@ -1,6 +1,10 @@
 import { expect, onTestFinished, test } from "bun:test";
 import { generate } from "@agent-tools/api-tools/generate";
-import type { ToolContext, ToolEffect } from "@agent-tools/internal";
+import {
+  MachineCordoned,
+  type ToolContext,
+  type ToolEffect,
+} from "@agent-tools/internal";
 import type { ApiRoute } from "@agent-tools/internal/api";
 import { mayCall } from "../apps/mcp/access/may-call";
 import {
@@ -269,6 +273,24 @@ test("a change with no answer is sent once", async () => {
     code: "upstream",
   });
   expect(attempts).toBe(1);
+});
+
+test("an approved launch still checks the machine's cordon at dispatch", async () => {
+  const { fake, ctx } = site();
+  const { tool } = await found("t3_thread_launch");
+  await expect(
+    tool.run(launch, {
+      ...ctx,
+      dispatchOnMachine: async ({ name }) => {
+        expect(name).toBe("workshop");
+        throw new MachineCordoned();
+      },
+    }),
+  ).rejects.toMatchObject({
+    code: "not_allowed",
+    message: expect.stringContaining("cordoned"),
+  });
+  expect(fake.state.asked).not.toContain("t3_thread_launch");
 });
 
 test("an approval shows the worker settings and the whole message", async () => {

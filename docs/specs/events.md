@@ -46,6 +46,8 @@ Until that plan is in the queue, the check can look and report, and opens no iss
 
 ## What holds for every run
 
+- **Pending ([UPT-403](https://linear.app/uptonm/issue/UPT-403)).** At dispatch, check whether the intended machine is [cordoned](starting-work.md#cordon-a-machine). Tasks should record **Skipped, machine cordoned** for that destination and name the other machine if one can take the run. If no eligible machine can take it, skip that occurrence. Try the next scheduled time normally after uncordoning, without replaying missed occurrences. T3 Code's own scheduler is tracked separately in [UPT-404](https://linear.app/uptonm/issue/UPT-404).
+
 - **One run at a time for each job and project.** What comes in the meantime becomes one run after it. So do the times missed while your agents were paused, T3 Code was off, or all models were out of usage.
 - **It takes one of your places for workers,** and goes before the tasks that wait. When none is free, it waits.
 - **It's told to change no code.** Nothing locks that: T3 Code has no level where a worker can run a check but change nothing. So the queue takes no pull request from a run.

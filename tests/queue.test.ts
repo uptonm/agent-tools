@@ -48,6 +48,7 @@ import {
   changed,
   commits,
   main,
+  OWN_PUBLIC_REPO,
   prs,
   REPO,
   revert,
@@ -64,8 +65,12 @@ import {
   states,
   taskLabels,
 } from "./fake-linear-data";
-import { startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
-import { ENVIRONMENT, type FakeThread } from "./fake-t3-code-data";
+import {
+  serveFakeT3Code,
+  startFakeT3Code,
+  T3_CODE_ADDRESS,
+} from "./fake-t3-code";
+import { ENVIRONMENT, type FakeThread, PROJECT } from "./fake-t3-code-data";
 import {
   ASTRA,
   HAIKU,
@@ -138,6 +143,9 @@ let putBack: () => void;
 let app: Awaited<ReturnType<typeof loadApp>>;
 let muse: string;
 let pretend = pretendWorkers();
+let destinations: { id: string; name: string; canStart: boolean }[] = [];
+let discoverMachines = () => destinations;
+let t3: ReturnType<typeof serveFakeT3Code> | undefined;
 /** What the fakes have before any test. */
 const steady = new Set(issues);
 const prStates = prs.map(({ state }) => state);
@@ -187,6 +195,10 @@ async function settle() {
 async function watchedFetch(input: string | URL | Request, init?: RequestInit) {
   const request = new Request(input, init);
   const { host } = new URL(request.url);
+  if (t3 && new URL(request.url).origin === new URL(T3_CODE_ADDRESS).origin) {
+    const { pathname, search } = new URL(request.url);
+    return answering(new Request(new URL(pathname + search, t3.url), request));
+  }
   if (host === "api.github.com" && isGithubDown) {
     return new Response("", { status: 502 });
   }
@@ -205,8 +217,14 @@ async function watchedFetch(input: string | URL | Request, init?: RequestInit) {
 
 /** After the settings are in place. */
 async function loadApp() {
+  const { workersOf } = await import("../apps/mcp/workers");
   await mock.module("../apps/mcp/workers", () => ({
-    workersOf: () => pretend.workers,
+    workersOf: (userId: string) => (t3 ? workersOf(userId) : pretend.workers),
+  }));
+  const machines = await import("../apps/mcp/machines/worker-machines");
+  await mock.module("../apps/mcp/machines/worker-machines", () => ({
+    ...machines,
+    workerMachines: async () => discoverMachines(),
   }));
   // The site's own copy: the tests have none.
   const site = join(import.meta.dir, "../apps/mcp");
@@ -322,11 +340,14 @@ afterAll(async () => {
   globalThis.fetch = answering;
   putBack?.();
   await fake.stop();
+  await t3?.stop();
   await stop?.();
 });
 
 beforeEach(async () => {
   await settle();
+  await t3?.stop();
+  t3 = undefined;
   notices = [];
   titles = [];
   paths = [];
@@ -359,13 +380,16 @@ beforeEach(async () => {
   during = {};
   isGithubDown = false;
   pretend = pretendWorkers();
+  destinations = [];
+  discoverMachines = () => destinations;
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
-    ...["activity", "approvals"],
+    ...["activity", "approvals", "machine_cordons"],
     ...["repo_texts", "repo_looks", "repo_folders"],
   ]) {
     await database.query(`delete from ${table}`);
   }
+  await database.query("delete from connections where service = 't3-code'");
   // A test that fails halfway leaves the fake Linear's names as they were.
   projects.forEach((project, index) => {
     project.name = projectNames[index] ?? project.name;
@@ -2593,6 +2617,282 @@ test("what's ready: unstarted, nobody's, not blocked, and no idea", async () => 
   expect(jobs()).toEqual([first.identifier, after.identifier]);
 });
 
+test("the queue leaves tasks in line while all worker machines are cordoned", async () => {
+  const gate = issue("Fix the gate");
+  pretend.state.blockedMachines = ["Boris", "Laptop"];
+  expect(await startPlan()).toBe("done");
+  expect(jobs()).toEqual([]);
+  expect(stateOf(gate)).toBe("unstarted");
+  expect((await app.overview(OWNER)).cordonedMachines).toEqual([
+    "Boris",
+    "Laptop",
+  ]);
+  pretend.state.blockedMachines = [];
+  await look();
+  await look();
+  expect(jobs()).toEqual([gate.identifier]);
+});
+
+test("only an explicitly granted agent can cordon or uncordon a named machine", async () => {
+  const callFromMachine = await machine();
+  destinations = [{ id: "worker-laptop", name: "laptop", canStart: true }];
+  const tool = "machines_set_cordon";
+  const input = {
+    machine: "laptop",
+    environment: "worker-laptop",
+    cordoned: true,
+  };
+  expect((await asMuse(tool, input)).ok).toBe(false);
+  expect((await callFromMachine(tool, input)).ok).toBe(false);
+  const set = (setting: Setting) =>
+    app.changePermissions(OWNER, muse, { tool, setting });
+  await set("ask");
+  const asked = await asMuse(tool, input);
+  expect(errorOf(asked)).toBe("approval_required");
+  const [, request = ""] =
+    (asked.ok ? "" : asked.error.message).match(/request "([^"]+)"/) ?? [];
+  const cordons = () =>
+    database
+      .query("select name from machine_cordons where user_id = $1", [OWNER])
+      .then(({ rows }) => rows);
+  expect(await cordons()).toEqual([]);
+  await approveIt(request);
+  expect(await cordons()).toEqual([{ name: "laptop" }]);
+  await set("allow");
+  expect(errorOf(await asMuse(tool, { ...input, machine: "Laptop" }))).toBe(
+    "not_found",
+  );
+  expect((await asMuse(tool, { ...input, cordoned: false })).ok).toBe(true);
+  expect(await cordons()).toEqual([]);
+});
+
+test("one worker place stays free for a second repo when the first can only run on a cordoned machine", async () => {
+  const first = issue("Fix repo A");
+  const next = issue("Test repo A");
+  const last = issue("Document repo A");
+  const second = issue("Fix repo B", { project: twin });
+  const other = {
+    id: twin.id,
+    name: "Twin",
+    repo: `github.com/${OWN_PUBLIC_REPO}`,
+  };
+  await app.saveSettings(OWNER, { workers: 1, projects: [PICKED, other] });
+  const { listIssues } = await import("../apps/mcp/queue/linear");
+  for (const [created, plan] of [
+    [first, PICKED],
+    [next, PICKED],
+    [last, PICKED],
+    [second, other],
+  ] as const) {
+    const found = (await listIssues(OWNER, [plan.id])).find(
+      ({ id }) => id === created.id,
+    );
+    if (!found) throw new Error("The issue was not found.");
+    await app.approve(
+      OWNER,
+      [{ issueId: found.id, plan: plan.id, version: versionOf(found) }],
+      new Date(),
+    );
+  }
+  pretend.state.cordonedFor = ({ repo }) =>
+    repo === PICKED.repo ? ["Boris"] : undefined;
+  await look();
+  expect(jobs()).toEqual([second.identifier]);
+  expect(await firstOf(next)).toBeUndefined();
+  expect(await firstOf(last)).toBeUndefined();
+  expect([next, last].map(stateOf)).toEqual(["unstarted", "unstarted"]);
+  await look();
+  expect(jobs()).toEqual([second.identifier]);
+  expect([next, last].map(stateOf)).toEqual(["unstarted", "unstarted"]);
+  expect(
+    (await app.plansOf(OWNER)).flatMap(({ tasks }) => tasks),
+  ).toContainEqual(
+    expect.objectContaining({
+      task: first.identifier,
+      is: "cordoned",
+      cordonedMachines: ["Boris"],
+    }),
+  );
+  expect(JSON.stringify(await app.plansForAgents(OWNER))).not.toContain(
+    "Boris",
+  );
+  pretend.state.cordonedFor = () => undefined;
+  await look();
+  expect(jobs()).toEqual([second.identifier]);
+  const report = await machine();
+  const finish = async (task: { id: string }) =>
+    ok(
+      await report(REPORT, {
+        run: (await runOf(task)).id,
+        is: "done",
+        words: "Done.",
+      }),
+    );
+  await finish(second);
+  expect(jobs()).toEqual([second.identifier, first.identifier]);
+  await finish(first);
+  expect(jobs()).toEqual([
+    second.identifier,
+    first.identifier,
+    next.identifier,
+  ]);
+  await finish(next);
+  expect(jobs()).toEqual([
+    second.identifier,
+    first.identifier,
+    next.identifier,
+    last.identifier,
+  ]);
+});
+
+test("the queue is not low while its only task waits for a cordoned machine", async () => {
+  const gate = issue("Fix the gate");
+  pretend.state.cordonedFor = ({ repo }) =>
+    repo === PICKED.repo ? ["Boris"] : undefined;
+  expect(await startPlan()).toBe("done");
+  expect((await runOf(gate)).cordonedMachines).toEqual(["Boris"]);
+  await look();
+  expect(jobs()).toEqual([]);
+  expect(notices).not.toContain("The queue runs low.");
+  expect((await settings()).restsSince).toBeNull();
+});
+
+test("a paused plan's cordon wait does not hold a shared repo and model after uncordoning", async () => {
+  const first = issue("Fix the gate");
+  const next = issue("Fix the latch", { project: twin });
+  const other = { ...PICKED, id: twin.id, name: "Twin" };
+  await app.saveSettings(OWNER, { workers: 1, projects: [PICKED, other] });
+  pretend.state.cordonedFor = () => ["Boris"];
+  expect(await startPlan()).toBe("done");
+  expect(await runOf(first)).toMatchObject({
+    state: "waits",
+    cordonedMachines: ["Boris"],
+  });
+
+  const id = randomUUID();
+  const now = new Date();
+  await app.addRun(OWNER, {
+    id,
+    issueId: "reverted",
+    task: "ENG-1",
+    plan: PICKED.id,
+    attempt: 1,
+    model: SONNET,
+    text: "The earlier task",
+    version: "yes",
+  });
+  await app.changeRun({ id, userId: OWNER }, ["waits"], {
+    state: "failed",
+    endedAt: now,
+    stops: "taken back",
+  });
+  const { listIssues } = await import("../apps/mcp/queue/linear");
+  const approved = (await listIssues(OWNER, [other.id])).find(
+    ({ id }) => id === next.id,
+  );
+  if (!approved) throw new Error("The issue was not found.");
+  await app.approve(
+    OWNER,
+    [{ issueId: next.id, plan: other.id, version: versionOf(approved) }],
+    now,
+  );
+  pretend.state.cordonedFor = () => undefined;
+  await look();
+  expect(await runOf(first)).toMatchObject({
+    state: "waits",
+    cordonedMachines: ["Boris"],
+  });
+  expect(await runOf(next)).toMatchObject({ state: "works", model: SONNET });
+  expect(jobs()).toEqual([next.identifier]);
+});
+
+test("a renamed destination keeps its cordon when another machine reuses its label", async () => {
+  const two = { id: "two", name: "Laptop", canStart: true };
+  const one = { id: "one", name: "Boris", canStart: true };
+  destinations = [one, two];
+  const tool = "machines_set_cordon";
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  ok(
+    await asMuse(tool, {
+      machine: "Boris",
+      environment: one.id,
+      cordoned: true,
+    }),
+  );
+  const renamed = { ...one, name: "Workshop" };
+  const reused = { ...two, name: "Boris" };
+  destinations = [renamed, reused];
+  const { isCordoned } = await import("../apps/mcp/db/cordons");
+  expect(await isCordoned(OWNER, reused)).toBe(false);
+  ok(
+    await asMuse(tool, {
+      machine: "Boris",
+      environment: reused.id,
+      cordoned: true,
+    }),
+  );
+  ok(
+    await asMuse(tool, {
+      machine: "Boris",
+      environment: reused.id,
+      cordoned: false,
+    }),
+  );
+  expect(await isCordoned(OWNER, renamed)).toBe(true);
+  expect(await isCordoned(OWNER, reused)).toBe(false);
+  destinations = [one, { ...two, name: "Boris" }];
+  const missing = await asMuse(tool, { machine: "Boris", cordoned: false });
+  expect(errorOf(missing)).toBe("invalid_input");
+  if (missing.ok) throw new Error("The tool accepted the missing ID.");
+  expect(missing.error.message).toContain("Matching IDs: one, two.");
+  ok(
+    await asMuse(tool, {
+      machine: "Boris",
+      environment: one.id,
+      cordoned: false,
+    }),
+  );
+  expect(await isCordoned(OWNER, one)).toBe(false);
+});
+
+test("an approved uncordon cannot switch destinations if labels swap before it runs", async () => {
+  const one = { id: "one", name: "Boris", canStart: true };
+  const two = { id: "two", name: "Laptop", canStart: true };
+  destinations = [one, two];
+  const { isCordoned, saveCordon } = await import("../apps/mcp/db/cordons");
+  for (const { id, name } of destinations)
+    await saveCordon(OWNER, { name, environment: id }, true);
+  const tool = "machines_set_cordon";
+  await app.changePermissions(OWNER, muse, { tool, setting: "ask" });
+  const asked = await asMuse(tool, {
+    machine: one.name,
+    environment: one.id,
+    cordoned: false,
+  });
+  expect(errorOf(asked)).toBe("approval_required");
+  const [, id = ""] =
+    (asked.ok ? "" : asked.error.message).match(/request "([^"]+)"/) ?? [];
+  const saved = await app.readRequest(OWNER, id);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(shown?.preview).toContain('environment "one"');
+  let discoveries = 0;
+  discoverMachines = () =>
+    ++discoveries === 1
+      ? destinations
+      : [
+          { ...one, name: two.name },
+          { ...two, name: one.name },
+        ];
+  const decision = await app.requests.approve(OWNER, id, shown?.seen ?? "");
+  expect(decision).toMatchObject({
+    status: "done",
+    result: { ok: false, error: { code: "not_found" } },
+  });
+  expect(discoveries).toBe(2);
+  expect(await isCordoned(OWNER, one)).toBe(true);
+  expect(await isCordoned(OWNER, two)).toBe(true);
+});
+
 test("an individual agent pause leaves queue starts and worker reports running", async () => {
   const gate = issue("Fix the gate");
   const agent = await addAgent(database, "Paused agent");
@@ -3852,6 +4152,40 @@ test("a worker that can't be started for an hour: the owner hears it once", asyn
   pretend.state.losesAnswers = false;
   await look(2 * HOUR);
   expect(await runOf(gate)).toMatchObject({ state: "works", toldAt: null });
+});
+
+test("a clear refusal of a reserved launch notifies the owner without freeing its place", async () => {
+  const { admitStart } = await import("../apps/mcp/db/cordons");
+  const message = "Its worker couldn't start.";
+  const gate = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
+  pretend.state.losesAnswers = true;
+  expect(await startPlan()).toBe("done");
+  const { id } = await runOf(gate);
+  const target = { id: "boris", name: "Boris" };
+  expect(await admitStart(OWNER, id, target)).toBe(true);
+  spyOn(pretend.workers, "start").mockImplementation(async (job) => {
+    expect(job.environment).toBe(target.id);
+    throw new ToolError(
+      "not_allowed",
+      "The original machine lost write access.",
+    );
+  });
+  await look(0.9 * HOUR);
+  expect(notices).not.toContain(message);
+  const when = new Date(Date.now() + 1.1 * HOUR);
+  await Promise.all([app.look(OWNER, when), app.look(OWNER, when)]);
+  await settle();
+  await look(2 * HOUR);
+  expect(notices.filter((notice) => notice === message)).toHaveLength(1);
+  expect(await runOf(gate)).toMatchObject({
+    id,
+    state: "waits",
+    startEnvironment: target.id,
+    pendingLaunches: 1,
+    toldAt: expect.any(Date),
+  });
+  expect(stateOf(gate)).toBe("started");
 });
 
 test("an answer is only handed on under the question that it was for", async () => {
@@ -5232,6 +5566,638 @@ async function submitted(number = 3, title = "Fix the gate") {
   return { task, report, author };
 }
 
+async function connectWorkerMachines() {
+  const { withTokens } = await import("../apps/mcp/connect/oauth-tokens");
+  t3 = serveFakeT3Code();
+  const server = t3;
+  const address = { address: T3_CODE_ADDRESS };
+  await app.changeFields(OWNER, "t3-code", () => address);
+  await app.saveConnection(
+    OWNER,
+    "t3-code",
+    withTokens(
+      { redirectUri: "https://agent.example/back", tied: address },
+      { accessToken: server.signIn() },
+    ),
+  );
+  const peer = {
+    environmentId: "boris",
+    label: "Boris",
+    status: "reachable",
+    access: "auto",
+  } as const;
+  server.state.links = [peer];
+  server.state.providers = [
+    {
+      providerInstanceId: "claudeAgent-workers",
+      models: [{ id: SONNET.split("/")[1] ?? "" }],
+      constraints: [],
+    },
+    {
+      providerInstanceId: "codex-workers",
+      models: [{ id: SOL.split("/")[1] ?? "" }],
+      constraints: [],
+    },
+  ];
+  destinations = [
+    { id: ENVIRONMENT, name: "workshop", canStart: true },
+    { id: peer.environmentId, name: peer.label, canStart: true },
+  ];
+  server.state.instead = (_, request) => {
+    if (request.headers.get("mcp-name") === "t3_project_list") {
+      return t3Result({
+        projects: [
+          { id: PROJECT, repositoryIdentity: { canonicalKey: PICKED.repo } },
+        ],
+        nextCursor: null,
+      });
+    }
+  };
+  return { server, peer };
+}
+
+const t3Result = (structuredContent: unknown) =>
+  Response.json({
+    jsonrpc: "2.0",
+    id: 1,
+    result: { structuredContent },
+  });
+
+const t3Refusal = (code: string) =>
+  Response.json({
+    jsonrpc: "2.0",
+    id: 1,
+    result: {
+      isError: true,
+      content: [{ type: "text", text: JSON.stringify({ code }) }],
+    },
+  });
+
+const t3Projects = (repo?: string) =>
+  t3Result({
+    projects: repo
+      ? [{ id: PROJECT, repositoryIdentity: { canonicalKey: repo } }]
+      : [],
+    nextCursor: null,
+  });
+
+test.each(["offline", "failed probe"] as const)(
+  "a cordoned linked machine leaves a worker place available during %s",
+  async (problem) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { listIssues } = await import("../apps/mcp/queue/linear");
+    const { server, peer } = await connectWorkerMachines();
+    const other = {
+      id: twin.id,
+      name: "Twin",
+      repo: `github.com/${OWN_PUBLIC_REPO}`,
+    };
+    const first = issue("Fix repo A");
+    const second = issue("Fix repo B", { project: twin });
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: [SONNET, SOL],
+      projects: [PICKED, other],
+    });
+    const target = { environment: peer.environmentId, name: peer.label };
+    let peerDown = false;
+    let peerProbes = 0;
+    server.state.instead = (_, request) => {
+      const tool = request.headers.get("mcp-name");
+      if (tool !== "t3_environment_read" && tool !== "t3_project_list") return;
+      return request
+        .clone()
+        .json()
+        .then(({ params }) => {
+          const linked = params.arguments.environmentId === peer.environmentId;
+          if (tool === "t3_project_list")
+            return t3Projects(linked ? PICKED.repo : other.repo);
+          if (!linked) return;
+          peerProbes++;
+          if (peerDown) return t3Result({});
+        });
+    };
+    await saveCordon(OWNER, target, true);
+    if (problem === "failed probe") peerDown = true;
+    expect(await startPlan()).toBe("done");
+    const waiting = {
+      state: "waits",
+      cordonedMachines: [peer.label],
+      startEnvironment: null,
+      attempt: 1,
+    };
+    const original = await runOf(first);
+    expect(original).toMatchObject(waiting);
+    if (problem === "offline")
+      server.state.links = [{ ...peer, status: "unreachable" }];
+
+    const found = (await listIssues(OWNER, [other.id])).find(
+      ({ id }) => id === second.id,
+    );
+    if (!found) throw new Error("The second issue was not found.");
+    await app.approve(
+      OWNER,
+      [{ issueId: found.id, plan: other.id, version: versionOf(found) }],
+      new Date(),
+    );
+    await look();
+    await look();
+    expect(await runOf(second)).toMatchObject({
+      state: "works",
+      startEnvironment: ENVIRONMENT,
+    });
+    expect(await runOf(first)).toMatchObject({ ...waiting, id: original.id });
+    expect(
+      (await runs()).filter(({ issueId }) => issueId === first.id),
+    ).toHaveLength(1);
+    expect(peerProbes).toBe(0);
+    expect(
+      (await app.plansOf(OWNER)).flatMap(({ tasks }) => tasks),
+    ).toContainEqual(
+      expect.objectContaining({
+        task: first.identifier,
+        is: "cordoned",
+        cordonedMachines: [peer.label],
+      }),
+    );
+
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: (await runOf(second)).id,
+        is: "done",
+        words: "Done.",
+      }),
+    );
+    expect(await runOf(first)).toMatchObject(waiting);
+    await saveCordon(OWNER, target, false);
+    for (const after of [0, HOUR + 1_000, HOUR + 2_000]) {
+      await look(after);
+      expect(await runOf(first)).toMatchObject({
+        id: original.id,
+        state: "waits",
+        startDeferred: true,
+        cordonedMachines: null,
+        startEnvironment: null,
+        pendingLaunches: 0,
+        attempt: 1,
+      });
+    }
+    expect(await app.failedTries(OWNER)).toEqual(new Map());
+    expect(
+      notices.filter((text) => text === "Its worker couldn't start."),
+    ).toHaveLength(1);
+    peerDown = false;
+    server.state.links = [peer];
+    await look();
+    expect(await runOf(first)).toMatchObject({
+      id: original.id,
+      attempt: 1,
+      state: "works",
+      startEnvironment: peer.environmentId,
+      cordonedMachines: null,
+    });
+  },
+);
+
+test.each(["failed discovery", "no links"] as const)(
+  "a stale look preserves a peer launch whose reply was lost after %s",
+  async (discovery) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { server, peer } = await connectWorkerMachines();
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: [SONNET, SOL],
+    });
+    const target = { environment: peer.environmentId, name: peer.label };
+    const task = issue("Fix the gate");
+    await saveCordon(OWNER, target, true);
+    const projects = (request: Request) =>
+      request
+        .clone()
+        .json()
+        .then(({ params }) =>
+          t3Projects(
+            params.arguments.environmentId === peer.environmentId
+              ? PICKED.repo
+              : undefined,
+          ),
+        );
+    server.state.instead = (_, request) => {
+      if (request.headers.get("mcp-name") === "t3_project_list")
+        return projects(request);
+    };
+    expect(await startPlan()).toBe("done");
+    const original = await runOf(task);
+    expect(original).toMatchObject({ state: "waits", startEnvironment: null });
+    await saveCordon(OWNER, target, false);
+
+    const waiting = Promise.withResolvers<void>();
+    const discover = Promise.withResolvers<Response>();
+    let requested = false;
+    server.state.instead = (_, request) => {
+      const tool = request.headers.get("mcp-name");
+      if (tool === "t3_project_list") return projects(request);
+      if (tool === "t3_environment_links" && !requested) {
+        requested = true;
+        waiting.resolve();
+        return discover.promise;
+      }
+    };
+    const stale = app.look(OWNER, new Date());
+    await waiting.promise;
+    try {
+      server.state.losesAnswers = true;
+      await look();
+      expect(await runOf(task)).toMatchObject({
+        id: original.id,
+        state: "waits",
+        pendingLaunches: 1,
+        startEnvironment: peer.environmentId,
+      });
+    } finally {
+      server.state.losesAnswers = false;
+      discover.resolve(
+        t3Result(discovery === "failed discovery" ? {} : { links: [] }),
+      );
+      await stale;
+    }
+    expect(stateOf(task)).toBe("started");
+    expect(await runOf(task)).toMatchObject({
+      id: original.id,
+      state: "waits",
+      pendingLaunches: 1,
+    });
+    await look();
+    expect(await runOf(task)).toMatchObject({
+      id: original.id,
+      attempt: 1,
+      state: "works",
+      workerRun: expect.stringMatching(/^boris\//),
+    });
+    expect(
+      (await runs()).filter(({ issueId }) => issueId === task.id),
+    ).toHaveLength(1);
+    expect(
+      server.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+    ).toEqual([
+      expect.objectContaining({
+        input: expect.objectContaining({ clientRequestId: original.id }),
+      }),
+    ]);
+  },
+);
+
+test("returning a refused run to Linear only locks that run", async () => {
+  const { admitStart, saveCordon } = await import("../apps/mcp/db/cordons");
+  const { failUnsentStart } = await import("../apps/mcp/db/queue");
+  await app.saveSettings(OWNER, { workers: 1 });
+  const make = async (task: string) => {
+    const id = randomUUID();
+    await app.addRun(OWNER, {
+      id,
+      task,
+      issueId: task,
+      plan: PICKED.id,
+      attempt: 1,
+      model: SONNET,
+      text: task,
+      version: "yes",
+    });
+    return { id, userId: OWNER };
+  };
+  const rejected = await make("ENG-1");
+  await app.changeRun(rejected, ["waits"], { cordonedMachines: ["Boris"] });
+  const independent = await make("ENG-2");
+  const returning = Promise.withResolvers<void>();
+  const returned = Promise.withResolvers<void>();
+  const failed = failUnsentStart(
+    rejected,
+    new Date(),
+    "No project.",
+    async (id) => {
+      expect(id).toBe("ENG-1");
+      returning.resolve();
+      await returned.promise;
+    },
+  );
+  await returning.promise;
+  const machine = { id: "laptop", name: "Laptop" };
+  const stale = admitStart(OWNER, rejected.id, machine).catch(
+    (error: unknown) => error,
+  );
+  try {
+    const available = await Promise.race([
+      (async () => {
+        const taken = await admitStart(OWNER, independent.id, machine);
+        await saveCordon(OWNER, { environment: "boris", name: "Boris" }, true);
+        return taken;
+      })(),
+      Bun.sleep(2_000).then(() => "blocked"),
+    ]);
+    expect(available).toBe(true);
+  } finally {
+    returned.resolve();
+    await failed;
+  }
+  expect(await stale).toMatchObject({
+    code: "upstream",
+    message: expect.stringContaining("start changed"),
+  });
+  expect(await app.findRun(OWNER, rejected.id)).toMatchObject({
+    state: "failed",
+    startEnvironment: null,
+    pendingLaunches: 0,
+  });
+  expect(await app.findRun(OWNER, independent.id)).toMatchObject({
+    state: "waits",
+    startEnvironment: machine.id,
+    pendingLaunches: 1,
+  });
+});
+
+test.each([
+  "provider_unavailable",
+  "no worker entry",
+  "constrained provider",
+  "constrained provider on primary",
+] as const)(
+  "a temporary refusal keeps the original run until the worker is ready: %s",
+  async (problem) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { listIssues } = await import("../apps/mcp/queue/linear");
+    const { server, peer } = await connectWorkerMachines();
+    const usesPrimary = problem === "constrained provider on primary";
+    const target = usesPrimary
+      ? { environment: ENVIRONMENT, name: "workshop" }
+      : { environment: peer.environmentId, name: peer.label };
+    const other = {
+      id: twin.id,
+      name: "Twin",
+      repo: `github.com/${OWN_PUBLIC_REPO}`,
+    };
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: [SONNET, SOL],
+      projects: [PICKED, other],
+    });
+    let ready = false;
+    let refusals = 0;
+    server.state.instead = (_, request) => {
+      const tool = request.headers.get("mcp-name");
+      if (
+        tool !== "t3_project_list" &&
+        tool !== "orchestrator_capabilities" &&
+        tool !== "t3_thread_launch"
+      )
+        return;
+      return request
+        .clone()
+        .json()
+        .then(({ params }) => {
+          const linked = params.arguments.environmentId === peer.environmentId;
+          const holdsProject = linked !== usesPrimary;
+          if (tool === "t3_project_list")
+            return t3Projects(holdsProject ? PICKED.repo : other.repo);
+          if (ready || !holdsProject) return;
+          if (
+            problem === "no worker entry" &&
+            tool === "orchestrator_capabilities"
+          ) {
+            refusals++;
+            return t3Result({ runtimeMode: "auto", providers: [] });
+          }
+          if (
+            problem.startsWith("constrained provider") &&
+            tool === "orchestrator_capabilities"
+          ) {
+            refusals++;
+            return t3Result({
+              runtimeMode: "auto",
+              providers: [
+                {
+                  providerInstanceId: "claudeAgent-workers",
+                  models: [{ id: SONNET.split("/")[1] }],
+                  constraints: ["Provider is temporarily constrained."],
+                },
+              ],
+            });
+          }
+          if (
+            problem === "provider_unavailable" &&
+            tool === "t3_thread_launch"
+          ) {
+            refusals++;
+            return t3Refusal("provider_unavailable");
+          }
+        });
+    };
+    await saveCordon(OWNER, target, true);
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const original = await runOf(task);
+    expect(original).toMatchObject({
+      state: "waits",
+      cordonedMachines: [target.name],
+    });
+    const beforeUncordon = refusals;
+    await saveCordon(OWNER, target, false);
+    for (const after of [0, HOUR + 1_000, HOUR + 2_000]) {
+      await look(after);
+      expect(await runOf(task)).toMatchObject({
+        id: original.id,
+        state: "waits",
+        startEnvironment: null,
+        pendingLaunches: 0,
+        startDeferred: true,
+        cordonedMachines: null,
+        attempt: 1,
+      });
+      expect(stateOf(task)).toBe("started");
+    }
+    expect(refusals - beforeUncordon).toBeGreaterThanOrEqual(3);
+    expect(await app.failedTries(OWNER)).toEqual(new Map());
+    expect(
+      notices.filter((text) => text === "Its worker couldn't start."),
+    ).toHaveLength(1);
+    const next = issue("Fix repo B", { project: twin });
+    const approved = (await listIssues(OWNER, [other.id])).find(
+      ({ id }) => id === next.id,
+    );
+    if (!approved) throw new Error("The issue was not found.");
+    await app.approve(
+      OWNER,
+      [{ issueId: next.id, plan: other.id, version: versionOf(approved) }],
+      new Date(),
+    );
+    await look();
+    expect(await runOf(next)).toMatchObject({
+      state: "works",
+      startEnvironment: usesPrimary ? peer.environmentId : ENVIRONMENT,
+    });
+    expect(await runOf(task)).toMatchObject({
+      id: original.id,
+      state: "waits",
+      startDeferred: true,
+    });
+    ready = true;
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: (await runOf(next)).id,
+        is: "done",
+        words: "Done.",
+      }),
+    );
+    expect(await runOf(task)).toMatchObject({
+      id: original.id,
+      state: "works",
+      startEnvironment: target.environment,
+      toldAt: null,
+    });
+    expect(
+      server.state.used
+        .filter(({ tool }) => tool === "t3_thread_launch")
+        .map(({ input }) => input.environmentId),
+    ).toEqual(
+      usesPrimary
+        ? [peer.environmentId, undefined]
+        : [undefined, peer.environmentId],
+    );
+  },
+);
+
+test("a temporary refusal on a peer still lets the next eligible peer start the task", async () => {
+  const { server, peer } = await connectWorkerMachines();
+  const other = { ...peer, environmentId: "other", label: "Other laptop" };
+  server.state.links = [peer, other];
+  await app.saveSettings(OWNER, {
+    workers: 1,
+    models: [SONNET, SOL],
+  });
+  server.state.instead = (_, request) => {
+    const tool = request.headers.get("mcp-name");
+    if (tool !== "t3_project_list" && tool !== "t3_thread_launch") return;
+    return request
+      .clone()
+      .json()
+      .then(({ params }) => {
+        const id = params.arguments.environmentId;
+        if (tool === "t3_project_list")
+          return t3Projects(id ? PICKED.repo : undefined);
+        if (id === peer.environmentId) return t3Refusal("provider_unavailable");
+      });
+  };
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  expect(await runOf(task)).toMatchObject({
+    state: "works",
+    attempt: 1,
+    startEnvironment: other.environmentId,
+  });
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
+});
+
+test.each([false, true])(
+  "a clear launch refusal tries the peer and fails the task only if it refuses too: %s",
+  async (peerRefuses) => {
+    const { server, peer } = await connectWorkerMachines();
+    await app.saveSettings(OWNER, {
+      workers: 1,
+      models: [SONNET, SOL],
+    });
+    const responds = server.state.instead;
+    const refused: unknown[] = [];
+    server.state.instead = (path, request) => {
+      if (request.headers.get("mcp-name") !== "t3_thread_launch")
+        return responds?.(path, request);
+      return request
+        .clone()
+        .json()
+        .then(({ params }) => {
+          const environment = params.arguments.environmentId;
+          if (environment && !peerRefuses) return undefined;
+          refused.push(environment ?? ENVIRONMENT);
+          return Response.json({
+            jsonrpc: "2.0",
+            id: 1,
+            result: {
+              isError: true,
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify({ code: "model_unavailable" }),
+                },
+              ],
+            },
+          });
+        });
+    };
+    const first = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    if (peerRefuses) {
+      expect(refused).toEqual([ENVIRONMENT, peer.environmentId]);
+      expect(await firstOf(first)).toMatchObject({
+        state: "failed",
+        report: expect.stringContaining(
+          "T3 Code can't use this model right now",
+        ),
+        startEnvironment: null,
+        pendingLaunches: 0,
+      });
+    } else {
+      expect(refused).toEqual([ENVIRONMENT]);
+      expect(await runOf(first)).toMatchObject({
+        state: "works",
+        workerRun: expect.stringMatching(/^boris\//),
+      });
+    }
+    expect(
+      server.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+    ).toHaveLength(peerRefuses ? 0 : 1);
+  },
+);
+
+test("a cordoned builder with a legacy PR leaves the laptop free for an independent task", async () => {
+  const { saveCordon } = await import("../apps/mcp/db/cordons");
+  const { server, peer } = await connectWorkerMachines();
+  await app.saveSettings(OWNER, {
+    workers: 1,
+    models: [SONNET, SOL],
+  });
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const original = await runOf(task);
+  const author = { environment: ENVIRONMENT, name: "workshop" };
+  const laptop = { environment: peer.environmentId, name: peer.label };
+  await saveCordon(OWNER, author, true);
+  await saveCordon(OWNER, laptop, true);
+  // A builder can still have a pull request left over from before self-merging.
+  expect(
+    await app.changeRun(original, ["works"], {
+      state: "read",
+      pullRequest: pull(3),
+    }),
+  ).toBe(true);
+
+  await saveCordon(OWNER, laptop, false);
+  const next = issue("Fix the latch");
+  expect(await startPlan()).toBe("done");
+  await look();
+  await look();
+  expect(await runOf(task)).toMatchObject({ id: original.id, state: "read" });
+  expect(await runOf(next)).toMatchObject({
+    state: "works",
+    startEnvironment: laptop.environment,
+  });
+  expect(
+    server.state.used.filter(({ tool }) => tool === "t3_thread_send"),
+  ).toEqual([]);
+  expect(
+    server.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+  ).toHaveLength(2);
+});
+
 test("a worker gets a new reminder after reporting an open pull request", async () => {
   const task = issue("Fix the gate");
   await app.saveSettings(OWNER, { workers: 1 });
@@ -5306,6 +6272,28 @@ async function legacyReader(author: Awaited<ReturnType<typeof runOf>>) {
   ).toBe(true);
   return reader;
 }
+
+test("a legacy reader reservation waits for a lost launch before freeing its place", async () => {
+  const { author } = await submitted();
+  const reader = await legacyReader(author);
+  expect(
+    await app.changeRun({ userId: OWNER, id: reader.id }, ["works"], {
+      state: "waits",
+      pendingLaunches: 1,
+      startAdmittedAt: new Date(),
+    }),
+  ).toBe(true);
+  await look(MINUTE);
+  expect(await app.findRun(OWNER, reader.id)).toMatchObject({
+    state: "waits",
+    pendingLaunches: 1,
+  });
+  await look(6 * MINUTE);
+  expect(await app.findRun(OWNER, reader.id)).toMatchObject({
+    state: "stopped",
+    pendingLaunches: 0,
+  });
+});
 
 test("an exhausted pool stays visible while another pool can build", async () => {
   await app.saveSettings(OWNER, { workers: 1 });

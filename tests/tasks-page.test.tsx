@@ -32,6 +32,7 @@ const EMPTY: Overview = {
     ...{ toldLowAt: null, restsSince: null },
   },
   isPaused: false,
+  cordonedMachines: [],
   plans: [],
   models: [
     {
@@ -114,6 +115,64 @@ test("an empty queue says what to do first", async () => {
   expect(text).toContain("No plan yet");
   expect(text).toContain("None yet. Nothing starts without one.");
   expect(text).toContain("Add a project");
+});
+
+test("Tasks names the cordoned worker machines when work has to wait", async () => {
+  const { html, text } = await see({
+    ...IN_USE,
+    cordonedMachines: ["Boris", "Laptop"],
+  });
+  expect(text).toContain(
+    "Queued work waits while worker machines are cordoned",
+  );
+  expect(text).toContain("Boris");
+  expect(text).toContain("Laptop");
+  expect(html).toContain('href="/machines"');
+});
+
+test("a cordon that only blocks one task appears on that task", async () => {
+  const { text } = await see({
+    ...EMPTY,
+    plans: [
+      {
+        ...LAUNCH,
+        isRepoOff,
+        tasks: [
+          { ...line(1, "Fix repo A", "cordoned"), cordonedMachines: ["Boris"] },
+          line(2, "Fix repo B", "works"),
+        ],
+      },
+    ],
+  });
+  expect(text).toContain("Waits for an eligible machine. Cordoned");
+  expect(text).toContain("Boris");
+  expect(text).toContain("A worker is on it");
+});
+
+test("a temporarily unavailable worker leaves its place free and shows a retry", async () => {
+  const { text } = await see({
+    ...EMPTY,
+    runs: [
+      {
+        id: "run",
+        task: "ENG-1",
+        state: "retrying",
+        isReader: false,
+        model: "Claude",
+        since: new Date(),
+      },
+    ],
+    plans: [
+      {
+        ...LAUNCH,
+        isRepoOff,
+        tasks: [line(1, "Fix repo A", "retrying")],
+      },
+    ],
+  });
+  expect(text).toContain("Waits to retry its worker");
+  expect(text).toContain("0 of 2 workers busy, 1 in line");
+  expect(text).not.toContain("Cordoned");
 });
 
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
