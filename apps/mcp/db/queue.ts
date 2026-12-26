@@ -363,7 +363,7 @@ export async function addTaskRun(
 /** A worker raises the labels of its own open task and of its current run together. */
 export async function raiseRunLabels(
   { userId, issueId, id, version }: Run,
-  update: (saved: TaskRouting) => TaskRouting,
+  update: (routing: TaskRouting, ownerRoutine: boolean) => TaskRouting,
 ): Promise<TaskRouting | undefined> {
   return db().transaction(async (transaction) => {
     const ofTask = and(
@@ -391,11 +391,11 @@ export async function raiseRunLabels(
       .where(ofRun)
       .for("update");
     if (!run?.routing) return undefined;
-    const routing = update(run.routing);
+    const routing = update(run.routing, saved.ownerRoutine);
     await transaction.update(runs).set({ routing }).where(ofRun);
     const labels = {
       version,
-      state: { ...saved, routing: update(saved.routing) },
+      state: { ...saved, routing: update(saved.routing, saved.ownerRoutine) },
     };
     await transaction.update(tasks).set({ labels }).where(ofTask);
     return routing;

@@ -49,7 +49,12 @@ export function raiseRouting(
   };
 }
 
-export function poolsOf({ difficulty, risk }: TaskRouting) {
+/** The pools for a task or run's current routing. Older runs get a Sensitive review. */
+export function poolsOf(
+  routing: Pick<TaskRouting, "difficulty" | "risk"> | null,
+) {
+  const difficulty = routing?.difficulty ?? STANDARD;
+  const risk = routing?.risk ?? "Sensitive";
   return {
     builderPool:
       risk === "Sensitive" ? harder(difficulty, STANDARD) : difficulty,

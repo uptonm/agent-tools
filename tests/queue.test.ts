@@ -19,6 +19,7 @@ import type { Pool } from "pg";
 import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
+import { poolsOf } from "../apps/mcp/queue/labels";
 import { specsNote } from "../apps/mcp/queue/specs";
 import {
   MOST_TEXT,
@@ -1032,6 +1033,10 @@ test("a worker only starts with a text that the owner said yes to", async () => 
 });
 
 test("pickup records the two pool keys, the defaults and the scan", async () => {
+  expect(poolsOf(null)).toEqual({
+    builderPool: "Standard",
+    reviewerPool: "Sensitive",
+  });
   const plain = issue("Oil the hinge");
   plain.labels = {
     nodes: [
@@ -1048,7 +1053,7 @@ test("pickup records the two pool keys, the defaults and the scan", async () => 
 
   const request = await app.askToStart(OWNER, OWNERS, PICKED.id);
   const { shown } = await decisionOf(request);
-  const expected: PlanToStart["tasks"][number]["labels"][] = [
+  const expected = [
     UNLABELED,
     {
       ...UNLABELED,
@@ -1063,10 +1068,10 @@ test("pickup records the two pool keys, the defaults and the scan", async () => 
       reviewerPool: "Sensitive",
       unlabeled: false,
     },
-  ];
+  ] as const satisfies readonly PlanToStart["tasks"][number]["labels"][];
   expect(
     (shown.details as PlanToStart).tasks.map(({ labels }) => labels),
-  ).toEqual(expected);
+  ).toEqual([...expected]);
   expect(await say(request, "yes")).toBe("done");
   const [plan] = await app.plansOf(OWNER);
   const identifiers = [
@@ -1086,8 +1091,12 @@ test("pickup records the two pool keys, the defaults and the scan", async () => 
   ] as const) {
     const run = await runOf(task);
     expect(run.routing).toMatchObject({
-      difficulty: route?.difficulty,
-      risk: route?.risk,
+      difficulty: route.difficulty,
+      risk: route.risk,
+    });
+    expect(poolsOf(run.routing)).toEqual({
+      builderPool: route.builderPool,
+      reviewerPool: route.reviewerPool,
     });
     expect(run.text).toContain("Builder pool: Standard.");
   }
@@ -1134,17 +1143,55 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
   const run = await runOf(task);
   expect(run.text).toContain("Builder pool: Light.");
 
-  await app.saveSettings(OWNER, { models: [] });
-  const call = await machine();
-  ok(await call(REPORT, { run: run.id, is: "failed", words: "Try again." }));
-  task.description = "Fix permissions for a different group.";
-  const [changed] = await app.plansOf(OWNER);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    tool: RAISE,
+    setting: "allow",
+  });
+  const route = { difficulty: "Hard", risk: "Routine" };
   expect(
-    changed?.tasks.find((line) => line.task === task.identifier),
-  ).toMatchObject({
-    is: "no yes",
+    ok(await call(RAISE, { run: run.id, difficulty: "Hard", sensitive: true })),
+  ).toMatchObject(route);
+  expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
+    ownerRoutine: true,
+    routing: route,
+  });
+  ok(await call(REPORT, { run: run.id, is: "failed", words: "Try again." }));
+  const retry = await runOf(task);
+  expect(retry).toMatchObject({ attempt: 2, routing: route });
+  ok(
+    await call(REPORT, {
+      run: retry.id,
+      is: "done",
+      words: "Ready.",
+      pullRequest: pull(3),
+    }),
+  );
+  const reader = await readerOf(task);
+  expect(poolsOf(reader.routing)).toEqual({
+    builderPool: "Hard",
+    reviewerPool: "Routine",
+  });
+});
+
+test("a changed task row and its new approval use the same fresh scan", async () => {
+  const task = issue("Explain tokens", { description: "Update the wording." });
+  await app.saveSettings(OWNER, { models: [] });
+  expect(await startPlan()).toBe("done");
+  const row = async () => {
+    const [plan] = await app.plansOf(OWNER);
+    return plan?.tasks.find((line) => line.task === task.identifier);
+  };
+  expect(await row()).toMatchObject({
+    is: "in line",
     labels: { risk: "Sensitive", raisedByScan: true },
   });
+  task.title = "Paint the gate";
+  expect(await row()).toMatchObject({ is: "no yes", labels: UNLABELED });
+  const request = await app.askToStart(OWNER, OWNERS, PICKED.id);
+  const { shown } = await decisionOf(request);
+  expect((shown.details as PlanToStart).tasks[0]?.labels).toEqual(UNLABELED);
+  expect(await runs()).toEqual([]);
 });
 
 test("labels from before a rollback cannot carry over to newly approved text", async () => {
@@ -1161,6 +1208,13 @@ test("labels from before a rollback cannot carry over to newly approved text", a
 
   const description = "Fix permissions for a different group.";
   task.description = description;
+  const [changed] = await app.plansOf(OWNER);
+  expect(
+    changed?.tasks.find((line) => line.task === task.identifier),
+  ).toMatchObject({
+    is: "no yes",
+    labels: { risk: "Sensitive", raisedByScan: true },
+  });
   const version = versionOf({
     id: task.id,
     title: task.title,
@@ -1218,6 +1272,10 @@ test("a worker's raises survive lower requests, a retry and the handoff to a rea
     ok(await call(RAISE, { run, difficulty: "Standard", sensitive: false })),
   ).toMatchObject(route);
   expect((await runOf(task)).routing).toMatchObject(route);
+  expect(poolsOf((await runOf(task)).routing)).toEqual({
+    builderPool: "Hard",
+    reviewerPool: "Sensitive",
+  });
   expect(task.labels.nodes).toEqual([taskLabels.light]);
 
   ok(await call(REPORT, { run, is: "failed", words: "Try again." }));

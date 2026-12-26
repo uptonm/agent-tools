@@ -122,13 +122,9 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
         const yes = yeses.get(issue.id);
         const sameText = yes?.version === versionOf(issue);
         const isApproved = yes?.addedByRunId === null && sameText;
-        const approvedLabels = yes?.labels;
-        const labels =
-          sameText || !approvedLabels
-            ? approvedLabels
-            : { ...approvedLabels, ownerRoutine: false };
         const routing =
-          running.get(issue.id)?.routing ?? pickupLabels(issue, labels).routing;
+          running.get(issue.id)?.routing ??
+          pickupLabels(issue, sameText ? yes.labels : null).routing;
         return {
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
           ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },

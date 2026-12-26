@@ -311,8 +311,8 @@ export async function raiseLabels(
     throw new ToolError("not_allowed", "A reader may only report.");
   if (!difficulty && !sensitive)
     throw new ToolError("invalid_input", "Say which difficulty or Sensitive.");
-  const routing = await raiseRunLabels(run, (saved) =>
-    raiseRouting(saved, { difficulty, sensitive }),
+  const routing = await raiseRunLabels(run, (saved, ownerRoutine) =>
+    raiseRouting(saved, { difficulty, sensitive: !ownerRoutine && sensitive }),
   );
   if (!routing)
     throw new ToolError(
