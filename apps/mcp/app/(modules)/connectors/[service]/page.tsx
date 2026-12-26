@@ -12,6 +12,7 @@ import { requireOwner } from "../../../../auth/clerk";
 import { findConnector } from "../../../../calls/check-connector";
 import { pickUpConnection } from "../../../../connect/installed";
 import { isSecret } from "../../../../connect/new-settings";
+import { readPending } from "../../../../connect/pending";
 import { hasServerApp } from "../../../../connect/saved";
 import { findSharedKey, type SharedKey } from "../../../../connect/shared-key";
 import { listConnections } from "../../../../db/connections";
@@ -42,6 +43,7 @@ import { FieldsForm } from "./fields-form";
 import { isGuided } from "./guide";
 import { JustConnected } from "./just-connected";
 import styles from "./page.module.css";
+import { PendingSignIn } from "./pending-sign-in";
 import { Picks } from "./picks";
 import { SignInCard } from "./sign-in";
 import { Again, Problem, State } from "./state";
@@ -86,6 +88,10 @@ export default async function ConnectorPage({ params, searchParams }: Props) {
   const notice = readNotice(userId, search.notice);
   const draft = readDraft(userId, service, search.draft);
   const shared = await findSharedKey(userId, connector);
+  const pending =
+    !entry.isConnected && !notice && connector.connection?.kind === "oauth"
+      ? await readPending(userId, service)
+      : undefined;
   const props = {
     connector,
     shared,
@@ -107,6 +113,13 @@ export default async function ConnectorPage({ params, searchParams }: Props) {
         {/* The steps say it themselves, where it belongs. */}
         {draft?.text && (entry.isConnected || !isGuided(connector)) && (
           <InlineAlert tone={draft.tone}>{draft.text}</InlineAlert>
+        )}
+        {pending && (
+          <PendingSignIn
+            key={pending.until}
+            label={connector.label}
+            remainingMs={pending.until - Date.now()}
+          />
         )}
       </>
     ),

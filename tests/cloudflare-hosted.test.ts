@@ -104,6 +104,45 @@ test("a sign-in that this browser didn't start, or that lacks a permission, isn'
   expect(await savedConnection()).toBeUndefined();
 });
 
+test("retry after an abandoned consent page and finish after a deployment", async () => {
+  const browser = clients.createBrowser(OWNER);
+  const path = "/connectors/cloudflare";
+  await connect(browser);
+  await browser.submit(path, 'name="provisionArtifacts"', {
+    provisionArtifacts: "yes",
+  });
+  // Turn off provisioning before disconnecting, as after provisioning storage.
+  await browser.submit(path, 'name="provisionArtifacts"', {
+    provisionArtifacts: undefined,
+  });
+  await browser.submit(path, ">Disconnect Cloudflare");
+
+  const abandoned = await pressConnect(browser);
+  expect(await seeAt(browser)).toContain(
+    "If the sign-in page stopped responding, press Connect again.",
+  );
+  expect(await savedConnection()).toBeUndefined();
+
+  const retry = await pressConnect(browser);
+  const scopes = retry.searchParams.get("scope")?.split(" ");
+  expect(scopes).toContain("workers-r2.read");
+  expect(scopes).not.toContain("account-api-tokens.write");
+  expect(scopes).not.toContain("workers-r2-bucket-item.write");
+
+  await stack.deploy({ cloudflare: CLOUDFLARE_CLIENT });
+  const stale = await follow(browser, stack.cloudflare.approve(abandoned));
+  expect(stale).toContain("This sign-in does not match the latest attempt.");
+  expect(await savedConnection()).toBeUndefined();
+
+  const callback = stack.cloudflare.approve(retry);
+  expect(await follow(browser, callback)).toContain("Cloudflare is connected.");
+  const saved = await savedConnection();
+  expect(saved).toBeDefined();
+  expect(await follow(browser, callback)).toContain("was not started here");
+  expect(await savedConnection()).toEqual(saved);
+  expect(stack.cloudflare.activeGrants()).toHaveLength(1);
+}, 30_000);
+
 test("a reconnect refusal shows the OAuth error and requested scope without copying callback text", async () => {
   const browser = clients.createBrowser(OWNER);
   const connectorPath = "/connectors/cloudflare";
