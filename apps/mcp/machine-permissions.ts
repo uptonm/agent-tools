@@ -72,9 +72,15 @@ function permissionFor(tool: Tool): Tool {
       if (!tool.localChangePreview)
         return { action: actionOf(raw), preview: where };
       if (typeof place.snapshot !== "string" || !place.snapshot.trim()) {
+        const submits = Object.hasOwn(
+          tool.inputSchema.properties ?? {},
+          "targetTrunk",
+        );
         throw new ToolError(
           "invalid_input",
-          "The CLI couldn't verify the Graphite branches and revisions this call would change.",
+          submits
+            ? "The CLI couldn't verify the Graphite submission. If the remote trunk could not be resolved, ask again with an explicit remote target trunk."
+            : "The CLI couldn't verify the Graphite branches and revisions this call would change.",
         );
       }
       return {

@@ -118,7 +118,7 @@ export async function callAgentMachineTool(
     if (grant.approvedPlan !== approved || current?.preview !== plan.preview) {
       throw new ToolError(
         "not_allowed",
-        "The checked-out branch or the Graphite stack changed while waiting for approval. Ask again with the current stack.",
+        "The local Graphite state changed while waiting for approval. Ask again with the current state.",
       );
     }
     input = plan.input;

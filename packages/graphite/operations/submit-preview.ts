@@ -1,14 +1,42 @@
+import { readFile } from "node:fs/promises";
 import { ToolError } from "@agent-tools/internal";
+import { z } from "zod";
+import { git, repoConfigPath } from "../client";
 import { branchAt, branchRevisions } from "./branch-revisions";
 import { pullRequestLine } from "./get-branch";
 import { listBranches, pickBranch } from "./list-branches";
 
-/** Which refs gt submit can change, including the trunk its first PR targets. */
-export async function submitPreview(
-  asked: string | undefined,
-  scope: "stack" | "downstack",
-  targetTrunk: string | undefined,
-) {
+const repoConfig = z.object({
+  trunks: z
+    .array(
+      z.object({
+        name: z.string(),
+        targetTrunk: z.string().min(1).optional(),
+      }),
+    )
+    .optional(),
+});
+
+async function remoteTrunk(localTrunk: string, asked: string | undefined) {
+  let target = asked;
+  if (!target) {
+    // Graphite 1.8 stores each local trunk's remote base in the common Git dir.
+    const { trunks } = repoConfig.parse(
+      JSON.parse(await readFile(await repoConfigPath(), "utf8")),
+    );
+    const matches = trunks?.filter(({ name }) => name === localTrunk) ?? [];
+    if (matches.length > 1)
+      throw new ToolError(
+        "invalid_input",
+        "Graphite has more than one setting for this local trunk.",
+      );
+    target = matches[0]?.targetTrunk ?? localTrunk;
+  }
+  await git(["check-ref-format", `refs/heads/${target}`]);
+  return target;
+}
+
+async function stackToSubmit(asked?: string) {
   const { current, branches } = await listBranches();
   const branch = pickBranch(asked, current);
   const byName = new Map(branches.map((each) => [each.name, each]));
@@ -33,7 +61,23 @@ export async function submitPreview(
     ancestors.add(ancestor.name);
     ancestor = parent;
   }
+  return { current, branches, branch, byName, ancestors, trunk: ancestor.name };
+}
 
+/** Freeze the same defaults for a standalone submit, which has no approval wait. */
+export async function currentSubmitTarget() {
+  const { branch, trunk } = await stackToSubmit();
+  return { branch, targetTrunk: await remoteTrunk(trunk, undefined) };
+}
+
+/** Which refs gt submit can change, including the trunk its first PR targets. */
+export async function submitPreview(
+  asked: string | undefined,
+  scope: "stack" | "downstack",
+  targetTrunk: string | undefined,
+) {
+  const { current, branches, branch, byName, ancestors, trunk } =
+    await stackToSubmit(asked);
   const children = new Map<string, string[]>();
   for (const { name, parent } of branches) {
     if (scope === "downstack" || !parent) continue;
@@ -55,11 +99,12 @@ export async function submitPreview(
   }
 
   const revisions = await branchRevisions();
+  const remoteTarget = await remoteTrunk(trunk, targetTrunk);
   const lines = [
     `Checked out: ${current ?? "(detached HEAD)"}`,
     `Submit ${scope} at: ${branch}`,
-    `Trunk: ${branchAt(revisions, ancestor.name)}`,
-    ...(targetTrunk ? [`Remote target trunk: ${targetTrunk}`] : []),
+    `Trunk: ${branchAt(revisions, trunk)}`,
+    `Remote target trunk: ${remoteTarget}`,
     "Branches to submit:",
   ];
   for (const name of [...affected].sort()) {
@@ -68,5 +113,5 @@ export async function submitPreview(
     );
     lines.push(`    ${await pullRequestLine(name)}`);
   }
-  return { branch, preview: lines.join("\n") };
+  return { branch, targetTrunk: remoteTarget, preview: lines.join("\n") };
 }

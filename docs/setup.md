@@ -895,7 +895,9 @@ wizard, such as reorder and split by hunk, are still run directly in Graphite.
 Publishing or queuing a stack takes a tracked branch name. On Ask, Approvals
 shows the relevant branches and commits for publishing, queueing, downstack
 submissions, and updates to pull requests. The CLI checks them again after
-approval and stops if the checkout or stack changed. `graphite show-log
+approval and uses the same remote target trunk it showed you. File changes
+include a hash of the working-copy contents and index. Editing an approved
+path while the request waits requires a new approval. `graphite show-log
 --format default` includes worktree paths when Graphite has them. The long log
 requires `--scope all-branches`. Use `graphite restack-branches --scope only`,
 `--scope upstack`, or `--scope downstack` to limit a restack.

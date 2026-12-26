@@ -3,16 +3,17 @@ import { git } from "../client";
 import { branchAt, branchRevisions } from "../operations/branch-revisions";
 import { pullRequestLine } from "../operations/get-branch";
 import { listBranches } from "../operations/list-branches";
+import { workingCopy } from "../operations/working-copy";
 
 type Target = "branch" | "onto" | "source" | "parent" | "trunk";
 type Change = {
   targets?: readonly Target[];
   all?: true;
   worktree?: true;
+  workingCopy?: "tracked" | "with-untracked";
   pr?: true;
 };
 
-const checkout = {};
 const worktree = { worktree: true } as const;
 const repository = { all: true, worktree: true } as const;
 const branch = { targets: ["branch"] } as const;
@@ -20,46 +21,48 @@ const branchAndPr = { ...branch, pr: true } as const;
 
 // A change can rebase other branches in the connected part of its stack.
 const changes: Readonly<Record<string, Change>> = {
-  graphite_checkout_branch: branch,
-  graphite_checkout_trunk: checkout,
-  graphite_go_to_bottom: checkout,
-  graphite_go_to_top: checkout,
-  graphite_go_down: checkout,
-  graphite_go_up: checkout,
+  graphite_checkout_branch: { ...worktree, ...branch },
+  graphite_checkout_trunk: worktree,
+  graphite_go_to_bottom: worktree,
+  graphite_go_to_top: worktree,
+  graphite_go_down: worktree,
+  graphite_go_up: worktree,
   graphite_abort_operation: repository,
   graphite_continue_operation: repository,
   graphite_undo_operation: repository,
   graphite_absorb_changes: worktree,
-  graphite_delete_branch: branch,
-  graphite_delete_branch_and_close_pr: branchAndPr,
+  graphite_delete_branch: { ...worktree, ...branch },
+  graphite_delete_branch_and_close_pr: { ...worktree, ...branchAndPr },
   graphite_fold_branch: worktree,
   graphite_fold_stack: worktree,
   graphite_fold_branch_and_close_pr: { ...worktree, pr: true },
   graphite_modify_branch: { ...worktree, ...branch },
+  graphite_reset_commit_author: { ...worktree, ...branch },
   graphite_pop_branch: worktree,
   graphite_rename_branch: { pr: true },
-  graphite_revert_commit: checkout,
+  graphite_revert_commit: worktree,
   graphite_split_branch_by_file: worktree,
+  graphite_split_branch_by_paths: worktree,
   graphite_squash_branch: worktree,
   graphite_freeze_branch: branch,
   graphite_unfreeze_branch: branch,
-  graphite_move_branch: { targets: ["onto", "source"] },
+  graphite_move_branch: { ...worktree, targets: ["onto", "source"] },
   graphite_unlink_pr: branchAndPr,
   graphite_untrack_branch: branch,
   graphite_get_stack: repository,
-  graphite_restack_branches: branch,
-  graphite_stage_file: worktree,
+  graphite_restack_branches: { ...worktree, ...branch },
+  graphite_stage_file: { ...worktree, workingCopy: "with-untracked" },
   graphite_cherry_pick_commit: worktree,
   graphite_rebase_branch: { ...branch, ...worktree },
-  graphite_unstage_file: worktree,
-  graphite_restore_file: worktree,
+  graphite_unstage_file: { ...worktree, workingCopy: "tracked" },
+  graphite_restore_file: { ...worktree, workingCopy: "tracked" },
   graphite_add_trunk: branch,
   graphite_reset_tracking: repository,
   graphite_create_branch_on: { targets: ["onto"], ...worktree },
   graphite_sync_all_trunks: repository,
   graphite_create_branch: worktree,
   graphite_track_branch: { targets: ["branch", "parent"] },
-  graphite_restack_stack: branch,
+  graphite_restack_stack: { ...worktree, ...branch },
   graphite_sync_stack: repository,
   graphite_submit_stack: { pr: true },
   graphite_merge_stack: { pr: true },
@@ -133,12 +136,14 @@ async function branchPreview(input: Record<string, unknown>, change: Change) {
     }
   }
   if (change.worktree) {
-    const [status, staged] = await Promise.all([
-      git(["status", "--short"]),
-      git(["diff", "--cached", "--raw", "--no-abbrev"]),
-    ]);
-    lines.push("Working tree:", status || "  Clean");
-    if (staged) lines.push("Staged revisions:", staged);
+    const path =
+      change.workingCopy && typeof input.path === "string"
+        ? {
+            name: input.path,
+            includeUntracked: change.workingCopy === "with-untracked",
+          }
+        : undefined;
+    lines.push(...(await workingCopy(path)));
   }
   return lines.join("\n");
 }

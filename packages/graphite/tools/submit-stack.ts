@@ -1,8 +1,9 @@
 import { defineTool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act } from "../client";
+import { currentSubmitTarget } from "../operations/submit-preview";
 import { branch, branchToRead } from "./inputs";
-import { withSubmitPreview } from "./submit-preview";
+import { submitTargetArgs, withSubmitPreview } from "./submit-preview";
 
 const input = z.strictObject({
   draft: z
@@ -25,7 +26,14 @@ export const submitStackTool = defineTool({
   careful: "Others see it",
   input,
   action: () => "push the stack and open or update its pull requests",
-  run: ({ draft }) => submit(draft),
+  async run({ draft }) {
+    const { branch, targetTrunk } = await currentSubmitTarget();
+    return submit(
+      draft,
+      `--branch=${branch}`,
+      ...submitTargetArgs(targetTrunk),
+    );
+  },
 });
 
 export const previewSubmitTool = defineTool({
@@ -64,9 +72,47 @@ export const submitToTrunkTool = withSubmitPreview(
   "downstack",
 );
 
-const existing = z.strictObject({ branch: branchToRead });
+const existing = z.strictObject({
+  branch: branchToRead,
+  targetTrunk: branchToRead.describe(
+    "The remote base. Defaults to the configured target of the stack's trunk.",
+  ),
+});
 
-function updateExisting(branch: string | undefined, option: string) {
+const scopeInput = z.enum(["stack", "downstack"]).default("stack");
+
+export const resubmitStackTool = withSubmitPreview(
+  defineTool({
+    name: "graphite_resubmit_stack",
+    description:
+      "Push a stack again even when its branch revisions have not changed.",
+    effect: "destructive",
+    careful: "Sends to other people",
+    input: existing.extend({ scope: scopeInput }),
+    action: ({ scope }) =>
+      `push the ${scope} again, including unchanged branches`,
+    run: ({ branch, targetTrunk, scope }) =>
+      act(
+        [
+          "submit",
+          scope === "stack" ? "--stack" : "--no-stack",
+          "--always",
+          "--no-edit",
+          "--no-ai",
+          ...(branch ? [`--branch=${branch}`] : []),
+          ...submitTargetArgs(targetTrunk),
+        ],
+        120,
+      ),
+  }),
+  ({ scope }) => scopeInput.parse(scope),
+);
+
+function updateExisting(
+  branch: string | undefined,
+  targetTrunk: string | undefined,
+  option: string,
+) {
   return act(
     [
       "submit",
@@ -75,6 +121,7 @@ function updateExisting(branch: string | undefined, option: string) {
       "--no-edit",
       "--no-ai",
       ...(branch ? [`--branch=${branch}`] : []),
+      ...submitTargetArgs(targetTrunk),
       option,
     ],
     120,
@@ -92,8 +139,8 @@ export const pullRequestTools = [
     input: existing.extend({ message: z.string().trim().min(1).max(4000) }),
     action: () =>
       "push updates to existing downstack pull requests and post the comment",
-    run: ({ branch, message }) =>
-      updateExisting(branch, `--comment=${message}`),
+    run: ({ branch, targetTrunk, message }) =>
+      updateExisting(branch, targetTrunk, `--comment=${message}`),
   }),
   defineTool({
     name: "graphite_request_reviewers",
@@ -111,8 +158,8 @@ export const pullRequestTools = [
     }),
     action: () =>
       "push updates to existing downstack pull requests and request review from these users",
-    run: ({ branch, reviewers }) =>
-      updateExisting(branch, `--reviewers=${reviewers}`),
+    run: ({ branch, targetTrunk, reviewers }) =>
+      updateExisting(branch, targetTrunk, `--reviewers=${reviewers}`),
   }),
   defineTool({
     name: "graphite_request_team_reviewers",
@@ -130,8 +177,8 @@ export const pullRequestTools = [
     }),
     action: () =>
       "push updates to existing downstack pull requests and request review from these teams",
-    run: ({ branch, teams }) =>
-      updateExisting(branch, `--team-reviewers=${teams}`),
+    run: ({ branch, targetTrunk, teams }) =>
+      updateExisting(branch, targetTrunk, `--team-reviewers=${teams}`),
   }),
   defineTool({
     name: "graphite_rerequest_review",
@@ -142,6 +189,7 @@ export const pullRequestTools = [
     input: existing,
     action: () =>
       "push updates to existing downstack pull requests and request review again",
-    run: ({ branch }) => updateExisting(branch, "--rerequest-review"),
+    run: ({ branch, targetTrunk }) =>
+      updateExisting(branch, targetTrunk, "--rerequest-review"),
   }),
 ].map((tool) => withSubmitPreview(tool, "downstack"));

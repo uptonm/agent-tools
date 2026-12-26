@@ -2,7 +2,7 @@ import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act, gitChange, graphCli, initializeGraphite } from "../client";
 import { branch, branchToRead } from "./inputs";
-import { withSubmitPreview } from "./submit-preview";
+import { submitTargetArgs, withSubmitPreview } from "./submit-preview";
 
 const empty = z.strictObject({});
 const currentBranch = z.strictObject({ branch: branchToRead });
@@ -279,6 +279,17 @@ export const graphiteExtraTools: readonly Tool[] = [
     ],
   ),
   change(
+    "graphite_reset_commit_author",
+    "Amend a branch with staged changes and set the commit author to the current Git user.",
+    "Rewrites local commits",
+    currentBranch,
+    ({ branch }) => [
+      "modify",
+      "--reset-author",
+      ...(branch ? [`--into=${branch}`] : []),
+    ],
+  ),
+  change(
     "graphite_pop_branch",
     "Delete the current branch and leave its changes in the worktree.",
     "Deletes a branch",
@@ -305,6 +316,27 @@ export const graphiteExtraTools: readonly Tool[] = [
     "Rewrites local commits",
     paths,
     ({ path }) => ["split", `--by-file=${path}`],
+  ),
+  change(
+    "graphite_split_branch_by_paths",
+    "Split changes matching multiple file pathspecs into one new parent branch.",
+    "Rewrites local commits",
+    z.strictObject({
+      pathspecs: z
+        .string()
+        .refine((value) => {
+          const parts = value.split(/\r?\n/);
+          return (
+            parts.length >= 2 &&
+            parts.every((part) => part.length > 0 && !part.includes("\0"))
+          );
+        }, "Give at least two nonempty pathspecs, one per line.")
+        .describe("One Git pathspec per line."),
+    }),
+    ({ pathspecs }) => [
+      "split",
+      ...pathspecs.split(/\r?\n/).map((path) => `--by-file=${path}`),
+    ],
   ),
   change(
     "graphite_squash_branch",
@@ -387,8 +419,11 @@ export const graphiteExtraTools: readonly Tool[] = [
       currentBranch.extend({
         draft: z.boolean().default(false),
         updateOnly: z.boolean().default(false),
+        targetTrunk: branchToRead.describe(
+          "The remote base. Defaults to the configured target of the stack's trunk.",
+        ),
       }),
-      ({ branch, draft, updateOnly }) => [
+      ({ branch, draft, updateOnly, targetTrunk }) => [
         "submit",
         "--no-stack",
         "--no-ai",
@@ -396,6 +431,7 @@ export const graphiteExtraTools: readonly Tool[] = [
         ...(branch ? [`--branch=${branch}`] : []),
         ...(draft ? ["--draft"] : []),
         ...(updateOnly ? ["--update-only"] : []),
+        ...submitTargetArgs(targetTrunk),
       ],
     ),
     "downstack",

@@ -1,11 +1,14 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act } from "../client";
-import { branch } from "./inputs";
-import { withSubmitPreview } from "./submit-preview";
+import { branch, branchToRead } from "./inputs";
+import { submitTargetArgs, withSubmitPreview } from "./submit-preview";
 
 const input = z.strictObject({
   branch: branch.describe("A tracked branch in the stack to submit."),
+  targetTrunk: branchToRead.describe(
+    "The remote base. Defaults to the configured target of the stack's trunk.",
+  ),
 });
 
 function stackChange(
@@ -22,7 +25,7 @@ function stackChange(
     careful,
     input,
     action: ({ branch }) => `submit the stack at ${branch} and ${verb}`,
-    run: ({ branch }) =>
+    run: ({ branch, targetTrunk }) =>
       act(
         [
           "submit",
@@ -31,6 +34,7 @@ function stackChange(
           option,
           "--no-edit",
           "--no-ai",
+          ...submitTargetArgs(targetTrunk),
         ],
         120,
       ),

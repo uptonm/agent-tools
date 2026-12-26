@@ -14,18 +14,27 @@ export function readable(text: string): string {
     : plain;
 }
 
-export async function git(args: string[]): Promise<string> {
+export async function git(
+  args: string[],
+  { trim = true } = {},
+): Promise<string> {
   const { exitCode, stdout, stderr } = await runProgram("git", args, {
     install: "Install it from https://git-scm.com.",
   });
   if (exitCode !== 0) throw new ToolError("upstream", readable(stderr));
-  return stdout.trim();
+  return trim ? stdout.trim() : stdout;
+}
+
+export async function repoConfigPath() {
+  return join(
+    resolve(await git(["rev-parse", "--git-common-dir"])),
+    ".graphite_repo_config",
+  );
 }
 
 /** Any gt command sets Graphite up in a repository that doesn't have it, even one that only looks. */
 async function requireGraphite(): Promise<void> {
-  const folder = await git(["rev-parse", "--git-common-dir"]);
-  await access(join(resolve(folder), ".graphite_repo_config")).catch(() => {
+  await access(await repoConfigPath()).catch(() => {
     throw new ToolError(
       "not_found",
       "Graphite isn't set up in this repository. Run `gt init` first.",

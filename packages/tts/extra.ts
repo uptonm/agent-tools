@@ -554,7 +554,11 @@ export const ttsExtraTools: readonly Tool[] = [
     careful: "Replaces speech engine data",
     input: z.strictObject({ voice: dictionary }),
     action: ({ voice }) => `compile the eSpeak NG MBROLA voice ${voice}`,
-    run: ({ voice }) => compile(`--compile-mbrola=${voice}`),
+    async run({ voice }) {
+      onLinux();
+      await requireEspeakOptions(["--compile-mbrola"]);
+      return compile(`--compile-mbrola=${voice}`);
+    },
   }),
   defineTool({
     name: "tts_compile_intonations",

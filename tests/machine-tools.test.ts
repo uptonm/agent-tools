@@ -23,6 +23,7 @@ import { runProgram } from "@agent-tools/internal/program";
 import { branchIndependentWrites } from "../packages/graphite/tools/branch-approvals";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
+import graphiteReference from "./fixtures/graphite-command-reference.json";
 import { connectAs } from "./mcp-caller";
 
 const CLI = join(import.meta.dir, "../apps/cli/index.ts");
@@ -85,8 +86,15 @@ const FAKES: Record<string, string> = {
   [speaker]: `
     ${speaker === "say" ? sayFormats : ""}
     const recent = await Bun.file("espeak-1.52").exists();
+    const mbrola = await Bun.file("espeak-mbrola").exists();
     if (args.includes("--help")) {
       console.log(recent ? "-P <integer>\\n-D Enable deterministic random mode\\n--ssml-break=<percentage>" : "-p <integer>\\n-m Interpret SSML");
+      if (mbrola) console.log("--compile-mbrola=<voice name>");
+      process.exit(0);
+    }
+    if (args.some((arg) => arg.startsWith("--compile-mbrola="))) {
+      if (!mbrola) console.error("unrecognized option '--compile-mbrola'");
+      else console.log("Compiled MBROLA fixture");
       process.exit(0);
     }
     if (!recent && args.some((arg) => /^(?:-P|-D|--ssml-break)/.test(arg))) fail("Unrecognized eSpeak NG 1.51 option.");
@@ -211,6 +219,27 @@ test("the command-reference inventory covers the machine catalog", async () => {
   expect([...names].sort()).toEqual(
     machineTools.map(({ name }) => name).sort(),
   );
+  const commands = new Map<string, Set<string>>();
+  for (const row of (source.split("## eSpeak NG")[0] ?? "").split("\n")) {
+    if (!row.startsWith("|")) continue;
+    const cell = row.split("|")[1]?.trim() ?? "";
+    let command = cell.startsWith("Global ") ? "global" : undefined;
+    for (const [, token = ""] of cell.matchAll(/`([^`]+)`/g)) {
+      const first = token.split(" ")[0] ?? "";
+      if (Object.hasOwn(graphiteReference.commands, first)) command = first;
+      if (!command) continue;
+      const options = commands.get(command) ?? new Set<string>();
+      for (const [flag] of token.matchAll(/--[\w-]+/g)) options.add(flag);
+      commands.set(command, options);
+    }
+  }
+  for (const [command, options] of Object.entries(graphiteReference.commands)) {
+    expect(commands.has(command), command).toBe(true);
+    for (const option of options)
+      expect(commands.get(command)?.has(option), `${command} ${option}`).toBe(
+        true,
+      );
+  }
   for (const tool of agentMachineTools)
     expect(tool.startsOff, tool.name).toBe(true);
   for (const tool of standaloneTools)
@@ -274,7 +303,6 @@ test("graphite changes nothing without --confirm, and never forces", async () =>
     ],
     "track-branch --branch=x --parent=b": ["track", "x", "--parent=b"],
     "sync-stack": ["sync"],
-    "submit-stack --draft": ["submit", "--stack", "--no-edit", "--draft"],
     "merge-stack": ["merge"],
   };
   for (const [command, args] of Object.entries(changes)) {
@@ -284,6 +312,33 @@ test("graphite changes nothing without --confirm, and never forces", async () =>
     const { stdout, calls } = await graphite(`${command} --confirm`);
     expect(JSON.parse(stdout)).toEqual({ output: "done" });
     expect(calls).toEqual([["gt", ...args, "--no-interactive"]]);
+  }
+  const configFile = join(repo, ".git/.graphite_repo_config");
+  const oldConfig = await readFile(configFile, "utf8");
+  try {
+    await writeFile(
+      configFile,
+      JSON.stringify({ trunks: [{ name: "main", targetTrunk: "release" }] }),
+    );
+    const refused = await graphite("submit-stack --draft");
+    expect(refused.stderr).toStartWith("confirmation_required: ");
+    expect(refused.calls).toEqual([]);
+    const submitted = await graphite("submit-stack --draft --confirm");
+    expect(submitted.calls).toEqual([
+      ["gt", "state", "--no-interactive"],
+      [
+        "gt",
+        "submit",
+        "--stack",
+        "--no-edit",
+        "--draft",
+        "--branch=b",
+        "--target-trunk=release",
+        "--no-interactive",
+      ],
+    ]);
+  } finally {
+    await writeFile(configFile, oldConfig);
   }
   const preview = await graphite("preview-submit");
   expect(preview.calls[0]).toContain("--dry-run");
@@ -392,6 +447,12 @@ test("new machine tools require an agent grant, including for CLI search, and As
     "graphite_create_branch_on",
     "graphite_sync_all_trunks",
     "graphite_submit_to_trunk",
+    "graphite_resubmit_stack",
+    "graphite_reset_commit_author",
+    "graphite_split_branch_by_paths",
+    "graphite_stage_file",
+    "graphite_restore_file",
+    "tts_compile_mbrola",
     "tts_compile_phonemes_from_directory",
     "tts_render_with_local_voice",
     "graphite_pop_branch",
@@ -806,6 +867,18 @@ test("new machine tools require an agent grant, including for CLI search, and As
       expect(compiled.calls).toEqual([
         ["espeak-ng", "--compile-phonemes=voice sources"],
       ]);
+      const compileMbrola = () =>
+        as("allow", "tts", "compile-mbrola", "--voice=mb-us1", "--confirm");
+      const unsupportedMbrola = await compileMbrola();
+      expect(unsupportedMbrola.exitCode).toBe(1);
+      expect(unsupportedMbrola.calls).toEqual([["espeak-ng", "--help"]]);
+      await writeFile(join(repo, "espeak-mbrola"), "");
+      const supportedMbrola = await compileMbrola();
+      expect(supportedMbrola.exitCode).toBe(0);
+      expect(supportedMbrola.calls).toEqual([
+        ["espeak-ng", "--help"],
+        ["espeak-ng", "--compile-mbrola=mb-us1"],
+      ]);
     }
 
     for (const [command, flags, expected] of [
@@ -828,6 +901,28 @@ test("new machine tools require an agent grant, including for CLI search, and As
           "--no-edit",
           "--no-ai",
           "--target-trunk=release",
+          "--branch=b",
+        ],
+      ],
+      [
+        "reset-commit-author",
+        ["--branch=feat/a"],
+        ["modify", "--reset-author", "--into=feat/a"],
+      ],
+      [
+        "split-branch-by-paths",
+        ["--pathspecs=src/*.ts\ndocs/quoted name.md"],
+        ["split", "--by-file=src/*.ts", "--by-file=docs/quoted name.md"],
+      ],
+      [
+        "resubmit-stack",
+        ["--scope=downstack", "--branch=b"],
+        [
+          "submit",
+          "--no-stack",
+          "--always",
+          "--no-edit",
+          "--no-ai",
           "--branch=b",
         ],
       ],
@@ -1066,7 +1161,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
     ).toBe("done");
     const refusedQueue = await queueCall;
     expect(refusedQueue.stderr).toContain(
-      "stack changed while waiting for approval",
+      "state changed while waiting for approval",
     );
     expect(
       refusedQueue.calls.filter((args) => args[1] === "state"),
@@ -1090,7 +1185,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
     ).toBe("done");
     const refusedPublish = await publishCall;
     expect(refusedPublish.stderr).toContain(
-      "stack changed while waiting for approval",
+      "state changed while waiting for approval",
     );
     expect(refusedPublish.calls.some((args) => args.includes("submit"))).toBe(
       false,
@@ -1120,6 +1215,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
       "--publish",
       "--no-edit",
       "--no-ai",
+      "--target-trunk=main",
       "--no-interactive",
     ]);
 
@@ -1146,7 +1242,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
     ).toBe("done");
     const refusedComment = await commentCall;
     expect(refusedComment.stderr).toContain(
-      "stack changed while waiting for approval",
+      "state changed while waiting for approval",
     );
     expect(refusedComment.calls.some((args) => args.includes("submit"))).toBe(
       false,
@@ -1173,7 +1269,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
     ).toBe("done");
     const refusedDownstack = await downstackCall;
     expect(refusedDownstack.stderr).toContain(
-      "stack changed while waiting for approval",
+      "state changed while waiting for approval",
     );
     expect(refusedDownstack.calls.some((args) => args.includes("submit"))).toBe(
       false,
@@ -1198,6 +1294,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
       "--no-edit",
       "--no-ai",
       "--branch=c",
+      "--target-trunk=main",
       "--rerequest-review",
       "--no-interactive",
     ]);
@@ -1219,13 +1316,131 @@ test("new machine tools require an agent grant, including for CLI search, and As
       );
       const refused = await call;
       expect(refused.stderr).toContain(
-        "stack changed while waiting for approval",
+        "state changed while waiting for approval",
       );
       expect(refused.calls.some((args) => args[1] === operation)).toBe(false);
       await Bun.$`git -C ${repo} switch -q c`;
+    }
+
+    const target = (name: string) =>
+      writeFile(
+        join(repo, ".git/.graphite_repo_config"),
+        JSON.stringify({
+          trunk: "main",
+          trunks: [{ name: "main", targetTrunk: name }],
+        }),
+      );
+    await target("release");
+    const changedTrunk = as(
+      "ask",
+      "graphite",
+      "submit-downstack",
+      "--branch=c",
+      "--confirm",
+    );
+    const changedTrunkRequest = await waitFor(downstack);
+    const changedTrunkReview = await describeRequest(changedTrunkRequest);
+    if (!changedTrunkReview) throw new Error("Missing remote trunk preview.");
+    expect(changedTrunkReview.preview).toContain(
+      "Remote target trunk: release",
+    );
+    await target("main");
+    expect(
+      (await approve(OWNER, changedTrunkRequest.id, changedTrunkReview.seen))
+        .status,
+    ).toBe("done");
+    const refusedTrunk = await changedTrunk;
+    expect(refusedTrunk.stderr).toContain(
+      "state changed while waiting for approval",
+    );
+    expect(refusedTrunk.calls.some((args) => args[1] === "submit")).toBe(false);
+
+    await target("release");
+    const submitting = [
+      ["publish-stack", ["--branch=c"], "release"],
+      ["queue-stack", ["--branch=c"], "release"],
+      ["submit-downstack", [], "release"],
+      ["submit-to-trunk", ["--target-trunk=explicit-base"], "explicit-base"],
+      ["resubmit-stack", ["--scope=downstack"], "release"],
+      ...prCommands.map(
+        ([command, flags]) => [command, flags, "release"] as const,
+      ),
+    ] as const;
+    expect(
+      submitting
+        .map(([command]) => `graphite_${command.replaceAll("-", "_")}`)
+        .sort(),
+    ).toEqual(
+      agentMachineTools
+        .filter((tool) =>
+          Object.hasOwn(tool.inputSchema.properties ?? {}, "targetTrunk"),
+        )
+        .map(({ name }) => name)
+        .sort(),
+    );
+    for (const [command, flags, remoteTrunk] of submitting) {
+      const call = as("ask", "graphite", command, ...flags, "--confirm");
+      const request = await waitFor(`graphite_${command.replaceAll("-", "_")}`);
+      const review = await describeRequest(request);
+      if (!review) throw new Error("Missing submission preview.");
+      expect(review.preview).toContain(`Remote target trunk: ${remoteTrunk}`);
+      expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+        "done",
+      );
+      const submitted = await call;
+      expect(submitted.exitCode).toBe(0);
+      const args = submitted.calls.at(-1);
+      expect(args).toContain("submit");
+      expect(args?.filter((arg) => arg.startsWith("--target-trunk="))).toEqual([
+        `--target-trunk=${remoteTrunk}`,
+      ]);
+    }
+
+    const tracked = 'tracked "quotes".txt';
+    await writeFile(join(repo, tracked), "Original disk bytes");
+    await Bun.$`git -C ${repo} add -- ${tracked}`;
+    await Bun.$`git -C ${repo} -c user.name=Test -c user.email=test@example.com commit -qm tracked`;
+    await mkdir(join(repo, "new folder"));
+    const untracked = "new folder/unstaged.txt";
+    for (const [command, path, changedFile] of [
+      ["restore-file", tracked, tracked],
+      ["stage-file", "new folder", untracked],
+    ] as const) {
+      await writeFile(join(repo, changedFile), "First edit");
+      const before = await Bun.$`git -C ${repo} status --short`.text();
+      const call = as(
+        "ask",
+        "graphite",
+        command,
+        `--path=${path}`,
+        "--confirm",
+      );
+      const request = await waitFor(`graphite_${command.replaceAll("-", "_")}`);
+      const review = await describeRequest(request);
+      if (!review) throw new Error("Missing working-copy preview.");
+      expect(review.preview).toContain(
+        "Working copy and index: 1 paths, sha256:",
+      );
+      expect(review.preview).toContain(JSON.stringify(changedFile));
+      expect(review.preview).not.toContain("First edit");
+      await writeFile(join(repo, changedFile), "Later edit");
+      expect(await Bun.$`git -C ${repo} status --short`.text()).toBe(before);
+      expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+        "done",
+      );
+      const refused = await call;
+      expect(refused.stderr).toContain(
+        "state changed while waiting for approval",
+      );
+      expect(await readFile(join(repo, changedFile), "utf8")).toBe(
+        "Later edit",
+      );
+      expect(
+        (await Bun.$`git -C ${repo} diff --cached --name-only`.text()).trim(),
+      ).toBe("");
     }
   } finally {
     site.stop(true);
     await stop();
   }
-}, 60_000);
+}, 90_000);

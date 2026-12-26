@@ -11,6 +11,7 @@ import { restackStackTool } from "./tools/restack-stack";
 import {
   previewSubmitTool,
   pullRequestTools,
+  resubmitStackTool,
   submitStackTool,
   submitToTrunkTool,
 } from "./tools/submit-stack";
@@ -24,6 +25,7 @@ export const graphiteExtraTools: readonly Tool[] = [
   createBranchOnTool,
   syncAllTrunksTool,
   submitToTrunkTool,
+  resubmitStackTool,
 ].map(withBranchApproval);
 
 /** Graphite's gt, on the repository in the current folder. */
