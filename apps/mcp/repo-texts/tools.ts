@@ -20,12 +20,17 @@ const limitOf = (usual: number, most: number) =>
     .default(usual)
     .describe("How many specs to return at most.");
 
+const run = z
+  .uuid()
+  .optional()
+  .describe("Only for a worker of the queue: the ID of its run.");
+
 const listSpecsTool = defineTool({
   name: "specs_list_specs",
   description: `List the specs that the owner approved. A spec is a Markdown file in docs/specs of one of their repos that says what should be true of that system. ${STATUS} note says how many new ones wait for them.`,
   effect: "read",
-  input: z.strictObject({ repo, limit: limitOf(100, 500) }),
-  run: (input, { userId }) => listSpecs(userId, input),
+  input: z.strictObject({ repo, limit: limitOf(100, 500), run }),
+  run: ({ repo, limit }, { userId }) => listSpecs(userId, { repo, limit }),
 });
 
 const getSpecTool = defineTool({
@@ -33,6 +38,7 @@ const getSpecTool = defineTool({
   description: `Read one spec. Build by approvedText: that's what the owner approved last. When your checkout has something else, don't build by that. ${STATUS}`,
   effect: "read",
   input: z.strictObject({
+    run,
     spec: z
       .string()
       .trim()

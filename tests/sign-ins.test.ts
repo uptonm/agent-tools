@@ -2257,6 +2257,13 @@ test("a sign-in only ever loses rights: nothing makes an Unnamed one the owner's
     "The sign-in on boris counts as Unnamed, not as its owner. All agents are paused, so it can't use any tool now. Nothing was changed. The owner resumes them at https://tools.example.com/agents.",
   );
   await app.resumeAgents(OWNER);
+
+  await app.pages.agents.setPause(formOf({ id: agentId, pause: "pause" }));
+  expect(await whoIs(token)).toMatchObject({ is: "agent", state: "paused" });
+  expect(messageOf(await callWith(token, LIST))).toBe(
+    "The sign-in on boris counts as Unnamed, not as its owner. The owner paused Unnamed on this machine, so it can't use any tool now. Nothing was changed. Don't retry until the owner resumes it at https://tools.example.com/agents.",
+  );
+  await app.pages.agents.setPause(formOf({ id: agentId, pause: "resume" }));
   // What's off names the page where its owner changes it, and nothing gets past it.
   for (const input of [
     { number: 1, confirm: true },

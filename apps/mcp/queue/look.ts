@@ -7,7 +7,7 @@ import {
   ToolError,
 } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
-import { askedOf } from "../approvals/asked";
+import { askedOf, recoverWorkerApprovals } from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
@@ -93,6 +93,7 @@ import {
   isBlocked,
   NEVER,
   NEVER_MAIN,
+  retrySpecWithRun,
   stamp,
   textFor,
   versionOf,
@@ -429,7 +430,10 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
 async function lookAtRequest(run: Run, request: string, now: Date) {
   const { userId, workerRun } = run;
   if (!workerRun) return;
-  const text = answered(await askedOf(userId, request), request);
+  const asked = await askedOf(userId, request);
+  if (asked?.workerRunId && asked.workerRunId !== run.id) return;
+  const retry = asked?.retrySpecWithRun && asked.agentId === run.agentId;
+  const text = retry ? retrySpecWithRun(run.id) : answered(asked, request);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
   const going = {
@@ -554,7 +558,7 @@ async function begin(
     if (!choice) return "waiting";
     const job = dispatchKey(picked.repo, choice.model);
     if (blockedJobs.has(job)) return "waiting";
-    specs ??= noteOnSpecs(userId, picked.repo);
+    specs ??= noteOnSpecs(userId, picked.repo, id);
     inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
     const [note, pullRequest] = await Promise.all([specs, inheritedPull]);
     const run = {
@@ -755,6 +759,12 @@ export async function look(userId: string, now: Date): Promise<void> {
   const isOff = await reposOff(userId);
   for (const listed of await listRuns(userId, now)) {
     try {
+      if (
+        listed.agentId &&
+        (listed.state === "works" || listed.state === "asks")
+      ) {
+        await recoverWorkerApprovals(userId, listed.agentId);
+      }
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
       if (listed.state === "handoff") {
         await releaseHandoff(listed, now);

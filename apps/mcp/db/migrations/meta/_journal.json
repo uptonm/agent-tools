@@ -243,8 +243,15 @@
     {
       "idx": 34,
       "version": "7",
-      "when": 1798311328744,
-      "tag": "0034_machine_cordons",
+      "when": 1798311139234,
+      "tag": "0034_agent_pause_and_worker_approvals",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798312080250,
+      "tag": "0035_machine_cordons",
       "breakpoints": true
     }
   ]

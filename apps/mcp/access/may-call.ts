@@ -22,7 +22,7 @@ const VERDICTS = {
   allow: "run",
 } as const satisfies Record<Setting, string>;
 
-/** Whether it's an agent that can't use anything now, whatever it may do: the owner hasn't allowed it yet, or paused all of them. */
+/** Whether an agent is waiting to be allowed or is paused. */
 export const isStopped = (caller: Caller): boolean =>
   caller.kind === "agent" && (caller.isWaiting || caller.isPaused);
 
@@ -104,6 +104,9 @@ export function mayHear(
 export const PAUSED =
   "The owner paused all agents, so you can't use any tool now. Nothing was changed. Don't try again until they tell you to go on.";
 
+const INDIVIDUALLY_PAUSED =
+  "The owner paused you, so you can't use any tool now. Nothing was changed. Don't retry until the owner resumes you.";
+
 /**
  * The same for the sign-in that was the owner's own on a machine, and counts
  * as "Unnamed". The owner may sit there themselves, so it says whose call this
@@ -116,6 +119,9 @@ function refusalForUnnamed(
   what: string,
 ): string {
   const whose = `The sign-in on ${machine} counts as Unnamed, not as its owner.`;
+  if (caller.isIndividuallyPaused) {
+    return `${whose} The owner paused Unnamed on this machine, so it can't use any tool now. Nothing was changed. Don't retry until the owner resumes it at ${agentsPage()}.`;
+  }
   return isStopped(caller)
     ? `${whose} All agents are paused, so it can't use any tool now. Nothing was changed. The owner resumes them at ${agentsPage()}.`
     : `${whose} Unnamed may not use ${what} there. The owner can change that at ${agentPage(caller.agentId)}.`;
@@ -128,6 +134,9 @@ export function refusalFor(caller: Caller, what: string): string {
   }
   if (caller.kind === "agent" && caller.machine?.isUnnamed) {
     return refusalForUnnamed(caller, caller.machine.name, what);
+  }
+  if (caller.kind === "agent" && caller.isIndividuallyPaused) {
+    return INDIVIDUALLY_PAUSED;
   }
   return isStopped(caller)
     ? PAUSED

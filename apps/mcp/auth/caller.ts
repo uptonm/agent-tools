@@ -40,8 +40,10 @@ export interface AgentCaller {
   readonly agentId: string;
   /** Until the owner allows it on our own page. What they approve at Clerk only says who it is. */
   readonly isWaiting: boolean;
-  /** While the owner has paused all of their agents. */
+  /** While this agent or all agents are paused. */
   readonly isPaused: boolean;
+  readonly isIndividuallyPaused?: true;
+  readonly isGloballyPaused?: true;
   readonly permissions: Permissions;
   readonly toolList: ToolList;
   /** Only when it signed in with the CLI on a machine, and not at Clerk. It's an agent like any other: this says nothing about what it may do. */
