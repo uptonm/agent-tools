@@ -1,0 +1,351 @@
+html,
+body,
+.sketch,
+.scroll {
+  overscroll-behavior: none;
+}
+
+body {
+  margin: 0;
+}
+
+.sketch {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.sketch > .ls-shell {
+  height: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.sketch .ls-shell > .frame {
+  z-index: 1;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  background-clip: padding-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+}
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-16);
+  padding: var(--space-16);
+  overflow-wrap: anywhere;
+}
+
+.group {
+  min-width: 0;
+  background: var(--bg-panel);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-12);
+}
+
+.group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-12);
+}
+
+.ring {
+  flex: none;
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.ring .track {
+  stroke: color-mix(in srgb, var(--success) 25%, transparent);
+}
+
+.ring .arc {
+  stroke: var(--success);
+}
+
+.chip {
+  --tint: var(--info);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 2px var(--space-8);
+  border: var(--hairline) solid color-mix(in srgb, var(--tint) 35%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--tint) 12%, var(--bg-panel));
+  color: var(--tint);
+  font: var(--text-caption);
+}
+
+.local .chip {
+  --tint: var(--teal);
+}
+
+.chip .ls-icon {
+  color: inherit;
+}
+
+.group-count,
+.account,
+.usage,
+.state {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.rows {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.connection {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, 1.25fr) minmax(
+      100px,
+      0.8fr
+    );
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  min-height: 62px;
+  padding: var(--space-12);
+  border-top: var(--hairline) solid var(--border-panel);
+}
+
+.connection:last-child {
+  border-radius: 0 0 var(--radius-12) var(--radius-12);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.identity > :first-child {
+  flex: none;
+}
+
+.identity-text,
+.usage {
+  display: grid;
+  gap: 2px;
+}
+
+.identity-text a,
+.identity-text strong {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.identity-text a {
+  text-decoration: none;
+}
+
+.identity-text a:hover {
+  text-decoration: underline;
+}
+
+.action {
+  justify-self: end;
+}
+
+.connection[data-state="reauthorize"] {
+  background: color-mix(in srgb, var(--danger) 9%, var(--bg-panel));
+  box-shadow: inset 2px 0 var(--danger);
+}
+
+.connection[data-state="reauthorize"] .state {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.missing {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-8) 0 0 38px;
+  color: var(--text);
+  font: var(--text-caption);
+}
+
+.missing strong {
+  font-weight: 600;
+}
+
+.home-connection {
+  min-width: 0;
+  padding: var(--space-12);
+  border-radius: var(--radius-12);
+  border: var(--hairline) solid
+    color-mix(in srgb, var(--warning) 32%, var(--border-panel));
+  background: color-mix(in srgb, var(--warning) 6%, var(--bg-base));
+}
+
+.home-connection h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.home-status {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+  padding: var(--space-12);
+  border-radius: var(--radius-8);
+  background: var(--bg-panel);
+}
+
+.home-status strong {
+  color: var(--warning);
+  font: var(--text-ui-strong);
+}
+
+.home-status p {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.phone-nav {
+  display: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (width >= 1180px) {
+  .content {
+    grid-template-columns: minmax(0, 1fr) minmax(224px, 24%);
+    gap: var(--space-12) var(--space-24);
+  }
+
+  .local {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .home-connection {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+}
+
+@media (width < 900px) {
+  .connection {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+}
+
+@media (width <= 768px) {
+  .content {
+    gap: var(--space-12);
+    padding: var(--space-12);
+  }
+
+  .sketch .ls-pagehead {
+    min-height: 56px;
+  }
+
+  .phone-nav {
+    display: block;
+  }
+
+  .connection {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    grid-template-areas: "identity state" "usage usage";
+    min-height: 68px;
+  }
+
+  .connection[data-state="reauthorize"] {
+    grid-template-areas: "identity state" "usage usage" "missing missing" "action action";
+  }
+
+  .identity {
+    grid-area: identity;
+  }
+
+  .state {
+    grid-area: state;
+    text-align: end;
+  }
+
+  .usage {
+    grid-area: usage;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-8);
+    padding-left: 38px;
+  }
+
+  .usage > span + span::before {
+    content: "·";
+    margin-right: var(--space-8);
+  }
+
+  .missing {
+    grid-area: missing;
+    padding: var(--space-4) 0 0 38px;
+  }
+
+  .action {
+    grid-area: action;
+    justify-self: start;
+    margin-left: 38px;
+  }
+
+  .sketch .ls-btn {
+    height: var(--touch);
+  }
+}
+
+@media (width <= 350px) {
+  .connection,
+  .connection[data-state="reauthorize"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "identity" "state" "usage";
+  }
+
+  .connection[data-state="reauthorize"] {
+    grid-template-areas: "identity" "state" "usage" "missing" "action";
+  }
+
+  .state {
+    padding-left: 38px;
+    text-align: start;
+  }
+}
