@@ -416,7 +416,12 @@ export async function look(userId: string, now: Date): Promise<void> {
   const isOff = await reposOff(userId);
   for (const listed of await listRuns(userId, now)) {
     try {
-      await recoverWorkerApprovals(listed);
+      if (
+        listed.agentId &&
+        (listed.state === "works" || listed.state === "asks")
+      ) {
+        await recoverWorkerApprovals(userId, listed.agentId);
+      }
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
       const author = listed.reads && (await findRun(userId, listed.reads));
       const isReading = WITH_A_READER.includes(listed.state);

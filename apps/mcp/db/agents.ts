@@ -35,7 +35,7 @@ import type { AgentCaller } from "../auth/caller";
 import type { AgentIdentity } from "../auth/clerk";
 import { toolboxes } from "../toolboxes";
 import { apiPermissionsOf, savedApiGroups } from "./api-permissions";
-import { cancelRequests } from "./approvals";
+import { cancelRequests, recoverWorkerApprovals } from "./approvals";
 import { db } from "./client";
 import {
   type AskedMachine,
@@ -746,15 +746,20 @@ export async function setAgentPaused(
   agentId: string,
   paused: boolean,
 ): Promise<void> {
-  await db()
-    .update(agents)
-    .set({ pausedAt: paused ? new Date() : null })
-    .where(
-      and(
-        allowed(userId, agentId),
-        paused ? isNull(agents.pausedAt) : isNotNull(agents.pausedAt),
-      ),
-    );
+  await db().transaction(async (transaction) => {
+    const [changed] = await transaction
+      .update(agents)
+      .set({ pausedAt: paused ? new Date() : null })
+      .where(
+        and(
+          allowed(userId, agentId),
+          paused ? isNull(agents.pausedAt) : isNotNull(agents.pausedAt),
+        ),
+      )
+      .returning({ id: agents.id });
+    if (paused && changed)
+      await recoverWorkerApprovals(userId, agentId, transaction);
+  });
 }
 
 /**

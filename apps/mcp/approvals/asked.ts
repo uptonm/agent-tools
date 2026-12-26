@@ -12,6 +12,7 @@ export interface Asked {
   readonly agentId: string;
   readonly workerRunId: string | null;
   readonly retrySpecWithRun: boolean;
+  readonly unscopedSpecIsRunning: boolean;
 }
 
 /**
@@ -29,9 +30,15 @@ export async function askedOf(
   await tidyRequests();
   const found = await findAsked(userId, request, forRun);
   if (!found) return undefined;
-  const { unscopedSpecWait, ...asked } = found;
-  const retrySpecWithRun =
-    unscopedSpecWait &&
-    (await findSignInOf(userId, asked.agentId)) !== undefined;
-  return { ...asked, retrySpecWithRun };
+  const { unscopedSpec, individuallyPaused, ...asked } = found;
+  const unscopedCliSpec =
+    unscopedSpec && (await findSignInOf(userId, asked.agentId)) !== undefined;
+  return {
+    ...asked,
+    retrySpecWithRun:
+      unscopedCliSpec &&
+      (asked.status === "waiting" ||
+        (asked.status === "done" && individuallyPaused)),
+    unscopedSpecIsRunning: unscopedCliSpec && asked.status === "running",
+  };
 }

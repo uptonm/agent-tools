@@ -29,7 +29,6 @@ import {
 import { WORKER_RUN_TOOLS, WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { settings } from "../server/settings";
 import { db } from "./client";
-import type { Run } from "./queue";
 import { activity } from "./schema/activity";
 import { agents, pauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
@@ -414,14 +413,12 @@ function savedWorkerRun(row: SealedCall): string | undefined {
 }
 
 /** Pending writes saved before 0031 can be recovered for the first day after deployment. */
-export async function recoverWorkerApprovals({
-  userId,
-  agentId,
-  id: runId,
-  state,
-}: Pick<Run, "userId" | "agentId" | "id" | "state">): Promise<void> {
-  if (!agentId || (state !== "works" && state !== "asks")) return;
-  const saved = await db()
+export async function recoverWorkerApprovals(
+  userId: string,
+  agentId: string,
+  database: Pick<ReturnType<typeof db>, "select" | "update"> = db(),
+): Promise<void> {
+  const saved = await database
     .select({ ...callFields, encryptedInput: approvals.encryptedInput })
     .from(approvals)
     .where(
@@ -433,36 +430,33 @@ export async function recoverWorkerApprovals({
         isWaiting,
       ),
     );
-  const matching = saved.filter((call) => savedWorkerRun(call) === runId);
-  if (matching.length === 0) return;
-  await db()
-    .update(approvals)
-    .set({ workerRunId: runId })
-    .where(
-      and(
-        eq(approvals.userId, userId),
-        eq(approvals.agentId, agentId),
-        isNull(approvals.workerRunId),
-        isWaiting,
-        inArray(
-          approvals.id,
-          matching.map(({ id }) => id),
-        ),
-        exists(
-          db()
-            .select({ id: runs.id })
-            .from(runs)
-            .where(
-              and(
-                eq(runs.id, runId),
-                eq(runs.userId, userId),
-                eq(runs.agentId, agentId),
-                inArray(runs.state, ["works", "asks"]),
+  for (const call of saved) {
+    const run = savedWorkerRun(call);
+    if (!run) continue;
+    await database
+      .update(approvals)
+      .set({ workerRunId: run })
+      .where(
+        and(
+          eq(approvals.id, call.id),
+          isNull(approvals.workerRunId),
+          isWaiting,
+          exists(
+            database
+              .select({ id: runs.id })
+              .from(runs)
+              .where(
+                and(
+                  eq(runs.id, run),
+                  eq(runs.userId, userId),
+                  eq(runs.agentId, agentId),
+                  inArray(runs.state, ["works", "asks"]),
+                ),
               ),
-            ),
+          ),
         ),
-      ),
-    );
+      );
+  }
 }
 
 /**
@@ -480,7 +474,8 @@ export async function findAsked(
       tool: string;
       agentId: string;
       workerRunId: string | null;
-      unscopedSpecWait: boolean;
+      unscopedSpec: boolean;
+      individuallyPaused: boolean;
     }
   | undefined
 > {
@@ -492,11 +487,13 @@ export async function findAsked(
       ...callFields,
       status,
       workerRunId,
+      pausedAt: agents.pausedAt,
       encryptedInput: sql<
         string | null
       >`case when ${workerRunId} is null and (${specTool} or (${forRun !== undefined} and ${inArray(approvals.tool, WORKER_RUN_TOOLS)})) then ${encryptedInput} end`,
     })
     .from(approvals)
+    .innerJoin(agents, eq(agents.id, approvals.agentId))
     .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
   if (!row) return undefined;
   const run = row.workerRunId ?? savedWorkerRun(row);
@@ -512,8 +509,8 @@ export async function findAsked(
     tool: row.tool,
     agentId: row.agentId,
     workerRunId: row.workerRunId,
-    unscopedSpecWait:
-      row.status === "waiting" && !run && WORKER_SPEC_TOOLS.includes(row.tool),
+    unscopedSpec: !run && WORKER_SPEC_TOOLS.includes(row.tool),
+    individuallyPaused: row.pausedAt !== null,
   };
 }
 

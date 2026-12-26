@@ -122,6 +122,12 @@ async function waits(context: ToolContext, said: Report): Promise<string> {
       "The owner has no request with that ID. It's in the answer of the call that has to be approved.",
     );
   }
+  if (asked.unscopedSpecIsRunning) {
+    throw new ToolError(
+      "upstream",
+      "The earlier spec read is still running. Try this report again in a few minutes.",
+    );
+  }
   const told = answered(asked, request);
   if (asked.retrySpecWithRun) {
     return `${retrySpecWithRun(run.id)}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
