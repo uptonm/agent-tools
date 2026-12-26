@@ -54,7 +54,7 @@ export const repoPath = (typed: string): string | undefined =>
 
 /**
  * Which plans' repos the owner switched off, by an address such as
- * `github.com/acme/web`. The queue starts, reads and merges nothing there, and
+ * `github.com/acme/web`. The queue starts no work and reads no pull requests there, and
  * goes on where it was once one is on again. None are off while GitHub isn't
  * connected: a worker doesn't need that.
  */

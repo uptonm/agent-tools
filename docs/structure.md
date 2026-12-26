@@ -214,7 +214,7 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 - **In December, what's left is for steps 1 and 2,** in as few updates as make sense, with enough kept for one repair. When they're used up, updates [go live from our own machine](../README.md#when-githubs-minutes-are-used-up).
 - **Each pull request shows what it changes:** pictures and coverage before and after, and links to its spec and its Linear issues. All of that is made here on this machine, so it costs no minutes.
 - **Before each merge, Mike gets the few things that only he can test,** as steps for his phone.
-- **What decides who may do what, or handles keys, gets a review by a fresh Claude Fable 5.2** before it's merged. The lead reads everything else.
+- **Implementation agents merge their own pull requests after required checks pass.** See [the merge rules](specs/tasks.md#from-a-pull-request-to-the-main-branch) for what waits for Mike.
 - **Mike reads it all once it has landed.** A merge doesn't wait for a yes. These still do: what costs money or accepts terms, deleting something that isn't ours, DNS, new keys, and weakening a security check.
 - **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `workers`, who gets which memory, and the closed box for pages in Artifacts.
 
