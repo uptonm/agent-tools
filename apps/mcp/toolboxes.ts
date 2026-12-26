@@ -1,6 +1,7 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
+import { machineToolboxes } from "./machine-permissions";
 import { messageTools } from "./messages/tools";
 import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
@@ -133,4 +134,7 @@ export const ownToolboxes: readonly OwnToolbox[] = entries.map(ownToolbox);
 export const toolboxes: readonly AnyToolbox[] = [
   ...connectors.filter(({ tools, api }) => tools.length > 0 || api),
   ...ownToolboxes,
+  ...machineToolboxes,
 ];
+
+export { machineToolboxes };

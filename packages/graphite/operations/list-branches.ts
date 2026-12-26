@@ -43,3 +43,19 @@ export function pickBranch(asked: string | undefined, current: string | null) {
   if (name) return name;
   throw new ToolError("invalid_input", "No branch is checked out. Name one.");
 }
+
+export function insertionPoint({
+  current,
+  branches,
+}: Awaited<ReturnType<typeof listBranches>>) {
+  const parent = pickBranch(undefined, current);
+  const children = branches.filter((entry) => entry.parent === parent);
+  const [child] = children;
+  if (children.length !== 1 || !child) {
+    throw new ToolError(
+      "invalid_input",
+      "The checked-out branch must have exactly one Graphite child to insert a branch.",
+    );
+  }
+  return { parent, child: child.name };
+}

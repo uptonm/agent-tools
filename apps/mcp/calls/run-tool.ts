@@ -2,7 +2,13 @@ import { type Tool, type ToolContext, ToolError } from "@agent-tools/internal";
 import { apiNamed } from "../access/api-catalog";
 import { callOnHomeBox } from "../home-box/call";
 import { titleOf } from "../services/words";
-import { type AnyToolbox, isOwn, ownToolboxes, toolboxes } from "../toolboxes";
+import {
+  type AnyToolbox,
+  isOwn,
+  machineToolboxes,
+  ownToolboxes,
+  toolboxes,
+} from "../toolboxes";
 import { connectedConnectors } from "./connected";
 import { offeredConnectors } from "./offered";
 import { markOutside } from "./outside-text";
@@ -53,6 +59,7 @@ export const offeredToolboxes = async (
 ): Promise<readonly AnyToolbox[]> => [
   ...(await offeredConnectors(userId)),
   ...ownToolboxes,
+  ...machineToolboxes,
 ];
 
 /** Finds a tool of what this user can have. */

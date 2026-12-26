@@ -90,7 +90,7 @@ async function choicesAfter(typed: string[]): Promise<Choice[] | "file"> {
     return afterFlags(typed.slice(1), flags);
   }
 
-  const tools = [...machineCatalog, ...(await recentCatalog())];
+  const tools = [...machineCatalog, ...(await recentCatalog(first))];
   if (!first) {
     const services = new Set(tools.map((tool) => commandOf(tool).service));
     return [

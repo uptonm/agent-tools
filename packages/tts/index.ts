@@ -29,3 +29,5 @@ const synthesizeSpeechTool = defineTool({
 });
 
 export const ttsTools: readonly Tool[] = [synthesizeSpeechTool];
+
+export { ttsExtraTools } from "./extra";
