@@ -1,5 +1,5 @@
 import { ToolError } from "@agent-tools/internal";
-import { type Flag, flagsOf } from "../args";
+import { type Flag, flagsOf, readFlags } from "../args";
 import { COMMANDS, commandOf } from "../help";
 import {
   FLAGS,
@@ -19,7 +19,8 @@ const isShell = (name: string | undefined): name is Shell =>
   SHELLS.includes(name ?? "");
 
 /** `agent-tools completion <shell>`: a script for that shell to load. */
-export function completion([shell]: string[]): void {
+export function completion([shell, ...rest]: string[]): void {
+  readFlags(rest, {});
   if (!isShell(shell)) {
     throw new ToolError(
       "invalid_input",
@@ -69,9 +70,23 @@ async function choicesAfter(typed: string[]): Promise<Choice[] | "file"> {
   }
   const command = COMMANDS.find(({ name }) => name === first);
   if (command) {
-    const flags = command.flag
-      ? [{ flag: command.flag, description: "", values: "anything" as const }]
-      : [];
+    const flags = (command.flags ?? []).map((flag) => ({
+      flag,
+      description: "",
+      values:
+        flag === "out"
+          ? ("file" as const)
+          : flag === "stdout"
+            ? ("none" as const)
+            : ("anything" as const),
+    }));
+    if (first === "find-tools" || first === "call-tool") {
+      flags.push({
+        flag: "help",
+        description: "Everything about it",
+        values: "none",
+      });
+    }
     return afterFlags(typed.slice(1), flags);
   }
 

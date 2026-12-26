@@ -4,12 +4,14 @@ import {
   type Decision,
   endUndecided,
   listDecisions,
+  readAsker,
   readIfPossible,
   type Unreadable,
 } from "../db/decisions";
 import type { DecisionStatus } from "../db/schema/decisions";
+import { quoted } from "../notify/quoted";
 import { inTime, problemOf, TO_SHOW } from "./failures";
-import type { Answered, Shown } from "./kind";
+import type { Answered, Shown, Told } from "./kind";
 import { askedOf, kindNames, kindOf, saidIn } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
@@ -98,8 +100,16 @@ async function canGoOn(decision: Decision): Promise<boolean | undefined> {
   }
 }
 
+/** For an agent that only looks, nothing is saved: what's over is only left out of its answer, and ends when somebody else looks. */
+interface HowToLook {
+  readonly onlyLooks?: boolean;
+}
+
 /** Looks up what a decision is about, unless it's over. When there's nothing left to decide, that ends it. */
-export async function lookUp(decision: Decision): Promise<LookedUp> {
+export async function lookUp(
+  decision: Decision,
+  { onlyLooks = false }: HowToLook = {},
+): Promise<LookedUp> {
   const kind = kindOf(decision);
   let { problem } = decision;
   let status = statusOf(decision);
@@ -112,7 +122,7 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
   let isNothingLeft = false;
   try {
     const show = async () =>
-      isOpen ? kind?.show(askedOf(decision)) : undefined;
+      isOpen ? kind?.show(askedOf(decision), { onlyLooks }) : undefined;
     const now = await inTime(show(), TO_SHOW);
     // This fails for what isn't plain JSON. Then it can't be shown, and the
     // rest of the page can: one kind's mistake is only its own.
@@ -120,8 +130,8 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
     shown = now;
     isNothingLeft = kind !== undefined && isOpen && !shown;
     // Unless the owner answered at this moment.
-    if (isNothingLeft && isWaiting && (await endUndecided(decision))) {
-      status = "gone";
+    if (isNothingLeft && isWaiting) {
+      if (onlyLooks || (await endUndecided(decision))) status = "gone";
     }
   } catch (error) {
     // Why the answer didn't work says more.
@@ -159,11 +169,42 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
   };
 }
 
+/** As many characters of somebody's words as a list has room for. */
+const MOST_TOLD = 300;
+
+/** One that needs the owner, in a line. One that can't be shown now has only what its notification called it. */
+export function toldOf(decision: LookedUp | Unreadable): Told {
+  if (decision.isUnreadable) return { summary: UNREADABLE };
+  const { shown, title } = decision;
+  if (!shown) return { summary: `${title}. It can't be shown right now.` };
+  const own = kindOf(decision)?.told?.(shown);
+  if (own) return own;
+  const { words, line } = shown;
+  const more = words === undefined ? line : quoted(words, MOST_TOLD);
+  return { summary: more ? `${shown.title}: ${more}` : shown.title };
+}
+
+/** Longer than most names. */
+const NAME_CHARACTERS = 60;
+
+/** Who asked, when that was noted: an agent by the name that it gave itself, with its address, and anybody else in Agent Tools' own words. */
+export async function askerOf(
+  decision: LookedUp | Unreadable,
+): Promise<{ name: string; returnsTo?: string } | undefined> {
+  if (decision.isUnreadable || !decision.askedBy) return undefined;
+  const { userId, askedBy } = decision;
+  if ("isOwner" in askedBy) return { name: "The owner, on their own page" };
+  const asker = await readAsker(userId, askedBy);
+  if (!asker || "agentId" in askedBy) return asker;
+  return { name: `The machine ${quoted(asker.name, NAME_CHARACTERS)}` };
+}
+
 /** With nothing to look up for one that can't be read. */
 async function lookUpIfPossible(
   decision: Decision | Unreadable,
+  how?: HowToLook,
 ): Promise<LookedUp | Unreadable> {
-  return decision.isUnreadable ? decision : lookUp(decision);
+  return decision.isUnreadable ? decision : lookUp(decision, how);
 }
 
 /**
@@ -173,21 +214,28 @@ async function lookUpIfPossible(
  */
 export async function listWaiting(
   userId: string,
+  how?: HowToLook,
 ): Promise<(LookedUp | Unreadable)[]> {
   const kinds = kindNames();
   const open = await listDecisions(userId, kinds, ["waiting", "stuck"]);
-  const lookedUp = await Promise.all(open.map(lookUpIfPossible));
+  const lookedUp = await Promise.all(
+    open.map((each) => lookUpIfPossible(each, how)),
+  );
   return lookedUp
     .filter((each) => ["waiting", "stuck"].includes(statusOf(each)))
     .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
 }
+
+/** Where its kind stands in that order. */
+export const placeOfKind = ({ kind }: Pick<Decision, "kind">): number =>
+  kindNames().indexOf(kind);
 
 /** What the owner answered and isn't carried out yet, newest first. */
 export async function listAnswered(
   userId: string,
 ): Promise<(LookedUp | Unreadable)[]> {
   const answered = await listDecisions(userId, kindNames(), ["answered"]);
-  return Promise.all(answered.map(lookUpIfPossible));
+  return Promise.all(answered.map((each) => lookUpIfPossible(each)));
 }
 
 /** What ended in the last day, newest first. Nobody can say how one ended that can't be read. */
@@ -209,9 +257,12 @@ export const countWaiting = (userId: string): Promise<number> =>
 export async function findDecision(
   userId: string,
   id: string,
+  how?: HowToLook,
 ): Promise<LookedUp | Unreadable | undefined> {
   const decision = await readIfPossible(userId, id);
-  return decision && kindOf(decision) ? lookUpIfPossible(decision) : undefined;
+  return decision && kindOf(decision)
+    ? lookUpIfPossible(decision, how)
+    : undefined;
 }
 
 /** What its notification called it, for the page's own title. Looks nothing up, so nobody waits for that. */

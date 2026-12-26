@@ -4,7 +4,7 @@ import {
   ToolError,
   type ToolErrorCode,
 } from "@agent-tools/internal";
-import { getApprovalAnswer, resultOf } from "./hosted-app";
+import { checkedResult, getApprovalAnswer } from "./hosted-app";
 import type { SavedLogin } from "./saved-login";
 
 /**
@@ -37,8 +37,8 @@ const ENDED: Record<ApprovalAnswer["status"], ToolErrorCode> = {
 };
 
 /** The tool's own output once there is one, or what became of the request as an error. */
-function settled(answer: ApprovalAnswer, request: string): unknown {
-  if (answer.result) return resultOf(answer.result);
+function settled(answer: ApprovalAnswer, request: string) {
+  if (answer.result) return checkedResult(answer.result);
   if (isOpen(answer)) {
     throw new ToolError(
       "approval_required",
@@ -53,7 +53,7 @@ export async function waitForApproval(
   login: SavedLogin,
   request: string,
   waitMs = LONGEST_WAIT_MS,
-): Promise<unknown> {
+) {
   console.error(
     [
       "The owner has to approve this first. It's waiting in Approvals, and didn't run yet.",
@@ -108,7 +108,7 @@ export async function answer(
   argv: string[],
   print: (
     tool: string,
-    output: unknown,
+    result: ReturnType<typeof checkedResult>,
     to: { out?: string | undefined; stdout?: boolean | undefined },
   ) => Promise<void>,
 ): Promise<void> {

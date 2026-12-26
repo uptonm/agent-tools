@@ -10,7 +10,10 @@ import { FAKE_BOT_TOKEN, FAKE_GUILD } from "./fake-discord";
 /** After the settings are in place. */
 async function loadApp() {
   const agents = await import("../apps/mcp/db/agents");
-  const decide = await import("../apps/mcp/approvals/decide");
+  const decide = {
+    ...(await import("../apps/mcp/approvals/decide")),
+    ...(await import("../apps/mcp/approvals/look")),
+  };
   const requests = await import("../apps/mcp/db/approvals");
   const pause = await import("../apps/mcp/db/pause");
   const { changeFields } = await import("../apps/mcp/db/key-store");

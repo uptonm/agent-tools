@@ -6,6 +6,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  not,
   notInArray,
   or,
   type SQL,
@@ -285,6 +286,21 @@ const inTurn = <Result>(
 export async function listFolders(shelf: Shelf): Promise<Folder[]> {
   const rows = await db().select().from(repoFolders).where(shownRepos(shelf));
   return rows.map(({ userId, folder, ...rest }) => rest);
+}
+
+/** The repos where nothing can be saved, by the last look: GitHub doesn't list them any more, they're archived, or they're off. */
+export async function listClosed(shelf: Shelf): Promise<Set<number>> {
+  const { repoId, goneSince, isArchived } = repoFolders;
+  const rows = await db()
+    .select({ repoId })
+    .from(repoFolders)
+    .where(
+      and(
+        onShelf(repoFolders, shelf),
+        or(isNotNull(goneSince), isArchived, not(isOn(repoFolders))),
+      ),
+    );
+  return new Set(rows.map((row) => row.repoId));
 }
 
 /**
@@ -759,6 +775,33 @@ export async function listLookers(folder: string): Promise<string[]> {
     .select({ userId: repoLooks.userId })
     .from(repoLooks)
     .where(eq(repoLooks.folder, folder));
+  return rows.map(({ userId }) => userId);
+}
+
+/** Notes that a look only brought the copy up to date, and that somebody has to see what that means for Approvals. */
+export async function leaveForLater(shelf: Shelf): Promise<void> {
+  await db()
+    .update(repoLooks)
+    .set({ hasLeftovers: true })
+    .where(onShelf(repoLooks, shelf));
+}
+
+/** Whether there was something left to see to. Whoever gets a yes does it, and nobody else gets one. */
+export async function takeLeftovers(shelf: Shelf): Promise<boolean> {
+  const taken = await db()
+    .update(repoLooks)
+    .set({ hasLeftovers: false })
+    .where(and(onShelf(repoLooks, shelf), repoLooks.hasLeftovers))
+    .returning({ userId: repoLooks.userId });
+  return taken.length > 0;
+}
+
+/** Whose looks left something. */
+export async function listLeftovers(folder: string): Promise<string[]> {
+  const rows = await db()
+    .select({ userId: repoLooks.userId })
+    .from(repoLooks)
+    .where(and(eq(repoLooks.folder, folder), repoLooks.hasLeftovers));
   return rows.map(({ userId }) => userId);
 }
 

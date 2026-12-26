@@ -19,21 +19,21 @@ All in `apps/mcp`, except where it says `packages`.
 
 ### Shared, built once and first
 
-| Module        | Its one job                                                                           | Used by                                                                     | May import               |
-| ------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------ |
-| `clock`       | Looks every 15 minutes, and runs each job that's due, once                            | The queue, schedules, triggers, today's daily clean-up                      | nothing                  |
-| `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since       | Approvals, decisions                                                        | nothing                  |
-| `texts`       | Splits a text at its headings, shows it safely, marks the words that changed          | Specs, skills, rules, artifacts                                             | nothing                  |
-| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once            | Plans to start, suggestions, tasks that failed twice, stopped conversations | `notify`, `clock`        |
-| `inbox`       | Puts everything that waits for Mike in one order, and counts it                       | Approvals page, the number in the navigation                                | `approvals`, `decisions` |
-| `suggestions` | Holds a suggested change to a text, and knows whether it still fits                   | Specs, skills, rules                                                        | `decisions`, `texts`     |
-| `workers`     | The line to whatever runs a worker: start, look, write, stop. T3 Code is the only one | The queue, Messages                                                         | `packages/t3-code`       |
+| Module        | Its one job                                                                                        | Used by                                                                     | May import                                                 |
+| ------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `clock`       | Looks every 15 minutes, and runs each job that's due, once                                         | The queue, schedules, triggers, today's daily clean-up                      | nothing                                                    |
+| `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since                    | Approvals, decisions                                                        | nothing                                                    |
+| `texts`       | Splits a text at its headings, shows it safely, marks the words that changed                       | Specs, skills, rules, artifacts                                             | nothing                                                    |
+| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once                         | Plans to start, suggestions, tasks that failed twice, stopped conversations | `notify`, `clock`                                          |
+| `inbox`       | Puts everything that waits for Mike in one order, counts it, and shows it to an agent that he lets | Approvals page, the number in the navigation                                | `approvals`, `decisions`, `repo-texts`. Never what answers |
+| `suggestions` | Holds a suggested change to a text, and knows whether it still fits                                | Specs, skills, rules                                                        | `decisions`, `texts`                                       |
+| `workers`     | The line to whatever runs a worker: start, look, write, stop. T3 Code is the only one              | The queue, Messages                                                         | `packages/t3-code`                                         |
 
 ### For the parts
 
 | Module       | Its one job                                                                              | Page              | May import                                                   |
 | ------------ | ---------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------ |
-| `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit      | Specs, Skills     | `packages/github`, `suggestions`, `texts`                    |
+| `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit      | Specs, Skills     | `packages/github`, `suggestions`, `texts`, `clock`           |
 | `queue`      | Gives out Linear's ready tasks, as many at once as Mike set, and knows how each run went | Tasks             | `packages/linear`, `workers`, `decisions`, `notify`, `clock` |
 | `schedules`  | Starts a run when a time or an event comes. The run can open tasks                       | Tasks, second tab | `queue`, the adapters it looks with                          |
 | `messages`   | Holds what an agent asks Mike to do or to answer, and what he said                       | Approvals         | `decisions`, `notify`                                        |

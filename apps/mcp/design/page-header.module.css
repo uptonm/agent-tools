@@ -12,7 +12,21 @@
 
 /* A phone has no room for the pages in between. */
 @media (width <= 768px) {
-  .header :global(.ls-crumbs) li:not(:first-child, :last-child) {
+  .header:not(.wrapBreadcrumb)
+    :global(.ls-crumbs)
+    li:not(:first-child, :last-child) {
     display: none;
   }
+}
+
+.wrapBreadcrumb :global(.ls-crumbs) {
+  flex-wrap: wrap;
+  padding-block: var(--space-4);
+}
+
+.wrapBreadcrumb :global(.ls-crumbs) :is(a, [aria-current], :global(.ls-trunc)) {
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

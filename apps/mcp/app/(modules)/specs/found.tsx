@@ -1,10 +1,10 @@
 import { Icon, TextLink } from "@agent-tools/design-kit";
 import type { Shelf } from "../../../db/repo-texts";
 import { TitledCard } from "../../../design/titled-card";
+import { pathOfSpec } from "../../../repo-texts/address";
 import { type Hit, type Listed, search } from "../../../repo-texts/read";
 import { bitsOf, wordsIn } from "../../../texts/find";
 import { count, markUp } from "../../../texts/hidden";
-import { pathOfSpec } from "./address";
 import { badgeOf } from "./marks";
 import styles from "./page.module.css";
 

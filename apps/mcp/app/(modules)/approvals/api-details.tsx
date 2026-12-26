@@ -75,7 +75,12 @@ export function ApiDetails({
                 <p>A secret with {String(value).length} characters.</p>
               ) : (
                 <Untrusted
-                  text={asText(value, type === "array" || type === "object")}
+                  text={asText(
+                    tool.inputForApproval
+                      ? tool.inputForApproval(name, value, given)
+                      : value,
+                    type === "array" || type === "object",
+                  )}
                   whole
                 />
               )}
@@ -98,7 +103,10 @@ export function ApiDetails({
       )}
       <TitledCard title="What's there now">
         {preview !== undefined ? (
-          <Untrusted text={preview} whole />
+          <Untrusted
+            text={details.previewForApproval?.(preview, given) ?? preview}
+            whole
+          />
         ) : (
           <p>
             {details.hasCurrent
