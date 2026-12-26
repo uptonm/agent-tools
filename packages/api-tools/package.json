@@ -5,7 +5,8 @@
   "exports": {
     ".": "./tool.ts",
     "./generate": "./generate.ts",
-    "./answer": "./answer.ts"
+    "./answer": "./answer.ts",
+    "./request": "./request.ts"
   },
   "dependencies": {
     "@agent-tools/internal": "workspace:*",

@@ -3,21 +3,14 @@ import type { Connector } from "@agent-tools/internal";
 import { TitledCard } from "../../../../design/titled-card";
 import styles from "./about.module.css";
 
-/** For one that only the site itself uses. */
-export function OnlyFor({ what }: { what: string }) {
-  return (
-    <TitledCard title="Who may use it">
-      <p className={styles.how}>{`Only for ${what}. No agent can use it.`}</p>
-    </TitledCard>
-  );
-}
-
 /** What connecting it is good for. */
 export function Abilities({ connector }: { connector: Connector }) {
   const { look, change } = connector.abilities;
-  if (connector.onlyFor) return <OnlyFor what={connector.onlyFor} />;
   return (
     <TitledCard title="What agents can do">
+      {connector.permissionNote && (
+        <p className={styles.how}>{connector.permissionNote}</p>
+      )}
       <div className={styles.abilities}>
         <Group icon="eye" title="Reads" lines={look} />
         <Group icon="edit" title="Writes" lines={change} />

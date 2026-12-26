@@ -82,13 +82,8 @@ export interface Connector {
   readonly abilities: Abilities;
   /** The most private of what its reads show, such as "who's at home". Said where they're set. */
   readonly readsShow?: string;
-  /**
-   * For one without any tools, and only then: the one thing that the site
-   * itself uses it for, such as "the queue". No agent can use it, so its pages say
-   * that where others say what agents can do, and an agent's settings and
-   * presets leave it out.
-   */
-  readonly onlyFor?: string;
+  /** What the owner needs to know when setting this connector's permissions. */
+  readonly permissionNote?: string;
   readonly runsOn: RunsOn;
   /**
    * What Writes are set to in the preset Standard. Reads are on Allow, unless

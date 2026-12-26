@@ -37,8 +37,21 @@ type Look =
   | "orchestrator_capabilities"
   | "t3_environment_read"
   | "t3_project_list"
+  | "t3_project_read"
+  | "list_scheduled_tasks"
   | "t3_thread_list"
   | "t3_thread_read";
+
+// These mixed tools also have read-only actions.
+type ReadAction =
+  | {
+      readonly tool: "t3_pending_request";
+      readonly input: Input & { readonly action: "read" };
+    }
+  | {
+      readonly tool: "t3_workflow";
+      readonly input: Input & { readonly action: "read" };
+    };
 
 /** And those that change something. */
 type Change = "t3_thread_interrupt" | "t3_thread_launch" | "t3_thread_send";
@@ -64,6 +77,10 @@ export interface T3CodeClient {
     input: Input,
     schema: Schema,
   ): Promise<z.output<Schema>>;
+  lookAction<Schema extends z.ZodType>(
+    request: ReadAction,
+    schema: Schema,
+  ): Promise<z.output<Schema>>;
   /**
    * Uses one that changes something. It's sent once. Throws `NotSure` when it
    * may have been done, and with any other error it wasn't, but for what
@@ -74,6 +91,13 @@ export interface T3CodeClient {
     input: Input,
     schema: Schema,
   ): Promise<z.output<Schema>>;
+  /** Only for names checked against the generated connector catalog. */
+  apiCall(
+    tool: string,
+    input: Input,
+    read: boolean,
+    modeLimit?: string,
+  ): Promise<unknown>;
 }
 
 /** Make one for each thing to do. */
@@ -91,7 +115,12 @@ export function createT3CodeClient({
     isSure = true;
   }
 
-  async function call(tool: Look | Change, input: Input, signal: AbortSignal) {
+  async function call(
+    tool: string,
+    input: Input,
+    signal: AbortSignal,
+    modeLimit?: string,
+  ) {
     const { status, body } = await ask(tokenAddress(address, "/mcp"), {
       headers: {
         authorization: `Bearer ${accessToken}`,
@@ -99,6 +128,7 @@ export function createT3CodeClient({
         "mcp-protocol-version": PROTOCOL,
         "mcp-method": "tools/call",
         "mcp-name": tool,
+        ...(modeLimit && { "t3-mode-limit": modeLimit }),
       },
       body: {
         jsonrpc: "2.0",
@@ -114,35 +144,70 @@ export function createT3CodeClient({
     if (status !== 200 || !data) throw unexpected(status);
     const { isError, content, structuredContent } = data.result;
     if (isError) throw refusalFrom(content[0]?.text ?? "");
-    return structuredContent;
+    return { structuredContent, content };
+  }
+
+  async function readCall<T>(run: (signal: AbortSignal) => Promise<T>) {
+    const signal = AbortSignal.timeout(READ_TIMEOUT_MS);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await check(signal);
+        return await run(signal);
+      } catch (error) {
+        const isLast = attempt === ATTEMPTS || signal.aborted;
+        if (isLast || !(error instanceof NoAnswer)) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
+    }
+  }
+
+  async function changeCall<T>(run: (signal: AbortSignal) => Promise<T>) {
+    await check(AbortSignal.timeout(CHECK_TIMEOUT_MS));
+    const signal = AbortSignal.timeout(CHANGE_TIMEOUT_MS);
+    try {
+      return await run(signal);
+    } catch (error) {
+      // Whatever isn't a clear no from T3 Code may have come too late.
+      throw error instanceof Refused ? error : new NotSure();
+    }
+  }
+
+  function look<Schema extends z.ZodType>(
+    tool: Look | ReadAction["tool"],
+    input: Input,
+    schema: Schema,
+  ): Promise<z.output<Schema>> {
+    return readCall(async (signal) => {
+      const parsed = schema.safeParse(
+        (await call(tool, input, signal)).structuredContent,
+      );
+      if (!parsed.success) throw unexpected();
+      return parsed.data;
+    });
   }
 
   return {
-    async look(tool, input, schema) {
-      const signal = AbortSignal.timeout(READ_TIMEOUT_MS);
-      for (let attempt = 1; ; attempt++) {
-        try {
-          await check(signal);
-          const parsed = schema.safeParse(await call(tool, input, signal));
-          if (parsed.success) return parsed.data;
-          throw unexpected();
-        } catch (error) {
-          const isLast = attempt === ATTEMPTS || signal.aborted;
-          if (isLast || !(error instanceof NoAnswer)) throw error;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
-      }
-    },
-
-    async change(tool, input, schema) {
-      await check(AbortSignal.timeout(CHECK_TIMEOUT_MS));
-      const signal = AbortSignal.timeout(CHANGE_TIMEOUT_MS);
-      try {
-        return schema.parse(await call(tool, input, signal));
-      } catch (error) {
-        // Whatever isn't a clear no from T3 Code may have come too late.
-        throw error instanceof Refused ? error : new NotSure();
-      }
+    look,
+    lookAction: ({ tool, input }, schema) => look(tool, input, schema),
+    change: (tool, input, schema) =>
+      changeCall(async (signal) =>
+        schema.parse((await call(tool, input, signal)).structuredContent),
+      ),
+    async apiCall(tool, input, read, modeLimit) {
+      const run = async (signal: AbortSignal) => {
+        const { structuredContent, content } = await call(
+          tool,
+          input,
+          signal,
+          modeLimit,
+        );
+        return (
+          structuredContent ?? {
+            text: content.map(({ text }) => text).filter(Boolean),
+          }
+        );
+      };
+      return read ? readCall(run) : changeCall(run);
     },
   };
 }

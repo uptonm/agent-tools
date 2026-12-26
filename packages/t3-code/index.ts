@@ -5,23 +5,25 @@ import { LEVEL_NAMES } from "./levels";
 import { readMachine } from "./operations/machine";
 import { readModels } from "./operations/models";
 
-/**
- * It has no tools. What runs workers is behind `workers.ts`, and tools for that
- * are named for what they do, so another one can take its place.
- */
 export const t3Code: Connector = {
   service: "t3-code",
   label: "T3 Code",
   about: "starting agents on the owner's machine",
   cardText: "Starts agents on your machine.",
   group: "work",
-  abilities: { look: [], change: [] },
-  onlyFor: "the queue",
+  abilities: {
+    look: ["Read threads, projects, pull requests and issues"],
+    change: ["Start and message workers with your approval"],
+  },
+  readsShow: "thread history and project information",
+  permissionNote:
+    "T3 Code has one sign-in. A worker you approve can use the access it has on that machine.",
   runsOn: "hosted",
   access: "off",
   fields,
   connection,
   tools: [],
+  api: () => import("./api"),
   async status(context) {
     const client = await connect(context);
     const { name, version } = await readMachine(client);
