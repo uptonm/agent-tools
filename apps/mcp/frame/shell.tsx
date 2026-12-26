@@ -9,6 +9,7 @@ import {
 } from "@agent-tools/design-kit";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, use } from "react";
+import { LoadingPage } from "../design/page-skeleton";
 import { AccountMenu } from "./account-actions";
 import { AGENTS, COUNTED, MODULES, NOTIFICATIONS, SECTIONS } from "./modules";
 import styles from "./shell.module.css";
@@ -32,7 +33,7 @@ export function Shell({
   hasNotifications: boolean;
   children: ReactNode;
 }) {
-  useFastLinks();
+  const { navigate, opening } = useFastLinks();
   const path = usePathname();
   const open = [...MODULES, NOTIFICATIONS].find(
     (module) => path === module.path || path.startsWith(`${module.path}/`),
@@ -51,7 +52,12 @@ export function Shell({
         height="100%"
         sidebar={
           <Sidebar
-            account={<AccountMenu hasNotifications={hasNotifications} />}
+            account={
+              <AccountMenu
+                hasNotifications={hasNotifications}
+                navigate={navigate}
+              />
+            }
             active={open?.path}
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
@@ -73,13 +79,17 @@ export function Shell({
               <PausedStrip isPaused={isPaused} />
             </Suspense>
           )}
-          {children}
+          {opening && <LoadingPage title={opening.label} />}
+          <div className={styles.page} hidden={opening !== undefined}>
+            {children}
+          </div>
         </div>
       </AppShell>
       <TabBar
         open={open}
         count={count("accent")}
         hasNotifications={hasNotifications}
+        navigate={navigate}
       />
     </div>
   );

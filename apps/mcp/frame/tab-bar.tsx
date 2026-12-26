@@ -1,7 +1,6 @@
 "use client";
 
 import { BottomSheet, Icon } from "@agent-tools/design-kit";
-import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { useAccountItems } from "./account-actions";
 import { COUNTED, MORE, type Module, TABS } from "./modules";
@@ -15,14 +14,15 @@ export function TabBar({
   open,
   count,
   hasNotifications,
+  navigate,
 }: {
   /** The module on the page. */
   open: Module | undefined;
   count: ReactNode;
   hasNotifications: boolean;
+  navigate: (href: string) => void;
 }) {
-  const router = useRouter();
-  const accountItems = useAccountItems(hasNotifications);
+  const accountItems = useAccountItems(hasNotifications, navigate);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const isMore = open !== undefined && !TABS.includes(open);
   return (
@@ -59,7 +59,7 @@ export function TabBar({
           ...MORE.map(({ path, icon, label }) => ({
             icon,
             label,
-            onSelect: () => router.push(path),
+            onSelect: () => navigate(path),
           })),
           "sep",
           ...accountItems,

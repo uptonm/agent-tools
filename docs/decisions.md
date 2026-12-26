@@ -9,6 +9,8 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **Run the Tasks project heading background to the card edges** ([UPT-428](https://linear.app/uptonm/issue/UPT-428)). Mike said, “Tasks page the lighter gray color behind the project should expand to the edges and be clipped by the border radius.” See [Tasks](specs/tasks.md#what-you-open-it-for).
 - **Start Tasks projects collapsed** ([UPT-428](https://linear.app/uptonm/issue/UPT-428)). Mike said, “it might be good if all these project sections defaulted to collapsed.” Project headings still show their progress. Search opens matching projects, and the link back from a task opens its project. See [Tasks](specs/tasks.md#what-you-open-it-for).
 
+- **Show a page while its data loads** ([UPT-427](https://linear.app/uptonm/issue/UPT-427)). At about 4:51 PM ET Mike said, “navigation between pages is ridiculously slow, please use suspense and server components where possible to speed up time to first render”. The navigation shows the destination immediately and the server streams slower sections as they finish.
+
 - **Make the Tasks list fit real names on a phone** ([UPT-425](https://linear.app/uptonm/issue/UPT-425)). After seeing the live page on his phone, Mike asked for smaller top controls and a pass on how the page looks with real names. Tasks gets compact view and filter controls, and titles get their own space ahead of status and labels. See [Tasks](specs/tasks.md#what-you-open-it-for).
 
 - **Make GitHub's checks much faster** (UPT-419). Mike said “Yes 100%” at 2:09 PM ET. The full gate still runs on the pull request's merge checkout and on `main` before deploy. The dispatch asks for real run timings and a deliberate failure to verify the gate.

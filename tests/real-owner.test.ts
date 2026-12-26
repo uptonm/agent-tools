@@ -186,6 +186,62 @@ async function askForMachine() {
 const visitAs = (session: SessionOptions) =>
   clients.createBrowser(OWNER, undefined, session);
 
+test("Approvals streams a loading state before reading the owner's requests", async () => {
+  const agent = await addAgent(["linear"]);
+  const privateText = "Only the owner can see this pending comment";
+  const id = await agent.ask("linear_comment_on_issue", {
+    issue: "ENG-18",
+    body: privateText,
+  });
+  const slow = await database.connect();
+  const signal = AbortSignal.timeout(5_000);
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  try {
+    await slow.query("begin");
+    // The page and the sidebar both read this table. Neither read should hold up the shell.
+    await slow.query("lock table approvals in access exclusive mode");
+    for (const browser of [
+      clients.createBrowser(),
+      clients.createBrowser("user_stranger"),
+      ...Object.values(POSERS).map(visitAs),
+    ]) {
+      const refused = await browser.open("/approvals", { signal });
+      expect(refused.status).toBe(307);
+      expect(refused.headers.get("location")).toMatch(/sign-in|not-allowed/);
+      const body = await refused.text();
+      expect(body).not.toContain(privateText);
+      expect(body).not.toContain("<div data-page-loading");
+    }
+    const response = await owner().open("/approvals", { signal });
+    expect(response.status).toBe(200);
+    reader = response.body?.getReader();
+    if (!reader) throw new Error("Approvals did not send a response body");
+    const decoder = new TextDecoder();
+    let shell = "";
+    while (!shell.includes("<div data-page-loading")) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      shell += decoder.decode(chunk.value, { stream: true });
+    }
+    expect(shell).toContain("<div data-page-loading");
+    expect(shell).not.toContain(privateText);
+    await slow.query("rollback");
+
+    let page = shell;
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      page += decoder.decode(chunk.value, { stream: true });
+    }
+    expect(page + decoder.decode()).toContain(privateText);
+  } finally {
+    await slow.query("rollback");
+    slow.release();
+    await reader?.cancel().catch(() => {});
+    await press(owner(), `/approvals/${id}`, [">Deny<", id]);
+  }
+}, 15_000);
+
 test.each(Object.entries(POSERS))(
   "%s can't press a button",
   async (_, session) => {
