@@ -121,11 +121,19 @@ export interface Connector {
  */
 /** How `serve` sends one finished API request to a local connector. */
 export interface ServedApi {
-  device(saved: Values): Device;
+  device(
+    saved: Values,
+    request: HomeApiRequest,
+    signal: AbortSignal,
+  ): Device | Promise<Device>;
   readonly isAt: Recognise;
   /** The path on the device, from the description's path. */
   pathOf(path: string): string;
-  headers(saved: Values): Record<string, string>;
+  headers?(
+    saved: Values,
+    device: Device,
+    signal: AbortSignal,
+  ): Record<string, string> | Promise<Record<string, string>>;
   /** True when this call would cut off the machine at home. */
   own?(
     request: HomeApiRequest,

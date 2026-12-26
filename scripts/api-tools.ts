@@ -22,16 +22,21 @@ const addresses = (config.urls ?? [config.url]).map((url) => {
   }
   return address;
 });
-const sources = await Promise.all(
-  addresses.map(async (address) => {
-    const response = await fetch(address, {
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!response.ok)
-      throw new Error(`The description returned ${response.status}.`);
-    return response.text();
-  }),
-);
+// Some APIs publish only prose or source code. These use our checked-in
+// OpenAPI description, with config.url recording its public provenance.
+const local = Bun.file(join(folder, "openapi.json"));
+const sources = (await local.exists())
+  ? [await local.text()]
+  : await Promise.all(
+      addresses.map(async (address) => {
+        const response = await fetch(address, {
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (!response.ok)
+          throw new Error(`The description returned ${response.status}.`);
+        return response.text();
+      }),
+    );
 const source = sources.length === 1 ? sources[0] : sources;
 if (!source) throw new Error("An API description is missing.");
 

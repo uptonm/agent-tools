@@ -3,6 +3,7 @@ import {
   attempt,
   checkApiTarget,
   type HomeBoxAsk,
+  homeApiDeadline,
   type KeyStore,
   type OAuthClient,
   type SignInStep,
@@ -97,6 +98,7 @@ export async function answer(
     if (!api) return { known: false, result: UNKNOWN };
     const run = async () => {
       checkApiTarget(ask.path, ask.query);
+      const deadline = homeApiDeadline(ask);
       const isChange = ask.method !== "GET" || ask.effect === "write";
       if (isChange && (await api.own?.(ask, ask.saved, ownAddresses))) {
         throw new ToolError(
@@ -104,12 +106,16 @@ export async function answer(
           "This call would reach something Agent Tools itself uses.",
         );
       }
+      const path = api.pathOf(ask.path);
+      checkApiTarget(path, ask.query);
+      const device = await api.device(ask.saved, ask, deadline);
       return sendApiAtHome(
-        api.device(ask.saved),
+        device,
         api.isAt,
         ask,
-        api.pathOf(ask.path),
-        api.headers(ask.saved),
+        path,
+        () => api.headers?.(ask.saved, device, deadline) ?? {},
+        deadline,
       );
     };
     return {

@@ -39,6 +39,9 @@ export async function sendHomeApiRequest(
 
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 
+export const homeApiDeadline = ({ effect }: HomeApiRequest) =>
+  AbortSignal.timeout(effect === "read" ? 15_000 : 30_000);
+
 export interface HomeApiRequest {
   readonly method: string;
   readonly path: string;
@@ -117,17 +120,16 @@ export async function sendApiAtHome(
   isAt: Recognise,
   request: HomeApiRequest,
   pathOnDevice: string,
-  signIn: Record<string, string>,
-  signal?: AbortSignal,
+  signIn: () => Record<string, string> | Promise<Record<string, string>>,
+  deadline = homeApiDeadline(request),
 ): Promise<HomeApiAnswer> {
   checkApiTarget(request.path, request.query);
   checkApiTarget(pathOnDevice, request.query);
   if (!METHODS.has(request.method)) {
     throw new ToolError("invalid_input", "Invalid API method.");
   }
-  const deadline =
-    signal ?? AbortSignal.timeout(request.effect === "read" ? 15_000 : 30_000);
   await makeSure(device, isAt, deadline);
+  const signedIn = await signIn();
   const query = request.query ? `?${request.query}` : "";
   const path = `${pathOnDevice}${query}`;
   const asked: DeviceRequest = {
@@ -136,7 +138,7 @@ export async function sendApiAtHome(
     headers: {
       accept: "application/json",
       ...safeHeaders(request.headers),
-      ...signIn,
+      ...signedIn,
       ...(request.body !== undefined
         ? { "content-type": request.media ?? "application/json" }
         : {}),

@@ -71,6 +71,7 @@ export {
   checkApiTarget,
   type HomeApiAnswer,
   type HomeApiRequest,
+  homeApiDeadline,
   sendApiAtHome,
   sendHomeApiRequest,
   setHomeApiTransport,

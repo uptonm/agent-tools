@@ -104,7 +104,7 @@ test("serve caps the device response and sends the original request body", async
         body: "one=two",
       },
       "/v1/test",
-      {},
+      () => ({}),
     );
     expect(result.status).toBe(200);
     expect(result.cut).toBe(true);
@@ -172,7 +172,7 @@ test("serve still says it can't do that for a connector it doesn't know", async 
     {
       kind: "api",
       userId: "owner",
-      service: "assistant",
+      service: "linear",
       saved: {},
       method: "GET",
       path: "/v1/info",
@@ -214,6 +214,7 @@ test("a bad path never reaches the console", async () => {
 
 test("the key is not sent until the saved address is UniFi", async () => {
   let sent = 0;
+  const signIn = mock(async () => ({ "x-api-key": UNIFI_KEY }));
   const other = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -234,10 +235,11 @@ test("the key is not sent until the saved address is UniFi", async () => {
           effect: "read",
         },
         "/proxy/network/integration/v1/info",
-        { "x-api-key": UNIFI_KEY },
+        signIn,
       ),
     ).rejects.toThrow("Nothing was sent");
     expect(sent).toBeGreaterThan(0);
+    expect(signIn).not.toHaveBeenCalled();
   } finally {
     await other.stop(true);
   }
@@ -267,7 +269,7 @@ test("a redirect is not followed", async () => {
       isNetwork,
       { method: "GET", path: "/v1/info", query: "", effect: "read" },
       "/proxy/network/integration/v1/info",
-      { "x-api-key": UNIFI_KEY },
+      async () => ({ "x-api-key": UNIFI_KEY }),
     );
     expect(answer.status).toBe(302);
   } finally {

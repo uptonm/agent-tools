@@ -36,7 +36,7 @@ export async function sendLocalApi(
   service: string,
   calls: readonly ApiCall[],
   request: ApiRequest,
-  apiKey: string,
+  ...secrets: string[]
 ) {
   const effect = effectOf(calls, request);
   const reply = await sendHomeApiRequest(userId, service, {
@@ -58,6 +58,6 @@ export async function sendLocalApi(
       status: reply.status,
       headers: reply.contentType ? { "content-type": reply.contentType } : {},
     }),
-    secrets: [apiKey],
+    secrets,
   };
 }
