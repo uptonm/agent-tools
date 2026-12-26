@@ -189,6 +189,36 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
     /^\/(?:repos\/[^/]+\/[^/]+|(?:orgs|users)\/[^/]+)(?=\/|$)/,
     "",
   );
+  if (method === "PUT" && /^\/pulls\/[^/]+\/merge-async$/.test(relative))
+    return "already made by github_merge_pr";
+  if (method === "POST" && relative === "/dispatches")
+    return "workflows start through github_start_workflow";
+  if (method === "POST" && /^\/actions\/runs\/[^/]+\/approve$/.test(relative))
+    return "approves running code from a fork";
+  if (
+    (method === "PATCH" || method === "DELETE") &&
+    /^\/git\/refs(?:\/|$)/.test(relative)
+  )
+    return "requires a ref with multiple path parts";
+  if (method === "POST" && /^\/branches\/[^/]+\/rename$/.test(relative))
+    return "the new name has no branch whose protection can be checked";
+  if (
+    (method === "POST" &&
+      /^\/code-scanning\/(?:alerts\/[^/]+\/autofix\/commits|agentic-autofixes)$/.test(
+        relative,
+      )) ||
+    (method === "PUT" && /^\/pulls\/[^/]+\/update-branch$/.test(relative)) ||
+    (method === "PATCH" && /^\/releases\/[^/]+$/.test(relative)) ||
+    (["PUT", "PATCH"].includes(method) && relative === "/import")
+  )
+    return "the call cannot prove the destination ref and its rules";
+  if (
+    /^\/agents\/repos\/[^/]+\/[^/]+\/(?:pulls\/[^/]+\/agent-merge|tasks|automations(?:\/[^/]+(?:\/tasks)?)?)$/.test(
+      path,
+    ) &&
+    ["POST", "PUT", "PATCH"].includes(method)
+  )
+    return "delegates changes without a fixed destination branch";
   if (method === "GET") {
     if (/^\/user(?:\/(?:emails|public_emails))?$/.test(path))
       return "mail addresses of the signed-in account";

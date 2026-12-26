@@ -106,6 +106,35 @@ test("GitHub approval input hides variable values and encrypted payloads", () =>
   expect(generated.api.config.bodySecret?.(unrelated, "value")).toBe(false);
 });
 
+test("generated GitHub tools keep repository workflow settings and changes in their own groups", () => {
+  const repo = "/repos/{owner}/{repo}";
+  for (const [method, path] of [
+    ["POST", "/dispatches"],
+    ["POST", "/actions/runs/{run_id}/approve"],
+    ["PUT", "/pulls/{pull_number}/merge-async"],
+    ["PUT", "/pulls/{pull_number}/update-branch"],
+    ["PATCH", "/git/refs/{ref}"],
+    ["DELETE", "/git/refs/{ref}"],
+    ["POST", "/branches/{branch}/rename"],
+    ["POST", "/code-scanning/alerts/{alert_number}/autofix/commits"],
+    ["POST", "/code-scanning/agentic-autofixes"],
+    ["PATCH", "/releases/{release_id}"],
+  ] as const) {
+    expect(generated.api.leftOut).toContainEqual({ method, path: repo + path });
+    expect(
+      generated.api.config.never({ method, path: repo + path }),
+    ).toBeDefined();
+  }
+  for (const change of ["enable", "disable"]) {
+    expect(
+      callFor(`${repo}/actions/workflows/{workflow_id}/${change}`, "PUT").group,
+    ).toBe("github/repo-settings");
+  }
+  expect(callFor(`${repo}/actions/jobs/{job_id}/rerun`, "POST").group).toBe(
+    "github/builds",
+  );
+});
+
 test("GitHub API access, one right on the key, secrets and a missing group through MCP", async () => {
   const fake = startFakeGithub();
   const undo = rerouteGithub(fake.url);
@@ -113,9 +142,43 @@ test("GitHub API access, one right on the key, secrets and a missing group throu
   const original = globalThis.fetch;
   let sends = 0;
   let reports = 0;
+  const changes: string[] = [];
   globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
+      const address = `/repos/${REPO}`;
+      if (
+        url.host === "api.github.com" &&
+        url.pathname.startsWith(`${address}/branches/`)
+      ) {
+        const branch = url.pathname.slice(`${address}/branches/`.length);
+        if (branch === "missing") return Response.json({}, { status: 404 });
+        return Response.json({
+          name: branch === "renamed" ? "main" : branch,
+          protected: branch === "protected-fixture",
+        });
+      }
+      if (
+        url.host === "api.github.com" &&
+        url.pathname.startsWith(`${address}/rules/branches/`)
+      )
+        return Response.json(
+          url.pathname.endsWith("/with-rules")
+            ? [{ type: "pull_request" }]
+            : [],
+        );
+      if (
+        url.host === "api.github.com" &&
+        ((init?.method === "POST" &&
+          [`${address}/merges`, `${address}/merge-upstream`].includes(
+            url.pathname,
+          )) ||
+          (init?.method === "DELETE" &&
+            url.pathname === `${address}/contents/fixture.md`))
+      ) {
+        changes.push(url.pathname);
+        return Response.json({ changed: true });
+      }
       if (
         url.host === "api.github.com" &&
         url.pathname === `/repos/${REPO}/dependency-graph/sbom/generate-report`
@@ -249,6 +312,78 @@ test("GitHub API access, one right on the key, secrets and a missing group throu
     expect(report.isError).toBe(true);
     expect(report.text).toContain("did not confirm the change");
     expect(reports).toBe(1);
+
+    const merge = callFor("/repos/{owner}/{repo}/merges", "POST");
+    for (const base of [
+      "main",
+      "protected-fixture",
+      "with-rules",
+      "renamed",
+      "missing",
+    ]) {
+      const refused = await callAs(await caller(), merge.name, {
+        ...input,
+        base,
+        head: "work",
+        confirm: true,
+      });
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain("Choose a branch");
+    }
+    const sync = callFor("/repos/{owner}/{repo}/merge-upstream", "POST");
+    expect(
+      (
+        await callAs(await caller(), sync.name, {
+          ...input,
+          branch: "main",
+          confirm: true,
+        })
+      ).isError,
+    ).toBe(true);
+    const remove = callFor("/repos/{owner}/{repo}/contents/{path}", "DELETE");
+    const file = {
+      ...input,
+      path: "fixture.md",
+      message: "Remove fixture",
+      sha: "1".repeat(40),
+      confirm: true,
+    };
+    expect((await callAs(await caller(), remove.name, file)).isError).toBe(
+      true,
+    );
+    expect(changes).toEqual([]);
+    expect(
+      (
+        await callAs(await caller(), merge.name, {
+          ...input,
+          base: "work",
+          head: "other-work",
+          confirm: true,
+        })
+      ).isError,
+    ).not.toBe(true);
+    expect(
+      (
+        await callAs(await caller(), sync.name, {
+          ...input,
+          branch: "work",
+          confirm: true,
+        })
+      ).isError,
+    ).not.toBe(true);
+    expect(
+      (
+        await callAs(await caller(), remove.name, {
+          ...file,
+          branch: "work",
+        })
+      ).isError,
+    ).not.toBe(true);
+    expect(changes).toEqual([
+      `/repos/${REPO}/merges`,
+      `/repos/${REPO}/merge-upstream`,
+      `/repos/${REPO}/contents/fixture.md`,
+    ]);
 
     const afterSuccess = sends;
     const publicButOff = await callAs(await caller(), "call_tool", {

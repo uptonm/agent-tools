@@ -160,6 +160,11 @@ export const group: ApiConfig["group"] = ({ method, path }) => {
     return "github/runners";
   if (path.includes("/actions/caches") || path.includes("/actions/cache"))
     return "github/caches";
+  if (
+    method === "PUT" &&
+    /\/actions\/workflows\/[^/]+\/(?:enable|disable)$/.test(path)
+  )
+    return "github/repo-settings";
   if (path.includes("/actions") || path.includes("/check-suites"))
     return "github/builds";
   if (

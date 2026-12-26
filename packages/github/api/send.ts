@@ -13,6 +13,7 @@ import {
 } from "../repos-on";
 import saved from "./calls.json";
 import { never } from "./never";
+import { checkBranch } from "./own";
 import rights from "./rights.json";
 import { scopeOf } from "./scope";
 
@@ -171,6 +172,13 @@ export const send: ApiConnector["send"] = async (request, context) => {
     repository_ids,
     permissions: permissionsOf(request.method, request.path),
   });
+  await checkBranch(request, (path) =>
+    fetch(new URL(path, "https://api.github.com"), {
+      headers: { ...jsonHeaders, authorization: `Bearer ${token}` },
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    }),
+  );
   const address = new URL(request.path, "https://api.github.com");
   address.search = request.query.toString();
   const effect = templateOf(request.method, request.path)?.effect;
