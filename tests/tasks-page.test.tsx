@@ -358,7 +358,7 @@ test("Queue settings shows five tiers and opens only the Standard order by defau
   expect(html).toContain("GPT-6.2 Sol");
   expect(html).toContain("Codex · Medium");
   expect(html).toContain("Grok Build · Medium");
-  expect(html).toContain("/logos/providers/grok.svg");
+  expect(html).toContain("/logos/providers/grok-build.svg");
   expect(html).toContain('href="/usage"');
 });
 

@@ -9,7 +9,13 @@ export const providers = [
   },
   { id: "codex", name: "Codex", mark: "codex-color", color: "info" },
   { id: "cursor", name: "Cursor", mark: "cursor", color: "violet", mono: true },
-  { id: "grok", name: "Grok Build", mark: "grok", color: "teal", mono: true },
+  {
+    id: "grok",
+    name: "Grok Build",
+    mark: "grok-build",
+    color: "teal",
+    mono: true,
+  },
   {
     id: "opencode",
     name: "OpenCode",
