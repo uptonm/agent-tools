@@ -189,15 +189,19 @@ function Row({
       <ListRow
         href={`/agents/${id}`}
         lead={<Avatar name="Agent" bot size={32} />}
-        title={<Name text={name} />}
-        subtitle={<ReturnsTo address={returnsTo} />}
+        title={<Name text={name} isWhole />}
+        subtitle={<ReturnsTo address={returnsTo} isWhole />}
         trail={
           paused ? (
             <StatusIndicator hollow>
               {isPaused ? allPauseLabel : "Paused"}
             </StatusIndicator>
           ) : (
-            <span className="ls-time">
+            <span
+              className={
+                disconnectedAt ? "ls-time" : `ls-time ${styles.lastUsed}`
+              }
+            >
               {disconnectedAt ? ago(disconnectedAt) : lastUsed}
             </span>
           )

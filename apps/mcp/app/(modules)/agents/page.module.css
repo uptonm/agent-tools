@@ -23,6 +23,10 @@
   padding-inline-end: var(--space-8);
 }
 
+.agentRow :global(.ls-trunc) {
+  white-space: normal;
+}
+
 .who {
   display: flex;
   align-items: flex-start;
@@ -99,6 +103,14 @@
 }
 
 @media (width <= 768px) {
+  .lastUsed {
+    display: none;
+  }
+
+  .agentRow form :global(.ls-btn) {
+    height: var(--touch);
+  }
+
   .buttons > * {
     flex: 1;
   }
