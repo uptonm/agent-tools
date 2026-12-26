@@ -5,460 +5,593 @@ import {
   Button,
   Card,
   Checkbox,
-  DropdownMenu,
   EmptyState,
   Icon,
-  InlineAlert,
   PageHeader,
   SearchField,
   Sidebar,
-  SkeletonRows,
+  Tabs,
   TextLink,
 } from "@agent-tools/design-kit";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { MORE, SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 import { Changes } from "../../../../../apps/mcp/texts/changes";
 import { compare } from "../../../../../apps/mcp/texts/compare";
 import { Markdown } from "../../../../../apps/mcp/texts/markdown";
-import { ageOf, keyOf, type Spec, specs } from "./specimens";
+import {
+  areas,
+  changes,
+  type Doc,
+  docs,
+  history,
+  notificationAfter,
+  notificationBefore,
+  queueAfter,
+  queueBefore,
+  queueSections,
+  sourceOf,
+  supportingSections,
+} from "./specimens";
 
-const query = new URLSearchParams(location.search);
-const scene = query.get("scene");
-const detailUrl = (spec: Spec) =>
-  `?${new URLSearchParams({ spec: keyOf(spec) })}`;
-const repos = [...new Set(specs.map((spec) => spec.repo))].sort();
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-const joins = (spec: Spec) => spec.mark && !spec.gone;
-const labelOf = (spec: Spec) =>
-  spec.gone
-    ? "Repo is gone"
-    : spec.mark
-      ? {
-          changed: "Changed in the repo",
-          new: "New in the repo",
-          deleted: "Deleted in the repo",
-        }[spec.mark]
-      : ageOf(spec);
+type Direction = "handbook" | "timeline";
+type Place = { doc?: string; review?: string };
+const product = "uptonm/agent-tools";
+const direction: Direction =
+  new URLSearchParams(location.search).get("view") === "timeline"
+    ? "timeline"
+    : "handbook";
+const name = direction === "handbook" ? "Handbook" : "Timeline";
+const url = (place: Place = {}) =>
+  `?${new URLSearchParams({ view: direction, ...place })}`;
+function startingAt(ids: string[], start?: string) {
+  const index = start ? ids.indexOf(start) : -1;
+  return index < 0 ? ids : [...ids.slice(index), ...ids.slice(0, index)];
+}
 
-const marks = { new: "New", changed: "Changed", deleted: "Deleted" };
+function locationOf(): Place {
+  const query = new URLSearchParams(location.search);
+  return {
+    doc: query.get("doc") ?? undefined,
+    review: query.get("review") ?? undefined,
+  };
+}
 
-function Ring({ done, total }: { done: number; total: number }) {
+function Link({
+  to,
+  go,
+  children,
+}: {
+  to: Place;
+  go: (place: Place) => void;
+  children: ReactNode;
+}) {
   return (
-    <span
-      className="ring"
-      aria-hidden="true"
-      style={{ "--reviewed": `${done / total}turn` } as CSSProperties}
-    />
+    <a
+      href={url(to)}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+          return;
+        event.preventDefault();
+        go(to);
+      }}
+    >
+      {children}
+    </a>
   );
 }
 
-function Rows({
-  title,
-  list,
-  words,
-  open,
-  review,
-  progress,
-  grouped = false,
-}: {
-  title: string;
-  list: Spec[];
-  words: string;
-  open: (spec: Spec) => void;
-  review: (spec: Spec) => void;
-  progress?: { done: number; total: number };
-  grouped?: boolean;
-}) {
-  const rows = (files: Spec[]) => (
-    <ul className="rows">
-      {files.map((spec) => {
-        const match =
-          words &&
-          spec.text
-            .split("\n")
-            .find((line) => line.toLowerCase().includes(words));
-        return (
-          <li
-            className={joins(spec) ? "spec-row pending" : "spec-row"}
-            key={keyOf(spec)}
-          >
-            <div className="spec-name">
-              <a
-                href={detailUrl(spec)}
-                onClick={(event) => {
-                  if (
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey
-                  )
-                    return;
-                  event.preventDefault();
-                  open(spec);
-                }}
-              >
-                {spec.title}
-              </a>
-            </div>
-            {!grouped && <span className="row-repo">{spec.repo}</span>}
-            {spec.mark && !spec.gone ? (
-              <span className={`chip mark-${spec.mark}`}>
-                {marks[spec.mark]}
-              </span>
-            ) : (
-              <span className="state">{labelOf(spec)}</span>
-            )}
-            {joins(spec) && (
-              <Button size="sm" onClick={() => review(spec)}>
-                Review
-              </Button>
-            )}
-            {match && <p className="excerpt">{match.replace(/^#+\s*/, "")}</p>}
-          </li>
-        );
-      })}
-    </ul>
-  );
-  const byRepo = grouped
-    ? [...Map.groupBy(list, (spec) => spec.repo)].sort(([a], [b]) =>
-        a.localeCompare(b),
-      )
-    : [];
+function Boundary() {
   return (
-    <Card
-      flush
-      title={
-        <div className="group-head">
-          <h2 className="group-title">
-            {title} <span>{list.length}</span>
-          </h2>
-          {progress && (
-            <span className="group-progress">
-              <Ring {...progress} />
-              {progress.done} of {progress.total} reviewed
-            </span>
+    <span className="boundary">
+      Public specs in GitHub <span aria-hidden="true">·</span> Private artifacts
+      in R2
+    </span>
+  );
+}
+
+function Handbook({
+  visible,
+  pending,
+  go,
+}: {
+  visible: Doc[];
+  pending: string[];
+  go: (place: Place) => void;
+}) {
+  return (
+    <section aria-label="Browse by topic">
+      <div className="directory-head">
+        <h2>Browse by topic</h2>
+        <span className="muted">
+          {visible.length} {visible.length === 1 ? "spec" : "specs"}
+        </span>
+      </div>
+      <div className="handbook-grid">
+        {areas.map(([title, icon, description], index) => {
+          const entries = visible.filter((doc) => doc.area === index);
+          if (!entries.length) return null;
+          return (
+            <Card key={title} className="topic">
+              <div className="topic-head">
+                <span className="topic-icon">
+                  <Icon name={icon} size={17} />
+                </span>
+                <h2>{title}</h2>
+              </div>
+              <p className="muted topic-description">{description}</p>
+              <ul className="topic-links">
+                {entries.map((doc) => (
+                  <li key={doc.id}>
+                    <div className="topic-entry">
+                      <Link to={{ doc: doc.id }} go={go}>
+                        {doc.title}
+                      </Link>
+                      <p className="muted">{doc.description}</p>
+                    </div>
+                    {pending.includes(doc.id) && (
+                      <span className="pending-label">Change to review</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Timeline({
+  visible,
+  pending,
+  go,
+}: {
+  visible: Doc[];
+  pending: string[];
+  go: (place: Place) => void;
+}) {
+  const [filter, setFilter] = useState("all");
+  const events = history.filter((event) =>
+    visible.some(({ id }) => event.doc === id),
+  );
+  const shown = events.filter(
+    (event) => filter === "all" || pending.includes(event.doc),
+  );
+  return (
+    <div className="timeline-layout">
+      <section className="timeline-feed" aria-label="Spec history">
+        <Tabs
+          label="Which changes"
+          value={filter}
+          onChange={setFilter}
+          items={[
+            { id: "all", label: "Recent changes" },
+            {
+              id: "pending",
+              label: "Needs a decision",
+              count: events.filter((event) => pending.includes(event.doc))
+                .length,
+            },
+          ]}
+        />
+        {shown.length === 0 && (
+          <p className="muted timeline-empty">There are no matching changes.</p>
+        )}
+        {[...Map.groupBy(shown, (event) => event.day)].map(([day, items]) => (
+          <section className="day" key={day}>
+            <h2>{day}</h2>
+            <ul>
+              {items.map((event) => {
+                const doc = docs.find(({ id }) => id === event.doc);
+                const waiting = pending.includes(event.doc);
+                return (
+                  <li className="event" key={event.doc}>
+                    <time>{event.time}</time>
+                    <span
+                      className={waiting ? "event-mark pending" : "event-mark"}
+                    >
+                      <Icon name={waiting ? "file" : "branch"} size={13} />
+                    </span>
+                    <div className="event-copy">
+                      <Link
+                        to={
+                          waiting ? { review: event.doc } : { doc: event.doc }
+                        }
+                        go={go}
+                      >
+                        {event.title}
+                      </Link>
+                      <p className="muted">
+                        {doc?.title} <span aria-hidden="true">·</span>{" "}
+                        {waiting
+                          ? "Proposed"
+                          : event.pending
+                            ? "Decision recorded"
+                            : "On main"}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </section>
+      <aside className="timeline-index" id="browse-specs">
+        <Card title="Browse specs" icon="file">
+          {areas.map(([title], index) => {
+            const entries = visible.filter((doc) => doc.area === index);
+            if (!entries.length) return null;
+            return (
+              <section className="index-group" key={title}>
+                <h3>{title}</h3>
+                <div>
+                  {entries.map((doc) => (
+                    <Link key={doc.id} to={{ doc: doc.id }} go={go}>
+                      {doc.title}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </Card>
+      </aside>
+    </div>
+  );
+}
+
+function Home({
+  pending,
+  go,
+}: {
+  pending: string[];
+  go: (place: Place) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLowerCase();
+  const visible = docs.filter((doc) =>
+    `${doc.title} ${doc.description}`.toLowerCase().includes(term),
+  );
+  const handbook = direction === "handbook";
+  return (
+    <div className="home">
+      <header className="home-head">
+        <div>
+          <p className="repo-id">
+            <Icon name={handbook ? "file" : "branch"} size={14} />
+            {product} <span aria-hidden="true">/</span> main
+          </p>
+          <h1>
+            {handbook ? "How Agent Tools works" : "What changed in Specs"}
+          </h1>
+          <p className="muted">
+            {handbook
+              ? "Living documentation, kept alongside the code."
+              : "Follow the documentation as the code changes."}
+          </p>
+        </div>
+        <div className="home-tools">
+          <SearchField
+            aria-label="Search specs"
+            placeholder="Search specs"
+            value={search}
+            onChange={setSearch}
+          />
+          <Boundary />
+          {!handbook && visible.length > 0 && (
+            <a className="mobile-browse" href="#browse-specs">
+              Browse specs
+            </a>
           )}
         </div>
-      }
-    >
-      {grouped
-        ? byRepo.map(([repo, files]) => (
-            <section key={repo} className="repo-group">
-              <h3 className="repo-heading">
-                <Icon name="folder" size={13} />
-                {repo}
-                <span>{files.length}</span>
-              </h3>
-              {rows(files)}
-            </section>
-          ))
-        : rows(list)}
-    </Card>
+      </header>
+      {!visible.length ? (
+        <EmptyState title="No matching specs" icon="search">
+          Try another title or topic.
+        </EmptyState>
+      ) : handbook ? (
+        <Handbook visible={visible} pending={pending} go={go} />
+      ) : (
+        <Timeline visible={visible} pending={pending} go={go} />
+      )}
+    </div>
   );
 }
 
-const summaries: Record<string, string> = {
-  "backups.md":
-    "Nightly copies go from 7 to 30 days. The first copy each month stays for a year.",
-  "watering.md":
-    "Adds an evening watering schedule and a dry-week exception for tomatoes.",
-  "beds.md": "Records where tomatoes grow and why they stay there.",
-  "pond.md":
-    "Records that anything added to the pond must be safe for the fish.",
-};
+function sectionsOf(doc: Doc): [string, string][] {
+  if (doc.id === "queue") return queueSections;
+  if (doc.id === "notifications")
+    return [["When a notification goes out", notificationBefore]];
+  return [
+    ["What this covers", doc.description],
+    ...(supportingSections[doc.id] ?? []),
+  ];
+}
 
-function Reader({
-  spec,
-  progress,
-  reviewing,
-  settle,
-  skip,
+function Contents({ sections }: { sections: [string, string][] }) {
+  return (
+    <ol className="contents-links">
+      {sections.map(([title], index) => (
+        <li key={title}>
+          <a href={`#section-${index}`}>{title}</a>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Reading({
+  doc,
+  needsReview,
+  go,
 }: {
-  spec: Spec;
-  progress: { done: number; total: number };
-  reviewing: boolean;
-  settle: (restore: boolean) => void;
-  skip: () => void;
+  doc: Doc;
+  needsReview: boolean;
+  go: (place: Place) => void;
 }) {
   const [wrap, setWrap] = useState(true);
-  const [read, setRead] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    heading.current?.closest(".scroll")?.scrollTo(0, 0);
-    heading.current?.focus({ preventScroll: true });
-  }, []);
-  const pending = reviewing && joins(spec);
-  const deleted = spec.mark === "deleted";
-  const changed = reviewing && spec.mark === "changed";
-  const text = !reviewing && spec.previous ? spec.previous : spec.text;
-  const difference = changed
-    ? compare(spec.previous ?? "", spec.text)
-    : undefined;
-  const canAccept = read && !difference?.missing;
-  const basename = spec.path.split("/").at(-1) ?? "";
-  const headings = [...text.matchAll(/^## (.+)$/gm)].map(
-    (match) => match[1] ?? "",
-  );
-  const fullText = (
-    <>
-      {text.includes("\n```") && (
-        <div className="wrap-control">
-          <Button size="sm" onClick={() => setWrap(!wrap)}>
-            {wrap ? "Turn off code wrapping" : "Wrap code"}
-          </Button>
-        </div>
-      )}
-      <div className="reader-copy">
-        <Markdown text={text.replace(/^# .+\n+/, "")} />
-      </div>
-    </>
-  );
+  const sections = sectionsOf(doc);
+  const event = history.find((event) => event.doc === doc.id);
   return (
-    <div className="reader">
-      <article className={wrap ? "reader-card" : "reader-card unwrapped"}>
-        <div className="reader-meta">
-          <Icon name="file" size={14} />
-          <span>{spec.repo}</span>
+    <div className="detail">
+      <header className="doc-head">
+        <p className="repo-id">
+          <Icon name="branch" size={14} />
+          {product} <span aria-hidden="true">/</span> main
+        </p>
+        <h1>{doc.title}</h1>
+        <p className="lede">{doc.description}</p>
+        <div className="doc-links">
           <TextLink
-            href={`https://github.com/${spec.repo}/blob/main/${spec.path}`}
             external
+            href={`https://github.com/${product}/blob/main/${sourceOf(doc.id)}`}
           >
-            {spec.path}
+            Open in GitHub
           </TextLink>
-        </div>
-        <div className="reader-heading">
-          <h1 ref={heading} tabIndex={-1}>
-            {spec.title}
-          </h1>
-          {pending && (
-            <p className="group-progress">
-              <Ring {...progress} />
-              Change {progress.done + 1} of {progress.total}
-            </p>
+          {needsReview && (
+            <Link to={{ review: doc.id }} go={go}>
+              Review proposed change
+            </Link>
           )}
         </div>
-        {!reviewing && joins(spec) && (
-          <p className="review-note">
-            {spec.mark === "new"
-              ? "New spec awaiting review."
-              : "Showing the last accepted copy."}
-          </p>
-        )}
-        {pending && (
-          <div className="review-summary">
-            <InlineAlert
-              tone={deleted || changed ? "warning" : "info"}
-              title={labelOf(spec)}
+      </header>
+      <div className="reading-layout">
+        <article className={wrap ? "paper" : "paper nowrap"}>
+          {direction === "handbook" && sections.length > 1 && (
+            <details className="mobile-contents">
+              <summary>On this page</summary>
+              <Contents sections={sections} />
+            </details>
+          )}
+          {sections.map(([title, body], index) => (
+            <section
+              className="doc-section"
+              key={title}
+              id={`section-${index}`}
             >
-              <p>
-                {deleted
-                  ? "GitHub removed this file. Accepting the deletion removes the copy agents can read."
-                  : summaries[basename]}
-              </p>
-              <p>
-                {deleted
-                  ? "Restore the file from the last accepted copy, or recover it later from Git history."
-                  : changed
-                    ? "Check backup capacity first."
-                    : "Accepting makes this new guidance available to agents."}
-              </p>
-            </InlineAlert>
-          </div>
-        )}
-        {spec.gone && (
-          <InlineAlert tone="warning" title="Repo is gone">
-            This is the last accepted copy.
-          </InlineAlert>
-        )}
-        {!changed && headings.length >= 3 && (
-          <details className="contents">
-            <summary>Contents</summary>
-            <ul>
-              {headings.map((heading, index) => (
-                <li key={heading}>
-                  <a
-                    href={`#section-${index}`}
-                    onClick={(event) => {
-                      const target = [
-                        ...document.querySelectorAll(".reader-copy h2"),
-                      ].find((element) => element.textContent === heading);
-                      if (!target) return;
-                      event.preventDefault();
-                      target.scrollIntoView();
-                    }}
-                  >
-                    {heading}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {difference && (
-          <section className="change-preview" aria-label="Diff">
-            <h2>What changed</h2>
-            <div className="reader-copy">
-              <Changes difference={difference} />
-            </div>
-          </section>
-        )}
-        {difference ? (
-          <details className="contents">
-            <summary>Read the full spec</summary>
-            {fullText}
-          </details>
-        ) : (
-          fullText
-        )}
-        {pending && (
-          <div className="decision">
-            <Checkbox
-              checked={read}
-              onChange={setRead}
-              label={
-                deleted
-                  ? "I read the last accepted copy"
-                  : changed
-                    ? "I read the diff"
-                    : "I read the new spec"
-              }
-            />
-            <div className="decision-actions">
-              {spec.mark === "new" ? (
-                <Button size="sm" variant="ghost" onClick={skip}>
-                  Leave pending
-                </Button>
-              ) : (
-                <Button size="sm" variant="ghost" onClick={() => settle(true)}>
-                  {deleted ? "Restore file" : "Restore previous version"}
+              <h2>{title}</h2>
+              {body.includes("\n```") && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setWrap(!wrap)}
+                >
+                  {wrap ? "Turn off code wrap" : "Wrap code"}
                 </Button>
               )}
+              <Markdown text={body} />
+            </section>
+          ))}
+        </article>
+        <aside className="reading-rail">
+          {direction === "handbook" ? (
+            <Card title="On this page">
+              <Contents sections={sections} />
+            </Card>
+          ) : (
+            <Card title="Revision context" icon="branch">
+              <div className="revision">
+                <Icon name="branch" size={14} />
+                <div>
+                  <strong>Current text · main</strong>
+                  <p className="muted">The default branch is the source.</p>
+                </div>
+              </div>
+              {event && (
+                <div className="revision">
+                  <Icon name="file" size={14} />
+                  <div>
+                    <strong>{event.title}</strong>
+                    <p className="muted">
+                      {event.day} ·{" "}
+                      {needsReview ? "Proposed change" : "Latest activity"}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </Card>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Review({
+  doc,
+  index,
+  total,
+  settle,
+  go,
+}: {
+  doc: Doc;
+  index: number;
+  total: number;
+  settle: (approve: boolean) => void;
+  go: (place: Place) => void;
+}) {
+  const [read, setRead] = useState(false);
+  const queue = doc.id === "queue";
+  const difference = compare(
+    queue ? queueBefore : notificationBefore,
+    queue ? queueAfter : notificationAfter,
+  );
+  const event = changes.find((change) => change.doc === doc.id);
+  const summary = (
+    <div className="change-summary">
+      <h2>What this changes</h2>
+      <p>
+        {queue
+          ? "Ready builds get the next free place ahead of research set to run when idle."
+          : "Agent Tools sends one notification per request, then follows up only if it stays unanswered."}
+      </p>
+      <p className="risk">
+        <strong>Watch for</strong>{" "}
+        {queue
+          ? "Idle research may wait longer when builds keep arriving."
+          : "A missed first notification could delay a decision."}
+      </p>
+    </div>
+  );
+  return (
+    <div className="detail review-detail">
+      <header className="doc-head">
+        <p className="repo-id">
+          <Icon name="branch" size={14} />
+          {product} <span aria-hidden="true">/</span> Proposed change
+        </p>
+        <div className="review-title">
+          <h1>{event?.title ?? doc.title}</h1>
+          <span className="progress">
+            <progress
+              value={index - 1}
+              max={total}
+              aria-label="Review progress"
+            />
+            {index} of {total}
+          </span>
+        </div>
+        <p className="muted">
+          {doc.title} · {event?.day} · Current text stays on main
+        </p>
+      </header>
+      <div className="review-layout">
+        <aside className="review-context">
+          {direction === "timeline" && (
+            <div className="revision-trail">
+              <span>
+                <Icon name="branch" size={14} />
+                <Link to={{ doc: doc.id }} go={go}>
+                  Current on main
+                </Link>
+              </span>
+              <span>
+                <Icon name="file" size={14} />
+                Proposed · {event?.day} at {event?.time}
+              </span>
+            </div>
+          )}
+          {summary}
+          {direction === "handbook" && (
+            <Card title="Around this change" className="document-context">
+              {(queue
+                ? queueSections.filter((_, index) => index === 0 || index === 2)
+                : [["Notifications", notificationBefore]]
+              ).map(([title, description]) => (
+                <div key={title} className="context-section">
+                  <h3>{title}</h3>
+                  <p className="muted">{description}</p>
+                </div>
+              ))}
+              <Link to={{ doc: doc.id }} go={go}>
+                Read the current spec
+              </Link>
+            </Card>
+          )}
+        </aside>
+        <article className="paper diff-paper">
+          <h2>
+            {queue ? "Picking the next task" : "When a notification goes out"}
+          </h2>
+          <div className="diff-key">
+            <span>− Current text</span>
+            <span>+ Proposed text</span>
+          </div>
+          <Changes difference={difference} />
+          <div className="decision">
+            <Checkbox
+              label="I read the diff"
+              checked={read}
+              onChange={setRead}
+            />
+            <div>
+              <Button size="sm" variant="ghost" onClick={() => settle(false)}>
+                Leave pending
+              </Button>
               <Button
                 size="sm"
-                variant={canAccept ? "primary" : "secondary"}
-                disabled={!canAccept}
-                onClick={() => settle(false)}
+                variant={read ? "primary" : "secondary"}
+                disabled={!read || Boolean(difference.missing)}
+                onClick={() => settle(true)}
               >
-                {deleted
-                  ? "Accept deletion"
-                  : spec.mark === "new"
-                    ? "Accept spec"
-                    : "Accept changes"}
+                Accept change
               </Button>
             </div>
           </div>
-        )}
-      </article>
+        </article>
+      </div>
     </div>
   );
 }
 
 export function Sketch() {
-  const [decisions, setDecisions] = useState<
-    Record<string, "accepted" | "restored">
-  >({});
-  const [reading, setReading] = useState<string | null>(query.get("spec"));
-  const [queue, setQueue] = useState<string[]>(() => {
-    const direct = query.get("review");
-    return direct ? [direct] : [];
-  });
-  useEffect(() => {
-    function onBack() {
-      const address = new URLSearchParams(location.search);
-      const review = address.get("review");
-      setReading(address.get("spec"));
-      setQueue(review ? [review] : []);
-    }
-    window.addEventListener("popstate", onBack);
-    return () => window.removeEventListener("popstate", onBack);
-  }, []);
-  const [skipped, setSkipped] = useState<string[]>([]);
-  const [undo, setUndo] = useState<Spec>();
-  const [repo, setRepo] = useState("");
-  const [search, setSearch] = useState("");
+  const [place, setPlace] = useState(locationOf);
   const [more, setMore] = useState(false);
-  const [checked, setChecked] = useState(false);
-  const words = search.trim().toLowerCase();
-  const list = specs.flatMap((spec): Spec[] => {
-    const decision = decisions[keyOf(spec)];
-    if (!decision) return [spec];
-    if (spec.mark === "deleted" && decision === "accepted") return [];
-    return [
-      {
-        ...spec,
-        mark: undefined,
-        text:
-          decision === "restored" ? (spec.previous ?? spec.text) : spec.text,
-      },
-    ];
-  });
-  const nextKey = queue.find(
-    (key) => !decisions[key] && !skipped.includes(key),
-  );
-  const selected = list.find((spec) => keyOf(spec) === (reading ?? nextKey));
-  const inRepo = list.filter((spec) => !repo || repo === spec.repo);
-  const shown = inRepo.filter((spec) =>
-    spec.text.toLowerCase().includes(words),
-  );
-  const waiting = shown.filter(joins);
-  const current = shown.filter((spec) => !joins(spec));
-  const total = specs.filter(
-    (spec) => joins(spec) && (!repo || repo === spec.repo),
-  ).length;
-  const remaining = inRepo.filter(joins).length;
+  const [done, setDone] = useState<string[]>([]);
+  const [batch, setBatch] = useState<string[]>([]);
+  const [status, setStatus] = useState("");
   useEffect(() => {
-    const review = new URLSearchParams(location.search).has("review");
-    if (!reading && (nextKey || review))
-      history.replaceState(
-        null,
-        "",
-        nextKey ? `?${new URLSearchParams({ review: nextKey })}` : "/",
-      );
-  }, [nextKey, reading]);
-  function open(spec: Spec) {
-    history.pushState(null, "", detailUrl(spec));
-    setQueue([]);
-    setReading(keyOf(spec));
-  }
-  function review(spec: Spec) {
-    const next = waiting.indexOf(spec);
-    setSkipped([]);
-    history.pushState(
-      null,
-      "",
-      `?${new URLSearchParams({ review: keyOf(spec) })}`,
+    const back = () => {
+      if (location.hash) return;
+      setPlace(locationOf());
+      setBatch([]);
+      setStatus("");
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+  useEffect(() => {
+    const heading = document.querySelector(
+      place.doc || place.review ? ".doc-head h1" : ".home-head h1",
     );
-    setReading(null);
-    setQueue([...waiting.slice(next), ...waiting.slice(0, next)].map(keyOf));
+    heading?.closest(".scroll")?.scrollTo(0, 0);
+  }, [place]);
+  const pending = changes
+    .map((event) => event.doc)
+    .filter((id) => !done.includes(id));
+  const doc = docs.find(({ id }) => id === (place.review ?? place.doc));
+  const order = batch.length ? batch : startingAt(pending, place.review);
+  function go(next: Place) {
+    setBatch(startingAt(pending, next.review));
+    setStatus("");
+    window.history.pushState(null, "", url(next));
+    setPlace(next);
   }
-  function closeDetail() {
-    history.replaceState(null, "", "/");
-    setReading(null);
-    setQueue([]);
+  function settle(approve: boolean) {
+    if (!place.review) return;
+    const reviewed = place.review;
+    if (approve) setDone((before) => [...before, reviewed]);
+    const index = order.indexOf(place.review);
+    const next = order.slice(index + 1).find((id) => !done.includes(id));
+    const address = next ? { review: next } : {};
+    setStatus(approve ? "Decision recorded." : "Left pending.");
+    window.history.replaceState(null, "", url(address));
+    setPlace(address);
   }
-  function settle(spec: Spec, restore: boolean) {
-    setDecisions((before) => ({
-      ...before,
-      [keyOf(spec)]: restore ? "restored" : "accepted",
-    }));
-    if (spec.mark === "deleted" && !restore) setUndo(spec);
-  }
-  function undoDeletion(spec: Spec) {
-    setDecisions((before) => {
-      const next = { ...before };
-      delete next[keyOf(spec)];
-      return next;
-    });
-    setUndo(undefined);
-  }
-  const actions = scene !== "loading" && (
-    <Button icon="refresh" size="sm" onClick={() => setChecked(true)}>
-      Check GitHub
-    </Button>
-  );
-
   return (
-    <div className="sketch">
+    <div className={`sketch ${direction}`}>
       <AppShell
         height="100%"
         sidebar={
@@ -466,32 +599,16 @@ export function Sketch() {
             active="/specs"
             account={
               <div className="ls-ws account">
-                <svg
-                  viewBox="0 0 16 16"
-                  width="20"
-                  height="20"
-                  aria-hidden="true"
-                >
-                  <rect
-                    width="16"
-                    height="16"
-                    rx="4"
-                    fill="var(--text-strong)"
-                  />
-                  <path
-                    fill="var(--bg-sidebar)"
-                    d="M4 3h2v5H4zM10 3h2v4h-2zM6 10h4v1a2 2 0 0 1-4 0z"
-                  />
-                </svg>
+                <Icon name="file" size={18} />
                 Agent Tools
               </div>
             }
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
-              items: modules.map(({ path, icon, label }) => ({
+              items: modules.map(({ path, label, icon }) => ({
                 id: path,
-                icon,
                 label,
+                icon,
               })),
             }))}
           />
@@ -500,167 +617,48 @@ export function Sketch() {
           <PageHeader
             title="Specs"
             breadcrumb={
-              selected && (
-                <Button variant="ghost" onClick={closeDetail}>
+              doc && (
+                <Link to={{}} go={go}>
                   ← Specs
-                </Button>
+                </Link>
               )
             }
-            actions={actions}
+            meta={<span className="mode">{name}</span>}
+            actions={
+              <TextLink
+                tone="quiet"
+                href={`?view=${direction === "handbook" ? "timeline" : "handbook"}`}
+              >
+                {direction === "handbook" ? "Timeline" : "Handbook"}
+              </TextLink>
+            }
           />
         }
       >
-        <div className="workspace">
-          {checked && (
-            <div className="checked" role="status">
-              Checked GitHub just now
-            </div>
-          )}
-          {undo && (
-            <div className="undo-bar">
-              <InlineAlert
-                tone="info"
-                title={`Deletion accepted for ${undo.title}`}
-                actions={
-                  <Button size="sm" onClick={() => undoDeletion(undo)}>
-                    Undo acceptance
-                  </Button>
-                }
-              >
-                Undo returns the last copy to review. Git history keeps the file
-                for recovery.
-              </InlineAlert>
-            </div>
-          )}
-          {!selected && queue.length > 0 && !nextKey && (
-            <div className="checked" role="status">
-              {count(queue.filter((key) => decisions[key]).length, "change")}{" "}
-              resolved
-              {skipped.length > 0 && ` · ${skipped.length} left pending`}
-            </div>
-          )}
-          {scene === "loading" ? (
-            <div
-              className="alone"
-              role="status"
-              aria-label="Loading specs"
-              aria-busy="true"
-            >
-              <SkeletonRows rows={7} />
-            </div>
-          ) : scene === "empty" || scene === "no-files" ? (
-            <div className="alone">
-              <EmptyState
-                icon="file"
-                title="No specs yet"
-                actions={
-                  <Button size="touch">
-                    {scene === "empty"
-                      ? "Connect GitHub"
-                      : "Choose repos on GitHub"}
-                  </Button>
-                }
-              >
-                {scene === "empty"
-                  ? "Connect GitHub to find the Markdown files in docs/specs of your repos."
-                  : "Add a Markdown file to docs/specs in a connected repo and it will show up here."}
-              </EmptyState>
-            </div>
-          ) : selected ? (
-            <Reader
-              key={`${reading ? "spec" : "review"}:${keyOf(selected)}`}
-              spec={selected}
-              reviewing={!reading}
-              progress={{
-                done: queue.indexOf(keyOf(selected)),
-                total: queue.length,
-              }}
-              settle={(restore) => settle(selected, restore)}
-              skip={() => setSkipped((before) => [...before, keyOf(selected)])}
-            />
-          ) : (
-            <>
-              <header className="intro">
-                <p>Public specs in GitHub · Private artifacts in R2</p>
-                <search className="filters" aria-label="Find a spec">
-                  <SearchField
-                    aria-label="Search specs"
-                    placeholder="Search specs"
-                    value={search}
-                    onChange={setSearch}
-                  />
-                  <DropdownMenu
-                    align="end"
-                    trigger={
-                      <Button size="sm" iconEnd="chevron-down">
-                        {repo || "All repos"}
-                      </Button>
-                    }
-                    items={["", ...repos].map((value) => ({
-                      label: value || "All repos",
-                      checked: value === repo,
-                      onSelect: () => setRepo(value),
-                    }))}
-                  />
-                </search>
-              </header>
-              <div className="spec-list">
-                {scene === "repo-error" && (
-                  <p className="stale-note" role="status">
-                    <Icon name="info" size={14} />
-                    example/garden couldn’t be read. Showing the last copy.
-                  </p>
-                )}
-                {words && shown.length > 0 && (
-                  <p className="results">
-                    {shown.length} of {count(inRepo.length, "spec")}
-                  </p>
-                )}
-                {waiting.length > 0 && (
-                  <Rows
-                    title={words ? "Changes found" : "Needs review"}
-                    progress={
-                      words ? undefined : { done: total - remaining, total }
-                    }
-                    list={waiting}
-                    words={words}
-                    open={open}
-                    review={review}
-                  />
-                )}
-                {current.length > 0 && (
-                  <Rows
-                    title={words ? "Specs found" : "Library"}
-                    grouped={!words}
-                    list={current}
-                    words={words}
-                    open={open}
-                    review={review}
-                  />
-                )}
-                {shown.length === 0 && (
-                  <EmptyState
-                    icon="search"
-                    title={
-                      words ? "No matching specs" : "No specs in this repo"
-                    }
-                    actions={
-                      words && (
-                        <Button onClick={() => setSearch("")}>
-                          Clear search
-                        </Button>
-                      )
-                    }
-                  >
-                    {words
-                      ? "Search for another word or choose a different repo."
-                      : "Choose another repo to keep browsing."}
-                  </EmptyState>
-                )}
-              </div>
-            </>
-          )}
-        </div>
+        {status && (
+          <div className="feedback" role="status">
+            {status}
+          </div>
+        )}
+        {doc && place.review && pending.includes(doc.id) ? (
+          <Review
+            key={doc.id}
+            doc={doc}
+            index={Math.max(0, order.indexOf(doc.id)) + 1}
+            total={order.length}
+            settle={settle}
+            go={go}
+          />
+        ) : doc ? (
+          <Reading
+            key={doc.id}
+            doc={doc}
+            needsReview={pending.includes(doc.id)}
+            go={go}
+          />
+        ) : (
+          <Home pending={pending} go={go} />
+        )}
       </AppShell>
       <div className="phone-nav">
         <BottomTabBar

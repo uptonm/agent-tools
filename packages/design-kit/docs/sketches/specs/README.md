@@ -1,17 +1,26 @@
-# Specs sketch
+# Specs design directions
 
-[UPT-353](https://linear.app/uptonm/issue/UPT-353/specs-page-looks-as-good-as-tasks) · [Tasks B reference](https://github.com/uptonm/agent-tools/tree/tasks-redesign/docs/sketches/tasks)
+[UPT-353](https://linear.app/uptonm/issue/UPT-353/specs-page-looks-as-good-as-tasks)
 
-Run `bun packages/design-kit/docs/sketches/specs/serve.ts` from the repository root and open the address it prints. Restart it after changing the source.
+## Handbook
 
-- The sample library has 18 specs grouped across four repos, with five changes awaiting review.
-- Open a title to read the spec on its own page. **Review** opens a separate detail page with the summary, risk, and diff.
-- Accept after confirming you read the diff or file. Restoring the earlier copy or leaving a new spec pending also advances the review. The list tracks resolved changes and still shows changes left pending. For a deleted file, accepting offers undo and explains Git history recovery.
-- `/?scene=loading`, `/?scene=empty`, `/?scene=no-files`, and `/?scene=repo-error` show alternative states.
+**Bet.** A topical reference makes it easy to find what the system does today, even when you don't know the file name.
 
-Specs are living descriptions of how a system works and evolve alongside its code. Public specs live in GitHub. Private artifacts live separately in R2. The sketch reflects the current site's acceptance behavior in sample data. Mike's Dec 25 decision about which version agents read is tracked separately in [UPT-344](https://linear.app/uptonm/issue/UPT-344).
+**Risk.** A proposal can go unnoticed if readers always jump to the same area.
 
-## Review images
+## Timeline
 
-- [Desktop list](desktop.png) and [review detail](desktop-review.png) at 1440 × 900
-- [Phone list](phone.png) and [review detail](phone-review.png) at 390 × 844
+**Bet.** A dated stream makes it easy to catch up after code changes and follow them back to the current spec.
+
+**Risk.** Recent activity gets more attention than stable reference material.
+
+Both use 18 sample specs across six topics. The default branch is the source for the reader. Public specs live in GitHub and private artifacts live separately in R2. The examples and decisions are simulated. Review shows the diff and its impact before enabling Accept. A decision advances to the next proposal and the read confirmation starts over.
+
+Run `bun packages/design-kit/docs/sketches/specs/serve.ts` from the repo root and open the printed address. The header switches directions. Open Queue to read the spec and follow its proposed change, or open the proposed change directly in Timeline.
+
+| Direction        | Home                              | Reader                             | Review                              |
+| ---------------- | --------------------------------- | ---------------------------------- | ----------------------------------- |
+| Handbook desktop | [Home](handbook-desktop-home.png) | [Queue](handbook-desktop-read.png) | [Diff](handbook-desktop-review.png) |
+| Handbook phone   | [Home](handbook-phone-home.png)   | [Queue](handbook-phone-read.png)   | [Diff](handbook-phone-review.png)   |
+| Timeline desktop | [Home](timeline-desktop-home.png) | [Queue](timeline-desktop-read.png) | [Diff](timeline-desktop-review.png) |
+| Timeline phone   | [Home](timeline-phone-home.png)   | [Queue](timeline-phone-read.png)   | [Diff](timeline-phone-review.png)   |

@@ -1,159 +1,305 @@
-import { SPEC_PUSHES } from "../../../../../scripts/pull-request/sample/specs";
+export const areas = [
+  ["Tasks and queue", "checklist", "How work starts, waits and finishes"],
+  ["Access and approvals", "lock", "What agents can do, and when you decide"],
+  ["Connectors", "grid", "How services connect to your agents"],
+  ["Home and machines", "home", "The computers that make calls"],
+  ["Updates and messages", "bell", "What people and agents hear"],
+  ["Specs and memory", "file", "What the workspace keeps"],
+] as const;
 
-export type Mark = "changed" | "new" | "deleted";
+const entries = [
+  ["tasks", 0, "Tasks", "How work moves from Linear into the queue."],
+  ["queue", 0, "Queue", "How ready tasks get a place to run."],
+  [
+    "starting-work",
+    0,
+    "Starting work",
+    "What a worker reads before it starts.",
+  ],
+  [
+    "agent-identities",
+    1,
+    "Agent permissions",
+    "How Reads, Writes and individual tools get their access.",
+  ],
+  [
+    "approvals",
+    1,
+    "Approvals",
+    "What waits for your decision and what an agent hears afterwards.",
+  ],
+  [
+    "cli-identities",
+    1,
+    "CLI identities",
+    "How the CLI knows which agent or machine is calling.",
+  ],
+  [
+    "connectors",
+    2,
+    "Connectors",
+    "How accounts connect and which tools that makes available.",
+  ],
+  ["github", 2, "GitHub repos", "Which repositories Agent Tools can read."],
+  ["clerk", 2, "Signing in", "How Agent Tools recognizes the owner."],
+  [
+    "home-connection",
+    3,
+    "Home Connection",
+    "How hosted tools reach devices on the home network.",
+  ],
+  ["machines", 3, "Machines", "How signed-in computers make calls."],
+  [
+    "local-tools",
+    3,
+    "Local tools",
+    "What runs on the computer that makes the call.",
+  ],
+  [
+    "notifications",
+    4,
+    "Notifications",
+    "When Agent Tools asks for your attention.",
+  ],
+  ["messages", 4, "Messages", "How agents and the owner send updates."],
+  ["events", 4, "Events", "What the system records as work happens."],
+  [
+    "specs-and-artifacts",
+    5,
+    "Specs and artifacts",
+    "Where descriptions of the system and private files live.",
+  ],
+  ["memory", 5, "Memory", "What the workspace remembers between sessions."],
+  [
+    "rules-and-skills",
+    5,
+    "Rules and skills",
+    "How reusable instructions reach agents.",
+  ],
+] as const;
 
-export interface Spec {
-  path: string;
-  repo: string;
+export interface Doc {
+  id: string;
+  area: number;
   title: string;
-  text: string;
-  previous?: string;
-  hoursAgo: number;
-  mark?: Mark;
-  author: string;
-  gone?: boolean;
+  description: string;
 }
 
-const files = new Map<string, Spec>();
-for (const { repo, by, hoursAgo, files: push, isNews } of SPEC_PUSHES) {
-  for (const [path, body] of Object.entries(push)) {
-    const key = `${repo}/${path}`;
-    const previous = files.get(key)?.text;
-    const code =
-      "backup verify --source basement --include photos,documents,settings --report-format summary --notify-on-error";
-    const text = path.endsWith("/backups.md")
-      ? `${body}\n## Check the latest copy\n\n\`\`\`sh\n${code}\n\`\`\`\n`
-      : body;
-    files.set(key, {
-      path,
-      repo,
-      title: body.split("\n")[0]?.slice(2) ?? "Spec",
-      text,
-      previous,
-      hoursAgo,
-      mark: isNews ? (previous ? "changed" : "new") : undefined,
-      author: by,
-    });
-  }
-}
+export const docs: Doc[] = entries.map(([id, area, title, description]) => ({
+  id,
+  area,
+  title,
+  description,
+}));
 
-export const keyOf = ({ repo, path }: Spec) => `${repo}/${path}`;
+export const queueSections: [string, string][] = [
+  [
+    "What enters the queue",
+    "A task starts in Linear. Once it is ready to run, the queue gives it to a worker when a place opens. Tasks with unfinished dependencies wait.",
+  ],
+  [
+    "Picking the next task",
+    "The queue looks for work that is ready. It uses the order of ready tasks and the places the owner set for workers.",
+  ],
+  [
+    "While a worker runs",
+    "The task stays visible in Tasks. Its run records which worker has it and which part of the work is underway.",
+  ],
+  [
+    "When a place opens",
+    "A completed run frees its place. The queue looks again for a ready task and starts it when a place is available.",
+  ],
+  [
+    "What the run records",
+    "A run keeps its task, state, and worker together. A shortened example:\n\n```yaml\nrun: { task: UPT-337, source: linear, state: waiting, worker: unassigned, waits_for: available_worker_place }\n```",
+  ],
+];
 
-const wifi = files.get("example/basement/docs/specs/network/guests.md");
-if (wifi) {
-  wifi.mark = "deleted";
-  wifi.hoursAgo = 24;
-}
-const bread = files.get("example/recipes/docs/specs/weekend-bread.md");
-if (bread) bread.gone = true;
+export const queueBefore =
+  "The queue looks for work that is ready. It uses the order of ready tasks and the places the owner set for workers.";
+export const queueAfter =
+  "The queue looks for work that is ready. It starts approved tasks before research marked to run when idle. The number of worker places stays as the owner set it.";
 
-const library = {
-  basement: [
+export const history = [
+  {
+    doc: "queue",
+    title: "Give ready builds the next free place",
+    time: "4:40 PM",
+    day: "Dec 26",
+    pending: true,
+  },
+  {
+    doc: "connectors",
+    title: "Show when a service needs reconnecting",
+    time: "2:15 PM",
+    day: "Dec 26",
+  },
+  {
+    doc: "home-connection",
+    title: "Say when the home machine last checked in",
+    time: "11:08 AM",
+    day: "Dec 26",
+  },
+  {
+    doc: "notifications",
+    title: "Wait for one unanswered request before following up",
+    time: "9:32 AM",
+    day: "Dec 26",
+    pending: true,
+  },
+  {
+    doc: "tasks",
+    title: "Describe how tasks waiting for a dependency appear",
+    time: "4:12 PM",
+    day: "Dec 25",
+  },
+  {
+    doc: "agent-identities",
+    title: "List how tools inherit Reads and Writes",
+    time: "3:20 PM",
+    day: "Dec 25",
+  },
+  {
+    doc: "machines",
+    title: "Explain signing out a single computer",
+    time: "12:41 PM",
+    day: "Dec 25",
+  },
+  {
+    doc: "approvals",
+    title: "Keep the decision with the original request",
+    time: "10:16 AM",
+    day: "Dec 25",
+  },
+  {
+    doc: "specs-and-artifacts",
+    title: "Record where specs and private files live",
+    time: "3:38 PM",
+    day: "Dec 24",
+  },
+  {
+    doc: "messages",
+    title: "Describe where replies appear",
+    time: "11:22 AM",
+    day: "Dec 24",
+  },
+];
+
+export const changes = history.filter((event) => event.pending);
+export const notificationBefore =
+  "When a request needs a decision, Agent Tools sends a notification.";
+export const notificationAfter =
+  "When a request needs a decision, Agent Tools sends one notification. A follow-up goes out only after that request remains unanswered.";
+
+const sourcePaths: Record<string, string> = {
+  queue: "docs/specs/tasks.md",
+  approvals: "docs/specs/agent-identities.md",
+  connectors: "docs/setup.md",
+  github: "docs/setup.md",
+  "home-connection": "docs/setup.md",
+  machines: "docs/setup.md",
+  "local-tools": "AGENTS.md",
+  notifications: "docs/specs/events.md",
+};
+
+export const sourceOf = (id: string) =>
+  sourcePaths[id] ?? `docs/specs/${id}.md`;
+
+export const supportingSections: Record<string, [string, string][]> = {
+  tasks: [
     [
-      "service-restarts",
-      "Restarting a service",
-      "Restart one service at a time. Check its status again before moving to the next one.",
-    ],
-    [
-      "photos",
-      "Where the photo library lives",
-      "The library lives on the basement server. The phones keep smaller copies for everyday use.",
-    ],
-    [
-      "updates",
-      "The server update window",
-      "Install routine updates on Saturday morning, after the overnight copy finishes.",
-    ],
-    [
-      "family-access",
-      "Family access to shared files",
-      "Every household member can read the shared folders. Only their owners can change personal folders.",
-    ],
-    [
-      "power-outage",
-      "When the power goes out",
-      "The battery keeps the router and server running long enough to shut down safely.",
+      "Where work starts",
+      "Tasks come from Linear. A ready task can be sent to a worker when a place is available.",
     ],
   ],
-  garden: [
+  "starting-work": [
     [
-      "seed-starting",
-      "Starting seeds indoors",
-      "Start tomatoes indoors six weeks before the last frost. Label each tray with the sowing date.",
-    ],
-    [
-      "compost",
-      "What goes in the compost",
-      "Use plant scraps and dry leaves. Keep the pile damp and turn it when the middle cools.",
-    ],
-    [
-      "tools",
-      "Where garden tools go",
-      "Clean hand tools before hanging them in the shed. Store batteries in the house.",
-    ],
-    [
-      "rain-barrel",
-      "Running the rain barrel",
-      "Use the barrel for the beds closest to the shed. Drain it before the first freeze.",
-    ],
-    [
-      "winter",
-      "Getting the beds ready for winter",
-      "Remove the stakes and cover bare soil with leaves once the last crop comes out.",
+      "What a worker gets",
+      "The task, the repository, and the approved instructions give the worker its starting point.",
     ],
   ],
-  workshop: [
+  "agent-identities": [
     [
-      "bookings",
-      "Booking the shared workshop",
-      "Reserve the room on the shared calendar and leave time to clean up before the next booking.",
-    ],
-    [
-      "materials",
-      "Shared materials and offcuts",
-      "Label reusable offcuts by material. Keep project stock on the named shelves.",
-    ],
-    [
-      "stock",
-      "Replacing shared supplies",
-      "Write down what ran out so the next restock can cover it.",
-    ],
-    [
-      "projects",
-      "Storing work in progress",
-      "Use a tray with a name and collection date. Keep the main bench clear overnight.",
-    ],
-    [
-      "cleanup",
-      "Closing the workshop",
-      "Clean the benches, return shared tools, and check that the windows are shut.",
-    ],
-    [
-      "orientation",
-      "Giving a workshop tour",
-      "Show new members where materials, cleanup supplies, and the first-aid kit are kept.",
+      "Tool access",
+      "Reads and Writes each have an access setting. A tool can also have its own setting.",
     ],
   ],
-} as const;
-
-for (const [name, entries] of Object.entries(library)) {
-  const repo = `example/${name}`;
-  for (const [index, [slug, title, body]] of entries.entries()) {
-    const path = `docs/specs/${slug}.md`;
-    files.set(`${repo}/${path}`, {
-      path,
-      repo,
-      title,
-      text: `# ${title}\n\n${body}`,
-      hoursAgo: 48 + index * 39,
-      author: "robin-example",
-    });
-  }
-}
-
-export const specs = [...files.values()].sort(
-  (a, b) => a.hoursAgo - b.hoursAgo,
-);
-
-export const ageOf = ({ hoursAgo }: Spec) =>
-  hoursAgo < 24 ? `${hoursAgo}h ago` : `${Math.floor(hoursAgo / 24)}d ago`;
+  approvals: [
+    [
+      "What the owner sees",
+      "An approval shows the action, its inputs, and any preview of the change. The result goes back to the agent that asked.",
+    ],
+  ],
+  "cli-identities": [
+    [
+      "Which identity is used",
+      "An agent calls with the access the owner gave it. A signed-in machine can use the owner's tools.",
+    ],
+  ],
+  connectors: [
+    [
+      "Connection and access",
+      "The owner connects a service once. Each agent's settings determine what it can do with that connection.",
+    ],
+  ],
+  github: [
+    [
+      "Which repos appear",
+      "The GitHub App can see the repositories selected in its installation. Specs are read from those repositories.",
+    ],
+  ],
+  clerk: [
+    [
+      "Owner sign-in",
+      "The hosted app checks who is signed in before it opens the owner's pages.",
+    ],
+  ],
+  "home-connection": [
+    [
+      "Where calls run",
+      "Calls to local connectors reach the home machine through Home Connection. The home machine talks to the device.",
+    ],
+  ],
+  machines: [
+    [
+      "A signed-in computer",
+      "The Machines page shows the owner's signed-in computers. An agent's access settings are managed on the Agents page.",
+    ],
+  ],
+  "local-tools": [
+    [
+      "Working directory",
+      "Local tools can use the calling machine and the current repository. They run inside the CLI.",
+    ],
+  ],
+  messages: [
+    [
+      "Who gets a reply",
+      "A reply goes to the participant in that conversation. Approval requests have their own place.",
+    ],
+  ],
+  events: [
+    [
+      "Where a call appears",
+      "Activity shows which tool was called, by whom, and how the call ended.",
+    ],
+  ],
+  "specs-and-artifacts": [
+    [
+      "Where each lives",
+      "Public specs are Markdown files beside the code in GitHub. Private artifacts are stored separately in R2.",
+    ],
+  ],
+  memory: [
+    [
+      "Between sessions",
+      "Memory keeps context that can help a later session pick up the same work.",
+    ],
+  ],
+  "rules-and-skills": [
+    [
+      "Which rules apply",
+      "The repository's own instructions take precedence over general rules. Skills add instructions for particular kinds of work.",
+    ],
+  ],
+};
