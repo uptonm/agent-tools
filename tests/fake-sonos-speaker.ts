@@ -206,6 +206,8 @@ export class FakeSpeaker {
           CurrentTransportStatus: "OK",
           CurrentSpeed: 1,
         };
+      case "GetCurrentTransportActions":
+        return { Actions: "Play,Pause,Stop" };
       case "GetMediaInfo":
         return {
           NrTracks: this.queue.length,
