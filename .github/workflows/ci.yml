@@ -19,21 +19,18 @@ concurrency:
 permissions: {}
 
 jobs:
-  # One after the other, the tests take ten minutes. Each file builds the hosted
-  # app into the same folder, so the parts need a machine each. They also run
-  # after a merge. A pull request is tested together with what main has at that
-  # time, and main can lose something again before the merge.
+  # The parts run on separate machines and cover every test. The hosted
+  # fixtures run in sequence within each part. Both a PR's merge checkout
+  # and a push to main get a full run.
   check:
     runs-on: ubuntu-24.04
-    # Each part takes about 6. Tests that are added make that more over time, and
-    # a part that's cut off fails without a reason.
     timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
     strategy:
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,8 +53,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: apps/mcp/package.json
-      - run: bun ci
+      - name: Install locked dependencies
+        run: bun ci
       - if: matrix.part == 1
+        name: Typecheck and lint
         run: bun run check:code
       # Whoever may use Docker is as good as root. The CLI says so about the
       # machine it's on, and its tests need one where it finds nothing.
@@ -65,7 +64,11 @@ jobs:
       # timings.json says how long each file took here, so that all parts take
       # equally long. A file that isn't in it runs too. When the parts drift
       # apart, take the times from the logs of a run.
-      - run: bun test --isolate --timeout=30000 --shard=${{ matrix.part }}/4 --timings=tests/timings.json
+      - name: Run tests
+        run: |
+          export CI_HOSTED_BUILD_DIR="$(mktemp -d "${RUNNER_TEMP}/hosted-fixture.XXXXXXXX")"
+          trap 'rm -rf -- "$CI_HOSTED_BUILD_DIR"' EXIT
+          bun test --isolate --timeout=30000 --shard=${{ matrix.part }}/6 --timings=tests/timings.json
 
   # Also runs on pull requests, so a broken build shows up before the merge.
   build-cli:

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "pg";
@@ -35,15 +35,22 @@ async function run(
   command: string[],
   env: Record<string, string>,
 ) {
+  const started = performance.now();
   const child = Bun.spawn(command, {
     cwd,
     env: { ...process.env, ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
-  const output = await new Response(child.stdout).text();
-  if ((await child.exited) !== 0) {
-    throw new Error(`${output}\n${await new Response(child.stderr).text()}`);
+  const [output, errors, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  if (exitCode !== 0) throw new Error(`${output}\n${errors}`);
+  if (process.env.CI) {
+    const seconds = ((performance.now() - started) / 1_000).toFixed(2);
+    console.log(`Hosted fixture: ${command.join(" ")} took ${seconds}s`);
   }
 }
 
@@ -65,7 +72,7 @@ export const toSettings = (apps: ServiceApps): Record<string, string> =>
 const FAKE_SERVICES = FAKES.map((name) => join(REPO, `tests/fake-${name}.ts`));
 
 interface StackOptions
-  extends NonNullable<Parameters<typeof startFakeClerk>[1]> {
+  extends Omit<NonNullable<Parameters<typeof startFakeClerk>[1]>, "port"> {
   /** Another version of this repo, to run its app. The fakes are always the ones here. */
   repo?: string;
   /** For the app and its database. */
@@ -86,13 +93,24 @@ export async function startLocalStack(
   const hostedApp = join(repo, "apps/mcp");
   const runInApp = (command: string[], env: Record<string, string>) =>
     run(hostedApp, command, env);
+  // CI creates a fresh directory for this checkout and runs files in sequence.
+  // Clerk's public address is compiled into the app. The Clerk switch tests
+  // and builds of other checkouts use their own addresses and fresh builds.
+  const buildFolder = process.env.CI_HOSTED_BUILD_DIR;
+  const sharedBuild =
+    buildFolder && repo === REPO && !clock && !options.isDevelopment
+      ? join(buildFolder, "next")
+      : undefined;
   // An older version has it somewhere else.
   const checkApps =
     ["connect/check-apps.ts", "check-apps.ts"].find((file) =>
       existsSync(join(hostedApp, file)),
     ) ?? "";
   const folder = await mkdtemp(join(tmpdir(), "agent-tools-"));
-  let clerk = startFakeClerk(folder, options);
+  let clerk = startFakeClerk(folder, {
+    ...options,
+    ...(sharedBuild && { port: 17051 }),
+  });
   const github = startFakeGithub();
   const cloudflare = startFakeCloudflareApi();
   const push = startFakePush();
@@ -115,7 +133,23 @@ export async function startLocalStack(
     VERCEL_PROJECT_PRODUCTION_URL: APP_HOST,
   };
   await runInApp(["bun", "run", "db:migrate"], env);
-  await runInApp(["bun", "run", "build"], env);
+  const next = join(hostedApp, ".next");
+  if (sharedBuild && existsSync(sharedBuild)) {
+    // Next can write response caches while serving. Each fixture starts from
+    // the pristine build and has its own server, fakes and migrated database.
+    await rm(next, { recursive: true, force: true });
+    await cp(sharedBuild, next, { recursive: true });
+    console.log("Hosted fixture: restored this shard's build");
+  } else {
+    await runInApp(["bun", "run", "build"], env);
+    if (sharedBuild) {
+      const cache = join(next, "cache");
+      await cp(next, sharedBuild, {
+        recursive: true,
+        filter: (path) => path !== cache,
+      });
+    }
+  }
   const fakes = {
     FAKE_GITHUB_URL: github.url,
     FAKE_CLOUDFLARE_URL: cloudflare.url,
