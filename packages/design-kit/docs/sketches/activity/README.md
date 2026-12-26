@@ -1,10 +1,13 @@
 # Activity sketch
 
-UPT-352 explores the Activity page in the Tasks B style. The existing call data drives the day groups, filters and approval state. Each day’s ring shows how many of the displayed calls completed successfully. Approval rows name the owner who answered and the call outcome. Where the agent has fetched the answer, a quiet note acknowledges receipt. The sketch samples that receipt from the approval record; the Activity response does not currently expose it. The waiting row opens a sample approval in a dialog on desktop and a sheet on phones.
+UPT-352 shows a compact log with a separate page for each call. The list keeps source, elapsed time and useful target names in a muted line. Detail pages show the recorded inputs, result, caller address, and approval history. The failure example links back to its approval request. The sample approver and receipt illustrate fields the live Activity response does not currently expose.
 
-From the repository root, run `bun packages/design-kit/docs/sketches/activity/serve.ts` and open the printed address. Use `?scene=empty` or `?scene=loading` to see the other states. The sketch uses made-up calls and local assets.
+Search matches an actor, action or target. Desktop shows both filter groups in the toolbar. On phones, Filters opens a sheet.
 
-| Image         | Viewport   |
-| ------------- | ---------- |
-| `desktop.png` | 1440 × 900 |
-| `phone.png`   | 390 × 844  |
+From the repository root, run `bun packages/design-kit/docs/sketches/activity/serve.ts` and open the printed address. Use `?scene=empty` or `?scene=loading` for the other list states. The sketch uses made-up calls and local assets.
+
+| View                                      | 1440 × 900                    | 390 × 844                 |
+| ----------------------------------------- | ----------------------------- | ------------------------- |
+| Log                                       | [Desktop](desktop.png)        | [Phone](phone.png)        |
+| Call detail                               | [Desktop](desktop-detail.png) | [Phone](phone-detail.png) |
+| Fully visible log rows, round 2 → round 3 | 8 → 19                        | 4 → 13                    |

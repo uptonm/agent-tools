@@ -49,6 +49,9 @@ export interface SampleCall extends Call {
   tool: keyof typeof tools;
   ago: string;
   answerReceived?: boolean;
+  answeredBy?: string;
+  target?: string;
+  related?: string;
 }
 
 const defaults = {
@@ -93,6 +96,7 @@ export const days = [
           head: "connector-setup",
           title: "Refresh connector setup notes",
         },
+        target: "example/agent-tools",
         errorCode: "approval_required",
         approvalId: "sample-approval",
         approval: "waiting",
@@ -102,12 +106,14 @@ export const days = [
         agentReturnsTo: "https://hermes.example",
         input: { deployment: "agent-tools-preview.example" },
         errorCode: "approval_required",
+        target: "Agent Tools preview",
         approvalId: "sample-denied",
         approval: "denied",
         answerReceived: true,
       }),
       call("approved-deploy", "vercel_redeploy", 8, {
         input: { deployment: "agent-tools-preview.example" },
+        target: "Agent Tools preview",
         approvalId: "sample-approved",
         approval: "done",
         durationMs: 1800,
@@ -138,10 +144,50 @@ export const days = [
           body: "(416 characters)",
         },
         approvalId: "sample-approved-mail",
+        answeredBy: "Akira for Mike",
+        answerReceived: true,
+        related: "mail-request",
         approval: "done",
         errorCode: "unauthorized",
         errorMessage:
           "Gmail signed you out. Reconnect it on the Connectors page to send email again.",
+      }),
+      call("mail-request", "google_gmail_send_message", 49, {
+        approvalId: "sample-approved-mail",
+        approval: "done",
+        errorCode: "approval_required",
+        answeredBy: "Akira for Mike",
+        answerReceived: true,
+        related: "mail",
+        input: {
+          to: "team@example.com",
+          subject: "(24 characters)",
+          body: "(416 characters)",
+        },
+      }),
+      call("review-pulls", "github_list_prs", 52, {
+        target: "example/design-kit",
+        durationMs: 340,
+      }),
+      call("planning-issues", "linear_list_issues", 56, {
+        agent: "Hermes",
+        agentReturnsTo: "https://hermes.example",
+        target: "Design project",
+        durationMs: 620,
+      }),
+      call("preview-build", "vercel_redeploy", 60, {
+        target: "Docs preview",
+        input: { deployment: "docs-preview.example" },
+        durationMs: 2900,
+      }),
+      call("studio-pause", "spotify_pause", 120, {
+        ...machine,
+        durationMs: 180,
+      }),
+      call("release-pulls", "github_list_prs", 180, {
+        ...machine,
+        target: "example/agent-tools",
+        durationMs: 240,
       }),
     ],
   },
@@ -151,6 +197,28 @@ export const days = [
       call("older-pulls", "github_list_prs", 19 * 60, {
         ...machine,
         durationMs: 310,
+      }),
+      call("older-issues", "linear_list_issues", 20 * 60, {
+        target: "Release project",
+        durationMs: 440,
+      }),
+      call("older-build", "vercel_redeploy", 21 * 60, {
+        target: "Docs preview",
+        input: { deployment: "docs-preview.example" },
+        durationMs: 2400,
+      }),
+      call("older-pause", "spotify_pause", 22 * 60, {
+        ...machine,
+        durationMs: 190,
+      }),
+      call("older-design-pulls", "github_list_prs", 23 * 60, {
+        target: "example/design-kit",
+        durationMs: 310,
+      }),
+      call("older-planning", "linear_list_issues", 24 * 60, {
+        agent: "Hermes",
+        agentReturnsTo: "https://hermes.example",
+        durationMs: 410,
       }),
     ],
   },

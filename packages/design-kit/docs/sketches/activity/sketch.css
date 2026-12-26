@@ -6,7 +6,8 @@ body,
 
 html,
 body,
-.sketch * {
+.sketch *,
+.ls-sheet .bd {
   overscroll-behavior: none;
 }
 
@@ -15,49 +16,47 @@ body,
   display: flex;
   flex-direction: column;
 }
-
 .sketch > .ls-shell {
   flex: 1;
 }
-
 .brand {
   color-scheme: dark;
 }
-
-.phone-tabs {
+.phone-tabs,
+.phone-filter {
   display: none;
 }
 
 .activity {
   display: grid;
-  gap: var(--space-12);
+  gap: var(--space-8);
   padding: var(--space-12);
   overflow-wrap: anywhere;
 }
 
-.filters {
+.filter-bar,
+.desktop-filters,
+.filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-8) var(--space-24);
-  padding: var(--space-2);
-}
-
-.filter {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  justify-items: start;
   gap: var(--space-8);
   min-width: 0;
-  max-width: 100%;
 }
 
-.filter-label {
+.filter-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 16rem);
+  gap: var(--space-12);
+}
+.desktop-filters {
+  gap: var(--space-8) var(--space-20);
+  margin-inline-end: auto;
+}
+.filter > span {
   color: var(--text-muted);
   font: var(--text-control);
 }
-
 .filter .ls-segment {
   flex-wrap: wrap;
   min-width: 0;
@@ -70,77 +69,81 @@ body,
 
 .day-heading {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-8);
-  padding: var(--space-10) var(--space-12);
+  padding: var(--space-4) var(--space-12);
   border-bottom: var(--hairline) solid var(--border-panel);
   color: var(--text-muted);
   font: var(--text-caption);
 }
-
 .day-heading h2 {
   color: var(--text-strong);
   font: var(--text-ui-strong);
 }
-
-.ring {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: var(--success);
-  stroke-width: 2.5;
-}
-
-.ring .track {
-  stroke: var(--success-tint);
-}
-
 .calls {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-
-.call {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 15rem) 5rem;
-  grid-template-areas:
-    "tile deed result time"
-    "tile meta result time"
-    ". details details .";
-  gap: var(--space-4) var(--space-12);
-  align-items: center;
-  padding: var(--space-8) var(--space-12);
-}
-
 .call + .call {
   border-top: var(--hairline) solid var(--border-panel);
 }
 
-.call:last-child {
+.call-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto;
+  grid-template-areas: "tile deed status time" "tile meta meta time";
+  gap: 0 var(--space-8);
+  align-items: center;
+  min-width: 0;
+  padding: var(--space-2) var(--space-12);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.call-link:hover {
+  background: var(--bg-hover);
+}
+.call-link:focus-visible {
+  outline-offset: -2px;
+}
+.call:last-child .call-link {
   border-radius: 0 0 var(--radius-10) var(--radius-10);
 }
-
-.call.attention {
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
-}
-
 .tile {
   grid-area: tile;
-  align-self: start;
-  margin-top: var(--space-2);
+  display: flex;
 }
-
 .deed {
   grid-area: deed;
-  color: var(--text-strong);
-  font: var(--text-ui-strong);
+  min-width: 0;
+  font: var(--text-ui);
 }
-
 .actor {
+  color: var(--text-strong);
   font-weight: 600;
+}
+.secondary {
+  display: contents;
+}
+.outcome {
+  grid-area: status;
+  justify-self: start;
+  min-width: 0;
+}
+.outcome .ls-badge,
+.detail-meta .ls-badge {
+  min-height: 16px;
+  height: auto;
+  padding: var(--space-2) var(--space-6);
+  white-space: normal;
+  border-radius: var(--radius-full);
+}
+.ls-badge.danger {
+  color: var(--danger-text);
+}
+.ls-badge.warning {
+  color: var(--warning-text);
 }
 
 .metadata {
@@ -148,128 +151,123 @@ body,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4) var(--space-8);
+  gap: 0 var(--space-8);
+  min-width: 0;
   color: var(--text-muted);
   font: var(--text-caption);
+  line-height: 14px;
 }
 
-.metadata bdi {
-  min-width: 0;
-  font: var(--text-micro);
-}
-
-.chip {
-  --channel: var(--info);
+.source {
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-  padding: 0 var(--space-6);
-  border: var(--hairline) solid
-    color-mix(in srgb, var(--channel) 40%, transparent);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--channel) 14%, transparent);
-  color: var(--channel);
-  font: var(--text-control);
 }
-
-.chip.cli {
-  --channel: var(--violet);
-}
-
-.result {
-  grid-area: result;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--space-6) var(--space-8);
-  font: var(--text-ui);
-  color: var(--text-muted);
-}
-
-.outcome {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  text-align: right;
-}
-
-.ack {
-  color: var(--text-muted);
-  font: var(--text-caption);
-}
-
-.attention .state {
+.source.mcp {
   color: var(--info-text);
 }
-
-.warning .state {
-  color: var(--warning-text);
-}
-
-.danger .state {
-  color: var(--danger-text);
+.source.cli {
+  color: var(--violet);
 }
 
 .call time {
   grid-area: time;
-  justify-self: end;
   color: var(--text-muted);
   font: var(--text-caption);
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
-.details {
-  grid-area: details;
-  display: grid;
-  justify-items: start;
-  gap: var(--space-4);
-  min-width: 0;
+.quiet {
+  color: var(--text-muted);
 }
-
-.sample-input,
-.sample-error {
-  padding: var(--space-2) var(--space-6);
-  border: var(--hairline) solid var(--border-strong);
-  border-radius: var(--radius-4);
-  background: var(--bg-selected);
-  color: var(--text);
-  max-width: 100%;
-}
-
-.sample-input {
-  font: var(--text-code);
-}
-
-.sample-error {
+.retention {
+  padding: 0 var(--space-4) var(--space-8);
   font: var(--text-caption);
 }
 
-.retention {
-  padding: 0 var(--space-4) var(--space-12);
+.detail {
+  gap: var(--space-16);
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.detail-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding: var(--space-4) 0;
+}
+.detail h1 {
+  color: var(--text-strong);
+  font: var(--text-title);
+}
+.detail-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  margin-top: var(--space-4);
   color: var(--text-muted);
   font: var(--text-caption);
 }
 
-.approval-copy {
-  overflow-wrap: anywhere;
-  font: var(--text-body);
+.detail-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+  gap: var(--space-12);
+}
+.detail-stack {
+  display: grid;
+  align-content: start;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.detail-card h2 {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+.detail-card dl {
+  display: grid;
+  grid-template-columns: minmax(4.75rem, max-content) minmax(0, 1fr);
+  gap: var(--space-6) var(--space-12);
+  margin: 0;
+}
+.detail-card dt {
+  color: var(--text-muted);
+}
+.detail-card dd {
+  margin: 0;
+}
+.detail-card code,
+.input-value {
+  font: var(--text-code);
+}
+.result-note {
+  display: flex;
+  align-items: start;
+  gap: var(--space-8);
+}
+.result-note .ls-icon {
+  flex: none;
+  color: var(--danger-text);
+}
+.related {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-8);
 }
 
 .sketch .ls-shell > .frame > .scroll {
   scrollbar-gutter: stable;
 }
-
-.sketch ::-webkit-scrollbar {
+::-webkit-scrollbar {
   width: 10px;
 }
-
-.sketch ::-webkit-scrollbar-track {
+::-webkit-scrollbar-track {
   background: transparent;
 }
-
-.sketch ::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: var(--radius-full);
   background: var(--border-strong);
@@ -277,28 +275,45 @@ body,
 }
 
 @supports not selector(::-webkit-scrollbar) {
-  .sketch * {
+  * {
     scrollbar-width: thin;
     scrollbar-color: var(--border-strong) transparent;
   }
 }
 
-@media (width <= 1000px) {
-  .call {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "tile deed deed"
-      "tile meta meta"
-      ". result time"
-      ". details details";
+@media (width <= 900px) {
+  .detail-columns {
+    grid-template-columns: minmax(0, 1fr);
   }
-
-  .result {
-    justify-content: flex-start;
+  .detail-stack {
+    display: contents;
   }
+  .detail-card:has(.related) {
+    grid-row: 2;
+  }
+}
 
-  .outcome {
-    text-align: start;
+@media (width <= 1020px) {
+  .desktop-filters {
+    display: none;
+  }
+  .phone-filter {
+    display: block;
+  }
+  .filter-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sheet-filters {
+    display: grid;
+    gap: var(--space-12);
+  }
+  .sheet-filters .filter {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, max-content);
+  }
+  .sheet-filters .ls-segment button {
+    min-height: var(--touch);
+    min-width: var(--touch);
   }
 }
 
@@ -306,40 +321,49 @@ body,
   .phone-tabs {
     display: block;
   }
-
   .activity {
     padding: var(--space-8);
   }
-
-  .filters {
-    display: grid;
+  .filter-bar {
     gap: var(--space-8);
   }
-
-  .filter {
-    grid-template-columns: 4rem minmax(0, 1fr);
+  .filter-bar .ls-field-box {
+    height: var(--touch);
+    min-width: 0;
+  }
+  .phone-filter .ls-btn {
+    padding-inline: var(--space-10);
   }
 
-  .filters .ls-segment button,
-  .call .review {
+  .day-heading,
+  .call-link {
+    padding-inline: var(--space-8);
+  }
+  .call-link {
     min-height: var(--touch);
-    min-width: var(--touch);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "tile deed time" "tile secondary secondary";
+    padding-block: var(--space-4);
+  }
+  .secondary {
+    display: flex;
+    grid-area: secondary;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 var(--space-6);
+    min-width: 0;
+  }
+  .metadata {
+    font: var(--text-micro);
+  }
+  .metadata .target {
+    display: none;
   }
 
-  .call {
-    grid-template-rows: auto;
-    grid-template-areas:
-      "tile deed deed"
-      "tile meta meta"
-      "result result time"
-      "details details details";
-    gap: var(--space-6) var(--space-8);
+  .detail h1 {
+    font: var(--text-dialog-title);
   }
-
-  .call:not(:has(.details)) {
-    grid-template-areas:
-      "tile deed deed"
-      "tile meta meta"
-      "result result time";
+  .detail .detail-heading {
+    padding-block: var(--space-8) 0;
   }
 }

@@ -1,174 +1,154 @@
 import {
   AppIconTile,
   AppShell,
+  BackLink,
+  Badge,
   BottomSheet,
   BottomTabBar,
   Button,
   Card,
   CountBadge,
-  Dialog,
   EmptyState,
   Icon,
   PageHeader,
+  SearchField,
   SegmentedControl,
   Sidebar,
   SkeletonRows,
 } from "@agent-tools/design-kit";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 import { days, type SampleCall, tools } from "./calls";
 
-const CHANNELS = {
+const channels = {
   mcp: { label: "MCP", icon: "link" },
   cli: { label: "CLI", icon: "terminal" },
 };
-
-const APPROVAL_STATES = {
-  waiting: "Needs your approval",
-  denied: "You denied · Call didn’t run",
-  expired: "Approval expired · Call didn’t run",
-  cancelled: "Request canceled · Call didn’t run",
-  running: "You approved · Call running",
-  done: "You approved · Call finished",
-  unknown: "You approved · Completion unknown",
+const approvalResults = {
+  waiting: "Needs approval",
+  denied: "Call didn’t run",
+  expired: "Approval expired",
+  cancelled: "Request canceled",
+  running: "Call running",
+  done: "Answer recorded",
+  unknown: "Completion unknown",
 };
+const calls = days.flatMap(({ calls }) => calls);
+const params = new URLSearchParams(location.search);
+const actorOf = (call: SampleCall) =>
+  call.machine ?? call.agent ?? "Unknown caller";
+const callHref = (id: string) => `/calls/${id}${location.search}`;
+const waiting = calls.filter(({ approval }) => approval === "waiting").length;
 
-function outcome(call: SampleCall) {
-  if (call.errorCode === "approval_required" && call.approval) {
-    return {
-      text: APPROVAL_STATES[call.approval],
-      tone: call.approval === "waiting" ? "attention" : "",
-    };
-  }
-  if (call.errorCode === "unfinished") {
-    return { text: "No end yet", tone: "warning" };
-  }
-  const text = call.errorMessage ? "Call failed" : "Call completed";
-  return {
-    text: call.approval === "done" ? `You approved · ${text}` : text,
-    tone: call.errorMessage ? "danger" : "",
-  };
+function description(call: SampleCall) {
+  const { deed, past } = tools[call.tool];
+  if (call.errorCode === "approval_required") return `asked to ${deed}`;
+  return call.errorMessage ? `tried to ${deed}` : past;
 }
 
-function CallLine({
-  call,
-  onReview,
-}: {
-  call: SampleCall;
-  onReview: (call: SampleCall) => void;
-}) {
-  const { service, logo, effect, deed, past } = tools[call.tool];
-  const channel = call.via && CHANNELS[call.via];
-  const state = outcome(call);
-  const asked = call.errorCode === "approval_required" && call.approval;
-  const action = asked
-    ? `asked to ${deed}`
-    : call.errorMessage
-      ? `tried to ${deed}`
-      : past;
-  const inputs =
-    effect === "write"
-      ? Object.entries(Object(call.input))
-          .map(
-            ([name, value]) =>
-              `${name[0]?.toUpperCase()}${name.slice(1)}: ${value}`,
-          )
-          .join(" · ")
-      : "";
-  const duration =
-    call.durationMs < 1000
-      ? `${call.durationMs} ms`
-      : `${call.durationMs / 1000} s`;
+function resultOf(call: SampleCall) {
+  if (call.errorCode === "approval_required" && call.approval)
+    return approvalResults[call.approval];
+  if (call.errorCode === "unfinished") return "No end yet";
+  return call.errorCode ? "Call failed" : "Call completed";
+}
 
+function decisionOf(call: SampleCall) {
+  if (call.approval === "denied")
+    return call.answeredBy ? "Denied" : "You denied";
+  if (
+    call.approval === "done" ||
+    call.approval === "running" ||
+    call.approval === "unknown"
+  ) {
+    return call.answeredBy ? "Approved" : "You approved";
+  }
+}
+
+function Outcome({ call }: { call: SampleCall }) {
+  const result = resultOf(call);
+  const decision = decisionOf(call);
+  const tone =
+    result === "Needs approval"
+      ? "accent"
+      : result === "Call failed"
+        ? "danger"
+        : result === "No end yet" || result === "Completion unknown"
+          ? "warning"
+          : "neutral";
   return (
-    <li className={`call ${state.tone}`}>
-      <div className="tile">
-        <AppIconTile name={service} src={`/logos/${logo}.svg`} size={32} />
-      </div>
-      <p className="deed">
-        <bdi className="actor">{call.machine ?? call.agent}</bdi> {action}
-      </p>
-      <div className="metadata">
-        {channel && (
-          <span className={`chip ${call.via}`}>
-            <Icon name={channel.icon} size={12} />
-            {channel.label}
+    <Badge tone={tone}>{decision ? `${decision} · ${result}` : result}</Badge>
+  );
+}
+
+function Tile({ call, size = 24 }: { call: SampleCall; size?: number }) {
+  const { service, logo } = tools[call.tool];
+  return <AppIconTile name={service} src={`/logos/${logo}.svg`} size={size} />;
+}
+
+function durationOf(call: SampleCall) {
+  return call.durationMs < 1000
+    ? `${call.durationMs} ms`
+    : `${call.durationMs / 1000} s`;
+}
+
+function CallLine({ call }: { call: SampleCall }) {
+  const channel = call.via && channels[call.via];
+  return (
+    <li className="call">
+      <a className="call-link" href={callHref(call.id)}>
+        <span className="tile">
+          <Tile call={call} />
+        </span>
+        <span className="deed">
+          <bdi className="actor">{actorOf(call)}</bdi> {description(call)}
+        </span>
+        <time
+          dateTime={call.createdAt.toISOString()}
+          title={call.createdAt.toUTCString()}
+        >
+          {call.ago}
+        </time>
+        <span className="secondary">
+          <span className="outcome">
+            <Outcome call={call} />
           </span>
-        )}
-        {call.agentReturnsTo && <bdi dir="ltr">{call.agentReturnsTo}</bdi>}
-        {!call.errorCode && <span>{duration}</span>}
-      </div>
-      <div className="result">
-        <div className="outcome">
-          <span className="state">{state.text}</span>
-          {call.answerReceived && (
-            <span className="ack">Agent received the answer</span>
-          )}
-        </div>
-        {asked === "waiting" && (
-          <Button className="review" size="sm" onClick={() => onReview(call)}>
-            View approval
-          </Button>
-        )}
-      </div>
-      <time
-        dateTime={call.createdAt.toISOString()}
-        title={call.createdAt.toUTCString()}
-      >
-        {call.ago}
-      </time>
-      {(inputs || (call.errorMessage && !asked)) && (
-        <div className="details">
-          {inputs && (
-            <p className="sample-input" dir="auto">
-              {inputs}
-            </p>
-          )}
-          {call.errorMessage && !asked && (
-            <p className="sample-error" dir="auto">
-              {call.errorMessage}
-            </p>
-          )}
-        </div>
-      )}
+          <span className="metadata">
+            {channel && (
+              <span className={`source ${call.via}`}>
+                <Icon name={channel.icon} size={11} />
+                {channel.label}
+              </span>
+            )}
+            {!call.errorCode && (
+              <span className="duration">{durationOf(call)}</span>
+            )}
+            {call.target && (
+              <span className="target" dir="auto">
+                {call.target}
+              </span>
+            )}
+          </span>
+        </span>
+      </a>
     </li>
   );
 }
 
-function Day({
-  label,
-  calls,
-  onReview,
-}: {
-  label: string;
-  calls: SampleCall[];
-  onReview: (call: SampleCall) => void;
-}) {
-  const completed = calls.filter(({ errorCode }) => !errorCode).length;
+function Day({ label, calls }: { label: string; calls: SampleCall[] }) {
   const id = `day-${label.toLowerCase()}`;
   return (
     <section aria-labelledby={id}>
       <Card flush className="day">
         <div className="day-heading">
-          <svg className="ring" viewBox="0 0 18 18" aria-hidden="true">
-            <circle cx="9" cy="9" r="6.5" className="track" />
-            <circle
-              cx="9"
-              cy="9"
-              r="6.5"
-              pathLength="100"
-              strokeDasharray={`${(completed / calls.length) * 100} 100`}
-              transform="rotate(-90 9 9)"
-            />
-          </svg>
           <h2 id={id}>{label}</h2>
           <span>
-            {completed} of {calls.length} completed
+            {calls.length} {calls.length === 1 ? "call" : "calls"}
           </span>
         </div>
         <ul className="calls">
           {calls.map((call) => (
-            <CallLine key={call.id} call={call} onReview={onReview} />
+            <CallLine key={call.id} call={call} />
           ))}
         </ul>
       </Card>
@@ -176,35 +156,151 @@ function Day({
   );
 }
 
-function Review({ call, close }: { call: SampleCall; close: () => void }) {
-  const body = (
-    <p className="approval-copy">
-      <bdi className="actor">{call.agent}</bdi> asked to {tools[call.tool].deed}
-      . This is a sample approval request.
-    </p>
-  );
-  const footer = (
-    <Button size="touch" onClick={close}>
-      Close
-    </Button>
-  );
-  const title = "Needs your approval";
-  return matchMedia("(width <= 768px)").matches ? (
-    <BottomSheet open onClose={close} title={title} footer={footer}>
-      {body}
-    </BottomSheet>
-  ) : (
-    <Dialog open onClose={close} title={title} footer={footer}>
-      {body}
-    </Dialog>
+function DetailCard({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <Card title={<h2>{title}</h2>} className="detail-card">
+      {children}
+    </Card>
   );
 }
 
-export function Sketch() {
-  const [via, setVia] = useState("all");
-  const [show, setShow] = useState("all");
-  const [review, setReview] = useState<SampleCall>();
-  const scene = new URLSearchParams(location.search).get("scene");
+function Property({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
+function CallDetail({ call }: { call: SampleCall }) {
+  const result = resultOf(call);
+  const decision = decisionOf(call);
+  const inputs = Object.entries(Object(call.input)).filter(
+    ([name]) => name !== "confirm",
+  );
+  return (
+    <main className="activity detail">
+      <div className="detail-heading">
+        <Tile call={call} size={36} />
+        <div>
+          <h1>
+            <bdi>{actorOf(call)}</bdi> {description(call)}
+          </h1>
+          <div className="detail-meta">
+            <Outcome call={call} />
+            <time dateTime={call.createdAt.toISOString()}>
+              {call.createdAt.toLocaleString("en-US", {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone: "UTC",
+              })}{" "}
+              UTC
+            </time>
+          </div>
+        </div>
+      </div>
+      <div className="detail-columns">
+        <div className="detail-stack">
+          <DetailCard title="Result">
+            {call.errorMessage ? (
+              <div className="result-note">
+                <Icon name="info" size={16} />
+                <p dir="auto">{call.errorMessage}</p>
+              </div>
+            ) : (
+              <p>
+                {result === "Needs approval"
+                  ? "The call is waiting for an answer."
+                  : result}
+                .
+              </p>
+            )}
+          </DetailCard>
+          <DetailCard title="Inputs">
+            {inputs.length ? (
+              <dl>
+                {inputs.map(([name, value]) => (
+                  <Property
+                    key={name}
+                    label={name[0]?.toUpperCase() + name.slice(1)}
+                  >
+                    <span className="input-value" dir="auto">
+                      {String(value)}
+                    </span>
+                  </Property>
+                ))}
+              </dl>
+            ) : (
+              <p className="quiet">No inputs were recorded for this call.</p>
+            )}
+          </DetailCard>
+        </div>
+        <div className="detail-stack">
+          {call.approval && (
+            <DetailCard title="Approval">
+              <dl>
+                <Property label="Decision">
+                  {decision ?? approvalResults[call.approval]}
+                </Property>
+                {decision && (
+                  <Property label="Answered by">
+                    {call.answeredBy ?? "You (owner)"}
+                  </Property>
+                )}
+                {call.answerReceived && (
+                  <Property label="Receipt">
+                    <span className="quiet">Agent received the answer</span>
+                  </Property>
+                )}
+              </dl>
+              {call.related && (
+                <a className="related" href={callHref(call.related)}>
+                  {call.errorCode === "approval_required"
+                    ? "View the resulting call"
+                    : "View the approval request"}{" "}
+                  <Icon name="arrow-right" size={14} />
+                </a>
+              )}
+            </DetailCard>
+          )}
+          <DetailCard title="Call">
+            <dl>
+              <Property label="Tool">
+                <code>{call.tool}</code>
+              </Property>
+              {call.via && (
+                <Property label="Source">{channels[call.via].label}</Property>
+              )}
+              {call.agentReturnsTo && (
+                <Property label="Agent address">
+                  <bdi dir="ltr">{call.agentReturnsTo}</bdi>
+                </Property>
+              )}
+              {call.target && <Property label="Target">{call.target}</Property>}
+              {!call.errorCode && (
+                <Property label="Duration">{durationOf(call)}</Property>
+              )}
+            </dl>
+          </DetailCard>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function ActivityList() {
+  const [query, setQuery] = useState(params.get("q") ?? "");
+  const [via, setVia] = useState(params.get("via") ?? "all");
+  const [show, setShow] = useState(params.get("show") ?? "all");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const scene = params.get("scene");
   const groups = (scene === "empty" ? [] : days)
     .map(({ label, calls }) => ({
       label,
@@ -213,14 +309,128 @@ export function Sketch() {
           (via === "all" || call.via === via) &&
           (show === "all" ||
             (tools[call.tool].effect !== "read" &&
-              call.errorCode !== "confirmation_required")),
+              call.errorCode !== "confirmation_required")) &&
+          `${actorOf(call)} ${description(call)} ${call.target ?? ""}`
+            .toLowerCase()
+            .includes(query.toLowerCase().trim()),
       ),
     }))
     .filter(({ calls }) => calls.length);
-  const filtered = show !== "all" || via !== "all";
-  const viaWords = via === "mcp" ? "over MCP" : "over the CLI";
-  const emptyTitle = `No ${show === "changes" ? "changes" : "calls"} ${via === "all" ? "yet" : viaWords}`;
 
+  function change(key: string, value: string) {
+    const url = new URL(location.href);
+    if (!value || value === "all") url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
+    history.replaceState(null, "", url);
+  }
+
+  const filters = (
+    <>
+      <div className="filter">
+        <span>Call type</span>
+        <SegmentedControl
+          label="Call type"
+          value={show}
+          onChange={(value) => {
+            setShow(value);
+            change("show", value);
+          }}
+          options={[
+            { value: "all", label: "All calls" },
+            { value: "changes", label: "Changes" },
+          ]}
+        />
+      </div>
+      <div className="filter">
+        <span>Source</span>
+        <SegmentedControl
+          label="Source"
+          value={via}
+          onChange={(value) => {
+            setVia(value);
+            change("via", value);
+          }}
+          options={[
+            { value: "all", label: "Any source" },
+            { value: "mcp", label: "MCP" },
+            { value: "cli", label: "CLI" },
+          ]}
+        />
+      </div>
+    </>
+  );
+  const filtered = via !== "all" || show !== "all" || Boolean(query);
+  return (
+    <main className="activity">
+      {scene !== "empty" && scene !== "loading" && (
+        <div className="filter-bar">
+          <div className="desktop-filters">{filters}</div>
+          <SearchField
+            aria-label="Find a call or agent"
+            placeholder="Find a call or agent"
+            value={query}
+            onChange={(value) => {
+              setQuery(value);
+              change("q", value);
+            }}
+          />
+          <div className="phone-filter">
+            <Button
+              size="touch"
+              icon="sliders"
+              onClick={() => setFilterOpen(true)}
+            >
+              Filters{via !== "all" || show !== "all" ? " · On" : ""}
+            </Button>
+          </div>
+        </div>
+      )}
+      {scene === "loading" ? (
+        <div role="status" aria-label="Loading activity">
+          <Card>
+            <SkeletonRows rows={6} />
+          </Card>
+        </div>
+      ) : groups.length ? (
+        <>
+          {groups.map((group) => (
+            <Day key={group.label} {...group} />
+          ))}
+          <p className="quiet retention">
+            The last 100 {show === "changes" ? "changes" : "calls"}. Calls are
+            kept for 30 days.
+          </p>
+        </>
+      ) : (
+        <EmptyState
+          icon="activity"
+          title={filtered ? "No matching calls" : "No calls yet"}
+        >
+          {filtered
+            ? "Try a different search or filter."
+            : "What agents and machines do with your tools is listed here."}
+        </EmptyState>
+      )}
+      {filterOpen && (
+        <BottomSheet
+          open
+          onClose={() => setFilterOpen(false)}
+          title="Filter activity"
+          footer={
+            <Button size="touch" onClick={() => setFilterOpen(false)}>
+              Done
+            </Button>
+          }
+        >
+          <div className="sheet-filters">{filters}</div>
+        </BottomSheet>
+      )}
+    </main>
+  );
+}
+
+export function Sketch() {
+  const call = calls.find(({ id }) => location.pathname === `/calls/${id}`);
   return (
     <div className="sketch">
       <AppShell
@@ -247,69 +457,27 @@ export function Sketch() {
                 id: path,
                 icon,
                 label,
+                href: path === "/activity" ? "/" : undefined,
                 trail: path === "/approvals" && (
-                  <CountBadge count={1} label="waiting" />
+                  <CountBadge count={waiting} label="waiting" />
                 ),
               })),
             }))}
           />
         }
-        header={<PageHeader title="Activity" />}
-      >
-        <main className="activity">
-          {(scene !== "empty" || filtered) && scene !== "loading" && (
-            <div className="filters">
-              <div className="filter">
-                <span className="filter-label">Call type</span>
-                <SegmentedControl
-                  label="Call type"
-                  value={show}
-                  onChange={setShow}
-                  options={[
-                    { value: "all", label: "All calls" },
-                    { value: "changes", label: "Changes" },
-                  ]}
-                />
-              </div>
-              <div className="filter">
-                <span className="filter-label">Source</span>
-                <SegmentedControl
-                  label="Source"
-                  value={via}
-                  onChange={setVia}
-                  options={[
-                    { value: "all", label: "Any source" },
-                    ...Object.entries(CHANNELS).map(([value, { label }]) => ({
-                      value,
-                      label,
-                    })),
-                  ]}
-                />
-              </div>
-            </div>
-          )}
-          {scene === "loading" ? (
-            <div role="status" aria-label="Loading activity">
-              <Card>
-                <SkeletonRows rows={6} />
-              </Card>
-            </div>
-          ) : groups.length ? (
-            <>
-              {groups.map((group) => (
-                <Day key={group.label} {...group} onReview={setReview} />
-              ))}
-              <p className="retention">
-                The last 100 {show === "changes" ? "changes" : "calls"}. Calls
-                are kept for 30 days.
-              </p>
-            </>
+        header={
+          call ? (
+            <PageHeader
+              breadcrumb={
+                <BackLink href={`/${location.search}`}>Activity</BackLink>
+              }
+            />
           ) : (
-            <EmptyState icon="activity" title={emptyTitle}>
-              What agents and machines do with your tools is listed here.
-            </EmptyState>
-          )}
-        </main>
+            <PageHeader title="Activity" />
+          )
+        }
+      >
+        {call ? <CallDetail call={call} /> : <ActivityList />}
       </AppShell>
       <div className="phone-tabs">
         <BottomTabBar
@@ -319,13 +487,12 @@ export function Sketch() {
               id: path,
               icon,
               label,
-              count: path === "/approvals" ? 1 : 0,
+              count: path === "/approvals" ? waiting : 0,
             })),
             { id: "more", icon: "menu", label: "More" },
           ]}
         />
       </div>
-      {review && <Review call={review} close={() => setReview(undefined)} />}
     </div>
   );
 }
