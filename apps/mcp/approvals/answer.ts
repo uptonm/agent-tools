@@ -1,5 +1,6 @@
 import {
   type ApprovalAnswer,
+  localRunSchema,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
@@ -11,15 +12,17 @@ import { withReturnedFile } from "../calls/returned-file";
 import { findShownTool } from "../calls/run-tool";
 import { fetchAnswer, HOURS_TO_DECIDE, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
+import { APPROVAL_RESULT_TOOL } from "../queue/tool-names";
 import { attempt } from "../server/attempt";
 
 const inputSchema = z.strictObject({
   request: z.uuid().describe("The request's ID, from the call that asked."),
 });
+const cliInputSchema = inputSchema.extend({ run: z.uuid().optional() });
 
 /** What an agent asks for the answer with. It belongs to no service, so it isn't in the catalog. */
 export const ANSWER_TOOL = {
-  name: "get_approval_result",
+  name: APPROVAL_RESULT_TOOL,
   description:
     "Get the result of a call that the owner had to approve first: the tool's own answer, or that it's still waiting, was denied or ran out. Only your own requests.",
   effect: "read" as const,
@@ -42,19 +45,35 @@ const EXPLANATIONS: Record<ApprovalStatus, string> = {
 };
 
 /** What became of a request, and the tool's own result once there is one. Throws what an agent hears instead. */
-async function readAnswer(caller: Caller, input: unknown) {
-  if (isStopped(caller)) {
+async function readAnswer(caller: Caller, input: unknown, viaCli = false) {
+  const stopped = isStopped(caller);
+  const canReadWorkerAnswer =
+    viaCli &&
+    caller.kind === "agent" &&
+    caller.machine &&
+    !caller.isWaiting &&
+    caller.isIndividuallyPaused &&
+    !caller.isGloballyPaused;
+  if (stopped && !canReadWorkerAnswer) {
     throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));
   }
-  const parsed = inputSchema.safeParse(input);
+  const parsed = (viaCli ? cliInputSchema : inputSchema).safeParse(input);
   if (!parsed.success) {
+    if (stopped)
+      throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));
     throw new ToolError("invalid_input", z.prettifyError(parsed.error));
   }
   await tidyRequests();
-  const { request } = parsed.data;
+  const { request, run } = parsed.data as z.infer<typeof cliInputSchema>;
+  if (stopped && !run) {
+    throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));
+  }
   const answer =
-    caller.kind === "agent" && (await fetchAnswer(caller.agentId, request));
+    caller.kind === "agent" &&
+    (await fetchAnswer(caller.agentId, request, run, stopped));
   if (!answer) {
+    if (stopped)
+      throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));
     throw new ToolError("not_found", "You have no request with this ID.");
   }
   const { status, tool } = answer;
@@ -62,13 +81,34 @@ async function readAnswer(caller: Caller, input: unknown) {
   // What it may read can have changed since it asked.
   const result =
     found && answer.result ? heardBy(caller, found, answer.result) : undefined;
+  if (found?.tool.approvesLocalOutput && result?.ok) {
+    const grant = localRunSchema.safeParse(result.output);
+    if (!grant.success || grant.data.approvedOutput === undefined) {
+      throw new ToolError(
+        "not_allowed",
+        "This request needs approval of the Graphite output. Ask again.",
+      );
+    }
+  }
+  if (found?.tool.localChangePreview && result?.ok) {
+    const grant = localRunSchema.safeParse(result.output);
+    if (!grant.success || grant.data.approvedPlan === undefined) {
+      throw new ToolError(
+        "not_allowed",
+        "This request needs approval of the Graphite stack and revisions. Ask again.",
+      );
+    }
+  }
   return { status, tool, result, found };
 }
 
 /** An agent sees its own requests only. A machine never has any. */
 export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
   return attempt(async () => {
-    const { status, result } = await readAnswer(caller, input);
+    const { status, result, found } = await readAnswer(caller, input);
+    if (found?.tool.onCallingMachine) {
+      throw new ToolError("not_found", "You have no request with this ID.");
+    }
     if (!result) return { status, message: EXPLANATIONS[status] };
     if (result.ok) return result.output;
     const { code, message, preview } = result.error;
@@ -85,7 +125,11 @@ export function getAnswerInParts(
   input: unknown,
 ): Promise<ToolResult> {
   return attempt(async (): Promise<ApprovalAnswer> => {
-    const { status, tool, result, found } = await readAnswer(caller, input);
+    const { status, tool, result, found } = await readAnswer(
+      caller,
+      input,
+      true,
+    );
     const message = EXPLANATIONS[status];
     return {
       status,

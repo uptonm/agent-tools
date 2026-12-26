@@ -18,6 +18,7 @@ import { addAgent } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
 import { FAKE_BOT_TOKEN, FAKE_GUILD } from "./fake-discord";
 import { startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
+import { ENVIRONMENT } from "./fake-t3-code-data";
 import { connectAs } from "./mcp-caller";
 
 // The pages run in this process, on a real Postgres.
@@ -111,7 +112,9 @@ afterAll(() => stop?.());
 beforeEach(async () => {
   fake = startFakeT3Code();
   cookies.clear();
-  await database.query("delete from connections; delete from connector_fields");
+  await database.query(
+    "delete from connections; delete from connector_fields; delete from machine_cordons; delete from runs; delete from queue_settings",
+  );
 });
 afterEach(() => fake.stop());
 
@@ -126,6 +129,338 @@ async function render(page: Promise<React.ReactNode>) {
     .replace(/<[^>]*>/g, "|")
     .replace(/(\s*\|\s*)+/g, "|");
 }
+
+test("a cordon needs a worker destination and blocks dispatch when discovery recovers", async () => {
+  const { cordonPlan } = await import("../apps/mcp/machines/cordon");
+  const { addRun } = await import("../apps/mcp/db/queue");
+  await app.connectT3Code(fake.signIn());
+  await database.query(
+    "insert into machines (user_id, name, system, token_hash) values ($1, 'workshop', 'linux', $2)",
+    [OWNER, crypto.randomUUID()],
+  );
+  const noDiscovery = (_path: string, request: Request) =>
+    request.headers.get("mcp-name") === "t3_environment_read"
+      ? Response.json({
+          jsonrpc: "2.0",
+          id: 1,
+          error: { code: -32602, message: "Unavailable." },
+        })
+      : undefined;
+  fake.state.instead = noDiscovery;
+  await expect(
+    cordonPlan(OWNER, "workshop", true, ENVIRONMENT),
+  ).rejects.toMatchObject({ code: "not_found" });
+  expect(
+    (await database.query("select environment from machine_cordons")).rows,
+  ).toEqual([]);
+
+  fake.state.instead = undefined;
+  expect(
+    await (await cordonPlan(OWNER, "workshop", true, ENVIRONMENT)).apply(),
+  ).toEqual({ cordoned: true });
+  fake.state.instead = noDiscovery;
+  expect(
+    await (await cordonPlan(OWNER, "workshop", true, ENVIRONMENT)).apply(),
+  ).toEqual({ cordoned: true });
+
+  fake.state.instead = undefined;
+  const id = crypto.randomUUID();
+  const text = "Start after discovery recovers";
+  const model = "claudeAgent/claude-haiku-5-5";
+  await addRun(OWNER, {
+    id,
+    text,
+    model,
+    issueId: "issue",
+    task: "ENG-1",
+    plan: "plan",
+    attempt: 1,
+    version: "yes",
+    startedAt: new Date(),
+    routing: {
+      difficulty: "Light",
+      risk: "Routine",
+      raisedByScan: false,
+      choice: {
+        pool: "Light",
+        model,
+        family: "claude",
+        effort: null,
+        reason: "order",
+      },
+    },
+  });
+  const workers = app.workersOf(OWNER);
+  const job = { requestId: id, text, model };
+  await expect(workers.start(job)).rejects.toMatchObject({
+    code: "not_allowed",
+    machines: ["workshop"],
+  });
+  expect(fake.state.used.some(({ tool }) => tool === "t3_thread_launch")).toBe(
+    false,
+  );
+  await (await cordonPlan(OWNER, "workshop", false, ENVIRONMENT)).apply();
+  expect(await workers.start(job)).toStartWith(`${ENVIRONMENT}/`);
+  expect(
+    fake.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+  ).toHaveLength(1);
+});
+
+test.each(["refused", "lost then refused", "lost alongside refusal"] as const)(
+  "only a fully refused launch gives up its reservation: %s",
+  async (scenario) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { addRun, findRun, saveSettings } = await import(
+      "../apps/mcp/db/queue"
+    );
+    await saveSettings(OWNER, { workers: 1 });
+    await app.connectT3Code(fake.signIn());
+    const peer = {
+      environmentId: "laptop",
+      label: "Laptop",
+      status: "reachable",
+      access: "auto",
+    } as const;
+    const text = "Start a task";
+    const model = "claudeAgent/claude-haiku-5-5";
+    const id = crypto.randomUUID();
+    await addRun(OWNER, {
+      id,
+      text,
+      model,
+      issueId: "issue",
+      task: "ENG-1",
+      plan: "plan",
+      attempt: 1,
+      version: "yes",
+      startedAt: new Date(),
+    });
+    const workers = app.workersOf(OWNER);
+    const job = { requestId: id, text, model };
+    const pinned = { ...job, environment: ENVIRONMENT };
+    const lost = () => new Response("", { status: 502 });
+    const declined = () =>
+      Response.json({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({ code: "provider_unavailable" }),
+            },
+          ],
+        },
+      });
+    const arrived = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<Response>();
+    let attempts = 0;
+    fake.state.instead = (_, request) => {
+      if (request.headers.get("mcp-name") !== "t3_thread_launch") return;
+      if (++attempts === 1 && scenario === "lost alongside refusal") {
+        arrived.resolve();
+        return reply.promise;
+      }
+      return attempts === 1 && scenario === "lost then refused"
+        ? lost()
+        : declined();
+    };
+    const first = workers.start(job).catch((error: unknown) => error);
+    if (scenario === "lost alongside refusal") {
+      await arrived.promise;
+      try {
+        await expect(workers.start(pinned)).rejects.toThrow("answer got lost");
+        expect(await findRun(OWNER, id)).toMatchObject({
+          startEnvironment: ENVIRONMENT,
+          pendingLaunches: 1,
+        });
+      } finally {
+        reply.resolve(lost());
+      }
+    }
+    expect(await first).toBeInstanceOf(Error);
+    if (scenario === "lost then refused")
+      await expect(workers.start(pinned)).rejects.toThrow("answer got lost");
+    const sentPossibly = scenario !== "refused";
+    expect(attempts).toBe(sentPossibly ? 2 : 1);
+    expect(await findRun(OWNER, id)).toMatchObject({
+      startEnvironment: sentPossibly ? ENVIRONMENT : null,
+      pendingLaunches: sentPossibly ? 1 : 0,
+    });
+    fake.state.instead = undefined;
+    fake.state.links = [peer];
+    await saveCordon(
+      OWNER,
+      { environment: ENVIRONMENT, name: "workshop" },
+      true,
+    );
+    if (sentPossibly)
+      await expect(workers.start(pinned)).rejects.toMatchObject({
+        machines: ["workshop"],
+      });
+    else expect(await workers.start(job)).toStartWith("laptop/");
+    expect(
+      fake.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+    ).toHaveLength(sentPossibly ? 0 : 1);
+  },
+);
+
+async function addWorkerJob(text: string) {
+  const { addRun } = await import("../apps/mcp/db/queue");
+  const id = crypto.randomUUID();
+  const model = "claudeAgent/claude-haiku-5-5";
+  await addRun(OWNER, {
+    id,
+    text,
+    model,
+    issueId: id,
+    task: "ENG-1",
+    plan: "plan",
+    attempt: 1,
+    version: "yes",
+    startedAt: new Date(),
+  });
+  return { requestId: id, text, model };
+}
+
+test("a cordon can win after queue admission and prevent the unsent launch", async () => {
+  const { admitStart, isCordoned, releaseRefusedLaunch, saveCordon } =
+    await import("../apps/mcp/db/cordons");
+  const { toolContext } = await import("../apps/mcp/calls/tool-context");
+  const { findRun } = await import("../apps/mcp/db/queue");
+  const { t3CodeWorkers } = await import("@agent-tools/t3-code/workers");
+  await app.connectT3Code(fake.signIn());
+  const job = await addWorkerJob("Start the reserved task");
+  const admitted = Promise.withResolvers<void>();
+  const send = Promise.withResolvers<void>();
+  const workers = t3CodeWorkers(toolContext(OWNER, t3Code), {
+    isCordoned: (machine) => isCordoned(OWNER, machine),
+    releaseRefused: (request, machine) =>
+      releaseRefusedLaunch(OWNER, request, machine),
+    async admit(request, machine) {
+      const taken = await admitStart(OWNER, request, machine);
+      admitted.resolve();
+      await send.promise;
+      return taken;
+    },
+  });
+  const starting = workers.start(job).catch((error: unknown) => error);
+  await admitted.promise;
+  try {
+    await saveCordon(
+      OWNER,
+      { environment: ENVIRONMENT, name: "workshop" },
+      true,
+    );
+  } finally {
+    send.resolve();
+  }
+  expect(await starting).toMatchObject({ machines: ["workshop"] });
+  expect(await findRun(OWNER, job.requestId)).toMatchObject({
+    state: "waits",
+    startEnvironment: null,
+    pendingLaunches: 0,
+  });
+  expect(
+    fake.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+  ).toEqual([]);
+});
+
+test.each(["queue launch", "queue send", "MCP send"] as const)(
+  "a cordon waits for %s on its destination while another destination can start",
+  async (operation) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { saveSettings } = await import("../apps/mcp/db/queue");
+    const { toolContext } = await import("../apps/mcp/calls/tool-context");
+    const { loadApi } = await import("../apps/mcp/access/api-catalog");
+    await app.connectT3Code(fake.signIn());
+    await saveSettings(OWNER, { workers: 2 });
+    const workers = app.workersOf(OWNER);
+    const job =
+      operation === "queue launch"
+        ? await addWorkerJob("Start on the primary")
+        : undefined;
+    const laptop = { environment: "laptop", name: "Laptop" };
+    fake.state.links = [
+      {
+        environmentId: laptop.environment,
+        label: laptop.name,
+        access: "auto",
+        status: "reachable",
+      },
+    ];
+    const other = await addWorkerJob("Start on the laptop");
+    const thread = fake.state.threads.find(({ id }) => id === "works-1");
+    if (!thread) throw new Error("Missing fixture thread.");
+    thread.provider = "claudeAgent-workers";
+    const api = (await loadApi(t3Code))?.byName.get(
+      "t3-code_api_t3_thread_send",
+    );
+    if (!api) throw new Error("Missing send tool.");
+    const sendApi = () =>
+      api.run(
+        { threadId: thread.id, message: "Continue the task.", confirm: true },
+        toolContext(OWNER, t3Code),
+      );
+    const outgoing = job ? "t3_thread_launch" : "t3_thread_send";
+    const reached = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<void>();
+    fake.state.instead = (_, request) => {
+      if (request.headers.get("mcp-name") !== outgoing) return;
+      return request
+        .clone()
+        .json()
+        .then(async ({ params }) => {
+          if (params.arguments.environmentId === laptop.environment) return;
+          reached.resolve();
+          await reply.promise;
+          return undefined;
+        });
+    };
+    const pending = job
+      ? workers.start(job)
+      : operation === "MCP send"
+        ? sendApi()
+        : workers.write(`${ENVIRONMENT}/${thread.id}`, "Continue the task.");
+    await reached.promise;
+    let cordoned = false;
+    const change = saveCordon(
+      OWNER,
+      { environment: ENVIRONMENT, name: "workshop" },
+      true,
+    ).then(() => {
+      cordoned = true;
+    });
+    try {
+      await saveCordon(OWNER, laptop, true);
+      await saveCordon(OWNER, laptop, false);
+      if (job) {
+        await saveSettings(OWNER, { workers: 1 });
+        await expect(
+          workers.start({ ...other, environment: laptop.environment }),
+        ).rejects.toThrow("worker places are full");
+        await saveSettings(OWNER, { workers: 2 });
+      }
+      expect(
+        await workers.start({ ...other, environment: laptop.environment }),
+      ).toStartWith("laptop/");
+      expect(cordoned).toBe(false);
+    } finally {
+      reply.resolve();
+      await Promise.all([pending, change]);
+    }
+    expect(cordoned).toBe(true);
+    await expect(
+      operation === "MCP send"
+        ? sendApi()
+        : workers.write(`${ENVIRONMENT}/${thread.id}`, "Another message."),
+    ).rejects.toMatchObject({
+      code: "not_allowed",
+      message: expect.stringContaining("cordoned"),
+    });
+  },
+);
 
 const searchParams = Promise.resolve({});
 const showOne = (service: string) =>

@@ -174,6 +174,7 @@ const AGENTS = [
     returns_to: "http://localhost:6274",
     approved_at: ago("8 days"),
     allowed_at: ago("8 days"),
+    paused_at: ago("2 hours"),
   },
   {
     id: NEWCOMER,
@@ -565,7 +566,7 @@ async function askForChanges(place: Place, hasMachines: boolean) {
   }
 }
 
-/** What only the owner can do or answer. */
+/** Two requests for the owner and an acknowledgment for the record. */
 const MESSAGES = [
   {
     text: "Plug the backup disk back in",
@@ -578,6 +579,7 @@ const MESSAGES = [
     answers: "Now\nTonight after 10\nOn Sunday",
     asked: "12 minutes 20 seconds",
   },
+  { text: "Thanks, received.", asked: "52 minutes" },
 ];
 
 /** The coding agent sends them, once this version has messages. */

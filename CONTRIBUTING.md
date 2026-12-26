@@ -6,7 +6,7 @@
 
 Mike wants all work on this project to be in Linear, always. So **no work starts without an issue.** That goes for a fix, a test on a real account, a page of documentation and something for Mike to do, as much as for a new part.
 
-Whoever does one of these says so to the thread that keeps Linear, in the same message as to the lead:
+Whoever does one of these says so to the thread that keeps Linear:
 
 - **Starts something:** which issue it's for. If there's none, that thread makes one first.
 - **Finishes something:** the commit or the pull request, and what's still missing until it's live.
@@ -19,6 +19,10 @@ Whoever does one of these says so to the thread that keeps Linear, in the same m
 
 The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
 
+**Akira labels each task when cutting its issue.** Pass the UUID of one `Difficulty` label to `agent-tools linear create-issue --labels`, and include the UUID of `Sensitive` when the task needs a careful review. Find the labels and their groups with `agent-tools linear list-labels --team UPT`. Mike sees them when he approves the plan.
+
+For a team that needs the labels, list its labels first. Create a missing group with `agent-tools linear create-label --team UPT --name Difficulty --is-group --confirm`. For each missing child (Light, Standard, Hard), pass the group's UUID as `--parent-id` to `create-label`. Create Sensitive by itself with `--name Sensitive`. Leave the team's other labels alone.
+
 **Linear's free plan has room for 250 issues,** and archived ones don't count. When fewer than 30 places are left, that thread archives our own oldest closed issues. The newest 10 closed ones always stay, and so does everything in a plan that runs. Linear archives what's below an issue with it, so one with an open issue below it stays too. Each can be brought back. It never touches another project's.
 
 **Before each go-live,** that thread compares the list with [docs/roadmap.md](docs/roadmap.md) and with what's merged. It reads lists for that, not single issues.
@@ -27,7 +31,7 @@ The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee3
 
 He gets a notification from Agent Tools itself, for four things and nothing else: a question for him, his approval, something to test, or a change that needs more access than we have. Never that something is done.
 
-- **It comes from one place, Claude,** so that he doesn't hear the same from several threads. A thread that needs him tells the lead, and the lead passes it on in one block that starts with "**Needs Mike:**".
+- **It comes from one place, Claude,** so that he doesn't hear the same from several threads. A thread that needs him sends Claude one block that starts with "**Needs Mike:**".
 - **What we need from him is one press, wherever that's possible.** Fill in what an agent can fill in, and give him the link to the page with the button. No form, and no steps on another page. If it takes more than a press, say why, and make an issue for it.
 - **The block says** what he should do, why only he can do it, and what waits for it. Everything else goes on meanwhile.
 - **It gets an issue in Todo,** with him as the assignee, until he has answered.
@@ -37,17 +41,17 @@ He gets a notification from Agent Tools itself, for four things and nothing else
 A spec says how something is, and the code does it. When they differ, one of them is wrong.
 
 - **The spec changes together with the code,** in the same pull request. The part "What changes" says in one line "The spec says the same", or what's different and which issue closes that gap.
-- **Before each go-live,** somebody who didn't write that part reads its spec next to the code and lists what differs. Only for the parts in it, and it's no long round. Each difference is fixed in the code or in the spec, or it gets an issue.
+- **Before each go-live,** the implementer checks the affected parts of the spec against the code. Each difference is fixed in the code or in the spec, or it gets an issue.
 - **A spec for something that isn't built says so at the top.** Then nobody takes a plan for what's live.
 
 ## Test it without waiting twice
 
-All tests take 15 minutes on T3 Code's machine and 6 at GitHub, which runs them on every pull request anyway. A small task should take under 40 minutes from its start to the merge. So nothing big runs twice:
+GitHub runs the full suite on the pull request's merge checkout and again on `main` before deployment. Its parallel parts use the test file durations in `tests/timings.json`. Refresh those timings from successful GitHub runs when the parts drift apart. The shared hosted test build belongs to one part of one run. A small task should take under 40 minutes from its start to the merge.
 
 1. **Before the pull request,** run `bun run check:quick`: types, lint, and the test files that your change can reach, without those that take over half a minute. That's a few minutes. When one of the long ones is about what you changed, run it too: `bun test --isolate tests/install.test.ts`.
 2. **Run all of them first,** with `bun run check`, only when half the tests depend on what you changed: the database's tables, signing in, or the local stack in `tests`.
 3. **Open the pull request with its pictures,** and leave the coverage for later: `--skip coverage="It follows"`.
-4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn: it wakes you. A task is only done when they passed, so a worker reports it after that. When they aren't over after half an hour, it reports anyway and says so, because it holds a place meanwhile, and the queue only merges once they passed. Look at why something failed before you run it again: each full run takes about 30 of the 3,000 minutes that we have in a month.
+4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn so it can wake you. Merge your own pull request with a merge commit when its required checks are green. Merge `origin/main` into your branch if it is behind, resolve conflicts, push normally and check the updated commit. A queue worker reports its green pull request before merging so the queue can identify owner-only merges, then reports the merge and verifies the deploy. See [the merge rules](AGENTS.md#working-on-agent-tools) for what waits for Mike. Look at why a check failed before running it again.
 5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
 ## What every pull request has

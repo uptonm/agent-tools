@@ -4,16 +4,11 @@ import {
   Badge,
   BottomSheet,
   Button,
-  Combobox,
   DropdownMenu,
-  Field,
   IconButton,
+  InlineAlert,
   ListRow,
   Select,
-  StatusIcon,
-  type StatusIconProps,
-  TextField,
-  TextLink,
 } from "@agent-tools/design-kit";
 import {
   type ReactNode,
@@ -25,71 +20,49 @@ import {
   useSyncExternalStore,
   useTransition,
 } from "react";
+import type { ModelPools, PoolMember, PoolName } from "../../../db/queue";
 import { Over } from "../../../design/over";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import { useIsPhone } from "../../../design/use-is-phone";
-import { likelyRepo } from "./likely-repo";
+import {
+  BUILDER_POOLS,
+  changePool,
+  type PoolChange,
+  poolProblem,
+  REVIEWER_POOLS,
+  startingEffort,
+} from "../../../queue/pools";
+import { eligibleInPool } from "../../../queue/selection";
 import styles from "./queue-card.module.css";
-
-// The card "Queue" of the Tasks page: how many workers, on which models in
-// which order, and which projects with which repo. Every change saves itself,
-// and the page then shows what's saved.
 
 type Press = (form: FormData) => Promise<void>;
 
-/** What the card's presses do. Only the page has them, with the owner's own sign-in. */
 export interface QueuePresses {
   readonly setWorkers: Press;
-  readonly pickProject: Press;
-  readonly unpickProject: Press;
-  readonly addModel: Press;
-  readonly moveModel: Press;
-  readonly setEffort: Press;
-  readonly removeModel: Press;
+  readonly activatePools: Press;
+  readonly editPool: (
+    pool: PoolName,
+    change: PoolChange,
+  ) => Promise<string | null>;
 }
 
-/** A model that can be added. */
-export interface OfferedModel {
+export interface ModelRow {
   readonly id: string;
   readonly name: string;
   readonly provider: string;
-}
-
-/** A model of the order. */
-export interface ModelRow {
-  readonly id: string;
-  /** For what a screen reader says about its buttons. */
-  readonly name: string;
-  /** The same for the eye, as the page shows a name that isn't ours. */
-  readonly shown: ReactNode;
-  /** Whose it is. Nothing while nobody can say. */
-  readonly provider?: ReactNode;
   readonly efforts: readonly string[];
-  readonly effort: string;
-  /** When it has usage again, if it's out of it. */
-  readonly backAt?: string;
-}
-
-export interface ProjectRow {
-  readonly id: string;
-  readonly name: string;
   readonly shown: ReactNode;
-  readonly repo: ReactNode;
-  /** How far it is: as a mark, and in words such as "1 of 2 done". Nothing while Linear can't be read. */
-  readonly progress?: { stage: StatusIconProps["status"]; words: string };
+  readonly subtitle: ReactNode;
+  readonly available: boolean;
+  readonly backAt?: string;
 }
 
 interface Props {
   readonly workers: number;
+  readonly pools: ModelPools;
   readonly models: readonly ModelRow[];
-  /** Undefined while T3 Code can't be asked. */
-  readonly moreModels: readonly OfferedModel[] | undefined;
-  readonly projects: readonly ProjectRow[];
-  /** Undefined while Linear can't be read. */
-  readonly moreProjects: readonly { id: string; name: string }[] | undefined;
-  /** The repos that are on, as owner/name. Undefined when nobody knows. */
-  readonly repos: readonly string[] | undefined;
+  readonly usingPools: boolean;
   readonly press: QueuePresses;
 }
 
@@ -102,22 +75,25 @@ const formOf = (values: Record<string, string>) => {
 function Part({
   title,
   help,
+  nested,
   side,
   children,
 }: {
   title: string;
-  help: string;
+  help?: string;
+  nested?: boolean;
   /** Its one control, on the line of its title. */
   side?: ReactNode;
   children?: ReactNode;
 }) {
   const id = useId();
+  const Heading = nested ? "h4" : "h3";
   return (
     <section className={styles.part} aria-labelledby={id}>
       <div className={styles.head}>
         <div className={styles.about}>
-          <h3 id={id}>{title}</h3>
-          <p className="ls-help">{help}</p>
+          <Heading id={id}>{title}</Heading>
+          {help && <p className="ls-help">{help}</p>}
         </div>
         {side}
       </div>
@@ -133,7 +109,7 @@ function Workers({ workers, press }: { workers: number; press: Press }) {
   const [isSaving, save] = useTransition();
   return (
     <Part
-      title="Workers at once"
+      title="At once"
       help="How many tasks run at the same time. The others wait in line."
       side={
         <div className={styles.number} aria-busy={isSaving}>
@@ -159,26 +135,6 @@ const effortName = (effort: string) =>
   effort === "xhigh"
     ? "Extra high"
     : effort.charAt(0).toUpperCase() + effort.slice(1);
-
-type Change =
-  | { move: string; to: "up" | "down" }
-  | { remove: string }
-  | { effort: string; of: string };
-
-/** The order as it will be saved, until the page has it. */
-function changed(rows: readonly ModelRow[], change: Change): ModelRow[] {
-  if ("remove" in change) return rows.filter(({ id }) => id !== change.remove);
-  if ("of" in change) {
-    return rows.map((row) =>
-      row.id === change.of ? { ...row, effort: change.effort } : row,
-    );
-  }
-  const from = rows.findIndex(({ id }) => id === change.move);
-  const to = from + (change.to === "up" ? -1 : 1);
-  const [one, other] = [rows[from], rows[to]];
-  if (!one || !other) return [...rows];
-  return rows.map((row, at) => (at === from ? other : at === to ? one : row));
-}
 
 const noChange = () => () => {};
 
@@ -210,44 +166,30 @@ function OutOfUsage({ backAt }: { backAt: string }) {
   );
 }
 
-/**
- * What a model does right now, as the queue picks them: the first one with
- * usage left writes, and the next one of those reads. With one left, that one
- * does both.
- */
-function markOf(rows: readonly ModelRow[], { id, backAt }: ModelRow) {
-  if (backAt) return <OutOfUsage backAt={backAt} />;
-  const [writes, reads] = rows.filter((row) => !row.backAt);
-  if (writes?.id === id) {
-    return <Badge tone="accent">{reads ? "Writes" : "Writes and reads"}</Badge>;
-  }
-  if (reads?.id === id) return <Badge tone="info">Reads</Badge>;
-  return <Badge>Next in line</Badge>;
-}
-
 function Effort({
-  row: { name, efforts, effort },
+  name,
+  efforts,
+  effort,
   onPick,
 }: {
-  row: ModelRow;
+  name: string;
+  efforts: readonly string[];
+  effort: string;
   onPick: (effort: string) => void;
 }) {
-  if (efforts.length === 0) return null;
-  const options = efforts.map((value) => ({
-    value,
-    label: effortName(value),
-  }));
-  // Then it starts with its own default, and the list shows that instead of the first one.
-  const isOwn = !efforts.includes(effort);
-  if (isOwn) options.unshift({ value: "", label: "Its own default" });
+  const label = effort ? effortName(effort) : "Its own default";
+  if (efforts.length === 0) {
+    return <span className={styles.effort}>{label}</span>;
+  }
+  const options = efforts.map((value) => ({ value, label: effortName(value) }));
+  if (!efforts.includes(effort)) options.unshift({ value: effort, label });
   return (
-    // By itself, the list is only as wide as its arrow.
     <div className={styles.effort}>
       <Select
         aria-label={`Effort of ${name}`}
         options={options}
-        value={isOwn ? "" : effort}
-        onChange={(value) => value && onPick(value)}
+        value={effort}
+        onChange={onPick}
       />
     </div>
   );
@@ -255,26 +197,29 @@ function Effort({
 
 function AddModel({
   models,
-  press,
+  onPick,
 }: {
-  models: readonly OfferedModel[];
-  press: Press;
+  models: readonly ModelRow[];
+  onPick: (model: ModelRow) => void;
 }) {
   const isPhone = useIsPhone();
   const [isOpen, setIsOpen] = useState(false);
-  const [isAdding, add] = useTransition();
-  const items = models.map(({ id, name, provider }) => ({
-    label: name,
-    description: provider,
-    onSelect: () => add(() => press(formOf({ model: id }))),
+  const items = models.map((model) => ({
+    label: model.name,
+    description: model.provider,
+    onSelect: () => onPick(model),
   }));
-  const button = { size: "sm", icon: "plus", "aria-busy": isAdding } as const;
+  const button = { size: "sm", icon: "plus" } as const;
   if (!isPhone) {
     return (
       <DropdownMenu
         align="end"
         items={items}
-        trigger={<Button {...button}>Add a model</Button>}
+        trigger={
+          <Button {...button} disabled={items.length === 0}>
+            Add a model
+          </Button>
+        }
       />
     );
   }
@@ -283,6 +228,7 @@ function AddModel({
       <Button
         {...button}
         aria-haspopup="dialog"
+        disabled={items.length === 0}
         onClick={() => setIsOpen(true)}
       >
         Add a model
@@ -291,30 +237,94 @@ function AddModel({
         open={isOpen}
         onClose={() => setIsOpen(false)}
         title="Add a model"
-        description="It goes last in the order."
+        description="It goes last in this pool."
         items={items}
       />
     </>
   );
 }
 
+/** One row of the model order, with keyboard controls shared by every pool. */
+function ModelOrderRow({
+  row,
+  at,
+  last,
+  effort,
+  edit,
+}: {
+  row: ModelRow;
+  at: number;
+  last: boolean;
+  effort: string;
+  edit: (change: PoolChange) => void;
+}) {
+  const { id: model, shown, subtitle, backAt, efforts, provider } = row;
+  const name = `${row.name} (${provider})`;
+  return (
+    <ListRow
+      two
+      lead={<span className={styles.place}>{at + 1}</span>}
+      title={shown}
+      subtitle={subtitle}
+      trail={backAt && <OutOfUsage backAt={backAt} />}
+      actions={
+        <>
+          <span className={styles.below} />
+          <Effort
+            name={name}
+            efforts={efforts}
+            effort={effort}
+            onPick={(effort) => edit({ kind: "effort", model, effort })}
+          />
+          <div className={styles.presses}>
+            {(["up", "down"] as const).map((to) => (
+              <IconButton
+                key={to}
+                size="sm"
+                icon={`arrow-${to}`}
+                label={`Move ${name} ${to}`}
+                disabled={to === "up" ? at === 0 : last}
+                data-press={to}
+                data-model={model}
+                onClick={() => edit({ kind: "move", model, to })}
+              />
+            ))}
+          </div>
+          <div className={styles.presses}>
+            <IconButton
+              size="sm"
+              icon="x"
+              label={`Remove ${name}`}
+              data-press="remove"
+              data-model={model}
+              onClick={() => edit({ kind: "remove", model })}
+            />
+          </div>
+        </>
+      }
+    />
+  );
+}
+
 function Models({
+  pool,
+  members,
   models,
-  more,
   press,
 }: {
+  pool: PoolName;
+  members: readonly PoolMember[];
   models: readonly ModelRow[];
-  more: readonly OfferedModel[] | undefined;
-  press: QueuePresses;
+  press: QueuePresses["editPool"];
 }) {
-  const [rows, change] = useOptimistic(models, changed);
-  const [, save] = useTransition();
+  const [shown, change] = useOptimistic(members, changePool);
+  const [isSaving, save] = useTransition();
+  const [error, showError] = useState<string | null>(null);
   const [said, say] = useState("");
   const list = useRef<HTMLOListElement>(null);
-  /** The button that keeps the focus once the rows have moved. */
   const pressed = useRef<{ id: string; press: string } | undefined>(undefined);
-  const order = rows.map(({ id }) => id).join("\n");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a row that moves loses the focus, so this runs when the order is another one.
+  const order = shown.map(({ model }) => model).join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a row that moves loses the focus, so restore it after the order changes.
   useEffect(() => {
     const { id, press } = pressed.current ?? {};
     pressed.current = undefined;
@@ -324,139 +334,116 @@ function Models({
         "button[data-press]",
       ) ?? []),
     ].filter((button) => button.dataset.model === id && !button.disabled);
-    // At the end of the order, the one that it pressed can't be pressed again.
     const next =
       buttons.find((button) => button.dataset.press === press) ?? buttons[0];
     next?.focus();
   }, [order]);
 
-  function move(form: FormData) {
-    const id = String(form.get("model"));
-    const to = form.get("to") === "up" ? "up" : "down";
-    const next = changed(rows, { move: id, to });
-    const place = next.findIndex((row) => row.id === id);
-    pressed.current = { id, press: to };
-    change({ move: id, to });
-    say(`${next[place]?.name} is number ${place + 1} of ${next.length} now.`);
-    return press.moveModel(form);
+  const byId = new Map(models.map((model) => [model.id, model]));
+  const more = models.filter(
+    ({ id, available }) =>
+      available &&
+      eligibleInPool(id, pool) &&
+      !shown.some(({ model }) => model === id),
+  );
+  function edit(edit: PoolChange) {
+    const next = changePool(shown, edit);
+    const problem = poolProblem(pool, next);
+    showError(problem ?? null);
+    if (problem || next === shown) return;
+
+    const name = byId.get(edit.model)?.name ?? edit.model;
+    if (edit.kind === "move") {
+      const place = next.findIndex(({ model }) => model === edit.model);
+      pressed.current = { id: edit.model, press: edit.to };
+      say(`${name} is number ${place + 1} of ${next.length} now.`);
+    }
+    if (edit.kind === "remove") {
+      const at = shown.findIndex(({ model }) => model === edit.model);
+      const near = shown[at + 1] ?? shown[at - 1];
+      if (near) pressed.current = { id: near.model, press: "remove" };
+      say(`${name} is out of the pool.`);
+    }
+    save(async () => {
+      change(edit);
+      const error = await press(pool, edit);
+      if (error) showError(error);
+    });
   }
-  function remove(form: FormData) {
-    const id = String(form.get("model"));
-    const at = rows.findIndex((row) => row.id === id);
-    const near = rows[at + 1] ?? rows[at - 1];
-    if (near) pressed.current = { id: near.id, press: "remove" };
-    change({ remove: id });
-    say(`${rows[at]?.name} is out of the order.`);
-    return press.removeModel(form);
-  }
+
   return (
     <Part
-      title="Models"
-      help="The first one with usage left writes. The next one reads its pull request."
+      title={pool}
+      nested
       side={
-        more &&
-        more.length > 0 && <AddModel models={more} press={press.addModel} />
+        <AddModel
+          models={more}
+          onPick={(model) =>
+            edit({
+              kind: "add",
+              model: model.id,
+              effort: startingEffort(pool, model),
+            })
+          }
+        />
       }
     >
-      {rows.length > 0 && (
-        <ol ref={list} className={styles.rows}>
-          {rows.map((row, at) => (
-            <li key={row.id}>
-              <ListRow
-                two
-                lead={<span className={styles.place}>{at + 1}</span>}
-                title={row.shown}
-                subtitle={row.provider}
-                trail={markOf(rows, row)}
-                actions={
-                  <>
-                    <span className={styles.below} />
-                    <Effort
-                      row={row}
-                      onPick={(effort) =>
-                        save(async () => {
-                          change({ effort, of: row.id });
-                          await press.setEffort(
-                            formOf({ model: row.id, effort }),
-                          );
-                        })
-                      }
-                    />
-                    <form action={move} className={styles.presses}>
-                      <input type="hidden" name="model" value={row.id} />
-                      {(["up", "down"] as const).map((to) => (
-                        <IconButton
-                          key={to}
-                          type="submit"
-                          name="to"
-                          value={to}
-                          size="sm"
-                          icon={`arrow-${to}`}
-                          label={`Move ${row.name} ${to}`}
-                          disabled={at === (to === "up" ? 0 : rows.length - 1)}
-                          data-press={to}
-                          data-model={row.id}
-                        />
-                      ))}
-                    </form>
-                    <form action={remove} className={styles.presses}>
-                      <input type="hidden" name="model" value={row.id} />
-                      <IconButton
-                        type="submit"
-                        size="sm"
-                        icon="x"
-                        label={`Remove ${row.name}`}
-                        data-press="remove"
-                        data-model={row.id}
-                      />
-                    </form>
-                  </>
-                }
+      <ol ref={list} className={styles.rows} aria-busy={isSaving}>
+        {shown.map(({ model, effort }, at) => {
+          const row = byId.get(model);
+          if (!row) return null;
+          return (
+            <li key={model}>
+              <ModelOrderRow
+                row={row}
+                at={at}
+                last={at === shown.length - 1}
+                effort={effort}
+                edit={edit}
               />
             </li>
-          ))}
-        </ol>
-      )}
+          );
+        })}
+      </ol>
       <p className="ls-sr" role="status">
         {said}
       </p>
-      {rows.length === 0 && (
-        <p className="ls-help">None yet. Nothing starts without one.</p>
-      )}
-      {more === undefined && (
-        <p className="ls-help">
-          T3 Code can't be asked for its models right now.
-        </p>
-      )}
+      <div role="alert">
+        {error && <InlineAlert tone="warning">{error}</InlineAlert>}
+      </div>
     </Part>
   );
 }
 
 /** Asks first, because the owner's yes to its tasks goes with it. */
-function RemoveProject({
-  project: { id, name },
+export function RemoveProject({
+  id,
+  name,
   press,
 }: {
-  project: ProjectRow;
+  id: string;
+  name: string;
   press: Press;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const close = () => setIsOpen(false);
   return (
     <>
-      <IconButton
+      <Button
         size="sm"
-        icon="x"
-        label={`Remove ${name}`}
+        variant="ghost"
+        aria-label={`Remove ${name} from the queue`}
         aria-haspopup="dialog"
         onClick={() => setIsOpen(true)}
-      />
+      >
+        Remove from queue
+      </Button>
       {isOpen && (
         <form action={press}>
           <input type="hidden" name="project" value={id} />
           <Over
             title={`Remove ${name} from the queue?`}
-            description="Your yes to its tasks is taken back. If you add it again, each task needs a new yes. A worker that's on a task goes on, and tasks that wait for a second reader or a merge stop."
+            description="Your yes to its tasks is taken back. If you add it again, each task needs a new yes. A worker that's on a task goes on, and tasks that wait for a merge stop."
             onClose={close}
             buttons={
               <>
@@ -479,239 +466,59 @@ function RemoveProject({
   );
 }
 
-/** More than this is a list to search in, as the kit has it. */
-const MOST_IN_A_LIST = 10;
-
-/** One of them. `Field` adds what ties it to its label and help. */
-function PickOne({
-  options,
-  onChange,
-  ...choice
-}: {
-  options: readonly { value: string; label: string }[];
-  value: string;
-  placeholder?: string;
-  onChange: (value: string) => void;
-}) {
-  return options.length > MOST_IN_A_LIST ? (
-    <Combobox
-      {...choice}
-      options={[...options]}
-      onChange={(value) => onChange(String(value))}
-    />
-  ) : (
-    <Select {...choice} options={[...options]} onChange={onChange} />
-  );
-}
-
-/** The project and its repo next to each other. The repo that fits its name is picked already. */
-function NewProject({
-  projects,
-  repos,
-  press,
-  onClose,
-}: {
-  projects: readonly { id: string; name: string }[];
-  repos: readonly string[] | undefined;
-  press: Press;
-  onClose: () => void;
-}) {
-  const [project, setProject] = useState(projects[0]?.id ?? "");
-  /** The one that they picked themselves, which no other project changes. */
-  const [own, setOwn] = useState<string>();
-  const choices = useRef<HTMLDivElement>(null);
-  // The focus goes to what just came.
-  useEffect(() => {
-    choices.current?.querySelector<HTMLElement>("button, input")?.focus();
-  }, []);
-  const name = projects.find(({ id }) => id === project)?.name ?? "";
-  const isList = repos !== undefined && repos.length > 0;
-  const repo = own ?? (isList ? likelyRepo(name, repos) : undefined) ?? "";
-  if (repos?.length === 0) {
-    return (
-      <div className={styles.new}>
-        <p className="ls-help">
-          No repo is on, so a project can't get one.{" "}
-          <TextLink href="/connectors/github">
-            Turn one on on GitHub's page
-          </TextLink>
-        </p>
-        <div className={styles.buttons}>
-          <Button size="sm" variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <form action={press} className={styles.new} aria-label="Add a project">
-      <input type="hidden" name="project" value={project} />
-      <div ref={choices} className={styles.choices}>
-        <Field label="Project in Linear">
-          <PickOne
-            options={projects.map(({ id, name }) => ({
-              value: id,
-              label: name,
-            }))}
-            value={project}
-            onChange={setProject}
-          />
-        </Field>
-        {isList ? (
-          <Field label="Its repo" help="Its workers start there.">
-            <PickOne
-              options={repos.map((repo) => ({ value: repo, label: repo }))}
-              value={repo}
-              placeholder="Pick a repo"
-              onChange={setOwn}
-            />
-          </Field>
-        ) : (
-          <Field
-            label="Its repo"
-            help="As owner/name. Its workers start there."
-          >
-            <TextField name="repo" required />
-          </Field>
-        )}
-      </div>
-      {isList && <input type="hidden" name="repo" value={repo} />}
-      <div className={styles.buttons}>
-        <Button size="sm" variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <SubmitButton
-          size="sm"
-          working="Adding"
-          disabled={!project || (isList && !repo)}
-        >
-          Add project
-        </SubmitButton>
-      </div>
-    </form>
-  );
-}
-
-/** What a project's mark says to a screen reader. Its count stands next to it. */
-const STAGES: Record<StatusIconProps["status"], string> = {
-  ...{ backlog: "No tasks", todo: "Not started", progress: "Under way" },
-  ...{ review: "Under way", done: "Done", canceled: "Stopped" },
-};
-
-function Projects({
-  projects,
-  more,
-  repos,
-  press,
-}: {
-  projects: readonly ProjectRow[];
-  more: readonly { id: string; name: string }[] | undefined;
-  repos: readonly string[] | undefined;
-  press: QueuePresses;
-}) {
-  const [isAdding, setIsAdding] = useState(false);
-  const opener = useRef<HTMLSpanElement>(null);
-  // Closed again once one of them is added.
-  const addable = (more ?? []).map(({ id }) => id).join("\n");
-  const [addableBefore, setAddableBefore] = useState(addable);
-  if (addable !== addableBefore) {
-    setAddableBefore(addable);
-    setIsAdding(false);
-  }
-  const close = () => {
-    setIsAdding(false);
-    opener.current?.querySelector("button")?.focus();
-  };
-  return (
-    <Part
-      title="Projects"
-      help="The projects in Linear that the queue works on, each in its repo."
-      side={
-        more &&
-        more.length > 0 && (
-          <span ref={opener}>
-            <Button
-              size="sm"
-              icon="plus"
-              aria-expanded={isAdding}
-              onClick={() => setIsAdding(!isAdding)}
-            >
-              Add a project
-            </Button>
-          </span>
-        )
-      }
-    >
-      {isAdding && more && (
-        <NewProject
-          projects={more}
-          repos={repos}
-          press={press.pickProject}
-          onClose={close}
-        />
-      )}
-      {projects.length > 0 && (
-        <ul className={styles.rows}>
-          {projects.map((project) => (
-            <li key={project.id}>
-              <ListRow
-                two
-                lead={
-                  <StatusIcon
-                    status={project.progress?.stage ?? "backlog"}
-                    label={STAGES[project.progress?.stage ?? "backlog"]}
-                  />
-                }
-                title={project.shown}
-                subtitle={project.repo}
-                trail={
-                  project.progress && <Badge>{project.progress.words}</Badge>
-                }
-                actions={
-                  <RemoveProject
-                    project={project}
-                    press={press.unpickProject}
-                  />
-                }
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      {projects.length === 0 && (
-        <p className="ls-help">None yet. Nothing starts without one.</p>
-      )}
-      {more === undefined && (
-        <p className="ls-help">
-          Linear can't be read right now. Connect it on the Connectors page.
-        </p>
-      )}
-    </Part>
-  );
-}
-
-/** What the owner sets for the queue, in three parts. */
 export function QueueCard({
   workers,
+  pools,
   models,
-  moreModels,
-  projects,
-  moreProjects,
-  repos,
+  usingPools,
   press,
 }: Props) {
   return (
-    <TitledCard title="Queue" flush>
-      <div className={styles.parts}>
-        <Workers workers={workers} press={press.setWorkers} />
-        <Models models={models} more={moreModels} press={press} />
-        <Projects
-          projects={projects}
-          more={moreProjects}
-          repos={repos}
-          press={press}
-        />
+    <TitledCard title="Queue settings" flush>
+      <Workers workers={workers} press={press.setWorkers} />
+      {!usingPools && (
+        <div className={styles.preference}>
+          <InlineAlert
+            tone="info"
+            actions={
+              <form action={press.activatePools}>
+                <SubmitButton size="sm" working="Applying">
+                  Use these pools
+                </SubmitButton>
+              </form>
+            }
+          >
+            Use these pools as shown, or edit a pool to apply all five with your
+            change.
+          </InlineAlert>
+        </div>
+      )}
+      <p className={`ls-help ${styles.preference}`}>
+        The order breaks ties when models have the same usage headroom.
+      </p>
+      <div className={styles.poolGroup}>
+        <h3>Builders</h3>
+        {BUILDER_POOLS.map((pool) => (
+          <Models
+            key={pool}
+            pool={pool}
+            members={pools[pool]}
+            models={models}
+            press={press.editPool}
+          />
+        ))}
+      </div>
+      <div className={styles.poolGroup}>
+        <h3>Reviewers</h3>
+        {REVIEWER_POOLS.map((pool) => (
+          <Models
+            key={pool}
+            pool={pool}
+            members={pools[pool]}
+            models={models}
+            press={press.editPool}
+          />
+        ))}
       </div>
     </TitledCard>
   );

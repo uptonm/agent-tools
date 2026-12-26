@@ -135,6 +135,10 @@ details[open] > summary > .caret {
   max-width: 100%;
 }
 
+.modelChoice {
+  display: block;
+}
+
 .approval {
   display: flex;
   flex-wrap: wrap;

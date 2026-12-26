@@ -14,10 +14,18 @@ import { time } from "./time";
  * `waiting` until the owner answers, then `answered` until that is carried out,
  * or `stuck` when it can't be. The others are over: `done`, `dropped` by the
  * owner after it got stuck, `late` when nobody answered in time, and `gone`
- * when there was nothing left to decide.
+ * when there was nothing left to decide, and `recorded` for an update that
+ * needs no answer.
  */
 export type DecisionStatus =
-  "waiting" | "answered" | "stuck" | "done" | "dropped" | "late" | "gone";
+  | "waiting"
+  | "answered"
+  | "stuck"
+  | "done"
+  | "dropped"
+  | "late"
+  | "gone"
+  | "recorded";
 
 /** What's carried out: what the owner said. `drop` instead, when that got stuck and they gave it up. `late` when they said nothing, and its time was over. */
 export type AnswerKind = "yes" | "no" | "choice" | "drop" | "late";
@@ -55,6 +63,8 @@ export const decisions = pgTable(
     encryptedProblem: text("encrypted_problem"),
     /** How the answer ended, as JSON. Null until it's done, and when its kind had nothing to say about that. */
     encryptedEnding: text("encrypted_ending"),
+    /** What the owner saw, or the words of an update that needs no answer. */
+    encryptedContext: text("encrypted_context"),
     /** Null when its kind doesn't say who, and for those from before this was kept. */
     askedBy: json("asked_by").$type<AskedBy>(),
     /** Until when the owner can answer. Null for as long as it takes. */

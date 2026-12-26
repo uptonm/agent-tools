@@ -20,6 +20,11 @@ export interface ToolContext {
    * tool that could break one has to refuse.
    */
   ownHosts?(): Promise<readonly string[]>;
+  /** Dispatches work under the same destination lock as cordon changes. */
+  dispatchOnMachine?<T>(
+    machine: { readonly id: string; readonly name?: string },
+    send: () => Promise<T>,
+  ): Promise<T>;
   /**
    * The MAC and IP addresses of the machine at home, while the tool runs there.
    * Left out elsewhere. A tool that could cut that machine off refuses when it
@@ -134,6 +139,16 @@ export interface Tool {
   /** Starts Off for agents, independently of its column. */
   readonly startsOff?: true | undefined;
   readonly readsOnHomeConnection?: true | undefined;
+  /** Execution belongs to the calling CLI. The hosted app only checks access. */
+  readonly onCallingMachine?: true;
+  /** On Ask, the owner approves the captured output before the CLI can show it. */
+  readonly approvesLocalOutput?: true;
+  /** Describes the local state to verify immediately before executing an approved change. */
+  localChangePreview?(input: unknown): Promise<{
+    preview: string;
+    input: Record<string, unknown>;
+    execute?: () => Promise<unknown>;
+  }>;
   readonly name: string;
   readonly title: string | undefined;
   readonly description: string;

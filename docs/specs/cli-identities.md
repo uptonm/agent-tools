@@ -9,6 +9,7 @@ An agent that runs the CLI on one of your machines can have a sign-in of its own
 - **A machine no longer counts as anyone.** It's a place that holds sign-ins: yours, one for each agent there, and Home Connection's.
 - **The sign-in decides who a call is from.** A name alone decides nothing.
 - **An agent on a machine is an agent like any other,** such as "Claude Code on the laptop": the Agents page, a preset, Approvals and Activity.
+- **The agent’s pause follows its sign-in.** [Pause agent](agent-identities.md#pause-an-agent) stops that agent’s CLI tool calls. Your own CLI sign-in and the machine’s workers continue.
 - **A call that proves nothing is an agent too.** Where agents share your user, it's "Unnamed on the laptop", with settings of its own. An agent that leaves its name out should lose rights, not gain them.
 - **No agent may be called unnamed,** in any case and with spaces around it. That name is the built-in agent for a call that gives no name.
 - **The page never says more than a machine can keep.** Each machine shows one of three words.

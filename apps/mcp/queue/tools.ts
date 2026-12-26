@@ -1,8 +1,9 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { plansForAgents } from "./overview";
-import { addTask, askToStart, report } from "./report";
+import { addTask, askToStart, raiseLabels, report } from "./report";
 import { MOST_TEXT } from "./text";
+import { ADD_TASK_TOOL, RAISE_LABELS_TOOL, REPORT_TOOL } from "./tool-names";
 
 const text = () => z.string().trim().min(1);
 
@@ -25,7 +26,7 @@ const askToStartTool = defineTool({
   name: "tasks_ask_to_start",
   title: "Ask to start a plan",
   description:
-    "Ask the owner to start a plan: a project in their Linear. They see every task with its exact text and say yes once for all of them. For a project that isn't in their queue yet, name its repo too: their one yes then also puts it into the queue with that repo, so they set nothing up by hand. Asking again while that waits changes nothing. Cut the issues in Linear first. Needs confirm: true.",
+    "Ask the owner to start a plan: a project in their Linear. They see every task with its text and labels and say yes once for all of them. For a project that isn't in their queue yet, name its repo too: their one yes puts it in the queue with that repo. Asking again while that waits changes nothing. Cut the issues in Linear first with one Difficulty label and add Sensitive where needed. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
@@ -36,7 +37,7 @@ const askToStartTool = defineTool({
       .max(200)
       .optional()
       .describe(
-        "Only for a project that isn't in the queue yet: its repo as owner/name, one that the owner switched on for Agent Tools. Its workers write there, and the queue merges there.",
+        "Only for a project that isn't in the queue yet: its repo as owner/name, one that the owner switched on for Agent Tools. Its workers open and merge pull requests there.",
       ),
   }),
   action: ({ plan, repo }) =>
@@ -50,10 +51,10 @@ const askToStartTool = defineTool({
 });
 
 const reportTool = defineTool({
-  name: "tasks_report",
+  name: REPORT_TOOL,
   title: "Report on your run",
   description:
-    "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, ask the owner a question, or say that you wait for their yes to a call of yours. A task with a pull request counts as done once somebody else merged it: never merge it yourself. After a question, and when you wait, stop: the answer is written to you where you run. Needs confirm: true.",
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, ask the owner a question, or say that you wait for their yes to a call of yours. Report a green pull request as done before merging to check whether you or the owner merges it. Merge your own pull request when the required checks are green and the answer says it is yours to merge. Report it again after merging. After a question, and when you wait, stop: the answer is written to you where you run. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
@@ -87,7 +88,7 @@ const reportTool = defineTool({
 });
 
 const addTaskTool = defineTool({
-  name: "tasks_add_task",
+  name: ADD_TASK_TOOL,
   title: "Add a task to your plan",
   description:
     "Only for a worker that the queue started, with the CLI on the machine where it runs. Add a task to the plan of your own run, for work that you found and that isn't yours to do now. The answer says whether it starts by itself or waits for the owner's yes. Needs confirm: true.",
@@ -107,9 +108,30 @@ const addTaskTool = defineTool({
   run: (input, context) => addTask(context, input),
 });
 
+const raiseLabelsTool = defineTool({
+  name: RAISE_LABELS_TOOL,
+  title: "Raise the labels of your task",
+  description:
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Raise the difficulty or add Sensitive to your own task. Keep working unless the answer says to stop for a new builder. These raises count for reviews and retries. Needs confirm: true.",
+  effect: "write",
+  careful: false,
+  startsOff: true,
+  input: z.strictObject({
+    run,
+    difficulty: z
+      .enum(["Standard", "Hard"])
+      .optional()
+      .describe("The minimum difficulty."),
+    sensitive: z.boolean().optional().describe("Raise the risk to Sensitive."),
+  }),
+  action: () => "raise the labels of a task",
+  run: (input, context) => raiseLabels(context, input),
+});
+
 export const taskTools: readonly Tool[] = [
   listTasksTool,
   askToStartTool,
   reportTool,
   addTaskTool,
+  raiseLabelsTool,
 ];

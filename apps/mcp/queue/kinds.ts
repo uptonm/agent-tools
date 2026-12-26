@@ -1,19 +1,23 @@
 import { NotSure } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
 import {
+  type Approved,
   approvals,
   approve,
+  changeObservedRun,
   changeRun,
   endedRuns,
   findRun,
+  openBuilders,
   type Picked,
+  type PoolName,
+  type Run,
   readSettings,
   requestOf,
-  type Settings,
   type Stops,
   startPlan as savePlan,
+  stopAndWithdraw,
   takeBack,
-  wrongsOf,
 } from "../db/queue";
 import {
   type Asked,
@@ -26,25 +30,35 @@ import {
 import { quoted } from "../notify/quoted";
 import { knownRepo } from "../repo-texts/for-agents";
 import { workersOf } from "../workers";
-import { effortOf } from "./effort";
 import { reposOff } from "./github";
+import {
+  labelChips,
+  poolsOf,
+  reviewedLabels,
+  type TaskLabelChips,
+} from "./labels";
 import {
   listIssues,
   ownerPlanIssues,
   ownerProjects,
   type PlanIssue,
+  putBack,
 } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, ownersMerge } from "./runs";
+import { modelPools } from "./pools";
+import { sentBackWrongs } from "./routing";
+import { MOST_TRIES, ownersMerge, READ_TWICE, RUN_ASKS } from "./runs";
 import {
+  foundByEach,
   NEVER,
-  NEVER_MAIN,
   needsApproval,
   readersWords,
   stamp,
   taskOf,
   versionOf,
+  WORKER_RULES,
 } from "./text";
+import { deliverAnswer, sendingAnswer } from "./worker-turn";
 
 // What the queue puts in front of the owner. No tool answers any of them: only
 // the page does, with the owner's own sign-in.
@@ -72,7 +86,7 @@ export interface PlanModel {
 export interface PlanToStart {
   /** The project's name: as the owner picked it, or as their Linear has it now when it isn't in the queue yet. */
   readonly plan: string;
-  /** Where its workers write and the queue merges, such as `github.com/acme/web`. */
+  /** Where its workers open and merge pull requests, such as `github.com/acme/web`. */
   readonly repo: string;
   /**
    * Whether the yes also puts the project into the queue, with this repo. An
@@ -85,15 +99,18 @@ export interface PlanToStart {
   readonly isRepoOff?: boolean;
   /** How many workers run at once. */
   readonly workers: number;
-  /** In the owner's order: the first one with usage left writes, and the next one reads. */
-  readonly models: readonly PlanModel[];
-  /** Each task with its exact text: the yes counts for these words, and for no others. */
+  readonly pools: readonly {
+    readonly name: PoolName;
+    readonly models: readonly PlanModel[];
+  }[];
+  /** Each task with its exact text and the labels the owner will approve. */
   readonly tasks: readonly {
     readonly task: string;
     readonly title: string;
     readonly text: string;
     /** The tasks that have to be done first. */
     readonly after: readonly string[];
+    readonly labels: TaskLabelChips;
   }[];
 }
 
@@ -102,11 +119,15 @@ export async function waitingIn(
   userId: string,
   { id }: Pick<Picked, "id">,
   complete = false,
+  known?: ReadonlyMap<string, Approved>,
 ): Promise<PlanIssue[]> {
-  const yeses = await approvals(userId);
-  const issues = await (complete ? ownerPlanIssues : listIssues)(userId, [id]);
+  const yeses = known ?? (await approvals(userId));
+  const [issues, busy] = await Promise.all([
+    (complete ? ownerPlanIssues : listIssues)(userId, [id]),
+    openBuilders(userId),
+  ]);
   return issues.filter((issue) =>
-    needsApproval(issue, yeses.get(issue.id)?.version),
+    needsApproval(issue, yeses.get(issue.id), busy),
   );
 }
 
@@ -141,34 +162,61 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
   const picked =
     inQueue ?? (named ? await offered(userId, id, named) : undefined);
   if (!picked) return undefined;
-  const waiting = await waitingIn(userId, picked, true);
-  if (waiting.length === 0) return undefined;
+  const yeses = await approvals(userId);
+  const issues = await waitingIn(userId, picked, true, yeses);
+  if (issues.length === 0) return undefined;
+  const waiting = issues.map((issue) => {
+    const version = versionOf(issue);
+    const earlier = yeses.get(issue.id);
+    return {
+      issue,
+      version,
+      labels: reviewedLabels(
+        issue,
+        earlier?.version === version ? earlier.labels : null,
+      ),
+    };
+  });
   const adds = !inQueue;
-  const { workers, models } = settings;
-  const efforts = models.map((model) => effortOf(settings, model));
+  const { workers } = settings;
+  const configured = modelPools(settings);
+  const names = new Set(
+    waiting.flatMap(({ labels }) => {
+      const { builderPool, reviewerPool } = poolsOf(labels.routing);
+      return [builderPool, reviewerPool];
+    }),
+  );
+  const pools = [...names].map((name) => ({ name, members: configured[name] }));
   // All that the page shows and that a yes depends on. What a model is called isn't part of it.
   const version = stamp(
     ...[about, picked.name, picked.repo, adds],
-    ...[workers, models, efforts, waiting.map(versionOf)],
+    ...[
+      workers,
+      pools,
+      waiting.map(({ version, labels }) => [version, labels]),
+    ],
   );
-  return { picked, adds, settings, waiting, version };
+  return { picked, adds, settings, waiting, version, pools };
 }
 
 /** The owner's models in their order, as the page names them. While nobody can ask where they run, each is only its ID. */
-async function modelsOf(
+async function shownPools(
   userId: string,
-  settings: Settings,
-): Promise<PlanModel[]> {
+  pools: NonNullable<Awaited<ReturnType<typeof planOf>>>["pools"],
+): Promise<PlanToStart["pools"]> {
   const offers = await workersOf(userId)
     .models()
     .catch(() => undefined);
-  return settings.models.map((id) => {
+  const describe = (id: string, effort: string): PlanModel => {
     const model = offers?.find((one) => one.id === id);
     if (!model) return { name: id };
     const { name, provider, efforts } = model;
-    const effort = effortOf(settings, id);
     return { name, provider, ...(efforts.includes(effort) && { effort }) };
-  });
+  };
+  return pools.map(({ name, members }) => ({
+    name,
+    models: members.map(({ model, effort }) => describe(model, effort)),
+  }));
 }
 
 /**
@@ -181,17 +229,18 @@ export const startPlan: DecisionKind<PlanToStart> = {
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
-    const { picked, adds, settings, waiting, version } = now;
-    const tasks = waiting.map((issue) => ({
+    const { picked, adds, settings, waiting, version, pools } = now;
+    const tasks = waiting.map(({ issue, labels }) => ({
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
+      labels: labelChips(labels.linear, labels.routing),
     }));
     const isOff = (await reposOff(asked.userId))(picked.repo);
     const details = {
       ...{ plan: picked.name, repo: picked.repo, adds },
       ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },
-      models: await modelsOf(asked.userId, settings),
+      pools: await shownPools(asked.userId, pools),
     };
     // The project's name is Linear's, so it's in the details and not here.
     return { title: "Start this plan?", line: "Plan", version, details };
@@ -215,8 +264,8 @@ export const startPlan: DecisionKind<PlanToStart> = {
     if (!now) return undefined;
     if (now.version !== asked.version) throw changedSince("This plan");
     const { picked, adds, waiting } = now;
-    const texts = waiting.map((issue) => ({
-      ...{ issueId: issue.id, version: versionOf(issue) },
+    const texts = waiting.map(({ issue, version, labels }) => ({
+      ...{ issueId: issue.id, version, labels },
       plan: picked.id,
     }));
     // In one step, and only while the queue is as they saw it.
@@ -238,8 +287,12 @@ export const startPlan: DecisionKind<PlanToStart> = {
 /** What the owner sees of a run that needs them: which task, and what each worker said. */
 export interface RunWords {
   readonly task: string;
+  /** The approval whose answer this worker update followed. */
+  readonly approvalId?: string;
   /** In the order of the tries. The words are the worker's, and nobody approved them. */
   readonly tries: readonly { readonly model: string; readonly words: string }[];
+  /** The combined findings already saved for a review from before pool routing. */
+  readonly savedFindings?: string;
 }
 
 /** The last thing that was said, and by which model. */
@@ -263,20 +316,47 @@ async function asking(userId: string, about: string) {
     : undefined;
 }
 
+type Asks = typeof RUN_ASKS | typeof READ_TWICE;
+
+/**
+ * Whether the words that wait are of this kind: the run's own, or those of two
+ * readers. Only one of the two does, and an answer to the other one would be
+ * handed on under words that it was never for. Of a run that waited before this
+ * was noted, nobody knows it, and its entry in Approvals is taken at its word.
+ */
+const isOfKind = ({ lastWords }: Run, kind: Asks) =>
+  lastWords === null || lastWords === kind;
+
+/**
+ * Another one each time that something is asked, also when it's the same words
+ * again. A run that waited before it was noted whose words wait keeps the one
+ * that it had, or an answer from then would be to another question.
+ */
+const versionOfQuestion = (run: Run) =>
+  stamp(
+    run.id,
+    run.lastWords === null ? (run.question ?? "") : run.sealedQuestion,
+  );
+
+/** What the last two readers found, the one that's furthest back first. */
+const lastWrongs = async (run: Run) =>
+  (await sentBackWrongs(run)).slice(-MOST_TRIES);
+
 /**
  * Writes the owner's answer to the worker that waits for it. After two
- * readers, it didn't ask anything itself: then what the last one found goes
- * along, or it wouldn't know what the answer is about.
+ * readers, it didn't ask anything itself: then what they found goes along, or
+ * it wouldn't know what the answer is about. The answer is saved only while
+ * the run still waits for exactly this.
  */
 async function sendAnswer(
-  { userId, about, version }: Asked,
+  { userId, id, about, version }: Asked,
   wrote: string | undefined,
-  isReaders: boolean,
+  kind: Asks,
 ) {
   const run = await asking(userId, about);
   // Answered before, or over.
   if (!run?.workerRun) return undefined;
-  if (version !== stamp(run.id, run.question ?? ""))
+  if (version !== versionOfQuestion(run) || !isOfKind(run, kind))
     throw changedSince("What it asks");
   if (await readPause(userId)) {
     throw new NotNow(
@@ -284,24 +364,45 @@ async function sendAnswer(
     );
   }
   const now = new Date();
-  const going = { state: "works", heardAt: now, toldAt: null } as const;
   const answer = wrote?.trim() ?? "";
-  if (!(await changeRun(run, ["asks"], { ...going, answer }))) {
+  const answered = {
+    state: "works",
+    heardAt: now,
+    toldAt: null,
+    workerTurn: sendingAnswer(),
+    lastWords: null,
+    answer,
+  } as const;
+  if (!(await changeRun(run, ["asks"], answered, run))) {
+    if (await asking(userId, about)) throw changedSince("What it asks");
     return undefined;
   }
   const said = answer
     ? `The owner answered:\n\n${answer}`
     : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
   try {
-    const never = run.reads ? NEVER : NEVER_MAIN;
-    const text = isReaders
-      ? `A second reader found something wrong with your pull request again. What it found is at the end.\n\n${said}\n\n${never} ${readersWords(run.question ?? "")}`
-      : `${said}\n\n${never}`;
-    await workersOf(userId).write(run.workerRun, text);
+    const rules = run.reads ? NEVER : WORKER_RULES;
+    // Approvals showed what both found, so the answer can be about each.
+    const firstLine = run.question?.split("\n")[0]?.slice(0, 500);
+    const question = firstLine
+      ? `This answer is for the question beginning ${JSON.stringify(firstLine)}. `
+      : "";
+    const unseen =
+      "The owner has seen nothing you wrote after that question. If anything is still open, send the whole question using the question report.";
+    const wrongs = kind === READ_TWICE ? await lastWrongs(run) : [];
+    const text =
+      kind === READ_TWICE
+        ? `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${said}\n\n${rules} ${readersWords(wrongs.length ? foundByEach(wrongs) : (run.question ?? ""))}`
+        : `${said}\n\n${question}${unseen}\n\n${rules}`;
+    await deliverAnswer({ ...run, ...answered }, id, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
-      await changeRun(run, ["works"], { state: "asks" });
+      // As it was, and the owner's page still has the same question. Unless it asked something else meanwhile: then that counts.
+      await changeObservedRun(
+        { ...run, ...answered },
+        { state: "asks", lastWords: run.lastWords, workerTurn: run.workerTurn },
+      );
       throw error;
     }
   }
@@ -316,13 +417,14 @@ async function sendAnswer(
  * named here, by the ID in our own row.
  */
 export const runAsks: DecisionKind<RunWords> = {
+  keepHistory: true,
   async show({ userId, about }) {
     const run = await asking(userId, about);
-    if (!run) return undefined;
+    if (!run || !isOfKind(run, RUN_ASKS)) return undefined;
     return {
       title: `${run.task} waits for your answer`,
       line: "Task",
-      version: stamp(run.id, run.question ?? ""),
+      version: versionOfQuestion(run),
       details: {
         task: run.task,
         tries: [{ model: run.model, words: run.question ?? "" }],
@@ -332,7 +434,7 @@ export const runAsks: DecisionKind<RunWords> = {
 
   told: (shown) => toldByWorker(shown, "worker"),
 
-  no: (asked, wrote) => sendAnswer(asked, wrote, false),
+  no: (asked, wrote) => sendAnswer(asked, wrote, RUN_ASKS),
 };
 
 /** The tries that failed since the owner's last yes, the first one first. Undefined when they're fewer than two. */
@@ -364,7 +466,7 @@ export const failedTwice: DecisionKind<RunWords> = {
     if (!now || task === undefined) return undefined;
     return {
       title: `${task} failed twice`,
-      line: "Task",
+      line: "Raise its difficulty or split the work into smaller tasks.",
       version: now.version,
       details: {
         task,
@@ -382,8 +484,8 @@ export const failedTwice: DecisionKind<RunWords> = {
     // Nothing left to decide: it was answered before.
     if (!now) return undefined;
     if (now.version !== asked.version) throw changedSince("The task");
-    const { version, plan, addedByRunId } = now.yes;
-    const text = { issueId: asked.about, version, plan };
+    const { version, plan, addedByRunId, labels } = now.yes;
+    const text = { issueId: asked.about, version, plan, labels };
     // After every try so far, also in the same millisecond: none of them counts for the new ones.
     const last = now.tries.at(-1)?.endedAt?.getTime() ?? 0;
     const at = new Date(Math.max(Date.now(), last + 1));
@@ -404,24 +506,30 @@ export const failedTwice: DecisionKind<RunWords> = {
  * own question. After that, two more readers may find something.
  */
 export const readTwice: DecisionKind<RunWords> = {
+  keepHistory: true,
   async show({ userId, about }) {
     const run = await asking(userId, about);
-    if (!run) return undefined;
-    const wrongs = (await wrongsOf(run)).slice(-MOST_TRIES);
+    if (!run || !isOfKind(run, READ_TWICE)) return undefined;
+    const wrongs = await lastWrongs(run);
     const tries = wrongs.map(({ model, report: words = "" }) => ({
       ...{ model, words },
     }));
     return {
       title: `${run.task} was read twice and isn't right`,
       line: "Task",
-      version: stamp(run.id, run.question ?? ""),
-      details: { task: run.task, tries },
+      version: versionOfQuestion(run),
+      details: {
+        task: run.task,
+        tries,
+        ...(tries.length === 0 &&
+          run.question && { savedFindings: run.question }),
+      },
     };
   },
 
   told: (shown) => toldByWorker(shown, "reader"),
 
-  no: (asked, wrote) => sendAnswer(asked, wrote, true),
+  no: (asked, wrote) => sendAnswer(asked, wrote, READ_TWICE),
 };
 
 /** What the owner sees of a merge that keeps its plan paused: which one, and what became of it. */
@@ -430,7 +538,7 @@ export type PausedPlan = { readonly why: Stops } & Readonly<
 >;
 
 /**
- * The main branch's checks failed after the queue's merge. Nothing of that
+ * The main branch's checks failed after a merge. Nothing of that
  * plan starts or is merged until the owner says to go on, whether the merge
  * was taken back or not.
  */
@@ -474,8 +582,7 @@ export type ToMerge = Readonly<Record<"task" | "pullRequest", string>> & {
 
 /**
  * A pull request that changes what decides over the repo's checks and its
- * deploy, or one for a task that a worker added. A reader found it fine and
- * its checks passed, and the queue never merges it. The owner's yes is their
+ * deploy, or one for a task that a worker added. The owner's yes is their
  * own merge on GitHub, which the next look finds. No ends the run: the task
  * only starts again with a new yes.
  */
@@ -508,8 +615,7 @@ export const mergeYourself: DecisionKind<ToMerge> = {
     if (run.lastWords !== ownersMerge(run)) return undefined;
     if (version !== stamp(about, run.commit))
       throw changedSince("The pull request");
-    await takeBack(userId, run.issueId);
-    await end(run, "stopped", new Date());
+    await stopAndWithdraw(run, new Date(), () => putBack(userId, run.issueId));
     lookSoon(userId);
     return undefined;
   },

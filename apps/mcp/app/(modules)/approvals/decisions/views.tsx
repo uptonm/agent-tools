@@ -12,6 +12,7 @@ import {
   READ_TWICE,
   RUN_ASKS,
   START_PLAN,
+  WORKER_UPDATE,
 } from "../../../../queue/runs";
 import type { SuggestionDetails } from "../../../../suggestions/suggestions";
 import {
@@ -148,6 +149,13 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
       "Both buttons only tell this agent what you pressed. They approve nothing.",
     canTap: true,
   },
+  "message-update": {
+    group: "Message updates",
+    name: "Message update",
+    icon: "message",
+    words: { heading: "What it says" },
+    canTap: true,
+  },
   [START_PLAN]: view<PlanToStart>({
     group: "Plans",
     name: "Plan",
@@ -177,9 +185,15 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
       why: {
         title: "Your answer",
         about:
-          "This worker gets it and goes on. If the task is tried again, its next worker gets it too.",
+          "This worker gets it and goes on. The reader of its pull request gets it too, and so does the next worker if the task is tried again.",
       },
     },
+    Details: RunDetails,
+  }),
+  [WORKER_UPDATE]: view<RunWords>({
+    group: "Worker updates",
+    name: "Worker update",
+    icon: "message",
     Details: RunDetails,
   }),
   [FAILED_TWICE]: view<RunWords>({
@@ -208,7 +222,7 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
       why: {
         title: "Your answer",
         about:
-          "The task's worker gets it and goes on. Then its pull request is read again.",
+          "The task's worker gets it and goes on. Then its pull request is read again, and that reader gets it too.",
       },
     },
     Details: ReadDetails,

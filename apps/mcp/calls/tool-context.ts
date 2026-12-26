@@ -8,6 +8,7 @@ import type { AgentCaller, MachineCaller } from "../auth/caller";
 import { readSignIn } from "../connect/oauth-tokens";
 import { pick, serverAppOf, settingsOf } from "../connect/saved";
 import { readConnection } from "../db/connections";
+import { dispatchOnMachine } from "../db/cordons";
 import { neonKeyStore } from "../db/key-store";
 import { listPicks } from "../db/picks";
 import { ownHosts } from "./own-hosts";
@@ -84,6 +85,12 @@ export function toolContext(userId: string, connector: Connector): ToolContext {
   return {
     userId,
     ownHosts: () => ownHosts(userId),
+    ...(connector.service === "t3-code" && {
+      dispatchOnMachine: <T>(
+        machine: { id: string; name?: string },
+        send: () => Promise<T>,
+      ) => dispatchOnMachine(userId, machine, send),
+    }),
     keys: {
       async read(askedUser, askedService) {
         const { service } = connector;

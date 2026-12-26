@@ -69,7 +69,7 @@ export function toPlanIssue(issue: z.output<typeof planIssueSchema>) {
     teamId: issue.team.id,
     /** Linear's ID of its project. Undefined when it has none. */
     plan: issue.project?.id,
-    labels: issue.labels.nodes.map(({ name }) => name),
+    labels: issue.labels.nodes,
     /** Whether a person has it. Nobody is told who. */
     hasPerson: issue.assignee !== null,
     isGone: issue.archivedAt !== null || issue.trashed === true,

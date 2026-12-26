@@ -15,13 +15,15 @@ import {
   type TaskListResult,
   taskIdentifierPrefix,
 } from "@agent-tools/linear/tasks";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, Fragment, type ReactNode } from "react";
 import type {
   PlanLine,
   RunLine,
   Standing,
   TaskLine,
 } from "../../../queue/overview";
+import { shortDayOf } from "../../../server/time";
+import { TaskLabels } from "../../task-labels";
 import { Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import { TaskHeaders } from "./task-headers";
@@ -40,6 +42,10 @@ import {
 
 export const statusText: Record<Standing, string> = {
   starts: "Starting",
+  cordoned: "Waits for an eligible machine",
+  retrying: "Waits to retry its worker",
+  handoff: "Changing builder",
+  "waiting for model": "Waiting for a model",
   works: "Building",
   asks: "Waits for your answer",
   read: "In review",
@@ -56,6 +62,10 @@ export const statusText: Record<Standing, string> = {
 
 const statusMark = {
   starts: "progress",
+  cordoned: "todo",
+  retrying: "todo",
+  handoff: "progress",
+  "waiting for model": "todo",
   works: "progress",
   asks: "progress",
   read: "review",
@@ -130,7 +140,65 @@ function difficultyOf(labels: TaskListIssue["labels"]) {
   );
 }
 
-type RowStatus = Pick<TaskLine, "is" | "after">;
+type RowStatus = Pick<TaskLine, "is" | "after"> &
+  Partial<
+    Pick<
+      TaskLine,
+      "cordonedMachines" | "labels" | "waitingForModel" | "builder" | "reviewer"
+    >
+  >;
+
+export function MachineNames({ machines }: { machines: readonly string[] }) {
+  return machines.map((name, i) => (
+    <Fragment key={name}>
+      {i > 0 && ", "}
+      <Name text={name} />
+    </Fragment>
+  ));
+}
+
+export function CordonedDestinations({
+  machines = [],
+}: {
+  machines?: readonly string[] | undefined;
+}) {
+  return (
+    <>
+      Cordoned
+      {machines.length > 0 && (
+        <>
+          {" "}
+          · <MachineNames machines={machines} />
+        </>
+      )}
+    </>
+  );
+}
+
+const reasons = {
+  order: "first eligible in the pool",
+  headroom: "most usage left per day until reset",
+  retry: "different provider for the retry",
+};
+
+function ModelChoices({ builder, reviewer }: RowStatus) {
+  return (
+    <>
+      {builder && (
+        <span className={styles.modelChoice}>
+          {builder.pool} builder · <Name text={builder.model} /> ·{" "}
+          {reasons[builder.reason]}
+        </span>
+      )}
+      {reviewer && (
+        <span className={styles.modelChoice}>
+          {reviewer.pool} reviewer · <Name text={reviewer.model} /> ·{" "}
+          {reasons[reviewer.reason]}
+        </span>
+      )}
+    </>
+  );
+}
 
 function Row({
   branch,
@@ -154,11 +222,17 @@ function Row({
           : issue.state === "unstarted"
             ? "todo"
             : "backlog";
+  const waiting = line?.waitingForModel;
+  const modelWait =
+    waiting &&
+    (waiting.provider && waiting.resets
+      ? `Waiting for ${waiting.pool}. ${waiting.provider} resets ${shortDayOf(new Date(waiting.resets))}`
+      : `Waiting for an eligible model in ${waiting.pool}`);
   const standing =
     state === "blocked"
       ? `Waits for ${line?.after.join(" and ")}`
       : state
-        ? statusText[state]
+        ? (modelWait ?? statusText[state])
         : issue.state === "completed"
           ? "Done"
           : issue.closed
@@ -193,7 +267,9 @@ function Row({
       </span>
       {kind !== "Epic" && (
         <span className={styles.labels}>
-          {difficulty || sensitive ? (
+          {line?.labels ? (
+            <TaskLabels labels={line.labels} />
+          ) : difficulty || sensitive ? (
             <>
               <Badge>{difficulty ?? "Standard"}</Badge>
               <Badge tone={sensitive ? "danger" : "neutral"}>
@@ -213,6 +289,12 @@ function Row({
         className={`${styles.standing}${approval ? ` ${styles.approval}` : ""}`}
       >
         {kind === "Epic" ? progressText(progress, partial) : standing}
+        {state === "cordoned" && (
+          <>
+            . <CordonedDestinations machines={line?.cordonedMachines} />
+          </>
+        )}
+        {line && kind !== "Epic" && <ModelChoices {...line} />}
         {approval && (
           <Button
             href="/approvals"
@@ -348,7 +430,7 @@ export function TaskList({
   // A reviewer can have a question while the builder's run is in review.
   for (const { task, state, issueId } of runs) {
     if (state === "asks" || state === "your merge") {
-      const status = { is: state, after: [] };
+      const status = { ...queued.get(task), is: state, after: [] };
       const id =
         issueId ?? issues.find(({ identifier }) => identifier === task)?.id;
       if (id) queued.set(id, status);

@@ -392,7 +392,7 @@ These permissions of the App are for the tools that change something:
 
 If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
 
-**Tasks** use Contents, Pull requests and Actions too. The queue merges a pull request that a second reader found fine, once its checks passed. Failed checks run again once, on the pull request and on the main branch. When the checks on the main branch fail a second time after the merge, it takes the merge back with GitHub's own revert. It asks nobody for these. Only a pull request that touches `.github`, or one for a task that a worker added, is yours to merge, and one that touches `.github` is yours to take back: see [Tasks](specs/tasks.md#from-a-pull-request-to-the-main-branch).
+**Tasks** use Contents, Pull requests and Actions too. Workers merge their own pull requests once the required checks pass. The queue watches main and may take back a merge if its main branch checks fail twice. You merge pull requests that touch `.github` or come from a worker-added task or a standing security plan. If a merge that touched `.github` needs taking back, you do that too: see [Tasks](specs/tasks.md#from-a-pull-request-to-the-main-branch).
 
 **Specs** use Contents and Pull requests too. When you say yes to a change, the site makes one commit on the main branch of that repo. If GitHub doesn't take that, mostly because of a rule of the repo, it opens a pull request, and you merge it on GitHub. Look at its changes there before you do: an agent with Writes for GitHub can add to it, and to its text, after the site has looked. This way always needs your yes. The GitHub tools below have their own settings: an agent with Writes on **Allow** can change a file in `docs/specs` with them too, and then nothing asks you. A spec that changed like that gets a mark in the list, until you accept it or put it back. Other agents keep getting what you approved last, and never a word of the change. They only hear how many specs are new. Only an agent with Reads for **Approvals** on Allow gets both, as things that wait for you. Nothing counts as approved because it was there first: you accept what's in a repo when you connect it.
 
@@ -587,7 +587,7 @@ T3 Code runs your coding agents on a machine of yours. The queue uses this conne
 
 Agent Tools only takes an address like that one: no IP address, no other port, and nothing on your home network. It asks there first whether it's T3 Code, before it sends anything secret.
 
-**Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker can then change files, run commands, push code and open pull requests on that machine without asking you. A check that comes with its model stops most of what looks dangerous, but not everything: see [how T3 Code does it](specs/starting-work.md#how-t3-code-does-it). If that machine is signed in to GitHub, a worker could merge too. Queue workers are told never to merge, and they lose that sign-in later. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
+**Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker can then change files, run commands, push code and open pull requests on that machine without asking you. A check that comes with its model stops most of what looks dangerous, but not everything: see [how T3 Code does it](specs/starting-work.md#how-t3-code-does-it). If that machine is signed in to GitHub, workers can merge approved work after its required checks pass. Owner-only changes still wait for you. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
 
 ### Entries for workers
 
@@ -641,10 +641,10 @@ ExecCondition=/usr/bin/test "${REMOTE_ADDR}" = <CLIENT_IP>
 ExecStart=/usr/bin/python3 /usr/local/libexec/agent-tools-t3-usage.py /absolute/path/to/t3
 StateDirectory=agent-tools-t3-usage
 StateDirectoryMode=0700
-StandardInput=null
+StandardInput=socket
 StandardOutput=socket
 StandardError=null
-RuntimeMaxSec=20s
+RuntimeMaxSec=38s
 NoNewPrivileges=yes
 ```
 
@@ -652,6 +652,12 @@ NoNewPrivileges=yes
 2. On the machine at home, run `agent-tools home-connection upgrade` once the release with this tool is available.
 3. On **Connectors → T3 Code**, connect T3 Code as above and save `<SERVER_IP>:<PORT>` under **Usage socket address**, using the values from the socket unit.
 4. On **Agents**, open the agent that you choose, expand **T3 Code**, and set **Read cached usage limits** to **Allow**.
+
+### T3 Code usage history
+
+For the owner's Usage page, the same relay runs `t3 usage cost` for the selected 7 or 30 days in UTC, using the command's temporary one-minute `diagnostics:read` session. The command revokes the session when it finishes. The relay saves only the aggregate report in its private state directory and reuses a fresh report for 15 minutes. When T3 Code is still refreshing a source, the relay tries once more after five seconds if there is time. The page shows any provisional report as stale and the next request checks again. If the command fails, the relay returns the last report for that range with its original dates and checked time. To extend an existing limits install, replace the script, apply the service settings above and run `sudo systemctl daemon-reload`.
+
+The history covers providers allowed under **Show in Usage** in that T3 Code environment. It contains distinct session counts by provider, daily model and provider totals, and cache savings where T3 Code could price them. Costs are API-equivalent USD estimates. Daily and model buckets omit session counts because a session can appear in several of them. Other T3 Code environments are outside this socket's coverage.
 
 ## Home Connection
 
@@ -881,6 +887,49 @@ These run on the machine you call them from, not in the hosted app, so there's n
 
 For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth`. Run `gt init` once in each repository.
 
+The extra commands for both programs require a named agent's CLI sign-in or the
+Unnamed agent on a Guarded machine. In **Agents**, open **Graphite** or **Text to
+speech** and choose a setting for the tool. Each new command starts Off, even
+when its column is on. Run `agent-tools graphite` or `agent-tools tts` with
+that sign-in to see the commands the agent can use. On Ask, keep the CLI open
+while you approve the call. For a Graphite read, Approvals shows the captured
+output. The agent gets that exact text after you approve it.
+
+Graphite's extra commands cover repository and stack work, pull requests, and
+local CLI preferences. See the [command coverage inventory](machine-tool-coverage.md)
+for Graphite and eSpeak NG. Authenticate
+in Graphite itself. Commands that require a person to use an editor or terminal
+wizard, such as reorder and split by hunk, are still run directly in Graphite.
+Publishing or queuing a stack takes a tracked branch name. On Ask, Approvals
+shows the relevant branches and commits for publishing, queueing, downstack
+submissions, and updates to pull requests. The CLI checks them again after
+approval and uses the same remote target trunk it showed you. File changes
+include a hash of the working-copy contents and index. Editing an approved
+path while the request waits requires a new approval. `graphite show-log
+--format default` includes worktree paths when Graphite has them. The long log
+requires `--scope all-branches`. Use `graphite restack-branches --scope only`,
+`--scope upstack`, or `--scope downstack` to limit a restack.
+Use `graphite create-branch-on` to name the base, `graphite sync-all-trunks` to
+sync every configured trunk, and `graphite submit-to-trunk` to name the remote
+base for a downstack submission.
+
+The speech commands use macOS `say` or Linux `espeak-ng`. Native audio output
+and playback work on both. Audio device and format listing and AUNetSend use
+macOS. Phoneme transcription, SSML controls, and voice data compilation use
+eSpeak NG. MBROLA phoneme output also needs the MBROLA backend and an installed
+MBROLA voice.
+On Linux, `tts render-with-espeak --punctuation-characters '?!'` speaks just
+those marks. `--split-minutes` returns a ZIP of numbered WAVs, split at sentence
+boundaries. `tts transcribe-phonemes --tie default` joins multi-letter phonemes
+with eSpeak NG's default tie character.
+`tts render-with-local-voice` uses a voice file from the working directory, and
+`tts compile-phonemes-from-directory` builds from a named source directory.
+Pitch range, deterministic synthesis, and custom SSML break timing require an
+eSpeak NG build that advertises those options.
+On macOS, use `tts list-audio-formats --format m4a --list bit-rates` to look up
+bit rates before setting the encoding, bit rate or quality with
+`tts render-audio`.
+
 ## Agents
 
 An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you let it in there: select **Choose settings**, pick a preset, change what you like, and select **Allow**. It works from its next call.
@@ -901,7 +950,9 @@ On an agent's page you can change a setting at any time, or disconnect it. All o
 
 **Presets** are settings to start an agent with. Where this page says how a new agent starts, that's the preset Standard. Four come with Agent Tools: Standard, Look only, Assistant and Builder. You can change, add and delete them on the Agents page. An agent gets a copy, so changing a preset changes no agent. On an agent's page, **Save as preset** keeps the settings it has now, and **Start over** replaces them with those of a preset.
 
-**Pause all agents** stops every agent at once, until you select **Resume all agents**. No setting changes, and what waits for your approval stays there: you can deny it meanwhile, and approve it afterwards. A change that had started already goes on to its end. The CLI with your own sign-in isn't paused. To stop a machine, open it under [Machines](https://tools.uptonm.dev/machines) and revoke its sign-in there.
+**Pause agent** beside an agent on the Agents page stops its tool access. **Resume agent** brings back access with its saved settings. A change that already started can finish. You can deny a waiting request during the pause, or approve it after resuming if it hasn’t expired. Other agents, your own CLI sign-in, workers and scheduled runs continue. A queue worker using the paused CLI sign-in can still finish and report its run with the queue’s tools. You can approve requests for those calls during the pause.
+
+**Pause all agents** stops every agent at once and holds the task queue. **Resume all agents** lifts that shared pause. Agents marked **Individually paused** stay paused until you resume them separately. Manage machine sign-ins under [Machines](https://tools.uptonm.dev/machines) and queue runs under [Tasks](https://tools.uptonm.dev/tasks).
 
 None of this is about your own sign-in on a machine: with it, the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines). An agent that got a sign-in of its own there, with `agent-tools agent add`, is an agent like the others: see [An agent on a machine](#an-agent-on-a-machine).
 

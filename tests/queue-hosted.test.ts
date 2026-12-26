@@ -6,10 +6,12 @@ import type { PlanIssue } from "../apps/mcp/queue/linear";
 import { textFor } from "../apps/mcp/queue/text";
 import { createClients } from "./clients";
 import { OWNER } from "./fake-clerk";
+import { changed, commits, prs } from "./fake-github-data";
 import { PERMISSIONS } from "./fake-github-server";
 import { issues, projects } from "./fake-linear-data";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
+import { switchAllOn } from "./switch-repos-on";
 
 // A worker reports with the CLI on its machine, and its text gives it the
 // whole command. So the commands in that text are run here as they stand, with
@@ -45,6 +47,7 @@ beforeAll(async () => {
   database = new Pool({ connectionString: stack.databaseUrl });
   const browser = clients.createBrowser(OWNER);
   await clients.pressConnect(browser, "GitHub");
+  await switchAllOn(database, OWNER);
   await clients.connectLinear(browser);
   machine = await clients.createSignedInMachine();
   key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
@@ -142,11 +145,21 @@ test("the commands in a worker's text are the CLI's own, with words on several l
     "It's welded shut.\nReally.",
   );
 
-  const done = await say("Done", "Oiled it.\n\nTwice.");
-  expect(done).toMatchObject({
-    ...{ state: "read", pull_request: `https://${PICKED.repo}/pull/4` },
+  const pr = prs.find(({ number }) => number === 4);
+  if (!pr) throw new Error("The fake has a pull request.");
+  const head = pr.headRefOid;
+  commits[head] = { checks: ["SUCCESS"] };
+  changed[head] = [{ filename: "hinge.ts" }];
+  const ready = await say("Done", "Oiled it.\n\nTwice.");
+  expect(ready).toMatchObject({
+    state: "works",
+    pull_request: `https://${PICKED.repo}/pull/4`,
   });
-  expect(JSON.stringify(done.said)).toContain(
-    "Never merge the pull request yourself",
+  expect(JSON.stringify(ready.said)).toContain("merge your own pull request");
+  Object.assign(pr, { state: "MERGED", mergeCommit: { oid: "9".repeat(40) } });
+  const merged = await say("Done", "Merged it.");
+  expect(merged.state).toBe("merged");
+  expect(JSON.stringify(merged.said)).toContain(
+    "watching the main branch checks",
   );
 }, 60_000);

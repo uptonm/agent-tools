@@ -1,6 +1,7 @@
 import { connect, github } from "@agent-tools/github";
 import { ToolError } from "@agent-tools/internal";
 import { toolContext } from "../calls/tool-context";
+import { latestTaskPull } from "../db/queue";
 import { listReposOn } from "../db/repos-on";
 
 // The only file of the queue that gets to the owner's GitHub.
@@ -15,6 +16,22 @@ export const repoOf = (url: string | null): string | undefined =>
 /** Whether this is the address of a pull request in this repo. */
 export const isIn = (repo: string, url: string): boolean =>
   repoOf(url) === repo.toLowerCase();
+
+/** A stopped or failed builder can leave a PR for the next one. */
+export async function earlierPullOf(
+  userId: string,
+  issueId: string,
+  repo?: string,
+) {
+  const earlier = await latestTaskPull(userId, issueId);
+  const url = earlier?.pullRequest;
+  return url &&
+    !earlier.stops &&
+    (repo === undefined || isIn(repo, url)) &&
+    (earlier.state === "stopped" || earlier.state === "failed")
+    ? url
+    : undefined;
+}
 
 /** Whether two addresses lead to the same pull request: GitHub takes a name in any spelling, and a number with zeros before it. */
 export function isSamePull(one: string | null, other: string): boolean {
@@ -37,7 +54,7 @@ export const repoPath = (typed: string): string | undefined =>
 
 /**
  * Which plans' repos the owner switched off, by an address such as
- * `github.com/acme/web`. The queue starts, reads and merges nothing there, and
+ * `github.com/acme/web`. The queue starts no work and reads no pull requests there, and
  * goes on where it was once one is on again. None are off while GitHub isn't
  * connected: a worker doesn't need that.
  */

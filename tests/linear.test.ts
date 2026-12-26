@@ -709,6 +709,23 @@ test("labels, states and people can be found without knowing a name", async () =
   const { label } = await change("create_label", { name: "new", team: "OPS" });
   expect(label.name).toBe("new");
   expect(await labelsOf({ team: "OPS" })).toContain("new (OPS)");
+  const { label: group } = await change("create_label", {
+    name: "Build effort",
+    team: "OPS",
+    isGroup: true,
+  });
+  await change("create_label", {
+    name: "Large",
+    team: "OPS",
+    parentId: group.id,
+  });
+  expect((await call("list_labels", { team: "OPS" })).labels).toContainEqual(
+    expect.objectContaining({
+      name: "Large",
+      group: "Build effort",
+      isGroup: false,
+    }),
+  );
 
   const { issueStates, projectStates } = await call("list_states", {
     team: "OPS",

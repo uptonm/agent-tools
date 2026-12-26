@@ -1,6 +1,8 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
+import { machineToolboxes } from "./machine-permissions";
+import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
 import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
@@ -100,6 +102,14 @@ const entries: readonly OwnEntry[] = [
     tools: () => approvalTools,
   },
   {
+    service: "machines",
+    label: "Machines",
+    about: "Cordon a machine for maintenance or let it start work again",
+    icon: "laptop",
+    writesChange: "which machines may start new work",
+    tools: () => machineTools,
+  },
+  {
     service: "messages",
     label: "Messages",
     about: "Ask the owner to do something or to answer a question",
@@ -133,4 +143,7 @@ export const ownToolboxes: readonly OwnToolbox[] = entries.map(ownToolbox);
 export const toolboxes: readonly AnyToolbox[] = [
   ...connectors.filter(({ tools, api }) => tools.length > 0 || api),
   ...ownToolboxes,
+  ...machineToolboxes,
 ];
+
+export { machineToolboxes };

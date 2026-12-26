@@ -8,26 +8,48 @@ import {
   endPauses,
   failedTries,
   findRun,
+  leavePlan,
   listRuns,
-  modelsOut,
+  type ModelChoice,
+  openBuilders,
   type Picked,
+  type PoolName,
   type Run,
   type RunState,
   readSettings,
   saveSettings,
-  takeBack,
-  takeBackPlan,
+  stopTaskRun,
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { refuseOff, repoPath, reposOff } from "./github";
+import {
+  labelChips,
+  linearLabelsOf,
+  pickupLabels,
+  type TaskLabelChips,
+} from "./labels";
 import {
   allOpenPlanIssues,
   findProjects,
   ownerPlanIssues,
   ownerProjects,
+  putBack,
   readIssues,
 } from "./linear";
 import { lookSoon } from "./look";
+import {
+  changePool,
+  DEFAULT_POOLS,
+  type PoolChange,
+  poolProblem,
+  SEED_MODELS,
+} from "./pools";
+import {
+  pickBuilder,
+  pickReader,
+  routingInputs,
+  routingOfRun,
+} from "./routing";
 import {
   end,
   endRequests,
@@ -38,8 +60,15 @@ import {
   SETTLING,
 } from "./runs";
 import {
+  remainingUsage,
+  type SelectionInputs,
+  type WaitingForModel,
+} from "./selection";
+import {
   couldStart,
+  hasCurrentYes,
   isBlocked,
+  isIdea,
   isTooLong,
   needsApproval,
   versionOf,
@@ -59,10 +88,14 @@ import {
  */
 export type Standing =
   | "starts"
+  | "cordoned"
+  | "retrying"
   | "works"
+  | "handoff"
   | "asks"
   | ("read" | "merging" | "merged" | "your merge")
   | "in line"
+  | "waiting for model"
   | "blocked"
   | "no yes"
   | "failed twice"
@@ -86,10 +119,16 @@ export interface TaskLine {
   readonly after: readonly string[];
   /** Its place in the queue's combined Linear read. Missing for tasks found by the owner's per-plan reads. */
   readonly queueOrder?: number;
+  readonly cordonedMachines?: readonly string[];
+  readonly labels: TaskLabelChips;
+  readonly kind: "Task" | "Idea";
+  readonly waitingForModel?: WaitingForModel;
+  readonly builder?: ModelChoice;
+  readonly reviewer?: ModelChoice;
 }
 
 export interface PlanLine extends Picked {
-  /** Whether the owner switched its repo off. Then the queue starts and merges nothing of it. */
+  /** Whether the owner switched its repo off. Then the queue starts no work there. */
   readonly isRepoOff: boolean;
   readonly tasks: readonly TaskLine[];
 }
@@ -121,47 +160,98 @@ async function planIssuesOf(
   return { issues, queueCount, hasMore };
 }
 
-async function planLines(userId: string, forOwner: boolean) {
-  const { projects } = await readSettings(userId);
+async function planLines(
+  userId: string,
+  forOwner: boolean,
+  sharedInputs?: Promise<SelectionInputs>,
+) {
+  const settings = await readSettings(userId);
+  const { projects } = settings;
+  const now = new Date();
   const repoStatus = reposOff(userId);
   const issueRead = forOwner
     ? repoStatus.then((isOff) => planIssuesOf(userId, projects, isOff))
     : planIssuesOf(userId, projects);
-  const [isOff, { issues, queueCount, hasMore }, yeses, runs, failed] =
+  const [isOff, { issues, queueCount, hasMore }, yeses, runs, failed, busy] =
     await Promise.all([
       repoStatus,
       issueRead,
       approvals(userId),
-      listRuns(userId, new Date()),
+      listRuns(userId, new Date(now.getTime() - SHOWN_MS)),
       failedTries(userId),
+      openBuilders(userId),
     ]);
   // A task stands where its own run does, and never where that run's reader does.
-  const own = runs.filter(({ reads }) => !reads);
-  const running = new Map(own.map((run) => [run.issueId, standOf(run)]));
+  const own = runs.filter(({ reads, endedAt }) => !reads && endedAt === null);
+  const running = new Map(own.map((run) => [run.issueId, run]));
+  const latestBuilders = new Map(
+    runs.filter(({ reads }) => !reads).map((run) => [run.issueId, run]),
+  );
+  const readers = new Map(
+    runs.flatMap((run) => (run.reads ? [[run.reads, run] as const] : [])),
+  );
   const standingOf = (issue: (typeof issues)[number]): Standing => {
-    const stands = running.get(issue.id);
+    const run = running.get(issue.id);
+    const stands = run && standOf(run);
     if (stands) return stands;
     if (isTooLong(issue)) return "too long";
     if (!couldStart(issue)) return "not ready";
-    if (yeses.get(issue.id)?.version !== versionOf(issue)) return "no yes";
+    if (!hasCurrentYes(issue, yeses.get(issue.id))) return "no yes";
     if ((failed.get(issue.id) ?? 0) >= MOST_TRIES) return "failed twice";
     return isBlocked(issue) ? "blocked" : "in line";
   };
-  const ordered = issues.map((issue, queueOrder) => ({ issue, queueOrder }));
+  const lines = issues.map((issue, queueOrder) => ({
+    issue,
+    queueOrder,
+    is: standingOf(issue),
+  }));
+  const canWait = lines.some(({ is }) => is === "in line" || is === "read");
+  const inputs = canWait
+    ? await (sharedInputs ?? routingInputs(userId, now, settings))
+    : undefined;
   const plans: PlanLine[] = projects.map((picked) => ({
     ...{ ...picked, isRepoOff: isOff(picked.repo) },
-    tasks: ordered
+    tasks: lines
       .filter(({ issue }) => issue.plan === picked.id)
-      .map(({ issue, queueOrder }) => {
+      .map(({ issue, queueOrder, is }) => {
         const yes = yeses.get(issue.id);
-        const isApproved =
-          yes?.addedByRunId === null && yes.version === versionOf(issue);
+        const sameText = yes?.version === versionOf(issue);
+        const isApproved = yes?.addedByRunId === null && sameText;
+        const run = running.get(issue.id);
+        const author = run ?? latestBuilders.get(issue.id);
+        const reader = author && readers.get(author.id);
+        const routing = run
+          ? routingOfRun(run)
+          : pickupLabels(issue, sameText ? yes.labels : null).routing;
+        const waitingForModel =
+          inputs && !isOff(picked.repo)
+            ? is === "in line"
+              ? pickBuilder(settings, inputs, routing).waiting
+              : is === "read" && run && (!reader || reader.endedAt !== null)
+                ? pickReader(settings, inputs, run).waiting
+                : undefined
+            : undefined;
+        const builder = author?.routing?.choice;
+        const reviewer = reader?.routing?.choice;
         return {
           issueId: issue.id,
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
-          ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
-          needsApproval: needsApproval(issue, yes?.version),
+          ...{
+            isApproved,
+            is: waitingForModel ? "waiting for model" : is,
+            after: issue.waitsFor,
+          },
+          ...(is === "cordoned" &&
+            run?.cordonedMachines && {
+              cordonedMachines: run.cordonedMachines,
+            }),
+          needsApproval: needsApproval(issue, yes, busy),
           queueOrder: queueOrder < queueCount ? queueOrder : undefined,
+          labels: labelChips(linearLabelsOf(issue), routing),
+          kind: isIdea(issue) ? "Idea" : "Task",
+          ...(waitingForModel && { waitingForModel }),
+          ...(builder && { builder }),
+          ...(reviewer && { reviewer }),
         };
       }),
   }));
@@ -180,17 +270,12 @@ export const plansOf = async (userId: string) =>
 export const plansForAgents = async (userId: string) =>
   (await planLines(userId, false)).plans.map((plan) => ({
     ...plan,
-    tasks: plan.tasks.map(
-      ({
-        isApproved,
-        title,
-        url,
-        issueId: _id,
-        needsApproval: _waiting,
-        queueOrder: _order,
-        ...rest
-      }) => (isApproved ? { ...rest, title, url } : rest),
-    ),
+    tasks: plan.tasks.map(({ isApproved, title, url, task, is, after }) => ({
+      task,
+      is,
+      after,
+      ...(isApproved && { title, url }),
+    })),
   }));
 
 /** A run on the page. Its ID is our own: what the runner calls it never leaves the queue. */
@@ -199,18 +284,26 @@ export interface RunLine {
   readonly issueId?: string;
   readonly task: string;
   readonly state:
-    | ("starts" | "works" | "asks")
+    | ("starts" | "cordoned" | "retrying" | "works" | "asks" | "handoff")
     | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
   readonly isReader: boolean;
   readonly model: string;
   readonly since: Date;
+  readonly cordonedMachines?: readonly string[];
+  readonly holdsPlace?: boolean;
+  readonly update?: string;
+  readonly isQuiet?: boolean;
 }
 
 /** Where a run stands that isn't over, as the page says it. */
 function standOf(run: Run): RunLine["state"] | undefined {
   const { state, lastWords } = run;
-  if (state === "waits") return "starts";
+  if (state === "waits") {
+    if (run.startDeferred) return "retrying";
+    return run.cordonedMachines === null ? "starts" : "cordoned";
+  }
+  if (state === "reported") return "works";
   // It's on the main branch, or about to be, until the revert is.
   if (state === "landing" || state === "reverting") return "merged";
   const isTheirs = state === "merging" && lastWords === ownersMerge(run);
@@ -279,48 +372,70 @@ export async function overview(userId: string) {
   const orNothing = <Value>(read: Promise<Value>) =>
     read.catch(() => undefined);
   const done = await doneByPlan(userId);
-  const [isPaused, planRead, models, projects, runs, out, finished, heldPlans] =
-    await Promise.all([
-      readPause(userId).then((since) => since !== undefined),
-      orNothing(planLines(userId, true)),
-      orNothing(workersOf(userId).models()),
-      orNothing(ownerProjects(userId)),
-      listRuns(userId, now),
-      modelsOut(userId, now),
-      orNothing(finishedPlans(userId, settings.projects, done, now)),
-      pausedPlans(userId),
-    ]);
+  const inputs = routingInputs(
+    userId,
+    now,
+    settings,
+    SEED_MODELS.map(({ id }) => id),
+  );
+  const [
+    isPaused,
+    planRead,
+    { available: models, out, usage },
+    runs,
+    finished,
+    cordonedMachines,
+    heldPlans,
+  ] = await Promise.all([
+    readPause(userId).then((since) => since !== undefined),
+    orNothing(planLines(userId, true, inputs)),
+    inputs,
+    listRuns(userId, now),
+    orNothing(finishedPlans(userId, settings.projects, done, now)),
+    orNothing(workersOf(userId).blockedMachines()),
+    pausedPlans(userId),
+  ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, issueId, task, model, createdAt: since } = run;
     const state = standOf(run);
-    return state === undefined
-      ? []
-      : [
-          {
-            id,
-            issueId,
-            task,
-            state,
-            isReader: run.reads !== null,
-            model,
-            since,
-          },
-        ];
+    if (state === undefined) return [];
+    const isUpdate =
+      run.workerTurn?.kind === "watching" ||
+      run.workerTurn?.kind === "quiet" ||
+      run.workerTurn?.kind === "reminded";
+    return [
+      {
+        id,
+        issueId,
+        task,
+        state,
+        isReader: run.reads !== null,
+        model,
+        since,
+        ...(state === "cordoned" &&
+          run.cordonedMachines && {
+            cordonedMachines: run.cordonedMachines,
+            holdsPlace:
+              run.startEnvironment !== null || run.pendingLaunches !== 0,
+          }),
+        ...(state === "works" &&
+          isUpdate &&
+          run.report && { update: run.report }),
+        ...(state === "works" &&
+          run.workerTurn?.kind === "quiet" &&
+          run.toldAt !== null && { isQuiet: true }),
+      },
+    ];
   });
   return {
-    ...{
-      settings,
-      isPaused,
-      plans: planRead?.plans,
-      models,
-      projects,
-      runs: stoppable,
-    },
+    ...{ settings, isPaused, plans: planRead?.plans, models, runs: stoppable },
     pickupHasMore: planRead?.pickupHasMore ?? false,
     finishedUnavailable: finished === undefined,
     heldPlans,
+    cordonedMachines: cordonedMachines ?? [],
     /** The models that are out of usage, each with when it has some again. */
-    out: out as ReadonlyMap<string, Date>,
+    out,
+    remaining: remainingUsage({ usage, now }),
     /** How many tasks of each picked project are done. */
     done: new Map(
       [...done].map(([plan, { tasks }]) => [plan, tasks]),
@@ -336,7 +451,9 @@ export type Overview = Awaited<ReturnType<typeof overview>>;
 const NO_WORKER: readonly RunState[] = ["waits", "read", "merging"];
 
 /** What Stop ends. A merge that's noted or made is the queue's to finish. */
-const STOPPABLE = OPEN.filter((state) => !SETTLING.includes(state));
+const STOPPABLE = OPEN.filter(
+  (state) => state !== "handoff" && !SETTLING.includes(state),
+);
 
 /**
  * The owner stops a run. Which worker that is, comes from our own row, and
@@ -348,13 +465,24 @@ const STOPPABLE = OPEN.filter((state) => !SETTLING.includes(state));
 export async function stopRun(userId: string, id: string): Promise<void> {
   const run = await findRun(userId, id);
   if (!run || run.endedAt !== null) return;
-  if (!STOPPABLE.includes(run.state)) return;
-  // When this fails, nobody knows. The next look sees whether it still runs.
-  if (run.workerRun) await workersOf(userId).stop(run.workerRun);
-  await takeBack(userId, run.issueId);
-  await end(run, "stopped", new Date(), {}, STOPPABLE);
-  const author = run.reads && (await findRun(userId, run.reads));
-  if (author) await end(author, "stopped", new Date(), {}, STOPPABLE);
+  await stopOpenRun(run, STOPPABLE, new Date());
+}
+
+async function stopOpenRun(run: Run, from: readonly RunState[], now: Date) {
+  const needsCleanup = await stopTaskRun(
+    run,
+    now,
+    from,
+    async (author, reader, handoff) => {
+      const workers = workersOf(run.userId);
+      // When this fails, nobody knows. The next look sees whether it still runs.
+      if (reader?.workerRun) await workers.stop(reader.workerRun);
+      if (handoff) return;
+      if (author.workerRun) await workers.stop(author.workerRun);
+      await putBack(run.userId, author.issueId);
+    },
+  );
+  if (needsCleanup) lookSoon(run.userId);
 }
 
 /**
@@ -365,6 +493,43 @@ export async function stopRun(userId: string, id: string): Promise<void> {
 export const set = {
   async workers(userId: string, workers: number) {
     await saveSettings(userId, { workers });
+  },
+
+  async activatePools(userId: string) {
+    await changeSettings(userId, ({ pools }) =>
+      pools ? {} : { pools: DEFAULT_POOLS },
+    );
+    lookSoon(userId);
+  },
+
+  async pool(userId: string, pool: PoolName, change: PoolChange) {
+    if (change.kind === "add" || change.kind === "effort") {
+      const offered = await workersOf(userId).models([change.model]);
+      const model = offered.find(({ id }) => id === change.model);
+      if (!model) {
+        throw new ToolError(
+          "invalid_input",
+          "T3 Code doesn't offer that model right now.",
+        );
+      }
+      const { efforts } = model;
+      if (
+        !efforts.includes(change.effort) &&
+        (efforts.length > 0 || change.effort !== "")
+      ) {
+        throw new ToolError("invalid_input", "That model has no such effort.");
+      }
+    }
+    await changeSettings(userId, (saved) => {
+      const pools = saved.pools ?? DEFAULT_POOLS;
+      const members = changePool(pools[pool], change);
+      const problem = poolProblem(pool, members);
+      if (problem) throw new ToolError("invalid_input", problem);
+      return members === pools[pool]
+        ? {}
+        : { pools: { ...pools, [pool]: members } };
+    });
+    lookSoon(userId);
   },
 
   /** The repo is said once for each project: its workers start there, and its pull requests count only there. */
@@ -390,17 +555,13 @@ export const set = {
 
   /**
    * Picked again, nothing of it starts without a new yes. Its runs that have
-   * no worker end here, also those that wait for a reader or a merge: the
-   * queue merges nothing for a plan that's gone. Those that work go on, and
+   * no worker end here, including ones waiting for an owner merge. Those that work go on, and
    * after a merge the main branch is still watched. What waits in Approvals
    * about starting it ends, also a request with a repo, which would otherwise
    * offer to put it back. A yes that's being carried out still goes on.
    */
   async unpick(userId: string, id: string) {
-    await changeSettings(userId, ({ projects }) => ({
-      projects: projects.filter((picked) => picked.id !== id),
-    }));
-    await takeBackPlan(userId, id);
+    await leavePlan(userId, id);
     await endRequests(userId, id);
     const now = new Date();
     // Its request in Approvals shows nothing after this, and ends.
@@ -408,52 +569,9 @@ export const set = {
     for (const run of await listRuns(userId, now)) {
       if (run.plan === id && NO_WORKER.includes(run.state)) {
         // From any of them: a look can move it from one to the next meanwhile.
-        await end(run, "stopped", now, {}, NO_WORKER);
+        if (run.reads) await end(run, "stopped", now, {}, NO_WORKER);
+        else await stopOpenRun(run, NO_WORKER, now);
       }
     }
-  },
-
-  /** Puts a model last in the order, or takes it out. One that's in already keeps its place. */
-  async model(userId: string, id: string, isIn: boolean) {
-    const offered = await workersOf(userId).models();
-    if (isIn && !offered.some((model) => model.id === id)) {
-      throw new ToolError("invalid_input", "No worker can run on that model.");
-    }
-    await changeSettings(userId, ({ models }) => {
-      if (isIn) return models.includes(id) ? {} : { models: [...models, id] };
-      return { models: models.filter((model) => model !== id) };
-    });
-    // Without a model the queue rested, and the net didn't look.
-    if (isIn) lookSoon(userId);
-  },
-
-  /**
-   * One place up or down in the order. By its ID, in the order that's saved:
-   * a page shows where it was, and that can be somewhere else by now. At the
-   * end of the order, or gone from it, nothing changes.
-   */
-  async move(userId: string, id: string, to: "up" | "down") {
-    await changeSettings(userId, ({ models }) => {
-      const from = models.indexOf(id);
-      const other = models[from + (to === "up" ? -1 : 1)];
-      if (from < 0 || other === undefined) return {};
-      const swapped = new Map([
-        [id, other],
-        [other, id],
-      ]);
-      return { models: models.map((model) => swapped.get(model) ?? model) };
-    });
-  },
-
-  /** How hard a model of the order thinks, from its next start on. */
-  async effort(userId: string, id: string, effort: string) {
-    const offered = await workersOf(userId).models();
-    const model = offered.find((model) => model.id === id);
-    await changeSettings(userId, ({ models, efforts }) => {
-      if (!models.includes(id) || !model?.efforts.includes(effort)) {
-        throw new ToolError("invalid_input", "That model has no such effort.");
-      }
-      return { efforts: { ...efforts, [id]: effort } };
-    });
   },
 };

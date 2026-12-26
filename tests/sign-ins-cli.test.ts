@@ -1044,7 +1044,7 @@ test("Ctrl-C while it waits loses nothing: the request stays, and the answer is 
   expect(await machine.run("answer")).toMatchObject({
     exitCode: 1,
     stderr:
-      "invalid_input: Usage: agent-tools answer <request> [--out <file>] [--stdout]\n",
+      "invalid_input: Usage: agent-tools answer <request> [--run <id>] [--out <file>] [--stdout]\n",
   });
 }, 90_000);
 

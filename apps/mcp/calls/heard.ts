@@ -1,4 +1,5 @@
 import {
+  localRunSchema,
   ToolError,
   type ToolErrorCode,
   type ToolResult,
@@ -47,8 +48,29 @@ export function heardBy(
   { toolbox, tool }: FoundTool,
   result: ToolResult,
 ): ToolResult {
-  if (tool.effect === "read" && mayCall(caller, toolbox, tool) === "refuse") {
+  if (
+    (tool.onCallingMachine || tool.effect === "read") &&
+    mayCall(caller, toolbox, tool) === "refuse"
+  ) {
     throw new ToolError("not_allowed", refusalFor(caller, tool.name));
+  }
+  if (tool.onCallingMachine) {
+    // The CLI gets permission for this invocation or the exact text approved for it.
+    if (!result.ok) return result;
+    const grant = localRunSchema.safeParse(result.output);
+    return grant.success
+      ? {
+          ok: true,
+          output: {
+            ...grant.data,
+            details: !grant.data.capture && mayHear(caller, toolbox, tool),
+            message:
+              grant.data.approvedOutput === undefined
+                ? "The CLI can continue this call on the machine that asked."
+                : "The owner approved this captured output.",
+          },
+        }
+      : result;
   }
   return mayHear(caller, toolbox, tool)
     ? result

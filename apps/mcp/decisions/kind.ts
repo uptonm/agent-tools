@@ -152,6 +152,8 @@ export interface Told {
  * second one isn't allowed yet. Then throw `NotNow` or a `ToolError` instead.
  */
 export interface DecisionKind<Details = unknown> {
+  /** Keep what the owner saw and wrote when the answer is carried out. */
+  readonly keepHistory?: boolean;
   /**
    * Undefined only once there's nothing left to decide, such as when the text
    * has changed since. Then it's gone from Approvals, and no answer counts.

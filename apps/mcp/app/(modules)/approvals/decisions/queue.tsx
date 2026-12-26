@@ -6,6 +6,7 @@ import type {
   RunWords,
   ToMerge,
 } from "../../../../queue/kinds";
+import { TaskLabels } from "../../../task-labels";
 import { Address, Name, Untrusted } from "../../../untrusted";
 import request from "../request.module.css";
 
@@ -28,37 +29,34 @@ const effortName = (effort: string) =>
     ? "Extra high"
     : effort.charAt(0).toUpperCase() + effort.slice(1);
 
-/** The owner's models in their order, each with whose it is and how hard it thinks. */
-function Models({ models }: { models: PlanToStart["models"] }) {
-  if (models.length === 0) {
-    return (
-      <p className={request.note}>
-        No model is set, so nothing starts yet. Add one on the Tasks page.
-      </p>
-    );
-  }
+function Pools({ pools }: Pick<PlanToStart, "pools">) {
   return (
-    <p className={request.note}>
-      {models.length === 1 ? "Your model: " : "Your models, in their order: "}
-      {models.map(({ name, provider, effort }, index) => (
-        // They stay in this order.
-        <span key={`${name} ${provider}`}>
-          {index > 0 && ", then "}
-          <Name text={name} />
-          {provider !== undefined && (
-            <>
-              {" "}
-              from <Name text={provider} />
-            </>
-          )}
-          {effort !== undefined && ` on ${effortName(effort)}`}
-        </span>
+    <div className={request.note}>
+      {pools.map(({ name, models }) => (
+        <p key={name}>
+          {name} pool.{" "}
+          {models.length === 0
+            ? "Waiting for a model."
+            : models.map(({ name: model, provider, effort }, index) => (
+                <span key={`${provider ?? ""}/${model}`}>
+                  {index > 0 && ", "}
+                  <Name text={model} />
+                  {provider && (
+                    <>
+                      {" "}
+                      from <Name text={provider} />
+                    </>
+                  )}
+                  {effort && ` on ${effortName(effort)}`}
+                </span>
+              ))}
+        </p>
       ))}
-      .{" "}
-      {models.length === 1
-        ? "It writes, and it reads each pull request once more."
-        : "The first one with usage left writes, and the next one reads its pull request."}
-    </p>
+      <p>
+        The queue picks models with capacity. A pull request always has a reader
+        from another model family.
+      </p>
+    </div>
   );
 }
 
@@ -75,7 +73,7 @@ export const PlanLine = ({
 
 /** A plan before it starts: what the one press does, and every task with its exact text, because the yes is for these words. */
 export function PlanDetails({ details }: { details: PlanToStart }) {
-  const { plan, repo, adds, isRepoOff, workers, models, tasks } = details;
+  const { plan, repo, adds, isRepoOff, workers, pools, tasks } = details;
   return (
     <>
       <div className={request.action}>
@@ -85,8 +83,8 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
         </span>
         <p className={request.note}>
           {adds
-            ? "This project isn't in your queue yet. “Start it” adds it with this repo, which an agent picked. Workers write there, and the queue merges each pull request by itself, once a second reader found it fine and its checks passed."
-            : "Workers write in this repo. The queue merges each pull request there by itself, once a second reader found it fine and its checks passed."}
+            ? "This project isn't in your queue yet. “Start it” adds it with this repo, which an agent picked. Workers merge their pull requests after the required checks pass. Owner-only merges still come here."
+            : "Workers write in this repo. Workers merge their pull requests after the required checks pass. Owner-only merges still come here."}
         </p>
         {isRepoOff && (
           <p className={request.note}>
@@ -103,14 +101,18 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
           the first one left: its pull request, its report, and what it asked
           with your answer.
         </p>
-        <Models models={models} />
+        <Pools pools={pools} />
+        <p className={request.note}>
+          Starting this plan approves the text and labels shown for each task.
+        </p>
       </div>
-      {tasks.map(({ task, title, text, after }) => (
+      {tasks.map(({ task, title, text, after, labels }) => (
         <div key={task} className={request.action}>
           <span>
             {task}
             {after.length > 0 && `, after ${after.join(" and ")}`}
           </span>
+          <TaskLabels labels={labels} />
           <div className={request.text}>
             <Untrusted text={title} />
           </div>
@@ -154,13 +156,28 @@ function Said({
 
 /** A run that needs the owner: which task it is, and what each worker said. */
 export const RunDetails = ({ details }: { details: RunWords }) => (
-  <Said details={details} who="worker" />
+  <>
+    <Said details={details} who="worker" />
+    {details.approvalId && (
+      <TextLink href={`/approvals/${details.approvalId}`}>
+        View the approval
+      </TextLink>
+    )}
+  </>
 );
 
 /** A pull request that two readers didn't find right: what each of them said. */
-export const ReadDetails = ({ details }: { details: RunWords }) => (
-  <Said details={details} who="reader" />
-);
+export const ReadDetails = ({ details }: { details: RunWords }) =>
+  details.savedFindings ? (
+    <div className={request.action}>
+      <span>What the readers said about {details.task}</span>
+      <div className={request.text}>
+        <Untrusted text={details.savedFindings} />
+      </div>
+    </div>
+  ) : (
+    <Said details={details} who="reader" />
+  );
 
 const WHY: Record<PausedPlan["why"], string> = {
   "taken back":
@@ -188,15 +205,15 @@ export function PausedDetails({ details }: { details: PausedPlan }) {
         {task}: <PullRequest url={pullRequest} />
       </span>
       <p className={request.note}>
-        The checks on the main branch failed after the queue merged this pull
-        request. {WHY[why]} Nothing of this plan starts or is merged until you
-        say to go on.
+        The checks on the main branch failed after this pull request merged.{" "}
+        {WHY[why]} Nothing of this plan starts or is merged until you say to go
+        on.
       </p>
     </div>
   );
 }
 
-/** A pull request that the queue never merges by itself: it changes the workflows or the rest of .github, or a worker added its task. */
+/** A pull request that only the owner can merge. */
 export function MergeDetails({ details }: { details: ToMerge }) {
   const { task, pullRequest, added } = details;
   return (
@@ -208,18 +225,15 @@ export function MergeDetails({ details }: { details: ToMerge }) {
         <p className={request.note}>
           This pull request changes files in .github, which decide what the
           repo's checks do and how it deploys, or GitHub doesn't list every file
-          that it changes. A second reader found it fine and its checks passed,
-          but the queue never merges that by itself. If it's right, merge it on
-          GitHub, and the task goes on from there.
+          that it changes. If it's right and the required checks pass, merge it
+          on GitHub.
         </p>
       ) : (
         <>
           <p className={request.note}>
             A worker added this task while it was on another one, and you
-            haven't read it yet. This is its text. A second reader found its
-            pull request fine and its checks passed, but the queue never merges
-            such a task by itself. If the task and the pull request are right,
-            merge it on GitHub, and the task goes on from there.
+            haven't read it yet. This is its text. If the task and pull request
+            are right and the required checks pass, merge it on GitHub.
           </p>
           <div className={request.text}>
             <Untrusted text={added} />
