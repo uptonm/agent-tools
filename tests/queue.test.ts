@@ -1993,11 +1993,18 @@ test("the net only looks while something can happen by itself", async () => {
   // The job looks for every owner, and what fails for one never throws.
   during = { PlanIssues: () => new Response("", { status: 500 }) };
   // The job is done at once: its look can take longer than a job has, so it goes on after it.
-  await app.queueJob.run(now);
-  expect(later).toHaveLength(1);
-  expect(await statesOf()).toEqual(["read"]);
-  await settle();
-  during = {};
+  const githubAnswer = Promise.withResolvers<void>();
+  githubSays = () => githubAnswer.promise;
+  try {
+    await app.queueJob.run(now);
+    expect(later).toHaveLength(1);
+    expect(await statesOf()).toEqual(["read"]);
+  } finally {
+    githubAnswer.resolve();
+    githubSays = undefined;
+    await settle();
+    during = {};
+  }
   expect([await statesOf(), await due()]).toEqual([["done"], null]);
   // A yes to a task that's blocked: the queue is low, and the net doesn't look.
   const first = issue("First", { assignee: people[1] });
