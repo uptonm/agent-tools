@@ -1,5 +1,6 @@
 import {
   AppShell,
+  BackLink,
   Badge,
   BottomTabBar,
   Button,
@@ -41,8 +42,22 @@ const devices: Device[] = [
     isFailing: true,
   },
   {
+    id: "ipad",
+    name: "iPad",
+    isOn: true,
+    about: "Last one yesterday",
+    isFailing: false,
+  },
+  {
     id: "firefox",
     name: "Firefox on Windows",
+    isOn: false,
+    about: "Off",
+    isFailing: false,
+  },
+  {
+    id: "edge",
+    name: "Edge on Windows",
     isOn: false,
     about: "Off",
     isFailing: false,
@@ -150,7 +165,11 @@ function DeviceLine({
           : unsupported
             ? "Unavailable in this browser"
             : device.about}
-        {device.isFailing && <span> · Turn off and on there.</span>}
+        {device.isFailing && (
+          <Button href="/delivery-help" size="sm" variant="raised">
+            How to fix
+          </Button>
+        )}
       </div>
       {!blocked && !unsupported && (
         <div className="device-control">
@@ -183,12 +202,30 @@ function HomeScreen() {
   );
 }
 
+function DeliveryHelp() {
+  return (
+    <main className="layout">
+      <BackLink href="/">Notifications</BackLink>
+      <Card title={<h2>Get notifications on this iPhone again</h2>}>
+        <p className="muted">No deliveries since Dec 24.</p>
+        <ol className="steps">
+          <li>On the iPhone, open Agent Tools from the Home Screen.</li>
+          <li>From More, open Notifications.</li>
+          <li>Turn notifications off and on for this iPhone.</li>
+          <li>Press Send a test. Listen for it on the iPhone.</li>
+        </ol>
+      </Card>
+    </main>
+  );
+}
+
 export function Notifications() {
   const scene = location.pathname.slice(1);
   const loading = scene === "loading";
   const blocked = scene === "blocked";
   const unsupported = scene === "unsupported";
   const home = scene === "home-screen";
+  const help = scene === "delivery-help";
   const [rows, setRows] = useState(
     scene === "empty" || blocked || unsupported
       ? [{ ...currentDevice, isOn: false, about: "Off" }]
@@ -217,7 +254,7 @@ export function Notifications() {
     const destinations = (count: number) =>
       `${count} ${count === 1 ? "device" : "devices"}`;
     const success = sent ? `Sent to ${destinations(sent)}.` : "";
-    const failure = failed ? `It didn’t get to ${destinations(failed)}.` : "";
+    const failure = failed ? `${destinations(failed)} missed it.` : "";
     setResult([success, failure].filter(Boolean).join(" "));
   }
 
@@ -246,93 +283,99 @@ export function Notifications() {
             }))}
           />
         }
-        header={<PageHeader title="Notifications" />}
+        header={
+          <PageHeader title={help ? "iPhone delivery" : "Notifications"} />
+        }
       >
-        <main className="layout">
-          <section className="destinations" aria-label="Delivery settings">
-            {home && <HomeScreen />}
-            <Card
-              flush
-              title={<h2>Where they go</h2>}
-              actions={
-                !loading &&
-                total > 0 && (
-                  <span className="summary">
-                    <svg
-                      className="ring"
-                      viewBox="0 0 16 16"
-                      aria-hidden="true"
-                    >
-                      <circle cx="8" cy="8" r="6" />
-                      <circle
-                        cx="8"
-                        cy="8"
-                        r="6"
-                        pathLength="1"
-                        strokeDasharray={`${enabled / total} 1`}
+        {help ? (
+          <DeliveryHelp />
+        ) : (
+          <main className="layout">
+            <section className="destinations" aria-label="Delivery settings">
+              {home && <HomeScreen />}
+              <Card
+                flush
+                title={<h2>Where they go</h2>}
+                actions={
+                  !loading &&
+                  total > 0 && (
+                    <span className="summary">
+                      <svg
+                        className="ring"
+                        viewBox="0 0 16 16"
+                        aria-hidden="true"
+                      >
+                        <circle cx="8" cy="8" r="6" />
+                        <circle
+                          cx="8"
+                          cy="8"
+                          r="6"
+                          pathLength="1"
+                          strokeDasharray={`${enabled / total} 1`}
+                        />
+                      </svg>
+                      {enabled} of {total} on
+                    </span>
+                  )
+                }
+              >
+                {loading && (
+                  <div className="loading" role="status">
+                    <Spinner size={16} label="Looking at this browser" />{" "}
+                    Looking at this browser…
+                  </div>
+                )}
+                <ul className="devices">
+                  {rows
+                    .filter(({ id }) => !loading || id !== "here")
+                    .map((device) => (
+                      <DeviceLine
+                        key={device.id}
+                        device={device}
+                        change={(on) => toggle(device.id, on)}
+                        blocked={blocked}
+                        unsupported={unsupported}
                       />
-                    </svg>
-                    {enabled} of {total} on
-                  </span>
-                )
-              }
-            >
-              {loading && (
-                <div className="loading" role="status">
-                  <Spinner size={16} label="Looking at this browser" /> Looking
-                  at this browser…
-                </div>
-              )}
-              <ul className="devices">
-                {rows
-                  .filter(({ id }) => !loading || id !== "here")
-                  .map((device) => (
-                    <DeviceLine
-                      key={device.id}
-                      device={device}
-                      change={(on) => toggle(device.id, on)}
-                      blocked={blocked}
-                      unsupported={unsupported}
-                    />
-                  ))}
-              </ul>
-              {total === 0 && (
-                <p className="device-note">
-                  Turn on notifications for this device to send a test.
-                </p>
-              )}
-              {blocked && (
-                <div className="device-note">
-                  <InlineAlert
-                    tone="warning"
-                    title="Allow notifications for this site"
-                  >
-                    Open your browser’s settings for Agent Tools, allow
-                    notifications, then come back here.
-                  </InlineAlert>
-                </div>
-              )}
-              {enabled > 0 && (
-                <div className="test">
-                  <Button
-                    variant="primary"
-                    size="md"
-                    icon="bell"
-                    onClick={test}
-                  >
-                    Send a test
-                  </Button>
-                  <p className="test-result" role="status">
-                    {result || "Plays a sound on every device that’s on."}
+                    ))}
+                </ul>
+                {total === 0 && (
+                  <p className="device-note">
+                    Turn on notifications for this device to send a test.
                   </p>
-                </div>
-              )}
-            </Card>
-          </section>
-          <aside aria-label="About notifications">
-            <DeliveryNotes />
-          </aside>
-        </main>
+                )}
+                {blocked && (
+                  <div className="device-note">
+                    <InlineAlert
+                      tone="warning"
+                      title="Allow notifications for this site"
+                    >
+                      Open your browser’s settings for Agent Tools, allow
+                      notifications, then come back here.
+                    </InlineAlert>
+                  </div>
+                )}
+                {enabled > 0 && (
+                  <div className="test">
+                    <Button
+                      variant="primary"
+                      size="md"
+                      icon="bell"
+                      onClick={test}
+                    >
+                      Send a test
+                    </Button>
+                    <p className="test-result" role="status">
+                      {result || "Plays a sound on every device that’s on."}
+                    </p>
+                  </div>
+                )}
+              </Card>
+            </section>
+            <aside aria-label="About notifications">
+              <DeliveryNotes />
+            </aside>
+          </main>
+        )}
       </AppShell>
       <div className="phone-tabs">
         <BottomTabBar
