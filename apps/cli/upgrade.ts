@@ -7,7 +7,7 @@ import { noteUpgrade } from "./home-connection/as-root/notes";
 import { getDownload, getNewestRelease } from "./hosted-app";
 import { platform } from "./platform";
 import { replaceFile } from "./replace-file";
-import { readLogin, SIGNED_OUT } from "./saved-login";
+import { readLogin, signedOut } from "./saved-login";
 import { hasSkill } from "./skill";
 import { release } from "./version";
 
@@ -20,7 +20,7 @@ export async function upgrade(): Promise<void> {
     );
   }
   const login = await readLogin();
-  if (!login) throw new ToolError("signed_out", SIGNED_OUT);
+  if (!login) throw new ToolError("signed_out", signedOut());
 
   const sayUpToDate = () => console.log(`Already up to date: v${release}.`);
   if ((await getNewestRelease(login)) <= release) return sayUpToDate();

@@ -11,13 +11,18 @@ import {
   deny,
 } from "../../../approvals/decide";
 import { requireOwner } from "../../../auth/clerk";
+import { lookSoon } from "../../../queue/look";
 import { attempt } from "../../../server/attempt";
 import type { NotRun } from "./outcome";
 
 const idIn = (form: FormData) => z.uuid().parse(form.get("id"));
 
-/** To the request's own page, which looks up what became of it. */
-function show(id: string, notRun?: NotRun): never {
+/**
+ * To the request's own page, which looks up what became of it. A worker of
+ * the queue that waits for this answer hears of it now, and not with the net.
+ */
+function show(userId: string, id: string, notRun?: NotRun): never {
+  lookSoon(userId);
   // The frame counts what waits, and otherwise stays as it is.
   revalidatePath("/", "layout");
   redirect(`/approvals/${id}${notRun ? `?notRun=${notRun}` : ""}`);
@@ -36,7 +41,7 @@ async function runBy(
     const { status } = await decide(userId, id, String(form.get("seen")));
     notRun = status === "changed" || status === "paused" ? status : undefined;
   });
-  show(id, notRun);
+  show(userId, id, notRun);
 }
 
 export async function approveRequest(form: FormData) {
@@ -64,12 +69,12 @@ export async function answerRequest(form: FormData) {
     notRun = status === "changed" || status === "paused" ? status : undefined;
     if (status === "waiting") notRun = "askedAgain";
   });
-  show(id, notRun);
+  show(userId, id, notRun);
 }
 
 export async function denyRequest(form: FormData) {
   const userId = await requireOwner();
   const id = idIn(form);
   await deny(userId, id);
-  show(id);
+  show(userId, id);
 }

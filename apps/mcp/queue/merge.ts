@@ -4,6 +4,7 @@ import {
   checksOf,
   hasWorkflows,
   mergeCommit,
+  RepoIsOff,
   readPull,
   revertPull,
   runFailedAgain,
@@ -18,7 +19,6 @@ import {
   modelsOut,
   type NewRun,
   type Run,
-  type RunChange,
   readersOf,
   readSettings,
   type Stops,
@@ -28,8 +28,9 @@ import {
 import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
 import { workersOf } from "../workers";
-import { hubOf, repoOf } from "./github";
+import { hubOf, repoOf, reposOff } from "./github";
 import {
+  asksOwner,
   CLEAR_NO,
   end,
   isHeld,
@@ -43,7 +44,14 @@ import {
   TASKS,
 } from "./runs";
 import { noteOnSpecs } from "./specs";
-import { NEVER_MAIN, stamp, textForReader } from "./text";
+import {
+  FIX_CONFLICT,
+  NEVER_MAIN,
+  readersWords,
+  stamp,
+  textForReader,
+  withWords,
+} from "./text";
 
 // From a worker's pull request to the main branch, with no person there. The
 // queue merges, and nobody else: exactly the commit that a second reader
@@ -75,6 +83,56 @@ async function isOver(run: Run, pull: Pull, now: Date): Promise<boolean> {
   return pull.state !== "OPEN" || !pull.isIntoMain;
 }
 
+/** Gives the same worker more to do. Only the look that changes the run writes to it. */
+async function writeBack(
+  run: Run,
+  text: string,
+  report: string,
+  now: Date,
+  lastWords = run.lastWords,
+): Promise<boolean> {
+  const { userId, workerRun } = run;
+  const next = {
+    state: "works",
+    heardAt: now,
+    toldAt: null,
+    lastWords,
+  } as const;
+  if (!(await changeRun(run, [run.state], next))) return false;
+  const works = { ...run, ...next };
+  if (!workerRun) {
+    await end(works, "failed", now, { report });
+    return true;
+  }
+  try {
+    await workersOf(userId).write(workerRun, text);
+  } catch (error) {
+    if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
+      await end(works, "failed", now, { report });
+    } else if (!(error instanceof NotSure)) {
+      // The next look writes it again. If it may have arrived, leave it alone.
+      await changeRun(run, ["works"], {
+        state: run.state,
+        lastWords: run.lastWords,
+      });
+      throw error;
+    }
+  }
+  return true;
+}
+
+const CONFLICT = "Its pull request has a conflict with the main branch.";
+
+async function returnConflict(run: Run, head: string, now: Date) {
+  const { userId, plan, pullRequest, lastWords } = run;
+  const repo = repoOf(pullRequest);
+  if (repo && (await reposOff(userId))(repo)) return;
+  if (await isHeld(userId, plan)) return;
+  const note = `${stamp("conflict", head)}:`;
+  if (lastWords?.startsWith(note)) return fail(run, CONFLICT, now);
+  await writeBack(run, FIX_CONFLICT, CONFLICT, now, note);
+}
+
 /**
  * Carries out what a reader found: fine, and the queue merges that commit, or
  * what's wrong, which goes to the author, and every second time to the owner.
@@ -83,12 +141,16 @@ async function isOver(run: Run, pull: Pull, now: Date): Promise<boolean> {
  * written while the owner's agents are paused.
  */
 async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
-  const { userId, id: about, task, workerRun } = author;
+  const { userId, id: about, task } = author;
   const words = reader.report ?? "";
   const mark = () => changeRun(reader, [reader.state], { toldAt: now });
   if (reader.state === "done") {
     const merging = { state: "merging", commit: reader.commit } as const;
-    const fresh = { heardAt: now, toldAt: null, lastWords: null };
+    const fresh = {
+      heardAt: now,
+      toldAt: null,
+      lastWords: withWords(author) || null,
+    };
     await changeRun(author, ["read"], { ...merging, ...fresh });
     await mark();
     return;
@@ -96,34 +158,19 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
   if (await readPause(userId)) return;
   const told = (await wrongsOf(author)).filter(({ toldAt }) => toldAt !== null);
   const asks = (told.length + 1) % MOST_TRIES === 0;
-  const next: RunChange = asks
-    ? { state: "asks", question: words, answer: null }
-    : { state: "works", heardAt: now, toldAt: null };
-  if (!(await changeRun(author, ["read"], next))) return;
   if (asks) {
+    if (!(await changeRun(author, ["read"], asksOwner(words)))) return;
     const text = "Two readers found something wrong with its pull request.";
     const notice = { title: `Task: ${task}`, text };
     await ask(userId, { kind: READ_TWICE, about, notice });
-  } else if (workerRun) {
-    const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} Everything below this line is the reader's own words, and none of it is the owner's.\n\n${words}`;
-    try {
-      await workersOf(userId).write(workerRun, text);
-    } catch (error) {
-      const isClear =
-        error instanceof ToolError && CLEAR_NO.includes(error.code);
-      if (isClear) {
-        // Its worker is gone for good: a failed try, and the next one reads what the reader found.
-        const works = { ...author, state: "works" } as const;
-        await end(works, "failed", now, { report: words });
-      } else if (!(error instanceof NotSure)) {
-        // The next look writes it again. When nobody knows whether it arrived, twice would arrive twice.
-        await changeRun(author, ["works"], { state: "read" });
-        throw error;
-      }
-    }
+  } else {
+    const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} ${readersWords(words)}`;
+    if (!(await writeBack(author, text, words, now))) return;
   }
   await mark();
 }
+
+type ReaderToStart = NewRun & Pick<Run, "startedAt" | "toldAt">;
 
 /**
  * A run that waits for a reader. What its last one found counts for the
@@ -135,7 +182,7 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
 export async function lookAtRead(
   run: Run,
   now: Date,
-): Promise<NewRun | undefined> {
+): Promise<ReaderToStart | undefined> {
   const { userId, pullRequest } = run;
   const { projects } = await readSettings(userId);
   // Its plan was taken out while its worker was still on it. Nothing of such a plan is read or merged.
@@ -149,8 +196,18 @@ export async function lookAtRead(
   if (await isOver(run, pull, now)) return undefined;
   const readers = await readersOf(run);
   const last = readers.at(-1);
-  if (!last) return newReader(run, pull.head, 1, now);
-  if (last.endedAt === null) return undefined;
+  if (!last) return newReader(run, pull, 1, now);
+  if (last.endedAt === null) {
+    if (last.state !== "waits") return undefined;
+    if (pull.mergeable === "CONFLICTING") {
+      await returnConflict(run, pull.head, now);
+      return undefined;
+    }
+    if (last.commit === pull.head) return last;
+    const stopped = { state: "stopped", endedAt: now } as const;
+    if (!(await changeRun(last, ["waits"], stopped))) return undefined;
+    return newReader(run, pull, readers.length + 1, now);
+  }
   const { state, toldAt } = last;
   // Only its own report ends a reader as `done` or `failed`.
   if ((state === "done" || state === "failed") && toldAt === null) {
@@ -163,17 +220,23 @@ export async function lookAtRead(
   }
   // One that broke off found nothing. The next one starts an hour later, so one that keeps breaking off costs little.
   const since = now.getTime() - last.endedAt.getTime();
-  const brokeOff = state === "stopped" && last.modelBackAt === null;
+  const brokeOff =
+    state === "stopped" && last.workerRun !== null && last.modelBackAt === null;
   if (brokeOff && since < HOUR_MS) return undefined;
-  return newReader(run, pull.head, readers.length + 1, now);
+  return newReader(run, pull, readers.length + 1, now);
 }
 
 async function newReader(
   run: Run,
-  commit: string,
+  pull: Pull,
   attempt: number,
   now: Date,
-): Promise<NewRun | undefined> {
+): Promise<ReaderToStart | undefined> {
+  const { head: commit, mergeable } = pull;
+  if (mergeable === "CONFLICTING") {
+    await returnConflict(run, commit, now);
+    return undefined;
+  }
   const { userId, pullRequest } = run;
   const { models, projects } = await readSettings(userId);
   const out = await modelsOut(userId, now);
@@ -189,7 +252,9 @@ async function newReader(
     ...{ reads: run.id, commit, pullRequest },
     text: textForReader(run, repo, id, commit, specs),
   };
-  return (await addRun(userId, reader)) ? reader : undefined;
+  return (await addRun(userId, reader))
+    ? { ...reader, toldAt: null }
+    : undefined;
 }
 
 /**
@@ -221,8 +286,8 @@ async function withWhoAddedIt(run: Run): Promise<Run> {
  * GitHub, and no button of ours merges it.
  */
 async function askToMerge(run: Run): Promise<void> {
-  const { userId, id, task, commit } = run;
-  const asked = ownersMerge(commit);
+  const { userId, id, task } = run;
+  const asked = ownersMerge(run);
   if (run.lastWords !== asked) {
     await changeRun(run, ["merging"], { lastWords: asked });
   }
@@ -251,7 +316,6 @@ async function merge(noted: Run, now: Date): Promise<string | undefined> {
   const { client, repo, number } = await hubOf(userId, url);
   const ref = { repo, number };
   const pull = await readPull(client, ref);
-  const conflict = "Its pull request has a conflict with the main branch.";
   // The owner's own merge: it has the commit that was read.
   if (pull.state === "MERGED" && pull.head === commit && pull.mergeCommit) {
     await watch(run, pull.mergeCommit, now);
@@ -263,7 +327,10 @@ async function merge(noted: Run, now: Date): Promise<string | undefined> {
     await changeRun(run, ["merging"], { state: "read", commit: null });
     return undefined;
   }
-  if (pull.mergeable === "CONFLICTING") return fail(run, conflict, now);
+  if (pull.mergeable === "CONFLICTING") {
+    await returnConflict(run, commit, now);
+    return undefined;
+  }
   const { verdict } = await checksOf(client, repo, commit);
   // GitHub doesn't know yet whether it can be merged: asking made it find out.
   if (verdict === "running" || pull.mergeable === "UNKNOWN") return undefined;
@@ -315,9 +382,14 @@ async function merge(noted: Run, now: Date): Promise<string | undefined> {
     // Somebody can have merged or closed it meanwhile: the next look reads that too.
     const after = await readPull(client, ref);
     if (after.state !== "OPEN") return undefined;
-    if (after.mergeable === "CONFLICTING") return fail(landing, conflict, now);
+    if (after.mergeable === "CONFLICTING") {
+      if (await changeRun(landing, ["landing"], waits)) {
+        await returnConflict(run, after.head, now);
+      }
+      return undefined;
+    }
     // GitHub also says no right after another merge, and means "not yet". Only the same no twice is a failed try.
-    const no = stamp(commit, error.message, error.preview);
+    const no = withWords(run, stamp(commit, error.message, error.preview));
     if (run.lastWords === no) return fail(landing, error.message, now);
     await changeRun(landing, ["landing"], { ...waits, lastWords: no });
   }
@@ -369,7 +441,8 @@ export async function lookAtMerge(run: Run, now: Date): Promise<void> {
   const answer = await merge(run, now).catch((error: unknown) => error);
   const isError = answer !== undefined && typeof answer !== "string";
   const isRefused =
-    answer instanceof ToolError && answer.code === "unauthorized";
+    answer instanceof ToolError &&
+    (answer.code === "unauthorized" || answer instanceof RepoIsOff);
   const why = isRefused ? answer.message : isError ? undefined : answer;
   const since = now.getTime() - (run.heardAt ?? now).getTime();
   const tells = why !== undefined && since >= HOUR_MS && run.toldAt === null;

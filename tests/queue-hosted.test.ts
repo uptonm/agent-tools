@@ -146,5 +146,7 @@ test("the commands in a worker's text are the CLI's own, with words on several l
   expect(done).toMatchObject({
     ...{ state: "read", pull_request: `https://${PICKED.repo}/pull/4` },
   });
-  expect(JSON.stringify(done.said)).toContain("Never merge it yourself");
+  expect(JSON.stringify(done.said)).toContain(
+    "Never merge the pull request yourself",
+  );
 }, 60_000);

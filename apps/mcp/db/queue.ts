@@ -9,6 +9,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  like,
   or,
   sql,
 } from "drizzle-orm";
@@ -308,17 +309,46 @@ export async function removeRun({ userId, id }: Pick<Run, "userId" | "id">) {
     );
 }
 
-/** A run of this owner's by our own ID. Undefined when there's none, also for somebody else's. */
+/** A run of this owner's by our own ID. With an agent, only a run of its own. */
 export async function findRun(
   userId: string,
   id: string,
+  agentId?: string,
 ): Promise<Run | undefined> {
   // Anything else is nobody's run, such as what the runner calls one.
   if (!UUID.test(id)) return undefined;
   const [row] = await db()
     .select()
     .from(runs)
-    .where(and(eq(runs.userId, userId), eq(runs.id, id)));
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        agentId === undefined ? undefined : eq(runs.agentId, agentId),
+      ),
+    );
+  return row && toRun(row);
+}
+
+/** Saves the first agent that names a run that can still hear from its worker. */
+export async function claimRun(
+  userId: string,
+  id: string,
+  agentId: string,
+): Promise<Run | undefined> {
+  if (!UUID.test(id)) return undefined;
+  const [row] = await db()
+    .update(runs)
+    .set({ agentId })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        isNull(runs.agentId),
+        inArray(runs.state, ["waits", "works", "asks"]),
+      ),
+    )
+    .returning();
   return row && toRun(row);
 }
 
@@ -411,8 +441,10 @@ export async function endPauses(userId: string, plan: string, now: Date) {
 }
 
 /**
- * Which place a run has among those that have or wait for a worker, from 1.
- * Asked right before each start: with more workers than the owner set, it waits.
+ * Which place a run that waits for a worker has, from 1: after all that have
+ * one, and in line with those that wait. A reader goes before a task there,
+ * because what it reads is finished otherwise. Asked right before each start:
+ * with more workers than the owner set, it waits.
  */
 export async function placeOf({
   userId,
@@ -424,8 +456,13 @@ export async function placeOf({
     .where(
       and(
         eq(runs.userId, userId),
-        inArray(runs.state, ["waits", "works"]),
-        sql`(${runs.createdAt}, ${runs.id}) <= (select created_at, id from runs where id = ${id})`,
+        or(
+          eq(runs.state, "works"),
+          and(
+            eq(runs.state, "waits"),
+            sql`(${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <= (select reads is null, created_at, id from runs where id = ${id})`,
+          ),
+        ),
       ),
     );
   return row?.count ?? 0;
@@ -471,19 +508,39 @@ export async function doneByPlan(userId: string): Promise<Map<string, Done>> {
   );
 }
 
+const REQUEST = "request ";
+
+/**
+ * What a run has in `lastWords` while its worker waits for the owner's answer
+ * to a call of its own: the request's ID from Approvals. It only says which
+ * run waits, and lets nobody in.
+ */
+export const waitingFor = (request: string) => `${REQUEST}${request}`;
+
+/** The request that a run waits for. Undefined for one that asked the owner a question, and for one that doesn't wait. */
+export const requestOf = ({
+  state,
+  lastWords,
+}: Pick<Run, "state" | "lastWords">) =>
+  state === "asks" && lastWords?.startsWith(REQUEST)
+    ? lastWords.slice(REQUEST.length)
+    : undefined;
+
 /** What changes in a run. Its words are sealed here, and null empties them. */
 export type RunChange = Partial<
-  Omit<Row, "id" | "userId" | (typeof WORDS)[Words]>
+  Omit<Row, "id" | "userId" | "agentId" | (typeof WORDS)[Words]>
 > & { readonly [What in Exclude<Words, "text">]?: string | null };
 
 /**
  * Changes a run that's still in one of these states, in one step. False, and
- * nothing changed, when it isn't: then somebody else was faster.
+ * nothing changed, when it isn't: then somebody else was faster. With
+ * `lastWords`, it also has to have exactly those still.
  */
 export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
+  lastWords?: string,
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
     ([what, words]) =>
@@ -506,22 +563,30 @@ export async function changeRun(
         eq(runs.userId, userId),
         eq(runs.id, id),
         inArray(runs.state, [...from]),
+        lastWords === undefined ? undefined : eq(runs.lastWords, lastWords),
       ),
     )
     .returning({ id: runs.id });
   return changed.length > 0;
 }
 
-/** The owners with a run that has a worker, or waits for one, for a reader, for its merge, for the main branch or for a revert. */
+/**
+ * The owners with a run that has a worker, or waits for one, for a reader,
+ * for its merge, for the main branch or for a revert. And those with a run
+ * that waits for a request: that one runs out by itself after its time.
+ */
 export async function ownersWithRuns(): Promise<string[]> {
   const rows = await db()
     .selectDistinct({ userId: runs.userId })
     .from(runs)
     .where(
-      inArray(runs.state, [
-        ...(["waits", "works", "read"] as const),
-        ...(["merging", "landing", "merged", "reverting"] as const),
-      ]),
+      or(
+        inArray(runs.state, [
+          ...(["waits", "works", "read"] as const),
+          ...(["merging", "landing", "merged", "reverting"] as const),
+        ]),
+        and(eq(runs.state, "asks"), like(runs.lastWords, `${REQUEST}%`)),
+      ),
     );
   return rows.map(({ userId }) => userId);
 }

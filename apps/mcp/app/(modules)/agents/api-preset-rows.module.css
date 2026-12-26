@@ -1,0 +1,4 @@
+.rows :global(.ls-lrow .ls-trunc) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

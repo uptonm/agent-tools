@@ -7,7 +7,7 @@ import { type Head, type TextToSave, unlessLimited } from "./save-text";
 
 /** A token that can change the files of this one repo and open a pull request there. */
 export const toProposeIn = (repoId: number) => ({
-  repository_ids: [repoId],
+  only: repoId,
   permissions: { contents: "write", pull_requests: "write" },
 });
 

@@ -120,27 +120,17 @@ export function change(
   };
 }
 
-/** What these permissions say about the parts and API groups shown to the owner. */
+/** What these permissions say about the parts shown to the owner. */
 export function onlyFor(
   parts: readonly Part[],
-  { columns, tools, toolVersions, groups }: Permissions,
-  apiServices: readonly string[] = [],
+  { columns, tools }: Permissions,
 ): Permissions {
   const ids = new Set(parts.map(({ id }) => id));
   const names = new Set(
     parts.flatMap(({ tools }) => tools.map(({ name }) => name)),
   );
-  const offered = (name: string) =>
-    apiServices.includes(apiServiceOf(name) ?? "");
-  const apiTools = [...(toolVersions ?? [])].filter(([name]) => offered(name));
-  const apiGroups = [...(groups ?? [])].filter(([group]) =>
-    apiServices.some((service) => group.startsWith(`${service}/`)),
-  );
-  for (const name of tools.keys()) if (offered(name)) names.add(name);
   return {
     columns: new Map([...columns].filter(([id]) => ids.has(id))),
     tools: new Map([...tools].filter(([name]) => names.has(name))),
-    ...(apiTools.length > 0 && { toolVersions: new Map(apiTools) }),
-    ...(apiGroups.length > 0 && { groups: new Map(apiGroups) }),
   };
 }

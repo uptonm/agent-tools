@@ -95,6 +95,7 @@ export const runs = pgTable(
     /** Also what the worker is started with, and what it reports with. */
     id: uuid("id").primaryKey(),
     userId: text("user_id").notNull(),
+    agentId: uuid("agent_id"),
     issueId: text("issue_id").notNull(),
     /** Linear's name for the issue, such as ENG-12. */
     task: text("task").notNull(),

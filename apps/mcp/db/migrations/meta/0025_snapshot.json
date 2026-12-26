@@ -1,5 +1,5 @@
 {
-  "id": "400e3638-6e6c-4dba-99f7-28187e8ac09c",
+  "id": "d4ce21b0-fbc4-4ad6-bd25-d40e5c009e08",
   "prevId": "37a20bbf-cf82-4d29-b36e-ab74cc239b75",
   "version": "7",
   "dialect": "postgresql",
@@ -323,12 +323,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "since": {
-          "name": "since",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -680,6 +674,65 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.connection_picks": {
+      "name": "connection_picks",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "service": {
+          "name": "service",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "picked_at": {
+          "name": "picked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "connection_picks_user_id_service_connections_user_id_service_fk": {
+          "name": "connection_picks_user_id_service_connections_user_id_service_fk",
+          "tableFrom": "connection_picks",
+          "tableTo": "connections",
+          "columnsFrom": ["user_id", "service"],
+          "columnsTo": ["user_id", "service"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "connection_picks_user_id_service_item_id_pk": {
+          "name": "connection_picks_user_id_service_item_id_pk",
+          "columns": ["user_id", "service", "item_id"]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

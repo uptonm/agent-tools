@@ -5,9 +5,10 @@ import { startInProcess } from "./app-in-process";
 import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
-import { REPO } from "./fake-github-data";
+import { REPO, repo } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { callAs } from "./mcp-caller";
+import { switchAllOn } from "./switch-repos-on";
 
 // Writing a file is two tools, so that the one for the default branch can be on
 // Ask while the other one runs. On a real Postgres and a fake GitHub.
@@ -50,6 +51,7 @@ beforeAll(async () => {
   await app.saveConnection(OWNER, "github", {
     installationId: `${installed.id * 10}`,
   });
+  await switchAllOn(database, OWNER);
   await app.changeFields(OWNER, "github", () => ({ defaultRepo: REPO }));
   const returnsTo = "https://agent.example";
   const agent = { clientId: randomUUID(), name: "Muse", returnsTo };
@@ -151,6 +153,27 @@ test("it runs once after the owner's yes, and the next one asks again", async ()
   expect(answer.isError).toBe(false);
   await ask(file());
   expect(written()).toEqual(["main"]);
+});
+
+test("a yes to a call in a repo that was switched off since then writes nothing", async () => {
+  const { id, approve } = await ask(file());
+  await database.query("delete from connection_picks where item_id = $1", [
+    String(repo.id),
+  ]);
+  const off = `${REPO} isn't switched on for Agent Tools.`;
+  const refused = { message: expect.stringContaining(off) };
+  try {
+    // The page can't show it any more, and a press on a page from before doesn't count.
+    const request = await app.readRequest(OWNER, id);
+    if (!request) throw new Error("It's gone.");
+    await expect(app.describeRequest(request)).rejects.toMatchObject(refused);
+    await expect(approve()).rejects.toMatchObject(refused);
+    const { text } = await call(WRITE, file({ branch: "fix/y" }));
+    expect(text).toStartWith(`not_allowed: ${off}`);
+    expect(fake.made).toEqual([]);
+  } finally {
+    await switchAllOn(database, OWNER);
+  }
 });
 
 test("a request from when it was one tool never writes to the default branch, and can be denied", async () => {
