@@ -166,6 +166,13 @@ export async function callTool(
           throw new ToolError("not_allowed", AGENTS_ONLY);
         throw notAllowed(caller, name);
       }
+      if (worker && isSpecTool && typeof run === "string" && !workerRun) {
+        found.tool.check(input);
+        throw new ToolError(
+          "not_found",
+          "This sign-in has no active queue run with that ID. Use your own run's ID for queue work, or leave out --run for an ordinary read.",
+        );
+      }
       tool = found.tool;
       return caller.kind === "agent"
         ? runForAgent(caller, found, workerRunId)

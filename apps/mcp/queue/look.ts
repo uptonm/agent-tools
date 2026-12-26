@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NotSure, ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
-import { askedOf, recoverWaitingWorkerRun } from "../approvals/asked";
+import { askedOf, recoverWorkerApprovals } from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
@@ -228,9 +228,6 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
     asked.workerRunId === null &&
     asked.agentId === run.agentId &&
     WORKER_SPEC_TOOLS.includes(asked.tool);
-  if (!retry && asked?.status === "waiting" && asked.workerRunId === null) {
-    await recoverWaitingWorkerRun(run, request);
-  }
   const text = retry ? retrySpecWithRun(run.id) : answered(asked, request);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
@@ -424,6 +421,7 @@ export async function look(userId: string, now: Date): Promise<void> {
   const isOff = await reposOff(userId);
   for (const listed of await listRuns(userId, now)) {
     try {
+      await recoverWorkerApprovals(listed);
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
       const author = listed.reads && (await findRun(userId, listed.reads));
       const isReading = WITH_A_READER.includes(listed.state);

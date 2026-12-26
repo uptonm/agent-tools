@@ -29,7 +29,7 @@ import {
 import { WORKER_RUN_TOOLS, WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { settings } from "../server/settings";
 import { db } from "./client";
-import { type Run, waitingFor } from "./queue";
+import type { Run } from "./queue";
 import { activity } from "./schema/activity";
 import { agents, pauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
@@ -408,25 +408,24 @@ type SealedCall = Pick<
 >;
 
 function savedWorkerRun(row: SealedCall): string | undefined {
-  // An older spec request has no run in its input. Neither its words nor a
-  // report alone can make it a worker request.
-  if (!row.encryptedInput || !WORKER_RUN_TOOLS.includes(row.tool)) return;
+  if (!row.encryptedInput) return;
   const { run } = Object(open(row, "input", row.encryptedInput));
   if (typeof run === "string" && UUID.test(run)) return run.toLowerCase();
 }
 
-/** Reconnect an older write approval to the run that is still waiting for it. */
-export async function recoverWaitingWorkerRun(
-  { userId, agentId, id: runId }: Pick<Run, "userId" | "agentId" | "id">,
-  request: string,
-): Promise<void> {
-  if (!agentId || !UUID.test(request)) return;
-  const [saved] = await db()
+/** Pending writes saved before 0031 can be recovered for the first day after deployment. */
+export async function recoverWorkerApprovals({
+  userId,
+  agentId,
+  id: runId,
+  state,
+}: Pick<Run, "userId" | "agentId" | "id" | "state">): Promise<void> {
+  if (!agentId || (state !== "works" && state !== "asks")) return;
+  const saved = await db()
     .select({ ...callFields, encryptedInput: approvals.encryptedInput })
     .from(approvals)
     .where(
       and(
-        eq(approvals.id, request),
         eq(approvals.userId, userId),
         eq(approvals.agentId, agentId),
         isNull(approvals.workerRunId),
@@ -434,16 +433,21 @@ export async function recoverWaitingWorkerRun(
         isWaiting,
       ),
     );
-  if (!saved?.encryptedInput || savedWorkerRun(saved) !== runId) return;
+  const matching = saved.filter((call) => savedWorkerRun(call) === runId);
+  if (matching.length === 0) return;
   await db()
     .update(approvals)
     .set({ workerRunId: runId })
     .where(
       and(
-        eq(approvals.id, request),
+        eq(approvals.userId, userId),
+        eq(approvals.agentId, agentId),
         isNull(approvals.workerRunId),
         isWaiting,
-        eq(approvals.encryptedInput, saved.encryptedInput),
+        inArray(
+          approvals.id,
+          matching.map(({ id }) => id),
+        ),
         exists(
           db()
             .select({ id: runs.id })
@@ -453,8 +457,7 @@ export async function recoverWaitingWorkerRun(
                 eq(runs.id, runId),
                 eq(runs.userId, userId),
                 eq(runs.agentId, agentId),
-                eq(runs.state, "asks"),
-                eq(runs.lastWords, waitingFor(request)),
+                inArray(runs.state, ["works", "asks"]),
               ),
             ),
         ),
@@ -489,17 +492,18 @@ export async function findAsked(
       workerRunId,
       encryptedInput: sql<
         string | null
-      >`case when ${forRun !== undefined} and ${workerRunId} is null and ${inArray(approvals.tool, WORKER_RUN_TOOLS)} then ${encryptedInput} end`,
+      >`case when ${forRun !== undefined} and ${workerRunId} is null and ${inArray(approvals.tool, [...WORKER_RUN_TOOLS, ...WORKER_SPEC_TOOLS])} then ${encryptedInput} end`,
     })
     .from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
   if (!row) return undefined;
-  if (
-    forRun !== undefined &&
-    (row.workerRunId || WORKER_RUN_TOOLS.includes(row.tool))
-  ) {
+  if (forRun !== undefined) {
     const run = row.workerRunId ?? savedWorkerRun(row);
-    if (run !== forRun.toLowerCase()) return undefined;
+    if (
+      (run || WORKER_RUN_TOOLS.includes(row.tool)) &&
+      run !== forRun.toLowerCase()
+    )
+      return undefined;
   }
   return {
     status: row.status,

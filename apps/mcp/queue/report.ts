@@ -31,7 +31,14 @@ import { waitingIn } from "./kinds";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
 import { aboutPlan, end, endQuestions, needsOwner, START_PLAN } from "./runs";
-import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
+import {
+  answered,
+  NEVER,
+  NEVER_MAIN,
+  retrySpecWithRun,
+  versionOf,
+} from "./text";
+import { WORKER_SPEC_TOOLS } from "./tool-names";
 
 const NO_WORKER = "The queue has no worker on that run.";
 
@@ -116,6 +123,10 @@ async function waits(context: ToolContext, said: Report): Promise<string> {
     );
   }
   const told = answered(asked, request);
+  if (!asked.workerRunId && WORKER_SPEC_TOOLS.includes(asked.tool)) {
+    const text = told ?? retrySpecWithRun(run.id);
+    return `${text}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
+  }
   if (told) {
     await claimActiveRun(run, calledBy);
     return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
