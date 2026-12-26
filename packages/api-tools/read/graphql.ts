@@ -4,7 +4,7 @@ import type {
   ApiMethod,
 } from "@agent-tools/internal/api";
 import { isSecretName } from "../secret-names";
-import type { Operation } from "./openapi";
+import { type Operation, plainText } from "./openapi";
 
 type Field = {
   name: string;
@@ -374,7 +374,7 @@ function inputOf(
     at,
     type,
     required: arg.required,
-    description: arg.description,
+    description: plainText(arg.description),
     secret: isSecretName(arg.name),
     ...(type === "string" && choices?.length && { choices }),
     ...(type === "array" && { items: inputType(types, inner) }),
@@ -476,7 +476,7 @@ export function readGraphql(source: string): {
         path,
         id: field.name,
         summary: "",
-        description: field.description,
+        description: plainText(field.description),
         tags: [kind],
         inputs: field.args.map((arg) => inputOf(types, arg, at)),
         leavesOut: secrets,

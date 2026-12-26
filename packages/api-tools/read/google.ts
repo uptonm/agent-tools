@@ -4,7 +4,7 @@ import type {
   ApiMethod,
 } from "@agent-tools/internal/api";
 import { isSecretName } from "../secret-names";
-import type { Operation } from "./openapi";
+import { type Operation, plainText } from "./openapi";
 
 type Node = Record<string, unknown>;
 const object = (value: unknown): Node =>
@@ -50,7 +50,7 @@ function inputOf(
     at,
     type,
     required,
-    description: text(schema.description),
+    description: plainText(text(schema.description)),
     secret: isSecretName(name),
     ...(choices.length > 0 && { choices }),
     ...(type === "array" && { items: typeOf(object(schema.items)) }),
@@ -122,8 +122,8 @@ function walk(
         method: http,
         path: path.replace(/\/$/, "") || "/",
         id: text(method.id) || `${http} ${path}`,
-        summary: text(method.description).split(".")[0] ?? "",
-        description: text(method.description),
+        summary: plainText(text(method.description)).split(".")[0] ?? "",
+        description: plainText(text(method.description)),
         tags: [text(method.id).split(".")[0] ?? "google"],
         inputs,
         leavesOut,
