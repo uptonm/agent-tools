@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { seal } from "@agent-tools/internal";
+import { REVIEW_SENT_BACK } from "../../../apps/mcp/queue/routing";
 import {
   MERGE_YOURSELF,
   PLAN_PAUSED,
   READ_TWICE,
 } from "../../../apps/mcp/queue/runs";
-import { stamp } from "../../../apps/mcp/queue/text";
+import { foundByEach, stamp } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
 import { ago, insert, type Place } from "./data";
 
@@ -120,7 +121,8 @@ export async function addRuns(
         reason: "order",
       },
     },
-    question: wrongs.join("\n\n"),
+    last_words: READ_TWICE,
+    question: foundByEach(wrongs.map((report) => ({ report }))),
   });
   for (const [index, report] of wrongs.entries()) {
     await add({
@@ -140,6 +142,8 @@ export async function addRuns(
       },
       asked: `${2 - index} hours`,
       ended_at: ago(`${110 - index * 60} minutes`),
+      told_at: ago(`${110 - index * 60} minutes`),
+      last_words: REVIEW_SENT_BACK,
     });
   }
   await ask(READ_TWICE, read.id, `${read.task} was read twice`);
