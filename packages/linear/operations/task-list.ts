@@ -6,7 +6,8 @@ import { CLOSED } from "./actionable-order";
 
 const RECENT_PER_STATE = 1000;
 
-export const isTaskIdentifier = (text: string) => /^[\w-]+-\d+$/.test(text);
+export const taskIdentifierPrefix = (text: string) =>
+  /^([a-z][a-z0-9]*)-\d+$/i.exec(text)?.[1]?.toLowerCase();
 
 const FIELDS = `
   id identifier title url priority archivedAt trashed
@@ -111,22 +112,18 @@ const byFilter = (
   );
 
 async function search(client: LinearClient, term: string, after?: string) {
-  if (isTaskIdentifier(term)) {
+  if (taskIdentifierPrefix(term)) {
     try {
       const { issue } = await client.query(
         EXACT,
         { id: term.toUpperCase() },
         exactSchema,
       );
-      return {
-        nodes: issue ? [issue] : [],
-        hasMore: false,
-        nextPageToken: undefined,
-      };
+      if (issue)
+        return { nodes: [issue], hasMore: false, nextPageToken: undefined };
     } catch (error) {
       if (!(error instanceof ToolError) || error.code !== "not_found")
         throw error;
-      return { nodes: [], hasMore: false, nextPageToken: undefined };
     }
   }
   return collect(

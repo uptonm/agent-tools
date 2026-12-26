@@ -40,7 +40,10 @@ test("the Tasks list finds older queued issues, parents and workspace search hit
     project,
     title: "Older queued child",
   });
-  const unqueued = makeIssue({ number: 8004, title: "Fix an old sundial" });
+  const unqueued = makeIssue({
+    number: 8004,
+    title: "Fix an old sundial with gpt-6",
+  });
   child.parent = parent;
   queued.parent = parent;
   queued.labels.nodes = [
@@ -48,7 +51,10 @@ test("the Tasks list finds older queued issues, parents and workspace search hit
     { ...label, name: "Hard", parent: { name: "Difficulty" } },
   ];
   const newer = Array.from({ length: 1000 }, (_, index) =>
-    makeIssue({ number: 8100 + index, title: "Recent unrelated task" }),
+    makeIssue({
+      number: 8100 + index,
+      title: index === 0 ? "Recent gpt-6 task" : "Recent unrelated task",
+    }),
   );
   issues.unshift(child, ...newer, parent, queued, unqueued);
   try {
@@ -88,6 +94,10 @@ test("the Tasks list finds older queued issues, parents and workspace search hit
       expect(identifiersIn(result)).toContain(unqueued.identifier);
       expect(result.incomplete).toBe(false);
     }
+    const model = await taskIssues(context(), { find: "gpt-6", queuedIds: [] });
+    expect(model.issues.map(({ title }) => title)).toEqual(
+      expect.arrayContaining([unqueued.title, "Recent gpt-6 task"]),
+    );
   } finally {
     issues.splice(0, newer.length + 4);
   }

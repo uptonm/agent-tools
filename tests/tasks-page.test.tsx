@@ -473,6 +473,7 @@ test("an exact issue search keeps hierarchy and skips similar numbers, titles an
     issue("UPT-350", "Similar number"),
     issue("UPT-359", "Another similar number"),
     issue("UPT-21", "Mentions UPT-35 in the title"),
+    issue("UPT-22", "Switch to gpt-6"),
   ];
   const list = { hasMore: false, issues: [target, ...others] };
   const match = await see(EMPTY, false, { list, find: "uPt-35" });
@@ -489,6 +490,8 @@ test("an exact issue search keeps hierarchy and skips similar numbers, titles an
   const text = await see(EMPTY, false, { list, find: "similar number" });
   expect(text.text).toContain("|Similar number|");
   expect(text.text).toContain("|Another similar number|");
+  const model = await see(EMPTY, false, { list, find: "gpt-6" });
+  expect(model.text).toContain("|Switch to gpt-6|");
   const fallback = await see(IN_USE, false, { find: "eng-5" });
   expect(fallback.text).toContain("|ENG-5|");
 });

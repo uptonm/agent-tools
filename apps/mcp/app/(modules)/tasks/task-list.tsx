@@ -10,10 +10,10 @@ import {
   TextLink,
 } from "@agent-tools/design-kit";
 import {
-  isTaskIdentifier,
   type TaskListCursors,
   type TaskListIssue,
   type TaskListResult,
+  taskIdentifierPrefix,
 } from "@agent-tools/linear/tasks";
 import type { CSSProperties, ReactNode } from "react";
 import type {
@@ -336,7 +336,12 @@ export function TaskList({
   }
 
   const query = find.toLowerCase();
-  const exact = isTaskIdentifier(query);
+  const prefix = taskIdentifierPrefix(query);
+  const exact =
+    prefix !== undefined &&
+    issues.some(
+      ({ identifier }) => taskIdentifierPrefix(identifier) === prefix,
+    );
   const shown = [...groups]
     .toSorted(([a, first], [b, second]) =>
       a === null ? 1 : b === null ? -1 : first.name.localeCompare(second.name),
