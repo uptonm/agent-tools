@@ -103,7 +103,7 @@ details[open] > summary > .caret {
 
 .standing,
 .progress,
-.modelChoice {
+.model {
   display: inline-flex;
   align-items: flex-start;
   gap: var(--space-4);
@@ -111,7 +111,7 @@ details[open] > summary > .caret {
   overflow-wrap: anywhere;
 }
 
-:is(.standing, .modelChoice) > :first-child {
+:is(.standing, .model) > :first-child {
   flex: none;
 }
 
@@ -131,6 +131,13 @@ details[open] > summary > .caret {
 .modelChoice {
   color: var(--text-muted);
   font: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+
+.model {
+  max-width: 100%;
+  align-items: center;
+  vertical-align: bottom;
 }
 
 .type {

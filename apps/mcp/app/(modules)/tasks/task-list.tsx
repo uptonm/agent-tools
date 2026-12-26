@@ -188,25 +188,28 @@ const reasons = {
   retry: "different provider for the retry",
 };
 
+export function TaskModel({ model }: { model: string }) {
+  return (
+    <span className={styles.model}>
+      <ProviderMark provider={providerOf(modelProvider(model))} />
+      <Name text={model} />
+    </span>
+  );
+}
+
 function ModelChoices({ builder, reviewer }: RowStatus) {
   return (
     <>
       {builder && (
         <span className={styles.modelChoice}>
-          <ProviderMark provider={providerOf(modelProvider(builder.model))} />
-          <span>
-            {builder.pool} builder · <Name text={builder.model} /> ·{" "}
-            {reasons[builder.reason]}
-          </span>
+          {builder.pool} builder · <TaskModel model={builder.model} /> ·{" "}
+          {reasons[builder.reason]}
         </span>
       )}
       {reviewer && (
         <span className={styles.modelChoice}>
-          <ProviderMark provider={providerOf(modelProvider(reviewer.model))} />
-          <span>
-            {reviewer.pool} reviewer · <Name text={reviewer.model} /> ·{" "}
-            {reasons[reviewer.reason]}
-          </span>
+          {reviewer.pool} reviewer · <TaskModel model={reviewer.model} /> ·{" "}
+          {reasons[reviewer.reason]}
         </span>
       )}
     </>
@@ -563,7 +566,6 @@ export function TaskList({
               name="find"
               defaultValue={find}
               maxLength={MAX_TASK_SEARCH}
-              enterKeyHint="search"
               suffix={
                 <>
                   {find && (

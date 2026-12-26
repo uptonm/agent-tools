@@ -40,6 +40,7 @@ import {
   LinearNumber,
   MachineNames,
   TaskList,
+  TaskModel,
   tasksAddress,
 } from "./task-list";
 import type { Filter } from "./task-tree";
@@ -173,7 +174,7 @@ function RunRow({
             ) : state === "cordoned" ? (
               <CordonedDestinations machines={run.cordonedMachines} />
             ) : (
-              <Name text={model} />
+              <TaskModel model={model} />
             )}
             {" · "}
             {ago(since).toLowerCase()}
