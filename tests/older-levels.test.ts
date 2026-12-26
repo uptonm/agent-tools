@@ -277,7 +277,7 @@ test.each([...LEVELS])("a preset that had %p has the same", async (level) => {
   const preset = await app.findPreset(OWNER, id);
   if (!preset) throw new Error("No such preset.");
   expectSame(preset.permissions, level);
-  // Messages and Tasks came after it, and are off in it.
+  // Permission rows added after this preset are off in it.
   expect(preset.newer).toEqual(OWN_PARTS);
 });
 

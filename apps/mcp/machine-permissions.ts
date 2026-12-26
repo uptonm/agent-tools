@@ -68,7 +68,8 @@ export const machineToolboxes: readonly OwnToolbox[] = [
     about: "Graphite stacks and pull requests in the calling CLI's repository",
     icon: "branch",
     readsShow: "branches, changes and pull requests on the calling machine",
-    writesChange: "the calling machine's repository and its pull requests",
+    writesChange:
+      "local repositories, pull requests and the Graphite installation",
     access: "off",
     tools: permissionTools.filter(({ name }) => name.startsWith("graphite_")),
   },
@@ -78,7 +79,7 @@ export const machineToolboxes: readonly OwnToolbox[] = [
     about: "speech synthesis and voices on the machine running the CLI",
     icon: "message",
     writesChange:
-      "what plays on the calling machine or its selected audio output",
+      "local speech playback, audio streaming and speech engine data",
     access: "off",
     tools: permissionTools.filter(({ name }) => name.startsWith("tts_")),
   },

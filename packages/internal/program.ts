@@ -33,6 +33,8 @@ export async function runProgram(
     : undefined;
   const out = directory && Bun.file(join(directory, "out"));
   const err = directory && Bun.file(join(directory, "err"));
+  const readPipe = (stream: ReadableStream | number) =>
+    new Response(typeof stream === "number" ? null : stream).text();
   try {
     const child = Bun.spawn([program, ...args], {
       stdin: Buffer.from(stdin),
@@ -41,22 +43,20 @@ export async function runProgram(
       timeout: timeoutSeconds * 1_000,
       killSignal: "SIGKILL",
     });
-    const fromPipes = directory
-      ? Promise.resolve(["", ""])
-      : Promise.all([
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-        ]);
-    const exitCode = await child.exited;
+    const output =
+      out && err
+        ? child.exited.then(() => Promise.all([out.text(), err.text()]))
+        : Promise.all([readPipe(child.stdout), readPipe(child.stderr)]);
+    const [exitCode, [stdout, stderr]] = await Promise.all([
+      child.exited,
+      output,
+    ]);
     if (child.signalCode) {
       throw new ToolError(
         "upstream",
         `${program} was stopped. It gets ${timeoutSeconds} seconds.`,
       );
     }
-    const [stdout, stderr] = await (out && err
-      ? Promise.all([out.text(), err.text()])
-      : fromPipes);
     return { exitCode, stdout, stderr };
   } finally {
     if (directory) await rm(directory, { recursive: true, force: true });
