@@ -50,7 +50,7 @@ The queue builds most of this. So the question for each part is: does the queue 
 | 5   | **Identity,** and a security check: **built**    | Gives an agent on a machine a sign-in of its own, so Off holds there too. Guards T3 Code's machine with one press, and then nothing there counts as him | [CLI identities](specs/cli-identities.md)                      |
 | 6   | The queue runs without him watching              | Says yes to a plan, and only hears when something needs him. There's nothing to build for it: it takes 5                                                | [tasks](specs/tasks.md)                                        |
 
-**In between: a tool for everything that a service's API can do,** for every connector. All of the new ones start Off for every agent, and they're only there through MCP, because Off doesn't hold on the CLI for a sign-in that counts as him. So Graphite and text to speech, which run only there, get theirs after 5. First comes what all of them share, and then one connector after the other. [A list for each connector](research/README.md) says what's there and what's missing.
+**In between: a tool for everything that a service's API can do,** for every connector. All of the new ones start Off for every agent, and they're only there through MCP, because Off doesn't hold on the CLI for a sign-in that counts as him. So Graphite and text to speech, which run only there, get theirs after 5. First comes the ground that all of them share. The connectors are built on it in parallel, and each one rebases onto the ground when that lands. [A list for each connector](research/README.md) says what's there and what's missing.
 
 After 4, Mike says what's off. That may change everything below it. After 6, nobody builds by hand any more.
 
