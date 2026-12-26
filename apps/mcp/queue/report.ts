@@ -4,6 +4,7 @@ import { askedOf } from "../approvals/asked";
 import {
   approvals,
   approve,
+  changeApprovedRun,
   changeRun,
   changeRunWith,
   claimRun,
@@ -14,6 +15,7 @@ import {
   type Run,
   raiseRunLabels,
   readSettings,
+  runIsApproved,
   waitingFor,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
@@ -175,6 +177,7 @@ export async function report(
   const { userId, issueId } = run;
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
+  const withdrawn = is === "done" && !(await runIsApproved(run));
   if (pullRequest !== undefined && !(repo && isIn(repo, pullRequest))) {
     throw new ToolError(
       "invalid_input",
@@ -186,9 +189,21 @@ export async function report(
   const named = pullRequest ?? run.pullRequest ?? undefined;
   const earlier =
     is === "done" && named === undefined
-      ? await earlierPullOf(userId, issueId, repo)
+      ? await earlierPullOf(userId, issueId, withdrawn ? undefined : repo)
       : undefined;
   const candidate = named ?? earlier;
+  const stopWithPull = async (url: string) => {
+    await end(
+      run,
+      "stopped",
+      new Date(),
+      { report: words, pullRequest: url },
+      HEARD,
+    );
+    lookSoon(userId);
+    return "Noted. The approval was taken back. You can stop now.";
+  };
+  if (withdrawn && candidate) return stopWithPull(candidate);
   // One that the queue merged for this task before, and took back: merged as it is, it would count as done.
   const before =
     is === "done" && candidate ? await endedRuns(userId, issueId) : [];
@@ -233,7 +248,13 @@ export async function report(
       state,
       ...(is === "failed" && { lastWords: REPORTED_FAILED }),
     } as const;
-    if (!(await changeRun(run, HEARD, reported))) {
+    const saved =
+      state === "read"
+        ? await changeApprovedRun(run, HEARD, reported)
+        : await changeRun(run, HEARD, reported);
+    if (!saved) {
+      if (merges && state === "read" && !(await runIsApproved(run)))
+        return stopWithPull(merges);
       throw new ToolError("not_found", NO_WORKER);
     }
     if (state === "reported") {

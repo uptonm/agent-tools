@@ -8,6 +8,7 @@ import {
   endPauses,
   failedTries,
   findRun,
+  leavePlan,
   listRuns,
   type ModelChoice,
   modelsOut,
@@ -17,7 +18,6 @@ import {
   readSettings,
   saveSettings,
   stopTaskRun,
-  takeBackPlan,
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { refuseOff, repoPath, reposOff } from "./github";
@@ -341,20 +341,24 @@ const STOPPABLE = OPEN.filter(
 export async function stopRun(userId: string, id: string): Promise<void> {
   const run = await findRun(userId, id);
   if (!run || run.endedAt !== null) return;
+  await stopOpenRun(run, STOPPABLE, new Date());
+}
+
+async function stopOpenRun(run: Run, from: readonly RunState[], now: Date) {
   const needsCleanup = await stopTaskRun(
     run,
-    new Date(),
-    STOPPABLE,
+    now,
+    from,
     async (author, reader, handoff) => {
-      const workers = workersOf(userId);
+      const workers = workersOf(run.userId);
       // When this fails, nobody knows. The next look sees whether it still runs.
       if (reader?.workerRun) await workers.stop(reader.workerRun);
       if (handoff) return;
       if (author.workerRun) await workers.stop(author.workerRun);
-      await putBack(userId, author.issueId);
+      await putBack(run.userId, author.issueId);
     },
   );
-  if (needsCleanup) lookSoon(userId);
+  if (needsCleanup) lookSoon(run.userId);
 }
 
 /**
@@ -397,10 +401,7 @@ export const set = {
    * offer to put it back. A yes that's being carried out still goes on.
    */
   async unpick(userId: string, id: string) {
-    await changeSettings(userId, ({ projects }) => ({
-      projects: projects.filter((picked) => picked.id !== id),
-    }));
-    await takeBackPlan(userId, id);
+    await leavePlan(userId, id);
     await endRequests(userId, id);
     const now = new Date();
     // Its request in Approvals shows nothing after this, and ends.
@@ -408,7 +409,8 @@ export const set = {
     for (const run of await listRuns(userId, now)) {
       if (run.plan === id && NO_WORKER.includes(run.state)) {
         // From any of them: a look can move it from one to the next meanwhile.
-        await end(run, "stopped", now, {}, NO_WORKER);
+        if (run.reads) await end(run, "stopped", now, {}, NO_WORKER);
+        else await stopOpenRun(run, NO_WORKER, now);
       }
     }
   },

@@ -237,24 +237,16 @@ export async function startPlan(
   });
 }
 
-/** Takes every yes of a plan back: the owner took it out of the queue. */
-export async function takeBackPlan(userId: string, plan: string) {
-  await db()
-    .delete(tasks)
-    .where(and(eq(tasks.userId, userId), eq(tasks.plan, plan)));
-}
-
 /**
- * Takes a plan out of the queue because it's finished, with every yes that's
- * left of it, as when the owner takes it out. False, and nothing changed, when
- * it isn't in the queue any more, or a yes for it came since `since`: then
+ * Takes a plan and every yes it has out together. When checking for a finished
+ * plan, pass `since`: a yes that came later keeps it in the queue. Then
  * there's something new to do. The settings' row is held, as a yes that
  * starts a plan holds it, so one of the two sees what the other did.
  */
 export async function leavePlan(
   userId: string,
   plan: string,
-  since: Date,
+  since?: Date,
 ): Promise<boolean> {
   return db().transaction(async (transaction) => {
     const [saved] = await transaction
@@ -264,12 +256,14 @@ export async function leavePlan(
       .for("update");
     if (!saved?.projects.some(({ id }) => id === plan)) return false;
     const ofPlan = and(eq(tasks.userId, userId), eq(tasks.plan, plan));
-    const [fresh] = await transaction
-      .select({ issueId: tasks.issueId })
-      .from(tasks)
-      .where(and(ofPlan, gte(tasks.approvedAt, since)))
-      .limit(1);
-    if (fresh) return false;
+    if (since !== undefined) {
+      const [fresh] = await transaction
+        .select({ issueId: tasks.issueId })
+        .from(tasks)
+        .where(and(ofPlan, gte(tasks.approvedAt, since)))
+        .limit(1);
+      if (fresh) return false;
+    }
     await transaction
       .update(queueSettings)
       .set({ projects: saved.projects.filter(({ id }) => id !== plan) })
@@ -628,8 +622,8 @@ export async function finishHandoff(
   });
 }
 
-/** Preparation can race a raise. The actual launch and the raise cannot. */
-export async function dispatchBuilder(
+/** Serialize actual launch per reservation, for builders and readers. */
+export async function dispatchRun(
   { userId, id, version }: Pick<Run, "userId" | "id" | "version">,
   launch: () => Promise<string>,
 ): Promise<string | undefined> {
@@ -643,12 +637,51 @@ export async function dispatchBuilder(
           eq(runs.id, id),
           eq(runs.version, version),
           eq(runs.state, "waits"),
-          isNull(runs.reads),
           isNotNull(runs.startedAt),
         ),
       )
       .for("update");
     return ready ? launch() : undefined;
+  });
+}
+
+const approvalForRun = ({
+  userId,
+  issueId,
+  version,
+}: Pick<Run, "userId" | "issueId" | "version">) =>
+  and(
+    eq(tasks.userId, userId),
+    eq(tasks.issueId, issueId),
+    eq(tasks.version, version),
+  );
+
+/** Re-picking a project does not restore a running task's withdrawn approval. */
+export async function runIsApproved(
+  run: Pick<Run, "userId" | "issueId" | "version">,
+) {
+  const [yes] = await db()
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(approvalForRun(run));
+  return yes !== undefined;
+}
+
+/** Either the approved transition wins the task lock, or withdrawal does. */
+export async function changeApprovedRun(
+  run: Pick<Run, "userId" | "id" | "issueId" | "version">,
+  from: readonly RunState[],
+  change: RunChange,
+) {
+  return db().transaction(async (transaction) => {
+    const [yes] = await transaction
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(approvalForRun(run))
+      .for("update");
+    return (
+      yes !== undefined && changeRun(run, from, change, undefined, transaction)
+    );
   });
 }
 

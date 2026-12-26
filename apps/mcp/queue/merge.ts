@@ -14,12 +14,14 @@ import { readPause } from "../db/pause";
 import {
   addRun,
   approvals,
+  changeApprovedRun,
   changeRun,
   listRuns,
   type NewRun,
   type Run,
   readersOf,
   readSettings,
+  runIsApproved,
   type Stops,
   takeBack,
 } from "../db/queue";
@@ -211,7 +213,10 @@ export async function lookAtRead(
   const { userId, pullRequest } = run;
   const { projects } = await readSettings(userId);
   // Its plan was taken out while its worker was still on it. Nothing of such a plan is read or merged.
-  if (!projects.some(({ id }) => id === run.plan)) {
+  if (
+    !projects.some(({ id }) => id === run.plan) ||
+    !(await runIsApproved(run))
+  ) {
     await end(run, "stopped", now);
     return undefined;
   }
@@ -350,6 +355,10 @@ async function askToMerge(run: Run): Promise<void> {
  * that stays so until the owner does something.
  */
 async function merge(noted: Run, now: Date): Promise<string | undefined> {
+  if (!(await runIsApproved(noted))) {
+    await end(noted, "stopped", now);
+    return undefined;
+  }
   const run = await withWhoAddedIt(noted);
   const { userId, pullRequest: url, commit } = run;
   if (!url || !commit) return undefined;
@@ -413,7 +422,7 @@ async function merge(noted: Run, now: Date): Promise<string | undefined> {
   // Pause once more, right before the merge: several calls to GitHub lie behind.
   if (isBusy || (await isHeld(userId, run.plan))) return undefined;
   const lands = { state: "landing", heardAt: new Date() } as const;
-  if (!(await changeRun(run, ["merging"], lands))) return undefined;
+  if (!(await changeApprovedRun(run, ["merging"], lands))) return undefined;
   const landing = { ...run, ...lands };
   try {
     const title = titleOf(run, number);

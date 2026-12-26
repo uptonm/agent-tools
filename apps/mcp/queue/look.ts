@@ -13,7 +13,7 @@ import {
   approvals,
   changeRun,
   claimHandoffNotice,
-  dispatchBuilder,
+  dispatchRun,
   doneByPlan,
   endedRuns,
   findRun,
@@ -43,7 +43,7 @@ import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
 import { earlierPullOf, repoOf, reposOff } from "./github";
-import { pickupLabels, poolsOf } from "./labels";
+import { pickupLabels } from "./labels";
 import { type PlanIssue, putBack, readIssues, start } from "./linear";
 import {
   askToGoOn,
@@ -55,12 +55,7 @@ import {
 } from "./merge";
 import { patience } from "./patience";
 import { modelPools } from "./pools";
-import {
-  builderNeedsHandoff,
-  pickBuilder,
-  routingInputs,
-  routingOfRun,
-} from "./routing";
+import { builderNeedsHandoff, pickBuilder, routingInputs } from "./routing";
 import {
   CLEAR_NO,
   end,
@@ -77,7 +72,7 @@ import {
   unreviewedReportOf,
   writeWorker,
 } from "./runs";
-import { eligibleInPool, type SelectionInputs } from "./selection";
+import type { SelectionInputs } from "./selection";
 import { noteOnSpecs } from "./specs";
 import {
   answered,
@@ -197,16 +192,14 @@ async function send(
     await releaseHandoff(run, now);
     return "released";
   }
-  const dispatch = run.reads
-    ? undefined
-    : async (launch: () => Promise<string>) => {
-        const worker = await dispatchBuilder(run, launch);
-        if (worker === undefined) throw LAUNCH_RELEASED;
-        return worker;
-      };
+  const dispatch = async (launch: () => Promise<string>) => {
+    const worker = await dispatchRun(run, launch);
+    if (worker === undefined) throw LAUNCH_RELEASED;
+    return worker;
+  };
   const workerRun = await workers.start(job, dispatch).catch(async (error) => {
     if (error === LAUNCH_RELEASED) {
-      await releaseHandoff(run, now);
+      if (!run.reads) await releaseHandoff(run, now);
       return undefined;
     }
     if (error instanceof ToolError && error.code === "rate_limited") {
@@ -469,7 +462,6 @@ async function begin(
     }
     // Only a run that Linear knows of gets a worker.
     if (!(await changeRun(run, ["waits", "handoff"], { startedAt: now }))) {
-      await putBack(userId, issue.id);
       return "passed";
     }
     // It has its place, and the next look sends it again.
@@ -663,8 +655,7 @@ export async function look(userId: string, now: Date): Promise<void> {
       // A reader only starts once its author's pull request has been checked.
       if (run.state !== "waits" || run.reads) continue;
       if (run.startedAt) {
-        const { builderPool } = poolsOf(routingOfRun(run));
-        if (!run.routing && !eligibleInPool(run.model, builderPool)) {
+        if (!run.routing) {
           // An older reservation may have launched before its reply was lost.
           // Recover it only for cleanup, then let pickup read the current labels.
           if (

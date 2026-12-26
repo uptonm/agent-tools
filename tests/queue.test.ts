@@ -16,6 +16,7 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
+import { t3CodeWorkers } from "@agent-tools/t3-code/workers";
 import type { Pool } from "pg";
 import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
@@ -57,6 +58,7 @@ import {
   states,
   taskLabels,
 } from "./fake-linear-data";
+import { serveFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
 import {
   ASTRA,
   HAIKU,
@@ -2119,6 +2121,8 @@ test.each([
   "after a failed replacement",
   "after a failed replacement names a newer PR",
   "after its plan is removed",
+  "after its plan is removed and picked again",
+  "after its plan is removed and picked in another repo",
 ] as const)(
   "a Sensitive replacement keeps the inherited PR and owner's answer %s",
   async (when) => {
@@ -2183,8 +2187,17 @@ test.each([
     const builder = await runOf(task);
     expect(builder.text).toContain(`Its pull request: ${url}`);
     if (retried) expect(builder.id).not.toBe(replacement.id);
-    const removed = when === "after its plan is removed";
+    const removed = when.startsWith("after its plan");
     if (removed) await app.set.unpick(OWNER, PICKED.id);
+    if (when.includes("picked")) {
+      await app.saveSettings(OWNER, {
+        projects: [
+          when.endsWith("another repo")
+            ? { ...PICKED, repo: "github.com/octo/other" }
+            : PICKED,
+        ],
+      });
+    }
     commits[superseded ? FOURTH : HEAD] = PASSED;
     ok(await report(REPORT, { run: builder.id, is: "done", words: "Fixed." }));
     if (removed) {
@@ -3522,7 +3535,67 @@ test("a run only gets a worker once Linear knows that it started", async () => {
   expect(stateOf(fence)).toBe("unstarted");
 });
 
-test("Stop keeps a reservation until its first move in Linear has finished", async () => {
+test.each(["Stop", "Removing the plan"] as const)(
+  "%s keeps a reservation until its first move in Linear has finished",
+  async (action) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    await app.saveSettings(OWNER, { models: [HAIKU, SOL] });
+    const moving = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<void>();
+    during.UpdateIssue = async () => {
+      delete during.UpdateIssue;
+      moving.resolve();
+      await reply.promise;
+    };
+    const first = app.look(OWNER, new Date());
+    try {
+      await moving.promise;
+      const old = await runOf(task);
+      expect(old).toMatchObject({
+        model: HAIKU,
+        state: "waits",
+        startedAt: null,
+      });
+      if (action === "Stop") await app.stopRun(OWNER, old.id);
+      else {
+        await app.set.unpick(OWNER, PICKED.id);
+        await app.saveSettings(OWNER, { projects: [PICKED] });
+      }
+      task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+      await look();
+      expect(await statesOf()).toEqual(["handoff"]);
+      expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+      await expect(app.askToStart(OWNER, OWNERS, PICKED.id)).rejects.toThrow(
+        "No task of that plan waits",
+      );
+      expect(jobs()).toEqual([]);
+    } finally {
+      reply.resolve();
+      await first;
+    }
+    expect(stateOf(task)).toBe("unstarted");
+    expect(await startPlan()).toBe("done");
+    const replacement = await runOf(task);
+    expect(replacement).toMatchObject({ state: "works", model: SOL });
+    expect(stateOf(task)).toBe("started");
+    expect(jobs()).toHaveLength(1);
+    const report = await machine();
+    ok(
+      await report(REPORT, { run: replacement.id, is: "done", words: "Done." }),
+    );
+    expect(stateOf(task)).toBe("completed");
+  },
+);
+
+test("removing the plan stops a recovered old worker before a reapproved builder starts", async () => {
   const offered = await pretend.workers.models();
   pretend.workers.models = async () => [
     ...offered,
@@ -3530,47 +3603,34 @@ test("Stop keeps a reservation until its first move in Linear has finished", asy
   ];
   const task = issue("Paint the gate");
   task.labels = { nodes: [taskLabels.light] };
-  await app.saveSettings(OWNER, { models: [] });
-  expect(await startPlan()).toBe("done");
   await app.saveSettings(OWNER, { models: [HAIKU, SOL] });
-  const moving = Promise.withResolvers<void>();
-  const reply = Promise.withResolvers<void>();
-  during.UpdateIssue = async () => {
-    delete during.UpdateIssue;
-    moving.resolve();
-    await reply.promise;
-  };
-  const first = app.look(OWNER, new Date());
-  try {
-    await moving.promise;
-    const old = await runOf(task);
-    expect(old).toMatchObject({
-      model: HAIKU,
-      state: "waits",
-      startedAt: null,
-    });
-    await app.stopRun(OWNER, old.id);
-    task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
-    await look();
-    expect(await statesOf()).toEqual(["handoff"]);
-    expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
-    await expect(app.askToStart(OWNER, OWNERS, PICKED.id)).rejects.toThrow(
-      "No task of that plan waits",
-    );
-    expect(jobs()).toEqual([]);
-  } finally {
-    reply.resolve();
-    await first;
-  }
-  expect(stateOf(task)).toBe("unstarted");
+  pretend.state.losesAnswers = true;
   expect(await startPlan()).toBe("done");
-  const replacement = await runOf(task);
-  expect(replacement).toMatchObject({ state: "works", model: SOL });
-  expect(stateOf(task)).toBe("started");
+  pretend.state.losesAnswers = false;
+  const old = await runOf(task);
+  expect(old).toMatchObject({ model: HAIKU, state: "waits", workerRun: null });
+  await app.set.unpick(OWNER, PICKED.id);
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { projects: [PICKED] });
+  await expect(app.askToStart(OWNER, OWNERS, PICKED.id)).rejects.toThrow(
+    "No task of that plan waits",
+  );
+  expect(await statesOf()).toEqual(["handoff"]);
   expect(jobs()).toHaveLength(1);
-  const report = await machine();
-  ok(await report(REPORT, { run: replacement.id, is: "done", words: "Done." }));
-  expect(stateOf(task)).toBe("completed");
+
+  await look(6 * MINUTE);
+  expect(pretend.state.runs.get(`run-${old.id}`)?.state).toBe("stopped");
+  expect(await startPlan()).toBe("done");
+  expect((await runOf(task)).routing).toMatchObject({
+    risk: "Sensitive",
+    choice: { pool: "Standard", model: SOL },
+  });
+  expect(
+    [...pretend.state.runs.values()]
+      .filter(({ state }) => state === "works")
+      .map(({ job }) => job.model),
+  ).toEqual([SOL]);
+  expect(stateOf(task)).toBe("started");
 });
 
 test("Stop cleans up a reservation whose first Linear reply never arrived", async () => {
@@ -4053,6 +4113,8 @@ test("a plan that's taken out keeps no yes, ends its runs without a worker, and 
   expect(await statesOf()).toEqual(["works", "waits"]);
   await app.set.unpick(OWNER, launch.id);
   expect((await app.approvals(OWNER)).size).toBe(0);
+  expect(await statesOf()).toEqual(["works", "handoff"]);
+  await look(6 * MINUTE);
   expect(await statesOf()).toEqual(["works", "stopped"]);
   expect([gate, fence, yard].map(stateOf)).toEqual([
     ...["started", "unstarted"],
@@ -6535,16 +6597,131 @@ test("a pending PR from an older builder gets a Sensitive review after the upgra
   expect((await runOf(task)).state).toBe("merged");
 });
 
-test.each([false, true])(
-  "an older Light reservation is replaced from the current pool (old thread exists: %s)",
-  async (launched) => {
+test("two looks dispatch one waiting Sensitive reader across renewed sign-ins", async () => {
+  const task = issue("Fix permissions on the gate");
+  await app.saveSettings(OWNER, { models: [SOL, OPUS] });
+  expect(await startPlan()).toBe("done");
+  const author = await runOf(task);
+  expect(author.model).toBe(SOL);
+  await app.pauseAgents(OWNER);
+  const report = await machine();
+  ok(
+    await report(REPORT, {
+      run: author.id,
+      is: "done",
+      words: "Ready.",
+      pullRequest: pull(3),
+    }),
+  );
+  const reader = await readerOf(task);
+  expect(reader.state).toBe("waits");
+  await app.resumeAgents(OWNER);
+
+  const fakeT3 = serveFakeT3Code();
+  const t3Origin = new URL(T3_CODE_ADDRESS).origin;
+  const beforeFetch = globalThis.fetch;
+  globalThis.fetch = ((input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    return url.origin === t3Origin
+      ? answering(
+          new Request(new URL(url.pathname + url.search, fakeT3.url), request),
+        )
+      : beforeFetch(input, init);
+  }) as typeof fetch;
+  const signedIn = () => {
+    const accessToken = fakeT3.signIn();
+    return t3CodeWorkers({
+      userId: OWNER,
+      keys: { read: async () => ({ address: T3_CODE_ADDRESS, accessToken }) },
+    });
+  };
+  const gates = [0, 1].map(() => ({
+    client: signedIn(),
+    ready: Promise.withResolvers<void>(),
+    go: Promise.withResolvers<void>(),
+  }));
+  const recovering = signedIn();
+  const { start } = pretend.workers;
+  pretend.workers.start = async (job, dispatch) => {
+    if (job.requestId !== reader.id) return start(job, dispatch);
+    const gate = gates.shift();
+    const scratch = { ...job, repo: undefined };
+    if (!gate) return recovering.start(scratch, dispatch);
+    return gate.client.start(scratch, async (launch) => {
+      gate.ready.resolve();
+      await gate.go.promise;
+      return dispatch ? dispatch(launch) : launch();
+    });
+  };
+  const launching = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<void>();
+  fakeT3.state.instead = async (_, request) => {
+    if (request.headers.get("mcp-name") !== "t3_thread_launch")
+      return undefined;
+    launching.resolve();
+    await reply.promise;
+    return undefined;
+  };
+  const initialCount = fakeT3.state.threads.length;
+  const [firstGate, secondGate] = gates;
+  if (!firstGate || !secondGate)
+    throw new Error("Expected two dispatch gates.");
+  const first = app.look(OWNER, new Date());
+  let second: Promise<void> | undefined;
+  try {
+    await firstGate.ready.promise;
+    second = app.look(OWNER, new Date());
+    await secondGate.ready.promise;
+    expect(fakeT3.state.threads).toHaveLength(initialCount);
+    fakeT3.state.losesAnswers = true;
+    firstGate.go.resolve();
+    await launching.promise;
+    secondGate.go.resolve();
+    await locked(1);
+    expect(fakeT3.state.threads).toHaveLength(initialCount);
+    reply.resolve();
+    await Promise.all([first, second]);
+    fakeT3.state.losesAnswers = false;
+    expect((await readerOf(task)).state).toBe("waits");
+    await look();
+    const [thread] = fakeT3.state.threads.slice(initialCount);
+    expect(thread?.status).toBe("running");
+    expect(fakeT3.state.threads).toHaveLength(initialCount + 1);
+    expect(
+      fakeT3.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+    ).toHaveLength(1);
+    expect(await readerOf(task)).toMatchObject({
+      id: reader.id,
+      state: "works",
+      workerRun: expect.stringContaining(thread?.id ?? "missing"),
+    });
+  } finally {
+    firstGate.go.resolve();
+    secondGate.go.resolve();
+    reply.resolve();
+    await Promise.allSettled([first, second]);
+    globalThis.fetch = beforeFetch;
+    await fakeT3.stop();
+  }
+});
+
+test.each([
+  ["Light without a thread", "Light", HAIKU, false, "Standard", SOL, OPUS],
+  ["Light with a thread", "Light", HAIKU, true, "Standard", SOL, OPUS],
+  ["Hard with an old Standard model", "Hard", SOL, false, "Hard", OPUS, ASTRA],
+] as const)(
+  "an older reservation for %s is replaced from the current pool",
+  async (_, difficulty, oldModel, launched, pool, model, reviewer) => {
     const offered = await pretend.workers.models();
     pretend.workers.models = async () => [
       ...offered,
       { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
     ];
     const task = issue("Fix permissions on the gate");
-    task.labels = { nodes: [taskLabels.light] };
+    task.labels = {
+      nodes: [difficulty === "Hard" ? taskLabels.hard : taskLabels.light],
+    };
     await app.saveSettings(OWNER, { models: [] });
     expect(await startPlan()).toBe("done");
     const yes = (await app.approvals(OWNER)).get(task.id);
@@ -6555,7 +6732,7 @@ test.each([false, true])(
     const id = randomUUID();
     const job = {
       requestId: id,
-      model: HAIKU,
+      model: oldModel,
       text: "The previous queue's launch.",
     };
     expect(
@@ -6572,7 +6749,7 @@ test.each([false, true])(
       }),
     ).toBe(true);
     task.state = states[2] ?? todo;
-    await app.saveSettings(OWNER, { models: [HAIKU, SOL, OPUS] });
+    await app.saveSettings(OWNER, { models: [HAIKU, SOL, OPUS, ASTRA] });
     if (launched) {
       await pretend.workers.start(job);
       const stop = pretend.workers.stop;
@@ -6588,14 +6765,14 @@ test.each([false, true])(
     expect(await statesOf()).toEqual(["stopped", "works"]);
     const builder = await runOf(task);
     expect(builder.routing).toMatchObject({
-      difficulty: "Light",
+      difficulty,
       risk: "Sensitive",
       raisedByScan: true,
-      choice: { pool: "Standard", model: SOL },
+      choice: { pool, model },
     });
     expect(
       [...pretend.state.runs.values()]
-        .filter(({ job }) => job.model === HAIKU)
+        .filter(({ job }) => job.model === oldModel)
         .map(({ state }) => state),
     ).toEqual(launched ? ["stopped"] : []);
     const report = await machine();
@@ -6609,7 +6786,77 @@ test.each([false, true])(
     );
     expect((await readerOf(task)).routing?.choice).toMatchObject({
       pool: "Sensitive",
-      model: OPUS,
+      model: reviewer,
+    });
+  },
+);
+
+test.each(["findings", "a conflict"] as const)(
+  "a builder already launched before routing keeps its model when it receives %s",
+  async (what) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Fix permissions on the gate");
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    const yes = (await app.approvals(OWNER)).get(task.id);
+    if (!yes) throw new Error("The task has no approval.");
+    const id = randomUUID();
+    const job = {
+      requestId: id,
+      model: HAIKU,
+      text: `${task.identifier} ${task.title}`,
+    };
+    expect(
+      await app.addRun(OWNER, {
+        id,
+        issueId: task.id,
+        task: task.identifier,
+        plan: PICKED.id,
+        attempt: 1,
+        model: job.model,
+        text: job.text,
+        version: yes.version,
+        startedAt: new Date(),
+      }),
+    ).toBe(true);
+    const workerRun = await pretend.workers.start(job);
+    await app.changeRun({ userId: OWNER, id }, ["waits"], {
+      state: "works",
+      workerRun,
+    });
+    task.state = states[2] ?? todo;
+    await app.saveSettings(OWNER, { models: [HAIKU, SOL, ASTRA] });
+    if (what === "a conflict") pr(3).mergeable = "CONFLICTING";
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    if (what === "findings") {
+      const reader = await readerOf(task);
+      expect(reader.routing?.choice).toMatchObject({
+        pool: "Sensitive",
+        model: ASTRA,
+      });
+      ok(await report(REPORT, wrong(reader.id)));
+      expect(written(id)[0]).toContain("It squeaks.");
+    } else {
+      expect(written(id)[0]).toContain("Your pull request has a conflict");
+      expect(await readers()).toEqual([]);
+    }
+    expect(await statesOf()).toEqual(["works"]);
+    expect(await runOf(task)).toMatchObject({
+      id,
+      model: HAIKU,
+      routing: null,
     });
   },
 );
