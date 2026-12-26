@@ -106,6 +106,7 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
     ),
   );
   expect(hintsOf("artifacts_provision_r2")).toBeUndefined();
+  expect(hintsOf("machines_set_cordon")).toBeUndefined();
   expect(hintsOf("linear_list_my_issues")).toEqual({
     readOnlyHint: true,
     destructiveHint: false,

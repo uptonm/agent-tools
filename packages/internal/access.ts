@@ -23,6 +23,7 @@ export type OwnPart =
   | "approvals"
   | "artifacts"
   | "graphite"
+  | "machines"
   | "messages"
   | "specs"
   | "tasks"

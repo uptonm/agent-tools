@@ -18,6 +18,7 @@ import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
+import { LONGEST_MACHINE_NAME } from "../../../../machines/cordon";
 import { systemName } from "../../../../server/system-name";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { AgentPlace } from "../../../agent-place";
@@ -26,6 +27,7 @@ import {
   callSeparate,
   disconnect,
   revoke,
+  setCordon,
   signOutEverything,
   signOutUnnamed,
   takeBackSeparateFor,
@@ -84,15 +86,30 @@ const isAfter = (after: string | undefined): after is keyof typeof AFTER =>
 export default async function Machine({
   searchParams,
 }: {
-  searchParams: Promise<{ name?: string | string[]; after?: string }>;
+  searchParams: Promise<{
+    name?: string | string[];
+    environment?: string | string[];
+    after?: string;
+  }>;
 }) {
   const userId = await requireOwner();
-  const { name, after } = await searchParams;
+  const { name, environment, after } = await searchParams;
   // Any name that a machine could have has a page. One that only agents named is unknown again once the last of them is out, and the owner lands here then.
   if (typeof name !== "string" || name === "") notFound();
-  if (name.length > LONGEST_NAME) notFound();
+  if (name.length > LONGEST_MACHINE_NAME) notFound();
+  if (
+    environment !== undefined &&
+    (typeof environment !== "string" || environment === "")
+  )
+    notFound();
   const { machines } = await listOnMachines(userId);
-  const machine = machines.find((each) => each.name === name);
+  const machine = machines.find((each) =>
+    environment === undefined
+      ? each.name === name && each.environment === undefined
+      : each.environment === environment,
+  );
+  // A longer label belongs only to a known T3 Code destination.
+  if (!machine && name.length > LONGEST_NAME) notFound();
   const parents = [{ label: "Machines", href: "/machines", icon: "laptop" }];
   return (
     <>
@@ -124,7 +141,8 @@ function On({
   machine: OnMachine;
   after: keyof typeof AFTER | undefined;
 }) {
-  const { name, system, yours, homeConnection, agents, unnamed } = machine;
+  const { name, environment, system, yours, homeConnection, agents, unnamed } =
+    machine;
   const count =
     yours.length + homeConnection.length + agents.length + unnamed.length;
   // Anybody can write a link that says "guarded". It's only said while no sign-in here counts as the owner.
@@ -136,39 +154,72 @@ function On({
         <h1 className="ls-h1">
           <Name text={name} />
         </h1>
-        <p className="ls-muted">{systemName(system)}</p>
+        <p className="ls-muted">
+          {systemName(system)}
+          {environment && (
+            <>
+              {" "}
+              · <InlineCode>{environment}</InlineCode>
+            </>
+          )}
+        </p>
       </header>
       {said && (
         <InlineAlert tone={AFTER[said].tone} title={AFTER[said].title}>
           {AFTER[said].text}
         </InlineAlert>
       )}
-      <Kind machine={machine} />
-      <section>
-        <SectionHeader title="Who's on it" count={count} />
-        <Card flush>
-          {yours.map((signIn) => (
-            <Own key={signIn.id} signIn={signIn} />
-          ))}
-          {unnamed.map((signIn) => (
-            <Unnamed key={signIn.id} signIn={signIn} />
-          ))}
-          {agents.map((agent) => (
-            <Agent key={agent.id} agent={agent} />
-          ))}
-          {homeConnection.map((signIn) => (
-            <Own key={signIn.id} signIn={signIn} />
-          ))}
-        </Card>
-        <p className={`ls-help ${styles.note}`}>
-          Each button ends that one sign-in, from its next call.{" "}
-          {yours.length > 0 &&
-            agents.length > 0 &&
-            `If you revoke your own, the ${many(agents.length, "agent")} here ${agents.length === 1 ? "stays" : "stay"} in, with what you picked. `}
-          An agent says itself which machine it's on. So one that names this
-          machine is listed here, wherever it runs.
-        </p>
-      </section>
+      {count > 0 && <Kind machine={machine} />}
+      {environment && (
+        <TitledCard title="New work">
+          <div className={styles.add}>
+            <p>
+              {machine.cordoned
+                ? "Cordoned. New work waits or goes to another machine until you uncordon this one."
+                : "New work is allowed here. Cordon this machine before maintenance."}
+            </p>
+            <form action={setCordon}>
+              <input type="hidden" name="name" value={name} />
+              <input type="hidden" name="environment" value={environment} />
+              <input
+                type="hidden"
+                name="cordoned"
+                value={machine.cordoned ? "no" : "yes"}
+              />
+              <SubmitButton working="Saving">
+                {machine.cordoned ? "Uncordon machine" : "Cordon machine"}
+              </SubmitButton>
+            </form>
+          </div>
+        </TitledCard>
+      )}
+      {count > 0 && (
+        <section>
+          <SectionHeader title="Who's on it" count={count} />
+          <Card flush>
+            {yours.map((signIn) => (
+              <Own key={signIn.id} signIn={signIn} />
+            ))}
+            {unnamed.map((signIn) => (
+              <Unnamed key={signIn.id} signIn={signIn} />
+            ))}
+            {agents.map((agent) => (
+              <Agent key={agent.id} agent={agent} />
+            ))}
+            {homeConnection.map((signIn) => (
+              <Own key={signIn.id} signIn={signIn} />
+            ))}
+          </Card>
+          <p className={`ls-help ${styles.note}`}>
+            Each button ends that one sign-in, from its next call.{" "}
+            {yours.length > 0 &&
+              agents.length > 0 &&
+              `If you revoke your own, the ${many(agents.length, "agent")} here ${agents.length === 1 ? "stays" : "stay"} in, with what you picked. `}
+            An agent says itself which machine it's on. So one that names this
+            machine is listed here, wherever it runs.
+          </p>
+        </section>
+      )}
       {yours.length > 0 && <Guard machine={machine} />}
       <TitledCard title="Add an agent">
         <p className={styles.text}>

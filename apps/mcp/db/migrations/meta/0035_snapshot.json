@@ -1,5 +1,5 @@
 {
-  "id": "61f5b35f-937b-4fec-be1f-0f4fa82c1e57",
+  "id": "d726adf0-df3e-4ecc-83a2-617a21117f12",
   "prevId": "df68a17b-2b7a-483c-8b82-01f0537c4f11",
   "version": "7",
   "dialect": "postgresql",
@@ -654,81 +654,6 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.artifact_provisioning": {
-      "name": "artifact_provisioning",
-      "schema": "",
-      "columns": {
-        "project_id": {
-          "name": "project_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempt_id": {
-          "name": "attempt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cloudflare_connected_at": {
-          "name": "cloudflare_connected_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "encrypted_prior_token_ids": {
-          "name": "encrypted_prior_token_ids",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "encrypted_token_receipt": {
-          "name": "encrypted_token_receipt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked": {
-          "name": "revoked",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "verified": {
-          "name": "verified",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "check_after": {
-          "name": "check_after",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1413,6 +1338,42 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.machine_cordons": {
+      "name": "machine_cordons",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "environment": {
+          "name": "environment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "machine_cordons_user_id_environment_pk": {
+          "name": "machine_cordons_user_id_environment_pk",
+          "columns": ["user_id", "environment"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.machine_requests": {
       "name": "machine_requests",
       "schema": "",
@@ -2017,6 +1978,37 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "start_environment": {
+          "name": "start_environment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pending_launches": {
+          "name": "pending_launches",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_admitted_at": {
+          "name": "start_admitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cordoned_machines": {
+          "name": "cordoned_machines",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_deferred": {
+          "name": "start_deferred",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "state": {
           "name": "state",

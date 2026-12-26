@@ -3,7 +3,7 @@ import { connectors } from "@agent-tools/catalog";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createClients, factsOn, stateOn, visible } from "./clients";
-import { EVERY_MACHINE_TOOL, OWN_PARTS } from "./every-part";
+import { EVERY_MACHINE_TOOL, MACHINE_OWN_PARTS } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { CLOUDFLARE_CLIENT } from "./fake-cloudflare-server";
 import { FAKE_DISCORD_APP } from "./fake-discord";
@@ -96,8 +96,6 @@ const withApp = connectors.filter(({ connection }) => connection?.app);
 const onlyWithApp = withApp.filter(({ connection }) => !connection?.byHand);
 const servicesIn = (names: string[]) =>
   new Set(names.map((name) => name.split("_")[0]));
-const machineServices = servicesIn(EVERY_MACHINE_TOOL.map(({ name }) => name));
-const ownMachineParts = OWN_PARTS.filter((part) => machineServices.has(part));
 
 test("a service whose app isn't set is nowhere, and can't be called by name", async () => {
   const machine = await clients.createSignedInMachine();
@@ -146,11 +144,11 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
       .filter((each) => !onlyWithApp.includes(each))
       .map(({ label }) => label),
   );
-  // The owner-signed machine gets the parts that offer it tools.
-  for (const part of ownMachineParts) expect(offered).toContain(part);
+  // A machine gets the parts that offer it tools, which need no app.
+  for (const part of MACHINE_OWN_PARTS) expect(offered).toContain(part);
   expect(offered).not.toContain("artifacts");
   expect(offered.size).toBe(
-    forAgents.length - onlyWithApp.length + ownMachineParts.length,
+    forAgents.length - onlyWithApp.length + MACHINE_OWN_PARTS.length,
   );
 });
 

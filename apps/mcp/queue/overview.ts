@@ -73,6 +73,8 @@ import {
  */
 export type Standing =
   | "starts"
+  | "cordoned"
+  | "retrying"
   | "works"
   | "handoff"
   | "asks"
@@ -96,6 +98,7 @@ export interface TaskLine {
   readonly is: Standing;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
+  readonly cordonedMachines?: readonly string[];
   readonly labels: TaskLabelChips;
   readonly kind: "Task" | "Idea";
   readonly waitingForModel?: WaitingForModel;
@@ -177,6 +180,10 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
             is: waitingForModel ? "waiting for model" : is,
             after: issue.waitsFor,
           },
+          ...(is === "cordoned" &&
+            run?.cordonedMachines && {
+              cordonedMachines: run.cordonedMachines,
+            }),
           labels: labelChips(linearLabelsOf(issue), routing),
           kind: isIdea(issue) ? "Idea" : "Task",
           ...(waitingForModel && { waitingForModel }),
@@ -208,12 +215,14 @@ export interface RunLine {
   readonly id: string;
   readonly task: string;
   readonly state:
-    | ("starts" | "works" | "asks" | "handoff")
+    | ("starts" | "cordoned" | "retrying" | "works" | "asks" | "handoff")
     | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
   readonly isReader: boolean;
   readonly model: string;
   readonly since: Date;
+  readonly cordonedMachines?: readonly string[];
+  readonly holdsPlace?: boolean;
   readonly update?: string;
   readonly isQuiet?: boolean;
 }
@@ -221,7 +230,10 @@ export interface RunLine {
 /** Where a run stands that isn't over, as the page says it. */
 function standOf(run: Run): RunLine["state"] | undefined {
   const { state, lastWords } = run;
-  if (state === "waits") return "starts";
+  if (state === "waits") {
+    if (run.startDeferred) return "retrying";
+    return run.cordonedMachines === null ? "starts" : "cordoned";
+  }
   if (state === "reported") return "works";
   // It's on the main branch, or about to be, until the revert is.
   if (state === "landing" || state === "reverting") return "merged";
@@ -293,16 +305,25 @@ export async function overview(userId: string) {
   const orNothing = <Value>(read: Promise<Value>) =>
     read.catch(() => undefined);
   const done = await doneByPlan(userId);
-  const [isPaused, plans, models, projects, runs, out, finished] =
-    await Promise.all([
-      readPause(userId).then((since) => since !== undefined),
-      orNothing(plansOf(userId)),
-      orNothing(workersOf(userId).models()),
-      orNothing(listProjects(userId)),
-      listRuns(userId, now),
-      modelsOut(userId, now),
-      orNothing(finishedPlans(userId, settings.projects, done, now)),
-    ]);
+  const [
+    isPaused,
+    plans,
+    models,
+    projects,
+    runs,
+    out,
+    finished,
+    cordonedMachines,
+  ] = await Promise.all([
+    readPause(userId).then((since) => since !== undefined),
+    orNothing(plansOf(userId)),
+    orNothing(workersOf(userId).models()),
+    orNothing(listProjects(userId)),
+    listRuns(userId, now),
+    modelsOut(userId, now),
+    orNothing(finishedPlans(userId, settings.projects, done, now)),
+    orNothing(workersOf(userId).blockedMachines()),
+  ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
     const state = standOf(run);
@@ -319,6 +340,12 @@ export async function overview(userId: string) {
         isReader: run.reads !== null,
         model,
         since,
+        ...(state === "cordoned" &&
+          run.cordonedMachines && {
+            cordonedMachines: run.cordonedMachines,
+            holdsPlace:
+              run.startEnvironment !== null || run.pendingLaunches !== 0,
+          }),
         ...(state === "works" &&
           isUpdate &&
           run.report && { update: run.report }),
@@ -330,6 +357,7 @@ export async function overview(userId: string) {
   });
   return {
     ...{ settings, isPaused, plans, models, projects, runs: stoppable },
+    cordonedMachines: cordonedMachines ?? [],
     /** The models that are out of usage, each with when it has some again. */
     out: out as ReadonlyMap<string, Date>,
     /** How many tasks of each picked project are done. */
