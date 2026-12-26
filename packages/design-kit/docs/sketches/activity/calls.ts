@@ -48,12 +48,13 @@ export const tools = {
 export interface SampleCall extends Call {
   tool: keyof typeof tools;
   ago: string;
+  answerReceived?: boolean;
 }
 
 const defaults = {
   machine: null,
   agent: "Atlas",
-  agentReturnsTo: "atlas@agents.example",
+  agentReturnsTo: "https://atlas.example",
   via: "mcp",
   input: {},
   errorCode: null,
@@ -67,7 +68,7 @@ function call(
   id: string,
   tool: SampleCall["tool"],
   minutesAgo: number,
-  fields: Partial<Call> = {},
+  fields: Partial<SampleCall> = {},
 ): SampleCall {
   const createdAt = new Date(Date.UTC(2026, 11, 26, 9) - minutesAgo * 60_000);
   const ago =
@@ -96,20 +97,35 @@ export const days = [
         approvalId: "sample-approval",
         approval: "waiting",
       }),
-      call("issues", "linear_list_issues", 9),
+      call("denied-deploy", "vercel_redeploy", 7, {
+        agent: "Hermes",
+        agentReturnsTo: "https://hermes.example",
+        input: { deployment: "agent-tools-preview.example" },
+        errorCode: "approval_required",
+        approvalId: "sample-denied",
+        approval: "denied",
+        answerReceived: true,
+      }),
+      call("approved-deploy", "vercel_redeploy", 8, {
+        input: { deployment: "agent-tools-preview.example" },
+        approvalId: "sample-approved",
+        approval: "done",
+        durationMs: 1800,
+      }),
+      call("pulls", "github_list_prs", 9, {
+        ...machine,
+        durationMs: 190,
+      }),
+      call("issues", "linear_list_issues", 12),
       call("deploy", "vercel_redeploy", 18, {
         agent: "Hermes",
-        agentReturnsTo: "hermes@release-coordination.agents.example",
+        agentReturnsTo: "https://hermes.example",
         input: {
           deployment: "agent-tools-preview.example",
         },
         errorCode: "unfinished",
         errorMessage:
           "It’s still running, or its end was never saved. It may have changed something.",
-      }),
-      call("pulls", "github_list_prs", 24, {
-        ...machine,
-        durationMs: 190,
       }),
       call("pause", "spotify_pause", 32, {
         ...machine,
@@ -121,6 +137,8 @@ export const days = [
           subject: "(24 characters)",
           body: "(416 characters)",
         },
+        approvalId: "sample-approved-mail",
+        approval: "done",
         errorCode: "unauthorized",
         errorMessage:
           "Gmail signed you out. Reconnect it on the Connectors page to send email again.",
@@ -130,14 +148,6 @@ export const days = [
   {
     label: "Yesterday",
     calls: [
-      call("older-deploy", "vercel_redeploy", 17 * 60, {
-        input: {
-          deployment: "agent-tools-preview.example",
-        },
-        approvalId: "sample-approved",
-        approval: "done",
-        durationMs: 1800,
-      }),
       call("older-pulls", "github_list_prs", 19 * 60, {
         ...machine,
         durationMs: 310,

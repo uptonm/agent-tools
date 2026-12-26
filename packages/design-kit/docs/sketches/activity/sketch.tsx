@@ -25,12 +25,12 @@ const CHANNELS = {
 
 const APPROVAL_STATES = {
   waiting: "Needs your approval",
-  denied: "You denied",
-  expired: "Ran out of time",
-  cancelled: "Couldn’t run any more",
-  running: "Approved and running",
-  done: "You approved",
-  unknown: "Approved, may have run",
+  denied: "You denied · Call didn’t run",
+  expired: "Approval expired · Call didn’t run",
+  cancelled: "Request canceled · Call didn’t run",
+  running: "You approved · Call running",
+  done: "You approved · Call finished",
+  unknown: "You approved · Completion unknown",
 };
 
 function outcome(call: SampleCall) {
@@ -43,10 +43,10 @@ function outcome(call: SampleCall) {
   if (call.errorCode === "unfinished") {
     return { text: "No end yet", tone: "warning" };
   }
-  if (call.errorMessage) return { text: "Failed", tone: "danger" };
+  const text = call.errorMessage ? "Call failed" : "Call completed";
   return {
-    text: call.approval ? "Completed after approval" : "Completed",
-    tone: "",
+    text: call.approval === "done" ? `You approved · ${text}` : text,
+    tone: call.errorMessage ? "danger" : "",
   };
 }
 
@@ -99,7 +99,12 @@ function CallLine({
         {!call.errorCode && <span>{duration}</span>}
       </div>
       <div className="result">
-        <span className="state">{state.text}</span>
+        <div className="outcome">
+          <span className="state">{state.text}</span>
+          {call.answerReceived && (
+            <span className="ack">Agent received the answer</span>
+          )}
+        </div>
         {asked === "waiting" && (
           <Button className="review" size="sm" onClick={() => onReview(call)}>
             View approval
@@ -112,14 +117,14 @@ function CallLine({
       >
         {call.ago}
       </time>
-      {(inputs || call.errorMessage) && (
+      {(inputs || (call.errorMessage && !asked)) && (
         <div className="details">
           {inputs && (
             <p className="sample-input" dir="auto">
               {inputs}
             </p>
           )}
-          {call.errorMessage && (
+          {call.errorMessage && !asked && (
             <p className="sample-error" dir="auto">
               {call.errorMessage}
             </p>
@@ -206,7 +211,9 @@ export function Sketch() {
       calls: calls.filter(
         (call) =>
           (via === "all" || call.via === via) &&
-          (show === "all" || tools[call.tool].effect !== "read"),
+          (show === "all" ||
+            (tools[call.tool].effect !== "read" &&
+              call.errorCode !== "confirmation_required")),
       ),
     }))
     .filter(({ calls }) => calls.length);
@@ -252,27 +259,33 @@ export function Sketch() {
         <main className="activity">
           {(scene !== "empty" || filtered) && scene !== "loading" && (
             <div className="filters">
-              <SegmentedControl
-                label="What the call did"
-                value={show}
-                onChange={setShow}
-                options={[
-                  { value: "all", label: "Everything" },
-                  { value: "changes", label: "Changes" },
-                ]}
-              />
-              <SegmentedControl
-                label="How the call came in"
-                value={via}
-                onChange={setVia}
-                options={[
-                  { value: "all", label: "All" },
-                  ...Object.entries(CHANNELS).map(([value, { label }]) => ({
-                    value,
-                    label,
-                  })),
-                ]}
-              />
+              <div className="filter">
+                <span className="filter-label">Call type</span>
+                <SegmentedControl
+                  label="Call type"
+                  value={show}
+                  onChange={setShow}
+                  options={[
+                    { value: "all", label: "All calls" },
+                    { value: "changes", label: "Changes" },
+                  ]}
+                />
+              </div>
+              <div className="filter">
+                <span className="filter-label">Source</span>
+                <SegmentedControl
+                  label="Source"
+                  value={via}
+                  onChange={setVia}
+                  options={[
+                    { value: "all", label: "Any source" },
+                    ...Object.entries(CHANNELS).map(([value, { label }]) => ({
+                      value,
+                      label,
+                    })),
+                  ]}
+                />
+              </div>
             </div>
           )}
           {scene === "loading" ? (

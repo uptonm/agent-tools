@@ -39,9 +39,29 @@ body,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
+  gap: var(--space-8) var(--space-24);
   padding: var(--space-2);
+}
+
+.filter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  gap: var(--space-8);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.filter-label {
+  color: var(--text-muted);
+  font: var(--text-control);
+}
+
+.filter .ls-segment {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .day.ls-card > .bd {
@@ -135,6 +155,7 @@ body,
 
 .metadata bdi {
   min-width: 0;
+  font: var(--text-micro);
 }
 
 .chip {
@@ -164,6 +185,18 @@ body,
   gap: var(--space-6) var(--space-8);
   font: var(--text-ui);
   color: var(--text-muted);
+}
+
+.outcome {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  text-align: right;
+}
+
+.ack {
+  color: var(--text-muted);
+  font: var(--text-caption);
 }
 
 .attention .state {
@@ -263,6 +296,10 @@ body,
   .result {
     justify-content: flex-start;
   }
+
+  .outcome {
+    text-align: start;
+  }
 }
 
 @media (width <= 768px) {
@@ -275,7 +312,12 @@ body,
   }
 
   .filters {
+    display: grid;
     gap: var(--space-8);
+  }
+
+  .filter {
+    grid-template-columns: 4rem minmax(0, 1fr);
   }
 
   .filters .ls-segment button,
