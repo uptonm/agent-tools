@@ -2,6 +2,7 @@ import { pathPart, sendApiAtHome, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { isNetwork } from "./client";
 import { ipToNumber, isInSubnet } from "./operations/collections/ip";
+import { normalizeMac } from "./operations/find-one";
 import { touchesOwnTraffic } from "./operations/firewall-policies/own-traffic";
 import {
   policySchema,
@@ -19,7 +20,7 @@ interface Ask {
 
 const id = z.string().min(1);
 const ip = z.union([z.ipv4(), z.ipv6()]);
-const mac = z.string().regex(/^(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}$/i);
+const mac = z.string().refine((value) => normalizeMac(value) !== null);
 const clients = z.discriminatedUnion("type", [
   z.object({
     id,
