@@ -26,6 +26,14 @@ const pageInfoSchema = z.object({
   total_count: z.number().optional(),
 });
 
+const count = z.number().int().nonnegative();
+const strictPageInfoSchema = z.object({
+  total_pages: count.optional(),
+  total_count: count.optional(),
+  page: z.number().int().positive().optional(),
+  per_page: z.number().int().positive().optional(),
+});
+
 /** Not every list says how many pages there are. */
 function isLastPage(
   { total_pages, total_count }: z.output<typeof pageInfoSchema>,
@@ -60,6 +68,7 @@ export interface CloudflareClient {
     query: Query,
     item: Schema,
     perPage?: number,
+    options?: { strict?: boolean },
   ): AsyncGenerator<z.output<Schema>>;
   /** The same for a list whose pages have no numbers, only a pointer to the next one. */
   eachByCursor<Schema extends z.ZodType>(
@@ -176,11 +185,23 @@ export function createCloudflareClient(
         explain: explainAt(path),
       }),
 
-    async *each(path, query, item, perPage = 50) {
-      const pageSchema = z.object({
-        result: z.array(item).nullish(),
-        result_info: pageInfoSchema.nullish(),
-      });
+    async *each(path, query, item, perPage = 50, { strict = false } = {}) {
+      const itemsSchema = z.array(item);
+      const pageSchema = strict
+        ? z.object({
+            success: z.literal(true),
+            result: itemsSchema,
+            result_info: strictPageInfoSchema.optional(),
+          })
+        : z.object({
+            result: itemsSchema.nullish(),
+            result_info: pageInfoSchema.nullish(),
+          });
+      const incomplete = () =>
+        new ToolError("upstream", "Cloudflare didn't return a complete list.");
+      let expectedItems = 0;
+      let expectedPages = 0;
+      let seen = 0;
       for (let page = 1; page <= MAX_PAGES; page++) {
         const url = new URL(`${API}${path}`);
         for (const [name, value] of Object.entries({
@@ -199,8 +220,21 @@ export function createCloudflareClient(
           explain: explainAt(path),
         });
         const items = result ?? [];
+        let size = perPage;
+        if (strict) {
+          const info = strictPageInfoSchema.parse(result_info ?? {});
+          if (info.page !== undefined && info.page !== page) throw incomplete();
+          size = info.per_page ?? perPage;
+          expectedItems = Math.max(expectedItems, info.total_count ?? 0);
+          expectedPages = Math.max(expectedPages, info.total_pages ?? 0);
+          seen += items.length;
+        }
         yield* items;
-        if (isLastPage(result_info ?? {}, page, perPage, items.length)) return;
+        if (isLastPage(result_info ?? {}, page, size, items.length)) {
+          if (strict && (seen < expectedItems || page < expectedPages))
+            throw incomplete();
+          return;
+        }
       }
       throw tooManyPages();
     },

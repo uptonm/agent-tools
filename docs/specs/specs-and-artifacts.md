@@ -151,6 +151,7 @@ The call refuses if the variables already exist. It revokes the new token if the
 - The link always opens the newest version, and the page says which agent saved it and when.
 - An agent can only replace a file after it has read the version that's there. So none overwrites what it hasn't seen.
 - **It stays until you delete it,** with a button on its page. No tool for Artifacts can do that.
+- **Keep keys and passwords out of artifacts.** The tool tells the agent that before saving.
 
 ### The closed box
 

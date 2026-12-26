@@ -1,5 +1,14 @@
-import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  spyOn,
+  test,
+} from "bun:test";
 import { createHash } from "node:crypto";
+import { inspect } from "node:util";
 import { cloudflare } from "@agent-tools/cloudflare";
 import { ARTIFACT_VARIABLES } from "@agent-tools/vercel/artifact-variables";
 import { startInProcess } from "./app-in-process";
@@ -70,6 +79,8 @@ function fakeProviders() {
     failVercel: false,
     loseCloudflareAnswer: false,
     failCleanup: false,
+    paginateTokens: false,
+    tokenListFault: undefined as "refused" | "null" | "missing" | undefined,
   };
   const envelope = (result: unknown) =>
     Response.json({ success: true, result });
@@ -119,7 +130,33 @@ function fakeProviders() {
           ]);
         }
         if (pathname === tokenPath && method === "GET") {
-          return envelope(token ? [{ id: token.id, name: token.name }] : []);
+          const result = token ? [{ id: token.id, name: token.name }] : [];
+          if (!state.paginateTokens || !token) return envelope(result);
+          const page = Number(searchParams.get("page"));
+          const result_info = { page, per_page: 1, total_count: 2 };
+          if (page === 1)
+            return Response.json({
+              success: true,
+              result_info,
+              result: [{ id: "e".repeat(32), name: "A different token" }],
+            });
+          expect(page).toBe(2);
+          switch (state.tokenListFault) {
+            case "refused":
+              return Response.json({
+                success: false,
+                result_info,
+                result: [
+                  { id: "f".repeat(32), name: "No artifact token here" },
+                ],
+                errors: [{ code: 9000, message: LEAK }],
+              });
+            case "null":
+              return envelope(null);
+            case "missing":
+              return Response.json({ success: true });
+          }
+          return Response.json({ success: true, result_info, result });
         }
         if (pathname === tokenPath && method === "POST") {
           const { name, policies } = body as {
@@ -223,6 +260,7 @@ async function loadApp() {
 let app: App;
 let local: Awaited<ReturnType<typeof startInProcess>>;
 let fake: ReturnType<typeof fakeProviders>;
+let checkServerLogs: () => void;
 let agentId: string;
 let fetchMock: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
 
@@ -265,7 +303,10 @@ beforeEach(async () => {
   }));
   await saveCloudflare();
   agentId = await addAgent(local.database, "Muse");
+  checkServerLogs = captureServerLogs();
 });
+
+afterEach(() => checkServerLogs?.());
 
 async function agent() {
   const who = await app.findAgent(OWNER, agentId);
@@ -309,7 +350,35 @@ test("the artifact toolbox loads when any of its files is imported first", async
 
 function noCredentials(value: unknown) {
   const text = JSON.stringify(value);
-  for (const entry of LEAK.split(" ")) expect(text).not.toContain(entry);
+  for (const entry of LEAK.split(" ")) expect(text.includes(entry)).toBe(false);
+}
+
+function captureServerLogs() {
+  const methods = [
+    "log",
+    "info",
+    "debug",
+    "warn",
+    "error",
+    "trace",
+    "dir",
+    "table",
+  ] as const;
+  const spies = methods.map((method) =>
+    spyOn(console, method).mockImplementation(() => {}),
+  );
+  return () => {
+    const calls = spies.map((spy) => spy.mock.calls);
+    for (const spy of spies) spy.mockRestore();
+    noCredentials(
+      inspect(calls, {
+        depth: null,
+        maxArrayLength: null,
+        maxStringLength: null,
+        customInspect: false,
+      }),
+    );
+  };
 }
 
 test("Off hides the tool in MCP lists and search and refuses direct calls despite column Allow", async () => {
@@ -364,7 +433,7 @@ test("the queue's owner CLI login cannot ask or provision", async () => {
   expect(fake.state.creates).toHaveLength(0);
 });
 
-test("even a stored Allow needs a fresh Ask approval, and only one owner press can mint", async () => {
+test("even a stored Allow needs a fresh Ask approval, and only one owner press can mint without leaking credentials", async () => {
   await grant("allow");
   const { id, seen, preview } = await ask();
   expect(preview).toContain(BUCKET);
@@ -546,40 +615,72 @@ for (const fault of [
     await grant();
     const { id, seen } = await ask();
     fake.state[fault] = true;
-    const log = spyOn(console, "error");
-    const warn = spyOn(console, "warn");
-    try {
-      const decision = await app.approve(OWNER, id, seen);
-      expect(decision).toMatchObject({ status: "done", result: { ok: false } });
-      expect(fake.state.creates).toHaveLength(1);
-      expect(fake.state.revoked).toBe(1);
-      expect(fake.token()).toBeUndefined();
-      expect(fake.variables()).toEqual([]);
-      if (
-        fault === "wrongScope" ||
-        fault === "wrongGroup" ||
-        fault === "loseCloudflareAnswer"
+    const decision = await app.approve(OWNER, id, seen);
+    expect(decision).toMatchObject({ status: "done", result: { ok: false } });
+    expect(fake.state.creates).toHaveLength(1);
+    expect(fake.state.revoked).toBe(1);
+    expect(fake.token()).toBeUndefined();
+    expect(fake.variables()).toEqual([]);
+    if (
+      fault === "wrongScope" ||
+      fault === "wrongGroup" ||
+      fault === "loseCloudflareAnswer"
+    )
+      expect(fake.state.writes).toEqual([]);
+    const answer = await app.getAnswer(await agent(), { request: id });
+    const activity = (
+      await local.database.query(
+        "select input, error_message from activity where approval_id = $1",
+        [id],
       )
-        expect(fake.state.writes).toEqual([]);
-      const answer = await app.getAnswer(await agent(), { request: id });
-      const activity = (
-        await local.database.query(
-          "select input, error_message from activity where approval_id = $1",
-          [id],
-        )
-      ).rows;
-      noCredentials([
-        decision,
-        answer,
-        activity,
-        await app.readRequest(OWNER, id),
-        log.mock.calls,
-        warn.mock.calls,
-      ]);
-    } finally {
-      log.mockRestore();
-      warn.mockRestore();
-    }
+    ).rows;
+    noCredentials([
+      decision,
+      answer,
+      activity,
+      await app.readRequest(OWNER, id),
+    ]);
+  });
+}
+
+for (const [initialFailure, listFault] of [
+  ["loseCloudflareAnswer", "refused"],
+  ["failVercel", "null"],
+  ["failVercel", "missing"],
+] as const) {
+  test(`${initialFailure} keeps the journal on a ${listFault} second token page and revokes after recovery`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state[initialFailure] = true;
+    fake.state.failCleanup = true;
+    fake.state.paginateTokens = true;
+    fake.state.tokenListFault = listFault;
+    const decision = await app.approve(OWNER, id, seen);
+    expect(decision).toMatchObject({
+      result: {
+        ok: false,
+        error: { message: expect.stringContaining("Cleanup is pending") },
+      },
+    });
+    const afterDelay = new Date(Date.now() + 10 * 60_000);
+    await expect(app.artifactCleanup.run(afterDelay)).rejects.toThrow(
+      "cleanup still needs access",
+    );
+    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+    expect(fake.token()).toBeDefined();
+    expect(fake.state.revoked).toBe(0);
+    expect(fake.variables()).toEqual([]);
+    noCredentials([
+      decision,
+      await app.getAnswer(await agent(), { request: id }),
+    ]);
+
+    fake.state.tokenListFault = undefined;
+    fake.state.failCleanup = false;
+    await app.artifactCleanup.run(afterDelay);
+    expect(fake.state.revoked).toBe(1);
+    expect(fake.token()).toBeUndefined();
+    expect(await app.artifactCleanup.due()).toBeNull();
   });
 }
 

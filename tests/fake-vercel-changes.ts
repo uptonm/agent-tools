@@ -207,6 +207,9 @@ const ROUTES: Route[] = [
     }),
     ({ key, value, type, target }, [ref]) => {
       findProject(ref);
+      if (type === "sensitive" && target.includes("development")) {
+        throw new Refusal(400, "Development has no sensitive variables.");
+      }
       if (key === "TAKEN") {
         throw new Refusal(403, `${key} already exists.`, "env_already_exists");
       }

@@ -51,7 +51,7 @@ function accountTokens(client: CloudflareClient, accountId: string) {
   const path = `/accounts/${pathPart(accountId)}/tokens`;
   const list = () =>
     cloudflare(
-      () => Array.fromAsync(client.each(path, {}, token)),
+      () => Array.fromAsync(client.each(path, {}, token, 50, { strict: true })),
       "Cloudflare didn't list the account tokens.",
     );
   return {

@@ -1,5 +1,4 @@
 import { partsOf } from "@agent-tools/internal";
-import { mayMachineCall } from "../apps/mcp/access/machine-tools";
 import { ownToolboxes, toolboxes } from "../apps/mcp/toolboxes";
 
 /** Everything that has two columns for an agent: each connector's parts, and then the parts of Agent Tools itself. */
@@ -10,5 +9,5 @@ export const OWN_PARTS = ownToolboxes.map(({ service }) => service);
 
 /** Every tool that an owner-signed machine can get from the site. */
 export const MACHINE_TOOLS = toolboxes.flatMap(({ tools }) =>
-  tools.filter(mayMachineCall),
+  tools.filter(({ name }) => name !== "artifacts_provision_r2"),
 );

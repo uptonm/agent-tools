@@ -127,6 +127,11 @@ export async function planEnvVar(
       `${name} is there already, and ${isSensitive ? "is" : "isn't"} sensitive. Leave that out to give it a new value, or delete it first.`,
     );
   }
+  if (isSensitive && isForDevelopment) {
+    throw refuse(
+      "Vercel has no sensitive variables for development. Set that one by itself, without sensitive.",
+    );
+  }
   const where = environments.join(", ");
   const path = projectPath("v10", project.id, "/env");
   const answer = (id: string | null) => ({
