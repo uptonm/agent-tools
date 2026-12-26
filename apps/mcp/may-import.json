@@ -13,7 +13,6 @@
     "home-box/call",
     "notify",
     "server",
-    "services/words",
     "toolboxes"
   ],
   "auth": ["access", "db/agents", "db/machines", "server"],
@@ -27,6 +26,7 @@
     "home-box/call",
     "packages/catalog",
     "server",
+    "services/words",
     "toolboxes"
   ],
   "clock": ["db/clock", "server"],

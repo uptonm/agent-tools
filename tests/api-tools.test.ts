@@ -33,6 +33,15 @@ const ctx: ToolContext = {
   },
 };
 
+const arrayItem = {
+  string: "example",
+  integer: 1,
+  number: 1,
+  boolean: true,
+  object: {},
+  array: [],
+};
+
 function example({
   name,
   type,
@@ -41,15 +50,12 @@ function example({
   maximum,
   choices,
 }: ApiInput): unknown {
-  if (choices?.length) return choices[0];
+  if (type === "string" && choices?.length) return choices[0];
   if (type === "boolean") return true;
   if (type === "number" || type === "integer")
     return minimum ?? Math.min(1, maximum ?? 1);
   if (type === "object") return "{}";
-  if (type === "array")
-    return JSON.stringify(
-      items === "string" ? ["example"] : items === "integer" ? [1] : [{}],
-    );
+  if (type === "array") return JSON.stringify([arrayItem[items ?? "object"]]);
   return name === "id" ? "id example" : "test-input";
 }
 
