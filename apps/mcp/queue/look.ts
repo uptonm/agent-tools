@@ -96,8 +96,15 @@ const waitsForMachine = ({
   state,
   cordonedMachines,
   startEnvironment,
-}: Pick<Run, "state" | "cordonedMachines" | "startEnvironment">) =>
-  state === "waits" && cordonedMachines !== null && startEnvironment === null;
+  pendingLaunches,
+}: Pick<
+  Run,
+  "state" | "cordonedMachines" | "startEnvironment" | "pendingLaunches"
+>) =>
+  state === "waits" &&
+  cordonedMachines !== null &&
+  startEnvironment === null &&
+  pendingLaunches === 0;
 
 /**
  * Starts the worker of a run that has none yet. After an answer that got
@@ -108,7 +115,7 @@ const waitsForMachine = ({
 async function send(
   run: Pick<Run, "userId" | "id" | "issueId" | "task" | "text" | "model"> &
     Pick<Run, "plan" | "state" | "startedAt" | "toldAt"> &
-    Partial<Pick<Run, "reads" | "startEnvironment">>,
+    Partial<Pick<Run, "reads" | "startEnvironment" | "pendingLaunches">>,
   repo: string | undefined,
   now: Date,
 ): Promise<boolean> {
@@ -123,6 +130,7 @@ async function send(
     effort,
     repo,
     ...(run.startEnvironment && { environment: run.startEnvironment }),
+    ...(run.pendingLaunches === null && { recoverPrimary: true as const }),
   };
   const workerRun = await workers.start(job).catch(async (error) => {
     if (error instanceof MachineCordoned) {

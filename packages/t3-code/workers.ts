@@ -70,7 +70,12 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
   }
 
   return {
-    async start(thread: NewThread & { readonly environment?: string }) {
+    async start(
+      thread: NewThread & {
+        readonly environment?: string;
+        readonly recoverPrimary?: true;
+      },
+    ) {
       const client = await connect(context);
       const primary = await readMachine(client);
       if (!routing) return `${primary.id}/${await startThread(client, thread)}`;
@@ -88,23 +93,35 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
             if (await routing.isCordoned(machine))
               throw new MachineCordoned([machine.name]);
           },
-          async beforeLaunch() {
+          async launch(send) {
             admitted();
             if (!(await routing.admit(thread.requestId, machine)))
               throw new MachineCordoned([machine.name]);
-          },
-          async afterRefusal(error) {
-            if (!(await routing.releaseRefused(thread.requestId, machine)))
-              throw new NotSure();
-            throw new LaunchRefused(error.code, error.message);
+            try {
+              return await (context.dispatchOnMachine
+                ? context.dispatchOnMachine(machine, send)
+                : send());
+            } catch (error) {
+              if (error instanceof MachineCordoned) {
+                // The cordon won after the reservation but before dispatch.
+                await routing.releaseRefused(thread.requestId, machine);
+              } else if (error instanceof Refused) {
+                if (!(await routing.releaseRefused(thread.requestId, machine)))
+                  throw new NotSure();
+                throw new LaunchRefused(error.code, error.message);
+              }
+              throw error;
+            }
           },
         });
         return `${machine.id}/${started}`;
       };
-      if (thread.environment) {
-        const target = at(client, thread.environment, primary);
+      const recovery =
+        thread.environment ?? (thread.recoverPrimary ? primary.id : undefined);
+      if (recovery) {
+        const target = at(client, recovery, primary);
         const machine = target === client ? primary : await readMachine(target);
-        if (machine.id !== thread.environment)
+        if (machine.id !== recovery)
           throw new ToolError(
             "upstream",
             "T3 Code could not verify the start's original machine.",
@@ -128,6 +145,8 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       let primaryRefusal: CannotStartHere | MachineCordoned;
       let unavailable: ToolError | undefined;
       try {
+        if (await routing.isCordoned(primary))
+          throw new MachineCordoned([primary.name]);
         return await startOn(primary, () => {});
       } catch (error) {
         if (
@@ -193,10 +212,11 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
     },
     async write(run: string, text: string) {
       const { thread, target } = await forRun(run);
-      if (routing && (await routing.isCordoned(await readMachine(target)))) {
-        throw new MachineCordoned();
+      const send = () => sendMessage(target, thread, text);
+      if (context.dispatchOnMachine) {
+        return context.dispatchOnMachine(await readMachine(target), send);
       }
-      await sendMessage(target, thread, text);
+      return send();
     },
     async stop(run: string) {
       const { thread, target } = await forRun(run);

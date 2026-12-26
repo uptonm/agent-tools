@@ -1,6 +1,10 @@
 import { expect, onTestFinished, test } from "bun:test";
 import { generate } from "@agent-tools/api-tools/generate";
-import type { ToolContext, ToolEffect } from "@agent-tools/internal";
+import {
+  MachineCordoned,
+  type ToolContext,
+  type ToolEffect,
+} from "@agent-tools/internal";
 import type { ApiRoute } from "@agent-tools/internal/api";
 import { mayCall } from "../apps/mcp/access/may-call";
 import {
@@ -276,7 +280,10 @@ test("an approved launch still checks the machine's cordon at dispatch", async (
   await expect(
     tool.run(launch, {
       ...ctx,
-      machineCordoned: async ({ name }) => name === "workshop",
+      dispatchOnMachine: async ({ name }) => {
+        expect(name).toBe("workshop");
+        throw new MachineCordoned();
+      },
     }),
   ).rejects.toMatchObject({
     code: "not_allowed",

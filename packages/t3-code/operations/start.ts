@@ -3,7 +3,7 @@ import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
 import { type Level, levelsUpTo } from "../levels";
-import { noEntryForWorkers, noSuchModel, Refused } from "../refusals";
+import { noEntryForWorkers, noSuchModel } from "../refusals";
 import { short } from "../shown";
 import { readModels } from "./models";
 import { findProject } from "./projects";
@@ -67,8 +67,9 @@ export async function startThread(
   { requestId, text, model: id, effort = "", repo }: NewThread,
   dispatch?: {
     readonly beforePrepare: () => Promise<void>;
-    readonly beforeLaunch: () => Promise<void>;
-    readonly afterRefusal: (error: Refused) => Promise<void>;
+    readonly launch: (
+      send: () => Promise<{ threadId: string }>,
+    ) => Promise<{ threadId: string }>;
     readonly maxLevel: Level | undefined;
   },
 ): Promise<string> {
@@ -104,9 +105,8 @@ export async function startThread(
         workspaceStrategy: { type: "worktree", startFromOrigin: true },
       }
     : { scratch: true };
-  await dispatch?.beforeLaunch();
-  const { threadId } = await client
-    .change(
+  const launch = () =>
+    client.change(
       "t3_thread_launch",
       {
         ...{ title: titleOf(message, mark), message, ...place },
@@ -118,10 +118,7 @@ export async function startThread(
         clientRequestId: requestId,
       },
       startedSchema,
-    )
-    .catch(async (error) => {
-      if (error instanceof Refused) await dispatch?.afterRefusal(error);
-      throw error;
-    });
+    );
+  const { threadId } = await (dispatch ? dispatch.launch(launch) : launch());
   return threadId;
 }

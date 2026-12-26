@@ -22,6 +22,7 @@ import {
   readersOf,
   readSettings,
   type Stops,
+  stopCordonedReader,
   takeBack,
   wrongsOf,
 } from "../db/queue";
@@ -186,7 +187,7 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
 
 type ReaderToStart = NewRun &
   Pick<Run, "startedAt" | "toldAt"> &
-  Partial<Pick<Run, "startEnvironment">>;
+  Partial<Pick<Run, "startEnvironment" | "pendingLaunches">>;
 
 /**
  * A run that waits for a reader. What its last one found counts for the
@@ -216,6 +217,7 @@ export async function lookAtRead(
   if (last.endedAt === null) {
     if (last.state !== "waits") return undefined;
     if (pull.mergeable === "CONFLICTING") {
+      if (last.cordonedMachines !== null) await stopCordonedReader(last, now);
       await returnConflict(run, pull.head, now);
       return undefined;
     }

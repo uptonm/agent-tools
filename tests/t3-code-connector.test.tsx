@@ -294,6 +294,162 @@ test.each(["refused", "lost then refused", "lost alongside refusal"] as const)(
   },
 );
 
+async function addWorkerJob(text: string) {
+  const { addRun } = await import("../apps/mcp/db/queue");
+  const id = crypto.randomUUID();
+  const model = "claudeAgent/claude-haiku-5-5";
+  await addRun(OWNER, {
+    id,
+    text,
+    model,
+    issueId: id,
+    task: "ENG-1",
+    plan: "plan",
+    attempt: 1,
+    version: "yes",
+    startedAt: new Date(),
+  });
+  return { requestId: id, text, model };
+}
+
+test("a cordon can win after queue admission and prevent the unsent launch", async () => {
+  const { admitStart, isCordoned, releaseRefusedLaunch, saveCordon } =
+    await import("../apps/mcp/db/cordons");
+  const { toolContext } = await import("../apps/mcp/calls/tool-context");
+  const { findRun } = await import("../apps/mcp/db/queue");
+  const { t3CodeWorkers } = await import("@agent-tools/t3-code/workers");
+  await app.connectT3Code(fake.signIn());
+  const job = await addWorkerJob("Start the reserved task");
+  const admitted = Promise.withResolvers<void>();
+  const send = Promise.withResolvers<void>();
+  const workers = t3CodeWorkers(toolContext(OWNER, t3Code), {
+    isCordoned: (machine) => isCordoned(OWNER, machine),
+    releaseRefused: (request, machine) =>
+      releaseRefusedLaunch(OWNER, request, machine),
+    async admit(request, machine) {
+      const taken = await admitStart(OWNER, request, machine);
+      admitted.resolve();
+      await send.promise;
+      return taken;
+    },
+  });
+  const starting = workers.start(job).catch((error: unknown) => error);
+  await admitted.promise;
+  try {
+    await saveCordon(
+      OWNER,
+      { environment: ENVIRONMENT, name: "workshop" },
+      true,
+    );
+  } finally {
+    send.resolve();
+  }
+  expect(await starting).toMatchObject({ machines: ["workshop"] });
+  expect(await findRun(OWNER, job.requestId)).toMatchObject({
+    state: "waits",
+    startEnvironment: null,
+    pendingLaunches: 0,
+  });
+  expect(
+    fake.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+  ).toEqual([]);
+});
+
+test.each(["queue launch", "queue send", "MCP send"] as const)(
+  "a cordon waits for %s on its destination while another destination can start",
+  async (operation) => {
+    const { saveCordon } = await import("../apps/mcp/db/cordons");
+    const { saveSettings } = await import("../apps/mcp/db/queue");
+    const { toolContext } = await import("../apps/mcp/calls/tool-context");
+    const { loadApi } = await import("../apps/mcp/access/api-catalog");
+    await app.connectT3Code(fake.signIn());
+    await saveSettings(OWNER, { workers: 2 });
+    const workers = app.workersOf(OWNER);
+    const job =
+      operation === "queue launch"
+        ? await addWorkerJob("Start on the primary")
+        : undefined;
+    const laptop = { environment: "laptop", name: "Laptop" };
+    fake.state.links = [
+      {
+        environmentId: laptop.environment,
+        label: laptop.name,
+        access: "auto",
+        status: "reachable",
+      },
+    ];
+    const other = await addWorkerJob("Start on the laptop");
+    const thread = fake.state.threads.find(({ id }) => id === "works-1");
+    if (!thread) throw new Error("Missing fixture thread.");
+    thread.provider = "claudeAgent-workers";
+    const api = (await loadApi(t3Code))?.byName.get(
+      "t3-code_api_t3_thread_send",
+    );
+    if (!api) throw new Error("Missing send tool.");
+    const sendApi = () =>
+      api.run(
+        { threadId: thread.id, message: "Continue the task.", confirm: true },
+        toolContext(OWNER, t3Code),
+      );
+    const outgoing = job ? "t3_thread_launch" : "t3_thread_send";
+    const reached = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<void>();
+    fake.state.instead = (_, request) => {
+      if (request.headers.get("mcp-name") !== outgoing) return;
+      return request
+        .clone()
+        .json()
+        .then(async ({ params }) => {
+          if (params.arguments.environmentId === laptop.environment) return;
+          reached.resolve();
+          await reply.promise;
+          return undefined;
+        });
+    };
+    const pending = job
+      ? workers.start(job)
+      : operation === "MCP send"
+        ? sendApi()
+        : workers.write(`${ENVIRONMENT}/${thread.id}`, "Continue the task.");
+    await reached.promise;
+    let cordoned = false;
+    const change = saveCordon(
+      OWNER,
+      { environment: ENVIRONMENT, name: "workshop" },
+      true,
+    ).then(() => {
+      cordoned = true;
+    });
+    try {
+      await saveCordon(OWNER, laptop, true);
+      await saveCordon(OWNER, laptop, false);
+      if (job) {
+        await saveSettings(OWNER, { workers: 1 });
+        await expect(
+          workers.start({ ...other, environment: laptop.environment }),
+        ).rejects.toThrow("worker places are full");
+        await saveSettings(OWNER, { workers: 2 });
+      }
+      expect(
+        await workers.start({ ...other, environment: laptop.environment }),
+      ).toStartWith("laptop/");
+      expect(cordoned).toBe(false);
+    } finally {
+      reply.resolve();
+      await Promise.all([pending, change]);
+    }
+    expect(cordoned).toBe(true);
+    await expect(
+      operation === "MCP send"
+        ? sendApi()
+        : workers.write(`${ENVIRONMENT}/${thread.id}`, "Another message."),
+    ).rejects.toMatchObject({
+      code: "not_allowed",
+      message: expect.stringContaining("cordoned"),
+    });
+  },
+);
+
 const searchParams = Promise.resolve({});
 const showOne = (service: string) =>
   render(app.One({ params: Promise.resolve({ service }), searchParams }));

@@ -7,6 +7,6 @@ CREATE TABLE "machine_cordons" (
 --> statement-breakpoint
 ALTER TABLE "runs" ADD COLUMN "start_environment" text;
 --> statement-breakpoint
-ALTER TABLE "runs" ADD COLUMN "pending_launches" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "runs" ADD COLUMN "pending_launches" integer;
 --> statement-breakpoint
 ALTER TABLE "runs" ADD COLUMN "cordoned_machines" text[];

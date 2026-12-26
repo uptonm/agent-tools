@@ -172,6 +172,70 @@ test("a fresh start cannot move to a peer if the primary could already have its 
   expect(usedFor("t3_thread_launch")).toEqual([]);
 });
 
+test("a fresh start skips a cordoned primary with a failing thread list", async () => {
+  fake.state.links = [
+    {
+      environmentId: "laptop",
+      label: "Laptop",
+      status: "reachable",
+      access: "auto",
+    },
+  ];
+  let primaryLists = 0;
+  fake.state.instead = (_, request) => {
+    if (request.headers.get("mcp-name") !== "t3_thread_list") return;
+    return request
+      .clone()
+      .json()
+      .then(({ params }) => {
+        if (params.arguments.environmentId) return;
+        primaryLists++;
+        return Response.json({});
+      });
+  };
+  const workers = signedIn("auto", {
+    isCordoned: async ({ id }) => id === ENVIRONMENT,
+    admit: async () => true,
+    releaseRefused: async () => true,
+  });
+  expect(await workers.start(JOB)).toStartWith("laptop/");
+  expect(primaryLists).toBe(0);
+  expect(usedFor("t3_thread_launch")).toHaveLength(1);
+});
+
+test.each([{ environment: ENVIRONMENT }, { recoverPrimary: true }] as const)(
+  "a possible primary launch recovers on that machine while cordoned: %j",
+  async (retry) => {
+    fake.state.links = [
+      {
+        environmentId: "laptop",
+        label: "Laptop",
+        status: "reachable",
+        access: "auto",
+      },
+    ];
+    let cordoned = false;
+    const workers = signedIn("auto", {
+      isCordoned: async ({ id }) => cordoned && id === ENVIRONMENT,
+      admit: async () => true,
+      releaseRefused: async () => true,
+    });
+    fake.state.losesAnswers = true;
+    expect(await errorOf(workers.start(JOB))).toBe(NOT_SURE);
+    fake.state.losesAnswers = false;
+    cordoned = true;
+    answerWith(["t3_thread_list"], () => Response.json({}));
+    await expect(workers.start({ ...JOB, ...retry })).rejects.toMatchObject({
+      code: "upstream",
+    });
+    fake.state.instead = undefined;
+    expect(await workers.start({ ...JOB, ...retry })).toBe(
+      on(started()[0]?.id ?? ""),
+    );
+    expect(usedFor("t3_thread_launch")).toHaveLength(1);
+  },
+);
+
 test("an offline read-only cordon does not hold work that could never start there", async () => {
   fake.state.links = [
     {

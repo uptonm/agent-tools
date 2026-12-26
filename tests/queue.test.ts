@@ -4329,6 +4329,53 @@ test("a conflict goes back to the same worker before a reader starts", async () 
   expect(written(author.id)).toHaveLength(1);
 });
 
+test("a cordoned author with a conflict leaves the laptop free for an independent task", async () => {
+  const { saveCordon } = await import("../apps/mcp/db/cordons");
+  const { server, peer } = await connectWorkerMachines();
+  await app.saveSettings(OWNER, {
+    workers: 1,
+    models: ["claudeAgent/claude-haiku-5-5"],
+  });
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const original = await runOf(task);
+  const author = { environment: ENVIRONMENT, name: "workshop" };
+  const laptop = { environment: peer.environmentId, name: peer.label };
+  await saveCordon(OWNER, author, true);
+  await saveCordon(OWNER, laptop, true);
+  const report = await machine();
+  ok(await report(REPORT, { ...fine(original.id), pullRequest: pull(3) }));
+  const reader = await readerOf(task);
+  expect(reader).toMatchObject({
+    state: "waits",
+    pendingLaunches: 0,
+    cordonedMachines: expect.arrayContaining([author.name, laptop.name]),
+  });
+
+  pr(3).mergeable = "CONFLICTING";
+  await saveCordon(OWNER, laptop, false);
+  const next = issue("Fix the latch");
+  expect(await startPlan()).toBe("done");
+  await look();
+  await look();
+  expect(await runOf(task)).toMatchObject({ id: original.id, state: "read" });
+  expect(await readerOf(task)).toMatchObject({
+    id: reader.id,
+    state: "stopped",
+    workerRun: null,
+  });
+  expect(await runOf(next)).toMatchObject({
+    state: "works",
+    startEnvironment: laptop.environment,
+  });
+  expect(
+    server.state.used.filter(({ tool }) => tool === "t3_thread_send"),
+  ).toEqual([]);
+  expect(
+    server.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+  ).toHaveLength(2);
+});
+
 test("if GitHub hasn't worked out whether a pull request can merge, the reader starts and the merge waits", async () => {
   pr(3).mergeable = "UNKNOWN";
   const { task, report, reader } = await reported();

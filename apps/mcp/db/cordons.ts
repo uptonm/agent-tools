@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { MachineCordoned, NotSure, ToolError } from "@agent-tools/internal";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "./client";
 import { placeOf, readSettings } from "./queue";
@@ -34,13 +34,16 @@ export function blockedBy(
   return cordons.find(({ environment }) => environment === machine.id);
 }
 
-/** Orders a cordon change and a dispatch admission for the same owner. */
 function lock(
   transaction: Pick<ReturnType<typeof db>, "execute">,
-  userId: string,
+  key: readonly string[],
+  shared = false,
 ) {
+  const keyText = JSON.stringify(key);
   return transaction.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`${userId}/machine-cordons`}, 0))`,
+    shared
+      ? sql`select pg_advisory_xact_lock_shared(hashtextextended(${keyText}, 0))`
+      : sql`select pg_advisory_xact_lock(hashtextextended(${keyText}, 0))`,
   );
 }
 
@@ -50,7 +53,7 @@ export function saveCordon(
   cordoned: boolean,
 ) {
   return db().transaction(async (tx) => {
-    await lock(tx, userId);
+    await lock(tx, ["machine-cordons", userId, environment]);
     if (!cordoned) {
       await tx
         .delete(machineCordons)
@@ -72,6 +75,29 @@ export function saveCordon(
   });
 }
 
+/** Orders the outgoing request with cordon changes to this destination. */
+export async function dispatchOnMachine<T>(
+  userId: string,
+  machine: Destination,
+  send: () => Promise<T>,
+): Promise<T> {
+  let answered = false;
+  try {
+    return await db().transaction(async (tx) => {
+      await lock(tx, ["machine-cordons", userId, machine.id], true);
+      if (blockedBy(await listCordons(userId, tx), machine))
+        throw new MachineCordoned([machine.name]);
+      const result = await send();
+      answered = true;
+      return result;
+    });
+  } catch (error) {
+    // A database failure after dispatch cannot justify resending the request.
+    if (answered) throw new NotSure();
+    throw error;
+  }
+}
+
 /** The last database step before launch. A lost reply must be retried on the same machine. */
 export function admitStart(
   userId: string,
@@ -87,7 +113,7 @@ export function admitStart(
       or(isNull(runs.startEnvironment), eq(runs.startEnvironment, machine.id)),
     );
     // A refusal can be returning this run to Linear. Wait for the run before
-    // taking the lock shared with other starts and cordon changes.
+    // taking the capacity lock shared with other starts.
     const [waitingRun] = await tx
       .select({ id: runs.id })
       .from(runs)
@@ -98,7 +124,7 @@ export function admitStart(
         "upstream",
         "The queue's start changed. It will check again.",
       );
-    await lock(tx, userId);
+    await lock(tx, ["worker-places", userId]);
     if (blockedBy(await listCordons(userId, tx), machine)) return false;
     const place = await placeOf({ userId, id: request }, tx);
     if (place > (await readSettings(userId, tx)).workers)
@@ -110,7 +136,7 @@ export function admitStart(
       .update(runs)
       .set({
         startEnvironment: machine.id,
-        pendingLaunches: sql`${runs.pendingLaunches} + 1`,
+        pendingLaunches: sql`coalesce(${runs.pendingLaunches}, 1) + 1`,
         cordonedMachines: null,
       })
       .where(waiting);

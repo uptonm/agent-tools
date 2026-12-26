@@ -1,4 +1,4 @@
-import { MachineCordoned, ToolError } from "@agent-tools/internal";
+import { ToolError } from "@agent-tools/internal";
 import type { ApiConnector, ApiRequest } from "@agent-tools/internal/api";
 import { z } from "zod";
 import { connectForApi } from "../connect";
@@ -68,18 +68,13 @@ export const send: ApiConnector["send"] = async (request, context) => {
   const { call, name, input } = argumentsOf(request);
   const { client, secrets } = await connectForApi(context);
   const workers = await workerTarget(client, call, input);
-  if (
-    context.machineCordoned &&
-    (name === "t3_thread_launch" || name === "t3_thread_send") &&
-    (await context.machineCordoned(await readMachine(client)))
-  )
-    throw new MachineCordoned();
-  const output = await client.apiCall(
-    name,
-    input,
-    call.effect === "read",
-    modeLimit(workers),
-  );
+  const dispatch = () =>
+    client.apiCall(name, input, call.effect === "read", modeLimit(workers));
+  const output =
+    context.dispatchOnMachine &&
+    (name === "t3_thread_launch" || name === "t3_thread_send")
+      ? await context.dispatchOnMachine(await readMachine(client), dispatch)
+      : await dispatch();
   return {
     response: Response.json(
       typeof output === "string" ? { text: output } : output,

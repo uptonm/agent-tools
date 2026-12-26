@@ -295,7 +295,13 @@ export async function addRun(
   const encryptedText = seal(key(), labelOf(userId, run.id, "text"), text);
   const added = await db()
     .insert(runs)
-    .values({ ...run, userId, state: "waits", encryptedText })
+    .values({
+      ...run,
+      userId,
+      state: "waits",
+      encryptedText,
+      pendingLaunches: 0,
+    })
     .onConflictDoNothing()
     .returning({ id: runs.id });
   return added.length > 0;
@@ -467,11 +473,12 @@ export async function placeOf(
             eq(runs.state, "waits"),
             or(
               isNotNull(runs.startEnvironment),
+              sql`${runs.pendingLaunches} is distinct from 0`,
               isNull(runs.cordonedMachines),
               eq(runs.id, id),
             ),
-            sql`(${runs.startEnvironment} is null, ${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <=
-                (select start_environment is null, reads is null, created_at, id from runs where id = ${id})`,
+            sql`(${runs.startEnvironment} is null and ${runs.pendingLaunches} is not distinct from 0, ${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <=
+                (select start_environment is null and pending_launches is not distinct from 0, reads is null, created_at, id from runs where id = ${id})`,
           ),
         ),
       ),
@@ -656,6 +663,28 @@ export async function failUnsentStart(
       transaction,
     );
   });
+}
+
+/** Retires a reader blocked by a cordon, provided no launch can be outstanding. */
+export async function stopCordonedReader(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  now: Date,
+) {
+  await db()
+    .update(runs)
+    .set({ state: "stopped", endedAt: now })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        eq(runs.state, "waits"),
+        isNull(runs.endedAt),
+        isNotNull(runs.reads),
+        isNotNull(runs.cordonedMachines),
+        isNull(runs.startEnvironment),
+        eq(runs.pendingLaunches, 0),
+      ),
+    );
 }
 
 /**

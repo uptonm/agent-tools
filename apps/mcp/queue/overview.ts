@@ -259,7 +259,8 @@ export async function overview(userId: string) {
             ...(state === "cordoned" &&
               run.cordonedMachines && {
                 cordonedMachines: run.cordonedMachines,
-                holdsPlace: run.startEnvironment !== null,
+                holdsPlace:
+                  run.startEnvironment !== null || run.pendingLaunches !== 0,
               }),
           },
         ];
