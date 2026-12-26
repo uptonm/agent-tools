@@ -74,13 +74,16 @@ const titleOf = ({ text }: Pick<Run, "text">, number: number) =>
 
 type Pull = Awaited<ReturnType<typeof readPull>>;
 
-/** Merged by somebody else is done. Closed is a failed try, and so is one that doesn't go into the main branch. */
+/** Merged by somebody else is done. Closed is a failed try, and so is one that doesn't go into the main branch, or that comes from a fork. */
 async function isOver(run: Run, pull: Pull, now: Date): Promise<boolean> {
-  const report = "Its pull request doesn't go into the repo's main branch.";
+  const isWrong = !pull.isIntoMain || pull.isFromFork;
+  const report = pull.isFromFork
+    ? "Its pull request comes from a fork, and not from the repo itself."
+    : "Its pull request doesn't go into the repo's main branch.";
   if (pull.state === "MERGED") await end(run, "done", now);
   else if (pull.state === "CLOSED") await end(run, "failed", now);
-  else if (!pull.isIntoMain) await end(run, "failed", now, { report });
-  return pull.state !== "OPEN" || !pull.isIntoMain;
+  else if (isWrong) await end(run, "failed", now, { report });
+  return pull.state !== "OPEN" || isWrong;
 }
 
 /** Gives the same worker more to do. Only the look that changes the run writes to it. */

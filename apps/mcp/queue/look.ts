@@ -472,10 +472,9 @@ async function ownersDue(): Promise<string[]> {
 }
 
 /**
- * After a merge, the main branch's checks mostly take two minutes: the same
- * files were tested in the pull request already. So the look stays for them,
- * and what the task blocked starts right after, and not with the net. Checks
- * that take longer are the net's, and so is a merge in a repo that's off now.
+ * After a merge, a look stays for the main branch's checks. So what the task
+ * blocked starts right after them, and not with the net. Checks that take
+ * longer are the net's, and so is a merge in a repo that's off now.
  */
 async function stayForMain(userId: string, until: number): Promise<void> {
   const listMerged = async () => {
