@@ -35,3 +35,15 @@ export const syncWithoutRestackTool = defineTool({
   action: () => "sync the current trunk without restacking its branches",
   run: () => act(["sync", "--no-restack"], 120),
 });
+
+export const syncAndCleanUpTool = defineTool({
+  name: "graphite_sync_and_clean_up",
+  description:
+    "Sync the current trunk and delete local branches for merged or closed pull requests.",
+  effect: "destructive",
+  careful: "Deletes local branches",
+  input: z.strictObject({}),
+  action: () =>
+    "sync the current trunk and delete local branches for merged or closed pull requests",
+  run: () => act(["sync", "--delete-all"], 120),
+});

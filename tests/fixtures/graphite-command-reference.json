@@ -80,7 +80,7 @@
     "freeze": {},
     "get": {
       "--checkout": "implemented",
-      "--delete-all": "native",
+      "--delete-all": "implemented",
       "--downstack": "implemented",
       "--force": "native",
       "--restack": "implemented",
@@ -197,7 +197,7 @@
     },
     "sync": {
       "--all": "implemented",
-      "--delete-all": "native",
+      "--delete-all": "implemented",
       "--force": "native",
       "--restack": "implemented",
       "--no-restack": "implemented"

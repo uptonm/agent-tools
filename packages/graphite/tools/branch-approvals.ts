@@ -7,7 +7,11 @@ import {
   checkoutRevision,
 } from "../operations/branch-revisions";
 import { pullRequestLine } from "../operations/get-branch";
-import { insertionPoint, listBranches } from "../operations/list-branches";
+import {
+  insertionPoint,
+  listBranches,
+  pickBranch,
+} from "../operations/list-branches";
 import { navigationPath } from "../operations/navigation";
 import {
   destinationLines,
@@ -16,7 +20,7 @@ import {
   repositoryIdentity,
 } from "../operations/repository-destination";
 import { workingCopy } from "../operations/working-copy";
-import { branch as branchInput } from "./inputs";
+import { branch as branchInput, navigationSteps } from "./inputs";
 
 type Target = "branch" | "onto" | "source" | "parent" | "trunk";
 type Change = {
@@ -27,7 +31,10 @@ type Change = {
   pr?: true;
   remote?: true;
   insert?: true;
+  restack?: true;
+  cleanup?: true;
   navigation?: "up" | "down";
+  toEnd?: true;
 };
 
 const worktree = { worktree: true } as const;
@@ -39,8 +46,8 @@ const branchAndPr = { ...branch, pr: true } as const;
 const changes: Readonly<Record<string, Change>> = {
   graphite_checkout_branch: { ...worktree, ...branch },
   graphite_checkout_trunk: worktree,
-  graphite_go_to_bottom: { ...worktree, navigation: "down" },
-  graphite_go_to_top: { ...worktree, navigation: "up" },
+  graphite_go_to_bottom: { ...worktree, navigation: "down", toEnd: true },
+  graphite_go_to_top: { ...worktree, navigation: "up", toEnd: true },
   graphite_go_down: { ...worktree, navigation: "down" },
   graphite_go_up: { ...worktree, navigation: "up" },
   graphite_abort_operation: repository,
@@ -66,7 +73,8 @@ const changes: Readonly<Record<string, Change>> = {
   graphite_unlink_pr: branchAndPr,
   graphite_untrack_branch: branch,
   graphite_get_stack: { ...repository, remote: true },
-  graphite_restack_branches: { ...worktree, ...branch },
+  graphite_get_stack_and_clean_up: { ...repository, pr: true, cleanup: true },
+  graphite_restack_branches: { ...worktree, ...branch, restack: true },
   graphite_stage_file: { ...worktree, workingCopy: "with-untracked" },
   graphite_cherry_pick_commit: worktree,
   graphite_rebase_branch: { ...branch, ...worktree },
@@ -78,6 +86,7 @@ const changes: Readonly<Record<string, Change>> = {
   graphite_insert_branch: { ...worktree, insert: true },
   graphite_sync_all_trunks: { ...repository, remote: true },
   graphite_sync_without_restack: { ...repository, remote: true },
+  graphite_sync_and_clean_up: { ...repository, pr: true, cleanup: true },
   // Standalone tools bypass the Ask flow, so their previews are never run.
   graphite_create_branch: worktree,
   graphite_track_branch: { targets: ["branch", "parent"] },
@@ -130,11 +139,17 @@ async function readBranchPlan(input: Record<string, unknown>, change: Change) {
     ? navigationPath(
         { current, branches },
         change.navigation,
-        typeof input.steps === "number" ? input.steps : Infinity,
+        change.toEnd ? Infinity : navigationSteps.parse(input.steps),
         typeof input.toward === "string" ? input.toward : undefined,
       )
     : undefined;
   const names = new Set(path ?? targets);
+  // Upstack restack may explicitly start at trunk, affecting every stack based on it.
+  const upstackRoot =
+    change.restack && input.scope === "upstack"
+      ? pickBranch(targets[0], current)
+      : undefined;
+  if (upstackRoot) names.add(upstackRoot);
   if (change.all) for (const { name } of branches) names.add(name);
   if (current) names.add(current);
   // Include ancestry plus any descendants that can be restacked. Stop at a
@@ -142,7 +157,7 @@ async function readBranchPlan(input: Record<string, unknown>, change: Change) {
   for (const name of names) {
     const parent = byName.get(name)?.parent;
     if (parent) names.add(parent);
-    if (!byName.get(name)?.isTrunk) {
+    if (name === upstackRoot || !byName.get(name)?.isTrunk) {
       for (const child of branches)
         if (child.parent === name) names.add(child.name);
     }
@@ -218,6 +233,10 @@ async function branchPreview(input: Record<string, unknown>, change: Change) {
     }) => {
       const lines = [`Checked out: ${current ?? "(detached HEAD)"} @ ${head}`];
       if (destination) lines.push(...destinationLines(destination));
+      if (change.cleanup)
+        lines.push(
+          "Graphite checks pull request status on the remote and deletes eligible local branches for merged or closed pull requests.",
+        );
       if (insert)
         lines.push(
           `Insert before: ${insert.revision} (child of ${insert.parent})`,

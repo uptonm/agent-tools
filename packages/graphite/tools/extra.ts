@@ -1,7 +1,7 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act, gitChange, graphCli, initializeGraphite } from "../client";
-import { branch, branchToRead } from "./inputs";
+import { branch, branchToRead, navigationSteps } from "./inputs";
 import { submitTargetArgs, withSubmitPreview } from "./submit-preview";
 
 const empty = z.strictObject({});
@@ -9,7 +9,7 @@ const currentBranch = z.strictObject({ branch: branchToRead });
 const target = z.strictObject({
   branch: branch.describe("An exact branch name."),
 });
-const steps = z.strictObject({ steps: z.int().positive().default(1) });
+const steps = z.strictObject({ steps: navigationSteps });
 const paths = z.strictObject({
   path: z.string().min(1).describe("A pathspec in the current repository."),
 });
@@ -388,28 +388,6 @@ export const graphiteExtraTools: readonly Tool[] = [
     "Removes branch tracking",
     currentBranch,
     ({ branch }) => ["untrack", ...positioned(branch)],
-  ),
-  change(
-    "graphite_get_stack",
-    "Fetch the stack for a branch or pull request and update local branches.",
-    "Updates local branches",
-    z.strictObject({
-      ref: branch.describe("A branch name or pull request number."),
-      remoteUpstack: z.boolean().default(false),
-      checkout: z.boolean().default(false),
-      downstack: z.boolean().default(false),
-      unfrozen: z.boolean().default(false),
-      skipRestack: z.boolean().default(false),
-    }),
-    ({ ref, remoteUpstack, checkout, downstack, unfrozen, skipRestack }) => [
-      "get",
-      ref,
-      checkout ? "--checkout" : "--no-checkout",
-      ...(remoteUpstack ? ["--remote-upstack"] : []),
-      ...(downstack ? ["--downstack"] : []),
-      ...(unfrozen ? ["--unfrozen"] : []),
-      ...(skipRestack ? ["--no-restack"] : []),
-    ],
   ),
   withSubmitPreview(
     change(

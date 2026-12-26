@@ -8,6 +8,7 @@ import {
 } from "./tools/create-branch";
 import { graphiteExtraTools as extraTools } from "./tools/extra";
 import { getBranchTool } from "./tools/get-branch";
+import { getStackAndCleanUpTool, getStackTool } from "./tools/get-stack";
 import { listBranchesTool } from "./tools/list-branches";
 import { mergeStackTool } from "./tools/merge-stack";
 import { stackPublishingTools } from "./tools/publish-stack";
@@ -21,6 +22,7 @@ import {
 } from "./tools/submit-stack";
 import {
   syncAllTrunksTool,
+  syncAndCleanUpTool,
   syncStackTool,
   syncWithoutRestackTool,
 } from "./tools/sync-stack";
@@ -28,11 +30,14 @@ import { trackBranchTool } from "./tools/track-branch";
 
 export const graphiteExtraTools: readonly Tool[] = [
   ...extraTools,
+  getStackTool,
+  getStackAndCleanUpTool,
   ...pullRequestTools,
   ...stackPublishingTools,
   createBranchOnTool,
   insertBranchTool,
   syncAllTrunksTool,
+  syncAndCleanUpTool,
   syncWithoutRestackTool,
   submitToTrunkTool,
   resubmitStackTool,

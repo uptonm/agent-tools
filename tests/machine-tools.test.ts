@@ -514,6 +514,9 @@ test("new machine tools require an agent grant, including for CLI search, and As
     "graphite_create_branch_on",
     "graphite_sync_all_trunks",
     "graphite_sync_without_restack",
+    "graphite_sync_and_clean_up",
+    "graphite_get_stack",
+    "graphite_get_stack_and_clean_up",
     "graphite_submit_to_trunk",
     "graphite_resubmit_stack",
     "graphite_reset_commit_author",
@@ -529,7 +532,9 @@ test("new machine tools require an agent grant, including for CLI search, and As
     "graphite_pop_branch",
     "graphite_fold_branch_and_close_pr",
     "graphite_go_up",
+    "graphite_go_down",
     "graphite_go_to_top",
+    "graphite_go_to_bottom",
   ];
   const prCommands = [
     ["comment-on-pr", ["--message=--draft"], ["--comment=--draft"]],
@@ -1036,6 +1041,17 @@ test("new machine tools require an agent grant, including for CLI search, and As
         ["sync", "--all", "--no-restack"],
       ],
       ["sync-without-restack", [], ["sync", "--no-restack"]],
+      ["sync-and-clean-up", [], ["sync", "--delete-all"]],
+      [
+        "get-stack",
+        ["--ref=71", "--downstack"],
+        ["get", "71", "--no-checkout", "--downstack"],
+      ],
+      [
+        "get-stack-and-clean-up",
+        ["--ref=71", "--downstack"],
+        ["get", "71", "--no-checkout", "--downstack", "--delete-all"],
+      ],
       [
         "submit-to-trunk",
         ["--target-trunk=release", "--branch=b"],
@@ -1081,6 +1097,14 @@ test("new machine tools require an agent grant, including for CLI search, and As
       expect(result.stderr, command).toBe("");
       expect(result.exitCode).toBe(0);
       expect(result.calls).toEqual([["gt", ...expected, "--no-interactive"]]);
+    }
+    for (const [command, flags] of [
+      ["sync-and-clean-up", []],
+      ["get-stack-and-clean-up", ["--ref=71"]],
+    ] as const) {
+      const unconfirmed = await as("allow", "graphite", command, ...flags);
+      expect(unconfirmed.exitCode).toBe(1);
+      expect(unconfirmed.calls).toEqual([]);
     }
 
     for (const scope of ["current", "tracked", "all-trunks"]) {
@@ -1582,6 +1606,26 @@ test("new machine tools require an agent grant, including for CLI search, and As
     );
 
     const graphFile = join(folder, "graphite-state");
+    const cleanup = as("ask", "graphite", "sync-and-clean-up", "--confirm");
+    const cleanupRequest = await waitFor("graphite_sync_and_clean_up");
+    const cleanupReview = await describeRequest(cleanupRequest);
+    if (!cleanupReview) throw new Error("Missing cleanup preview.");
+    expect(cleanupReview.preview).toContain(
+      "deletes eligible local branches for merged or closed pull requests",
+    );
+    expect(cleanupReview.preview).toContain("Pull request #71 (Draft)");
+    expect(cleanupReview.preview).toContain("feat/a @ ");
+    expect(cleanupReview.preview).toContain("b @ ");
+    expect(
+      (await approve(OWNER, cleanupRequest.id, cleanupReview.seen)).status,
+    ).toBe("done");
+    expect((await cleanup).calls.at(-1)).toEqual([
+      "gt",
+      "sync",
+      "--delete-all",
+      "--no-interactive",
+    ]);
+
     await Bun.$`git -C ${repo} switch -q main`;
     const childOfTrunk = { trunk: false, parents: [{ ref: "main" }] };
     const trunkWithChild = (name: string) =>
@@ -1618,26 +1662,101 @@ test("new machine tools require an agent grant, including for CLI search, and As
           ),
         ).toBe(false);
       }
-      await trunkWithChild("feat/a");
-      const call = as("ask", "graphite", "go-up", "--confirm");
-      const request = await waitFor("graphite_go_up");
-      const review = await describeRequest(request);
-      if (!review) throw new Error("Missing navigation preview.");
-      expect((await approve(OWNER, request.id, review.seen)).status).toBe(
-        "done",
+      await writeFile(
+        graphFile,
+        JSON.stringify({
+          main: { trunk: true },
+          "feat/a": childOfTrunk,
+          b: { trunk: false, parents: [{ ref: "feat/a" }] },
+        }),
       );
-      expect((await call).calls.at(-1)).toEqual([
-        "gt",
-        "checkout",
-        "feat/a",
-        "--no-interactive",
-      ]);
+      for (const [command, start, flags, destination] of [
+        ["go-up", "main", [], "feat/a"],
+        ["go-down", "feat/a", [], "main"],
+        ["go-up", "main", ["--steps=2"], "b"],
+        ["go-down", "b", ["--steps=2"], "main"],
+        ["go-to-top", "main", [], "b"],
+        ["go-to-bottom", "b", [], "feat/a"],
+      ] as const) {
+        await Bun.$`git -C ${repo} switch -q ${start}`;
+        const revision = (
+          await Bun.$`git -C ${repo} rev-parse ${destination}`.text()
+        ).trim();
+        const call = as("ask", "graphite", command, ...flags, "--confirm");
+        const request = await waitFor(
+          `graphite_${command.replaceAll("-", "_")}`,
+        );
+        const review = await describeRequest(request);
+        if (!review) throw new Error("Missing navigation preview.");
+        expect(review.preview, command).toContain(
+          `Checkout destination: ${destination} @ ${revision}`,
+        );
+        expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+          "done",
+        );
+        expect((await call).calls.at(-1)).toEqual([
+          "gt",
+          "checkout",
+          destination,
+          "--no-interactive",
+        ]);
+      }
     } finally {
       await rm(graphFile, { force: true });
       await Bun.$`git -C ${repo} switch -q c`;
     }
     const childOfA = { trunk: false, parents: [{ ref: "feat/a" }] };
     const childOfB = { trunk: false, parents: [{ ref: "b" }] };
+    const bRevision = (await Bun.$`git -C ${repo} rev-parse b`.text()).trim();
+    const nextRevision = (
+      await Bun.$`git -C ${repo} rev-parse c`.text()
+    ).trim();
+    expect(nextRevision).not.toBe(bRevision);
+    await Bun.$`git -C ${repo} switch -q main`;
+    try {
+      for (const [flags, change] of [
+        [
+          ["--branch=main"],
+          () => Bun.$`git -C ${repo} update-ref refs/heads/b ${nextRevision}`,
+        ],
+        [
+          [],
+          () =>
+            writeFile(
+              graphFile,
+              JSON.stringify({ ...JSON.parse(STATE), other: childOfA }),
+            ),
+        ],
+      ] as const) {
+        const call = as(
+          "ask",
+          "graphite",
+          "restack-branches",
+          "--scope=upstack",
+          ...flags,
+          "--confirm",
+        );
+        const request = await waitFor(restack);
+        const review = await describeRequest(request);
+        if (!review) throw new Error("Missing restack preview.");
+        expect(review.preview).toContain(`feat/a @ ${aRevision}`);
+        expect(review.preview).toContain(`b @ ${bRevision}`);
+        await change();
+        expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+          "done",
+        );
+        const refused = await call;
+        expect(refused.stderr).toContain(
+          "state changed while waiting for approval",
+        );
+        expect(refused.calls.some((args) => args[1] === "restack")).toBe(false);
+        await Bun.$`git -C ${repo} update-ref refs/heads/b ${bRevision}`;
+      }
+    } finally {
+      await Bun.$`git -C ${repo} update-ref refs/heads/b ${bRevision}`;
+      await rm(graphFile, { force: true });
+      await Bun.$`git -C ${repo} switch -q c`;
+    }
     for (const [command, branch, operation, change] of [
       ["queue-stack", "feat/a", "submit", { other: childOfA }],
       ["submit-downstack", "c", "submit", { c: childOfB }],
@@ -1946,4 +2065,4 @@ test("new machine tools require an agent grant, including for CLI search, and As
     site.stop(true);
     await stop();
   }
-}, 240_000);
+}, 300_000);
