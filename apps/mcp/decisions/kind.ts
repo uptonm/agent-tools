@@ -154,6 +154,8 @@ export interface Told {
 export interface DecisionKind<Details = unknown> {
   /** For a request with authors that aren't all recorded on the decision row. */
   askedByAgent?(asked: Asked, agentId: string): Promise<boolean>;
+  /** Keep what the owner saw and wrote when the answer is carried out. */
+  readonly keepHistory?: boolean;
   /**
    * Undefined only once there's nothing left to decide, such as when the text
    * has changed since. Then it's gone from Approvals, and no answer counts.

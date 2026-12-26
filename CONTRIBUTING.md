@@ -19,6 +19,10 @@ Whoever does one of these says so to the thread that keeps Linear, in the same m
 
 The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
 
+**Akira labels each task when cutting its issue.** Pass the UUID of one `Difficulty` label to `agent-tools linear create-issue --labels`, and include the UUID of `Sensitive` when the task needs a careful review. Find the labels and their groups with `agent-tools linear list-labels --team UPT`. Mike sees them when he approves the plan.
+
+For a team that needs the labels, list its labels first. Create a missing group with `agent-tools linear create-label --team UPT --name Difficulty --is-group --confirm`. For each missing child (Light, Standard, Hard), pass the group's UUID as `--parent-id` to `create-label`. Create Sensitive by itself with `--name Sensitive`. Leave the team's other labels alone.
+
 **Linear's free plan has room for 250 issues,** and archived ones don't count. When fewer than 30 places are left, that thread archives our own oldest closed issues. The newest 10 closed ones always stay, and so does everything in a plan that runs. Linear archives what's below an issue with it, so one with an open issue below it stays too. Each can be brought back. It never touches another project's.
 
 **Before each go-live,** that thread compares the list with [docs/roadmap.md](docs/roadmap.md) and with what's merged. It reads lists for that, not single issues.

@@ -10,6 +10,7 @@ import {
 /** Their entries in `decision-kinds.ts`. */
 export const TASK = "message-task";
 export const QUESTION = "message-question";
+export const MESSAGE_UPDATE = "message-update";
 
 /** In our own words, on the lock screen and on the page. */
 export const TITLES = { [TASK]: "Task", [QUESTION]: "Question" } as const;
@@ -66,6 +67,7 @@ const dropped = async (asked: Asked) => endMessage(await find(asked), "ended");
 /** Something for the owner to do. A no is that they won't, with a sentence if they wrote one. */
 export const taskKind = {
   askedByAgent,
+  keepHistory: true,
   show: showAs(TASK),
   noWords: "reason",
   async yes(asked) {
@@ -80,6 +82,7 @@ export const taskKind = {
 /** Something for the owner to answer. A no is none of its answers, with a sentence if they wrote one. */
 export const questionKind = {
   askedByAgent,
+  keepHistory: true,
   show: showAs(QUESTION),
   noWords: "answer",
   async choose(asked, choice) {

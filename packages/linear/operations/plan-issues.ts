@@ -10,7 +10,7 @@ export const PLAN_ISSUE = `
   assignee { id }
   team { id }
   project { id }
-  labels { nodes { name } }
+  labels { nodes { name parent { name } } }
   inverseRelations(first: 25) { nodes { type issue { identifier state { type } } } }
 `;
 
@@ -27,7 +27,14 @@ export const planIssueSchema = z.object({
   assignee: z.object({ id: z.string() }).nullable(),
   team: z.object({ id: z.string() }),
   project: z.object({ id: z.string() }).nullable(),
-  labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
+  labels: z.object({
+    nodes: z.array(
+      z.object({
+        name: z.string(),
+        parent: z.object({ name: z.string() }).nullable(),
+      }),
+    ),
+  }),
   inverseRelations: z.object({
     nodes: z.array(
       z.object({
@@ -52,7 +59,7 @@ export function toPlanIssue(issue: z.output<typeof planIssueSchema>) {
     teamId: issue.team.id,
     /** Linear's ID of its project. Undefined when it has none. */
     plan: issue.project?.id,
-    labels: issue.labels.nodes.map(({ name }) => name),
+    labels: issue.labels.nodes,
     /** Whether a person has it. Nobody is told who. */
     hasPerson: issue.assignee !== null,
     isGone: issue.archivedAt !== null || issue.trashed === true,

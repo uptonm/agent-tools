@@ -1,5 +1,6 @@
 import {
   type ApprovalAnswer,
+  localRunSchema,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
@@ -114,6 +115,24 @@ async function readAnswer(caller: Caller, input: unknown) {
           heardBy(caller, found, answer.result),
         )
       : undefined;
+  if (found?.tool.approvesLocalOutput && result?.ok) {
+    const grant = localRunSchema.safeParse(result.output);
+    if (!grant.success || grant.data.approvedOutput === undefined) {
+      throw new ToolError(
+        "not_allowed",
+        "This request needs approval of the Graphite output. Ask again.",
+      );
+    }
+  }
+  if (found?.tool.localChangePreview && result?.ok) {
+    const grant = localRunSchema.safeParse(result.output);
+    if (!grant.success || grant.data.approvedPlan === undefined) {
+      throw new ToolError(
+        "not_allowed",
+        "This request needs approval of the Graphite stack and revisions. Ask again.",
+      );
+    }
+  }
   const delegated = answer.delegatedActivityId
     ? await delegatedAnswer(caller.userId, answer.delegatedActivityId)
     : undefined;
@@ -138,8 +157,12 @@ export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
     const {
       status,
       result,
+      found,
       answeredForOwner: answer,
     } = await readAnswer(caller, input);
+    if (found?.tool.onCallingMachine) {
+      throw new ToolError("not_found", "You have no request with this ID.");
+    }
     if (!result) {
       return answer
         ? markOutside({ status, answeredForOwner: answer })

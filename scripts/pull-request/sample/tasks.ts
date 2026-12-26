@@ -27,16 +27,18 @@ const LAUNCH = id(50);
 const ISSUES = [
   {
     title: "Write the release notes",
+    labels: "Light",
     description:
       "List what changed since the last release, for people who use the site. Done when docs/releases has a page for it.",
   },
   {
-    title: "Fix the sign-in page on phones",
+    title: "Fix the auth page on phones",
     description:
       "The button is cut off on a narrow screen. Done when it's whole at 320 pixels.",
   },
   {
     title: "Warn a week before a certificate runs out",
+    labels: "Hard,Sensitive",
     description:
       "Add a check that looks at every site once a day. Done when a certificate with 6 days left shows up in the morning's report.",
   },
@@ -49,6 +51,7 @@ const STARTED = [
   // Its merge was taken back, so it's in line again.
   { title: "Give the search its own page", state: "Todo" },
   { title: "Test pull requests on two versions of Node", state: "In Progress" },
+  { title: "Check links in the help pages", state: "In Progress" },
 ];
 
 /**

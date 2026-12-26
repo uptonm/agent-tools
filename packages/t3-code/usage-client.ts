@@ -1,18 +1,21 @@
 import { createConnection } from "node:net";
 import { ToolError } from "@agent-tools/internal";
 
-const TIMEOUT_MS = 25_000;
 const MAX_BYTES = 1_000_000;
 
-/** The VM sends one JSON report on connection. Home Connection writes nothing. */
-export async function readUsageSocket(address: { host: string; port: number }) {
+/** The VM sends one JSON report. Legacy quota readers send no request. */
+export async function readUsageSocket(
+  address: { host: string; port: number },
+  historyDays?: 7 | 30,
+) {
   const socket = createConnection({
     ...address,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(historyDays ? 35_000 : 25_000),
   });
   const chunks: Buffer[] = [];
   let size = 0;
   try {
+    if (historyDays) socket.write(`history ${historyDays}\n`);
     for await (const chunk of socket as AsyncIterable<Buffer>) {
       size += chunk.length;
       if (size > MAX_BYTES) {

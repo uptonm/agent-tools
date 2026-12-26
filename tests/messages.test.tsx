@@ -62,6 +62,7 @@ async function loadApp() {
     "../apps/mcp/app/(modules)/activity/page"
   );
   const { metadata } = await import("../apps/mcp/app/layout");
+  const { saveDecision } = await import("../apps/mcp/db/decisions");
   return {
     ...(await import("../apps/mcp/db/agents")),
     ...(await import("../apps/mcp/db/presets")),
@@ -76,7 +77,7 @@ async function loadApp() {
     ...(await import("../apps/mcp/jobs")),
     press: await import(`${pages}/approvals/decisions/actions`),
     agentActions: await import(`${pages}/agents/actions`),
-    ...{ Inbox, ActivityPage, metadata },
+    ...{ Inbox, ActivityPage, metadata, saveDecision },
   };
 }
 
@@ -232,6 +233,104 @@ async function machine() {
 
 // A task.
 
+const UPDATES = [
+  "The checks are running.",
+  "Thanks, continuing.",
+  "Thanks, noted.",
+  "Thanks, got it.",
+  "I’m still working on it.",
+  "OK, thanks.",
+  "I’m working on it.",
+  "Thanks for the approval. I’ll continue.",
+  "Thanks, I’ll keep working on it.",
+  "Thanks, I’ll proceed.",
+  "Thanks for approving.",
+];
+
+test.each(UPDATES)(
+  "a bare update goes to Decided without a notification: %s",
+  async (text) => {
+    const phone = await addPhone();
+    const agent = await agentWith();
+    const update = outputOf(await agent.ask({ text }));
+    expect(update).toMatchObject({
+      state: "recorded",
+      note: "It was recorded in Decided. Nothing waits and nobody was notified.",
+    });
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(await see(update.id)).toContain("No answer needed");
+    expect(await see(update.id)).toContain(text);
+    expect(await agent.sent()).toMatchObject([
+      { id: update.id, state: "recorded", text },
+    ]);
+
+    // A thank-you cannot hide a task, and choices still make a question.
+    const mixed = outputOf(
+      await agent.ask({ text: "Thanks. Should I deploy?" }),
+    );
+    const question = outputOf(
+      await agent.ask({ text, answers: "Okay\nLater" }),
+    );
+    const steps = outputOf(
+      await agent.ask({ text, steps: "Plug in the cable" }),
+    );
+    expect([mixed.state, question.state, steps.state]).toEqual([
+      "waiting",
+      "waiting",
+      "waiting",
+    ]);
+    expect(await app.countWaiting(OWNER)).toBe(3);
+    await until(() => phone.shown().length === 3);
+    expect(
+      phone
+        .shown()
+        .map(({ navigate }) => navigate.split("/").at(-1))
+        .sort(),
+    ).toEqual([mixed.id, question.id, steps.id].sort());
+  },
+);
+
+test.each(UPDATES)(
+  "cleanup records an old update and leaves actual tasks waiting: %s",
+  async (text) => {
+    const phone = await addPhone();
+    const agent = await agentWith();
+    const legacy = async (text: string) => {
+      const sender = { userId: OWNER, agentId: agent.id };
+      const words = { text, answers: [] };
+      const digest = app.digestOf(sender, words);
+      const kind = "message-task";
+      return app.saveDecision(
+        OWNER,
+        { kind, about: digest, title: "Task" },
+        (transaction, id) =>
+          app.saveMessage(transaction, {
+            ...sender,
+            ...words,
+            id,
+            digest,
+            kind,
+          }),
+      );
+    };
+    const update = await legacy(text);
+    const task = await legacy("Thanks. Please plug in the cable.");
+    expect(await app.countWaiting(OWNER)).toBe(2);
+    const job = app.jobs.find(({ name }) => name === "tidy-messages");
+    await job?.run(new Date());
+    await job?.run(new Date());
+    expect(await app.countWaiting(OWNER)).toBe(1);
+    expect(phone.shown()).toEqual([]);
+    expect(await agent.sent()).toMatchObject([
+      { id: task.id, state: "waiting" },
+      { id: update.id, state: "recorded" },
+    ]);
+    expect(await see(update.id)).toContain("No answer needed");
+    expect(await see(update.id)).toContain(text);
+    expect(await see(task.id)).toContain("Not doing it");
+  },
+);
+
 test("a task reaches the phone and Approvals, and the agent reads that it's done", async () => {
   const phone = await addPhone();
   const agent = await agentWith();
@@ -309,7 +408,9 @@ test("the owner can say that they won't do a task, and why", async () => {
   expect(silent).toMatchObject({ id: second.id, state: "declined" });
   expect(silent).not.toHaveProperty("wrote");
   expect(await app.countWaiting(OWNER)).toBe(0);
-  expect(await see(first.id)).toContain("|You said that you won't do it.|");
+  expect(await see(first.id)).toContain(
+    "|You said that you won't do it.|You wrote: The cable is gone.|",
+  );
   expect(await see()).toContain("|You said that you won't do it, ");
   // Only the agent reads why.
   const saved = [await rowsOf("decisions"), await rowsOf("messages_to_owner")];
@@ -405,12 +506,20 @@ test("a question has the agent's answers to tap, and the agent reads which one",
   expect(await agent.sent()).toMatchObject([
     { state: "answered", answers: ["Now", "Tonight"], picked: "Tonight" },
   ]);
-  expect(await see(id)).toContain("|You answered.|");
+  const history = await see(id);
+  expect(history).toContain(QUESTION.text);
+  expect(history).toContain(`|Claude|at|${RETURNS_TO}|`);
+  expect(history).toContain(
+    "|You answered.|Answers the agent offered|Now|You picked this.|Tonight|",
+  );
+  expect(history).not.toContain("|Something else|");
 });
 
 test("the owner can write something else, or pick none", async () => {
   const agent = await agentWith();
-  const first = outputOf(await agent.ask(QUESTION));
+  const first = outputOf(
+    await agent.ask({ ...QUESTION, steps: "When the backup is done" }),
+  );
   await press(first.id, "Something else", { why: " On Sunday. " });
   const second = outputOf(await agent.ask({ ...QUESTION, steps: "Again" }));
   await press(second.id, "Something else");
@@ -420,7 +529,13 @@ test("the owner can write something else, or pick none", async () => {
   for (const field of ["picked", "wrote"]) {
     expect(none).not.toHaveProperty(field);
   }
-  expect(await see(first.id)).toContain("|You picked none of its answers.|");
+  const history = await see(first.id);
+  expect(history).toContain(`${QUESTION.text}\n\nWhen the backup is done`);
+  expect(history).toContain(
+    "|You picked none of its answers.|You wrote: On Sunday.|Answers the agent offered|Now|Tonight|",
+  );
+  expect(history).not.toContain("|You picked this.|");
+  expect(await see(second.id)).not.toContain("|You wrote:");
 });
 
 test("a choice that isn't one of its answers saves nothing", async () => {

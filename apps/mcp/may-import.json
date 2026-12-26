@@ -116,16 +116,19 @@
     "db",
     "db/decisions",
     "decisions/carry-out",
+    "messages/send",
     "queue/look",
     "repo-texts/daily",
     "repo-texts/leftovers"
   ],
+  "machine-permissions": ["packages/catalog", "toolboxes"],
   "messages": [
     "db/approval-answers",
     "db/messages",
     "decisions/ask",
     "decisions/kind",
-    "notify/quoted"
+    "notify/quoted",
+    "texts/owner-update"
   ],
   "next.config": [],
   "notify": ["db", "server"],
@@ -150,6 +153,7 @@
     "packages/linear",
     "repo-texts/for-agents",
     "server/trace",
+    "texts/owner-update",
     "workers"
   ],
   "repo-texts": [
@@ -178,10 +182,11 @@
   "texts": ["notify/quoted", "server"],
   "toolboxes": [
     "inbox/tools",
+    "machine-permissions",
     "messages/tools",
     "packages/catalog",
     "queue/tools",
     "repo-texts/tools"
   ],
-  "workers": ["calls/tool-context", "packages/t3-code"]
+  "workers": ["calls/tool-context", "home-box/call", "packages/t3-code"]
 }

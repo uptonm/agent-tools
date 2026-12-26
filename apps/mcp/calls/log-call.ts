@@ -33,7 +33,10 @@ function forLog(tool: Tool | undefined, input: unknown): unknown {
   if (isPlain(input) || Array.isArray(input)) return hide(input);
   const known = Object.keys(tool?.inputSchema.properties ?? {});
   const entries = Object.entries(input)
-    .filter(([key]) => !tool?.fromApi || known.includes(key))
+    .filter(
+      ([key]) =>
+        !(tool?.fromApi || tool?.onCallingMachine) || known.includes(key),
+    )
     .map(([key, value]) => {
       const isPrivate =
         tool?.privateInputs?.includes(key) || tool?.secretInputs?.includes(key);
@@ -65,7 +68,7 @@ export const knownName = (name: string): string =>
 const PATIENCE_AT_START_MS = 2_000;
 
 /**
- * Runs one call and logs it, a change also before it runs. `run` may name the approval that it's about. What
+ * Runs one call and logs it, a hosted change also before it runs. `run` may name the approval that it's about. What
  * came of the call is returned even when it can't be logged.
  */
 export async function logged(
@@ -73,9 +76,11 @@ export async function logged(
   via: Via,
   name: string,
   input: unknown,
-  run: (
-    activityId: string,
-  ) => Promise<{ result: ToolResult; approvalId?: string | undefined }>,
+  run: (activityId: string) => Promise<{
+    result: ToolResult;
+    approvalId?: string | undefined;
+    previewOnly?: boolean;
+  }>,
 ): Promise<ToolResult> {
   const api =
     apiServiceOf(name) && caller.kind === "agent" && !isStopped(caller)
@@ -93,6 +98,7 @@ export async function logged(
   };
   if (
     tool &&
+    !tool.onCallingMachine &&
     tool.effect !== "read" &&
     (Object(input) as { confirm?: unknown }).confirm === true
   ) {
@@ -103,7 +109,9 @@ export async function logged(
     );
   }
   const startedAt = performance.now();
-  const { result, approvalId } = await run(call.id);
+  const { result, approvalId, previewOnly } = await run(call.id);
+  // The CLI is only collecting a preview. The approval request gets its own row.
+  if (previewOnly && result.ok) return result;
   const durationMs = Math.round(performance.now() - startedAt);
   const what = `${tool?.name ?? knownName(name)} (${result.ok ? "ok" : result.error.code})`;
   await note(`${what} in the activity log`, async () =>

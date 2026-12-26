@@ -130,7 +130,9 @@ export async function CallRow({
               {asked
                 ? `asked to ${deed.verb}`
                 : failure === null
-                  ? deed.past
+                  ? tool?.onCallingMachine
+                    ? `was allowed to ${deed.verb}`
+                    : deed.past
                   : `tried to ${deed.verb}`}
             </span>{" "}
             {deed.what}

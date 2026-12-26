@@ -2,21 +2,23 @@ import { NotSure } from "@agent-tools/internal";
 import { delegatedAnswers } from "../db/approval-answers";
 import { readPause } from "../db/pause";
 import {
+  type Approved,
   approvals,
   changeRun,
   endedRuns,
   findRun,
   grantTaskRetry,
+  openBuilders,
   type Picked,
+  type PoolName,
   type Run,
   readSettings,
   requestOf,
   SENDING,
-  type Settings,
   type Stops,
   startPlan as savePlan,
+  stopAndWithdraw,
   takeBack,
-  wrongsOf,
 } from "../db/queue";
 import {
   type Asked,
@@ -30,12 +32,18 @@ import {
 import { quoted } from "../notify/quoted";
 import { knownRepo } from "../repo-texts/for-agents";
 import { workersOf } from "../workers";
-import { effortOf } from "./effort";
 import { reposOff } from "./github";
-import { listIssues, listProjects, type PlanIssue } from "./linear";
-import { lookSoon } from "./look";
 import {
-  end,
+  labelChips,
+  poolsOf,
+  reviewedLabels,
+  type TaskLabelChips,
+} from "./labels";
+import { listIssues, listProjects, type PlanIssue, putBack } from "./linear";
+import { lookSoon } from "./look";
+import { modelPools } from "./pools";
+import { sentBackWrongs } from "./routing";
+import {
   MOST_TRIES,
   ownersMerge,
   READ_TWICE,
@@ -46,6 +54,7 @@ import {
   answerer,
   couldStart,
   foundByEach,
+  hasCurrentYes,
   NEVER,
   NEVER_MAIN,
   readersWords,
@@ -55,6 +64,7 @@ import {
   versionOf,
   withOriginalContext,
 } from "./text";
+import { deliverAnswer, sendingAnswer } from "./worker-turn";
 
 // What the queue puts in front of the owner or an agent they let answer for them.
 
@@ -94,15 +104,18 @@ export interface PlanToStart {
   readonly isRepoOff?: boolean;
   /** How many workers run at once. */
   readonly workers: number;
-  /** In the owner's order: the first one with usage left writes, and the next one reads. */
-  readonly models: readonly PlanModel[];
-  /** Each task with its exact text: the yes counts for these words, and for no others. */
+  readonly pools: readonly {
+    readonly name: PoolName;
+    readonly models: readonly PlanModel[];
+  }[];
+  /** Each task with its exact text and the labels the owner will approve. */
   readonly tasks: readonly {
     readonly task: string;
     readonly title: string;
     readonly text: string;
     /** The tasks that have to be done first. */
     readonly after: readonly string[];
+    readonly labels: TaskLabelChips;
   }[];
 }
 
@@ -110,11 +123,18 @@ export interface PlanToStart {
 export async function waitingIn(
   userId: string,
   { id }: Pick<Picked, "id">,
+  known?: ReadonlyMap<string, Approved>,
 ): Promise<PlanIssue[]> {
-  const yeses = await approvals(userId);
-  return (await listIssues(userId, [id])).filter(
+  const yeses = known ?? (await approvals(userId));
+  const [issues, busy] = await Promise.all([
+    listIssues(userId, [id]),
+    openBuilders(userId),
+  ]);
+  return issues.filter(
     (issue) =>
-      couldStart(issue) && yeses.get(issue.id)?.version !== versionOf(issue),
+      !busy.has(issue.id) &&
+      couldStart(issue) &&
+      !hasCurrentYes(issue, yeses.get(issue.id)),
   );
 }
 
@@ -149,34 +169,61 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
   const picked =
     inQueue ?? (named ? await offered(userId, id, named) : undefined);
   if (!picked) return undefined;
-  const waiting = await waitingIn(userId, picked);
-  if (waiting.length === 0) return undefined;
+  const yeses = await approvals(userId);
+  const issues = await waitingIn(userId, picked, yeses);
+  if (issues.length === 0) return undefined;
+  const waiting = issues.map((issue) => {
+    const version = versionOf(issue);
+    const earlier = yeses.get(issue.id);
+    return {
+      issue,
+      version,
+      labels: reviewedLabels(
+        issue,
+        earlier?.version === version ? earlier.labels : null,
+      ),
+    };
+  });
   const adds = !inQueue;
-  const { workers, models } = settings;
-  const efforts = models.map((model) => effortOf(settings, model));
+  const { workers } = settings;
+  const configured = modelPools(settings);
+  const names = new Set(
+    waiting.flatMap(({ labels }) => {
+      const { builderPool, reviewerPool } = poolsOf(labels.routing);
+      return [builderPool, reviewerPool];
+    }),
+  );
+  const pools = [...names].map((name) => ({ name, members: configured[name] }));
   // All that the page shows and that a yes depends on. What a model is called isn't part of it.
   const version = stamp(
     ...[about, picked.name, picked.repo, adds],
-    ...[workers, models, efforts, waiting.map(versionOf)],
+    ...[
+      workers,
+      pools,
+      waiting.map(({ version, labels }) => [version, labels]),
+    ],
   );
-  return { picked, adds, settings, waiting, version };
+  return { picked, adds, settings, waiting, version, pools };
 }
 
 /** The owner's models in their order, as the page names them. While nobody can ask where they run, each is only its ID. */
-async function modelsOf(
+async function shownPools(
   userId: string,
-  settings: Settings,
-): Promise<PlanModel[]> {
+  pools: NonNullable<Awaited<ReturnType<typeof planOf>>>["pools"],
+): Promise<PlanToStart["pools"]> {
   const offers = await workersOf(userId)
     .models()
     .catch(() => undefined);
-  return settings.models.map((id) => {
+  const describe = (id: string, effort: string): PlanModel => {
     const model = offers?.find((one) => one.id === id);
     if (!model) return { name: id };
     const { name, provider, efforts } = model;
-    const effort = effortOf(settings, id);
     return { name, provider, ...(efforts.includes(effort) && { effort }) };
-  });
+  };
+  return pools.map(({ name, members }) => ({
+    name,
+    models: members.map(({ model, effort }) => describe(model, effort)),
+  }));
 }
 
 /**
@@ -189,17 +236,18 @@ export const startPlan: DecisionKind<PlanToStart> = {
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
-    const { picked, adds, settings, waiting, version } = now;
-    const tasks = waiting.map((issue) => ({
+    const { picked, adds, settings, waiting, version, pools } = now;
+    const tasks = waiting.map(({ issue, labels }) => ({
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
+      labels: labelChips(labels.linear, labels.routing),
     }));
     const isOff = (await reposOff(asked.userId))(picked.repo);
     const details = {
       ...{ plan: picked.name, repo: picked.repo, adds },
       ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },
-      models: await modelsOf(asked.userId, settings),
+      pools: await shownPools(asked.userId, pools),
     };
     // The project's name is Linear's, so it's in the details and not here.
     return { title: "Start this plan?", line: "Plan", version, details };
@@ -224,8 +272,8 @@ export const startPlan: DecisionKind<PlanToStart> = {
     if (now.version !== asked.version) throw changedSince("This plan");
     const { picked, adds, waiting } = now;
     const [delegated] = await delegatedAnswers(asked.userId, asked.id);
-    const texts = waiting.map((issue) => ({
-      ...{ issueId: issue.id, version: versionOf(issue) },
+    const texts = waiting.map(({ issue, version, labels }) => ({
+      ...{ issueId: issue.id, version, labels },
       plan: picked.id,
       approvedBy: delegated?.agentName,
     }));
@@ -249,8 +297,12 @@ export const startPlan: DecisionKind<PlanToStart> = {
 export interface RunWords {
   readonly task: string;
   readonly taskText?: string;
+  /** The approval whose answer this worker update followed. */
+  readonly approvalId?: string;
   /** In the order of the tries. The words are the worker's, and nobody approved them. */
   readonly tries: readonly { readonly model: string; readonly words: string }[];
+  /** The combined findings already saved for a review from before pool routing. */
+  readonly savedFindings?: string;
 }
 
 /** The last thing that was said, and by which model. */
@@ -304,7 +356,8 @@ const versionOfQuestion = (run: Run) =>
   );
 
 /** What the last two readers found, the one that's furthest back first. */
-const lastWrongs = async (run: Run) => (await wrongsOf(run)).slice(-MOST_TRIES);
+const lastWrongs = async (run: Run) =>
+  (await sentBackWrongs(run)).slice(-MOST_TRIES);
 
 /**
  * Writes the owner's answer to the worker that waits for it. After two
@@ -342,6 +395,8 @@ async function sendAnswer(
     ? `${by} answered:\n\n${answer}`
     : `${by} read this and wrote no answer. Go on as you think best, or report that it can't be done.`;
   const isReaders = kind === READ_TWICE;
+  const wrongs = isReaders ? await lastWrongs(run) : [];
+  const firstLine = run.question?.split("\n")[0]?.slice(0, 500);
   const text = withOriginalContext(
     [
       ...(isReaders
@@ -350,11 +405,16 @@ async function sendAnswer(
           ]
         : []),
       said,
+      ...(!isReaders
+        ? [
+            `${firstLine ? `This answer is for the question beginning ${JSON.stringify(firstLine)}. ` : ""}The owner has seen nothing you wrote after that question. If anything is still open, send the whole question using the question report.`,
+          ]
+        : []),
       run.reads ? NEVER : NEVER_MAIN,
       `Task context:\n${context}`,
     ],
     isReaders ? readersWords("") : "Original question from this run:\n",
-    isReaders ? foundByEach(await lastWrongs(run)) : (run.question ?? ""),
+    wrongs.length ? foundByEach(wrongs) : (run.question ?? ""),
   );
   const now = new Date();
   const going = {
@@ -362,6 +422,7 @@ async function sendAnswer(
     heardAt: now,
     toldAt: null,
     lastWords: SENDING,
+    workerTurn: sendingAnswer(),
   } as const;
   if (!(await changeRun(run, ["asks"], going, run))) {
     const current = await findRun(userId, about);
@@ -382,7 +443,9 @@ async function sendAnswer(
     sealedQuestion: run.sealedQuestion,
   };
   try {
-    await workersOf(userId).write(run.workerRun, text);
+    if (!(await deliverAnswer({ ...run, ...going }, id, text))) {
+      throw new NoLongerWaiting();
+    }
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
@@ -393,6 +456,7 @@ async function sendAnswer(
         lastWords,
         heardAt,
         toldAt,
+        workerTurn: run.workerTurn,
       } as const;
       if (!(await changeRun(run, ["works"], before, claim))) {
         if (await changeRun(run, RUN_STATES, { lastWords: null }, claim))
@@ -428,6 +492,7 @@ async function sendAnswer(
 export const runAsks: DecisionKind<RunWords> = {
   askedByAgent: askedByWorker,
   noWords: "answer",
+  keepHistory: true,
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run || !isOfKind(run, RUN_ASKS)) return undefined;
@@ -484,7 +549,7 @@ export const failedTwice: DecisionKind<RunWords> = {
     if (!now || task === undefined) return undefined;
     return {
       title: `${task} failed twice`,
-      line: "Task",
+      line: "Raise its difficulty or split the work into smaller tasks.",
       version: now.version,
       details: {
         task,
@@ -534,6 +599,7 @@ export const failedTwice: DecisionKind<RunWords> = {
 export const readTwice: DecisionKind<RunWords> = {
   askedByAgent: askedByWorker,
   noWords: "answer",
+  keepHistory: true,
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run || !isOfKind(run, READ_TWICE)) return undefined;
@@ -545,7 +611,13 @@ export const readTwice: DecisionKind<RunWords> = {
       title: `${run.task} was read twice and isn't right`,
       line: "Task",
       version: versionOfQuestion(run),
-      details: { task: run.task, taskText: await contextOf(run), tries },
+      details: {
+        task: run.task,
+        taskText: await contextOf(run),
+        tries,
+        ...(tries.length === 0 &&
+          run.question && { savedFindings: run.question }),
+      },
     };
   },
 
@@ -640,8 +712,7 @@ export const mergeYourself: DecisionKind<ToMerge> = {
     if (run.lastWords !== ownersMerge(run)) return undefined;
     if (version !== stamp(about, run.commit))
       throw changedSince("The pull request");
-    await takeBack(userId, run.issueId);
-    await end(run, "stopped", new Date());
+    await stopAndWithdraw(run, new Date(), () => putBack(userId, run.issueId));
     lookSoon(userId);
     return undefined;
   },

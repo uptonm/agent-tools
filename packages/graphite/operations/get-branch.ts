@@ -10,6 +10,17 @@ function readPullRequest(info: string) {
   return { number: Number(number), state, title, url };
 }
 
+export async function pullRequestLine(branch: string) {
+  const { stdout } = await gt(["info", `--branch=${branch}`]);
+  const pr = readPullRequest(readable(stdout));
+  if (!pr) return "No associated pull request";
+  return [
+    `Pull request #${pr.number}`,
+    ...(pr.state ? [`(${pr.state})`] : []),
+    ...(pr.url ? [pr.url] : []),
+  ].join(" ");
+}
+
 export async function getBranch(asked?: string) {
   const { current, branches } = await listBranches();
   const name = pickBranch(asked, current);

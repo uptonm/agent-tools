@@ -71,7 +71,7 @@ const newState = () => ({
     | ((
         path: string,
         request: Request,
-      ) => Response | Promise<Response> | undefined)
+      ) => Response | Promise<Response | undefined> | undefined)
     | undefined,
   /** Answers as an event, after one about the progress. */
   asEvents: false,

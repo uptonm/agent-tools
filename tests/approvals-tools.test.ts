@@ -878,15 +878,18 @@ test("whoever knows a run can report for it, so an agent never gets one to know"
   expect(withRun.map(({ name }) => name)).toEqual([
     "tasks_report",
     "tasks_add_task",
+    "tasks_raise_labels",
   ]);
   for (const tool of withRun) {
-    const input = { run: "the-run-of-another", text: "Done." };
+    const raises = tool.name === "tasks_raise_labels";
+    const fields = raises ? { difficulty: "Hard" } : { text: "Done." };
+    const input = { run: "the-run-of-another", ...fields };
     const request = { service: "tasks", input } as unknown as SavedRequest;
     const told = JSON.stringify([
       exactCall(request, tool),
       inputsOf(request, tool),
     ]);
-    expect(told).toContain("Done.");
+    expect(told).toContain(raises ? "Hard" : "Done.");
     expect(told).toContain("Only the owner sees it.");
     expect(told).not.toContain("the-run-of-another");
   }
