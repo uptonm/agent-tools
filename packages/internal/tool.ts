@@ -142,6 +142,7 @@ export interface Tool {
   localChangePreview?(input: unknown): Promise<{
     preview: string;
     input: Record<string, unknown>;
+    execute?: () => Promise<unknown>;
   }>;
   readonly name: string;
   readonly title: string | undefined;

@@ -23,6 +23,7 @@ import { runProgram } from "@agent-tools/internal/program";
 import { branchIndependentWrites } from "../packages/graphite/tools/branch-approvals";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
+import espeakReference from "./fixtures/espeak-ng-1.52-reference.json";
 import graphiteReference from "./fixtures/graphite-command-reference.json";
 import { connectAs } from "./mcp-caller";
 
@@ -74,12 +75,23 @@ const sayFormats = `
 `;
 const FAKES: Record<string, string> = {
   gt: `
-    if (args[0] === "state") console.log(${JSON.stringify(STATE)});
+    if (args[0] === "state") {
+      const state = Bun.file(import.meta.dir + "/../graphite-state");
+      console.log((await state.exists()) ? await state.text() : ${JSON.stringify(STATE)});
+    }
     else if (args.includes("--branch=loose")) fail(${JSON.stringify(UNTRACKED)});
     else if (args[0] === "info" && (args.includes("--body") || args.includes("--diff"))) {
       console.log(await Bun.file("graphite-output").text());
     }
-    else if (args[0] === "info") console.log(${JSON.stringify(INFO)});
+    else if (args[0] === "info") {
+      const pause = Bun.file(import.meta.dir + "/../pause-info");
+      if (await pause.exists()) {
+        await Bun.write(import.meta.dir + "/../info-entered", "");
+        for (let i = 0; i < 1000 && await pause.exists(); i++) await Bun.sleep(10);
+        if (await pause.exists()) fail("The paused info fixture timed out.");
+      }
+      console.log(${JSON.stringify(INFO)});
+    }
     else if (args[0] === "restack") { console.log(${JSON.stringify(CONFLICT)}); process.exit(1); }
     else console.log("done");`,
   say: sayFormats,
@@ -106,12 +118,14 @@ const FAKES: Record<string, string> = {
       console.log("Fixture Voice");
       process.exit(0);
     }
-    if (args.includes("--pho") && args.includes("-q") && await Bun.stdin.text() === "Hello there") {
+    const bytes = Buffer.from(await Bun.stdin.arrayBuffer());
+    const spoken = (args.includes("--stdin") ? bytes.subarray(0, -1) : bytes).toString("utf8");
+    if (args.includes("--pho") && args.includes("-q") && spoken === "Hello there") {
       console.log("_ 100");
       process.exit(0);
     }
     if (args.includes("--ipa") && args.includes("-q")) {
-      console.log("t͡ʃ");
+      console.log(spoken === "Church" ? "t͡ʃ" : spoken);
       process.exit(0);
     }
     if (args.includes("--split=1")) {
@@ -123,7 +137,11 @@ const FAKES: Record<string, string> = {
     if (args.includes("nope")) fail("Error: no such voice.");
     const out = args.find((arg) => arg.startsWith("-w") && arg.length > 2)?.slice(2)
       ?? args[args.indexOf("${speaker === "say" ? "-o" : "-w"}") + 1];
-    await Bun.write(out, "spoken: " + (await Bun.stdin.text()));`,
+    if (args.includes("--stdin") && !args.some((arg) => arg.startsWith("-w"))) {
+      await Bun.write(import.meta.dir + "/../playback", spoken);
+      process.exit(0);
+    }
+    await Bun.write(out, "spoken: " + spoken);`,
   lame: `
     const [from, to] = args.slice(-2);
     await Bun.write(to, "mp3 of " + (await Bun.file(from).text()));`,
@@ -219,27 +237,50 @@ test("the command-reference inventory covers the machine catalog", async () => {
   expect([...names].sort()).toEqual(
     machineTools.map(({ name }) => name).sort(),
   );
-  const commands = new Map<string, Set<string>>();
-  for (const row of (source.split("## eSpeak NG")[0] ?? "").split("\n")) {
+  const commands = new Set<string>();
+  const graphiteOptions = new Map<string, string>();
+  const espeakOptions = new Map<string, string>();
+  let espeak = false;
+  for (const row of source.split("\n")) {
+    if (row === "## eSpeak NG") espeak = true;
     if (!row.startsWith("|")) continue;
-    const cell = row.split("|")[1]?.trim() ?? "";
+    const [, cell = "", tool = "", native = ""] = row
+      .split("|")
+      .map((part) => part.trim());
+    if (!cell.includes("`")) continue;
+    expect(tool !== "—", cell).not.toBe(native !== "—");
+    const coverage = tool === "—" ? "native" : "implemented";
+    if (espeak) {
+      for (const [, flags = ""] of cell.matchAll(/`([^`]+)`/g)) {
+        for (const [flag] of flags.matchAll(/--[\w-]+|-[a-z]/gi))
+          espeakOptions.set(flag, coverage);
+      }
+      continue;
+    }
     let command = cell.startsWith("Global ") ? "global" : undefined;
     for (const [, token = ""] of cell.matchAll(/`([^`]+)`/g)) {
       const first = token.split(" ")[0] ?? "";
       if (Object.hasOwn(graphiteReference.commands, first)) command = first;
       if (!command) continue;
-      const options = commands.get(command) ?? new Set<string>();
-      for (const [flag] of token.matchAll(/--[\w-]+/g)) options.add(flag);
-      commands.set(command, options);
+      commands.add(command);
+      for (const [flag] of token.matchAll(/--[\w-]+/g))
+        graphiteOptions.set(`${command} ${flag}`, coverage);
     }
   }
   for (const [command, options] of Object.entries(graphiteReference.commands)) {
     expect(commands.has(command), command).toBe(true);
     for (const option of options)
-      expect(commands.get(command)?.has(option), `${command} ${option}`).toBe(
-        true,
-      );
+      expect(
+        graphiteOptions.has(`${command} ${option}`),
+        `${command} ${option}`,
+      ).toBe(true);
   }
+  for (const flag of espeakReference.options)
+    expect(espeakOptions.has(flag), flag).toBe(true);
+  expect(graphiteOptions.get("create --insert")).toBe("implemented");
+  expect(graphiteOptions.get("abort --force")).toBe("native");
+  expect(espeakOptions.get("--sep")).toBe("implemented");
+  expect(espeakOptions.get("--path")).toBe("native");
   for (const tool of agentMachineTools)
     expect(tool.startsOff, tool.name).toBe(true);
   for (const tool of standaloneTools)
@@ -422,6 +463,9 @@ test("new machine tools require an agent grant, including for CLI search, and As
     "../apps/mcp/db/machine-requests"
   );
   const { countAsUnnamed } = await import("../apps/mcp/db/agents");
+  const { countWeek, listCalls, listLastCalls } = await import(
+    "../apps/mcp/db/activity"
+  );
   const { firstPresets } = await import("../apps/mcp/access/presets");
   const { change, NOTHING } = await import("../apps/mcp/access/permissions");
   const { mayCall } = await import("../apps/mcp/access/may-call");
@@ -451,6 +495,8 @@ test("new machine tools require an agent grant, including for CLI search, and As
     "tts_compile_mbrola",
     "tts_compile_phonemes_from_directory",
     "tts_render_with_local_voice",
+    "tts_play_speech",
+    "graphite_insert_branch",
     "graphite_pop_branch",
     "graphite_fold_branch_and_close_pr",
   ];
@@ -500,6 +546,25 @@ test("new machine tools require an agent grant, including for CLI search, and As
       await Bun.sleep(25);
     }
     throw new Error(`No waiting request for ${name}.`);
+  };
+  const pauseInfo = join(folder, "pause-info");
+  const infoEntered = join(folder, "info-entered");
+  const duringRecheck = async (
+    id: string,
+    seen: string,
+    change: () => Promise<unknown>,
+  ) => {
+    await rm(infoEntered, { force: true });
+    await writeFile(pauseInfo, "");
+    try {
+      expect((await approve(OWNER, id, seen)).status).toBe("done");
+      for (let i = 0; i < 300 && !(await Bun.file(infoEntered).exists()); i++)
+        await Bun.sleep(20);
+      expect(await Bun.file(infoEntered).exists()).toBe(true);
+      await change();
+    } finally {
+      await rm(pauseInfo, { force: true });
+    }
   };
 
   try {
@@ -875,6 +940,40 @@ test("new machine tools require an agent grant, including for CLI search, and As
         ["espeak-ng", "--help"],
         ["espeak-ng", "--compile-mbrola=mb-us1"],
       ]);
+      const single = await as(
+        "allow",
+        "tts",
+        "render-with-espeak",
+        "--text=A",
+        "--stdout",
+      );
+      expect(single.stdout).toBe("spoken: A");
+      for (const [flags, expected] of [
+        [[], []],
+        [["--separator= "], ["--sep"]],
+        [["--separator=z"], ["--sep=z"]],
+      ] as const) {
+        const unicode = await as(
+          "allow",
+          "tts",
+          "transcribe-phonemes",
+          "--text=café",
+          ...flags,
+        );
+        expect(JSON.parse(unicode.stdout).phonemes).toBe("café");
+        expect(unicode.calls).toEqual([
+          ["espeak-ng", "-s175", "--stdin", "-q", "--ipa", ...expected],
+        ]);
+      }
+      const played = await as(
+        "allow",
+        "tts",
+        "play-speech",
+        "--text=¡Sí!",
+        "--confirm",
+      );
+      expect(played.exitCode).toBe(0);
+      expect(await readFile(join(folder, "playback"), "utf8")).toBe("¡Sí!");
     }
 
     for (const [command, flags, expected] of [
@@ -1294,6 +1393,163 @@ test("new machine tools require an agent grant, including for CLI search, and As
       "--rerequest-review",
       "--no-interactive",
     ]);
+
+    const pop = "graphite_pop_branch";
+    const popCall = () => as("ask", "graphite", "pop-branch", "--confirm");
+    const {
+      rows: [agent],
+    } = await database.query<{ id: string }>(
+      "select id from agents where user_id = $1 and name = $2",
+      [OWNER, "with-ask"],
+    );
+    if (!agent) throw new Error("Missing Ask agent.");
+    const counts = () => countWeek(OWNER, agent.id);
+    const beforePop = await counts();
+    const deniesPop = popCall();
+    const deniedRequest = await waitFor(pop);
+    expect((await deny(OWNER, deniedRequest.id)).status).toBe("denied");
+    expect((await deniesPop).calls.some((args) => args[1] === "pop")).toBe(
+      false,
+    );
+    expect(await counts()).toEqual({
+      ...beforePop,
+      asked: beforePop.asked + 1,
+      denied: beforePop.denied + 1,
+    });
+    expect(
+      (await listCalls(OWNER)).filter(({ tool }) => tool === pop),
+    ).toMatchObject([
+      {
+        approvalId: deniedRequest.id,
+        approval: "denied",
+        errorCode: "approval_required",
+      },
+    ]);
+    expect((await listLastCalls(OWNER)).some(({ tool }) => tool === pop)).toBe(
+      false,
+    );
+
+    const approvesPop = popCall();
+    const approvedPop = await waitFor(pop);
+    const popReview = await describeRequest(approvedPop);
+    if (!popReview) throw new Error("Missing pop preview.");
+    expect((await approve(OWNER, approvedPop.id, popReview.seen)).status).toBe(
+      "done",
+    );
+    expect((await approvesPop).calls.at(-1)).toEqual([
+      "gt",
+      "pop",
+      "--no-interactive",
+    ]);
+    expect(await counts()).toEqual({
+      calls: beforePop.calls + 1,
+      asked: beforePop.asked + 2,
+      denied: beforePop.denied + 1,
+    });
+    expect(
+      (await listCalls(OWNER))
+        .filter(({ tool }) => tool === pop)
+        .every(({ approvalId }) => approvalId !== null),
+    ).toBe(true);
+    expect(
+      (await listCalls(OWNER)).filter(
+        ({ tool, errorCode }) => tool === pop && errorCode === null,
+      ),
+    ).toMatchObject([{ approvalId: approvedPop.id, approval: "done" }]);
+    expect((await listLastCalls(OWNER)).some(({ tool }) => tool === pop)).toBe(
+      true,
+    );
+
+    await Bun.$`git -C ${repo} branch same-tip`;
+    const latePop = popCall();
+    const latePopRequest = await waitFor(pop);
+    const latePopReview = await describeRequest(latePopRequest);
+    if (!latePopReview) throw new Error("Missing pop preview before recheck.");
+    await duringRecheck(
+      latePopRequest.id,
+      latePopReview.seen,
+      () => Bun.$`git -C ${repo} switch -q same-tip`,
+    );
+    const refusedLatePop = await latePop;
+    expect(refusedLatePop.stderr).toContain(
+      "state changed while waiting for approval",
+    );
+    expect(refusedLatePop.calls.some((args) => args[1] === "pop")).toBe(false);
+    await Bun.$`git -C ${repo} switch -q c`;
+
+    const lateSubmit = as(
+      "ask",
+      "graphite",
+      "submit-downstack",
+      "--branch=c",
+      "--confirm",
+    );
+    const lateSubmitRequest = await waitFor(downstack);
+    const lateSubmitReview = await describeRequest(lateSubmitRequest);
+    if (!lateSubmitReview)
+      throw new Error("Missing submit preview before recheck.");
+    await duringRecheck(
+      lateSubmitRequest.id,
+      lateSubmitReview.seen,
+      () =>
+        Bun.$`git -C ${repo} -c user.name=Test -c user.email=test@example.com commit --quiet --allow-empty -m during-recheck`,
+    );
+    const refusedLateSubmit = await lateSubmit;
+    expect(refusedLateSubmit.stderr).toContain(
+      "state changed while waiting for approval",
+    );
+    expect(refusedLateSubmit.calls.some((args) => args[1] === "submit")).toBe(
+      false,
+    );
+
+    const graphFile = join(folder, "graphite-state");
+    const insert = (setting: Setting) =>
+      as(
+        setting,
+        "graphite",
+        "insert-branch",
+        "--name=inserted",
+        "--message=Insert it",
+        "--confirm",
+      );
+    await Bun.$`git -C ${repo} switch -q b`;
+    const noChild = await insert("allow");
+    expect(noChild.exitCode).toBe(1);
+    expect(noChild.calls.some((args) => args[1] === "create")).toBe(false);
+    const childOfB = { trunk: false, parents: [{ ref: "b" }] };
+    const insertState = { ...JSON.parse(STATE), c: childOfB };
+    try {
+      await writeFile(
+        graphFile,
+        JSON.stringify({ ...insertState, other: childOfB }),
+      );
+      const many = await insert("allow");
+      expect(many.exitCode).toBe(1);
+      expect(many.calls.some((args) => args[1] === "create")).toBe(false);
+      await writeFile(graphFile, JSON.stringify(insertState));
+      const insertion = insert("ask");
+      const request = await waitFor("graphite_insert_branch");
+      const review = await describeRequest(request);
+      if (!review) throw new Error("Missing insertion point.");
+      expect(review.preview).toMatch(
+        /Insert before: c @ [0-9a-f]+ \(child of b\)/,
+      );
+      expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+        "done",
+      );
+      expect((await insertion).calls.at(-1)).toEqual([
+        "gt",
+        "create",
+        "inserted",
+        "--insert",
+        "--message=Insert it",
+        "--no-ai",
+        "--no-interactive",
+      ]);
+    } finally {
+      await rm(graphFile, { force: true });
+      await Bun.$`git -C ${repo} switch -q c`;
+    }
     for (const [tool, command, operation] of [
       ["graphite_pop_branch", "pop-branch", "pop"],
       ["graphite_fold_branch_and_close_pr", "fold-branch-and-close-pr", "fold"],
@@ -1456,4 +1712,4 @@ test("new machine tools require an agent grant, including for CLI search, and As
     site.stop(true);
     await stop();
   }
-}, 90_000);
+}, 180_000);

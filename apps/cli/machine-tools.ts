@@ -103,6 +103,7 @@ export async function callAgentMachineTool(
   }
 
   let grant = await authorize();
+  let execute: (() => Promise<unknown>) | undefined;
   if (grant.capture && tool.localChangePreview) {
     const plan = await tool.localChangePreview(input).catch(() => null);
     const captured = localSnapshotSchema.safeParse(plan?.preview);
@@ -122,6 +123,7 @@ export async function callAgentMachineTool(
       );
     }
     input = plan.input;
+    execute = current.execute;
   } else if (grant.capture) {
     if (!tool.approvesLocalOutput || tool.effect !== "read") {
       throw new ToolError(
@@ -146,7 +148,7 @@ export async function callAgentMachineTool(
   }
 
   try {
-    const result = await tool.run(input, context);
+    const result = await (execute ? execute() : tool.run(input, context));
     return grant.details
       ? fromProgram(result)
       : { message: "It worked. The owner has restricted this tool's output." };

@@ -1,8 +1,13 @@
 import { type Tool, ToolError } from "@agent-tools/internal";
 import { git } from "../client";
-import { branchAt, branchRevisions } from "../operations/branch-revisions";
+import {
+  branchAt,
+  branchRevisions,
+  checkoutRevision,
+  verifyRevisions,
+} from "../operations/branch-revisions";
 import { pullRequestLine } from "../operations/get-branch";
-import { listBranches } from "../operations/list-branches";
+import { insertionPoint, listBranches } from "../operations/list-branches";
 import { workingCopy } from "../operations/working-copy";
 
 type Target = "branch" | "onto" | "source" | "parent" | "trunk";
@@ -12,6 +17,7 @@ type Change = {
   worktree?: true;
   workingCopy?: "tracked" | "with-untracked";
   pr?: true;
+  insert?: true;
 };
 
 const worktree = { worktree: true } as const;
@@ -59,6 +65,7 @@ const changes: Readonly<Record<string, Change>> = {
   graphite_add_trunk: branch,
   graphite_reset_tracking: repository,
   graphite_create_branch_on: { targets: ["onto"], ...worktree },
+  graphite_insert_branch: { ...worktree, insert: true },
   graphite_sync_all_trunks: repository,
   // Standalone tools bypass the Ask flow, so their previews are never run.
   graphite_create_branch: worktree,
@@ -100,13 +107,10 @@ async function trackedBranches() {
 async function branchPreview(input: Record<string, unknown>, change: Change) {
   const { current, branches } = await trackedBranches();
   const refs = await branchRevisions();
-  const head = await git(["rev-parse", "--verify", "HEAD"]);
-  if (current && refs.get(current) !== head) {
-    throw new ToolError(
-      "not_allowed",
-      "The checked-out branch changed while reading its revision.",
-    );
-  }
+  const head = await checkoutRevision(current, refs);
+  const insert = change.insert
+    ? insertionPoint({ current, branches })
+    : undefined;
   const byName = new Map(branches.map((entry) => [entry.name, entry]));
   const targets = (change.targets ?? [])
     .map((key) => input[key])
@@ -124,6 +128,10 @@ async function branchPreview(input: Record<string, unknown>, change: Change) {
     }
   }
   const lines = [`Checked out: ${current ?? "(detached HEAD)"} @ ${head}`];
+  if (insert)
+    lines.push(
+      `Insert before: ${branchAt(refs, insert.child)} (child of ${insert.parent})`,
+    );
   for (const name of [...names].sort()) {
     const entry = byName.get(name);
     const parent = entry?.parent ? ` (parent: ${entry.parent})` : "";
@@ -146,10 +154,23 @@ async function branchPreview(input: Record<string, unknown>, change: Change) {
         : undefined;
     lines.push(...(await workingCopy(path)));
   }
+  if (insert) {
+    const latest = insertionPoint(await listBranches());
+    if (latest.parent !== insert.parent || latest.child !== insert.child) {
+      throw new ToolError(
+        "not_allowed",
+        "The Graphite insertion point changed while reading the preview.",
+      );
+    }
+  }
+  await verifyRevisions(current, head, refs, names, change.all);
   return lines.join("\n");
 }
 
-export function withBranchApproval(tool: Tool): Tool {
+export function withBranchApproval(
+  tool: Tool,
+  execute?: (input: Record<string, unknown>) => Promise<unknown>,
+): Tool {
   const change = changes[tool.name];
   if (!change || tool.localChangePreview) return tool;
   return {
@@ -157,7 +178,11 @@ export function withBranchApproval(tool: Tool): Tool {
     async localChangePreview(raw) {
       tool.check(raw);
       const input = tool.clean(raw);
-      return { input, preview: await branchPreview(input, change) };
+      return {
+        input,
+        preview: await branchPreview(input, change),
+        ...(execute && { execute: () => execute(input) }),
+      };
     },
   };
 }

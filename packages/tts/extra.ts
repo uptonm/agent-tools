@@ -427,7 +427,13 @@ export const ttsExtraTools: readonly Tool[] = [
     input: speech
       .extend({
         format: z.enum(["ipa", "mnemonics", "trace"]).default("ipa"),
-        separator: z.string().regex(/^\S$/u).optional(),
+        separator: z
+          .string()
+          .regex(/^(?: |\S)$/u)
+          .optional()
+          .describe(
+            "One separator character. A space uses the engine's default space separator. Use z for a zero-width non-joiner.",
+          ),
         tie: z
           .string()
           .regex(/^(?:default|\S)$/u)
@@ -445,7 +451,9 @@ export const ttsExtraTools: readonly Tool[] = [
       const mode = { ipa: "--ipa", mnemonics: "-x", trace: "-X" }[
         values.format
       ];
-      const separator = values.separator ? [`--sep=${values.separator}`] : [];
+      const separator = values.separator
+        ? [values.separator === " " ? "--sep" : `--sep=${values.separator}`]
+        : [];
       const tie = values.tie
         ? [values.tie === "default" ? "--tie" : `--tie=${values.tie}`]
         : [];

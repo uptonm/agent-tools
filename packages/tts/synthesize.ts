@@ -31,10 +31,20 @@ const ESPEAK: Speaker = {
   ],
 };
 
-export async function runOrThrow(...call: Parameters<typeof runProgram>) {
-  const { exitCode, stdout, stderr } = await runProgram(...call);
+export async function runOrThrow(
+  ...[program, args, options]: Parameters<typeof runProgram>
+) {
+  // eSpeak NG's bulk reader replaces the final input byte with NUL.
+  const stdin =
+    program === "espeak-ng" && args.includes("--stdin") && options.stdin
+      ? `${options.stdin}\n`
+      : options.stdin;
+  const { exitCode, stdout, stderr } = await runProgram(program, args, {
+    ...options,
+    ...(stdin !== undefined && { stdin }),
+  });
   if (exitCode === 0) return stdout;
-  throw new ToolError("upstream", `${call[0]}: ${stderr.trim() || exitCode}`);
+  throw new ToolError("upstream", `${program}: ${stderr.trim() || exitCode}`);
 }
 
 /** MP3, because it's what every Sonos speaker plays. */

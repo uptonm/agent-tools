@@ -2,9 +2,15 @@ import { readFile } from "node:fs/promises";
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { git, repoConfigPath } from "../client";
-import { branchAt, branchRevisions } from "./branch-revisions";
+import {
+  branchAt,
+  branchRevisions,
+  checkoutRevision,
+  verifyRevisions,
+} from "./branch-revisions";
 import { pullRequestLine } from "./get-branch";
 import { listBranches, pickBranch } from "./list-branches";
+import { workingCopy } from "./working-copy";
 
 const repoConfig = z.object({
   trunks: z
@@ -88,9 +94,10 @@ export async function submitPreview(
   }
 
   const revisions = await branchRevisions();
+  const head = await checkoutRevision(current, revisions);
   const remoteTarget = await remoteTrunk(trunk, targetTrunk);
   const lines = [
-    `Checked out: ${current ?? "(detached HEAD)"}`,
+    `Checked out: ${current ?? "(detached HEAD)"} @ ${head}`,
     `Submit ${scope} at: ${branch}`,
     `Trunk: ${branchAt(revisions, trunk)}`,
     `Remote target trunk: ${remoteTarget}`,
@@ -102,5 +109,18 @@ export async function submitPreview(
     );
     lines.push(`    ${await pullRequestLine(name)}`);
   }
+  lines.push(...(await workingCopy()));
+  if (remoteTarget !== (await remoteTrunk(trunk, targetTrunk))) {
+    throw new ToolError(
+      "not_allowed",
+      "The Graphite remote target trunk changed while reading the preview.",
+    );
+  }
+  await verifyRevisions(
+    current,
+    head,
+    revisions,
+    new Set([...affected, trunk]),
+  );
   return { branch, targetTrunk: remoteTarget, preview: lines.join("\n") };
 }

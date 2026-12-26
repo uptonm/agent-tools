@@ -1,6 +1,8 @@
-import { defineTool } from "@agent-tools/internal";
+import { defineTool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
-import { act } from "../client";
+import { act, git } from "../client";
+import { insertionPoint, listBranches } from "../operations/list-branches";
+import { withBranchApproval } from "./branch-approvals";
 import { branch } from "./inputs";
 
 const input = z.strictObject({
@@ -36,3 +38,29 @@ export const createBranchOnTool = defineTool({
   run: ({ name, onto, message }) =>
     act(["create", name, `--onto=${onto}`, `--message=${message}`, "--no-ai"]),
 });
+
+const insert = ({ name, message }: z.output<typeof input>) =>
+  act(["create", name, "--insert", `--message=${message}`, "--no-ai"]);
+
+export const insertBranchTool = withBranchApproval(
+  defineTool({
+    name: "graphite_insert_branch",
+    description:
+      "Insert a branch between the checkout and its only Graphite child, committing staged changes and restacking the child.",
+    effect: "destructive",
+    careful: "Restacks an existing branch",
+    input,
+    action: ({ name }) => `insert ${name} before the checkout's only child`,
+    async run(values) {
+      const { parent } = insertionPoint(await listBranches());
+      if (parent !== (await git(["branch", "--show-current"]))) {
+        throw new ToolError(
+          "not_allowed",
+          "The checked-out branch changed while finding the insertion point.",
+        );
+      }
+      return insert(values);
+    },
+  }),
+  ({ name, message }) => insert(input.parse({ name, message })),
+);
