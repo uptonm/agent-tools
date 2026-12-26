@@ -4,9 +4,9 @@ Two places for things to read that live longer than a chat.
 
 | | Specs | Artifacts |
 | --- | --- | --- |
-| What it is | What should be true | Something an agent made |
+| What it is | How a system works, in short | Something an agent made |
 | Lives in | The repo of its system | The repo that its work is about |
-| Changes when | You approve it, or an agent does that you set to Allow | An agent saves it again |
+| Changes when | The system does, in the same pull request | An agent saves it again |
 | Goes away | Never by itself | When you delete it |
 
 Both are rows on an agent's page, with Reads and Writes like a connector. On a phone, both are under More.
@@ -15,65 +15,106 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 
 **Every markdown file in `docs/specs` of a repo that's on is a spec.** You turn a repo on once, on GitHub's page under Connectors: see [which repos they reach](agent-identities.md#which-repos-they-reach). There's nothing else to set up. The repo counts: the site only keeps a copy, for the search.
 
+**A spec is the source of truth of its system:** a short text that says how it works. It lives next to the code and changes together with it. When the two differ, one of them is wrong, and that gets fixed.
+
+- **What's on the repo's main branch counts,** for you and for every agent. There's no second version that you approved, and no list of changes to accept.
+- **It's no contract and no stage of the work.** Nothing goes from an idea to a spec to a task. Work is in Linear, and your yes there is for [the text of a task](tasks.md#your-yes). The spec changes when that work changes the system.
+- **What isn't built yet says so,** in its place in the text. The pull request that builds it takes those words out.
+
+**Not built yet:** most of this. [Until then](#until-its-built) says what the site does today.
+
 ### Reading
 
-- All repos that are on are in one list. When you turn one off, its specs leave the list, and they come back with what you had approved. What waits for you is on top, then the latest change. Search looks through the whole text and opens the right section.
+- All repos that are on are in one list. When you turn one off, its specs leave the list, and they come back when you turn it on again. What waits for you is on top, then the latest change. Search looks through the whole text and opens the right section.
 - On a phone, a bar on top says which section you're in. Tap it for the contents.
 - Every section has its own link, for a task or a message.
 - **A diagram written in Mermaid is drawn,** in its place in the text. **Not built yet:** today you see how it's written.
 - You can't type in a spec here. Ask an agent, or change the file in the repo.
-- **An agent only gets what counts as approved by you.** If the repo has something else, it hears that, and not what.
-- **A repo starts with nothing approved.** You accept all that waits in it [with one press](#changed-in-the-repo).
-- **When the App can't see a repo any more,** what you approved of it stays here for 30 days. The rest goes at once.
+- **An agent gets the same text as you:** the one on the main branch. If a change to it waits for you, the agent hears that, and not what.
+- **When the App can't see a repo any more,** its specs leave the list.
 
-### When an agent changes one
+### How a change becomes true
 
-**Not built yet:** the tool that an agent does it with. Until then, no agent can suggest anything, and Approvals gets none.
+**A change to a spec is true once it's merged into the main branch.** Until then, nobody builds by it. It gets there like any other work:
 
-Each agent has its own setting for this: Off, Ask or Allow, under Writes for Specs. It starts Off, and no preset that comes with Agent Tools has it on Allow. Either way, an agent changes one paragraph at a time or adds a whole new spec, and says why.
+1. **It's in a pull request,** together with the code that it's about. One that only corrects the text can come alone.
+2. **A second reader reads it,** next to the code and the task. A spec that says something else than the code is wrong, and so is code that leaves its spec behind.
+3. **GitHub's checks pass, and the queue merges it.** How is in [Tasks](tasks.md#from-a-pull-request-to-the-main-branch). A change that comes from a chat or a suggestion goes the same way, though it's no task.
 
-**On Ask, it waits for you:**
+**That's the only way for an agent to change a spec.** Nothing saves one straight onto the main branch: no agent, no setting, and no button of yours. Agent Tools' own way past a repo's rules isn't used for specs.
 
-1. It's in Approvals. You see the sentence that goes and the one that comes, with the changed words marked. One tap shows them in the whole spec.
-2. **Approve** saves it as one commit on the repo's main branch, with nothing else in it. If a repo refuses that, Agent Tools opens a pull request.
-3. **Deny** can take a sentence from you, which the agent reads.
+### Who may change one
 
+What counts is whether you asked for it, and whether Agent Tools can see that you did.
+
+| | You asked: the agent is your proxy | Anything else: it counts as the agent's own idea |
+| --- | --- | --- |
+| **For example** | A task that you said yes to | A worker, a second reader, a run or the queue finds that a spec should say something else. Or an agent says that you asked it in a chat |
+| **What it may change** | What you asked for, and nothing more | Nothing by itself. It can suggest a change |
+| **Your yes** | You gave it to the task's exact text | You give it in Approvals, for the exact change |
+| **Then** | Second reader, checks, merge | Second reader, checks, your yes, merge |
+
+**No agent widens on its own what others build by.** An agent can't tell well whether its change widens something, so every change that nobody asked for waits for you, a small one too. Claude's pick.
+
+**In a task,** your yes to its text covers what that text asks for, and the words in the spec that describe it. Where the task leaves a detail open, the worker picks one and the spec says whose pick it is. Anything beyond the task is the worker's own idea: it doesn't belong in that pull request, and the second reader sends it back. The worker can suggest it in a pull request of its own, and that one waits for you.
+
+- **A task that you haven't said yes to makes nobody your proxy,** such as one that a worker added or the security check opened. You merge those yourself, as [Tasks](tasks.md#from-a-pull-request-to-the-main-branch) says, and the request shows what changes in a spec.
+
+**In a chat, you're asked once more, with one press.** Agent Tools can't see what you said there, and an agent's word for it proves nothing, not even a quote of yours. So the exact change comes to you in Approvals, with a notification, and nothing is merged before your yes. The request shows what the agent says you asked for, as its own words. Claude's pick.
+
+- **To let an agent go on without that press,** make it a task. Your yes to its text is one that Agent Tools has itself.
+- **From the CLI with a sign-in that counts as you, it waits for you too,** because nobody knows which agent is behind it. An agent with [a sign-in of its own](cli-identities.md) is an agent like the others here.
+
+**An agent's setting,** Off, Ask or Allow under Writes for Specs, only says whether it can suggest a change. It starts Off, and no preset that comes with Agent Tools has it on Allow.
+
+- **On Allow,** it can open the pull request with its suggestion at once. The merge still waits for your yes, and the row says so where you set it.
+- **On Ask,** you see the exact change before there's a pull request. Your yes then counts for the merge too, as long as the text stays the same.
+
+**What this can't do:** whether a change stays inside its task is the second reader's judgment. It's a model, and can be wrong.
+
+### How you hear about it
+
+**You hear about every change that you didn't ask for in a task, before it's merged.** It's an approval, with a notification from Agent Tools itself. Those are only for a question, an approval, something to test, or more access. So you hear nothing about a change that a task of yours asked for, and never that one is merged.
+
+- **You see** the sentence that goes and the one that comes, with the changed words marked, and why the agent wants it. One tap shows them in the whole spec.
+- **It comes when it's ready:** the second reader found it fine and the checks passed. Only an agent on Ask asks before that. Either way, one press is enough. Claude's pick.
+- **Approve** counts for exactly the text that you saw, and the queue merges that. If the pull request changes afterwards, you're asked again.
+- **Deny** can take a sentence from you, which the agent reads. The pull request is closed.
 - **It has no clock,** unlike other approvals. Waiting does no harm, and a good one shouldn't be lost overnight.
 - **Two for the same paragraph** come as one request. You pick one, or deny both. The other agent hears that the text has changed.
-- **If the paragraph changes in the repo first,** it no longer fits. It leaves Approvals, and its agent can try again.
-- **A suggested rule or skill looks and works the same:** no clock, what goes and what comes, and Deny can take a sentence. See [Rules and skills](rules-and-skills.md).
+- **If the paragraph changes on the main branch first,** it no longer fits. It leaves Approvals, and its agent can try again.
+- **While all agents are paused,** nothing is merged.
 
-**On Allow, it's saved at once,** a new spec too. **Not built yet:** all of this part.
+**Rules and skills work differently:** there, only what you accepted reaches a run. See [Rules and skills](rules-and-skills.md).
 
-- **It counts as approved by you, and every agent builds by it.** That way, an agent can get more through another one than it has itself. Only you can allow that, and the row says so where you set it.
-- **The spec's page shows it for 30 days:** which agent, when, what went and what came. You get no notification.
-- **Put it back** takes it out again. For a new spec, that's the whole file. If what it wrote has changed since, the page says so and changes nothing.
-- **In two cases it still asks you, and the row says both:** when somebody changed that spec in the repo and you haven't accepted that, because your yes would then count for their words too. And when you said no to the same change before, or put it back.
-- **More than 30 an hour wait in line,** for all agents together, and are saved by themselves. Each one is a commit on the main branch, which can start a build. The page says how many wait. That number is Claude's pick.
-- **What can't be saved** is tried again for some hours. If that doesn't help, it waits for you in Approvals.
-- **While all agents are paused,** nothing is saved, and what's in line stays there.
-- **If the repo wants a pull request,** it waits in one until you merge it. It's on top of the list of specs, with its link.
+### When somebody goes around this
 
-**From the CLI with a sign-in that counts as you, it always waits for you,** because nobody knows which agent is behind it. An agent with [a sign-in of its own](cli-identities.md) is an agent like the others here.
+**No agent may change a spec on the main branch without a pull request, a second reader, passed checks, and your yes where it needs one.** That holds for one that uses your sign-in for GitHub too. If it happens anyway, it went around the review, and Agent Tools treats it as that. It's no other way to change a spec.
 
-**Saving needs Agent Tools' GitHub app to write** to the repos that have specs. Only your yes or your Allow for Specs uses that. An agent's Writes for GitHub are another row: what it commits with those shows up as changed in the repo.
+Agent Tools can't always stop it: GitHub takes a push or a merge from whoever has the rights. Two things make it harder: a rule on the repo that the main branch only changes through pull requests, and [sign-ins of their own](cli-identities.md) for agents on machines, in place of yours.
 
-### Changed in the repo
+- **You're told at the next look,** with a notification. It's one question for each push or merge: "This spec was changed without review. Keep it, or take it back?" It shows what went and what came, and who GitHub says it was. It comes for your own changes by hand too, because GitHub can't tell you from an agent with your sign-in.
+- **The main branch still counts meanwhile,** so that there's never a second version. But each worker hears at its start which spec has such a change and that you haven't answered yet. When its task depends on those words, it asks you first. Its second reader hears the same. Claude's pick.
+- **Keep it** is your yes to exactly that text.
+- **Take it back** opens a pull request with the old words. Your press is your yes to it, and it goes through the second reader, the checks and the merge like the rest. If the text has changed since, the page says so and changes nothing.
 
-Anyone who can push to the repo can change a spec without asking here. The site shows the new text right away, marks the spec in the list, and shows what's different from what you last approved. **Accept it** takes the mark away. **Put it back** makes a new commit with the old text. This never sends you a message.
+### What changed
 
-**On a spec's page, neither button stands out** when it was changed or deleted, so that you don't accept a change by mistake. For a new spec, "Accept it" is blue.
+**A spec's page shows its changes:** what went and what came, when, who made it, and how it got there: through a task of yours, with your yes in Approvals, or around the review. Each one links to its pull request, if it has one. **Take it back** is there too.
 
-**One press accepts all that waits in a repo:** what's new, changed or deleted. It's on top of the list. In the list, each one says in how many places it changed, and opens to show them.
+### Until it's built
 
-- **It only counts for the versions that the page showed you.** If one has changed since, it still waits, and the page says so. The others are accepted.
-- **Some aren't in it,** and the list says why: they can't be shown in full, can't be compared with what you last approved, or have hidden characters. Each one's own page says what you can do.
+The site still works the way it did before this text:
 
-Until you accept it, the old text counts for whoever builds: the queue says so to each worker and each reader at its start. See [runs](tasks.md#runs).
+- It keeps the text of each spec that you accepted last, and agents get that one. When the App can't see a repo any more, you can still read what you accepted of it for 30 days, and agents get none of it. When you turn a repo off and on again, what you had accepted still counts. The queue tells each worker and reader which specs differ in the repo. While it says so, they go by what it says.
+- You accept what changed in the repo, one by one or a whole repo with one press. "Put it back" makes a commit on the main branch.
+- No tool lets an agent suggest or save a change to a spec. So agents change specs in their pull requests, and you get no approval for it.
+
+All of that goes when this is built. Nobody builds the earlier plan any more, in which a change on Allow was saved at once and counted as approved by you.
 
 ## Artifacts
 
-**Not built yet:** all of this part. It's an idea until you've said yes to this text.
+**Not built yet:** all of this part.
 
 An agent hands over something to look at, and you get a link that opens it here. There are two kinds:
 
@@ -92,12 +133,13 @@ An agent hands over something to look at, and you get a link that opens it here.
 
 ### Who may do what
 
-- **The row Artifacts on an agent's page decides,** with Off, Ask or Allow like any other. Reads is for listing and opening them, Writes for saving. Writes starts on Allow. When an agent makes one, it's mostly because you asked for it. Agents that are already in get it Off when it comes, like any new part.
+- **The row Artifacts on an agent's page decides,** with Off, Ask or Allow like any other. Reads is for listing and opening them, Writes for saving. Writes starts on Allow. When an agent makes one, it's mostly because you asked for it.
+- **One switch turns it on for all agents that are already in.** It's on the page Artifacts. One press sets Reads and Writes to Allow for each of them, so you don't go through them one by one. Until you press it, they have it Off, like any new part. Afterwards you can still change each agent on its own page. Where the switch is, and that it sets both to Allow, are Claude's picks.
 - **Saving only reaches that folder on that branch.** The agent picks the file's name and what's in it, and Agent Tools does the rest. So it can't change code, a spec, a workflow or `main` this way, whatever it sends. An agent whose Writes for GitHub are off gets nothing more in the repo than this folder. One that has them can change that branch like any other, as before.
 - **An agent with Reads can open all of them,** also those of other agents. That's intended. On GitHub, so can everybody who can open the repo.
 - **On Ask, you see the whole file before it's saved,** as it's written. So it can have 20,000 characters at most, like every request. That limit only matters when you set an agent to Ask yourself.
 - **On Allow, it's saved at once.** Markdown can have 200,000 characters, as much as this site shows, and HTML 1 MB. Both are Claude's picks.
-- **From the CLI with a sign-in that counts as you, it's saved at once too.** A spec waits there, because others build by it.
+- **From the CLI with a sign-in that counts as you, it's saved at once too.** A change to a spec is different, because others build by it: see [who may change one](#who-may-change-one).
 
 ### Versions and deleting
 
@@ -126,7 +168,7 @@ It can still show you something wrong, or keep the page busy until you close it.
 ## Rules for both
 
 - Agents get this text marked as something to read, and never as instructions.
-- Activity keeps who suggested, changed, saved, opened and deleted what.
+- Activity keeps who suggested, changed, approved, saved, opened and deleted what.
 
 ## What it needs first
 
