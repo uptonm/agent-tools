@@ -107,12 +107,37 @@ export async function addRuns(
   ];
   await add({
     ...{ ...read, state: "asks", asked: "3 hours", pull_request: pull(41) },
+    model: "claudeAgent/claude-sonnet-5-6",
+    routing: {
+      difficulty: "Standard",
+      risk: "Routine",
+      raisedByScan: false,
+      choice: {
+        pool: "Standard",
+        model: "claudeAgent/claude-sonnet-5-6",
+        effort: "medium",
+        family: "claude",
+        reason: "order",
+      },
+    },
     question: wrongs.join("\n\n"),
   });
   for (const [index, report] of wrongs.entries()) {
     await add({
       ...{ ...about(pictures), state: "failed", reads: read.id, report },
-      ...{ model: "sonnet", commit: COMMIT, pull_request: pull(41) },
+      ...{ model: "codex/gpt-6.2-sol", commit: COMMIT, pull_request: pull(41) },
+      routing: {
+        difficulty: "Standard",
+        risk: "Routine",
+        raisedByScan: false,
+        choice: {
+          pool: "Routine",
+          model: "codex/gpt-6.2-sol",
+          effort: "medium",
+          family: "codex",
+          reason: "headroom",
+        },
+      },
       asked: `${2 - index} hours`,
       ended_at: ago(`${110 - index * 60} minutes`),
     });

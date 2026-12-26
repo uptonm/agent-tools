@@ -107,12 +107,15 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     reposOff(userId),
     listIssues(userId, ids),
     approvals(userId),
-    listRuns(userId, now),
+    listRuns(userId, new Date(now.getTime() - SHOWN_MS)),
     failedTries(userId),
   ]);
   // A task stands where its own run does, and never where that run's reader does.
   const own = runs.filter(({ reads, endedAt }) => !reads && endedAt === null);
   const running = new Map(own.map((run) => [run.issueId, run]));
+  const latestBuilders = new Map(
+    runs.filter(({ reads }) => !reads).map((run) => [run.issueId, run]),
+  );
   const readers = new Map(
     runs.flatMap((run) => (run.reads ? [[run.reads, run] as const] : [])),
   );
@@ -143,7 +146,8 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
             ? approvedLabels
             : { ...approvedLabels, ownerRoutine: false };
         const run = running.get(issue.id);
-        const reader = run && readers.get(run.id);
+        const author = run ?? latestBuilders.get(issue.id);
+        const reader = author && readers.get(author.id);
         const routing = run?.routing ?? pickupLabels(issue, labels).routing;
         const waitingForModel =
           inputs && !isOff(picked.repo)
@@ -153,7 +157,7 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
                 ? pickReader(settings, inputs, run).waiting
                 : undefined
             : undefined;
-        const builder = run?.routing?.choice;
+        const builder = author?.routing?.choice;
         const reviewer = reader?.routing?.choice;
         return {
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
