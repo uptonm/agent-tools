@@ -1,4 +1,8 @@
-import { pathPart, type ToolContext } from "@agent-tools/internal";
+import {
+  pathPart,
+  type ToolContext,
+  type ToolEffect,
+} from "@agent-tools/internal";
 import type { ApiRequest } from "@agent-tools/internal/api";
 import { z } from "zod";
 import { connect } from "../connect";
@@ -7,14 +11,12 @@ import { guardOwnTunnel } from "../operations/own";
 
 const DNS = /^(\/zones\/[^/]+)\/dns_records(?:\/(.+))?$/;
 const ZONE = /^(\/zones\/[^/]+)(?:\/|$)/;
-const SITE_DOMAIN =
-  /^\/accounts\/[^/]+\/(?:workers\/domains|pages\/projects\/[^/]+\/domains)(?:\/|$)/;
 const CLOUDFLARED = /^(\/accounts\/[^/]+\/cfd_tunnel\/([^/]+))(?:\/|$)/;
 const TUNNEL =
   /^\/accounts\/[^/]+\/(?:zerotrust\/routes\/hostname|(?:cfd_tunnel|warp_connector|warp)\/[^/]+\/(?:configurations|hostnames))(?:\/|$)/;
 const HOST_RESOURCE =
   /\/(?:configurations|hostnames\/[^/]+|routes\/hostname\/[^/]+)$/;
-const WORKER_DOMAIN = /\/workers\/domains\/[^/]+$/;
+const WORKER_DOMAIN = /^\/accounts\/[^/]+\/workers\/domains\/[^/]+$/;
 
 const hostOf = (value: string) => {
   const trimmed = value.trim();
@@ -27,13 +29,26 @@ const hostOf = (value: string) => {
 const covers = (value: string, host: string) => {
   const name = hostOf(value);
   if (!name) return false;
+  // A bare label in a request, such as "test", does not name a parent zone.
+  if (
+    isAtOrUnder(name, host) ||
+    (name.includes(".") && isAtOrUnder(host, name))
+  )
+    return true;
   if (name.includes("*")) {
-    const pattern = name.replace(/[^a-z0-9]/g, (sign) =>
-      sign === "*" ? ".*" : `\\${sign}`,
-    );
-    return new RegExp(`^${pattern}$`).test(host);
+    const parts = name.split("*");
+    const first = parts.shift() ?? "";
+    const last = parts.pop() ?? "";
+    if (!host.startsWith(first) || !host.endsWith(last)) return false;
+    let cursor = first.length;
+    for (const part of parts) {
+      const at = host.indexOf(part, cursor);
+      if (at < 0) return false;
+      cursor = at + part.length;
+    }
+    return cursor <= host.length - last.length;
   }
-  return isAtOrUnder(host, name) || isAtOrUnder(name, host) || name === host;
+  return false;
 };
 
 function stringsOf(value: unknown, into: string[]) {
@@ -46,7 +61,10 @@ function stringsOf(value: unknown, into: string[]) {
     return;
   }
   if (value && typeof value === "object") {
-    for (const each of Object.values(value)) stringsOf(each, into);
+    for (const [name, each] of Object.entries(value)) {
+      into.push(name);
+      stringsOf(each, into);
+    }
   }
 }
 
@@ -60,9 +78,15 @@ function jsonOrText(text: string): unknown {
 
 function textsOf({ path, query, body, media }: ApiRequest): string[] {
   const texts = path.slice(1).split("/").map(decodeURIComponent);
-  for (const value of query.values()) stringsOf(jsonOrText(value), texts);
+  for (const [name, value] of query) {
+    texts.push(name);
+    stringsOf(jsonOrText(value), texts);
+  }
   if (body && media === "application/x-www-form-urlencoded") {
-    texts.push(...new URLSearchParams(body).values());
+    for (const [name, value] of new URLSearchParams(body)) {
+      texts.push(name);
+      stringsOf(jsonOrText(value), texts);
+    }
   } else if (body) {
     stringsOf(jsonOrText(body), texts);
   }
@@ -71,8 +95,14 @@ function textsOf({ path, query, body, media }: ApiRequest): string[] {
 
 const named = z.looseObject({ name: z.string().min(1) });
 const hostname = z.object({ hostname: z.string().min(1) });
-const byId = z.array(z.object({ id: z.string().min(1) })).optional();
-const batch = z.object({ deletes: byId, patches: byId, puts: byId });
+const recordName = z.object({ name: z.string().min(1).optional() });
+const byId = recordName.extend({ id: z.string().min(1) });
+const batch = z.object({
+  deletes: z.array(byId).default([]),
+  patches: z.array(byId).default([]),
+  puts: z.array(byId).default([]),
+  posts: z.array(recordName).default([]),
+});
 const tunnel = z.object({
   name: z.string(),
   config_src: z.string().nullish(),
@@ -89,52 +119,48 @@ const configuration = z
   })
   .nullish();
 
-function dnsLookups(
+function dnsChange(
   [, zone, suffix]: RegExpExecArray,
   body: ApiRequest["body"],
-  names: string[],
 ) {
   if (!zone) throw new Error("Missing DNS zone.");
-  const lookups = [];
-  if (suffix === "scan" || suffix === "scan/review" || names.includes("@"))
-    lookups.push([zone, named] as const);
+  const lookups: string[] = [];
+  let proposed: readonly { name?: string | undefined }[] = [];
+  const values = body ? jsonOrText(body) : {};
   const records = `${zone}/dns_records`;
   if (suffix === "batch") {
-    const { deletes, patches, puts } = batch.parse(
-      body ? jsonOrText(body) : {},
-    );
-    const ids = new Set(
-      [...(deletes ?? []), ...(patches ?? []), ...(puts ?? [])].map(
-        ({ id }) => id,
-      ),
-    );
-    for (const id of ids)
-      lookups.push([`${records}/${pathPart(id)}`, named] as const);
-  } else if (
-    suffix &&
-    !suffix.includes("/") &&
-    suffix !== "export" &&
-    suffix !== "scan"
-  ) {
-    lookups.push([`${records}/${suffix}`, named] as const);
+    const { deletes, patches, puts, posts } = batch.parse(values);
+    proposed = [...posts, ...patches, ...puts];
+    const ids = new Set([...deletes, ...patches, ...puts].map(({ id }) => id));
+    for (const id of ids) lookups.push(`${records}/${pathPart(id)}`);
+  } else if (suffix === "scan" || suffix === "scan/review") {
+    lookups.push(zone);
+  } else if (!suffix || (!suffix.includes("/") && suffix !== "export")) {
+    if (suffix) lookups.push(`${records}/${suffix}`);
+    proposed = [recordName.parse(values)];
   }
-  return lookups;
+  const names = proposed.flatMap(({ name }) =>
+    name === undefined ? [] : [plainName(name)],
+  );
+  return { zone, lookups, names };
 }
 
-/** True when this call would name a DNS record or a tunnel address of our own hosts. */
+/** Refuse changes that touch our own hosts or use names outside their DNS zone. */
 export async function own(
   request: ApiRequest,
   context: ToolContext,
+  effect?: ToolEffect,
 ): Promise<boolean> {
   const { method, path, body } = request;
   const dns = DNS.exec(path);
   const cloudflared = CLOUDFLARED.exec(path);
   const tunnelAddress = TUNNEL.test(path);
-  const changes = method !== "GET" && method !== "HEAD";
+  const changes =
+    effect === undefined
+      ? method !== "GET" && method !== "HEAD"
+      : effect !== "read";
   const zonePath = changes && !dns ? ZONE.exec(path)?.[1] : undefined;
-  const siteDomain = changes && SITE_DOMAIN.test(path);
-  if (!dns && !tunnelAddress && !cloudflared && !zonePath && !siteDomain)
-    return false;
+  if (!changes && !dns && !tunnelAddress && !cloudflared) return false;
   if (!context.ownHosts) return true;
   try {
     const hosts = (await context.ownHosts()).map(plainName);
@@ -170,24 +196,30 @@ export async function own(
       return false;
     }
 
-    const lookups = dns
-      ? dnsLookups(dns, body, texts)
-      : HOST_RESOURCE.test(path) || WORKER_DOMAIN.test(path)
-        ? [
-            [
-              path,
-              path.endsWith("/configurations")
-                ? z.looseObject({ tunnel_id: z.string().min(1) })
-                : hostname,
-            ] as const,
-          ]
-        : [];
-    if (lookups.length === 0) return false;
-    const { client } = await connect(context);
-    for (const [address, schema] of lookups) {
+    if (dns) {
+      const { zone, lookups, names } = dnsChange(dns, body);
+      if (!lookups.length && !names.length) return false;
+      const { client } = await connect(context);
+      for (const address of lookups) {
+        const current: string[] = [];
+        stringsOf(await client.get(address, named), current);
+        if (hits(current)) return true;
+      }
+      if (!names.length) return false;
+      const { name } = await client.get(zone, named);
+      return names.some((each) => !isAtOrUnder(each, plainName(name)));
+    }
+    if (
+      (tunnelAddress && HOST_RESOURCE.test(path)) ||
+      WORKER_DOMAIN.test(path)
+    ) {
+      const { client } = await connect(context);
       const current: string[] = [];
-      stringsOf(await client.get(address, schema), current);
-      if (hits(current)) return true;
+      const schema = path.endsWith("/configurations")
+        ? z.looseObject({ tunnel_id: z.string().min(1) })
+        : hostname;
+      stringsOf(await client.get(path, schema), current);
+      return hits(current);
     }
     return false;
   } catch {

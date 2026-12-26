@@ -14,6 +14,13 @@ const file = saved as {
 
 function nameTheChange(call: ApiCall): ApiCall {
   if (call.effect === "read") return call;
+  if (call.path.endsWith("/pay-per-crawl/terms/signature"))
+    return { ...call, careful: "Can cost money, accepts terms" };
+  if (
+    call.group === "cloudflare/money" ||
+    call.group === "cloudflare/buying-domains"
+  )
+    return { ...call, careful: "Can cost money" };
   if (call.group === "cloudflare/people")
     return { ...call, careful: "Changes who gets in" };
   if (

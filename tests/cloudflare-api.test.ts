@@ -8,6 +8,7 @@ import { standard } from "../apps/mcp/access/presets";
 import { findTools } from "../apps/mcp/calls/find-tools";
 import { toolboxes } from "../apps/mcp/toolboxes";
 import { own } from "../packages/cloudflare/api/own";
+import { secretField } from "../packages/cloudflare/api/secrets";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { ACCOUNT, idOf } from "./fake-cloudflare-data";
@@ -145,22 +146,71 @@ test("own hosts are refused in one DNS record, a batch, a query and a tunnel add
   ).toBe(true);
   expect(
     await own(
-      request(`/zones/${idOf("example.com")}/dns_records`, {
-        name: "www.example.com",
-        content: "192.0.2.1",
-        type: "A",
-      }),
-      ctx,
-    ),
-  ).toBe(false);
-  expect(
-    await own(
       request(`/zones/${idOf("example.com")}/dns_records/rec1`, {
         name: OWN,
       }),
       context(),
     ),
   ).toBe(true);
+});
+
+test("Cloudflare writes check hostnames throughout the request", async () => {
+  const account = `/accounts/${ACCOUNT.id}`;
+  const ctx = context([OWN]);
+  for (const change of [
+    request(`${account}/r2/buckets/photos/domains/custom`, { domain: OWN }),
+    request(`${account}/ai-gateway/gateways/gateway1`, {
+      custom: [{ domains: [{ hostname: `*.example.com` }] }],
+    }),
+    request(`${account}/workers/domains`, undefined, {
+      filters: JSON.stringify({ domains: [`cdn.${OWN}`] }),
+    }),
+    request(`${account}/pages/projects/site/domains/example%2Ecom`),
+  ]) {
+    expect(await own(change, ctx)).toBe(true);
+  }
+  const safe = request(`${account}/r2/buckets/photos/domains/custom`, {
+    domain: "photos.example.net",
+  });
+  expect(await own(safe, ctx)).toBe(false);
+  expect(await own(safe, context())).toBe(true);
+});
+
+test("new DNS record names must be within the selected zone", async () => {
+  const ctx = context([OWN]);
+  const zoneName = "example.com";
+  const records = `/zones/${idOf(zoneName)}/dns_records`;
+  const original = globalThis.fetch;
+  globalThis.fetch = Object.assign(async (input: string | URL | Request) => {
+    const address = new URL(input instanceof Request ? input.url : input);
+    const name = address.pathname.endsWith("/rec1")
+      ? "old.example.com"
+      : zoneName;
+    return Response.json({ success: true, result: { name } });
+  }, original);
+  try {
+    for (const name of ["www", "www.example.net"]) {
+      for (const list of ["posts", "patches", "puts"]) {
+        const row = { id: "rec1", name, type: "A", content: "192.0.2.1" };
+        expect(
+          await own(request(`${records}/batch`, { [list]: [row] }), ctx),
+        ).toBe(true);
+      }
+      expect(
+        await own(
+          { ...request(`${records}/rec1`, { name }), method: "PUT" },
+          ctx,
+        ),
+      ).toBe(true);
+    }
+    const row = { name: "www.example.com", type: "A", content: "192.0.2.1" };
+    expect(await own(request(records, row), ctx)).toBe(false);
+    expect(await own(request(`${records}/batch`, { posts: [row] }), ctx)).toBe(
+      false,
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
 test("an API DNS write of an own host is refused before it is sent", async () => {
@@ -342,14 +392,147 @@ test("Cloudflare sends a changing GET only once when the service fails", async (
   try {
     await expect(
       tool.run(
+        { account_id: ACCOUNT.id, query: OWN, confirm: true },
+        context([OWN]),
+      ),
+    ).rejects.toMatchObject({ code: "not_allowed" });
+    expect(sends).toBe(0);
+    await expect(
+      tool.run(
         { account_id: ACCOUNT.id, query: "SELECT 1", confirm: true },
-        context(),
+        context([OWN]),
       ),
     ).rejects.toMatchObject({ code: "upstream" });
     expect(sends).toBe(1);
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("Cloudflare holds account-wide routing and protection writes", () => {
+  const account = "/accounts/{account_id}";
+  const items = `${account}/rules/lists/{list_id}/items`;
+  const held: [ApiCall["method"], string][] = [
+    ["POST", items],
+    ["PUT", items],
+    ["POST", `${account}/rulesets`],
+    ["PUT", `${account}/rulesets/phases/{ruleset_phase}/entrypoint`],
+    ["PATCH", `${account}/rulesets/{ruleset_id}/rules/{rule_id}`],
+    ["DELETE", `${account}/rulesets/{ruleset_id}`],
+  ];
+  for (const scope of [account, "/user"]) {
+    const rule = `${scope}/firewall/access_rules/rules/{rule_id}`;
+    held.push(["PATCH", rule], ["DELETE", rule]);
+  }
+  for (const [method, path] of held) {
+    expect(generated.api.leftOut).toContainEqual({ method, path });
+  }
+  expect(callFor(items).effect).toBe("read");
+  expect(callFor(`${account}/rulesets`).effect).toBe("read");
+});
+
+test("Cloudflare holds account membership and IAM writes", () => {
+  const account = "/accounts/{account_id}";
+  for (const [resource, item] of [
+    ["members", "member_id"],
+    ["iam/user_groups", "user_group_id"],
+    ["iam/resource_groups", "resource_group_id"],
+  ]) {
+    const collection = `${account}/${resource}`;
+    const itemPath = `${collection}/{${item}}`;
+    for (const route of [
+      { method: "POST", path: collection },
+      { method: "PUT", path: itemPath },
+      { method: "DELETE", path: itemPath },
+    ] as const) {
+      expect(generated.api.leftOut).toContainEqual(route);
+    }
+    expect(callFor(collection).effect).toBe("read");
+  }
+});
+
+test("Cloudflare puts purchases and terms in their own groups", () => {
+  const account = "/accounts/{account_id}";
+  for (const path of [
+    `${account}/ai-gateway/billing/topup`,
+    `${account}/bulk/subscriptions`,
+    `${account}/subscriptions`,
+    "/zones/{zone_id}/ssl/certificate_packs/order",
+  ]) {
+    expect(callFor(path, "POST")).toMatchObject({
+      group: "cloudflare/money",
+      careful: "Can cost money",
+    });
+  }
+  for (const path of [
+    `${account}/registrar/registrations`,
+    `${account}/registrar/registrations/{domain_name}/transfer-in`,
+  ]) {
+    expect(callFor(path, "POST")).toMatchObject({
+      group: "cloudflare/buying-domains",
+      careful: "Can cost money",
+    });
+  }
+  expect(
+    callFor(`${account}/pay-per-crawl/terms/signature`, "POST"),
+  ).toMatchObject({
+    group: "cloudflare/money",
+    careful: "Can cost money, accepts terms",
+  });
+});
+
+test("Cloudflare hides signing keys, health check headers and domain transfer codes", () => {
+  expect(generated.api.leftOut).toContainEqual({
+    method: "DELETE",
+    path: "/accounts/{account_id}/images/v1/keys/{signing_key_name}",
+  });
+  const health = callFor("/zones/{zone_id}/healthchecks", "POST");
+  const tool = generated.tools.find(({ name }) => name === health.name);
+  if (!tool?.inputForApproval) throw new Error("Missing health check tool.");
+  const marker = "fixture-only";
+  const shown = String(
+    tool.inputForApproval(
+      "http_config",
+      JSON.stringify({ path: "/status", header: { Example: [marker] } }),
+    ),
+  );
+  expect(shown).toContain("/status");
+  expect(shown).toContain("[hidden");
+  expect(shown).not.toContain(marker);
+
+  const transfer = callFor(
+    "/accounts/{account_id}/registrar/registrations/{domain_name}/transfer-in",
+    "POST",
+  );
+  expect(transfer.inputs).toContainEqual(
+    expect.objectContaining({ name: "auth_code", secret: true }),
+  );
+  expect(secretField(transfer.path, "auth_code")).toBe(true);
+});
+
+test("Cloudflare preserves scalar input types and choices in composed schemas", () => {
+  const { inputs } = callFor(
+    "/zones/{zone_id}/firewall/access_rules/rules",
+    "POST",
+  );
+  expect(inputs).toContainEqual(
+    expect.objectContaining({
+      name: "mode",
+      type: "string",
+      choices: expect.arrayContaining(["block", "challenge"]),
+    }),
+  );
+  expect(inputs).toContainEqual(
+    expect.objectContaining({ name: "notes", type: "string" }),
+  );
+  expect(callFor("/zones/{zone_id}/filters").inputs).toContainEqual(
+    expect.objectContaining({ name: "paused", type: "boolean" }),
+  );
+  expect(
+    callFor("/accounts/{account_id}/ai-search/instances", "POST").inputs,
+  ).toContainEqual(
+    expect.objectContaining({ name: "cache_ttl", type: "number" }),
+  );
 });
 
 test("Cloudflare holds accountless, sign-in and credential routes", () => {

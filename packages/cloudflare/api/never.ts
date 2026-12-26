@@ -44,6 +44,31 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
   const [scope, id, area, subarea] = parts;
   const readMethod = method === "GET" || method === "HEAD";
   const canGiveAccess = !readMethod && method !== "DELETE";
+  if (
+    !readMethod &&
+    /^\/accounts\/[^/]+\/(?:rulesets(?:\/|$)|rules\/lists\/[^/]+\/items$)/.test(
+      path,
+    ) &&
+    (area === "rulesets" || method === "POST" || method === "PUT")
+  )
+    return "Can change routing or protection across the account";
+  if (
+    (method === "PATCH" || method === "DELETE") &&
+    /^\/(?:accounts\/[^/]+|user)\/firewall\/access_rules\/rules\/[^/]+$/.test(
+      path,
+    )
+  )
+    return "Can change protection across the account";
+  if (
+    !readMethod &&
+    scope === "accounts" &&
+    (area === "members" ||
+      (area === "iam" &&
+        (subarea === "user_groups" || subarea === "resource_groups")))
+  )
+    return "Can change who controls the Cloudflare account";
+  if (/^\/accounts\/[^/]+\/images\/v1\/keys(?:\/|$)/.test(path))
+    return "Cloudflare may return signing keys";
   if (parts[0] === "user" && parts[1] === "tokens")
     return "A key to the whole account";
   if (parts[0] === "accounts" && parts[2] === "tokens")
@@ -95,7 +120,9 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
   if (
     !readMethod &&
     ((scope === "user" && (!id || id === "organizations")) ||
-      (scope === "accounts" && id && (!area || area === "settings")) ||
+      (scope === "accounts" &&
+        id &&
+        (!area || (area === "settings" && subarea !== "ut-billing"))) ||
       (area === "access" &&
         !["tags", "policy-tests"].includes(subarea ?? "") &&
         !path.endsWith("/custom_pages/validate")))
@@ -104,7 +131,6 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
   if (
     canGiveAccess &&
     (parts.some((part) => credentialResources.has(part)) ||
-      (scope === "accounts" && area === "members" && method === "POST") ||
       (scope === "accounts" &&
         area === "ai-gateway" &&
         parts.includes("provider_configs")) ||

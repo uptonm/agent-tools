@@ -370,7 +370,14 @@ export const group: ApiConfig["group"] = ({ path }) => {
   if (BUY.has(area)) return "cloudflare/buying-domains";
   if (TUN.has(area)) return "cloudflare/tunnels";
   if (area === "access") return "cloudflare/access";
-  if (MONEY.has(area) || (top === "user" && MONEY.has(area)))
+  if (
+    MONEY.has(area) ||
+    (top === "accounts" &&
+      ["ai-gateway/billing", "bulk/subscriptions", "settings/ut-billing"].some(
+        (prefix) => rest.startsWith(`accounts/${prefix}`),
+      )) ||
+    (top === "zones" && rest === "zones/ssl/certificate_packs/order")
+  )
     return "cloudflare/money";
   if (SITE.has(area)) return "cloudflare/site";
   if (RULES.has(area)) return "cloudflare/rules";

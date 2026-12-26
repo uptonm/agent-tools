@@ -212,7 +212,11 @@ test("every generated call sends the declared method and inputs, and filters its
         ]).toContain(call.method);
       }
       const input = { ...values, confirm: true };
-      const result = await tool.run(input, ctx);
+      const result = await tool.run(input, ctx).catch((cause: unknown) => {
+        throw new Error(`Could not run ${call.method} ${call.path}.`, {
+          cause,
+        });
+      });
       const request = sent as ApiRequest | undefined;
       expect(request?.method).toBe(call.method);
       const path = call.path.replace(/\{([^}]+)\}/g, (_all, name) =>

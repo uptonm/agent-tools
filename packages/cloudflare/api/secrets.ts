@@ -15,6 +15,7 @@ const bodyFields: readonly (readonly [RegExp, readonly string[]])[] = [
   [/\/token_validation\/config\b/, ["k"]],
   [/\/(?:cni|magic)\//, ["md5_key", "pairing_key"]],
   [/\/sippy$/, ["accountKey"]],
+  [/\/(?:registrar|registrar-sandbox)\b/, ["auth_code", "authCode"]],
   [/\/(?:logpush|pcaps)\//, ["destination_conf", "ownership_challenge"]],
   [/\/containers\/registries\b/, ["auth"]],
   [/\/access\/apps\b/, ["authentication"]],
@@ -34,7 +35,7 @@ const bodyFields: readonly (readonly [RegExp, readonly string[]])[] = [
   [/\/urlscanner\//, ["customHeaders"]],
   [/\/request-tracer\//, ["headers"]],
   [/\/(?:rulesets|rate_limits)\b/, ["headers"]],
-  [/\/(?:load_balancers|healthchecks)\//, ["header"]],
+  [/\/(?:load_balancers|healthchecks)\b/, ["header"]],
   [/\/webhooks?\b/, ["headers", "url"]],
 ];
 
