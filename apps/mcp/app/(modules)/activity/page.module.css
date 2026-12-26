@@ -78,3 +78,11 @@
     grid-column: 2;
   }
 }
+
+.drains {
+  margin-bottom: var(--space-24);
+}
+
+.drains details + details {
+  margin-top: var(--space-12);
+}

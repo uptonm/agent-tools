@@ -1,8 +1,9 @@
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { listCordons, saveCordon, startDrain } from "../db/cordons";
+import { progressOf } from "../db/drains";
 import { fleet } from "../db/fleet";
-import { lookSoon } from "../queue/look";
+import { followDrain, lookSoon } from "../queue/look";
 import { knownDestinations, workerMachines } from "./worker-machines";
 
 export const LONGEST_MACHINE_NAME = 200;
@@ -63,11 +64,41 @@ export async function drainPlan(
 ) {
   const target = await targetFor(userId, name, environment);
   return {
-    description: `Cordon T3 Code environment ${JSON.stringify(target.id)} and ask its running queue workers to save their work and stop. The machine stays cordoned until you uncordon it.`,
+    description: `Cordon T3 Code environment ${JSON.stringify(target.id)} and ask every running thread to push its branch, note progress and stop. Checkpoints and monitors are recorded in Activity. The machine stays cordoned until you uncordon it.`,
     async apply() {
-      await startDrain(userId, { name, environment: target.id }, new Date());
-      lookSoon(userId);
-      return { draining: true };
+      const started = await startDrain(
+        userId,
+        { name, environment: target.id },
+        new Date(),
+      );
+      const drain = await followDrain(started);
+      if (!drain)
+        throw new ToolError(
+          "not_allowed",
+          "The machine was uncordoned during the drain.",
+        );
+      const { zero, running, timedOut, unavailable } = progressOf(drain);
+      // Names, branch text and monitor details can contain other agents' words.
+      // Only the owner's pages receive those.
+      return {
+        cordoned: true,
+        draining: !zero,
+        zero,
+        timedOut,
+        unavailable,
+        outstanding: running.length,
+        threads: drain.report?.threads.map(
+          ({ state, reason, commit }, index) => ({
+            number: index + 1,
+            state,
+            reason,
+            commit,
+          }),
+        ),
+        monitorsToRearm: drain.report?.monitors.length,
+        message:
+          "Machines and Activity show names, branches and monitors to re-arm. Repeat this call for progress. Use machines_set_cordon with cordoned false to release the machine.",
+      };
     },
   };
 }

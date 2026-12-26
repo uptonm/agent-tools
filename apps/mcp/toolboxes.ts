@@ -120,9 +120,10 @@ const entries: readonly OwnEntry[] = [
   {
     service: "machines",
     label: "Machines",
-    about: "Cordon a machine for maintenance or let it start work again",
+    about: "Cordon, drain or uncordon a machine for maintenance",
     icon: "laptop",
-    writesChange: "which machines may start new work",
+    writesChange:
+      "which machines may start work and whether running threads must checkpoint and stop",
     tools: () => machineTools,
   },
   {

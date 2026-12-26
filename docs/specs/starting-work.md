@@ -56,13 +56,17 @@ Primary-only tasks get the first opportunity to start from the ready list. When 
 
 ## Drain a machine
 
-Before undocking, closing the lid or taking a worker laptop away, open **Machines**, choose the destination and press **Drain machine**. This cordons the machine first. Running queue workers are asked to push their branch, note their progress and report a checkpoint, then end their turn. Agent Tools verifies the pushed commit for a builder and keeps its original thread and worktree. Workers waiting for an answer remain visible.
+Open **Machines**, choose the T3 Code destination and press **Drain machine** before disconnecting it. The cordon takes effect before the first checkpoint request. Agent Tools looks across projects, including subagents, and asks running threads to push their own branch, note progress on their issue and end their turn. Threads waiting for you, a review, another thread or a background task appear separately. They get no checkpoint request.
 
-Wait for **Drained** before disconnecting. After five minutes, a drain with active work shows **Drain timed out** and the tasks still filling its places. The machine remains cordoned and the drain never force-stops a worker. When the machine is back online, press **Uncordon machine**. Checkpointed work resumes in its own thread when the machine has a free place. A proxy can use `machines_drain_machine` if the owner enables it. It starts Off.
+A queue worker sends its private progress note and next step with its checkpoint. The queue verifies the pushed commit in the plan's repo and notes that commit on the Linear issue. A reader with no changes can checkpoint with just a private note. Other threads report the branch and commit in their final reply for that turn. Agent Tools checks the pushed head in the thread's GitHub project. Work with no verifiable checkpoint stays on the list for you to check.
 
-If the machine goes offline before a checkpoint, the queue stops sending new work there and keeps unresolved work on its original machine. It cannot save changes from a sleeping laptop. Drain covers queue workers. A machine's other T3 Code threads and PR watches still need to be checked before taking it offline.
+Wait for **Drained** and **0 running**. A push alone is insufficient while a turn is still running. The report names the stopped threads and their branches and commits. It also lists PR watches, monitors and other background work T3 Code reports, including on completed threads. Re-arm those that stop when you take the machine offline. The report stays in **Activity** after you uncordon.
 
-### MacBook power helper
+After five minutes **Drain timed out** names what still needs checking and why. A machine that cannot be reached or fully inventoried cannot confirm zero. Drain never forces a stop. Only you decide whether to stop a thread separately. The machine stays cordoned even at zero. Press **Uncordon machine** when it is ready. Queue workers resume in their original threads as places become free.
+
+Both Machines tools start Off. To give a proxy control, set **Drain a worker machine** and **Set machine cordon** to Allow for its own MCP sign-in. Keep them Off for workers. Worker CLI sign-ins cannot drain or uncordon any machine, even with a grant. Call `machines_drain_machine` with the exact name and environment ID. One call starts the drain. Repeating it shows progress without restarting the timer. The proxy gets counts, status and verified commit IDs. Names, branch text and monitor details stay on the owner's pages. Use `machines_set_cordon` with `cordoned` false to undrain.
+
+## MacBook power helper
 
 A registered MacBook takes new work while its helper reports that it is awake, plugged in, open and below serious thermal pressure. Unplugging, closing the lid, sleep and thermal pressure ask active queue workers to save a checkpoint when the report reaches Agent Tools. A closed or sleeping MacBook can lose its connection before it reports. The signal expires after 45 seconds, which blocks new starts and leaves running work alone. For a planned departure, use **Drain machine** and wait for **Drained** before disconnecting.
 

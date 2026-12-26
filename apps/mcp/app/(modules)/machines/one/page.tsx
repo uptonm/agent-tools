@@ -38,6 +38,7 @@ import {
   signOutUnnamed,
   takeBackSeparateFor,
 } from "../actions";
+import { DrainReport } from "../drain-report";
 import { badgeOf } from "../kind-words";
 import {
   type AgentOn,
@@ -185,9 +186,9 @@ function On({
       )}
       {count > 0 && <Kind machine={machine} />}
       {environment && (
-        <TitledCard title="New work">
+        <TitledCard title={places?.drain ? "Machine drain" : "New work"}>
           <div className={styles.add}>
-            {places && (
+            {places && !places.drain && (
               <p>
                 {availability(places)}
                 {places.capacity !== undefined &&
@@ -215,18 +216,19 @@ function On({
             <p>
               {machine.cordoned
                 ? "Cordoned. New work waits or goes to another machine until you uncordon this one."
-                : "Drain before disconnecting this machine. Wait for Drained before closing it, then uncordon when it is ready again."}
+                : "Drain asks every running thread to push its work and stop. Wait for Drained before disconnecting. Uncordon when the machine is ready again."}
             </p>
-            {places?.timedOut && (
+            {places?.drain && <DrainReport drain={places.drain} live />}
+            {places?.timedOut && !places.drain && (
               <InlineAlert tone="warning" title="Workers still hold places">
                 {places.active.join(", ")}. Check their threads before
                 disconnecting.
               </InlineAlert>
             )}
-            {places && places.waiting.length > 0 && (
+            {places && !places.drain && places.waiting.length > 0 && (
               <p>Waiting for an answer · {places.waiting.join(", ")}</p>
             )}
-            {places && places.checkpointed.length > 0 && (
+            {places && !places.drain && places.checkpointed.length > 0 && (
               <ul>
                 {places.checkpointed.map(({ task, branch, commit }) => (
                   <li key={task}>
@@ -241,12 +243,12 @@ function On({
                 ))}
               </ul>
             )}
-            {!places?.draining && (
+            {(!places?.draining || (places.drain && places.timedOut)) && (
               <form action={drainWorkerMachine}>
                 <input type="hidden" name="name" value={name} />
                 <input type="hidden" name="environment" value={environment} />
                 <SubmitButton working="Requesting checkpoints">
-                  Drain machine
+                  {places?.drain ? "Check progress" : "Drain machine"}
                 </SubmitButton>
               </form>
             )}

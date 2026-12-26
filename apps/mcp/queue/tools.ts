@@ -71,7 +71,7 @@ const reportTool = defineTool({
   name: REPORT_TOOL,
   title: "Report on your run",
   description:
-    "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, ask the owner a question, say that you wait for their yes to a call of yours, or save a requested checkpoint before the machine drains. Report a green pull request as done before merging to check whether you or the owner merges it. Merge your own pull request when the required checks are green and the answer says it is yours to merge. Report it again after merging. After saving a checkpoint, end the turn. After a question or approval wait, stop: the answer is written to you where you run. Needs confirm: true.",
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, ask the owner a question, say that you wait for their yes to a call of yours, or save a requested checkpoint before the machine drains. Report a green pull request as done before merging to check whether you or the owner merges it. Merge your own pull request when the required checks are green and the answer says it is yours to merge. Report it again after merging. The queue notes the verified commit on the issue. After saving a checkpoint, end the turn. After a question or approval wait, stop: the answer is written to you where you run. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
@@ -111,7 +111,9 @@ const reportTool = defineTool({
       ? "ask the owner a question"
       : is === "waiting"
         ? "say that a run waits for the owner's yes"
-        : `report a run as ${is}`,
+        : is === "checkpoint"
+          ? "save a checkpoint and note its verified commit on the issue"
+          : `report a run as ${is}`,
   run: (input, context) => report(context, input),
 });
 

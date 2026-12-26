@@ -2,6 +2,7 @@ import { linear } from "@agent-tools/linear";
 import {
   moveTask,
   newTaskIssue,
+  noteCheckpoint,
   openProjects,
   type PlanIssue,
   pickupIssue,
@@ -78,6 +79,12 @@ export const addIssue = (
   userId: string,
   issue: Parameters<typeof newTaskIssue>[1],
 ) => newTaskIssue(connection(userId), issue);
+
+export const recordCheckpoint = (
+  userId: string,
+  issueId: string,
+  commit: string,
+) => noteCheckpoint(connection(userId), issueId, commit);
 
 export const detailIssue = (userId: string, id: string) =>
   readTaskDetail(connection(userId), id);

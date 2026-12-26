@@ -1,17 +1,20 @@
 import { MachineCordoned, NotSure } from "@agent-tools/internal";
-import { listCordons, resumeInPlace } from "../db/cordons";
+import { listCordons, resumeInPlace, whileDraining } from "../db/cordons";
+import { currentDrains, type Drain } from "../db/drains";
 import { destinationOf, powerStates } from "../db/fleet";
 import { changeRun, type Run } from "../db/queue";
 import { workersOf } from "../workers";
+import type { WorkerNow } from "../workers/workers";
 import { isHeld } from "./runs";
 import { WORKER_RULES } from "./text";
 
 export async function drainsOf(userId: string) {
-  const [manual, power] = await Promise.all([
+  const [manual, power, activity] = await Promise.all([
     listCordons(userId),
     powerStates(userId),
+    currentDrains(userId),
   ]);
-  return new Set([
+  const held = new Set([
     ...manual
       .filter(({ drainAt }) => drainAt)
       .map(({ environment }) => environment),
@@ -19,19 +22,25 @@ export async function drainsOf(userId: string) {
       .filter(({ state }) => state === "draining")
       .map(({ environment }) => environment),
   ]);
+  return {
+    held,
+    manual: new Map(activity.map((drain) => [drain.environment, drain])),
+  };
 }
 
 /** A saved checkpoint holds the original thread and worktree until it can resume. */
 export async function lookAtCheckpoint(
   run: Run,
-  drains: ReadonlySet<string>,
+  drains: Awaited<ReturnType<typeof drainsOf>>,
   now: Date,
   resumeAllowed: boolean,
+  observed?: { drain: Drain; current: WorkerNow },
 ): Promise<boolean> {
   const { userId, workerRun, checkpointedAt, checkpointAskedAt, resumedAt } =
     run;
   if (!workerRun) return false;
-  const takingCheckpoint = drains.has(destinationOf(run, ""));
+  const environment = destinationOf(run, "");
+  const takingCheckpoint = drains.held.has(environment);
   const workers = workersOf(userId);
   if (run.state === "checkpoint" || resumedAt) {
     if (
@@ -94,7 +103,11 @@ export async function lookAtCheckpoint(
   }
   if (run.state !== "works" || (!takingCheckpoint && !checkpointAskedAt))
     return false;
-  const current = await workers.look(workerRun);
+  // The machine inventory also knows about waits that are absent from a
+  // message read. Only its observer sends a manual drain request.
+  if (!observed && drains.manual.has(environment) && !checkpointedAt)
+    return true;
+  const current = observed?.current ?? (await workers.look(workerRun));
   if (
     checkpointedAt &&
     (current.state === "done" || current.state === "stopped")
@@ -108,7 +121,6 @@ export async function lookAtCheckpoint(
   } else if (
     current.state === "works" &&
     !current.waitsInBackground &&
-    !current.isWatching &&
     !checkpointAskedAt &&
     workers.steer
   ) {
@@ -126,11 +138,12 @@ export async function lookAtCheckpoint(
           workerRun,
           [
             "This machine is draining. Save your work immediately. Commit your changes on your own branch and push it. Never push to the default branch.",
-            "Record what is done, what remains, and the pushed branch and commit on the issue if authorized.",
+            "Include progress and next steps in the private report. The queue will note the verified commit on the issue.",
             `Report the checkpoint: agent-tools tasks report --run ${run.id} --is checkpoint --words 'progress and next step' --branch YOUR_BRANCH --commit PUSHED_COMMIT --confirm`,
             "A reader with no changed files may omit the branch and commit. After the checkpoint is accepted, end this turn. Do not continue or start more work.",
           ].join("\n\n"),
           `checkpoint-${run.id}-${now.getTime()}`,
+          observed ? whileDraining(observed.drain) : undefined,
         );
       } catch (error) {
         if (error instanceof NotSure) return true;

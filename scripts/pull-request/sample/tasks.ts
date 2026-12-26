@@ -5,6 +5,7 @@ import { OWNER } from "../../../tests/fake-clerk";
 import { ENVIRONMENT } from "../../../tests/fake-t3-code-data";
 import {
   ASSISTANT,
+  ago,
   COLUMNS,
   callAs,
   id,
@@ -102,6 +103,49 @@ export async function addTasks(place: Place) {
       environment: ENVIRONMENT,
     },
   ]);
+  const { rows: drains } = await database.query(
+    "select to_regclass('public.machine_drains') as found",
+  );
+  if (drains[0]?.found) {
+    await database.query(
+      "update machine_cordons set drain_at=now()-interval '6 minutes' where environment=$1",
+      [ENVIRONMENT],
+    );
+    await insert(place, "machine_drains", [
+      {
+        user_id: OWNER,
+        name: "workshop",
+        environment: ENVIRONMENT,
+        started_at: ago("6 minutes"),
+        report: JSON.stringify({
+          unavailable: false,
+          threads: [
+            {
+              id: "one",
+              name: "Load smaller pictures on phones",
+              state: "checkpoint",
+              reason: "Saved and stopped",
+              branch: "tasks/images",
+              commit: "af26ee4730cc505f2796b361ce652adb59f43095",
+            },
+            {
+              id: "two",
+              name: "Review release notes",
+              state: "waiting",
+              reason: "Waiting for a pull request",
+            },
+            {
+              id: "three",
+              name: "Fix the auth page",
+              state: "running",
+              reason: "Waiting for a pushed checkpoint",
+            },
+          ],
+          monitors: ["Review release notes · PR watch example/site#21"],
+        }),
+      },
+    ]);
+  }
   const { rows: capacity } = await database.query(
     "select to_regclass('public.queue_machines') as found",
   );
