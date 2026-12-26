@@ -12,7 +12,6 @@ import {
   DescriptionList,
   Dialog,
   Icon,
-  IconButton,
   InlineAlert,
   InlineCode,
   ListRow,
@@ -44,18 +43,21 @@ const connected = [
     logo: "sonos",
     scope: "Speakers",
     address: "192.168.1.0/24",
+    response: 48,
   },
   {
     name: "Beszel",
     logo: "beszel",
     scope: "Server metrics",
     address: "http://beszel.local:8090",
+    response: 36,
   },
   {
     name: "Uptime Kuma",
     logo: "uptime-kuma",
     scope: "Uptime checks",
     address: "http://uptime.local:3001",
+    response: 43,
   },
 ];
 const discoverable = [
@@ -65,7 +67,18 @@ const discoverable = [
 const answering = connected.filter(({ problem }) => !problem).length;
 const connectorId = new URLSearchParams(location.search).get("connector");
 const detail = connected.find(({ logo }) => logo === connectorId);
-const lastSeen = offline ? "Last seen 18 min ago" : "Last seen just now";
+// The 24-hour sample ends at 09:30. Ranges count minutes from 09:30 yesterday.
+const outages = offline
+  ? [
+      { start: 1002, end: 1010 },
+      { start: 1422, end: 1440 },
+    ]
+  : [{ start: 1002, end: 1010 }];
+const downMinutes = outages.reduce(
+  (sum, { start, end }) => sum + end - start,
+  0,
+);
+const uptime = ((1 - downMinutes / 1440) * 100).toFixed(2);
 
 function ConnectorDetail({
   connector,
@@ -74,8 +87,15 @@ function ConnectorDetail({
 }) {
   return (
     <>
-      <BackLink href="/">Home Connection</BackLink>
-      {connector.problem && (
+      <BackLink href={offline ? "/?scene=offline" : "/"}>
+        Home Connection
+      </BackLink>
+      {offline && (
+        <InlineAlert tone="danger" title="The tunnel is offline">
+          Agent Tools can’t check this connector until Home Connection is back.
+        </InlineAlert>
+      )}
+      {!offline && connector.problem && (
         <InlineAlert tone="warning" title={connector.problem}>
           Home Connection is online. Check that {connector.name} is running and
           that its address is right, then use Check again.
@@ -114,54 +134,180 @@ function Ring({ done, total }: { done: number; total: number }) {
   );
 }
 
-function PathNode({
-  icon,
-  name,
-  shortName,
-}: {
-  icon: string;
-  name: string;
-  shortName?: string;
-}) {
+function HealthTimeline() {
   return (
-    <span className="path-node">
-      <Icon name={icon} size={16} />
-      {shortName ? (
-        <>
-          <span className="path-full-name">{name}</span>
-          <span className="path-short-name">{shortName}</span>
-        </>
-      ) : (
-        <span>{name}</span>
-      )}
-    </span>
+    <figure className="health-timeline">
+      <figcaption>
+        <strong>Tunnel availability</strong>
+        <span>Last 24 hours</span>
+      </figcaption>
+      <div
+        className="uptime-track"
+        role="img"
+        aria-label={`Tunnel was up ${uptime}% of the past 24 hours. Down from 02:12 to 02:20${offline ? " and since 09:12" : ""}.`}
+      >
+        {outages.map(({ start, end }) => (
+          <span
+            key={start}
+            style={{
+              left: `${start / 14.4}%`,
+              width: `${(end - start) / 14.4}%`,
+            }}
+          />
+        ))}
+      </div>
+      <div className="timeline-axis" aria-hidden="true">
+        <span>Yesterday, 09:30</span>
+        <span>Today, 09:30</span>
+      </div>
+      <div className="timeline-legend">
+        <span>
+          <i /> Available
+        </span>
+        <span>
+          <i /> {downMinutes} min offline
+        </span>
+      </div>
+    </figure>
   );
 }
 
-function Path() {
+function ConnectionHealth() {
   return (
-    <section className="connection-path" aria-label="Connection path">
-      <PathNode icon="cloud" name="Agent Tools" />
-      <span className={offline ? "path-edge failed" : "path-edge"}>
-        <Badge tone={offline ? "danger" : "info"} icon={offline ? "x" : "lock"}>
-          {offline ? (
-            "Tunnel down"
-          ) : (
-            <>
-              Tunnel<span className="path-qualifier"> · private</span>
-            </>
-          )}
-        </Badge>
-      </span>
-      <PathNode icon="server" name={machine} shortName="Server" />
-      <span
-        className={offline ? "path-edge unavailable" : "path-edge"}
-        aria-hidden="true"
-      >
-        <Icon name="chevron-right" size={12} />
-      </span>
-      <PathNode icon="home" name="Devices" />
+    <section
+      className={offline ? "health-panel is-offline" : "health-panel"}
+      aria-label="Connection health"
+    >
+      <header className="health-summary">
+        <div className="health-lead">
+          <span className="health-label">Connection health</span>
+          <h2>
+            <Icon name={offline ? "alert" : "check"} size={24} />
+            {offline ? "Tunnel offline" : "Tunnel online"}
+          </h2>
+        </div>
+        <dl className="health-stats">
+          <div>
+            <dt>24h uptime</dt>
+            <dd>
+              {uptime}
+              <small>%</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Last handshake</dt>
+            <dd>{offline ? "18 min ago" : "12 sec ago"}</dd>
+          </div>
+          <div>
+            <dt>Tunnel round trip</dt>
+            <dd>
+              {offline ? (
+                "Unavailable"
+              ) : (
+                <>
+                  32<small> ms</small>
+                </>
+              )}
+            </dd>
+          </div>
+        </dl>
+      </header>
+      <section className="topology" aria-label="Connection path">
+        <div className="topology-node">
+          <AppIconTile name="Agent Tools" icon="cloud" size={30} />
+          <div>
+            <strong>Agent Tools</strong>
+            <span>Cloud · reachable</span>
+          </div>
+        </div>
+        <div className="tunnel-hop">
+          <Badge
+            tone={offline ? "danger" : "success"}
+            icon={offline ? "x" : "lock"}
+          >
+            {offline ? "Down since 09:12" : "Tunnel open"}
+          </Badge>
+        </div>
+        <div className="topology-node server-node">
+          <AppIconTile name={machine} icon="server" size={30} />
+          <div>
+            <strong>{machine}</strong>
+            <span>{offline ? "Last seen 09:12" : "Machine reachable"}</span>
+          </div>
+        </div>
+        <section className="topology-branches" aria-label="Local devices">
+          {connected.map(({ logo, name, problem, response }) => (
+            <a
+              className="topology-device"
+              key={logo}
+              href={
+                offline
+                  ? `/?scene=offline&connector=${logo}`
+                  : `/?connector=${logo}`
+              }
+            >
+              <AppIconTile name={name} src={`/logos/${logo}.svg`} size={24} />
+              <strong>{name}</strong>
+              <span
+                className={
+                  offline ? undefined : problem ? "device-warn" : "device-good"
+                }
+              >
+                {offline
+                  ? "Unreachable"
+                  : problem
+                    ? "Timed out"
+                    : `${response} ms`}
+              </span>
+            </a>
+          ))}
+        </section>
+      </section>
+      <HealthTimeline />
     </section>
+  );
+}
+
+function ConnectionEvents() {
+  const events = [
+    ...(offline
+      ? [
+          {
+            time: "09:12",
+            tone: "down",
+            name: "Tunnel stopped answering",
+            detail: "Studio server stopped responding to checks.",
+          },
+        ]
+      : []),
+    {
+      time: "02:20",
+      tone: "up",
+      name: "Tunnel reconnected",
+      detail: "Checks recovered after 8 min offline.",
+    },
+    {
+      time: "02:12",
+      tone: "down",
+      name: "Tunnel stopped answering",
+      detail: "Agent Tools could no longer reach Studio server.",
+    },
+  ];
+  return (
+    <Card title={<h2>Recent connection events</h2>} flush>
+      <ol className="connection-events">
+        {events.map(({ time, tone, name, detail }) => (
+          <li key={time}>
+            <time>{time}</time>
+            <i className={tone} aria-hidden="true" />
+            <div>
+              <strong>{name}</strong>
+              <p>{detail}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </Card>
   );
 }
 
@@ -200,7 +346,7 @@ function ConnectorRows({
         flush
       >
         <div className="connection-rows">
-          {connected.map(({ name, logo, scope, problem }) => (
+          {connected.map(({ name, logo, scope, problem, response }) => (
             <div key={logo} className={problem ? "needs-attention" : undefined}>
               <ListRow
                 lead={
@@ -222,6 +368,11 @@ function ConnectorRows({
                     <Badge tone={problem ? "warning" : "success"}>
                       {problem ? "Not answering" : "Answering"}
                     </Badge>
+                    {response && (
+                      <span className="row-state response-time">
+                        {response} ms
+                      </span>
+                    )}
                     <span className="open-connector">
                       Open <Icon name="chevron-right" size={12} />
                     </span>
@@ -293,7 +444,7 @@ function WaitingWork() {
   const work = [
     {
       title: "Check server health",
-      subtitle: "Scheduled for 8:00 AM",
+      subtitle: "Scheduled for 09:15",
       icon: "clock",
     },
     {
@@ -363,11 +514,11 @@ function Details({ confirm }: { confirm: (change: Change) => void }) {
                   <span className="key-name">
                     Cloudflare{" "}
                     <span className="key-expiry" title="Expires in 24 days">
-                      24 days
+                      24 days left
                     </span>
+                    <InlineCode>••••a7f2</InlineCode>
                   </span>
                 }
-                subtitle={<InlineCode>••••a7f2</InlineCode>}
                 actions={
                   <Button size="sm" onClick={() => confirm("cloudflare")}>
                     Replace…<span className="ls-sr"> Cloudflare key</span>
@@ -377,8 +528,11 @@ function Details({ confirm }: { confirm: (change: Change) => void }) {
             </div>
             <div>
               <ListRow
-                title="Agent Tools"
-                subtitle={<InlineCode>••••9c4e</InlineCode>}
+                title={
+                  <span className="key-name">
+                    Agent Tools <InlineCode>••••9c4e</InlineCode>
+                  </span>
+                }
                 actions={
                   <Button size="sm" onClick={() => confirm("agentTools")}>
                     Replace…<span className="ls-sr"> Agent Tools key</span>
@@ -405,13 +559,11 @@ function Details({ confirm }: { confirm: (change: Change) => void }) {
 }
 
 export function Sketch() {
-  const [railOpen, setRailOpen] = useState(true);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<{ title: string; text: string }>();
   const show = (title: string, text: string) => setMessage({ title, text });
   const [change, setChange] = useState<Change>();
   const details = <Details confirm={setChange} />;
-  const hasDetails = !setup && !detail;
   const state = checking
     ? "Checking…"
     : offline
@@ -438,11 +590,12 @@ export function Sketch() {
     </Card>
   ) : (
     <>
-      <Path />
+      <ConnectionHealth />
       {offline && (
         <InlineAlert tone="danger" title="Home Connection is offline">
-          Local work is waiting. Cloud connectors still work. Check the tunnel
-          on {machine}.
+          Local work is waiting. Cloud connectors still work. Check that{" "}
+          {machine} is on and its Cloudflare Tunnel is running, then use Check
+          now.
         </InlineAlert>
       )}
       {outdated && (
@@ -456,31 +609,18 @@ export function Sketch() {
           </div>
         </InlineAlert>
       )}
-      {offline ? <WaitingWork /> : <ConnectorRows show={show} />}
+      <div className="connection-lower">
+        {offline ? <WaitingWork /> : <ConnectorRows show={show} />}
+        <div className="connection-stack">
+          <ConnectionEvents />
+          {details}
+        </div>
+      </div>
     </>
   );
 
   return (
-    <div
-      className={`connection-shell${railOpen && hasDetails ? " show-rail" : ""}`}
-    >
-      {hasDetails && (
-        <aside
-          className="connection-rail"
-          aria-label="Connection details"
-          inert={!railOpen}
-        >
-          <div className="rail-header">
-            <h2>Connection details</h2>
-            <IconButton
-              icon="x"
-              label="Hide connection details"
-              onClick={() => setRailOpen(false)}
-            />
-          </div>
-          <div className="rail-scroll">{details}</div>
-        </aside>
-      )}
+    <div className="connection-shell">
       <AppShell
         height="100%"
         sidebar={
@@ -527,45 +667,28 @@ export function Sketch() {
                   >
                     {state}
                   </Badge>
-                  {hasDetails && <span className="last-seen">{lastSeen}</span>}
                 </span>
               )
             }
             actions={
               !setup && (
-                <>
-                  {hasDetails && !railOpen && (
-                    <Button
-                      className="show-details"
-                      size="sm"
-                      icon="sliders"
-                      onClick={() => setRailOpen(true)}
-                    >
-                      Details
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    icon="refresh"
-                    loading={checking}
-                    onClick={check}
-                  >
-                    {detail ? "Check again" : "Check now"}
-                  </Button>
-                </>
+                <Button
+                  size="sm"
+                  icon="refresh"
+                  loading={checking}
+                  onClick={check}
+                >
+                  {detail ? "Check again" : "Check now"}
+                </Button>
               )
             }
           />
         }
       >
         <div className="connection-content">
-          {hasDetails && <p className="mobile-last-seen">{lastSeen}</p>}
           <div className="connection-stack">
             {detail ? <ConnectorDetail connector={detail} /> : overview}
           </div>
-          {hasDetails && (
-            <div className="connection-inline-details">{details}</div>
-          )}
         </div>
       </AppShell>
       <div className="connection-tabs">

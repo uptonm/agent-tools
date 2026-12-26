@@ -10,6 +10,8 @@ Design sketch for [UPT-356](https://linear.app/uptonm/issue/UPT-356). The kit re
 
 From the repository root, run `bun packages/design-kit/docs/sketches/home-connection/serve.ts` and open the printed address. Restart after editing. Add `?scene=offline`, `?scene=setup`, or `?scene=outdated` to preview those states. Select a local connector row to open its detail page.
 
-The header shows status, last seen, and Check now. The inline path marks the broken tunnel in the offline preview, above sample scheduled and local work waiting for the connection. Details sit beneath the main card on desktop and follow the overview on smaller screens. The Replace and Remove confirmations explain what changes and how to recover.
+The health panel shows the route from Agent Tools through the tunnel and the machine at home to each local connector. The 24-hour sample ends at 09:30. The online scenario contains an eight-minute outage from 02:12 to 02:20. The offline scenario also shows an ongoing outage since 09:12. Uptime is derived from those outage intervals. Latency, handshake time, and the work waiting for the connection are sample values.
+
+On desktop, connector discovery, recent events, and connection settings sit below the full-width health panel. On phones, the device branches form a two-column grid and the rest follows in reading order. The Replace and Remove confirmations explain what changes and how to recover.
 
 Terminal commands wrap. Vertical scrolling uses the kit’s colors, with overscroll disabled.
