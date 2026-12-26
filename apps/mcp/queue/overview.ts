@@ -142,11 +142,11 @@ export interface RunLine {
 
 /** Where a run stands that isn't over, as the page says it. */
 function standOf(run: Run): RunLine["state"] | undefined {
-  const { state, lastWords, commit } = run;
+  const { state, lastWords } = run;
   if (state === "waits") return "starts";
   // It's on the main branch, or about to be, until the revert is.
   if (state === "landing" || state === "reverting") return "merged";
-  const isTheirs = state === "merging" && lastWords === ownersMerge(commit);
+  const isTheirs = state === "merging" && lastWords === ownersMerge(run);
   if (isTheirs) return "your merge";
   return state === "done" || state === "failed" || state === "stopped"
     ? undefined

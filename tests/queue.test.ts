@@ -2471,15 +2471,21 @@ function pr(number: number) {
   return found;
 }
 
-/** A task whose worker reported a pull request, and whose reader has started. */
-async function reported(number = 3, title = "Fix the gate") {
+/** A task whose worker reported a pull request. */
+async function submitted(number = 3, title = "Fix the gate") {
   const task = issue(title);
   expect(await startPlan()).toBe("done");
   const report = await machine();
   const author = await runOf(task);
   const done = { run: author.id, is: "done", words: "Oiled it." };
   ok(await report(REPORT, { ...done, pullRequest: pull(number) }));
-  return { task, report, author, reader: await readerOf(task) };
+  return { task, report, author };
+}
+
+/** A task whose reader has started. */
+async function reported(number = 3, title = "Fix the gate") {
+  const sent = await submitted(number, title);
+  return { ...sent, reader: await readerOf(sent.task) };
 }
 
 test("a run's agent can report as the worker and as its reader", async () => {
@@ -2830,7 +2836,9 @@ test("a second reader reads the pull request, and then the queue merges exactly 
     "Only read, and don't install or run any of it.",
     "never read that on the author's branch",
     "on the main branch, or the way that this text says next.",
-    "and the task doesn't ask for that, it's wrong",
+    "If the pull request changes what the repo's checks do, and the task doesn't ask for that, it's wrong",
+    "A change to a spec is right when it only says what this pull request makes true",
+    "Any other change to a spec that the task doesn't ask for is wrong",
     `${task.identifier} Fix the gate\n\nHow to: Fix the gate`,
   ]) {
     expect(text).toContain(part);
@@ -3099,19 +3107,182 @@ test("GitHub's no to a merge isn't a failed try the first time: only the same no
   expect((await runOf(task)).state).toBe("merged");
 });
 
-test("a pull request with a conflict is a failed try, and one that GitHub hasn't worked out yet waits", async () => {
-  const { task, report, reader } = await reported();
-  commits[HEAD] = PASSED;
+test("a conflict goes back to the same worker before a reader starts", async () => {
+  pr(3).mergeable = "CONFLICTING";
+  const { task, author } = await submitted();
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+  expect(await readers()).toEqual([]);
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
+  const [text] = written(author.id);
+  for (const words of [
+    "Your pull request has a conflict with the main branch.",
+    "Merge the main branch into your own branch.",
+    "Keep what both sides want.",
+    "Never rebase or force-push.",
+    "Run the tests again",
+    "report again",
+  ]) {
+    expect(text).toContain(words);
+  }
+  expect(written(author.id)).toHaveLength(1);
+});
+
+test("if GitHub hasn't worked out whether a pull request can merge, the reader starts and the merge waits", async () => {
   pr(3).mergeable = "UNKNOWN";
+  const { task, report, reader } = await reported();
+  expect(reader.state).toBe("works");
+  commits[HEAD] = PASSED;
   ok(await report(REPORT, fine(reader.id)));
   expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
+});
+
+test.each([false, true])(
+  "a conflict after fine goes back to the author (merge already asked: %s)",
+  async (asked) => {
+    const { task, report, author, reader } = await reported();
+    commits[HEAD] = PASSED;
+    let tried = 0;
+    if (asked) {
+      githubSays = ({ method }: Request) => {
+        if (method !== "PUT") return;
+        tried++;
+        main.refuses = "Pull Request is not mergeable";
+        pr(3).mergeable = "CONFLICTING";
+      };
+    } else {
+      pr(3).mergeable = "CONFLICTING";
+    }
+    ok(await report(REPORT, fine(reader.id)));
+    expect(tried).toBe(Number(asked));
+    expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+    expect(written(author.id)).toHaveLength(1);
+    expect(await readers()).toHaveLength(1);
+    expect(await app.failedTries(OWNER)).toEqual(new Map());
+    expect(merges()).toEqual([]);
+  },
+);
+
+test.each([false, true])(
+  "the same head with a conflict is a failed try (GitHub had to work it out: %s)",
+  async (unknown) => {
+    pr(3).mergeable = "CONFLICTING";
+    const { task, report, author } = await submitted();
+    // A look at the worker has words of its own to keep.
+    pretend.set(author.workerRun ?? "", {
+      state: "works",
+      lastMessage: "Still here.",
+    });
+    await look();
+    if (unknown) pr(3).mergeable = "UNKNOWN";
+    ok(await report(REPORT, { run: author.id, is: "done", words: "Again." }));
+    if (unknown) {
+      const reader = await readerOf(task);
+      pr(3).mergeable = "CONFLICTING";
+      ok(await report(REPORT, fine(reader.id)));
+    }
+    expect(await firstOf(task)).toMatchObject({
+      state: "failed",
+      report: "Its pull request has a conflict with the main branch.",
+    });
+    expect(written(author.id)).toHaveLength(1);
+    expect(await readers()).toHaveLength(Number(unknown));
+  },
+);
+
+test("a conflict on a new head goes back again, and a reader reads the fix", async () => {
+  pr(3).mergeable = "CONFLICTING";
+  const { task, report, author } = await submitted();
+  const again = { run: author.id, is: "done", words: "Again." };
+  pr(3).headRefOid = MOVED;
+  ok(await report(REPORT, again));
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+  expect(written(author.id)).toHaveLength(2);
+  expect(await readers()).toEqual([]);
+  pr(3).headRefOid = FOURTH;
+  pr(3).mergeable = "MERGEABLE";
+  ok(await report(REPORT, again));
+  expect(await readerOf(task)).toMatchObject({
+    reads: author.id,
+    state: "works",
+    commit: FOURTH,
+  });
+});
+
+test("a worker that got a conflict back and then waits for the owner's yes to a call still hears the answer", async () => {
+  issue("In the other plan", { project: twin });
+  pr(3).mergeable = "CONFLICTING";
+  const { task, report, author } = await submitted();
+  expect(written(author.id)).toHaveLength(1);
+  const request = await callThatWaits();
+  ok(await report(REPORT, waitsFor(author.id, request)));
+  expect((await runOf(task)).lastWords).toBe(`request ${request}`);
+  expect(await approveIt(request)).toBe("done");
+  await look();
+  expect(written(author.id)).toHaveLength(2);
+  expect(written(author.id)[1]).toStartWith(`The owner approved ${CALL}`);
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+});
+
+test("two looks at a conflict write to the author once", async () => {
+  const { task, report, author, reader } = await reported();
+  ok(await report(REPORT, fine(reader.id)));
+  pr(3).mergeable = "CONFLICTING";
+  const now = new Date();
+  await Promise.all([app.look(OWNER, now), app.look(OWNER, now)]);
+  await settle();
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+  expect(written(author.id)).toHaveLength(1);
+});
+
+test("a conflict waits while the owner's agents are paused", async () => {
+  const { task, report, author, reader } = await reported();
+  await app.pauseAgents(OWNER);
+  pr(3).mergeable = "CONFLICTING";
+  ok(await report(REPORT, fine(reader.id)));
+  await look();
+  expect(written(author.id)).toEqual([]);
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
+  await app.resumeAgents(OWNER);
+  await look();
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+  expect(written(author.id)).toHaveLength(1);
+});
+
+test("a reader that waited to start still waits if a conflict can't be written for now", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const author = await runOf(task);
+  await app.pauseAgents(OWNER);
+  pr(3).mergeable = "UNKNOWN";
+  ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+  expect((await readerOf(task)).state).toBe("waits");
   pr(3).mergeable = "CONFLICTING";
   await look();
-  expect(await firstOf(task)).toMatchObject({
-    state: "failed",
-    report: "Its pull request has a conflict with the main branch.",
+  expect(written(author.id)).toEqual([]);
+  await app.resumeAgents(OWNER);
+
+  const { write } = pretend.workers;
+  pretend.workers.write = async () => {
+    throw new ToolError("upstream", "Try again.");
+  };
+  await look();
+  pretend.workers.write = write;
+  expect((await runOf(task)).state).toBe("read");
+  expect((await readerOf(task)).state).toBe("waits");
+
+  await look();
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "works" });
+  expect(written(author.id)).toHaveLength(1);
+  expect(jobs()).not.toContain("Read");
+
+  pr(3).headRefOid = MOVED;
+  pr(3).mergeable = "MERGEABLE";
+  ok(await report(REPORT, fine(author.id)));
+  expect(await readerOf(task)).toMatchObject({
+    state: "works",
+    commit: MOVED,
   });
-  expect(merges()).toEqual([]);
 });
 
 test("a pull request that somebody merged while the queue asked GitHub to is no failed try: the next look reads it", async () => {

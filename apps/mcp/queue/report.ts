@@ -207,7 +207,7 @@ export async function report(
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
   } else if (is === "done" && merges) {
-    // A second reader is next. This run says nothing more until that one did.
+    // The queue looks at the pull request next.
     await changeRun(run, HEARD, { ...left, state: "read" });
   } else {
     await end(run, is === "done" ? "done" : "failed", new Date(), left);
@@ -217,7 +217,7 @@ export async function report(
   if (is === "question") return STOP;
   if (is === "failed") return "Noted. You can stop now.";
   return merges
-    ? "Noted. A second reader reads the pull request now, and the queue merges it once that's fine. Never merge it yourself. Stop now: what the reader finds is written to you where you run."
+    ? "Noted. The queue checks for a conflict before a second reader starts. Never merge the pull request yourself. Stop now. If more work is needed, the queue writes to you where you run."
     : "Noted. The task is done.";
 }
 

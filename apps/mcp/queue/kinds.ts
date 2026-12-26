@@ -422,7 +422,7 @@ export const mergeYourself: DecisionKind<ToMerge> = {
     const run = await findRun(userId, about);
     const { task, pullRequest, commit = null } = run ?? {};
     const waits =
-      run?.state === "merging" && run.lastWords === ownersMerge(commit);
+      run?.state === "merging" && run.lastWords === ownersMerge(run);
     if (!waits || !task || !pullRequest) return undefined;
     return {
       title: `${task}: only you can merge it`,
@@ -439,7 +439,7 @@ export const mergeYourself: DecisionKind<ToMerge> = {
     const run = await findRun(userId, about);
     // Merged or moved on meanwhile.
     if (run?.state !== "merging") return undefined;
-    if (run.lastWords !== ownersMerge(run.commit)) return undefined;
+    if (run.lastWords !== ownersMerge(run)) return undefined;
     if (version !== stamp(about, run.commit))
       throw changedSince("The pull request");
     await takeBack(userId, run.issueId);
