@@ -11,8 +11,8 @@ import { requestOf } from "./request";
 import { missingScopes, redactionsFor, runApi } from "./run";
 
 const LABELS = {
-  GET: "Read",
-  HEAD: "Read",
+  GET: "Change",
+  HEAD: "Change",
   PUT: "Change",
   PATCH: "Change",
   DELETE: "Delete",
