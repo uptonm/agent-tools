@@ -90,6 +90,14 @@ async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
   return (await placeOf(run)) <= (await readSettings(run.userId)).workers;
 }
 
+/** A known unsent start can wait without holding a worker place. */
+const waitsForMachine = ({
+  state,
+  cordonedMachines,
+  startEnvironment,
+}: Pick<Run, "state" | "cordonedMachines" | "startEnvironment">) =>
+  state === "waits" && cordonedMachines !== null && startEnvironment === null;
+
 /**
  * Starts the worker of a run that has none yet. After an answer that got
  * lost, the next look sends the same again: it's the same request, so never a
@@ -142,11 +150,7 @@ async function send(
   });
   if (workerRun === undefined) {
     const latest = await findRun(userId, requestId);
-    return !(
-      latest?.state === "waits" &&
-      latest.cordonedMachines !== null &&
-      latest.startEnvironment === null
-    );
+    return !latest || !waitsForMachine(latest);
   }
   const works = {
     state: "works",
@@ -279,8 +283,8 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
 }
 
 /**
- * Takes one task. False when it didn't: it failed twice and is the owner's
- * now, it has a run, or somebody changed it in Linear meanwhile.
+ * Takes one task. Undefined if it failed twice, already has a run, or changed
+ * in Linear. A cordoned start keeps its place in line without taking a worker.
  */
 async function begin(
   userId: string,
@@ -289,7 +293,7 @@ async function begin(
   picked: Picked,
   model: string,
   now: Date,
-): Promise<boolean> {
+): Promise<"taken" | "cordoned" | undefined> {
   const before = await endedRuns(userId, issue.id);
   const failed = before.filter(
     ({ state, endedAt }) =>
@@ -305,7 +309,7 @@ async function begin(
         },
       });
     }
-    return false;
+    return undefined;
   }
   const id = randomUUID();
   const left = before.find(
@@ -320,22 +324,27 @@ async function begin(
     ...{ version: yes.version, addedBy: yes.addedByRunId },
   };
   // The run is saved before anything starts, and Linear says no to a second taker.
-  if (!(await addRun(userId, run))) return false;
+  if (!(await addRun(userId, run))) return undefined;
   if (!(await start(userId, issue.id))) {
     await removeRun(run);
-    return false;
+    return undefined;
   }
   // Only a run that Linear knows of gets a worker.
   if (!(await changeRun(run, ["waits"], { startedAt: now }))) {
     await putBack(userId, issue.id);
-    return false;
+    return undefined;
   }
   // It has its place, and the next look sends it again.
   const saved = { ...run, startedAt: now, toldAt: null };
-  return send({ ...saved, state: "waits" }, picked.repo, now).catch((error) => {
+  const hasPlace = await send(
+    { ...saved, state: "waits" },
+    picked.repo,
+    now,
+  ).catch((error) => {
     console.error(`The queue couldn't start a worker: ${codeOf(error)}`);
     return true;
   });
+  return hasPlace ? "taken" : "cordoned";
 }
 
 /**
@@ -379,6 +388,15 @@ async function fill(userId: string, now: Date): Promise<void> {
   const day = new Date(now.getTime() - 24 * HOUR_MS);
   const runs = await listRuns(userId, day);
   const open = runs.filter(({ endedAt }) => endedAt === null);
+  const repoByPlan = new Map(
+    projects.map(({ id, repo }) => [id, repo.toLowerCase()]),
+  );
+  const cordonedRepos = new Set(
+    open.filter(waitsForMachine).flatMap(({ plan }) => {
+      const repo = repoByPlan.get(plan);
+      return repo ? [repo] : [];
+    }),
+  );
   const busy = new Set(open.map(({ issueId }) => issueId));
   const yeses = await approvals(userId);
   const ids = projects.map(({ id }) => id);
@@ -399,10 +417,9 @@ async function fill(userId: string, now: Date): Promise<void> {
   let free =
     workers -
     open.filter(
-      ({ state, startEnvironment, cordonedMachines }) =>
-        state === "works" ||
-        (state === "waits" &&
-          (startEnvironment !== null || cordonedMachines === null)),
+      (run) =>
+        run.state === "works" ||
+        (run.state === "waits" && !waitsForMachine(run)),
     ).length;
   if (
     model !== undefined &&
@@ -416,16 +433,22 @@ async function fill(userId: string, now: Date): Promise<void> {
       const yes = yeses.get(issue.id);
       const picked = projects.find(({ id }) => id === issue.plan);
       if (!yes || !picked) continue;
+      const repo = picked.repo.toLowerCase();
+      // A task here already tried this repo. Give the free place to another
+      // repo, and leave this repo's other issues in Linear for their turn.
+      if (cordonedRepos.has(repo)) continue;
       // Whatever comes of it, it's in line no more: it has a place, or it's the owner's.
       line = line.filter(({ id }) => id !== issue.id);
-      if (await begin(userId, issue, yes, picked, model, now)) free--;
+      const pickup = await begin(userId, issue, yes, picked, model, now);
+      if (pickup === "taken") free--;
+      if (pickup === "cordoned") cordonedRepos.add(repo);
     }
   }
   // "The queue runs low": a place is free and nothing can start. Said once,
   // until it has been filled again, and only if something ran. A queue that's
   // low or has no model rests, whether anything ran or not: the net has
   // nothing to look for then.
-  const isLow = free > 0 && line.every(isBlocked);
+  const isLow = free > 0 && cordonedRepos.size === 0 && line.every(isBlocked);
   const rests = isLow || models.length === 0;
   // They know why nothing starts where they switched all of the repos off.
   const isAllOff = projects.length === 0 && settings.projects.length > 0;

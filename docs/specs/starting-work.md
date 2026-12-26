@@ -25,7 +25,7 @@ Open a machine on Machines and press **Cordon machine** to stop new work there. 
 
 T3 Code destinations keep their cordons by environment ID, even if they change names. Use the environment ID from Machines with the MCP tool when names are shared.
 
-The queue and Agent Tools' T3 Code launch and send tools check the cordon at dispatch. The queue can use a reachable linked T3 Code machine with write access and the project's repo and model. If a launch may already have reached a machine, the queue looks for that worker there before retrying. An unsent launch that waits for a cordoned machine gives its worker place to other work. Tasks names the cordoned destinations, and uncordoning makes the queue look again.
+The queue and Agent Tools' T3 Code launch and send tools check the cordon at dispatch. The queue can use a reachable linked T3 Code machine with write access and the project's repo and model. If a launch may already have reached a machine, the queue looks for that worker there before retrying. An unsent launch that waits for a cordoned machine gives its worker place to another repo. The remaining tasks in that repo stay in line. Tasks names the cordoned destinations, and uncordoning makes the queue look again.
 
 Build now, Spike now and Research now are planned controls. They must check the same cordon when they dispatch. Agent Tools scheduled and event dispatch is pending in [UPT-403](https://linear.app/uptonm/issue/UPT-403), and T3 Code's own scheduler is pending in [UPT-404](https://linear.app/uptonm/issue/UPT-404).
 

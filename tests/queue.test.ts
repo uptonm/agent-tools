@@ -1108,6 +1108,8 @@ test("only an explicitly granted agent can cordon or uncordon a named machine", 
 
 test("one worker place stays free for a second repo when the first can only run on a cordoned machine", async () => {
   const first = issue("Fix repo A");
+  const next = issue("Test repo A");
+  const last = issue("Document repo A");
   const second = issue("Fix repo B", { project: twin });
   const other = {
     id: twin.id,
@@ -1118,6 +1120,8 @@ test("one worker place stays free for a second repo when the first can only run 
   const { listIssues } = await import("../apps/mcp/queue/linear");
   for (const [created, plan] of [
     [first, PICKED],
+    [next, PICKED],
+    [last, PICKED],
     [second, other],
   ] as const) {
     const found = (await listIssues(OWNER, [plan.id])).find(
@@ -1133,8 +1137,12 @@ test("one worker place stays free for a second repo when the first can only run 
   pretend.state.cordonedRepos.set(PICKED.repo, ["Boris"]);
   await look();
   expect(jobs()).toEqual([second.identifier]);
+  expect(await firstOf(next)).toBeUndefined();
+  expect(await firstOf(last)).toBeUndefined();
+  expect([next, last].map(stateOf)).toEqual(["unstarted", "unstarted"]);
   await look();
   expect(jobs()).toEqual([second.identifier]);
+  expect([next, last].map(stateOf)).toEqual(["unstarted", "unstarted"]);
   expect(
     (await app.plansOf(OWNER)).flatMap(({ tasks }) => tasks),
   ).toContainEqual(
@@ -1151,14 +1159,40 @@ test("one worker place stays free for a second repo when the first can only run 
   await look();
   expect(jobs()).toEqual([second.identifier]);
   const report = await machine();
-  ok(
-    await report(REPORT, {
-      run: (await runOf(second)).id,
-      is: "done",
-      words: "Done.",
-    }),
-  );
+  const finish = async (task: { id: string }) =>
+    ok(
+      await report(REPORT, {
+        run: (await runOf(task)).id,
+        is: "done",
+        words: "Done.",
+      }),
+    );
+  await finish(second);
   expect(jobs()).toEqual([second.identifier, first.identifier]);
+  await finish(first);
+  expect(jobs()).toEqual([
+    second.identifier,
+    first.identifier,
+    next.identifier,
+  ]);
+  await finish(next);
+  expect(jobs()).toEqual([
+    second.identifier,
+    first.identifier,
+    next.identifier,
+    last.identifier,
+  ]);
+});
+
+test("the queue is not low while its only task waits for a cordoned machine", async () => {
+  const gate = issue("Fix the gate");
+  pretend.state.cordonedRepos.set(PICKED.repo, ["Boris"]);
+  expect(await startPlan()).toBe("done");
+  expect((await runOf(gate)).cordonedMachines).toEqual(["Boris"]);
+  await look();
+  expect(jobs()).toEqual([]);
+  expect(notices).not.toContain("The queue runs low.");
+  expect((await settings()).restsSince).toBeNull();
 });
 
 test("a renamed destination keeps its cordon when another machine reuses its label", async () => {
