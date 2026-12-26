@@ -71,6 +71,7 @@ import {
   stamp,
   taskContext,
   textFor,
+  undeliveredApproval,
   versionOf,
   withApprovalContext,
   withWords,
@@ -226,9 +227,10 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
   const going = { state: "works", heardAt: now, toldAt: null } as const;
-  if (!(await changeRun(run, ["asks"], { ...going, lastWords: null }, run))) {
+  if (!(await changeRun(run, ["asks"], going, run))) {
     return;
   }
+  const claimed = { ...run, ...going };
   try {
     const task = delegated
       ? await taskContext(run, (id) => findRun(userId, id))
@@ -238,15 +240,15 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
       withApprovalContext(text, run, delegated, task, request),
     );
   } catch (error) {
-    const works = { ...run, state: "works" } as const;
     if (
       error instanceof ToolError &&
       error.code !== "invalid_input" &&
       CLEAR_NO.includes(error.code)
     ) {
       // Its worker is gone for good. A failed try, and after a reader, the next one reads.
-      const report = "Its worker was gone when the owner had answered.";
-      await end(works, run.reads ? "stopped" : "failed", now, { report });
+      const report = undeliveredApproval(asked, delegated);
+      await end(claimed, run.reads ? "stopped" : "failed", now, { report });
+      return;
     } else if (!(error instanceof NotSure)) {
       // The next look writes it again. When nobody knows whether it arrived, twice would arrive twice.
       const heardAt = run.heardAt ?? run.startedAt ?? now;
@@ -256,7 +258,7 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
       );
       const tell = run.toldAt === null && now.getTime() - since >= HOUR_MS;
       const restored = await changeRun(
-        works,
+        claimed,
         ["works"],
         {
           state: "asks",
@@ -264,7 +266,7 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
           heardAt,
           toldAt: tell ? now : run.toldAt,
         },
-        { ...run, ...going, lastWords: null },
+        claimed,
       );
       if (restored && tell) {
         notify(userId, async () => ({
@@ -276,6 +278,7 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
       throw error;
     }
   }
+  await changeRun(claimed, ["works"], { lastWords: null }, claimed);
 }
 
 /**

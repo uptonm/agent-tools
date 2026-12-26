@@ -11,6 +11,7 @@ import {
   isNull,
   like,
   or,
+  type SQLWrapper,
   sql,
 } from "drizzle-orm";
 import { settings } from "../server/settings";
@@ -557,7 +558,21 @@ const REQUEST = "request ";
  * to a call of its own: the request's ID from Approvals. It only says which
  * run waits, and lets nobody in.
  */
-export const waitingFor = (request: string) => `${REQUEST}${request}`;
+export const waitingFor = (request: string) =>
+  `${REQUEST}${request.toLowerCase()}`;
+
+/** A wait also keeps the outcome while a look is attempting delivery. */
+export const hasRunWaitingFor = (userId: SQLWrapper, request: SQLWrapper) =>
+  db()
+    .select({ id: runs.id })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        inArray(runs.state, ["asks", "works"]),
+        sql`lower(${runs.lastWords}) = ${REQUEST} || ${request}::text`,
+      ),
+    );
 
 /** The request that a run waits for. Undefined for one that asked the owner a question, and for one that doesn't wait. */
 export const requestOf = ({

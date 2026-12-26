@@ -117,7 +117,7 @@ export const runs = pgTable(
     encryptedAnswer: text("encrypted_answer"),
     /** Who answered for the owner, if they delegated this answer. */
     encryptedAnswerAgent: text("encrypted_answer_agent"),
-    /** The last decision taken for delivery. A new question keeps it, and a failed write restores the previous one. */
+    /** The last reply sent to the worker, including a send with an unknown result. A new question keeps it. */
     answerDecisionId: uuid("answer_decision_id"),
     /** The worker's last report: what's done, what's left, what didn't work. An agent's words. */
     encryptedReport: text("encrypted_report"),

@@ -33,7 +33,14 @@ import { effortOf } from "./effort";
 import { reposOff } from "./github";
 import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, ownersMerge, READ_TWICE, RUN_ASKS } from "./runs";
+import {
+  end,
+  MOST_TRIES,
+  OPEN,
+  ownersMerge,
+  READ_TWICE,
+  RUN_ASKS,
+} from "./runs";
 import {
   answerer,
   couldStart,
@@ -349,15 +356,13 @@ async function sendAnswer(
     isReaders ? readersWords("") : "Original question from this run:\n",
     isReaders ? foundByEach(await lastWrongs(run)) : (run.question ?? ""),
   );
-  const works = { state: "works", heardAt: now, toldAt: null } as const;
-  const answered = {
-    ...works,
+  const going = {
+    state: "works",
+    heardAt: now,
+    toldAt: null,
     lastWords: null,
-    answer,
-    answerAgent: answerAgent ?? null,
-    answerDecisionId: id,
-  };
-  if (!(await changeRun(run, ["asks"], answered, run))) {
+  } as const;
+  if (!(await changeRun(run, ["asks"], going, run))) {
     const current = await findRun(userId, about);
     if (current?.answerDecisionId === id) return undefined;
     if (
@@ -374,24 +379,36 @@ async function sendAnswer(
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
-      // As it was, and the owner's page still has the same question. Unless it asked something else meanwhile: then that counts.
-      const { lastWords, sealedQuestion, agentId, workerRun } = run;
+      // Restore the same question only if the worker hasn't already gone on.
+      const { lastWords, heardAt, toldAt } = run;
       const before = {
         state: "asks",
         lastWords,
-        answer: null,
-        answerAgent: null,
-        answerDecisionId: run.answerDecisionId,
+        heardAt,
+        toldAt,
       } as const;
-      await changeRun(run, ["works"], before, {
-        sealedQuestion,
-        agentId,
-        workerRun,
-        answerDecisionId: id,
-      });
+      if (!(await changeRun(run, ["works"], before, { ...run, ...going }))) {
+        throw new NoLongerWaiting();
+      }
       throw error;
     }
   }
+  // A report can arrive while sending. Only a reply that made it this far
+  // belongs in the next brief. Keep its decision ID even if the next question
+  // is already waiting, without attaching the old reply to the new question.
+  const states = [...OPEN, "done", "failed", "stopped"] as const;
+  const sameWorker = {
+    workerRun: run.workerRun,
+    answerDecisionId: run.answerDecisionId,
+  };
+  const receipt = { answerDecisionId: id };
+  const saved = await changeRun(
+    run,
+    states,
+    { ...receipt, answer, answerAgent: answerAgent ?? null },
+    { ...sameWorker, sealedQuestion: run.sealedQuestion },
+  );
+  if (!saved) await changeRun(run, states, receipt, sameWorker);
   // It has a worker again, so the net looks at it.
   lookSoon(userId);
   return undefined;

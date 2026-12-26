@@ -2510,6 +2510,141 @@ test("an answer that comes while the agents are paused, while every place is tak
   });
 });
 
+async function workerWaitingForWrite() {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  const worker = await unnamed();
+  const tool = "github_write_file";
+  await app.changePermissions(
+    OWNER,
+    worker.agentId,
+    { part: "github", column: "reads", setting: "allow" },
+    { tool, setting: "ask" },
+  );
+  const content = "Use the spare hinge.\n";
+  const asked = await worker.call(tool, {
+    repo: REPO,
+    branch: "feature/x",
+    path: "notes/gate.md",
+    message: "Record which hinge to use",
+    content,
+  });
+  if (asked.ok || !asked.error.request) throw new Error(JSON.stringify(asked));
+  const request = asked.error.request;
+  const mixed = request.replace(/[a-f]/, (letter) => letter.toUpperCase());
+  ok(await worker.call(REPORT, waitsFor(run.id, mixed)));
+  return { task, run, request, content };
+}
+
+test.each(["yes", "no"] as const)(
+  "a delegated %s and its receipt survive cleanup while the worker waits",
+  async (decision) => {
+    const { task, run, request, content } = await workerWaitingForWrite();
+    const { tidyRequests, findAsked } = await import(
+      "../apps/mcp/db/approvals"
+    );
+    const { tidyApprovalAnswers } = await import("../apps/mcp/db/decisions");
+    const { delegatedAnswers } = await import(
+      "../apps/mcp/db/approval-answers"
+    );
+    const approved = decision === "yes";
+    expect(
+      JSON.parse((await delegateDecision(request, decision)).text),
+    ).toMatchObject({
+      status: approved ? "done" : "denied",
+    });
+    expect(
+      fake.made.filter(
+        ({ method, path }) =>
+          method === "PUT" && path === "contents/notes/gate.md",
+      ),
+    ).toHaveLength(approved ? 1 : 0);
+    await app.pauseAgents(OWNER);
+    await database.query(
+      "update approvals set changed_at = now() - interval '31 days' where id = $1",
+      [request],
+    );
+    await database.query(
+      "update approval_answers set answered_at = now() - interval '31 days' where item_id = $1",
+      [request],
+    );
+    await tidyRequests();
+    await tidyApprovalAnswers();
+    expect(written(run.id)).toEqual([]);
+    expect((await findAsked(OWNER, request))?.status).toBe(
+      approved ? "done" : "denied",
+    );
+    const write = spyOn(pretend.workers, "write").mockImplementationOnce(
+      async () => {
+        // Cleanup can also run after the queue claims delivery, before T3 Code responds.
+        await tidyApprovalAnswers();
+        await tidyRequests();
+        throw new ToolError("invalid_input", "The message was refused.");
+      },
+    );
+    try {
+      await app.resumeAgents(OWNER);
+      await look();
+      expect((await runOf(task)).state).toBe("asks");
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally {
+      write.mockRestore();
+    }
+    await look();
+    const [sent] = written(run.id);
+    expect(sent).toContain(
+      approved
+        ? "“Muse” for the owner approved your call of github_write_file, and it ran"
+        : "“Muse” for the owner said no to your call of github_write_file. It didn't run.",
+    );
+    expect(sent).toContain(`Exact answer:\n${approved ? "Yes" : "No"}`);
+    expect(sent).toContain(content.trim());
+    expect((await runOf(task)).state).toBe("works");
+    await tidyRequests();
+    await tidyApprovalAnswers();
+    expect(await findAsked(OWNER, request)).toBeUndefined();
+    expect(await delegatedAnswers(OWNER, request)).toEqual([]);
+  },
+);
+
+test("when a waiting request is missing, the worker hears that it may have run", async () => {
+  const { task, run, request } = await workerWaitingForWrite();
+  await database.query("delete from approvals where id = $1", [request]);
+  await look();
+  const [sent] = written(run.id);
+  expect(sent).toContain("its outcome is unknown");
+  expect(sent).toContain("Check whether the call ran before asking again");
+  expect(sent).not.toContain("It didn't run");
+  expect((await runOf(task)).state).toBe("works");
+});
+
+test.each(["yes", "no"] as const)(
+  "the replacement worker hears who gave the delegated %s and whether the call ran",
+  async (decision) => {
+    const { task, run, request, content } = await workerWaitingForWrite();
+    const result = await delegateDecision(request, decision);
+    expect(result.isError).toBeFalsy();
+    const write = spyOn(pretend.workers, "write").mockRejectedValueOnce(
+      new ToolError("not_found", "The thread is gone."),
+    );
+    try {
+      await look();
+    } finally {
+      write.mockRestore();
+    }
+    const next = await runOf(task);
+    expect(next.id).not.toBe(run.id);
+    expect(next.text).toContain(
+      decision === "yes"
+        ? "“Muse” for the owner approved the call of github_write_file, and it ran."
+        : "“Muse” for the owner denied the call of github_write_file. It didn't run.",
+    );
+    expect(next.text).not.toContain("when the owner had answered");
+    expect(next.text).not.toContain(content);
+  },
+);
+
 test("a plan that's taken out keeps no yes, ends its runs without a worker, and takes no new tasks", async () => {
   const [gate, fence, yard] = [
     issue("Fix the gate"),
@@ -6108,6 +6243,54 @@ test.each([RUN_ASKS, READ_TWICE] as const)(
     });
   },
 );
+
+test("a worker report inside a refused send never carries the unsent reply into a reader brief or retry", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  ok(
+    await report(REPORT, {
+      run: run.id,
+      is: "question",
+      words: "Which paint?",
+    }),
+  );
+  const [question] = await waiting(RUN_ASKS);
+  if (!question) throw new Error("The worker's question is missing.");
+  const { id } = question;
+  const unsent = "Use the blue paint from the back room.";
+  const write = spyOn(pretend.workers, "write").mockImplementationOnce(
+    async () => {
+      ok(await report(REPORT, { ...fine(run.id), pullRequest: pull(3) }));
+      const reader = await readerOf(gate);
+      expect(reader.text).not.toContain(unsent);
+      throw new ToolError("not_found", "No message was sent.");
+    },
+  );
+  const db = await import("../apps/mcp/db/decisions");
+  const finish = spyOn(db, "endAnswered").mockResolvedValueOnce(false);
+  try {
+    const result = await delegateDecision(id, "answer", unsent);
+    expect(JSON.parse(result.text)).toMatchObject({ status: "answered" });
+    expect(write).toHaveBeenCalledTimes(1);
+  } finally {
+    finish.mockRestore();
+    write.mockRestore();
+  }
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    state: "read",
+    answer: undefined,
+    answerAgent: undefined,
+    answerDecisionId: null,
+  });
+  const { runDue } = await import("../apps/mcp/decisions/carry-out");
+  await runDue(new Date(Date.now() + HOUR));
+  await settle();
+  expect(await app.findDecision(OWNER, id)).toMatchObject({ status: "gone" });
+  expect((await readerOf(gate)).text).not.toContain(unsent);
+  expect(written(run.id)).toEqual([]);
+});
 
 test.each(["done", "question"] as const)(
   "a retry recognizes the exact decision already delivered after the worker reports %s",

@@ -1,5 +1,6 @@
 import { type ToolContext, ToolError } from "@agent-tools/internal";
 import { isStopped, mayCall } from "../access/may-call";
+import { offersAlwaysAllow } from "../access/permissions";
 import { asLines } from "../approvals/as-lines";
 import { answerDelegatedRequest } from "../approvals/decide";
 import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
@@ -21,7 +22,6 @@ import {
   approvalToAnswer,
   describeApproval,
   describedApproval,
-  type ToolApproval,
 } from "./for-agents";
 
 export interface AnswerInput {
@@ -51,24 +51,15 @@ const notOffered = () =>
 
 type Item = NonNullable<Awaited<ReturnType<typeof approvalToAnswer>>>;
 
-const deniesCall = (item: ToolApproval, input: AnswerInput) =>
-  input.decision === "no" ||
-  (input.decision === "choice" &&
-    item.request.question?.choices.some(
-      ({ isNo, value }) => isNo && value === input.text,
-    ));
-
 async function readExact(userId: string, input: AnswerInput, agentId: string) {
   const found = await approvalToAnswer(userId, input.id);
   if (!found?.seen) throw changed();
   await checkAsker(found, agentId);
-  if (
-    (found.source !== "call" || deniesCall(found, input)) &&
-    found.seen !== input.seen
-  ) {
+  const item = checkedAnswer(found, input);
+  if ((item.source !== "call" || item.denies) && found.seen !== input.seen) {
     throw changed();
   }
-  return found;
+  return item;
 }
 
 async function checkAsker(item: Item, agentId: string) {
@@ -126,25 +117,24 @@ export async function previewAnswer(
 ) {
   if (!calledBy || !("agentId" in calledBy)) throw notGranted();
   const item = await readExact(userId, input, calledBy.agentId);
-  if (item.source === "decision") {
-    if (item.decision.isUnreadable) throw changed();
-    decisionPress(item.decision, input);
-  }
   const exact = { ...item.exact };
-  if (item.source === "call" && !deniesCall(item, input)) {
+  if (item.source === "call" && !item.denies) {
     const current = await describeApproval(item);
     if (current.seen !== input.seen) throw changed();
     Object.assign(exact, current.shown);
   }
   return asLines({
     decision: BUTTONS[input.decision],
-    text: textOf(input),
+    text: item.text,
     item: exact,
   });
 }
 
-function decisionPress(current: LookedUp, input: AnswerInput): Said {
-  const text = textOf(input);
+function decisionPress(
+  current: LookedUp,
+  input: AnswerInput,
+  text: string | undefined,
+): Said {
   const offered = delegatedChoices(current);
   if (input.decision === "always-allow" || !offered[input.decision]) {
     throw notOffered();
@@ -167,6 +157,60 @@ function decisionPress(current: LookedUp, input: AnswerInput): Said {
       return { answer: "choice", choice: choice.value };
     }
   }
+}
+
+/** Preview and execution each check the same offers against the current item. */
+function checkedAnswer(item: Item, input: AnswerInput) {
+  const text = textOf(input);
+  const { decision } = input;
+  if (item.source === "call") {
+    const { question } = item.request;
+    const choice = question?.choices.find(({ value }) => value === text);
+    if (
+      decision === "answer" ||
+      (decision === "choice" && !choice) ||
+      (decision === "no" && text !== undefined)
+    ) {
+      throw notOffered();
+    }
+    if (question && decision !== "no" && !choice) {
+      throw new ToolError(
+        "invalid_input",
+        "Use one of the service's offered answers.",
+      );
+    }
+    if (decision === "always-allow") {
+      const { caller, toolbox, tool } = item.allowed;
+      const setting =
+        mayCall(caller, toolbox, tool) === "ask" ? "ask" : undefined;
+      if (!offersAlwaysAllow(setting, tool)) {
+        throw new ToolError(
+          "invalid_input",
+          "Always allow is no longer offered.",
+        );
+      }
+    }
+    return {
+      ...item,
+      selected: decision,
+      choice,
+      text,
+      denies: decision === "no" || choice?.isNo === true,
+    };
+  }
+  if (item.source === "spec") {
+    if (decision !== "yes") throw notOffered();
+    return { ...item, text };
+  }
+  const current = item.decision;
+  if (current.isUnreadable || current.seen === undefined) throw changed();
+  return {
+    ...item,
+    text,
+    decisionSeen: current.seen,
+    pressed: decisionPress(current, input, text),
+    current,
+  };
 }
 
 /** An agent stands in for the owner only here, with its own identity and a
@@ -203,7 +247,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
   }
   const { decision } = input;
   const { id } = item.exact;
-  const text = textOf(input);
+  const { text } = item;
   const audit =
     (answer: string, shown?: Omit<Description, "seen">): SaveDelegation =>
     async (transaction) => {
@@ -239,34 +283,25 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
     };
 
   if (item.source === "call") {
-    const { request } = item;
-    const choice = request.question?.choices.find(
-      ({ value }) => value === text,
-    );
+    const { request, choice, selected } = item;
     if (
       !ownerApproved &&
-      (decision === "always-allow" ||
-        (decision === "choice" && choice?.isLasting && !choice.isNo))
+      (selected === "always-allow" ||
+        (selected === "choice" && choice?.isLasting && !choice.isNo))
     ) {
       throw new ToolError(
         "not_allowed",
         "The owner must approve this specific lasting grant. Choose an offered one-time answer, or let the owner decide in Approvals.",
       );
     }
-    if (
-      (decision === "choice" && !choice) ||
-      decision === "answer" ||
-      (decision === "no" && text !== undefined)
-    )
-      throw notOffered();
     const { status } = await answerDelegatedRequest(
       request,
-      decision,
+      selected,
       choice,
       (description) => describedApproval(item, description).seen === input.seen,
       (description) =>
         audit(
-          choice?.label ?? BUTTONS[decision],
+          choice?.label ?? BUTTONS[selected],
           description && describedApproval(item, description).shown,
         ),
       activityId,
@@ -277,7 +312,6 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
   }
 
   if (item.source === "spec") {
-    if (decision !== "yes") throw notOffered();
     const { spec } = item;
     if (spec.repo.problem || spec.repo.skippedAt) {
       throw new ToolError(
@@ -296,9 +330,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
     return { id, status: "done" };
   }
 
-  const current = item.decision;
-  if (current.isUnreadable || current.seen === undefined) throw changed();
-  const pressed = decisionPress(current, input);
+  const { current, pressed, decisionSeen } = item;
   const choice = current.shown?.choices?.find(({ value }) => value === text);
   const exactAnswer =
     decision === "answer"
@@ -311,7 +343,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
   const status = await answer(
     userId,
     id,
-    current.seen,
+    decisionSeen,
     pressed,
     audit(exactAnswer ?? BUTTONS[decision]),
   );

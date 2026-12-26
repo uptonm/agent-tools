@@ -84,6 +84,7 @@
   ],
   "inbox": [
     "access/may-call",
+    "access/permissions",
     "approvals/as-lines",
     "approvals/count",
     "approvals/decide",

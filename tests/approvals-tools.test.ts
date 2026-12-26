@@ -1487,14 +1487,65 @@ test("Always allow requires the specific answer and can change only what the own
     tool: "linear_update_issue",
     setting: "allow",
   });
-  expect(await app.approve(OWNER, offered, proposal.seen)).toMatchObject({
-    status: "done",
-    result: {
-      ok: false,
-      error: { message: expect.stringContaining("no longer offered") },
-    },
-  });
+  await expect(app.approve(OWNER, offered, proposal.seen)).rejects.toThrow(
+    "no longer offered",
+  );
   expect((await app.readRequest(OWNER, request))?.status).toBe("waiting");
+});
+
+test("on Ask, impossible tool and spec answers never reach the owner", async () => {
+  const connection = await requestConnection();
+  const saved = await app.saveRequest(
+    {
+      userId: OWNER,
+      agentId: muse,
+      service: "linear",
+      connection,
+      tool: "linear_comment_on_issue",
+      input: { issue: "ENG-18", body: COMMENT, confirm: true },
+    },
+    new ServiceAsks(
+      {
+        from: "Linear",
+        title: "Notify people?",
+        message: "Choose one answer.",
+        choices: [
+          { value: "notify", label: "Notify", isNo: false, isLasting: false },
+        ],
+      },
+      "Private service state",
+    ),
+  );
+  if (!saved) throw new Error("The service question is missing.");
+  repo.push({ [BACKUPS]: SECOND });
+  await later();
+  await setAnswer(akira, "ask");
+  const spec = `${repo.id}/${BACKUPS}`;
+  const before = await app.page.listWaiting(OWNER);
+  for (const [id, decision, text] of [
+    [saved.id, "choice", "not-offered"],
+    [saved.id, "answer", "Notify everyone"],
+    [spec, "no", undefined],
+  ] as const) {
+    const input = await press(id, decision, text);
+    if (typeof input.seen !== "string")
+      throw new Error("The target's version is missing.");
+    expect(await callOf(akira, ANSWER, input)).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: expect.stringContaining("isn't offered"),
+      },
+    });
+  }
+  expect(await app.page.listWaiting(OWNER)).toEqual(before);
+  expect((await app.readRequest(OWNER, saved.id))?.status).toBe("waiting");
+  expect((await get(spec)).state).toBe("waiting");
+  const { rows } = await database.query(
+    "select 1 from approvals where tool = $1",
+    [ANSWER],
+  );
+  expect(rows).toEqual([]);
 });
 
 test.each([false, true])(

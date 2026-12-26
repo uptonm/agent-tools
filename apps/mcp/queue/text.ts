@@ -74,15 +74,16 @@ const WAITING =
  * Undefined `asked` is a request that isn't saved any more.
  */
 export function answered(
-  asked: Pick<Asked, "status" | "tool"> | undefined,
+  asked: Pick<Asked, "status" | "tool" | "delegatedActivityId"> | undefined,
   request: string,
   delegated?: WorkerApproval,
 ): string | undefined {
-  const by = answerer(delegated?.agentName);
-  const call = asked
-    ? `${delegated && !delegated.receipt ? "the call" : "your call"} of ${asked.tool}`
-    : "a call of yours";
-  const status = asked?.status ?? "expired";
+  if (!asked) {
+    return "The request is no longer saved, so its outcome is unknown. Check whether the call ran before asking again. Then go on with your task.";
+  }
+  const by = approvalAnswerer(asked, delegated);
+  const call = `${delegated && !delegated.receipt ? "the call" : "your call"} of ${asked.tool}`;
+  const { status } = asked;
   if (status === "waiting" || status === "running") return undefined;
   const again = "Ask again only if it's still needed, or go on without it.";
   if (status === "done") {
@@ -99,6 +100,38 @@ export function answered(
   return status === "expired"
     ? `The request for ${call} ended without the owner's answer: they didn't decide in time. It didn't run. ${again}`
     : `The request for ${call} ended without the owner's answer, because your access, the service's connection or the tool changed after you asked. It didn't run. ${again}`;
+}
+
+function approvalAnswerer(
+  asked: Pick<Asked, "delegatedActivityId">,
+  delegated: WorkerApproval | undefined,
+) {
+  if (delegated) return answerer(delegated.agentName);
+  return asked.delegatedActivityId
+    ? "An agent answering for the owner"
+    : "The owner";
+}
+
+/** What the next worker can safely know when the earlier thread is gone. */
+export function undeliveredApproval(
+  asked: Asked | undefined,
+  delegated: WorkerApproval | undefined,
+) {
+  const gone = "Its worker was gone.";
+  if (!asked) return `${gone} The approval outcome is unknown.`;
+  if (asked.status === "expired")
+    return `${gone} The request expired before it was answered.`;
+  if (asked.status === "cancelled")
+    return `${gone} The request was cancelled before it ran.`;
+  if (!delegated && !asked.delegatedActivityId)
+    return "Its worker was gone when the owner had answered.";
+  const by = approvalAnswerer(asked, delegated);
+  const call = `the call of ${asked.tool}`;
+  if (asked.status === "denied")
+    return `${gone} ${by} denied ${call}. It didn't run.`;
+  if (asked.status === "unknown")
+    return `${gone} ${by} approved ${call}. It may have run.`;
+  return `${gone} ${by} approved ${call}, and it ran.`;
 }
 
 export async function taskContext(

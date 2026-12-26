@@ -96,7 +96,7 @@ async function waits(
   calledBy: ToolContext["calledBy"],
 ): Promise<string> {
   const { userId } = run;
-  const { request } = said;
+  const request = said.request?.toLowerCase();
   const isAlone = said.words === undefined && said.pullRequest === undefined;
   if (request === undefined || !isAlone) {
     throw new ToolError(

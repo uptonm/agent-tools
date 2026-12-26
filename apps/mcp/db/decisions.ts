@@ -18,6 +18,7 @@ import { settings } from "../server/settings";
 import { traceOf } from "../server/trace";
 import type { SaveDelegation } from "./approval-answers";
 import { db } from "./client";
+import { hasRunWaitingFor } from "./queue";
 import { agents } from "./schema/agents";
 import { approvalAnswers } from "./schema/approval-answers";
 import {
@@ -744,6 +745,9 @@ export async function tidyApprovalAnswers(): Promise<void> {
       and(
         sql`${approvalAnswers.answeredAt} <= now() - ${`${DAYS_LISTED} days`}::interval`,
         notExists(hasDecision),
+        notExists(
+          hasRunWaitingFor(approvalAnswers.userId, approvalAnswers.itemId),
+        ),
       ),
     );
 }

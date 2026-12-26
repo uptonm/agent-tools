@@ -26,6 +26,7 @@ import {
 } from "drizzle-orm";
 import { settings } from "../server/settings";
 import { db } from "./client";
+import { hasRunWaitingFor } from "./queue";
 import { activity } from "./schema/activity";
 import { agents, pauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
@@ -575,5 +576,10 @@ export async function tidyRequests(): Promise<void> {
     );
   await db()
     .delete(approvals)
-    .where(sql`${changedAt} < ${ago(DAYS_LISTED, "days")}`);
+    .where(
+      and(
+        sql`${changedAt} < ${ago(DAYS_LISTED, "days")}`,
+        notExists(hasRunWaitingFor(approvals.userId, approvals.id)),
+      ),
+    );
 }
