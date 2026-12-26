@@ -6,6 +6,7 @@ next-env.d.ts
 *.tsbuildinfo
 .vercel
 /packages/catalog/*.generated.*
+/packages/internal/key-store/services.generated.*
 /packages/*/api/calls.json
 /packages/*/api/odd-reads.json
 /packages/*/api/*.json.*.tmp

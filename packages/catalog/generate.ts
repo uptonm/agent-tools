@@ -61,9 +61,9 @@ export async function generateRegistry(packages: string) {
       entries.filter(({ runsOn, serves }) => runsOn === "home-box" || serves),
       true,
     ),
-    write(
-      "services",
-      `export type ConnectorService = ${entries.map(({ service }) => JSON.stringify(service)).join(" | ") || "never"};\n`,
+    writeGenerated(
+      join(packages, "internal", "key-store", "services.generated.ts"),
+      `${header}export type ConnectorService = ${entries.map(({ service }) => JSON.stringify(service)).join(" | ") || "never"};\n`,
     ),
   ]);
   return entries;

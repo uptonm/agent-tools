@@ -1,4 +1,4 @@
-import type { ConnectorService } from "../../catalog/services.generated";
+import type { ConnectorService } from "./services.generated";
 
 /** Each tool's name starts with its connector or calling-machine service. */
 export type Service = ConnectorService | "graphite" | "tts";

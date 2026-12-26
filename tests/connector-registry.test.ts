@@ -106,6 +106,7 @@ test("a forced addition of generated output fails the Git check", async () => {
       "packages/acme/api/calls.json",
       "packages/acme/api/odd-reads.json",
       "packages/catalog/hosted.generated.ts",
+      "packages/internal/key-store/services.generated.ts",
     ];
     for (const file of files) await Bun.write(join(repo, file), "");
     checkGenerated(repo);

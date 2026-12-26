@@ -8,6 +8,7 @@ export function checkGenerated(repo: string) {
       "-z",
       "--",
       ":(glob)packages/catalog/*.generated.*",
+      ":(glob)packages/internal/key-store/services.generated.*",
       ":(glob)packages/*/api/calls.json",
       ":(glob)packages/*/api/odd-reads.json",
     ],

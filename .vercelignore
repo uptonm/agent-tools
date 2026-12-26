@@ -2,5 +2,6 @@
 dist
 .env*
 packages/catalog/*.generated.*
+packages/internal/key-store/services.generated.*
 packages/*/api/calls.json
 packages/*/api/odd-reads.json
