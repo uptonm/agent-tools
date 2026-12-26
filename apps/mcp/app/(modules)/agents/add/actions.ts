@@ -14,7 +14,7 @@ import { startWith } from "../start-with";
 const idIn = (form: FormData) => z.uuid().parse(form.get("request"));
 
 /** Back to the same page, which then shows what became of it. */
-const pageOf = (id: string, problem?: "changed") =>
+const pageOf = (id: string, problem?: "changed" | "preset") =>
   `/agents/add/${id}${problem ? `?problem=${problem}` : ""}`;
 
 /**
@@ -27,6 +27,7 @@ export async function allowRequest(form: FormData) {
   const userId = await requireOwner();
   const id = idIn(form);
   const permissions = await startWith(userId, form);
+  if (!permissions) redirect(pageOf(id, "preset"));
   // The agent that the page showed under this name on this machine, if it showed one.
   const replaces = z
     .uuid()

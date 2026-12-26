@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { Pool } from "pg";
 import type { createClients } from "../../../tests/clients";
 import { OWNER } from "../../../tests/fake-clerk";
@@ -718,6 +720,22 @@ export async function fillWithData(place: Place) {
       since: 1,
     },
   ]);
+  if (existsSync(join(place.repo, "packages/spotify/api/calls.json"))) {
+    await place.clients.createBrowser(OWNER).open("/agents");
+    await database.query(
+      "update presets set permissions = (permissions::jsonb || $1::jsonb || jsonb_build_object('tools', permissions::jsonb->'tools' || $2::jsonb))::json where user_id = $3 and name = 'Standard'",
+      [
+        {
+          groups: {
+            "spotify/playlists": { reads: "allow", writes: "ask", upTo: 1 },
+          },
+          toolVersions: { spotify_api_reorder_or_replace_playlists_items: 1 },
+        },
+        { spotify_api_reorder_or_replace_playlists_items: "off" },
+        OWNER,
+      ],
+    );
+  }
   await insert(place, "activity", CALLS);
   await insert(place, "devices", DEVICES);
   await askFromMachine(place);

@@ -200,6 +200,11 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   {
+    name: "A preset changed before Allow",
+    path: `/agents/${NEWCOMER}?problem=preset`,
+    state: "in use",
+  },
+  {
     name: "A disconnected agent",
     path: `/agents/${FORMER}`,
     state: "in use",

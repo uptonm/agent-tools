@@ -13,7 +13,7 @@ import { requireOwner } from "../../../../auth/clerk";
 import { countWeek } from "../../../../db/activity";
 import { isCliClient, listAgents } from "../../../../db/agents";
 import { readPause } from "../../../../db/pause";
-import { listPresets, type Preset } from "../../../../db/presets";
+import { listPresets } from "../../../../db/presets";
 import { Choice } from "../../../../design/choice";
 import { Page, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
@@ -25,6 +25,12 @@ import { type Entry, listEntries } from "../../connectors/entries";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
 import { SaveAsPreset, StartOver } from "../agent-presets";
+import {
+  apiPresetOf,
+  PRESET_CHANGED,
+  type ShownPreset,
+  showPresets,
+} from "../api-preset";
 import { groupsFor, pathFor, settingFor } from "../api-tools/model";
 import { LetIn } from "../let-in";
 import { Legend } from "../permission-rows";
@@ -49,7 +55,7 @@ export default async function AgentPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ open?: string; tool?: string }>;
+  searchParams: Promise<{ open?: string; tool?: string; problem?: string }>;
 }) {
   const userId = await requireOwner();
   const { data: id } = z.uuid().safeParse((await params).id);
@@ -59,7 +65,13 @@ export default async function AgentPage({
     listEntries(userId),
     listPresets(userId),
   ]);
-  const known = { agent, entries, presets };
+  const offered = entries.map(({ connector }) => connector);
+  const known = {
+    agent,
+    entries,
+    presets: await showPresets(offered, presets),
+  };
+  const wanted = await searchParams;
   return (
     <>
       <PageHeader
@@ -67,11 +79,11 @@ export default async function AgentPage({
         parents={[{ label: "Agents", href: "/agents", icon: "bot" }]}
       />
       {isIn(agent) ? (
-        <Allowed {...known} userId={userId} wanted={await searchParams} />
+        <Allowed {...known} userId={userId} wanted={wanted} />
       ) : isCliClient(agent.clientId) ? (
         <OutOfItsMachine agent={agent} />
       ) : (
-        <NotIn {...known} />
+        <NotIn {...known} problem={wanted.problem} />
       )}
     </>
   );
@@ -80,7 +92,7 @@ export default async function AgentPage({
 interface Known {
   agent: Agent;
   entries: Entry[];
-  presets: Preset[];
+  presets: ShownPreset[];
 }
 
 /**
@@ -115,7 +127,12 @@ function OutOfItsMachine({ agent }: { agent: Agent }) {
 }
 
 /** One that waits, or that the owner disconnected. */
-function NotIn({ agent, entries, presets }: Known) {
+function NotIn({
+  agent,
+  entries,
+  presets,
+  problem,
+}: Known & { problem?: string | undefined }) {
   const { id, approvedAt, disconnectedAt } = agent;
   return (
     <LetIn
@@ -136,6 +153,9 @@ function NotIn({ agent, entries, presets }: Known) {
             }
           />
           <div className={styles.alert}>
+            {problem === "preset" && (
+              <InlineAlert tone="danger">{PRESET_CHANGED}</InlineAlert>
+            )}
             {disconnectedAt ? (
               <InlineAlert tone="neutral">
                 It stays out until you let it back in, even if you approve it at
@@ -163,9 +183,13 @@ async function Allowed({
   wanted: { open, tool },
 }: Known & { userId: string; wanted: { open?: string; tool?: string } }) {
   const { id, returnsTo, allowedAt, lastSeenAt, permissions } = agent;
-  const [week, pausedSince] = await Promise.all([
+  const [week, pausedSince, { lines, snapshot }] = await Promise.all([
     countWeek(userId, id),
     readPause(userId),
+    apiPresetOf(
+      entries.map(({ connector }) => connector),
+      permissions,
+    ),
   ]);
   const isPaused = pausedSince !== undefined;
   const apiItems = await Promise.all(
@@ -250,6 +274,7 @@ async function Allowed({
                   permissions={permissions}
                   items={items}
                   presets={presets}
+                  apiBefore={{ lines, snapshot }}
                 />
               </Card>
             </Section>

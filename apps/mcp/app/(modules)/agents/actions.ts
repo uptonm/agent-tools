@@ -2,6 +2,7 @@
 
 import { partsOf } from "@agent-tools/internal";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { onlyFor } from "../../../access/permissions";
 import { requireOwner } from "../../../auth/clerk";
@@ -18,6 +19,7 @@ import { addPreset, findPreset } from "../../../db/presets";
 import { lookSoon } from "../../../queue/look";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
 import { isOwn } from "../../../toolboxes";
+import { apiPresetOf, PRESET_CHANGED } from "./api-preset";
 import { disconnect as disconnectFor } from "./disconnect";
 import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
@@ -46,23 +48,35 @@ export async function allow(form: FormData) {
   const userId = await requireOwner();
   const agentId = idIn(form);
   const permissions = await startWith(userId, form);
+  if (!permissions) redirect(`/agents/${agentId}?problem=preset`);
   await withdrawEmpty(await allowAgent(userId, agentId, permissions));
   show();
 }
 
-/** The form only says which agent and which preset. Says whether there still is such a preset. */
-export async function startOver(form: FormData): Promise<boolean> {
+/** Says whether the preset was applied, or what changed while the dialog was open. */
+export async function startOver(
+  form: FormData,
+): Promise<boolean | typeof PRESET_CHANGED> {
   const userId = await requireOwner();
   const agentId = idIn(form);
   const preset = await findPreset(userId, z.uuid().parse(form.get("presetId")));
   if (preset) {
     // What the page doesn't show stays off, as when an agent is let in.
     const shown = await offeredToolboxes(userId);
-    const permissions = onlyFor(
+    const api = await apiPresetOf(
+      shown.filter((box) => !isOwn(box)),
+      preset.permissions,
+    );
+    if (api.snapshot !== form.get("presetApi")) return PRESET_CHANGED;
+    const { columns, tools } = onlyFor(
       shown.flatMap(partsOf),
       preset.permissions,
-      shown.filter((box) => !isOwn(box)).map(({ service }) => service),
     );
+    const permissions = {
+      ...api.permissions,
+      columns,
+      tools: new Map([...tools, ...api.permissions.tools]),
+    };
     await withdrawEmpty(await resetPermissions(userId, agentId, permissions));
   }
   show();

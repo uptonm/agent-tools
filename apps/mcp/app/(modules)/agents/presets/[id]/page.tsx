@@ -4,6 +4,7 @@ import { requireOwner } from "../../../../../auth/clerk";
 import { listPresets } from "../../../../../db/presets";
 import { PageHeader } from "../../../../../design/page-header";
 import { listEntries } from "../../../connectors/entries";
+import { showPresets } from "../../api-preset";
 import { itemsOf } from "../../permissions";
 import { DeletePreset } from "../delete-preset";
 import { PresetForm } from "../preset-form";
@@ -23,6 +24,10 @@ export default async function PresetPage({
   ]);
   const preset = presets.find((each) => each.id === id);
   if (!preset) notFound();
+  const [shown] = await showPresets(
+    entries.map(({ connector }) => connector),
+    [preset],
+  );
   return (
     <>
       <PageHeader
@@ -35,7 +40,7 @@ export default async function PresetPage({
           isLast={presets.length === 1}
         />
       </PageHeader>
-      <PresetForm preset={preset} items={itemsOf(entries)} />
+      <PresetForm preset={shown} items={itemsOf(entries)} />
     </>
   );
 }

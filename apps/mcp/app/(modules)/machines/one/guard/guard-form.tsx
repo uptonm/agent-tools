@@ -2,10 +2,11 @@
 
 import { Button, InlineAlert } from "@agent-tools/design-kit";
 import { type ReactNode, useState } from "react";
-import type { Preset } from "../../../../../db/presets";
 import { ActionBar } from "../../../../../design/action-bar";
 import { Page } from "../../../../../design/page";
 import { SubmitButton } from "../../../../../design/submit-button";
+import type { ShownPreset } from "../../../agents/api-preset";
+import { ApiPresetRows } from "../../../agents/api-preset-rows";
 import {
   ChoosePermissions,
   PermissionInputs,
@@ -39,7 +40,7 @@ export function GuardForm({
   /** The machine's page. */
   back: string;
   items: readonly PermissionItem[];
-  presets: readonly Preset[];
+  presets: readonly ShownPreset[];
   about: ReactNode;
 }) {
   const [presetId, setPresetId] = useState<string>();
@@ -83,6 +84,7 @@ export function GuardForm({
                 whyNew={`Newer than ${preset?.name}, so it's off`}
               />
             </Section>
+            {preset && <ApiPresetRows lines={preset.api.lines} />}
           </Sections>
         )}
       </Page>

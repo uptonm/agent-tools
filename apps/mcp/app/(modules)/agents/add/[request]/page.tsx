@@ -16,6 +16,7 @@ import { systemName } from "../../../../../server/system-name";
 import { dayOf } from "../../../../../server/time";
 import { Name } from "../../../../untrusted";
 import { listEntries } from "../../../connectors/entries";
+import { PRESET_CHANGED, showPresets } from "../../api-preset";
 import { LetIn } from "../../let-in";
 import { itemsOf } from "../../permissions";
 import { Title } from "../../title";
@@ -33,7 +34,8 @@ const ROOT_WAYS = {
   docker: "it may use Docker",
 };
 
-const PROBLEMS = {
+const PROBLEMS: Readonly<Record<string, string | undefined>> = {
+  preset: PRESET_CHANGED,
   changed:
     "Nothing was allowed, because this changed while the page was open. Look again at what's below, and then decide.",
 };
@@ -75,7 +77,11 @@ export default async function AddAgent({
         <Question
           request={request}
           there={there}
-          problem={problem === "changed" ? PROBLEMS.changed : undefined}
+          problem={
+            Object.hasOwn(PROBLEMS, problem ?? "")
+              ? PROBLEMS[problem ?? ""]
+              : undefined
+          }
           userId={userId}
         />
       ) : (
@@ -110,7 +116,12 @@ async function Question({
       replaces={there?.agentId}
       wasIn={false}
       items={itemsOf(entries)}
-      presets={presets}
+      presets={
+        await showPresets(
+          entries.map(({ connector }) => connector),
+          presets,
+        )
+      }
       about={
         <>
           <Title

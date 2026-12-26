@@ -12,6 +12,7 @@ import { PageHeader } from "../../../../../design/page-header";
 import { ago, dayOf } from "../../../../../server/time";
 import { OWNERS_ONLY, ownersOnly } from "../../../../../sign-ins/owners-only";
 import { Name } from "../../../../untrusted";
+import { PRESET_CHANGED, showPresets } from "../../../agents/api-preset";
 import { itemsOf } from "../../../agents/permissions";
 import { listEntries } from "../../../connectors/entries";
 import {
@@ -25,7 +26,8 @@ import { GuardForm } from "./guard-form";
 
 export const metadata = { title: "Guard a machine" };
 
-const PROBLEMS = {
+const PROBLEMS: Readonly<Record<string, string | undefined>> = {
+  preset: PRESET_CHANGED,
   changed:
     "Nothing was changed, because this machine changed while the page was open. Look again at what's below, and then decide.",
 };
@@ -80,12 +82,21 @@ export default async function Guard({
         joins={joins}
         back={pageOf(name)}
         items={itemsOf(entries)}
-        presets={presets}
+        presets={
+          await showPresets(
+            entries.map(({ connector }) => connector),
+            presets,
+          )
+        }
         about={
           <About
             machine={machine}
             joins={joins}
-            problem={problem === "changed" ? PROBLEMS.changed : undefined}
+            problem={
+              Object.hasOwn(PROBLEMS, problem ?? "")
+                ? PROBLEMS[problem ?? ""]
+                : undefined
+            }
           />
         }
       />

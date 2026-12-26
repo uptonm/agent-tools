@@ -33,6 +33,7 @@ export async function guard(form: FormData) {
     .nullable()
     .parse(form.get("joins") || null);
   const permissions = joins ? NOTHING : await startWith(userId, form);
+  if (!permissions) redirect(guardPageOf(name, { problem: "preset" }));
   const counted = await countAsUnnamed(
     userId,
     name,
