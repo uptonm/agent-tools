@@ -118,7 +118,8 @@ export async function callFromSearch(argv: string[]): Promise<void> {
     "call_tool",
     { name, input },
     askPerson,
-    (request) => waitForApproval(saved, request),
+    (request, run) =>
+      waitForApproval(saved, request, undefined, undefined, run),
   );
   await printToolOutput(returnsFile, output, values);
 }

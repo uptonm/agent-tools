@@ -5,6 +5,7 @@ import {
   InlineCode,
   ListRow,
   SectionHeader,
+  TextLink,
 } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../auth/clerk";
 import { INSTALL_CODE_MINUTES } from "../../../db/install-codes";
@@ -28,6 +29,14 @@ export default async function Machines() {
       <PageHeader title="Machines" />
       <Page>
         <div className={styles.sections}>
+          <p>
+            Manage machine sign-ins and isolation here. Use Tasks to manage
+            queue runs. To pause an agent’s tool access, go to{" "}
+            <TextLink inline href="/agents">
+              Agents
+            </TextLink>
+            .
+          </p>
           {machines.length > 0 && (
             <section>
               <SectionHeader

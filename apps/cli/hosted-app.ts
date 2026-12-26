@@ -26,7 +26,7 @@ import {
   type Who,
   whoSchema,
 } from "@agent-tools/internal";
-import type { z } from "zod";
+import { z } from "zod";
 import { type SavedLogin, signedOut } from "./saved-login";
 
 // Longer than a tool that makes several calls should take, so its error arrives first.
@@ -198,7 +198,10 @@ export async function callTool(
   name: string,
   input: Record<string, unknown>,
   answer: (question: TerminalQuestion) => Promise<string>,
-  wait?: (request: string) => Promise<ReturnType<typeof checkedResult>>,
+  wait?: (
+    request: string,
+    run?: string,
+  ) => Promise<ReturnType<typeof checkedResult>>,
 ): Promise<ReturnType<typeof checkedResult>> {
   const path = `/api/tools/${encodeURIComponent(name)}`;
   const as = { token, agent };
@@ -212,7 +215,8 @@ export async function callTool(
     result = await send(app, again, toolResultSchema, { ...as, body });
   }
   if (!result.ok && result.error.request && wait) {
-    return wait(result.error.request);
+    const run = name === "call_tool" ? Object(input.input).run : input.run;
+    return wait(result.error.request, z.uuid().safeParse(run).data);
   }
   return checkedResult(result);
 }
@@ -227,9 +231,11 @@ export async function findTools(login: SavedLogin, query: string) {
 export async function getApprovalAnswer(
   login: SavedLogin,
   request: string,
+  run?: string,
 ): Promise<ApprovalAnswer> {
   const answer = await ask(login, "/api/tools/get_approval_result", {
     request,
+    run,
   });
   return approvalAnswerSchema.parse(answer);
 }

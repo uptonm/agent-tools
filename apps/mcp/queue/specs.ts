@@ -15,15 +15,17 @@ const PLAIN = /^[\w./-]+$/;
 export function specsNote(
   { changed, unapproved, isSure }: NotAsApproved,
   name: string,
+  runId?: string,
 ): string | undefined {
   const plain = changed.filter((place) => PLAIN.test(place));
   const named = plain.slice(0, MOST_NAMED);
   const others = changed.length - named.length;
+  const run = runId ? ` --run ${runId}` : "";
   const notes = [
     changed.length > 0 &&
       "Some specs were changed or deleted in the repo, and the owner hasn't approved that. Build by what they approved, and not by what the repo has, on any branch. Where the task is about one of them, read what they approved with its command:",
     named
-      .map((place) => `agent-tools specs get-spec --spec ${place}`)
+      .map((place) => `agent-tools specs get-spec --spec ${place}${run}`)
       .join("\n"),
     others > 0 && `${others} more of them are in the list below.`,
     changed.length > 0 &&
@@ -34,7 +36,7 @@ export function specsNote(
       "Agent Tools couldn't look into docs/specs just now, so there may be more that the owner hasn't approved.",
   ].filter(Boolean);
   if (notes.length === 0) return undefined;
-  const list = `This lists the specs that the owner approved, and which of them the repo has differently:\nagent-tools specs list-specs --repo ${name}`;
+  const list = `This lists the specs that the owner approved, and which of them the repo has differently:\nagent-tools specs list-specs --repo ${name}${run}`;
   return [...notes, list].join("\n\n");
 }
 
@@ -42,7 +44,8 @@ export function specsNote(
 export async function noteOnSpecs(
   userId: string,
   repo: string,
+  runId: string,
 ): Promise<string | undefined> {
   const name = repo.slice(repo.indexOf("/") + 1);
-  return specsNote(await notAsApproved(userId, name), name);
+  return specsNote(await notAsApproved(userId, name), name, runId);
 }

@@ -223,7 +223,7 @@ test.each(["registers", "describes itself in a document"])(
     expect(refused.text).toStartWith("not_allowed: The owner doesn't let");
 
     const origin = isMuse ? "https://agent.meta.ai" : "https://claude.ai";
-    const asText = `<span class="own-address" dir="ltr">${origin}</span>`;
+    const asText = `<span class="own-address whole" dir="ltr">${origin}</span>`;
     expect(await readPage("/agents")).toContain(
       `<span>Returns to</span> ${asText}`,
     );
@@ -544,6 +544,54 @@ test("one press pauses every agent, and what they asked for outlasts it", async 
   await approve();
   expect(await agent.countIssues(title)).toBe(1);
   expect(await readPage("/activity")).not.toContain(">Go to Agents<");
+});
+
+test("the owner can pause one agent, and resume all leaves it paused", async () => {
+  const claude = await signInToAsk();
+  const akira = await signInAndAllow({ name: "Akira" });
+  const { id } = await agentRow(claude.clientId);
+  const title = "Waiting through an individual pause";
+  const request = await claude.askFor(title);
+  const approve = await approvalOf(request);
+  await owner().submit("/agents", [`value="${id}"`, ">Pause agent<"]);
+
+  for (const [tool, input] of [
+    ["linear_list_teams", {}],
+    ["linear_create_issue", CHANGE],
+    ["find_tools", { query: "teams" }],
+    ["call_tool", { name: "linear_list_teams" }],
+    ["call_tool", {}],
+    [ANSWER, { request }],
+  ] as const) {
+    const { isError, text } = await claude.call(tool, input);
+    expect({ isError, text }).toEqual({
+      isError: true,
+      text: "not_allowed: The owner paused you, so you can't use any tool now. Nothing was changed. Don't retry until the owner resumes you.",
+    });
+  }
+  expect((await akira.call("linear_list_teams")).isError).toBe(false);
+  await approve();
+  const approval = await readPage(`/approvals/${request}`);
+  expect(approval).toContain("You can't approve it while this agent is paused");
+  expect(approval).toContain(">Deny<");
+  expect(approval).not.toContain(">Approve<");
+
+  await owner().submit("/agents", ">Pause all agents<");
+  const list = await readPage("/agents");
+  expect(list).toContain("Individually paused");
+  expect(list).toContain("Paused with all agents");
+  await owner().submit("/agents", ">Resume all agents<");
+  expect((await akira.call("linear_list_teams")).isError).toBe(false);
+  expect((await claude.call("linear_list_teams")).isError).toBe(true);
+
+  await owner().submit("/agents", [`value="${id}"`, ">Resume agent<"]);
+  expect((await claude.call("linear_list_teams")).isError).toBe(false);
+  expect((await claude.answer(request)).text).toContain('"waiting"');
+  expect((await claude.call("linear_create_issue", CHANGE)).text).toStartWith(
+    "approval_required:",
+  );
+  await approve();
+  expect(await claude.countIssues(title)).toBe(1);
 });
 
 test("a new preset is there for the next agent", async () => {
