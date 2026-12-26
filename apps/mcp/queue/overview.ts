@@ -8,20 +8,39 @@ import {
   endPauses,
   failedTries,
   findRun,
+  leavePlan,
   listRuns,
+  type ModelChoice,
   modelsOut,
   type Picked,
   type Run,
   type RunState,
   readSettings,
   saveSettings,
-  takeBack,
-  takeBackPlan,
+  stopTaskRun,
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { refuseOff, repoPath, reposOff } from "./github";
-import { findProjects, listIssues, listProjects, readIssues } from "./linear";
+import {
+  labelChips,
+  linearLabelsOf,
+  pickupLabels,
+  type TaskLabelChips,
+} from "./labels";
+import {
+  findProjects,
+  listIssues,
+  listProjects,
+  putBack,
+  readIssues,
+} from "./linear";
 import { lookSoon } from "./look";
+import {
+  pickBuilder,
+  pickReader,
+  routingInputs,
+  routingOfRun,
+} from "./routing";
 import {
   end,
   endRequests,
@@ -30,7 +49,15 @@ import {
   ownersMerge,
   SETTLING,
 } from "./runs";
-import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
+import type { WaitingForModel } from "./selection";
+import {
+  couldStart,
+  hasCurrentYes,
+  isBlocked,
+  isIdea,
+  isTooLong,
+  versionOf,
+} from "./text";
 
 /**
  * Where a task stands. The first six are of its run: `starts` has its place
@@ -47,9 +74,11 @@ import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
 export type Standing =
   | "starts"
   | "works"
+  | "handoff"
   | "asks"
   | ("read" | "merging" | "merged" | "your merge")
   | "in line"
+  | "waiting for model"
   | "blocked"
   | "no yes"
   | "failed twice"
@@ -67,6 +96,11 @@ export interface TaskLine {
   readonly is: Standing;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
+  readonly labels: TaskLabelChips;
+  readonly kind: "Task" | "Idea";
+  readonly waitingForModel?: WaitingForModel;
+  readonly builder?: ModelChoice;
+  readonly reviewer?: ModelChoice;
 }
 
 export interface PlanLine extends Picked {
@@ -77,38 +111,77 @@ export interface PlanLine extends Picked {
 
 /** The picked projects with their open tasks, in the queue's order. Throws when Linear can't be read. */
 export async function plansOf(userId: string): Promise<PlanLine[]> {
-  const { projects } = await readSettings(userId);
+  const settings = await readSettings(userId);
+  const { projects } = settings;
+  const now = new Date();
   const ids = projects.map(({ id }) => id);
   const [isOff, issues, yeses, runs, failed] = await Promise.all([
     reposOff(userId),
     listIssues(userId, ids),
     approvals(userId),
-    listRuns(userId, new Date()),
+    listRuns(userId, new Date(now.getTime() - SHOWN_MS)),
     failedTries(userId),
   ]);
   // A task stands where its own run does, and never where that run's reader does.
-  const own = runs.filter(({ reads }) => !reads);
-  const running = new Map(own.map((run) => [run.issueId, standOf(run)]));
+  const own = runs.filter(({ reads, endedAt }) => !reads && endedAt === null);
+  const running = new Map(own.map((run) => [run.issueId, run]));
+  const latestBuilders = new Map(
+    runs.filter(({ reads }) => !reads).map((run) => [run.issueId, run]),
+  );
+  const readers = new Map(
+    runs.flatMap((run) => (run.reads ? [[run.reads, run] as const] : [])),
+  );
   const standingOf = (issue: (typeof issues)[number]): Standing => {
-    const stands = running.get(issue.id);
+    const run = running.get(issue.id);
+    const stands = run && standOf(run);
     if (stands) return stands;
     if (isTooLong(issue)) return "too long";
     if (!couldStart(issue)) return "not ready";
-    if (yeses.get(issue.id)?.version !== versionOf(issue)) return "no yes";
+    if (!hasCurrentYes(issue, yeses.get(issue.id))) return "no yes";
     if ((failed.get(issue.id) ?? 0) >= MOST_TRIES) return "failed twice";
     return isBlocked(issue) ? "blocked" : "in line";
   };
+  const lines = issues.map((issue) => ({ issue, is: standingOf(issue) }));
+  const canWait = lines.some(({ is }) => is === "in line" || is === "read");
+  const inputs = canWait
+    ? await routingInputs(userId, now, settings)
+    : undefined;
   return projects.map((picked) => ({
     ...{ ...picked, isRepoOff: isOff(picked.repo) },
-    tasks: issues
-      .filter(({ plan }) => plan === picked.id)
-      .map((issue) => {
+    tasks: lines
+      .filter(({ issue }) => issue.plan === picked.id)
+      .map(({ issue, is }) => {
         const yes = yeses.get(issue.id);
-        const isApproved =
-          yes?.addedByRunId === null && yes.version === versionOf(issue);
+        const sameText = yes?.version === versionOf(issue);
+        const isApproved = yes?.addedByRunId === null && sameText;
+        const run = running.get(issue.id);
+        const author = run ?? latestBuilders.get(issue.id);
+        const reader = author && readers.get(author.id);
+        const routing = run
+          ? routingOfRun(run)
+          : pickupLabels(issue, sameText ? yes.labels : null).routing;
+        const waitingForModel =
+          inputs && !isOff(picked.repo)
+            ? is === "in line"
+              ? pickBuilder(settings, inputs, routing).waiting
+              : is === "read" && run && (!reader || reader.endedAt !== null)
+                ? pickReader(settings, inputs, run).waiting
+                : undefined
+            : undefined;
+        const builder = author?.routing?.choice;
+        const reviewer = reader?.routing?.choice;
         return {
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
-          ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
+          ...{
+            isApproved,
+            is: waitingForModel ? "waiting for model" : is,
+            after: issue.waitsFor,
+          },
+          labels: labelChips(linearLabelsOf(issue), routing),
+          kind: isIdea(issue) ? "Idea" : "Task",
+          ...(waitingForModel && { waitingForModel }),
+          ...(builder && { builder }),
+          ...(reviewer && { reviewer }),
         };
       }),
   }));
@@ -122,9 +195,12 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
 export const plansForAgents = async (userId: string) =>
   (await plansOf(userId)).map((plan) => ({
     ...plan,
-    tasks: plan.tasks.map(({ isApproved, title, url, ...rest }) =>
-      isApproved ? { ...rest, title, url } : rest,
-    ),
+    tasks: plan.tasks.map(({ isApproved, title, url, task, is, after }) => ({
+      task,
+      is,
+      after,
+      ...(isApproved && { title, url }),
+    })),
   }));
 
 /** A run on the page. Its ID is our own: what the runner calls it never leaves the queue. */
@@ -132,7 +208,7 @@ export interface RunLine {
   readonly id: string;
   readonly task: string;
   readonly state:
-    | ("starts" | "works" | "asks")
+    | ("starts" | "works" | "asks" | "handoff")
     | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
   readonly isReader: boolean;
@@ -144,6 +220,7 @@ export interface RunLine {
 function standOf(run: Run): RunLine["state"] | undefined {
   const { state, lastWords } = run;
   if (state === "waits") return "starts";
+  if (state === "reported") return "works";
   // It's on the main branch, or about to be, until the revert is.
   if (state === "landing" || state === "reverting") return "merged";
   const isTheirs = state === "merging" && lastWords === ownersMerge(run);
@@ -250,7 +327,9 @@ export type Overview = Awaited<ReturnType<typeof overview>>;
 const NO_WORKER: readonly RunState[] = ["waits", "read", "merging"];
 
 /** What Stop ends. A merge that's noted or made is the queue's to finish. */
-const STOPPABLE = OPEN.filter((state) => !SETTLING.includes(state));
+const STOPPABLE = OPEN.filter(
+  (state) => state !== "handoff" && !SETTLING.includes(state),
+);
 
 /**
  * The owner stops a run. Which worker that is, comes from our own row, and
@@ -262,13 +341,24 @@ const STOPPABLE = OPEN.filter((state) => !SETTLING.includes(state));
 export async function stopRun(userId: string, id: string): Promise<void> {
   const run = await findRun(userId, id);
   if (!run || run.endedAt !== null) return;
-  if (!STOPPABLE.includes(run.state)) return;
-  // When this fails, nobody knows. The next look sees whether it still runs.
-  if (run.workerRun) await workersOf(userId).stop(run.workerRun);
-  await takeBack(userId, run.issueId);
-  await end(run, "stopped", new Date(), {}, STOPPABLE);
-  const author = run.reads && (await findRun(userId, run.reads));
-  if (author) await end(author, "stopped", new Date(), {}, STOPPABLE);
+  await stopOpenRun(run, STOPPABLE, new Date());
+}
+
+async function stopOpenRun(run: Run, from: readonly RunState[], now: Date) {
+  const needsCleanup = await stopTaskRun(
+    run,
+    now,
+    from,
+    async (author, reader, handoff) => {
+      const workers = workersOf(run.userId);
+      // When this fails, nobody knows. The next look sees whether it still runs.
+      if (reader?.workerRun) await workers.stop(reader.workerRun);
+      if (handoff) return;
+      if (author.workerRun) await workers.stop(author.workerRun);
+      await putBack(run.userId, author.issueId);
+    },
+  );
+  if (needsCleanup) lookSoon(run.userId);
 }
 
 /**
@@ -311,10 +401,7 @@ export const set = {
    * offer to put it back. A yes that's being carried out still goes on.
    */
   async unpick(userId: string, id: string) {
-    await changeSettings(userId, ({ projects }) => ({
-      projects: projects.filter((picked) => picked.id !== id),
-    }));
-    await takeBackPlan(userId, id);
+    await leavePlan(userId, id);
     await endRequests(userId, id);
     const now = new Date();
     // Its request in Approvals shows nothing after this, and ends.
@@ -322,7 +409,8 @@ export const set = {
     for (const run of await listRuns(userId, now)) {
       if (run.plan === id && NO_WORKER.includes(run.state)) {
         // From any of them: a look can move it from one to the next meanwhile.
-        await end(run, "stopped", now, {}, NO_WORKER);
+        if (run.reads) await end(run, "stopped", now, {}, NO_WORKER);
+        else await stopOpenRun(run, NO_WORKER, now);
       }
     }
   },

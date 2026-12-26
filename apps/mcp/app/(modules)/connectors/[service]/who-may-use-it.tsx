@@ -6,7 +6,6 @@ import { AgentPlace } from "../../../agent-place";
 import { Name } from "../../../untrusted";
 import { ConnectorPermissions } from "../../agents/agent-permissions";
 import { isIn, itemsFor } from "../../agents/permissions";
-import { OnlyFor } from "./about";
 import styles from "./who-may-use-it.module.css";
 
 /** Every agent that's in, and what it may do with this connector. Nothing without an agent. */
@@ -17,7 +16,6 @@ export async function WhoMayUseIt({
   connector: Connector;
   userId: string;
 }) {
-  if (connector.onlyFor) return <OnlyFor what={connector.onlyFor} />;
   const agents = (await listAgents(userId)).filter(isIn);
   if (agents.length === 0) return null;
   return (

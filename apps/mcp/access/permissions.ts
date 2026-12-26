@@ -121,7 +121,7 @@ export function change(
 }
 
 /** What these permissions say about the parts shown to the owner. */
-export function onlyFor(
+export function permissionsForShown(
   parts: readonly Part[],
   { columns, tools }: Permissions,
 ): Permissions {

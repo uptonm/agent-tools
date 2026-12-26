@@ -108,6 +108,14 @@ export interface ApiConfig {
   readonly headers?: readonly string[];
 }
 
+/** What a connector gets for presenting a call. A connector can't import the package that has it. */
+export interface PresentHelp {
+  /** The request that these checked inputs make. */
+  requestOf(values: Readonly<Record<string, unknown>>): ApiRequest;
+  /** The text without these secrets, or anything else that looks like one. */
+  hideText(text: string, secrets: readonly string[]): string;
+}
+
 export interface ApiConnector {
   readonly calls: readonly ApiCall[];
   /** Method and path of each call the generator left out. */
@@ -117,7 +125,7 @@ export interface ApiConnector {
   readonly scopes?: readonly string[];
   send(request: ApiRequest, context: ToolContext): Promise<ApiReply>;
   /** Presents connector-specific input formats while preserving the generated call. */
-  present?(call: ApiCall, tool: Tool): Tool;
+  present?(call: ApiCall, tool: Tool, help: PresentHelp): Tool;
   own?(
     request: ApiRequest,
     context: ToolContext,

@@ -132,8 +132,7 @@ export const ownToolboxes: readonly OwnToolbox[] = entries.map(ownToolbox);
 
 /** Everything that an agent can be allowed to use. Whatever isn't in this list, none can. */
 export const toolboxes: readonly AnyToolbox[] = [
-  // Those without a tool are only for the site itself: see `onlyFor`.
-  ...connectors.filter(({ tools }) => tools.length > 0),
+  ...connectors.filter(({ tools, api }) => tools.length > 0 || api),
   ...ownToolboxes,
   ...machineToolboxes,
 ];

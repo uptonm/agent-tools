@@ -1,17 +1,25 @@
 import { readPause } from "../db/pause";
 import {
-  approvals,
-  changeRun,
+  changeRunWith,
+  endRun,
   findRun,
   type Run,
   type RunChange,
   type RunState,
   stopping,
-  takeBack,
+  type Transaction,
+  withWorkingRun,
 } from "../db/queue";
-import { ask, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
+import { askIn, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
+import { workersOf } from "../workers";
 import { complete, putBack } from "./linear";
 import { stamp, withWords } from "./text";
+
+/** Deliver only while this worker can still go on. */
+export const writeWorker = (
+  run: Pick<Run, "userId" | "id" | "workerRun">,
+  text: string,
+) => withWorkingRun(run, (worker) => workersOf(run.userId).write(worker, text));
 
 /** Their entries in `decision-kinds.ts`. */
 export const START_PLAN = "start-plan";
@@ -54,13 +62,49 @@ export const endRequestsIn = (userId: string, repo: string) =>
 export const ownersMerge = (run: Pick<Run, "commit" | "lastWords">) =>
   withWords(run, stamp(MERGE_YOURSELF, run.commit));
 
+/** Whose words a run puts to the owner, in `lastWords`: its own, or those of two readers. Its kind in Approvals. */
+type Asks = typeof RUN_ASKS | typeof READ_TWICE;
+
 /**
- * A run whose own words wait for the owner, as a question in Approvals. It
- * waits for no request any more: every change to `asks` says which of the two
- * it is.
+ * Puts words in front of the owner, in Approvals. The run waits for no request
+ * any more: every change to `asks` says what it waits for. What's said last
+ * replaces what waited before, and always gets an entry of its own. A page that
+ * still looks at the old one may be ending that at this moment, and would take
+ * the new words with it. The run and its entry change in one step, or two that
+ * ask at once could each end the other's. False when somebody else changed the
+ * run first.
  */
-export const asksOwner = (words: string) =>
-  ({ state: "asks", question: words, answer: null, lastWords: null }) as const;
+export async function putToOwner(
+  run: Pick<Run, "userId" | "id">,
+  from: readonly RunState[],
+  kind: Asks,
+  words: string,
+  notice: { readonly title: string; readonly text: string },
+  also?: (transaction: Transaction) => Promise<void>,
+): Promise<boolean> {
+  const { userId, id } = run;
+  const asks = { state: "asks", question: words, answer: null } as const;
+  let tell: (() => void) | undefined;
+  const isChanged = await changeRunWith(
+    ...([run, from, { ...asks, lastWords: kind }] as const),
+    async (transaction) => {
+      await endQuestions(run, transaction);
+      await also?.(transaction);
+      tell = await askIn(transaction, userId, { kind, about: id, notice });
+    },
+  );
+  tell?.();
+  return isChanged;
+}
+
+/** Ends what waits in Approvals of a run's own words, and of its readers'. */
+export async function endQuestions(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  transaction: Transaction,
+): Promise<void> {
+  await withdraw(userId, RUN_ASKS, id, transaction);
+  await withdraw(userId, READ_TWICE, id, transaction);
+}
 
 /** A task is tried this often by itself. Then it's the owner's. */
 export const MOST_TRIES = 2;
@@ -81,7 +125,7 @@ export const LOOK_MS = 300_000;
 
 /** With these, a run isn't over. Only `waits` and `works` take a worker's place. */
 export const OPEN: readonly RunState[] = [
-  ...(["waits", "works", "asks"] as const),
+  ...(["waits", "works", "asks", "handoff", "reported"] as const),
   ...(["read", "merging", "landing", "merged", "reverting"] as const),
 ];
 
@@ -104,8 +148,8 @@ export const isHeld = async (userId: string, plan: string) =>
 /**
  * Ends a run, and only from the state that it was read in: a report that came
  * in since then counts, and this doesn't. Only the owner's stop ends any run
- * that isn't over. Linear hears of it first: a look that breaks off after that
- * does it again, and an issue that's already where it goes stays there.
+ * that isn't over. The run keeps its place until Linear heard of its end.
+ * A look that breaks off tries again, and an issue that's already there stays there.
  * `stopped` is no failed try. A reader's end changes nothing in Linear, and
  * no yes: the task is its author's. A run never ends before its task's yes:
  * a look that began before the yes ends it too, and that try has to count.
@@ -119,17 +163,20 @@ export async function end(
 ): Promise<void> {
   const { userId, id, issueId } = run;
   const still = await findRun(userId, id);
-  if (!still || !from.includes(still.state)) return;
+  if (!still) return;
   const move = state === "done" ? complete : putBack;
-  if (!still.reads) await move(userId, issueId);
-  const yes = (await approvals(userId)).get(issueId)?.approvedAt;
-  const endedAt = yes && yes > now ? yes : now;
-  const ended = await changeRun(run, from, { ...more, state, endedAt });
-  // A task that's done needs no yes any more.
-  if (ended && state === "done" && !still.reads) {
-    await takeBack(userId, issueId);
-  }
+  await endRun(still, from, { state, now, more }, () => move(userId, issueId));
 }
+
+/** A terminal builder report reserves the run before anything changes in Linear. */
+export const REPORTED_FAILED = "reported failed";
+
+export const unreviewedReportOf = (run: Run) =>
+  run.state === "reported"
+    ? run.lastWords === REPORTED_FAILED
+      ? "failed"
+      : "done"
+    : undefined;
 
 /**
  * A worker waits for the owner: it asked, or it ended without a report. Its
@@ -137,10 +184,7 @@ export async function end(
  * An answer to an earlier question goes: it was never one to this.
  */
 export async function needsOwner(run: Run, words: string): Promise<void> {
-  const { userId, id, task } = run;
-  if (!(await changeRun(run, ["works", "asks"], asksOwner(words)))) return;
-  await ask(userId, {
-    ...{ kind: RUN_ASKS, about: id },
-    notice: { title: `Question: ${task}`, text: "Its worker waits for you." },
+  await putToOwner(run, ["works", "asks"], RUN_ASKS, words, {
+    ...{ title: `Question: ${run.task}`, text: "Its worker waits for you." },
   });
 }

@@ -4,7 +4,7 @@ import { partsOf } from "@agent-tools/internal";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { onlyFor } from "../../../access/permissions";
+import { permissionsForShown } from "../../../access/permissions";
 import { requireOwner } from "../../../auth/clerk";
 import { offeredToolboxes } from "../../../calls/run-tool";
 import {
@@ -67,7 +67,7 @@ export async function startOver(
       preset.permissions,
     );
     if (api.snapshot !== form.get("presetApi")) return PRESET_CHANGED;
-    const { columns, tools } = onlyFor(
+    const { columns, tools } = permissionsForShown(
       shown.flatMap(partsOf),
       preset.permissions,
     );

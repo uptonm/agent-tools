@@ -14,6 +14,9 @@ const EFFORT = ["effort", "reasoningEffort", "reasoning_effort"];
  */
 const FOR_WORKERS = "-workers";
 
+export const isWorkerProvider = (instanceId: string): boolean =>
+  instanceId.endsWith(FOR_WORKERS);
+
 /** What a model can be started with. One that's in a form we don't know is no reason to do without the model. */
 const optionsSchema = z
   .array(z.object({ id: z.string(), values: z.array(z.unknown()).default([]) }))
@@ -88,7 +91,7 @@ export async function readModels(
   );
   const forWorkers = providers.flatMap((entry) => {
     const { providerInstanceId: provider, displayName } = entry;
-    if (!provider.endsWith(FOR_WORKERS)) return [];
+    if (!isWorkerProvider(provider)) return [];
     const own = provider.slice(0, -FOR_WORKERS.length);
     const itsOwn = providers.find((one) => one.providerInstanceId === own);
     return { ...entry, own, displayName: itsOwn?.displayName ?? displayName };
