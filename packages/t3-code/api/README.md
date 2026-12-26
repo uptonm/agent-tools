@@ -11,7 +11,7 @@ There are 18 Reads and 24 Writes. The table in `groups.ts` records the reviewed 
 | `request_secret`                                                                      | A password or key belongs in the service's own sign-in flow. This tool is excluded even if a server advertises it. |
 | `t3_environment_link`, `t3_thread_handoff`                                            | Pairing another machine can expand what the connection reaches.                                                    |
 | `t3_mcp_server_update`, `t3_environment_preferences_update`                           | The owner manages the machine's tools and defaults in T3 Code.                                                     |
-| `t3_attachment_prepare_upload`, `t3_thread_send_attachments`, `t3_attachment_discard` | Attachments use T3 Code’s own upload flow.                                                                         |
+| `t3_attachment_prepare_upload`, `t3_thread_send_attachments`, `t3_attachment_discard` | Attachments use T3 Code's own upload flow.                                                                         |
 | `run_scheduled_task_now`, `write_pull_request_guides`                                 | The request lacks the worker settings needed for approval.                                                         |
 
 `never.ts` also records the calls that need a calling thread or Full access and the tool that starts a watch. The schedule tool can pause or delete existing work. The workflow tool can list or read runs and questions, or cancel a run. Hook credentials, workflow starts and signals stay in T3 Code. Agent calls run on the connected machine.

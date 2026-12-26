@@ -604,9 +604,9 @@ Leave the rest empty, so they use the sign-ins that are there. The ID has to be 
 
 ### What the sign-in can do
 
-T3 Code has one sign-in. A worker you approve can use the access it has on that machine. Agent Tools keeps the sign-in encrypted and sends it only to the connected T3 Code server.
+**Whoever has this sign-in can start agents on that machine and read every thread there.** It can also merge pull requests that T3 Code can. So it's encrypted like every other sign-in, and only ever goes to T3 Code itself. T3 Code has just this one, so a worker that you approve can use the access it has on that machine.
 
-Starting, messaging or configuring a worker, and answering a worker's question, requires your approval each time. The request shows the worker’s project, thread and model by name, its mode, and the message or question and answer in full. Changes to a thread require a worker entry and a mode below Full access. Pairing, machine settings, attachments and starting schedules stay in T3 Code. Approvals to pause or delete a schedule or stop a workflow show its name.
+Starting, messaging or configuring a worker, and answering a worker's question, requires your approval each time. The request shows the worker's project, thread and model by name, its mode, and the message or question and answer in full. Changes to a thread require a worker entry and a mode below Full access. Pairing, machine settings, attachments and starting schedules stay in T3 Code. Approvals to pause or delete a schedule or stop a workflow show its name.
 
 It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
 
