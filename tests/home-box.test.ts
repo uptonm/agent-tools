@@ -1142,11 +1142,33 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
       JSON.stringify({
         ...USAGE_REPORT,
         accounts: [
-          { ...native, limits: { ...native?.limits, checkedAt: "never" } },
+          {
+            ...native,
+            limits: { ...native?.limits, checkedAt: WORKSPACE_LABEL },
+          },
         ],
       }),
     );
-    expect((await call()).text).toStartWith("upstream:");
+    const refusedOnRelay = await call();
+    expect(refusedOnRelay.text).toStartWith("upstream:");
+    expect(refusedOnRelay.text).not.toContain(WORKSPACE_LABEL);
+    expect(reports[4]).toBe("");
+
+    unfilteredReply = JSON.stringify({
+      cached: true,
+      providers: [
+        {
+          provider: "codex",
+          checkedAt: WORKSPACE_LABEL,
+          instanceNumber: 1,
+          windows: [],
+        },
+      ],
+    });
+    const refusedAtHome = await call();
+    expect(refusedAtHome.text).toStartWith("upstream:");
+    expect(refusedAtHome.text).not.toContain(WORKSPACE_LABEL);
+    expect(reports[5]).toContain(WORKSPACE_LABEL);
     await owner.submit(open, `name="tool:${name}"`, { [`tool:${name}`]: "" });
     expect((await call()).text).toStartWith("not_allowed:");
     await owner.submit(open, `name="tool:${name}"`, {
@@ -1156,9 +1178,8 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     expect((await call()).text).toStartWith(
       "missing_key: T3 Code isn't connected",
     );
-    expect(reports).toHaveLength(5);
+    expect(reports).toHaveLength(6);
     expect(reports[3]).toBe("");
-    expect(reports[4]).toContain('"checkedAt": "never"');
   } finally {
     socket.close();
   }

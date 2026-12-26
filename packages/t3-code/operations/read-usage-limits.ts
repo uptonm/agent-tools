@@ -10,7 +10,7 @@ const report = z.object({
   providers: z.array(
     z
       .object({
-        provider: z.string().regex(/^[A-Za-z][A-Za-z0-9._-]*$/),
+        provider: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
         instanceNumber: z.int().positive(),
         checkedAt: timestamp,
         resetCredits: z.int().nonnegative().optional(),

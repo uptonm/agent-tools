@@ -7,13 +7,49 @@ import re
 import subprocess
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
+
+
+TIMESTAMP = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}"
+    r"(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}:[0-9]{2})"
+)
+DRIVER = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
+
+
+def quota_timestamp(value):
+    if not isinstance(value, str) or not TIMESTAMP.fullmatch(value):
+        raise ValueError("Invalid timestamp in cached usage report")
+    datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return value
+
+
+def quota_count(value):
+    if type(value) is not int or not 0 <= value <= 2**53 - 1:
+        raise ValueError("Invalid count in cached usage report")
+    return value
+
+
+def public_window(window):
+    kind = window["kind"]
+    used = window["usedPercent"]
+    if kind not in ("session", "weekly", "monthly", "other") or (
+        type(used) not in (int, float) or not 0 <= used <= 100
+    ):
+        raise ValueError("Invalid window in cached usage report")
+    public = {"kind": kind, "usedPercent": used}
+    if "resetsAt" in window:
+        public["resetsAt"] = quota_timestamp(window["resetsAt"])
+    if "windowDurationMins" in window:
+        public["windowDurationMins"] = quota_count(window["windowDurationMins"])
+    return public
 
 
 def public_snapshot(account, aliases):
     provider = account["driver"]
     identity = account["id"]
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", provider) or not (
+    if not isinstance(provider, str) or not DRIVER.fullmatch(provider) or not (
         isinstance(identity, str) and identity
     ):
         raise ValueError("Invalid provider or instance in cached usage report")
@@ -24,18 +60,11 @@ def public_snapshot(account, aliases):
     snapshot = {
         "provider": provider,
         "instanceNumber": instance,
-        "checkedAt": limits["checkedAt"],
-        "windows": [
-            {
-                name: window[name]
-                for name in ("kind", "usedPercent", "resetsAt", "windowDurationMins")
-                if name in window
-            }
-            for window in limits["windows"]
-        ],
+        "checkedAt": quota_timestamp(limits["checkedAt"]),
+        "windows": [public_window(window) for window in limits["windows"]],
     }
     if "resetCredits" in limits:
-        snapshot["resetCredits"] = limits["resetCredits"]["availableCount"]
+        snapshot["resetCredits"] = quota_count(limits["resetCredits"]["availableCount"])
     return snapshot
 
 
