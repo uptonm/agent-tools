@@ -3,7 +3,7 @@ import { z } from "zod";
 import { plansForAgents } from "./overview";
 import { addTask, askToStart, raiseLabels, report } from "./report";
 import { MOST_TEXT } from "./text";
-import { ADD_TASK_TOOL, REPORT_TOOL } from "./tool-names";
+import { ADD_TASK_TOOL, RAISE_LABELS_TOOL, REPORT_TOOL } from "./tool-names";
 
 const text = () => z.string().trim().min(1);
 
@@ -109,7 +109,7 @@ const addTaskTool = defineTool({
 });
 
 const raiseLabelsTool = defineTool({
-  name: "tasks_raise_labels",
+  name: RAISE_LABELS_TOOL,
   title: "Raise the labels of your task",
   description:
     "Only for a worker that the queue started, with the CLI on the machine where it runs. Raise the difficulty or add Sensitive to your own task. Keep working unless the answer says to stop for a new builder. These raises count for reviews and retries. Needs confirm: true.",

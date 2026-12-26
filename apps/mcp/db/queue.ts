@@ -523,6 +523,7 @@ export async function addTaskRun(
 /** A worker raises the labels of its own open task and of its current run together. */
 export async function raiseRunLabels(
   { userId, issueId, id, version }: Run,
+  agentId: string | undefined,
   update: (routing: TaskRouting, approved: TaskLabelState) => TaskRouting,
   needsHandoff: (
     model: string,
@@ -548,6 +549,7 @@ export async function raiseRunLabels(
       authorOf(userId, issueId, version),
       eq(runs.id, id),
       inArray(runs.state, ["works", "asks"]),
+      agentId ? or(isNull(runs.agentId), eq(runs.agentId, agentId)) : undefined,
     );
     const [run] = await transaction
       .select({ routing: runs.routing, model: runs.model })
@@ -560,6 +562,7 @@ export async function raiseRunLabels(
     await transaction
       .update(runs)
       .set({
+        ...(agentId && { agentId }),
         routing: { ...run.routing, ...routing },
         ...(handoff && { state: "handoff", toldAt: null }),
       })

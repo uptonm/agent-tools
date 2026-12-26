@@ -2414,6 +2414,7 @@ test("a worker's raises survive lower requests, a retry and the handoff to a rea
   expect(errorOf(await asMuse(RAISE, { run, sensitive: true }))).toBe(
     "not_allowed",
   );
+  await app.setAgentPaused(OWNER, agentId, true);
   await Promise.all([
     call(RAISE, { run, difficulty: "Hard" }).then(ok),
     call(RAISE, { run, sensitive: true }).then(ok),
@@ -2423,6 +2424,7 @@ test("a worker's raises survive lower requests, a retry and the handoff to a rea
     ok(await call(RAISE, { run, difficulty: "Standard", sensitive: false })),
   ).toMatchObject(route);
   expect((await runOf(task)).routing).toMatchObject(route);
+  expect((await runOf(task)).agentId).toBe(agentId);
   expect(poolsOf((await runOf(task)).routing)).toEqual({
     builderPool: "Hard",
     reviewerPool: "Sensitive",

@@ -395,8 +395,10 @@ export async function raiseLabels(
   if (!difficulty && !sensitive)
     throw new ToolError("invalid_input", "Say which difficulty or Sensitive.");
   const pools = modelPools(await readSettings(run.userId));
+  const { calledBy } = context;
   const raised = await raiseRunLabels(
     run,
+    calledBy && "agentId" in calledBy ? calledBy.agentId : undefined,
     (saved, approved) =>
       raiseRouting(saved, { difficulty, sensitive }, approved),
     (model, current, routing) =>
