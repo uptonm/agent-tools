@@ -6,6 +6,8 @@ import {
   Button,
   Card,
   CountBadge,
+  Dialog,
+  EmptyState,
   Icon,
   InlineAlert,
   PageHeader,
@@ -28,7 +30,7 @@ const currentDevice: Device = {
   id: "here",
   name: "Chrome on a Mac",
   isOn: true,
-  about: "Last one 12 min ago",
+  about: "Delivered today, 9:42 AM",
   isFailing: false,
 };
 
@@ -38,14 +40,14 @@ const devices: Device[] = [
     id: "phone",
     name: "iPhone",
     isOn: true,
-    about: "None since Dec 24",
+    about: "Failed Dec 24 · Subscription expired",
     isFailing: true,
   },
   {
     id: "ipad",
     name: "iPad",
     isOn: true,
-    about: "Last one yesterday",
+    about: "Delivered today, 9:42 AM",
     isFailing: false,
   },
   {
@@ -100,28 +102,218 @@ const steps = [
   ],
 ];
 
-function DeliveryNotes() {
+const history = [
+  {
+    id: "connector",
+    kind: 1,
+    title: "Approve the Google Drive connection",
+    agent: "Claude",
+    when: "Today, 9:42 AM",
+    chrome: "Opened at 9:43 AM",
+    ipad: "Delivered",
+    phone: "Failed",
+    note: "Claude needs approval to connect Google Drive before it can read the shared folder.",
+  },
+  {
+    id: "layout",
+    kind: 2,
+    title: "Try the Tasks layout on your phone",
+    agent: "Claude",
+    when: "Today, 9:18 AM",
+    chrome: "Delivered",
+    ipad: "Delivered",
+    phone: "Failed",
+    note: "Claude asked you to check the new Tasks layout on a phone.",
+  },
+  {
+    id: "workspace",
+    kind: 0,
+    title: "Which workspace should get the reports?",
+    agent: "Claude",
+    when: "Yesterday, 4:26 PM",
+    chrome: "Opened at 4:29 PM",
+    ipad: "Delivered",
+    phone: "Failed",
+    note: "Claude needs to know where to put the next report.",
+  },
+  {
+    id: "calendar",
+    kind: 3,
+    title: "Allow access to the team calendar",
+    agent: "Claude",
+    when: "Yesterday, 2:10 PM",
+    chrome: "Delivered",
+    ipad: "Delivered",
+    phone: "Failed",
+    note: "Claude needs access to the team calendar before it can check availability.",
+  },
+] as const;
+
+type Notice = (typeof history)[number];
+
+function Reason({ index }: { index: number }) {
+  const kind = kinds[index];
   return (
-    <Card flush title={<h2>When you get one</h2>}>
+    kind && (
+      <Badge tone={kind.tone} icon={kind.icon}>
+        {kind.label}
+      </Badge>
+    )
+  );
+}
+
+function History({ empty }: { empty: boolean }) {
+  return (
+    <Card flush title={<h2>Recent notifications</h2>}>
+      {empty ? (
+        <EmptyState icon="bell" title="Nothing sent yet">
+          New requests will appear here once a device is set up.
+        </EmptyState>
+      ) : (
+        <ul className="history">
+          {history.map((notice) => (
+            <li key={notice.id}>
+              <a href={`/history/${notice.id}`} className="history-link">
+                <div className="history-meta">
+                  <Reason index={notice.kind} />
+                  <time>{notice.when}</time>
+                </div>
+                <strong>{notice.title}</strong>
+                <div className="history-meta">
+                  <span>Chrome · iPad · iPhone</span>
+                  <span className="warning">
+                    {notice.chrome.startsWith("Opened")
+                      ? "Opened · "
+                      : "2 delivered · "}
+                    1 failed
+                  </span>
+                </div>
+                <Icon name="chevron-right" size={16} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function HistoryDetail({ notice }: { notice: Notice }) {
+  return (
+    <main className="layout detail">
+      <BackLink href="/">Notifications</BackLink>
+      <Card title={<h2>{notice.title}</h2>}>
+        <div className="history-meta">
+          <Reason index={notice.kind} />
+          <span>
+            {notice.agent} · {notice.when}
+          </span>
+        </div>
+        <p className="detail-note">{notice.note}</p>
+      </Card>
+      <Card flush title={<h2>Delivery by device</h2>}>
+        <ul className="outcomes">
+          <li>
+            <strong>Chrome on a Mac</strong>
+            <span>{notice.chrome}</span>
+          </li>
+          <li>
+            <strong>iPad</strong>
+            <span>{notice.ipad}</span>
+          </li>
+          <li>
+            <strong>iPhone</strong>
+            <span className="warning">Failed · Subscription expired</span>
+            <Button size="sm" href="/delivery-help">
+              Repair delivery
+            </Button>
+          </li>
+        </ul>
+      </Card>
+    </main>
+  );
+}
+
+function SoundRule() {
+  return (
+    <ol className="sound-rule">
+      <li>
+        <Icon name="bell" size={14} />
+        <strong>First one sounds</strong>
+        <span>For reasons with sound on</span>
+      </li>
+      <li>
+        <Icon name="clock" size={14} />
+        <strong>More arrive silently</strong>
+        <span>While the request waits</span>
+      </li>
+      <li>
+        <Icon name="check" size={14} />
+        <strong>Sound returns</strong>
+        <span>Open the request or Approvals, or wait 4 hours</span>
+      </li>
+    </ol>
+  );
+}
+
+function SoundSettings() {
+  const [muted, setMuted] = useState<string[]>(() =>
+    JSON.parse(localStorage.getItem("notification-sketch-muted") ?? "[]"),
+  );
+  return (
+    <div className="sound-settings">
+      <ul className="outcomes">
+        {kinds.map((kind, index) => (
+          <li key={kind.label}>
+            <Reason index={index} />
+            <span>{kind.detail}</span>
+            <Switch
+              aria-label={`Sound for ${kind.label}`}
+              checked={!muted.includes(kind.label)}
+              onChange={(on) => {
+                const next = on
+                  ? muted.filter((label) => label !== kind.label)
+                  : [...muted, kind.label];
+                setMuted(next);
+                localStorage.setItem(
+                  "notification-sketch-muted",
+                  JSON.stringify(next),
+                );
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+      <SoundRule />
+      <p className="settings-note">
+        Agent messages and approvals use separate timers. The device test plays
+        a sound on every device that’s on.
+      </p>
+    </div>
+  );
+}
+
+function DeliveryNotes({ openSettings }: { openSettings: () => void }) {
+  return (
+    <Card
+      flush
+      title={<h2>When you get one</h2>}
+      actions={
+        <Button size="sm" icon="bell" onClick={openSettings}>
+          Sound settings
+        </Button>
+      }
+    >
       <ul className="reasons">
-        {kinds.map(({ label, icon, tone, detail }) => (
+        {kinds.map(({ label, detail }, index) => (
           <li key={label}>
-            <Badge tone={tone} icon={icon}>
-              {label}
-            </Badge>
+            <Reason index={index} />
             <p>{detail}</p>
           </li>
         ))}
       </ul>
+      <SoundRule />
       <dl className="delivery">
-        <div>
-          <dt>Sound</dt>
-          <dd>
-            The first sounds. More arrive silently until you open the request or
-            Approvals, or four hours pass. Agent messages have a separate timer
-            from approvals.
-          </dd>
-        </div>
         <div>
           <dt>Lock screen</dt>
           <dd>See who’s asking and why. Tap for details.</dd>
@@ -156,6 +348,15 @@ function DeviceLine({
       <div className="device-name">
         <span>{device.name}</span>
         {isHere && <Badge tone="info">This device</Badge>}
+        {isHere && (
+          <small className="permission">
+            {blocked
+              ? "Permission blocked"
+              : device.isOn
+                ? "Permission granted"
+                : "Permission not requested"}
+          </small>
+        )}
       </div>
       <div
         className={device.isFailing ? "device-state warning" : "device-state"}
@@ -167,7 +368,7 @@ function DeviceLine({
             : device.about}
         {device.isFailing && (
           <Button href="/delivery-help" size="sm" variant="raised">
-            How to fix
+            Repair
           </Button>
         )}
       </div>
@@ -203,17 +404,53 @@ function HomeScreen() {
 }
 
 function DeliveryHelp() {
+  const onPhone = new URLSearchParams(location.search).has("iphone");
+  const [repaired, setRepaired] = useState(false);
   return (
-    <main className="layout">
+    <main className="layout detail">
       <BackLink href="/">Notifications</BackLink>
-      <Card title={<h2>Get notifications on this iPhone again</h2>}>
-        <p className="muted">No deliveries since Dec 24.</p>
-        <ol className="steps">
-          <li>On the iPhone, open Agent Tools from the Home Screen.</li>
-          <li>From More, open Notifications.</li>
-          <li>Turn notifications off and on for this iPhone.</li>
-          <li>Press Send a test. Listen for it on the iPhone.</li>
-        </ol>
+      <Card title={<h2>Repair iPhone delivery</h2>}>
+        <ul className="outcomes">
+          <li>
+            <strong>Last delivered</strong>
+            <span>Dec 24, 10:08 AM</span>
+          </li>
+          <li>
+            <strong>Subscription</strong>
+            <span className={repaired ? "good" : "warning"}>
+              {repaired ? "Registered again" : "Expired Dec 24, 10:24 AM"}
+            </span>
+          </li>
+          <li>
+            <strong>Permission</strong>
+            <span>{onPhone ? "Granted" : "Check on the iPhone"}</span>
+          </li>
+        </ul>
+        <div className="repair-action">
+          {onPhone ? (
+            <Button
+              variant="primary"
+              disabled={repaired}
+              onClick={() => {
+                sessionStorage.setItem("notification-sketch-repaired", "yes");
+                setRepaired(true);
+              }}
+            >
+              Register this iPhone again
+            </Button>
+          ) : (
+            <Button href="/delivery-help?iphone" variant="primary">
+              Continue on iPhone
+            </Button>
+          )}
+          <p role="status">
+            {repaired
+              ? "iPhone is ready. Return to Notifications and send a test."
+              : onPhone
+                ? "Agent Tools will renew the push subscription on this device."
+                : "Open Agent Tools from the iPhone Home Screen to register it again."}
+          </p>
+        </div>
       </Card>
     </main>
   );
@@ -226,17 +463,29 @@ export function Notifications() {
   const unsupported = scene === "unsupported";
   const home = scene === "home-screen";
   const help = scene === "delivery-help";
+  const settings = scene === "sound";
+  const notice = history.find((item) => scene === `history/${item.id}`);
+  const [soundOpen, setSoundOpen] = useState(false);
+  const repaired =
+    sessionStorage.getItem("notification-sketch-repaired") === "yes";
   const [rows, setRows] = useState(
     scene === "empty" || blocked || unsupported
       ? [{ ...currentDevice, isOn: false, about: "Off" }]
       : home
         ? devices.slice(1)
-        : devices,
+        : devices.map((device) =>
+            repaired && device.id === "phone"
+              ? {
+                  ...device,
+                  about: "Registered again · Test needed",
+                  isFailing: false,
+                }
+              : device,
+          ),
   );
-  const [result, setResult] = useState("");
+  const [result, setResult] = useState<Device[]>([]);
   const enabled = rows.filter(({ isOn }) => isOn).length;
   const total = scene === "empty" && enabled === 0 ? 0 : rows.length;
-  const failed = rows.filter(({ isOn, isFailing }) => isOn && isFailing).length;
 
   function toggle(id: string, isOn: boolean) {
     setRows(
@@ -246,16 +495,12 @@ export function Notifications() {
           : row,
       ),
     );
-    setResult("");
+    setResult([]);
   }
 
-  function test() {
-    const sent = enabled - failed;
-    const destinations = (count: number) =>
-      `${count} ${count === 1 ? "device" : "devices"}`;
-    const success = sent ? `Sent to ${destinations(sent)}.` : "";
-    const failure = failed ? `${destinations(failed)} missed it.` : "";
-    setResult([success, failure].filter(Boolean).join(" "));
+  function openSettings() {
+    if (matchMedia("(max-width: 768px)").matches) location.href = "/sound";
+    else setSoundOpen(true);
   }
 
   return (
@@ -284,13 +529,32 @@ export function Notifications() {
           />
         }
         header={
-          <PageHeader title={help ? "iPhone delivery" : "Notifications"} />
+          <PageHeader
+            title={
+              help
+                ? "iPhone delivery"
+                : settings
+                  ? "Sound settings"
+                  : notice
+                    ? "Notification details"
+                    : "Notifications"
+            }
+          />
         }
       >
         {help ? (
           <DeliveryHelp />
+        ) : notice ? (
+          <HistoryDetail notice={notice} />
+        ) : settings ? (
+          <main className="layout detail">
+            <BackLink href="/">Notifications</BackLink>
+            <Card title={<h2>Sound by reason</h2>}>
+              <SoundSettings />
+            </Card>
+          </main>
         ) : (
-          <main className="layout">
+          <main className="layout overview">
             <section className="destinations" aria-label="Delivery settings">
               {home && <HomeScreen />}
               <Card
@@ -325,23 +589,35 @@ export function Notifications() {
                     Looking at this browser…
                   </div>
                 )}
-                <ul className="devices">
-                  {rows
-                    .filter(({ id }) => !loading || id !== "here")
-                    .map((device) => (
-                      <DeviceLine
-                        key={device.id}
-                        device={device}
-                        change={(on) => toggle(device.id, on)}
-                        blocked={blocked}
-                        unsupported={unsupported}
-                      />
-                    ))}
-                </ul>
-                {total === 0 && (
-                  <p className="device-note">
-                    Turn on notifications for this device to send a test.
-                  </p>
+                {total === 0 ? (
+                  <EmptyState
+                    icon="laptop"
+                    title="No devices yet"
+                    actions={
+                      <Button
+                        variant="primary"
+                        onClick={() => toggle("here", true)}
+                      >
+                        Add this device
+                      </Button>
+                    }
+                  >
+                    Allow notifications in this browser to send a test.
+                  </EmptyState>
+                ) : (
+                  <ul className="devices">
+                    {rows
+                      .filter(({ id }) => !loading || id !== "here")
+                      .map((device) => (
+                        <DeviceLine
+                          key={device.id}
+                          device={device}
+                          change={(on) => toggle(device.id, on)}
+                          blocked={blocked}
+                          unsupported={unsupported}
+                        />
+                      ))}
+                  </ul>
                 )}
                 {blocked && (
                   <div className="device-note">
@@ -360,23 +636,60 @@ export function Notifications() {
                       variant="primary"
                       size="md"
                       icon="bell"
-                      onClick={test}
+                      onClick={() => setResult(rows.filter(({ isOn }) => isOn))}
                     >
                       Send a test
                     </Button>
                     <p className="test-result" role="status">
-                      {result || "Plays a sound on every device that’s on."}
+                      {result.length
+                        ? `Test sent to ${result.length} ${result.length === 1 ? "device" : "devices"}.`
+                        : "Plays a sound on every device that’s on."}
                     </p>
                   </div>
                 )}
+                {result.length > 0 && (
+                  <ul
+                    className="outcomes test-outcomes"
+                    aria-label="Test results"
+                  >
+                    {result.map((device, index) => (
+                      <li key={device.id}>
+                        <strong>
+                          {device.id === "here" ? "Chrome" : device.name}
+                        </strong>
+                        <span className={device.isFailing ? "warning" : "good"}>
+                          {device.isFailing
+                            ? "Failed · No subscription since Dec 24"
+                            : `Delivered in ${index === 0 ? "1s" : "2s"}`}
+                        </span>
+                        {device.isFailing && (
+                          <Button size="sm" href="/delivery-help">
+                            Repair
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </Card>
             </section>
-            <aside aria-label="About notifications">
-              <DeliveryNotes />
-            </aside>
+            <section className="history-column" aria-label="History and sound">
+              <History empty={scene === "empty" || scene === "nothing-sent"} />
+              <DeliveryNotes openSettings={openSettings} />
+            </section>
           </main>
         )}
       </AppShell>
+      {soundOpen && (
+        <Dialog
+          open
+          title="Sound by reason"
+          onClose={() => setSoundOpen(false)}
+          footer={<Button onClick={() => setSoundOpen(false)}>Done</Button>}
+        >
+          <SoundSettings />
+        </Dialog>
+      )}
       <div className="phone-tabs">
         <BottomTabBar
           active="more"
