@@ -15,7 +15,7 @@ export async function connectService(
   clients: Clients,
   { service, connect }: Pick<ConnectorCase, "service" | "connect">,
 ): Promise<string[]> {
-  const { label = "" } =
+  const { label = "", connection } =
     connectors.find((each) => each.service === service) ?? {};
   if (!connect) return [];
   const { createBrowser, comeBack, pressConnect } = clients;
@@ -42,8 +42,12 @@ export async function connectService(
   const theirs = connect.approve(await pressConnect(browser, label));
   const stranger = createBrowser(OWNER);
   await pressConnect(stranger, label);
+  const wrongAttempt =
+    connection?.kind === "oauth"
+      ? "This sign-in does not match the latest attempt"
+      : "This sign-in was not started here";
   expect(show(await comeBack(stranger, service, theirs))).toContain(
-    "This sign-in was not started here",
+    wrongAttempt,
   );
 
   // Without its state, a good answer isn't one, even in the browser that asked.
@@ -52,7 +56,7 @@ export async function connectService(
       await pressConnect(browser, label),
     );
     expect(show(await comeBack(browser, service, rest))).toContain(
-      "This sign-in was not started here",
+      wrongAttempt,
     );
   }
 

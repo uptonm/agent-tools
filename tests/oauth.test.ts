@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -162,14 +170,8 @@ test("signing in needs the state this browser got, and gives tools only an acces
   expect(page.toString()).not.toContain(service.app.clientSecret);
   const code = service.approve(page);
   const wrong = new URLSearchParams({ code, state: `${state.slice(0, -2)}AA` });
-  const NOT_STARTED = "unauthorized: This sign-in was not started here";
   expect(await errorOf(app.oauth.finish(USER, cloud, wrong))).toStartWith(
-    NOT_STARTED,
-  );
-  // That used up the sign-in, so the right state is too late.
-  const right = new URLSearchParams({ code, state });
-  expect(await errorOf(app.oauth.finish(USER, cloud, right))).toStartWith(
-    NOT_STARTED,
+    "unauthorized: This sign-in does not match the latest attempt.",
   );
   expect(service.state.asked.token).toBe(0);
 
@@ -259,17 +261,34 @@ test("only the last press counts, and its answer can't be mixed with an earlier 
   const code = service.approve(first.page);
   const early = new URLSearchParams({ code, state });
   expect(await errorOf(app.oauth.finish(USER, cloud, early))).toStartWith(
-    "unauthorized: This sign-in was not started here",
+    "unauthorized: This sign-in does not match the latest attempt.",
   );
   expect(service.state.asked.token).toBe(0);
 
   // The code of the first with the state of the second: its verifier doesn't fit.
-  const third = await startAt(cloud);
-  const mixed = new URLSearchParams({ code, state: third.state });
+  const mixed = new URLSearchParams({ code, state: second.state });
   expect(await errorOf(app.oauth.finish(USER, cloud, mixed))).toBe(
     "unauthorized: Connect Example again.",
   );
   expect(await countConnections()).toBe(0);
+});
+
+test("an expired sign-in is refused before exchange, and a new attempt works", async () => {
+  setCloudApp(service.app);
+  const { page, state } = await startAt(cloud);
+  const answer = new URLSearchParams({ code: service.approve(page), state });
+  const clock = spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000);
+  try {
+    expect(await errorOf(app.oauth.finish(USER, cloud, answer))).toBe(
+      "unauthorized: This sign-in expired before it finished. Press Connect again.",
+    );
+  } finally {
+    clock.mockRestore();
+  }
+  expect(service.state.asked.token).toBe(0);
+  expect(await countConnections()).toBe(0);
+  await connect(cloud);
+  expect(await countConnections()).toBe(1);
 });
 
 test("a key from before the button works until the user connects", async () => {

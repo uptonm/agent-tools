@@ -20,6 +20,7 @@ const MINUTES_TO_SIGN_IN = 10;
 export const oauth: Way = {
   async start(userId, connector) {
     const { service, fields } = connector;
+    console.info(`OAuth ${service}: start requested`);
     // Says which setting is missing, for a service that needs one first.
     await readFields(service, fields, { userId, keys: neonKeyStore });
     const pending = await createPending(service);
@@ -42,17 +43,22 @@ export const oauth: Way = {
       { ...pending, tied, requestedScope },
       MINUTES_TO_SIGN_IN,
     );
+    console.info(`OAuth ${service}: redirect ready`);
     return page;
   },
 
   async finish(userId, connector, sent) {
     const { service, label } = connector;
+    console.info(`OAuth ${service}: callback received`);
     const state = sent.get("state") ?? "";
-    const pending = await takePending(userId, service, state);
+    const pending = await takePending(userId, service, state, {
+      keepOnMismatch: true,
+    });
     const { verifier, redirectUri, tied = {}, requestedScope } = pending;
     const code = takeCode(sent, label, requestedScope);
     const { steps, clientFor } = await stepsOf(userId, connector);
     const origin = { redirectUri, tied };
+    console.info(`OAuth ${service}: exchanging code`);
     const tokens = await steps.exchange(clientFor(origin), {
       code,
       issuer: issuerIn(sent),
@@ -60,6 +66,7 @@ export const oauth: Way = {
       ...(requestedScope !== undefined && { requestedScope }),
     });
     await saveConnection(userId, service, withTokens(origin, tokens));
+    console.info(`OAuth ${service}: connection saved`);
   },
 
   /** Ends the sign-in at the service first, so a failure there leaves it in place to try again. */
