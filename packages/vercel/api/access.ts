@@ -1,6 +1,6 @@
 import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
 import { createAppClient, credentialOf, type Team } from "../client";
-import { byHand, fields } from "../connect";
+import { fields } from "../connect";
 
 const connected = {
   installationId: {
@@ -30,12 +30,12 @@ const connected = {
 } as const;
 
 export interface VercelApiAccess {
-  readonly team: Team;
+  readonly team: { readonly teamId: string };
   readonly token: string;
   readonly secrets: readonly string[];
 }
 
-/** The same sign-in the handmade tools use: Connect, or a token saved by hand. */
+/** A connected installation proves which team the API tools may use. */
 export async function vercelAccess(
   context: ToolContext,
 ): Promise<VercelApiAccess> {
@@ -45,8 +45,10 @@ export async function vercelAccess(
     context,
   );
   if (!installationId || !teamId) {
-    const { token, team } = await readFields("vercel", byHand, context);
-    return { team: { slug: team }, token, secrets: [token] };
+    throw new ToolError(
+      "missing_key",
+      "Connect the Vercel integration on the Connectors page before using API tools.",
+    );
   }
   const credential = credentialOf(app);
   const { access_token } =

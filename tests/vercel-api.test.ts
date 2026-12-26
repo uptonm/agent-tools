@@ -88,13 +88,25 @@ test("sandbox recovery is a write and drain credential reads are left out", () =
       ),
     ).toBe(false);
   }
-  expect(callFor("/v1/drains/{id}", "PATCH").before).toBeUndefined();
+  expect(generated.api.leftOut).toContainEqual({
+    method: "PATCH",
+    path: "/v1/drains/{id}",
+  });
+  expect(generated.api.leftOut).toContainEqual({
+    method: "PATCH",
+    path: "/v2/teams/{teamId}",
+  });
+  expect(generated.api.leftOut).toContainEqual({
+    method: "POST",
+    path: "/v2/sandboxes",
+  });
 });
 
 test("Vercel API access, the own project, secrets and a missing group through MCP", async () => {
   const stack = await startWithOwnHosts();
   const original = globalThis.fetch;
   let sends = 0;
+  let canFindOwnProject = true;
   globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
@@ -103,14 +115,16 @@ test("Vercel API access, the own project, secrets and a missing group through MC
         return original(input, init);
       if (url.pathname === "/v1/domains/tools.example.com/project-domains")
         return Response.json({
-          projectDomains: [
-            { name: "tools.example.com", projectId: "prj_agent-tools" },
-          ],
+          projectDomains: canFindOwnProject
+            ? [{ name: "tools.example.com", projectId: "prj_agent-tools" }]
+            : [],
         });
       if (url.pathname === "/v1/domains/example.com/project-domains")
         return Response.json({ projectDomains: [] });
       if (url.pathname === "/v9/projects/prj_agent-tools")
         return Response.json({ id: "prj_agent-tools", name: "agent-tools" });
+      if (url.pathname === "/v10/projects")
+        return Response.json({ projects: [] });
       expect(url.searchParams.get("teamId")).toBe("team_1");
       expect(init?.redirect).toBe("manual");
       sends++;
@@ -221,6 +235,15 @@ test("Vercel API access, the own project, secrets and a missing group through MC
       slug: "agent-tools",
     });
     expect(ownByQuery.isError).toBe(true);
+    const teamFlags = callFor("/v1/teams/{teamId}/feature-flags/settings");
+    const beforeForeign = sends;
+    const foreign = await callAs(await caller(), teamFlags.name, {
+      teamId: "other-team",
+    });
+    expect(foreign.isError).toBe(true);
+    expect(foreign.text).toContain("different team");
+    expect(sends).toBe(beforeForeign);
+
     const accessGroup = callFor("/v1/access-groups", "POST");
     const ownByBody = await callAs(await caller(), accessGroup.name, {
       name: "new-group",
@@ -229,6 +252,25 @@ test("Vercel API access, the own project, secrets and a missing group through MC
     });
     expect(ownByBody.isError).toBe(true);
     expect(ownByBody.text).toContain("Agent Tools itself");
+
+    const domain = callFor("/v3/domains/{domain}", "PATCH");
+    const ownZone = await callAs(await caller(), domain.name, {
+      domain: "example.com",
+      body: "{}",
+      confirm: true,
+    });
+    expect(ownZone.isError).toBe(true);
+    expect(ownZone.text).toContain("Agent Tools itself");
+
+    const before = sends;
+    canFindOwnProject = false;
+    const unproved = await callAs(await caller(), accessGroup.name, {
+      name: "new-group",
+      confirm: true,
+    });
+    expect(unproved.isError).toBe(true);
+    expect(unproved.text).toContain("Agent Tools itself");
+    expect(sends).toBe(before);
 
     await app.changePermissions(OWNER, id, {
       tool: user.name,

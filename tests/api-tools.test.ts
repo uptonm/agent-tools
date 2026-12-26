@@ -108,6 +108,7 @@ test("every generated call sends the declared method and inputs, and filters its
       const tool = apiTool(
         {
           ...api,
+          own: undefined,
           async send(request) {
             sent = request;
             return {

@@ -2,7 +2,6 @@
   "GET /v1/query/web-analytics/events/aggregate",
   "GET /v1/query/web-analytics/visits/aggregate",
   "GET /v1/deployments/{deploymentId}/checks",
-  "GET /v2/{teamSlug}/{projectSlug}/{repositoryName}/manifests/{reference}",
   "GET /v1/deployments/{deploymentId}/checks/{checkId}",
   "GET /v2/sandboxes/drives/{nameOrId}",
   "GET /v2/observability/schema",

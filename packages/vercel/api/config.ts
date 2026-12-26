@@ -23,16 +23,6 @@ export const config: ApiConfig = {
       path: "/v2/sandboxes/sessions/{sessionId}/fs/read",
       reason: "only reads a file from the sandbox",
     },
-    {
-      method: "POST",
-      path: "/v1/integrations/configuration/resolve",
-      reason: "only looks up the installation of a token",
-    },
-    {
-      method: "POST",
-      path: "/v1/registrar/domains/search",
-      reason: "only looks up whether a domain can be bought",
-    },
   ],
   writeGets: [
     {

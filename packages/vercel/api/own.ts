@@ -1,11 +1,24 @@
-import { pathPart, type ToolContext } from "@agent-tools/internal";
+import { pathPart, type ToolContext, ToolError } from "@agent-tools/internal";
 import type { ApiRequest } from "@agent-tools/internal/api";
+import { z } from "zod";
 import { vercelAccess, vercelUrl } from "./access";
 
-interface OwnProject {
-  readonly id: string;
-  readonly name: string;
-}
+const project = z.object({ id: z.string().min(1), name: z.string().min(1) });
+const projectDomains = z.object({
+  projectDomains: z.array(
+    z.object({ name: z.string(), projectId: z.string().min(1) }),
+  ),
+});
+const teamProjects = z.object({
+  projects: z.array(project),
+  pagination: z
+    .object({ next: z.union([z.string(), z.number()]).nullish() })
+    .optional(),
+});
+const domainsOfProject = z.object({
+  domains: z.array(z.object({ name: z.string() })),
+});
+type OwnProject = z.infer<typeof project>;
 
 const named = (value: string, own: OwnProject) => {
   const lower = value.toLowerCase();
@@ -14,9 +27,15 @@ const named = (value: string, own: OwnProject) => {
 
 function mentions(text: string, own: OwnProject, hosts: readonly string[]) {
   const lower = text.toLowerCase();
-  if (named(text, own)) return true;
-  if (text.split("/").some((part) => named(part, own))) return true;
-  return hosts.some((host) => lower.includes(host));
+  if (hosts.some((host) => lower.includes(host))) return true;
+  // An operation on a parent DNS zone can change one of our hosts as well.
+  return lower.split("/").some((part) => {
+    if (named(part, own)) return true;
+    return (
+      /^[a-z0-9-]+(?:\.[a-z0-9-]+)+\.?$/.test(part) &&
+      hosts.some((host) => host.endsWith(`.${part.replace(/\.$/, "")}`))
+    );
+  });
 }
 
 function bodyMentions(
@@ -25,25 +44,32 @@ function bodyMentions(
   hosts: readonly string[],
 ): boolean {
   if (!body) return false;
+  let parsed: unknown;
   try {
-    const walk = (value: unknown): boolean => {
-      if (typeof value === "string" || typeof value === "number")
-        return mentions(String(value), own, hosts);
-      if (Array.isArray(value)) return value.some(walk);
-      if (value && typeof value === "object")
-        return Object.values(value).some(walk);
-      return false;
-    };
-    return walk(JSON.parse(body));
+    parsed = JSON.parse(body);
   } catch {
     return mentions(body, own, hosts);
   }
+  const pending = [parsed];
+  while (pending.length) {
+    const value = pending.pop();
+    if (typeof value === "string" || typeof value === "number") {
+      if (mentions(String(value), own, hosts)) return true;
+    } else if (Array.isArray(value)) {
+      pending.push(...value);
+    } else if (value && typeof value === "object") {
+      for (const [name, child] of Object.entries(value))
+        pending.push(name, child);
+    }
+  }
+  return false;
 }
 
-async function readJson(
+async function readJson<Schema extends z.ZodType>(
   path: string,
   query: URLSearchParams,
   access: Awaited<ReturnType<typeof vercelAccess>>,
+  schema: Schema,
 ) {
   const response = await fetch(vercelUrl(path, query, access.team), {
     headers: { authorization: `Bearer ${access.token}` },
@@ -51,7 +77,7 @@ async function readJson(
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) return undefined;
-  return response.json() as Promise<unknown>;
+  return schema.safeParse(await response.json()).data;
 }
 
 async function ownProjects(
@@ -63,22 +89,22 @@ async function ownProjects(
   for (const host of hosts) {
     const apex = host.split(".").slice(-2).join(".");
     for (const domain of new Set([host, apex])) {
-      const listed = (await readJson(
+      const listed = await readJson(
         `/v1/domains/${pathPart(domain)}/project-domains`,
         new URLSearchParams({ limit: "100" }),
         access,
-      )) as
-        | { projectDomains?: { name: string; projectId: string }[] }
-        | undefined;
+        projectDomains,
+      );
       for (const attached of listed?.projectDomains ?? []) {
         if (attached.name.toLowerCase() !== host) continue;
-        const project = (await readJson(
+        const attachedProject = await readJson(
           `/v9/projects/${pathPart(attached.projectId)}`,
           new URLSearchParams(),
           access,
-        )) as { id?: string; name?: string } | undefined;
-        if (project?.id && project.name)
-          found.set(project.id, { id: project.id, name: project.name });
+          project,
+        );
+        if (attachedProject?.id === attached.projectId)
+          found.set(attachedProject.id, attachedProject);
       }
     }
   }
@@ -88,24 +114,20 @@ async function ownProjects(
   for (let page = 0; page < 20; page++) {
     const query = new URLSearchParams({ limit: "100" });
     if (from) query.set("from", from);
-    const listed = (await readJson("/v10/projects", query, access)) as
-      | {
-          projects?: { id: string; name: string }[];
-          pagination?: { next?: string | number | null };
-        }
-      | undefined;
-    for (const project of listed?.projects ?? []) {
-      const domains = (await readJson(
-        `/v9/projects/${pathPart(project.id)}/domains`,
+    const listed = await readJson("/v10/projects", query, access, teamProjects);
+    for (const listedProject of listed?.projects ?? []) {
+      const domains = await readJson(
+        `/v9/projects/${pathPart(listedProject.id)}/domains`,
         new URLSearchParams({ limit: "100" }),
         access,
-      )) as { domains?: { name: string }[] } | undefined;
+        domainsOfProject,
+      );
       if (
         domains?.domains?.some((domain) =>
           hosts.includes(domain.name.toLowerCase()),
         )
       )
-        found.set(project.id, { id: project.id, name: project.name });
+        found.set(listedProject.id, listedProject);
     }
     const next = listed?.pagination?.next;
     if (next === undefined || next === null) break;
@@ -119,26 +141,22 @@ export async function own(
   request: ApiRequest,
   context: ToolContext,
 ): Promise<boolean> {
-  if (!context.ownHosts) return false;
-  const hosts = (await context.ownHosts()).map((host) => host.toLowerCase());
-  if (hosts.length === 0) return true;
-  const projects = await ownProjects(context, hosts);
-  if (projects.length === 0)
-    return hosts.some(
-      (host) =>
-        request.path.toLowerCase().includes(host) ||
-        request.query.toString().toLowerCase().includes(host) ||
-        (request.body ?? "").toLowerCase().includes(host),
+  const hosts =
+    (await context.ownHosts?.())?.map((host) => host.toLowerCase()) ?? [];
+  const [productionHost] = hosts;
+  const projects = productionHost
+    ? await ownProjects(context, [productionHost])
+    : [];
+  if (projects.length === 0) {
+    throw new ToolError(
+      "not_allowed",
+      "Vercel could not identify the project that Agent Tools itself runs in.",
     );
-  const parts = [
-    request.path,
-    request.query.toString(),
-    ...request.query.values(),
-    request.body ?? "",
-  ];
+  }
+  const parts = [request.path, ...[...request.query].flat()];
   return projects.some(
     (project) =>
-      parts.some((part) => mentions(part, project, hosts)) ||
+      parts.some((part) => bodyMentions(part, project, hosts)) ||
       bodyMentions(request.body, project, hosts),
   );
 }

@@ -80,7 +80,9 @@ export const groups: readonly ApiGroup[] = [
     label: "Computers in the cloud",
     careful: "Can cost money",
   },
+  { name: "vercel/sandbox-outputs", label: "Sandbox files and command output" },
   { name: "vercel/builds", label: "Builds and tests by Vercel" },
+  { name: "vercel/build-logs", label: "Logs of builds and tests" },
   {
     name: "vercel/ai",
     label: "AI through Vercel",
@@ -161,6 +163,21 @@ const TAGS: Readonly<Record<string, string>> = {
 };
 
 export const group: ApiConfig["group"] = ({ path }, tags) => {
+  if (/\/sandboxes\/.+\/(?:logs|read)$/.test(path))
+    return "vercel/sandbox-outputs";
+  if (
+    /^\/v1\/vercel-ci\/.*(?:\/logs|\/task-logs)$/.test(path) ||
+    path === "/v1/vercel-ci/log-search"
+  )
+    return "vercel/build-logs";
+  if (/\/(?:members|access-groups|shared-connect-links)(?:\/|$)/.test(path))
+    return "vercel/access";
+  if (
+    /\/(?:firewall|perimeters|page-integrity|attack-mode|trusted-sources)(?:\/|$)/.test(
+      path,
+    )
+  )
+    return "vercel/firewall";
   if (
     path
       .split("/")

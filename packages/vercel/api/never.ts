@@ -20,6 +20,12 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
     return "the account that you sign in with";
   if (
     method === "GET" &&
+    (/^\/v[23]\/teams\/[^/]+(?:\/members)?$/.test(path) ||
+      path === "/v3/events")
+  )
+    return "can return a code that lets someone join a team";
+  if (
+    method === "GET" &&
     /^\/(?:v1\/(?:log-)?drains(?:\/[^/]+)?|v2\/integrations\/log-drains)$/.test(
       path,
     )
@@ -27,5 +33,97 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
     return "can return drain endpoints, authentication headers and signing secrets";
   if (path === "/v2/" || path.endsWith("/"))
     return "the runner refuses a path with an empty part";
+  if (
+    path === "/v1/projects/traces/session" ||
+    /\/drives\/[^/]+\/fs\/export$/.test(path)
+  )
+    return "issues a standalone trace token or exports unfiltered drive files";
+  if (
+    /^\/v\d+\/organizations(?:\/|$)|^\/v\d+\/[^/]+\/[^/]+\/[^/]+\/(?:blobs|manifests|tags)(?:\/|$)/.test(
+      path,
+    )
+  )
+    return "the connection does not prove the organization or registry team";
+  if (
+    path === "/v2/teams" ||
+    path === "/v1/integrations/git-namespaces" ||
+    /^\/v1\/vercel-ci\/(?:repository-settings|task-analyses)(?:\/|$)/.test(
+      path,
+    ) ||
+    /^\/v1\/integrations\/(?:search-repo|integration\/[^/]+\/products)(?:\/|$)/.test(
+      path,
+    ) ||
+    /^\/v1\/registrar\/domains\/(?:search|availability|price)$/.test(path)
+  )
+    return "the connection does not prove the team, Git account or repository selected here";
+  if (
+    /^\/v\d+\/(?:installations|integrations\/installations)(?:\/|$)|^\/v\d+\/integrations\/configuration\/resolve$/.test(
+      path,
+    )
+  )
+    return "works on an integration installation rather than a project of the connected team";
+  if (
+    /\/(?:hooks|webhooks|deploy-hooks|auth-code|invite|invites)(?:\/|$)|\/protection-bypass(?:\/|$)/.test(
+      path,
+    )
+  )
+    return "can hand out an address, code or credential that lets someone in";
+  if (
+    /^\/v\d+\/(?:kms|api-keys)(?:\/|$)|\/byok-credentials(?:\/|$)|\/(?:sdk-keys|token)(?:\/|$)|\/overrides\/sign$/.test(
+      path,
+    )
+  )
+    return "issues or changes a credential that can be used outside Agent Tools";
+  if (
+    /\/dsync(?:\/|-|$)|\/members\/teams\/join$|^\/projects\/.*\/transfer-request(?:\/|$)/.test(
+      path,
+    )
+  )
+    return "can change sign-in or move resources across accounts";
+  if (method !== "GET" && method !== "HEAD") {
+    if (
+      /^\/v[234]\/sandboxes(?:\/[^/]+\/fork|\/sessions\/[^/]+\/cmd)?$/.test(
+        path,
+      ) ||
+      (method === "PATCH" && /^\/v2\/sandboxes\/[^/]+$/.test(path))
+    )
+      return "sandbox sources and environment settings can carry passwords and variables";
+    if (
+      /^\/v1\/connect\/authorize\/[^/]+$|^\/v7\/domains$|^\/v1\/storage\/stores\/integration\/direct$/.test(
+        path,
+      )
+    )
+      return "can grant another service access or receive a credential inside a request body";
+    if (
+      /^\/v\d+\/vcr\/repository\/[^/]+\/permissions(?:\/|$)|^\/v\d+\/teams\/[^/]+\/request$/.test(
+        path,
+      )
+    )
+      return "can grant or request access outside the connected team";
+    if (
+      /^\/v\d+\/teams(?:\/[^/]+)?$|^\/v\d+\/registrar\/domains\/[^/]+\/(?:transfer|nameservers)$/.test(
+        path,
+      )
+    )
+      return "can change sign-in, production routing or the team's identity settings";
+    if (
+      /^\/v\d+\/(?:deployments|aliases|certs|global-config|connect\/(?:connectors|networks)|integrations\/configuration)(?:\/|$)|^\/v1\/domains\/records\/[^/]+$|^\/v1\/env$|^\/storage\/stores\/blob\/[^/]+$/.test(
+        path,
+      )
+    )
+      return "does not prove this change leaves Agent Tools' project and sign-in intact";
+    if (
+      /^\/v\d+\/(?:log-drains|drains|integrations\/log-drains)(?:\/|$)/.test(
+        path,
+      )
+    )
+      return "can redirect logs and authentication headers to another recipient";
+    if (
+      /^\/v1\/(?:perimeters|security\/attack-mode|security\/firewall\/team-config)(?:\/|$)|^\/v1\/security\/firewall\/config\/[^/]+(?:\/activate)?$/.test(
+        path,
+      )
+    )
+      return "can change protection for Agent Tools without naming its project";
+  }
   return undefined;
 };
