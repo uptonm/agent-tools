@@ -11,6 +11,7 @@ import {
   cliDownloadSchema,
   cliReleaseSchema,
   connectorStatusesSchema,
+  foundToolsSchema,
   homeBoxStatusSchema,
   homeBoxTokenSchema,
   type MachineAnswer,
@@ -166,11 +167,15 @@ export async function getClockLead(app: string): Promise<number | undefined> {
   return (startedAt + Date.now()) / 2 - (theirs + 500);
 }
 
-/** A ToolResult's output, or its error as ours. */
-function outputOf(result: ToolResult): unknown {
-  if (result.ok) return result.output;
+/** The tool's result with its file metadata, or its error as ours. */
+export function checkedResult(result: ToolResult) {
+  if (result.ok) return result;
   const { code, message, preview } = result.error;
   throw new ToolError(code, message, { preview });
+}
+
+function outputOf(result: ToolResult): unknown {
+  return checkedResult(result).output;
 }
 
 async function ask(
@@ -193,8 +198,8 @@ export async function callTool(
   name: string,
   input: Record<string, unknown>,
   answer: (question: TerminalQuestion) => Promise<string>,
-  wait?: (request: string) => Promise<unknown>,
-): Promise<unknown> {
+  wait?: (request: string) => Promise<ReturnType<typeof checkedResult>>,
+): Promise<ReturnType<typeof checkedResult>> {
   const path = `/api/tools/${encodeURIComponent(name)}`;
   const as = { token, agent };
   let result = await send(app, path, toolResultSchema, { ...as, body: input });
@@ -209,7 +214,13 @@ export async function callTool(
   if (!result.ok && result.error.request && wait) {
     return wait(result.error.request);
   }
-  return outputOf(result);
+  return checkedResult(result);
+}
+
+export async function findTools(login: SavedLogin, query: string) {
+  return foundToolsSchema.parse(
+    await ask(login, "/api/tools/find_tools", { query }),
+  );
 }
 
 /** What became of a call that the owner had to approve first. Asking changes nothing, and can be done as often as it takes. */
@@ -222,9 +233,6 @@ export async function getApprovalAnswer(
   });
   return approvalAnswerSchema.parse(answer);
 }
-
-/** The tool's own answer, or its error as ours. */
-export const resultOf = outputOf;
 
 /** Asks the owner to let in an agent on this machine. Returns the code that they compare. */
 export async function askToLetIn(

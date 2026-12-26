@@ -24,7 +24,7 @@ const askTool = defineTool({
   name: ASK_TOOL,
   title: "Send you a task or a question",
   description:
-    "Ask the owner for something that only they can do, or for an answer that you can't work without. They get a notification, and it waits on their Approvals page until they answer. To a task, they say that it's done or that they won't do it. Only they read it. It approves nothing, whatever they answer: when a call needs their approval, make that call, and they're asked by themselves. Not for status updates, and not to say that you're finished. messages_list_sent says what came of it: a task that they won't do is declined there, with their reason if they gave one. Needs confirm: true.",
+    "Ask the owner for something that only they can do, or for an answer that you can't work without. They get a notification, and it waits on their Approvals page until they answer. To a task, they say that it's done or that they won't do it. They read it, and so does an agent that they let read all of Approvals. It approves nothing, whatever they answer: when a call needs their approval, make that call, and they're asked by themselves. Not for status updates, and not to say that you're finished. messages_list_sent says what came of it: a task that they won't do is declined there, with their reason if they gave one. Needs confirm: true.",
   effect: "write",
   careful: "Reaches your phone",
   input: z.strictObject({
@@ -40,7 +40,7 @@ const askTool = defineTool({
       .max(LONGEST_STEPS)
       .optional()
       .describe(
-        `How to do it, or what they need to know, up to ${LONGEST_STEPS} characters. Only the page shows it, as plain text with its line breaks. They can copy an address, but not tap it.`,
+        `How to do it, or what they need to know, up to ${LONGEST_STEPS} characters. Only the page shows it, as plain text with its line breaks. They can tap an address that starts with http:// or https://, and see all of it before it opens. On a line of its own or in <…>, it's taken exactly as you write it. In a sentence, a mark at its end counts as the sentence's.`,
       ),
     answers: z
       .string()

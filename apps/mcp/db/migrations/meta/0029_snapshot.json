@@ -1,5 +1,5 @@
 {
-  "id": "45ba4b3d-2330-414a-b57d-ae24811df8fa",
+  "id": "ed8508ac-e978-4031-853e-0d3143ee32a0",
   "prevId": "6352be43-8b17-4321-92bf-9dcd915ed25f",
   "version": "7",
   "dialect": "postgresql",
@@ -963,6 +963,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "asked_by": {
+          "name": "asked_by",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ends_at": {
           "name": "ends_at",
           "type": "timestamp with time zone",
@@ -1901,12 +1907,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "routing": {
-          "name": "routing",
-          "type": "json",
-          "primaryKey": false,
-          "notNull": false
-        },
         "worker_run": {
           "name": "worker_run",
           "type": "text",
@@ -2115,12 +2115,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "labels": {
-          "name": "labels",
-          "type": "json",
-          "primaryKey": false,
-          "notNull": false
         },
         "plan": {
           "name": "plan",
@@ -2342,6 +2336,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "has_leftovers": {
+          "name": "has_leftovers",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},

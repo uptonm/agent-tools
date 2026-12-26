@@ -2,6 +2,8 @@ import type { Tool } from "@agent-tools/internal";
 
 export const AGENTS_ONLY =
   "This tool is only for agents, and this sign-in counts as the owner. An agent with a sign-in of its own can use it, once the owner turns it on: agent-tools agent add <name>";
+export const API_SEARCH_AGENTS_ONLY =
+  "This sign-in counts as the owner, and API tools require an agent whose access the owner can set.";
 
 /** Reserve these names so a machine can be refused without looking up a connector. */
 export const apiServiceOf = (name: string): string | undefined =>
