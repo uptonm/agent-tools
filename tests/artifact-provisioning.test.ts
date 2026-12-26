@@ -92,7 +92,12 @@ function fakeProviders() {
     duplicateName: false,
     omitTokenPolicies: false,
     failTokenDetails: false,
-    tokenVerificationFault: undefined as 403 | 503 | "malformed" | undefined,
+    tokenVerificationFault: undefined as
+      | 403
+      | 503
+      | "malformed"
+      | "other code"
+      | undefined,
     tokenVerifications: 0,
     otherMemberCanManageTokens: false,
     tokenValue: RAW_TOKEN,
@@ -173,15 +178,25 @@ function fakeProviders() {
         state.tokenVerifications++;
         if (state.tokenVerificationFault === "malformed")
           return new Response(LEAK, { status: 401 });
-        if (state.tokenVerificationFault)
+        if (state.tokenVerificationFault === "other code")
           return Response.json(
             { errors: [{ code: 9109, message: LEAK }] },
+            { status: 401 },
+          );
+        if (state.tokenVerificationFault)
+          return Response.json(
+            { errors: [{ code: 1000, message: LEAK }] },
             { status: state.tokenVerificationFault },
           );
         if (token && auth === `Bearer ${token.value}`)
           return envelope({ id: token.id, status: "active" });
         return Response.json(
-          { errors: [{ code: 9109, message: LEAK }] },
+          {
+            success: false,
+            errors: [{ code: 1000, message: "Invalid API Token" }],
+            messages: [],
+            result: null,
+          },
           { status: 401 },
         );
       }
@@ -1456,7 +1471,13 @@ for (const initialFailure of ["failVercel", "loseCloudflareAnswer"] as const) {
   });
 }
 
-for (const refusal of [undefined, 403, 503, "malformed"] as const) {
+for (const refusal of [
+  undefined,
+  403,
+  503,
+  "malformed",
+  "other code",
+] as const) {
   test(`after reconnect and manual deletion, cleanup requires Cloudflare to reject the original value (${refusal ?? "401"})`, async () => {
     await grant();
     const { id, seen } = await ask();

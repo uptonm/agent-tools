@@ -14,6 +14,8 @@ const refusalSchema = z.object({
 const NO_SUCH_ADDRESS = [7000, 7003];
 /** Its code for a token that ended or was revoked. */
 const TOKEN_ENDED = 9109;
+/** The account token verification endpoint's code for an invalid API token. */
+const INVALID_ACCOUNT_TOKEN = 1000;
 
 /** Where somebody sets up Zero Trust, which Access is a part of. */
 export const ZERO_TRUST = "https://one.dash.cloudflare.com";
@@ -128,7 +130,7 @@ export async function verifyAccountToken(
         status === 401 &&
         refusalSchema
           .safeParse(body)
-          .data?.errors.some(({ code }) => code === TOKEN_ENDED)
+          .data?.errors.some(({ code }) => code === INVALID_ACCOUNT_TOKEN)
           ? rejected
           : undefined,
     });
