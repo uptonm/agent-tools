@@ -469,7 +469,7 @@ export function QueueCard({ workers, pools, models, press }: Props) {
     <TitledCard title="Queue settings" flush>
       <Workers workers={workers} press={press.setWorkers} />
       <p className={`ls-help ${styles.preference}`}>
-        The order is the preference when models have the same usage headroom.
+        The order breaks ties when models have the same usage headroom.
       </p>
       <div className={styles.poolGroup}>
         <h3>Builders</h3>
