@@ -38,6 +38,7 @@ import {
   signOutUnnamed,
   takeBackSeparateFor,
 } from "../actions";
+import { DrainReport } from "../drain-report";
 import { badgeOf } from "../kind-words";
 import {
   type AgentOn,
@@ -215,18 +216,19 @@ function On({
             <p>
               {machine.cordoned
                 ? "Cordoned. New work waits or goes to another machine until you uncordon this one."
-                : "Drain before disconnecting this machine. Wait for Drained before closing it, then uncordon when it is ready again."}
+                : "Drain asks every running thread to push its work and stop. Wait for Drained before disconnecting. Uncordon when the machine is ready again."}
             </p>
-            {places?.timedOut && (
+            {places?.drain && <DrainReport drain={places.drain} live />}
+            {places?.timedOut && !places.drain && (
               <InlineAlert tone="warning" title="Workers still hold places">
                 {places.active.join(", ")}. Check their threads before
                 disconnecting.
               </InlineAlert>
             )}
-            {places && places.waiting.length > 0 && (
+            {places && !places.drain && places.waiting.length > 0 && (
               <p>Waiting for an answer · {places.waiting.join(", ")}</p>
             )}
-            {places && places.checkpointed.length > 0 && (
+            {places && !places.drain && places.checkpointed.length > 0 && (
               <ul>
                 {places.checkpointed.map(({ task, branch, commit }) => (
                   <li key={task}>

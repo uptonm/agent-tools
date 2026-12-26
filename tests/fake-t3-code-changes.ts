@@ -122,6 +122,9 @@ const launch = changes((input, caller) => {
   }
   const thread: FakeThread = {
     ...{ id, model, provider: instanceId, project: projectId },
+    ...(typeof input.environmentId === "string" && {
+      environment: input.environmentId,
+    }),
     title: asked.title,
     level: asked.runtimeMode,
     status: "running",
@@ -210,6 +213,12 @@ const interrupt = changes((input, caller) => {
 const list: FakeTool["answer"] = (input, { state }) => {
   const part = String(input.titleContains ?? "").toLowerCase();
   const threads = state.threads
+    .filter(
+      (thread) =>
+        !input.allProjects ||
+        (thread.environment ?? "be570947-7a7d-4737-a706-fd85aaad4e7f") ===
+          input.environmentId,
+    )
     .filter(({ title }) => title.toLowerCase().includes(part))
     .filter(({ isArchived }) => !isArchived)
     .map((thread) => ({
@@ -218,11 +227,25 @@ const list: FakeTool["answer"] = (input, { state }) => {
       title: thread.title,
       link: state.linkTo(thread.id),
       status: thread.status,
+      latestRunId: thread.runs.at(-1) ?? null,
+      waitingForInput: thread.pendingRequests > 0,
+      blockedOnThreadWait: thread.blockedOnThreadWait,
+      pullRequests: thread.pullRequests,
+      pendingBackgroundTasks: thread.pendingBackgroundTasks,
     }));
+  const cursor = Number(input.cursor ?? 0);
+  const end = cursor + Number(input.limit ?? threads.length);
   return {
     success: {
-      ...{ projectId: null, currentThreadId: null, threads },
-      ...{ nextCursor: null, total: threads.length },
+      ...{
+        projectId: null,
+        currentThreadId: null,
+        threads: threads.slice(cursor, end),
+      },
+      ...{
+        nextCursor: end < threads.length ? end : null,
+        total: threads.length,
+      },
     },
   };
 };

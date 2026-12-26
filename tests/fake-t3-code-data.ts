@@ -36,7 +36,16 @@ export interface FakeThread {
   project: string;
   runs: string[];
   isArchived?: boolean;
-  pullRequests?: { watching: boolean }[] | null;
+  environment?: string;
+  blockedOnThreadWait?: boolean;
+  pendingBackgroundTasks?: {
+    taskId: string;
+    kind: string;
+    awaited?: boolean;
+  }[];
+  pullRequests?:
+    | { watching: boolean; repository?: string; number?: number }[]
+    | null;
   /** What an agent that it started runs with. */
   helperLevel?: FakeThread["level"];
 }
@@ -349,7 +358,7 @@ export const TOOLS: Record<string, FakeTool> = {
     },
   },
   t3_project_read: {
-    takes: ["projectId"],
+    takes: ["projectId", "environmentId"],
     answer: ({ projectId }) => {
       const project = PROJECTS.find(({ id }) => id === projectId);
       return project

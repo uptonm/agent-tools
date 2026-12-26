@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -131,3 +132,35 @@ export const installCodes = pgTable("install_codes", {
   codeHash: text("code_hash").primaryKey(),
   expiresAt: time("expires_at").notNull(),
 });
+
+export interface DrainThread {
+  id: string;
+  name: string;
+  state: "running" | "waiting" | "checkpoint" | "unresolved";
+  reason: string;
+  turn?: string | undefined;
+  branch?: string | undefined;
+  commit?: string | undefined;
+}
+
+export interface DrainReport {
+  threads: DrainThread[];
+  monitors: string[];
+  unavailable: boolean;
+}
+
+/** Activity for an owner or proxy drain survives uncordoning the destination. */
+export const machineDrains = pgTable(
+  "machine_drains",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    environment: text("environment").notNull(),
+    name: text("name").notNull(),
+    startedAt: time("started_at").notNull(),
+    releasedAt: time("released_at"),
+    revision: integer("revision").notNull().default(0),
+    report: jsonb("report").$type<DrainReport>(),
+  },
+  (table) => [index().on(table.userId, table.startedAt)],
+);

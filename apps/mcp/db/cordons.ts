@@ -16,6 +16,7 @@ import {
 } from "./queue";
 import {
   machineCordons,
+  machineDrains,
   queueMachines,
   queuePowerSignals,
 } from "./schema/machines";
@@ -76,6 +77,16 @@ export function saveCordon(
     await lock(tx, ["machine-cordons", userId, environment]);
     if (!cordoned) {
       await tx
+        .update(machineDrains)
+        .set({ releasedAt: new Date() })
+        .where(
+          and(
+            eq(machineDrains.userId, userId),
+            eq(machineDrains.environment, environment),
+            isNull(machineDrains.releasedAt),
+          ),
+        );
+      await tx
         .delete(machineCordons)
         .where(
           and(
@@ -103,7 +114,18 @@ export function startDrain(
 ) {
   return db().transaction(async (tx) => {
     await lock(tx, ["machine-cordons", userId, environment]);
-    await tx
+    const [existing] = await tx
+      .select()
+      .from(machineDrains)
+      .where(
+        and(
+          eq(machineDrains.userId, userId),
+          eq(machineDrains.environment, environment),
+          isNull(machineDrains.releasedAt),
+        ),
+      );
+    if (existing) return existing;
+    const [cordon] = await tx
       .insert(machineCordons)
       .values({ userId, name, environment, drainAt: now })
       .onConflictDoUpdate({
@@ -111,7 +133,40 @@ export function startDrain(
         set: {
           drainAt: sql`coalesce(${machineCordons.drainAt}, ${now.toISOString()}::timestamptz)`,
         },
-      });
+      })
+      .returning();
+    const [drain] = await tx
+      .insert(machineDrains)
+      .values({ userId, name, environment, startedAt: cordon?.drainAt ?? now })
+      .returning();
+    if (!drain) throw new Error("Could not record the drain.");
+    return drain;
+  });
+}
+
+/** An uncordon waits for in-flight steers and fences out stale observers. */
+export function whileDraining(
+  userId: string,
+  environment: string,
+  id: string,
+  send: () => Promise<void>,
+) {
+  return db().transaction(async (tx) => {
+    await lock(tx, ["machine-cordons", userId, environment], true);
+    const [drain] = await tx
+      .select({ id: machineDrains.id })
+      .from(machineDrains)
+      .where(
+        and(
+          eq(machineDrains.userId, userId),
+          eq(machineDrains.environment, environment),
+          eq(machineDrains.id, id),
+          isNull(machineDrains.releasedAt),
+        ),
+      );
+    if (!drain) return false;
+    await send();
+    return true;
   });
 }
 

@@ -17,6 +17,7 @@ import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
 import { resumeInPlace } from "../db/cordons";
+import { currentDrains, type Drain, progressOf } from "../db/drains";
 import { destinationOf, fleet, occupied } from "../db/fleet";
 import { readPause } from "../db/pause";
 import {
@@ -70,6 +71,7 @@ import {
   lookAtPull,
   lookAtRevert,
 } from "./merge";
+import { observeDrain } from "./observe-drain";
 import { patience } from "./patience";
 import { modelPools } from "./pools";
 import { builderNeedsHandoff, pickBuilder, routingInputs } from "./routing";
@@ -930,6 +932,15 @@ export async function look(userId: string, now: Date): Promise<void> {
         await end(listed, unreviewed, now);
         continue;
       }
+      if (
+        await lookAtCheckpoint(
+          listed,
+          drains,
+          now,
+          repo !== undefined && !isOff(repo),
+        )
+      )
+        continue;
       if (listed.reads) {
         // Retire any active reader from before workers took over merges.
         if (listed.state === "waits") {
@@ -940,15 +951,6 @@ export async function look(userId: string, now: Date): Promise<void> {
         }
         continue;
       }
-      if (
-        await lookAtCheckpoint(
-          listed,
-          drains,
-          now,
-          repo !== undefined && !isOff(repo),
-        )
-      )
-        continue;
       if (repo !== undefined && isOff(repo)) {
         // A worker that's there goes on. All else waits, and is no failed try.
         if (listed.state === "works") await lookAtWorker(listed, now);
@@ -1008,6 +1010,45 @@ export async function look(userId: string, now: Date): Promise<void> {
     }
   }
   await fill(userId, now);
+  for (const drain of drains.manual.values()) {
+    if (!progressOf(drain).zero) await observeDrain(drain, drains);
+  }
+}
+
+/** Take the first inventory for the caller. Continue without holding its
+ * connection open. The queue clock recovers an interrupted observation. */
+export async function followDrain(drain: Drain) {
+  const { userId, environment } = drain;
+  const until = Date.now() + patience.stayMs;
+  const read = async () => {
+    const drains = await drainsOf(userId);
+    const active = drains.manual.get(environment);
+    if (active?.id !== drain.id) return;
+    return (
+      (await observeDrain(active, drains)) ??
+      (await currentDrains(userId)).find((row) => row.id === drain.id)
+    );
+  };
+  const first = await read();
+  const follow = async () => {
+    await jobIsDue(queueJob.name, await queueJob.due(new Date()));
+    let last = first;
+    while (
+      last &&
+      !progressOf(last).zero &&
+      !progressOf(last).timedOut &&
+      Date.now() + patience.everyMs < until
+    ) {
+      await sleep(patience.everyMs);
+      last = await read();
+    }
+  };
+  waitUntil(
+    follow().catch((error) =>
+      console.error(`Could not check machine drain: ${codeOf(error)}`),
+    ),
+  );
+  return first;
 }
 
 /** The owners that the net looks at: where something could happen by itself. A queue that's paused or low starts nothing. */
@@ -1015,7 +1056,10 @@ async function ownersDue(): Promise<string[]> {
   const waiting = await ownersWithAYes(false);
   const paused = await Promise.all(waiting.map(readPause));
   const going = waiting.filter((_, index) => paused[index] === undefined);
-  return [...new Set([...(await ownersWithRuns()), ...going])];
+  const draining = (await currentDrains())
+    .filter((drain) => !progressOf(drain).zero)
+    .map((drain) => drain.userId);
+  return [...new Set([...(await ownersWithRuns()), ...going, ...draining])];
 }
 
 /**

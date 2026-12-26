@@ -48,10 +48,10 @@ const drain = definePlannedTool(
     name: "machines_drain_machine",
     title: "Drain a worker machine",
     description:
-      "Cordon one machine, checkpoint its running queue workers and leave it cordoned.",
+      "Cordon a machine, checkpoint running threads and report progress. Repeat to check. Use machines_set_cordon with cordoned false to undrain.",
     startsOff: true,
     effect: "destructive",
-    careful: "Pauses running workers",
+    careful: "Pauses running threads",
     input: z.strictObject({ machine: machineName, environment: environmentId }),
     action: ({ machine }) => `drain ${JSON.stringify(machine)}`,
     plan: ({ machine, environment }, userId: string) =>

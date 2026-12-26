@@ -209,7 +209,8 @@ async function checkEverythingWorks() {
   expect(names).toContain("artifact_provisioning");
   expect(names).toContain("machine_cordons");
   expect(names).toContain("queue_machines");
-  expect(tables).toHaveLength(32);
+  expect(names).toContain("machine_drains");
+  expect(tables).toHaveLength(33);
   const { rows: cordons } = await database.query(
     "select user_id, environment from machine_cordons",
   );

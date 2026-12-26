@@ -5,6 +5,7 @@ import {
 } from "@agent-tools/t3-code/workers";
 import { toolContext } from "../calls/tool-context";
 import { type CordonTarget, listCordons } from "../db/cordons";
+import { currentDrains, progressOf } from "../db/drains";
 import {
   DRAIN_TIMEOUT_MS,
   destinationOf,
@@ -49,16 +50,16 @@ export async function workerPlaces(
   discovered = workerMachines(userId),
 ) {
   const now = new Date();
-  const [known, registered, cordons, settings, runs, power] = await Promise.all(
-    [
+  const [known, registered, cordons, settings, runs, power, drains] =
+    await Promise.all([
       discovered,
       fleet(userId),
       listCordons(userId),
       readSettings(userId),
       listRuns(userId, now),
       powerStates(userId),
-    ],
-  );
+      currentDrains(userId),
+    ]);
   const primary =
     registered.find((one) => one.primary)?.environment ??
     known.find((one) => one.primary)?.id;
@@ -68,6 +69,7 @@ export async function workerPlaces(
       const observed = known.find((one) => one.id === id);
       const configured = registered.find((one) => one.environment === id);
       const cordon = cordons.find((one) => one.environment === id);
+      const drain = drains.find((one) => one.environment === id);
       const powerState = power.find((one) => one.environment === id)?.state;
       const occupants = busy.filter(({ environment }) => environment === id);
       const running = runs.filter(
@@ -98,11 +100,13 @@ export async function workerPlaces(
         powerManaged: powerState !== undefined,
         powerMissing: powerState === "missing",
         powerPaired: Boolean(configured?.powerTokenHash),
-        timedOut:
-          automaticDrainTimedOut ||
-          (!!cordon?.drainAt &&
-            occupants.length > 0 &&
-            now.getTime() - cordon.drainAt.getTime() >= DRAIN_TIMEOUT_MS),
+        drain,
+        timedOut: drain
+          ? progressOf(drain).timedOut
+          : automaticDrainTimedOut ||
+            (!!cordon?.drainAt &&
+              occupants.length > 0 &&
+              now.getTime() - cordon.drainAt.getTime() >= DRAIN_TIMEOUT_MS),
         active: occupants.flatMap(
           ({ id }) => running.find((run) => run.id === id)?.task ?? [],
         ),
@@ -125,6 +129,8 @@ export type WorkerPlaces = Awaited<ReturnType<typeof workerPlaces>>[number];
 
 export function availability(machine: WorkerPlaces): string {
   if (machine.timedOut) return "Drain timed out";
+  if (machine.drain)
+    return progressOf(machine.drain).zero ? "Drained" : "Draining";
   if (machine.draining) return machine.busy === 0 ? "Drained" : "Draining";
   if (machine.cordoned) return "Cordoned";
   if (!machine.online) return "Offline";

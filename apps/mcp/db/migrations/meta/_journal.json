@@ -281,6 +281,13 @@
       "when": 1798317818931,
       "tag": "0039_worker_power_helper",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798320107154,
+      "tag": "0040_machine_drain_activity",
+      "breakpoints": true
     }
   ]
 }

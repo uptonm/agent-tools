@@ -148,6 +148,7 @@
   "machines": [
     "calls/tool-context",
     "db/cordons",
+    "db/drains",
     "db/fleet",
     "db/queue",
     "packages/t3-code",
@@ -174,6 +175,7 @@
     "clock/tell",
     "db/approval-answers",
     "db/cordons",
+    "db/drains",
     "db/fleet",
     "db/pause",
     "db/queue",

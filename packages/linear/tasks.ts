@@ -1,5 +1,6 @@
 import type { ToolContext } from "@agent-tools/internal";
 import { connect } from "./connect";
+import { commentOnIssue } from "./operations/comments";
 import {
   listOpenProjects,
   listPlanIssues,
@@ -62,3 +63,15 @@ export const moveTask = async (
 /** Makes an issue, and returns it as Linear has it. */
 export const newTaskIssue = async (context: ToolContext, issue: NewTaskIssue) =>
   createIssueIn(await clientOf(context), issue);
+
+/** Only a verified commit goes on the issue. The worker's private report stays in Tasks. */
+export async function noteCheckpoint(
+  context: ToolContext,
+  issue: string,
+  commit: string,
+) {
+  await commentOnIssue(await clientOf(context), {
+    issue,
+    body: `Machine drain requested. Work is pushed at \`${commit}\`. The queue will resume this thread when the machine is available.`,
+  });
+}

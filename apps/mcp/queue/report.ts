@@ -38,7 +38,7 @@ import {
 } from "./github";
 import { type PlanBrief, waitingIn } from "./kinds";
 import { poolsOf, raiseRouting, reviewedLabels } from "./labels";
-import { addIssue, listIssues, listProjects } from "./linear";
+import { addIssue, listIssues, listProjects, recordCheckpoint } from "./linear";
 import { lookSoon } from "./look";
 import { checkWorkerPull } from "./merge";
 import { modelPools } from "./pools";
@@ -171,6 +171,15 @@ async function checkpoint(
     },
   );
   if (!noted) throw new ToolError("not_found", NO_WORKER);
+  // Only the winner writes a note, even if the receipt is sent twice.
+  if (commit) {
+    try {
+      await recordCheckpoint(run.userId, run.issueId, commit);
+    } catch {
+      lookSoon(run.userId);
+      return "Checkpoint saved. The issue note could not be confirmed. Mention this in your final reply and end your turn now.";
+    }
+  }
   lookSoon(run.userId);
   return "Checkpoint saved. End your turn now. The queue will resume this thread when the machine is available.";
 }

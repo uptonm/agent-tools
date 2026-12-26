@@ -1,0 +1,6 @@
+.report {
+  display: grid;
+  gap: var(--space-12);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
