@@ -18,7 +18,11 @@ body {
 }
 
 .machines-shell {
-  --sidebar-width: 188px;
+  --sidebar-width: 186px;
+}
+
+.machines-shell .ls-btn {
+  border-radius: var(--radius-8);
 }
 
 .machines-shell .ls-ws img {
@@ -102,6 +106,12 @@ body {
 
 .row-usage {
   grid-area: 1 / 3 / 3;
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+}
+
+.row-usage > :first-child {
+  white-space: nowrap;
 }
 
 .row-usage strong,
@@ -119,6 +129,10 @@ body {
   width: 12px;
   height: 12px;
   color: var(--warning);
+}
+
+.drained .checkpoint :where(.machine-ring) {
+  color: var(--success);
 }
 
 .stuck .checkpoint .machine-ring {
@@ -161,17 +175,46 @@ body {
 
 .quiet-section {
   min-width: 0;
-  border-top: var(--hairline) solid var(--border-panel);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-8);
+  background: var(--bg-panel);
 }
 
 .quiet-section summary {
-  color: var(--text-muted);
-  padding-block: var(--space-8);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--row);
+  padding: var(--space-6) var(--space-12);
+  color: var(--text);
+  font: var(--text-ui);
   cursor: pointer;
+}
+
+.quiet-section summary:hover {
+  background: var(--bg-hover);
+}
+
+.quiet-section summary .ls-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.quiet-section summary .ls-icon:last-child {
+  margin-left: auto;
+}
+
+.quiet-section[open] summary .ls-icon:last-child {
+  transform: rotate(90deg);
+}
+
+.quiet-section[open] summary {
+  border-bottom: var(--hairline) solid var(--border-panel);
 }
 
 .quiet-section .machine-install {
   max-width: 600px;
+  padding: var(--space-8);
 }
 
 .machine-detail {
@@ -227,7 +270,7 @@ body {
 }
 
 .access-row {
-  padding-block: var(--space-8);
+  padding-block: var(--space-4);
   border-top: var(--hairline) solid var(--border-panel);
 }
 
@@ -332,7 +375,8 @@ body {
   }
   .row-usage {
     grid-area: 3 / 1;
-    column-gap: var(--space-6);
+    grid-template-columns: 62px minmax(0, 1fr);
+    column-gap: var(--space-4);
   }
   .machine-entry .row-actions {
     grid-area: 3 / 2 / auto / -1;

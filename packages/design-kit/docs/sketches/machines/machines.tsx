@@ -79,7 +79,46 @@ const sample: Machine[] = [
       checkpoints: { saved: 1, total: 2 },
     },
   },
+  {
+    name: "CI Linux host",
+    system: "linux",
+    since: "Dec 8",
+    lastUsed: "1 hour ago",
+    workers: { state: "cordoned", places: 4, busy: 0 },
+  },
+  {
+    name: "Release Mac Studio",
+    system: "darwin",
+    since: "Dec 16",
+    lastUsed: "43 min ago",
+    workers: {
+      state: "drained",
+      places: 2,
+      busy: 0,
+      checkpoints: { saved: 2, total: 2 },
+    },
+  },
+  {
+    name: "Travel MacBook Air",
+    system: "darwin",
+    since: "Dec 3",
+    lastUsed: "Yesterday",
+  },
+  {
+    name: "Development VM",
+    system: "linux",
+    since: "Dec 18",
+    lastUsed: "2 hours ago",
+  },
+  { name: "Test Mac mini", system: "darwin", since: "Dec 25" },
+  {
+    name: "Archive workstation",
+    system: "linux",
+    since: "Dec 6",
+    lastUsed: "4 days ago",
+  },
   { name: "Old Mac mini", system: "darwin", revoked: "3 days ago" },
+  { name: "Temporary Linux VM", system: "linux", revoked: "1 week ago" },
 ];
 
 // Reserved address and a visibly fake code for the sketch.
@@ -272,7 +311,7 @@ function MachineDetail({
     "Review test results",
   ];
   return (
-    <div className="machine-detail">
+    <div className={`machine-detail ${workers?.state ?? ""}`}>
       <section className="detail-heading">
         <div>
           <h1 className="own-name whole" dir="auto">
@@ -660,13 +699,20 @@ export function Machines({ mark }: { mark: string }) {
                   signedIn.length === 0 || view === "ready" || view === "making"
                 }
               >
-                <summary>Add a machine</summary>
+                <summary>
+                  <Icon name="plus" size={15} />
+                  <span>Add a machine</span>
+                  <Icon name="chevron-right" size={14} />
+                </summary>
                 {install}
               </details>
               {revoked.length > 0 && (
                 <details className="quiet-section">
                   <summary>
-                    Revoked <CountBadge count={revoked.length} />
+                    <Icon name="history" size={15} />
+                    <span>Revoked</span>
+                    <CountBadge count={revoked.length} />
+                    <Icon name="chevron-right" size={14} />
                   </summary>
                   <Card flush>
                     {revoked.map((machine) => (
