@@ -177,6 +177,8 @@ export const runs = pgTable(
      * gone or replaced. The queue doesn't merge such a task by itself.
      */
     addedBy: uuid("added_by"),
+    /** When taking the plan out withdrew this run's approval. */
+    approvalWithdrawnAt: time("approval_withdrawn_at"),
     /**
      * The queue's own note, from GitHub and never from a worker. A reader's:
      * the head that it was started on. Its "fine" counts for that one only.

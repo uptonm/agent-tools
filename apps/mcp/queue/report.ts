@@ -28,6 +28,7 @@ import {
   isIn,
   isSamePull,
   refuseOff,
+  repoOf,
   repoPath,
   reposOff,
 } from "./github";
@@ -178,12 +179,6 @@ export async function report(
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
   const withdrawn = is === "done" && !(await runIsApproved(run));
-  if (pullRequest !== undefined && !(repo && isIn(repo, pullRequest))) {
-    throw new ToolError(
-      "invalid_input",
-      `The pull request has to be one in the plan's repo: https://${repo ?? "github.com/owner/name"}/pull/ and its number.`,
-    );
-  }
   // A PR explicitly named by this worker takes precedence over what a stopped
   // or failed builder left. Check whether that earlier PR is still open now.
   const named = pullRequest ?? run.pullRequest ?? undefined;
@@ -203,7 +198,14 @@ export async function report(
     lookSoon(userId);
     return "Noted. The approval was taken back. You can stop now.";
   };
-  if (withdrawn && candidate) return stopWithPull(candidate);
+  if (withdrawn && candidate && repoOf(candidate))
+    return stopWithPull(candidate);
+  if (pullRequest !== undefined && !(repo && isIn(repo, pullRequest))) {
+    throw new ToolError(
+      "invalid_input",
+      `The pull request has to be one in the plan's repo: https://${repo ?? "github.com/owner/name"}/pull/ and its number.`,
+    );
+  }
   // One that the queue merged for this task before, and took back: merged as it is, it would count as done.
   const before =
     is === "done" && candidate ? await endedRuns(userId, issueId) : [];

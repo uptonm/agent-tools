@@ -2121,8 +2121,10 @@ test.each([
   "after a failed replacement",
   "after a failed replacement names a newer PR",
   "after its plan is removed",
+  "after its plan is removed with a named PR",
   "after its plan is removed and picked again",
   "after its plan is removed and picked in another repo",
+  "after its plan is removed and picked in another repo with a named PR",
 ] as const)(
   "a Sensitive replacement keeps the inherited PR and owner's answer %s",
   async (when) => {
@@ -2192,14 +2194,21 @@ test.each([
     if (when.includes("picked")) {
       await app.saveSettings(OWNER, {
         projects: [
-          when.endsWith("another repo")
+          when.includes("another repo")
             ? { ...PICKED, repo: "github.com/octo/other" }
             : PICKED,
         ],
       });
     }
     commits[superseded ? FOURTH : HEAD] = PASSED;
-    ok(await report(REPORT, { run: builder.id, is: "done", words: "Fixed." }));
+    ok(
+      await report(REPORT, {
+        run: builder.id,
+        is: "done",
+        words: "Fixed.",
+        ...(when.endsWith("named PR") && { pullRequest: url }),
+      }),
+    );
     if (removed) {
       expect(await runOf(task)).toMatchObject({
         state: "stopped",

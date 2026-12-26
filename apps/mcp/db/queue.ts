@@ -269,6 +269,19 @@ export async function leavePlan(
       .set({ projects: saved.projects.filter(({ id }) => id !== plan) })
       .where(eq(queueSettings.userId, userId));
     await transaction.delete(tasks).where(ofPlan);
+    if (since === undefined) {
+      await transaction
+        .update(runs)
+        .set({ approvalWithdrawnAt: new Date() })
+        .where(
+          and(
+            eq(runs.userId, userId),
+            eq(runs.plan, plan),
+            isNull(runs.reads),
+            isNull(runs.endedAt),
+          ),
+        );
+    }
     return true;
   });
 }
@@ -658,14 +671,18 @@ const approvalForRun = ({
 
 /** Re-picking a project does not restore a running task's withdrawn approval. */
 export async function runIsApproved(
-  run: Pick<Run, "userId" | "issueId" | "version">,
+  run: Pick<Run, "userId" | "id" | "issueId" | "version">,
 ) {
-  const [yes] = await db()
-    .select({ id: tasks.id })
-    .from(tasks)
-    .where(approvalForRun(run));
-  return yes !== undefined;
+  const [row] = await db()
+    .select({ withdrawn: runs.approvalWithdrawnAt, yes: tasks.approvedAt })
+    .from(runs)
+    .leftJoin(tasks, approvalForRun(run))
+    .where(and(eq(runs.userId, run.userId), eq(runs.id, run.id)));
+  return row !== undefined && approvalStands(row.withdrawn, row.yes);
 }
+
+const approvalStands = (withdrawn: Date | null, yes: Date | null) =>
+  withdrawn === null || (yes !== null && yes > withdrawn);
 
 /** Either the approved transition wins the task lock, or withdrawal does. */
 export async function changeApprovedRun(
@@ -675,12 +692,19 @@ export async function changeApprovedRun(
 ) {
   return db().transaction(async (transaction) => {
     const [yes] = await transaction
-      .select({ id: tasks.id })
+      .select({ at: tasks.approvedAt })
       .from(tasks)
       .where(approvalForRun(run))
       .for("update");
+    const [saved] = await transaction
+      .select({ withdrawn: runs.approvalWithdrawnAt })
+      .from(runs)
+      .where(and(eq(runs.userId, run.userId), eq(runs.id, run.id)))
+      .for("update");
     return (
-      yes !== undefined && changeRun(run, from, change, undefined, transaction)
+      saved !== undefined &&
+      approvalStands(saved.withdrawn, yes?.at ?? null) &&
+      changeRun(run, from, change, undefined, transaction)
     );
   });
 }
