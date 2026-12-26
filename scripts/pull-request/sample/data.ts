@@ -11,6 +11,60 @@ import { SPEC_PUSHES } from "./specs";
 
 /** What the site has in it when somebody has used it for a while. All of it is invented. */
 
+export function samplePlanLimits(now: number) {
+  const timestamp = (minutes: number) =>
+    new Date(now + minutes * 60_000).toISOString();
+  const window = (
+    kind: string,
+    usedPercent: number,
+    resetsIn: number,
+    windowDurationMins: number,
+  ) => ({
+    kind,
+    usedPercent,
+    resetsAt: timestamp(resetsIn),
+    windowDurationMins,
+  });
+  const checkedAt = timestamp(-6);
+  return {
+    cached: true,
+    providers: [
+      {
+        provider: "claude",
+        instanceNumber: 1,
+        checkedAt,
+        resetCredits: 2,
+        windows: [
+          window("session", 53, 70, 300),
+          window("weekly", 91, 2200, 10080),
+        ],
+      },
+      {
+        provider: "codex",
+        instanceNumber: 2,
+        checkedAt,
+        windows: [
+          window("session", 33, 120, 300),
+          window("weekly", 68, 3550, 10080),
+        ],
+      },
+      {
+        provider: "cursor",
+        instanceNumber: 3,
+        checkedAt,
+        windows: [window("monthly", 47, 19200, 43200)],
+      },
+      {
+        provider: "grokBuild",
+        instanceNumber: 4,
+        checkedAt,
+        resetCredits: 1,
+        windows: [window("weekly", 25, 5350, 10080)],
+      },
+    ],
+  };
+}
+
 export interface Place {
   /** The version that runs. */
   repo: string;
