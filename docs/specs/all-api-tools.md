@@ -2,7 +2,9 @@
 
 **Being built.** You said on December 25, 2026: "go through every connector and list every potential tool we could add, and ship PRs to add them defaulting them to never. Every connector". More: [the notes for builders](../all-api-tools.md).
 
-Today there are 511 tools, made by hand. Your services' APIs have about 8,100 calls. So each connector gets a tool for every call that none of ours makes yet. A program makes them from the service's own description of its API.
+**So far:** Spotify, Discord, Linear, Google, GitHub and Vercel. Cloudflare and the connectors at home follow.
+
+Before this, there were 511 tools, made by hand. Your services' APIs have about 8,100 calls. So each connector gets a tool for every call that none of ours makes yet. A program makes them from the service's own description of its API.
 
 | | Made by hand | From the API |
 | --- | --- | --- |

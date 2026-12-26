@@ -17,7 +17,8 @@ import {
   runsFreeText,
   safeRead,
 } from "./classify";
-import { type Operation, readOpenApi } from "./read/openapi";
+import { readDescription } from "./read";
+import type { Operation } from "./read/openapi";
 
 export interface Description {
   readonly url: string;
@@ -68,7 +69,12 @@ function matters(next: ApiCall, old: ApiCall): boolean {
       group,
       needs,
       alternatives,
-      inputs.map(({ name, at }) => `${at}:${name}`).sort(),
+      inputs
+        .map(
+          ({ name, at, type, allowColonBeforeVerb }) =>
+            `${at}:${name}:${type}:${allowColonBeforeVerb ?? false}`,
+        )
+        .sort(),
       Object.entries(headers ?? {})
         .map(([name, value]) => `${name.toLowerCase()}:${value}`)
         .sort(),
@@ -80,7 +86,17 @@ function matters(next: ApiCall, old: ApiCall): boolean {
       const now = next.inputs.find(
         ({ name, at }) => name === input.name && at === input.at,
       );
-      return Boolean(input.secret && now && !now.secret);
+      return Boolean(
+        now &&
+          !now.secret &&
+          (input.secret ||
+            input.secretPaths?.some(
+              (path) =>
+                !now.secretPaths?.some(
+                  (other) => JSON.stringify(path) === JSON.stringify(other),
+                ),
+            )),
+      );
     })
   );
 }
@@ -132,8 +148,8 @@ export function generate(
   }
   const revision = (previous?.description.update ?? 0) + 1;
 
-  const parsed = sources.map((text) => readOpenApi(text, config.headers));
-  const version = parsed[0]?.version ?? "";
+  const parsed = sources.map((text) => readDescription(text, config.headers));
+  const version = parsed.map(({ version }) => version).join(", ");
   const seen = new Map<string, Operation[]>();
   for (const op of parsed.flatMap(({ operations }) => operations)) {
     const shape = routeShape(op);
@@ -180,6 +196,13 @@ export function generate(
       return [];
     }
     const group = config.group(op, op.tags);
+    const allowInput = config.input;
+    const configured = allowInput
+      ? {
+          ...op,
+          inputs: op.inputs.flatMap((input) => allowInput(op, input) ?? []),
+        }
+      : op;
     const words = groups.get(group);
     if (!words || !group.startsWith(`${service}/`))
       throw new Error(`No group for ${routeKey(op)}.`);
@@ -187,10 +210,10 @@ export function generate(
       throw new Error(`A group name is [a-z0-9/-]: ${group}.`);
     return [
       {
-        op,
+        op: configured,
         group,
         ...classify(
-          op,
+          configured,
           words.careful,
           config.readPosts?.some(
             (route) =>
@@ -216,7 +239,18 @@ export function generate(
     op.skip ? [{ method: op.method, path: op.path }] : [],
   );
   const calls = cases.flatMap(
-    ({ op, group, title, effect, careful, never }): ApiCall[] => {
+    ({
+      op,
+      group,
+      title,
+      effect,
+      careful: defaultCareful,
+      never,
+    }): ApiCall[] => {
+      const careful =
+        effect === "read"
+          ? false
+          : (config.careful?.(op, op.tags) ?? defaultCareful);
       const key = routeKey(op);
       const shape = routeShape(op);
       const covered = ours.get(shape);

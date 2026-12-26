@@ -12,6 +12,7 @@ import type {
 import { mayCall } from "../apps/mcp/access/may-call";
 import { NOTHING } from "../apps/mcp/access/permissions";
 import { postRead } from "../packages/api-tools/classify";
+import { isSecretName } from "../packages/api-tools/secret-names";
 import { config, source } from "./api-tools/fixture";
 
 const fixture: ApiConnector = {
@@ -55,7 +56,8 @@ function example({
   if (type === "number" || type === "integer")
     return minimum ?? Math.min(1, maximum ?? 1);
   if (type === "object") return "{}";
-  if (type === "array") return JSON.stringify([arrayItem[items ?? "object"]]);
+  if (type === "array")
+    return JSON.stringify([choices?.[0] ?? arrayItem[items ?? "object"]]);
   return name === "id" ? "id example" : "test-input";
 }
 
@@ -123,6 +125,7 @@ test("every generated call sends the declared method and inputs, and filters its
       const tool = apiTool(
         {
           ...api,
+          own: undefined,
           async send(request) {
             sent = request;
             return {
@@ -142,7 +145,7 @@ test("every generated call sends the declared method and inputs, and filters its
           input.name,
           // A picture is a file, and those come as base64.
           call.media === "image/jpeg" && input.whole
-            ? btoa("a picture")
+            ? "/9j/2Q=="
             : example(input),
         ]),
       );
@@ -190,6 +193,7 @@ test("every generated call sends the declared method and inputs, and filters its
         String(values[name]).replaceAll(" ", "%20"),
       );
       expect(request?.path).toBe(path);
+      if (call.media === "image/jpeg") expect(request?.body).toBe("/9j/2Q==");
       for (const { name, at, type, whole, wireName = name } of call.inputs) {
         if (at === "query" && type !== "array") {
           expect(request?.query.get(wireName)).toBe(String(values[name]));
@@ -225,6 +229,38 @@ test("every generated call sends the declared method and inputs, and filters its
     }
   }
 }, 2_000);
+
+test("a saved list has no secret and no careful word that the next update would drop", async () => {
+  const oneWord = new Map([
+    ["github/org-access", "Changes who gets in"],
+    ["github/repo-access", "Changes who gets in"],
+    ["vercel/access", "Changes who gets in"],
+    ["github/repo-rules", "Changes protection"],
+    ["vercel/ai-rules", "Changes protection"],
+    ["vercel/firewall", "Changes protection"],
+  ]);
+  const lost: string[] = [];
+  const found = new Set<string>();
+  for (const connector of connectors) {
+    if (!connector.api) continue;
+    const { api } = await connector.api();
+    for (const call of api.calls) {
+      for (const input of call.inputs) {
+        if (!input.secret || isSecretName(input.wireName ?? input.name))
+          continue;
+        const plain = { ...input, secret: false };
+        if (!api.config.input?.(call, plain)?.secret)
+          lost.push(`${call.name} ${input.name}`);
+      }
+      const word = oneWord.get(call.group);
+      if (!word || call.effect === "read") continue;
+      found.add(call.group);
+      if (call.careful !== word) lost.push(`${call.name} ${call.careful}`);
+    }
+  }
+  expect(lost).toEqual([]);
+  expect([...found].sort()).toEqual([...oneWord.keys()].sort());
+});
 
 test("a path input cannot move the request to another operation", async () => {
   const call = fixture.calls.find(
