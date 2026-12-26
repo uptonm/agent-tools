@@ -1983,6 +1983,18 @@ test("two picked projects with the same name: an agent has to say which by its I
   expect(await waiting(START_PLAN)).toMatchObject([{ about: launch.id }]);
 });
 
+test("the Tasks overview keeps Linear priority positions across project groups", async () => {
+  const recent = issue("Recent low priority", { project: twin, priority: 4 });
+  const older = issue("Older urgent", { priority: 1 });
+  const other = { id: twin.id, name: "Twin", repo: IN_REPO };
+  await app.saveSettings(OWNER, { projects: [other, PICKED] });
+  const [first, second] = await app.plansOf(OWNER);
+  const low = first?.tasks.find(({ task }) => task === recent.identifier);
+  const urgent = second?.tasks.find(({ task }) => task === older.identifier);
+  expect(low?.queueOrder).toBeDefined();
+  expect(urgent?.queueOrder).toBeLessThan(low?.queueOrder ?? 0);
+});
+
 test("what a worker adds while it's on a task that a worker added waits for the owner's yes", async () => {
   await app.saveSettings(OWNER, { workers: 5 });
   const gate = issue("Fix the gate");

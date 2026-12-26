@@ -103,6 +103,8 @@ function RunRow({
   checks?: boolean;
 }) {
   const { id, state, isReader, model, since } = run;
+  const role = isReader ? "Reviewer" : "Builder";
+  const stop = isReader ? "Stop review" : "Stop task";
   const words = isReader
     ? "Second reader"
     : state === "read"
@@ -134,6 +136,7 @@ function RunRow({
       subtitle={
         checks ? undefined : (
           <>
+            {role} ·{" "}
             {waitsForOwner ? (
               <TextLink href="/approvals">
                 {state === "asks" ? "Answer" : "Read it"}
@@ -155,9 +158,9 @@ function RunRow({
               size="sm"
               variant="ghost"
               working="Stopping"
-              aria-label={`Stop ${run.task}`}
+              aria-label={`${stop} for ${run.task}`}
             >
-              Stop
+              {stop}
             </SubmitButton>
           </form>
         )
@@ -377,6 +380,10 @@ function Now({
   const workers = runs.filter(
     ({ state }) => state === "starts" || state === "works",
   );
+  const roles = [
+    { label: "Builders", members: workers.filter(({ isReader }) => !isReader) },
+    { label: "Reviewers", members: workers.filter(({ isReader }) => isReader) },
+  ];
   const waiting = runs.filter(
     ({ state }) => state === "asks" || state === "your merge",
   );
@@ -385,18 +392,12 @@ function Now({
     tasks.filter(({ is }) => is === "failed twice"),
   );
   const active = new Set(runs.map(({ task }) => task));
-  const rank = new Map(
-    issues.map(({ identifier }, index) => [identifier, index]),
-  );
   const next = plans
     .filter(({ isRepoOff }) => !isRepoOff)
     .flatMap(({ tasks }) =>
       tasks.filter(({ is, task }) => is === "in line" && !active.has(task)),
     )
-    .toSorted(
-      (one, other) =>
-        (rank.get(one.task) ?? Infinity) - (rank.get(other.task) ?? Infinity),
-    );
+    .toSorted((one, other) => one.queueOrder - other.queueOrder);
   return (
     <>
       <FirstLine overview={overview}>
@@ -427,16 +428,18 @@ function Now({
         ))}
         <TextLink href="/approvals">Open Approvals</TextLink>
       </FirstLine>
-      {workers.length > 0 && (
-        <section aria-label="Workers" className={styles.nowGroup}>
-          <h2>Workers</h2>
-          {workers.map((run) => (
-            <Card flush key={run.id}>
-              <RunRow run={run} press={press} task={tasks.get(run.task)} />
-            </Card>
-          ))}
-        </section>
-      )}
+      {roles
+        .filter(({ members }) => members.length > 0)
+        .map(({ label, members }) => (
+          <section key={label} aria-label={label} className={styles.nowGroup}>
+            <h2>{label}</h2>
+            {members.map((run) => (
+              <Card flush key={run.id}>
+                <RunRow run={run} press={press} task={tasks.get(run.task)} />
+              </Card>
+            ))}
+          </section>
+        ))}
       {checks.length > 0 && (
         <section aria-label="Review and checks" className={styles.nowGroup}>
           <h2>Review and checks</h2>

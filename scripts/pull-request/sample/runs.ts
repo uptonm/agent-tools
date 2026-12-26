@@ -136,10 +136,20 @@ export async function addRuns(
   });
   await ask(MERGE_YOURSELF, theirs.id, `${theirs.task}: yours to merge`);
 
+  const author = about(browser);
+  await add({
+    ...author,
+    state: "read",
+    asked: "20 minutes",
+    commit: COMMIT,
+    pull_request: pull(43),
+  });
   await add({
     ...about(browser),
-    state: "merging",
-    asked: "20 minutes",
+    state: "works",
+    reads: author.id,
+    model: "sonnet",
+    asked: "5 minutes",
     commit: COMMIT,
     pull_request: pull(43),
   });

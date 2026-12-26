@@ -10,7 +10,7 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 **Tasks shows your Linear issues, including projects outside the queue.** Projects and epics fold up, and a task number opens its issue in Linear. Open is the first view. Ideas, Done and All have their own views, and you can search by words or issue number. The project and epic rings count completed issues. A task that's done can still show as the parent of an open task.
 
-- **Now answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge. It's beside the list on a wide screen and a separate view on a phone.
+- **Now answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge. It lists builders and reviewers by their roles, also when one asks a question. Next follows the queue's order across projects. It's beside the list on a wide screen and a separate view on a phone.
 - **Workers, readers, and runs that wait for a reader, for their checks or for the main branch's,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.
 - **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line. So does one whose pull request only you can merge: the first line counts it, and its row leads to Approvals.
 - **What you set is one card, "Queue", in three parts:** how many workers run at once (2 to begin with), the models in the order in which they're tried with how hard each one thinks, and the projects with the repo of each. Every change saves itself, so there's no Save. When one couldn't be saved, the page says so and shows what's saved.
@@ -200,6 +200,9 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 
 ## What isn't built
 
+- **A task's own page and its start buttons (UPT-380).** Spike now, Research now, Build now, and starting just one epic land together there. Tasks currently offers the whole-project approval.
+- **The Queue settings dialog on desktop, its own page on a phone, and five editable model pools (UPT-381, using UPT-346).** The current Queue card has one ordered model list.
+- **Provider usage headroom in Queue settings (UPT-382).** This uses the quota reader from UPT-342.
 - **A sign-in for each run.** When the queue starts a worker with a sign-in of its own, it can save the run's agent at the start.
 - **Known, and left so:**
   - Only the run's ID protects it until an agent first names it. Two workers using the same agent can still name each other's runs. A worker could say "fine" for the reader of its own pull request if it gets the reader's run ID. GitHub still has to pass the checks.

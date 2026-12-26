@@ -67,6 +67,8 @@ export interface TaskLine {
   readonly is: Standing;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
+  /** Its place in the queue's Linear order, before grouping by project. */
+  readonly queueOrder: number;
 }
 
 export interface PlanLine extends Picked {
@@ -98,17 +100,19 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     if ((failed.get(issue.id) ?? 0) >= MOST_TRIES) return "failed twice";
     return isBlocked(issue) ? "blocked" : "in line";
   };
+  const ordered = issues.map((issue, queueOrder) => ({ issue, queueOrder }));
   return projects.map((picked) => ({
     ...{ ...picked, isRepoOff: isOff(picked.repo) },
-    tasks: issues
-      .filter(({ plan }) => plan === picked.id)
-      .map((issue) => {
+    tasks: ordered
+      .filter(({ issue }) => issue.plan === picked.id)
+      .map(({ issue, queueOrder }) => {
         const yes = yeses.get(issue.id);
         const isApproved =
           yes?.addedByRunId === null && yes.version === versionOf(issue);
         return {
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
           ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
+          queueOrder,
         };
       }),
   }));
@@ -122,8 +126,9 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
 export const plansForAgents = async (userId: string) =>
   (await plansOf(userId)).map((plan) => ({
     ...plan,
-    tasks: plan.tasks.map(({ isApproved, title, url, ...rest }) =>
-      isApproved ? { ...rest, title, url } : rest,
+    tasks: plan.tasks.map(
+      ({ isApproved, title, url, queueOrder: _order, ...rest }) =>
+        isApproved ? { ...rest, title, url } : rest,
     ),
   }));
 

@@ -13,6 +13,7 @@ import { visible } from "./clients";
 const line = (number: number, title: string, is: TaskLine["is"]): TaskLine => ({
   ...{ task: `ENG-${number}`, title, is, after: [], isApproved: true },
   url: `https://linear.app/example/issue/ENG-${number}`,
+  queueOrder: number,
 });
 
 const LAUNCH = { id: "p1", name: "Launch", repo: "github.com/acme/web" };
@@ -475,4 +476,91 @@ test("Open keeps older plan issues and their start button when the workspace lis
   expect(overlap).toContain("|Open|1|");
   expect(overlap).toContain("|ENG-500|The latest title from Linear|");
   expect(overlap).not.toContain("An older task still waiting");
+});
+
+test("Next follows the global queue order when the workspace list omits an older urgent issue", async () => {
+  const other = { ...LAUNCH, id: "p2", name: "First listed project" };
+  const recentLow = {
+    ...line(601, "Recent low priority", "in line"),
+    queueOrder: 1,
+  };
+  const olderUrgent = {
+    ...line(602, "Older urgent task", "in line"),
+    queueOrder: 0,
+  };
+  const overview = {
+    ...EMPTY,
+    plans: [
+      { ...other, isRepoOff, tasks: [recentLow] },
+      { ...LAUNCH, isRepoOff, tasks: [olderUrgent] },
+    ],
+  };
+  const recent: TaskListIssue = {
+    id: "recent",
+    identifier: recentLow.task,
+    title: recentLow.title,
+    url: recentLow.url,
+    project: other,
+    parentId: undefined,
+    priority: 4,
+    state: "unstarted",
+    closed: false,
+    labels: [],
+  };
+  for (const list of [{ hasMore: true, issues: [recent] }, undefined]) {
+    const { html } = await see(overview, false, { list });
+    const next = section(html, "Next");
+    expect(next.match(/ENG-60[12](?=<\/a>)/g)).toEqual(["ENG-602", "ENG-601"]);
+  }
+});
+
+function section(html: string, label: string) {
+  const [shown] =
+    html.match(
+      new RegExp(
+        `<section[^>]* aria-label="${label}"[^>]*>[\\s\\S]*?</section>`,
+      ),
+    ) ?? [];
+  if (!shown) throw new Error(`Missing ${label} section`);
+  return shown;
+}
+
+test("Now distinguishes a reviewer who works or asks from the task's builder", async () => {
+  const run = { task: "ENG-1", model: "big", since: new Date() };
+  const overview: Overview = {
+    ...IN_USE,
+    runs: [
+      { ...run, id: "author-one", state: "read", isReader: false },
+      { ...run, id: "review-one", state: "works", isReader: true },
+      {
+        ...run,
+        task: "ENG-2",
+        id: "review-two",
+        state: "asks",
+        isReader: true,
+      },
+      {
+        ...run,
+        task: "ENG-3",
+        id: "builder-three",
+        state: "works",
+        isReader: false,
+      },
+    ],
+  };
+  const { html } = await see(overview);
+  const reviewers = section(html, "Reviewers");
+  expect(reviewers).toContain('aria-label="Stop review for ENG-1"');
+  expect(reviewers).toContain('value="review-one"');
+  expect(reviewers).not.toContain('value="author-one"');
+  const checks = section(html, "Review and checks");
+  expect(checks).toContain('aria-label="Stop task for ENG-1"');
+  expect(checks).toContain('value="author-one"');
+  const builders = section(html, "Builders");
+  expect(builders).toContain('value="builder-three"');
+  expect(builders).not.toContain('value="review-one"');
+  const waiting = section(html, "Does anything need you");
+  expect(waiting).toContain("Reviewer ·");
+  expect(waiting).toMatch(/href="\/approvals"[^>]*>Answer/);
+  expect(waiting).toContain('aria-label="Stop review for ENG-2"');
 });
