@@ -16,13 +16,13 @@ export const COMMANDS: {
   name: string;
   /** What else to type. */
   usage?: string;
-  flag?: string;
+  flags?: string[];
   text: string;
 }[] = [
   {
     name: "agent",
     usage: "add <name> [--machine <name>] [--app <address>] [--no-settings]",
-    flag: "machine",
+    flags: ["machine"],
     text: "Ask the owner to let in an agent that runs here, with a sign-in of its own.",
   },
   {
@@ -31,9 +31,20 @@ export const COMMANDS: {
     text: "Get the answer of a call that the owner had to approve first.",
   },
   {
+    name: "find-tools",
+    usage: "<words>",
+    text: "Find tools an agent may use, including tools from a service's API.",
+  },
+  {
+    name: "call-tool",
+    usage: "<name> --input <JSON|@file|-> [--out <file>] [--stdout]",
+    flags: ["input", "out", "stdout"],
+    text: "Call a tool by the name and input schema from find-tools.",
+  },
+  {
     name: "login",
     usage: "[--app <address>]",
-    flag: "app",
+    flags: ["app"],
     text: "Sign this machine in. Its owner says on the page what the sign-in counts as.",
   },
   {
@@ -49,7 +60,7 @@ export const COMMANDS: {
   {
     name: "serve",
     usage: "[--port <number>]",
-    flag: "port",
+    flags: ["port"],
     text: "Run the local tools of the hosted app, as its Home Connection.",
   },
   {
@@ -64,6 +75,17 @@ export const COMMANDS: {
   },
   { name: "who", text: "Say who a call from here is from." },
 ];
+
+export function commandHelp(name: string): string | undefined {
+  const command = COMMANDS.find((command) => command.name === name);
+  if (!command) return undefined;
+  const { usage, text } = command;
+  return [
+    `Usage: agent-tools ${name}${usage ? ` ${usage}` : ""}`,
+    "",
+    text,
+  ].join("\n");
+}
 
 const rows = (entries: [string, string][]) =>
   entries.map(([name, text]) => `  ${name}\n      ${text}`);

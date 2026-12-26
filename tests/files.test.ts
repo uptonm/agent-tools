@@ -45,6 +45,22 @@ beforeAll(async () => {
     hostname: "127.0.0.1",
     routes: {
       "/api/tools": Response.json({ tools: [echo] }),
+      "/api/tools/find_tools": Response.json({
+        ok: true,
+        output: { tools: [echo], otherNames: [] },
+      }),
+      "/api/tools/call_tool": async (request) => {
+        const { name, input } = await request.json();
+        expect(name).toBe(echo.name);
+        return Response.json({
+          ok: true,
+          returnsFile: input.name !== "pretend.jpg",
+          output: await echo.run(input, {
+            userId: "user_test",
+            keys: { read: async () => ({}) },
+          }),
+        });
+      },
       "/api/tools/linear_echo": async (request) => {
         const input = await request.json();
         const context = {
@@ -70,10 +86,10 @@ afterAll(async () => {
 });
 
 /** Runs the real CLI in a new, empty folder that holds only `picture.jpg`. */
-async function run(...flags: string[]) {
+async function runCommand(...args: string[]) {
   const cwd = await mkdtemp(join(folder, "work-"));
   await writeFile(join(cwd, "picture.jpg"), PICTURE);
-  const child = Bun.spawn([process.execPath, CLI, "linear", "echo", ...flags], {
+  const child = Bun.spawn([process.execPath, CLI, ...args], {
     cwd,
     env: { PATH: process.env.PATH, HOME: folder },
     stdout: "pipe",
@@ -85,6 +101,32 @@ async function run(...flags: string[]) {
   ]);
   return { cwd, stdout, stderr, exitCode: await child.exited };
 }
+
+const run = (...flags: string[]) => runCommand("linear", "echo", ...flags);
+
+test("call-tool reads declared file inputs and uses the hosted app's file metadata", async () => {
+  const call = (name: string, ...flags: string[]) =>
+    runCommand(
+      "call-tool",
+      echo.name,
+      "--input",
+      JSON.stringify({ name, sound: "@picture.jpg" }),
+      ...flags,
+    );
+  const saved = await call("door.jpg", "--out", "chosen.jpg");
+  expect(saved.exitCode).toBe(0);
+  expect(new Uint8Array(await readFile(join(saved.cwd, "chosen.jpg")))).toEqual(
+    PICTURE,
+  );
+  expect((await call("door.jpg", "--stdout")).stdout).toEqual(PICTURE);
+
+  const pretend = await call("pretend.jpg");
+  expect(pretend.exitCode).toBe(0);
+  expect(JSON.parse(Buffer.from(pretend.stdout).toString())).toHaveProperty(
+    "file",
+  );
+  expect(await readdir(pretend.cwd)).toEqual(["picture.jpg"]);
+});
 
 test("the CLI sends a file by its path and saves the one it gets back", async () => {
   const { cwd, stdout, exitCode } = await run(

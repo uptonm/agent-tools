@@ -7,6 +7,7 @@ import { z } from "zod";
 import { isStopped, refusalFor } from "../access/may-call";
 import type { Caller } from "../auth/caller";
 import { heardBy } from "../calls/heard";
+import { withReturnedFile } from "../calls/returned-file";
 import { findShownTool } from "../calls/run-tool";
 import { fetchAnswer, HOURS_TO_DECIDE, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
@@ -61,7 +62,7 @@ async function readAnswer(caller: Caller, input: unknown) {
   // What it may read can have changed since it asked.
   const result =
     found && answer.result ? heardBy(caller, found, answer.result) : undefined;
-  return { status, tool, result };
+  return { status, tool, result, found };
 }
 
 /** An agent sees its own requests only. A machine never has any. */
@@ -84,8 +85,13 @@ export function getAnswerInParts(
   input: unknown,
 ): Promise<ToolResult> {
   return attempt(async (): Promise<ApprovalAnswer> => {
-    const { status, tool, result } = await readAnswer(caller, input);
+    const { status, tool, result, found } = await readAnswer(caller, input);
     const message = EXPLANATIONS[status];
-    return { status, message, tool, ...(result && { result }) };
+    return {
+      status,
+      message,
+      tool,
+      ...(found && result && { result: withReturnedFile(found.tool, result) }),
+    };
   });
 }

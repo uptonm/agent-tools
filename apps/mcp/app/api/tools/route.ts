@@ -1,4 +1,5 @@
 import { signedInAt } from "../../../auth/caller";
+import { catalogEntry } from "../../../calls/catalog-entry";
 import { toolboxesFor } from "../../../calls/toolboxes-for";
 
 export async function GET(request: Request): Promise<Response> {
@@ -8,14 +9,6 @@ export async function GET(request: Request): Promise<Response> {
   // An agent gets the ones that it may call. Tools from a service's API aren't in this list yet.
   const offered = await toolboxesFor(caller);
   return Response.json({
-    tools: offered
-      .flatMap(({ tools }) => tools)
-      .map(({ name, description, effect, returnsFile, inputSchema }) => ({
-        name,
-        description,
-        effect,
-        returnsFile,
-        inputSchema,
-      })),
+    tools: offered.flatMap(({ tools }) => tools).map(catalogEntry),
   });
 }

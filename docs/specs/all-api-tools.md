@@ -8,10 +8,10 @@ Today there are 511 tools, made by hand. Your services' APIs have about 8,100 ca
 | --- | --- | --- |
 | How many | 511 | About 7,500, from ten services |
 | For an agent | The 511 follow their column. A new one is off, too | **Off, until you turn it on** |
-| On the CLI | Yes | **Only for an agent with a sign-in of its own.** Never for a sign-in that counts as you. The CLI's commands to find and call them come next |
+| On the CLI | Yes | **For an agent with its own sign-in or Unnamed on a Guarded machine.** Use `agent-tools find-tools <words>` and `agent-tools call-tool <name> --input <JSON>` |
 | Its answer | Checked by us | Passed on, without any secret |
 
-Agents still find a tool made by hand first.
+Agents still find a tool made by hand first. A sign-in that counts as you can't use API tools because they require permissions you can set for an agent.
 
 ## Off until you turn one on
 

@@ -69,9 +69,23 @@ async function choicesAfter(typed: string[]): Promise<Choice[] | "file"> {
   }
   const command = COMMANDS.find(({ name }) => name === first);
   if (command) {
-    const flags = command.flag
-      ? [{ flag: command.flag, description: "", values: "anything" as const }]
-      : [];
+    const flags = (command.flags ?? []).map((flag) => ({
+      flag,
+      description: "",
+      values:
+        flag === "out"
+          ? ("file" as const)
+          : flag === "stdout"
+            ? ("none" as const)
+            : ("anything" as const),
+    }));
+    if (first === "find-tools" || first === "call-tool") {
+      flags.push({
+        flag: "help",
+        description: "Everything about it",
+        values: "none",
+      });
+    }
     return afterFlags(typed.slice(1), flags);
   }
 
