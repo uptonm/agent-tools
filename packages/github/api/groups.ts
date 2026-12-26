@@ -35,7 +35,7 @@ export const groups: readonly ApiGroup[] = [
     label: "A repo's rules",
     careful: "Changes protection",
     mostIs: "ask",
-    note: "No Allow here. These calls can turn off what protects main.",
+    note: "These calls can turn off what protects main.",
   },
   {
     name: "github/releases",

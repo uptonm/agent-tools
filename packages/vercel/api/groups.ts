@@ -93,7 +93,7 @@ export const groups: readonly ApiGroup[] = [
     label: "Rules for AI through Vercel",
     careful: "Changes protection",
     mostIs: "ask",
-    note: "No Allow here. These calls can turn off what protects the AI gateway.",
+    note: "These calls can turn off what protects the AI gateway.",
   },
   {
     name: "vercel/marketplace",
