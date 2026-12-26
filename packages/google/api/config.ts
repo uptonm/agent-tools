@@ -23,12 +23,14 @@ export const config: ApiConfig = {
       reason: "A page token for listing later changes, not a secret.",
     },
   ],
-  readPosts: [
+  writeGets: [
     {
-      method: "POST",
-      path: "/drive/v3/files/{fileId}/download",
-      reason: "Starts a download of the file. It does not change the file.",
+      method: "GET",
+      path: "/drive/v3/files/generateIds",
+      reason: "Allocates IDs for later file creation or copying.",
     },
+  ],
+  readPosts: [
     {
       method: "POST",
       path: "/v4/spreadsheets/{spreadsheetId}:getByDataFilter",
