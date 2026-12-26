@@ -10,11 +10,18 @@ export interface Workers {
   start(job: Job, dispatch?: Dispatch): Promise<string>;
   /** Finds an existing worker by its start request. Does not start one. */
   find(
-    job: Pick<Job, "requestId" | "model" | "text" | "environment">,
+    job: Pick<
+      Job,
+      "requestId" | "model" | "text" | "environment" | "previousEnvironment"
+    >,
   ): Promise<string | undefined>;
   look(run: string): Promise<WorkerNow>;
   /** One that has ended goes on. Returns the turn started by this message. */
   write(run: string, text: string): Promise<string>;
+  /** A checkpoint request may steer a live turn even while the machine is cordoned. */
+  steer?(run: string, text: string, requestId: string): Promise<void>;
+  /** Resume the original thread with an idempotent message. */
+  resume?(run: string, text: string, requestId: string): Promise<void>;
   /** Twice does no harm. */
   stop(run: string): Promise<void>;
   /** What a worker can run on now, including requested IDs left out of the default list. */
@@ -40,6 +47,10 @@ export interface Job {
   readonly environment?: string;
   /** A saved run from before dispatch reservations can already have a thread on the primary. */
   readonly recoverPrimary?: true;
+  /** This work needs the always-on machine. */
+  readonly primaryOnly?: boolean;
+  /** Where the previous attempt ran, so a move is visible to the worker. */
+  readonly previousEnvironment?: string;
   /**
    * All that the worker gets. The first line is also its name where it runs.
    * It starts from the repo's default branch, so to go on with somebody's
@@ -77,6 +88,7 @@ export interface WorkerNow {
   readonly backAt?: Date;
   /** What the agent wrote last. It's never the user's word, whatever it says. */
   readonly lastMessage?: string;
+  readonly waitsInBackground?: boolean;
   /** The latest turn and the messages visible for it on the runner's one page. */
   readonly turn?: string;
   readonly messages?: readonly string[];

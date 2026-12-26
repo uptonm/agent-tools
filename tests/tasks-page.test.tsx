@@ -54,6 +54,7 @@ const EMPTY: Overview = {
   finishedUnavailable: false,
   heldPlans: new Set(),
   cordonedMachines: [],
+  capacityByMachine: [],
   plans: [],
   models: [],
   runs: [],

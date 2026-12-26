@@ -38,6 +38,30 @@ An unreachable linked worker or a temporarily unavailable model can leave a try 
 
 Build now, Spike now and Research now are planned controls. They must check the same cordon when they dispatch. Agent Tools scheduled and event dispatch is pending in [UPT-403](https://linear.app/uptonm/issue/UPT-403), and T3 Code's own scheduler is pending in [UPT-404](https://linear.app/uptonm/issue/UPT-404).
 
+## Queue machines and capacity
+
+The connected T3 Code environment is the primary machine. Set its capacity in **Tasks → Queue settings**. Open a linked destination in **Machines** and select **Register for queue work** to give it its own capacity. The form starts at 3. In a registered fleet, queue launches use those destinations by environment ID. The Machines and Tasks pages show the occupied places and capacity for each machine. A reachability check through T3 Code supplies online status; an unacknowledged start still occupies a place on its original machine.
+
+A linked Mac takes queue work only after you register it. Verify its worker access boundary before linking or registering it for queue work. That boundary can allow file access while keeping personal sign-ins, the keychain, browser sessions and devices at home out of reach.
+
+| Work | Eligible machine |
+| --- | --- |
+| Ordinary builds | Primary first, then a reachable registered destination with the repo, model, access and a free place |
+| Long suites and work that needs Home Connection or other local data | Primary only. Label the Linear task `heavy-suite`, `home-connection` or `primary-only` before approval |
+| Queue tasks requiring the always-on machine because of a schedule or event | Primary only, with `scheduled-run` or `event-run`. The actual scheduler integration is tracked separately |
+| A saved checkpoint or a start with an uncertain reply | Original machine and thread. It waits there until work can safely continue |
+| A new try after a confirmed failure | Any eligible destination for the task. If the machine changes, the new worker is told where to find existing work |
+
+Primary-only tasks get the first opportunity to start from the ready list. When the laptop is unreachable, eligible work goes to the primary up to its cap and the rest waits in Tasks. On return the queue fills free places normally. The owner's model order and usage limits still apply.
+
+## Drain a machine
+
+Before undocking, closing the lid or taking a worker laptop away, open **Machines**, choose the destination and press **Drain machine**. This cordons the machine first. Running queue workers are asked to push their branch, note their progress and report a checkpoint, then end their turn. Agent Tools verifies the pushed commit for a builder and keeps its original thread and worktree. Workers waiting for an answer remain visible.
+
+Wait for **Drained** before disconnecting. After five minutes, a drain with active work shows **Drain timed out** and the tasks still filling its places. The machine remains cordoned and the drain never force-stops a worker. When the machine is back online, press **Uncordon machine**. Checkpointed work resumes in its own thread when the machine has a free place. A proxy can use `machines_drain_machine` if the owner enables it. It starts Off.
+
+If the machine goes offline before a checkpoint, the queue stops sending new work there and keeps unresolved work on its original machine. It cannot save changes from a sleeping laptop. Automatic power and sleep detection requires a separate owner-approved integration. Drain covers queue workers. A machine's other T3 Code threads and PR watches still need to be checked before taking it offline.
+
 ## What can take T3 Code's place
 
 Whatever can do these five things. Only one part of the code knows T3 Code, and none of our work is kept there: no queue, tries, schedules, approvals or questions. The same test runs against T3 Code's part and against pretend workers that know nothing of it.

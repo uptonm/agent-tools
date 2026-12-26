@@ -148,7 +148,7 @@ export const LOOK_MS = 300_000;
 
 /** With these, a run isn't over. Only `waits` and `works` take a worker's place. */
 export const OPEN: readonly RunState[] = [
-  ...(["waits", "works", "asks", "handoff", "reported"] as const),
+  ...(["waits", "works", "asks", "handoff", "reported", "checkpoint"] as const),
   ...(["read", "merging", "landing", "merged", "reverting"] as const),
 ];
 

@@ -58,6 +58,7 @@ export interface Thread {
   readonly backAt?: Date;
   /** Markdown that an agent wrote. It may be from before the last thing that was sent. */
   readonly lastMessage?: string;
+  readonly waitsInBackground?: boolean;
   readonly turn?: string;
   readonly messages?: readonly string[];
   readonly incomplete?: boolean;
@@ -122,6 +123,7 @@ export async function readThread(
     : {
         state,
         ...said,
+        ...(thread.status === "waiting" && { waitsInBackground: true }),
         ...(turn && { turn }),
         ...(state === "done" && {
           messages: current.flatMap(({ text, textTruncated }) =>

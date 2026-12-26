@@ -125,7 +125,16 @@ export const tasks = pgTable(
  * Stop ends it.
  */
 export type RunState =
-  | ("waits" | "works" | "asks" | "handoff" | "reported" | "read" | "merging")
+  | (
+      | "waits"
+      | "works"
+      | "asks"
+      | "handoff"
+      | "reported"
+      | "checkpoint"
+      | "read"
+      | "merging"
+    )
   | ("landing" | "merged" | "reverting")
   | ("done" | "failed" | "stopped");
 
@@ -174,6 +183,13 @@ export const runs = pgTable(
     /** Which try of the task this is, from 1. */
     attempt: integer("attempt").notNull(),
     model: text("model").notNull(),
+    primaryOnly: boolean("primary_only").notNull().default(false),
+    checkpointAskedAt: time("checkpoint_asked_at"),
+    checkpointBranch: text("checkpoint_branch"),
+    checkpointCommit: text("checkpoint_commit"),
+    checkpointedAt: time("checkpointed_at"),
+    resumedAt: time("resumed_at"),
+    previousEnvironment: text("previous_environment"),
     /** Routing as picked for this run, including any raise from its worker. */
     routing: json("routing").$type<RunRouting>(),
     /** What the runner calls it. Only this table says it: never a caller, a page or an address. */

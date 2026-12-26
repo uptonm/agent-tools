@@ -18,6 +18,7 @@ import type { ReactNode } from "react";
 import { OneOf } from "../../../design/one-of";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
+import { availability } from "../../../machines/worker-machines";
 import type {
   FinishedPlan,
   Overview,
@@ -73,6 +74,7 @@ const STANDS: Record<Standing, string> = {
   starts: "Its worker starts",
   cordoned: "Waits for an eligible machine",
   retrying: "Waits to retry its worker",
+  checkpoint: "Checkpoint saved. Waits for its machine",
   works: "A worker is on it",
   handoff: "Changing builder",
   asks: "Its worker waits for your answer",
@@ -93,6 +95,7 @@ const ICONS: Record<Standing, ReactNode> = {
   starts: <StatusIcon status="progress" label="Starts" />,
   cordoned: <StatusIcon status="todo" label="Waits" />,
   retrying: <StatusIcon status="todo" label="Waits" />,
+  checkpoint: <StatusIcon status="todo" label="Checkpoint saved" />,
   works: <StatusIcon status="progress" label="Works" />,
   handoff: <StatusIcon status="progress" label="Changing builder" />,
   asks: <Icon name="user" size={16} color="var(--accent)" />,
@@ -220,7 +223,7 @@ function FirstLine({
   merges: number;
   children?: ReactNode;
 }) {
-  const { settings, isPaused, plans } = overview;
+  const { settings, isPaused, plans, capacityByMachine } = overview;
   const unavailable = !plans && settings.projects.length > 0;
   const [tone, icon, title] = isPaused
     ? ([
@@ -245,10 +248,20 @@ function FirstLine({
       <div className={styles.words}>
         <h2>{title}</h2>
         <p>
-          {busy} of {count(settings.workers, "worker")} busy,{" "}
+          {capacityByMachine.length === 0 && (
+            <>
+              {busy} of {count(settings.workers, "worker")} busy,{" "}
+            </>
+          )}
           {unavailable ? "Next unavailable" : `${next} in line`}, {checks} in
           review and checks, {merges} waiting for your merge
         </p>
+        {capacityByMachine.map((machine) => (
+          <p key={machine.id}>
+            <Name text={machine.name} /> · {machine.busy} of {machine.capacity}{" "}
+            busy · {availability(machine)}
+          </p>
+        ))}
       </div>
       {yours > 0 && <div className={styles.attention}>{children}</div>}
     </section>
@@ -355,6 +368,7 @@ function Settings({ overview, press }: { overview: Overview; press: Presses }) {
   return (
     <QueueCard
       workers={settings.workers}
+      usesFleet={overview.capacityByMachine.some((machine) => !machine.primary)}
       pools={pools}
       models={rows}
       usingPools={Boolean(settings.pools)}
@@ -452,7 +466,8 @@ function Now({
       state === "works" ||
       state === "handoff" ||
       state === "cordoned" ||
-      state === "retrying",
+      state === "retrying" ||
+      state === "checkpoint",
   );
   const busy = workers.filter(
     ({ state, holdsPlace }) =>

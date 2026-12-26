@@ -1,6 +1,6 @@
 import { definePlannedTool } from "@agent-tools/internal";
 import { z } from "zod";
-import { cordonPlan, environmentId, machineName } from "./cordon";
+import { cordonPlan, drainPlan, environmentId, machineName } from "./cordon";
 
 const setCordon = definePlannedTool(
   {
@@ -28,4 +28,21 @@ const setCordon = definePlannedTool(
   async ({ userId }) => userId,
 );
 
-export const machineTools = [setCordon] as const;
+const drain = definePlannedTool(
+  {
+    name: "machines_drain_machine",
+    title: "Drain a worker machine",
+    description:
+      "Cordon one machine, checkpoint its running queue workers and leave it cordoned.",
+    startsOff: true,
+    effect: "destructive",
+    careful: "Pauses running workers",
+    input: z.strictObject({ machine: machineName, environment: environmentId }),
+    action: ({ machine }) => `drain ${JSON.stringify(machine)}`,
+    plan: ({ machine, environment }, userId: string) =>
+      drainPlan(userId, machine, environment),
+  },
+  async ({ userId }) => userId,
+);
+
+export const machineTools = [setCordon, drain] as const;
