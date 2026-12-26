@@ -188,6 +188,65 @@ test("the owner says no", async () => {
   });
 });
 
+test("a delegated Ask runs once and both pages show who answered, when, and how", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const name = "Approval delegate";
+  const delegate = await approvalDelegate(stack, database, name);
+  const input = {
+    issue: "ENG-18",
+    body: "Use the metal bracket.\nKeep the old screws.",
+  };
+  const before = await countComments(input.issue);
+  const id = await agent.ask(COMMENT, input);
+  expect((await delegate(id, "yes")).isError).toBeFalsy();
+  const {
+    rows: [audit],
+  } = await database.query<{ answered_at: Date }>(
+    "select answered_at from approval_answers where user_id = $1 and item_id = $2",
+    [OWNER, id],
+  );
+  const at = audit?.answered_at.toISOString();
+  expect(at).toBeDefined();
+  expect(await agent.answer(id)).toMatchObject({
+    ok: true,
+    output: {
+      issue: { identifier: input.issue },
+      answeredForOwner: {
+        by: name,
+        at,
+        text: "Yes",
+        request: { id, call: { tool: COMMENT, input } },
+      },
+    },
+  });
+  expect(await countComments(input.issue)).toBe(before + 1);
+
+  const link = new RegExp(`<a[^>]*href="/approvals/${id}"[^>]*>.*?</a>`, "s");
+  const list = visible(await see(owner));
+  expect(list).toMatch(/>Decided[\s<]/);
+  const activity = visible(await see(owner, "/activity"));
+  for (const [page, byline] of [
+    [list, `Answered by ${name} for you`],
+    [activity, `${name} answered for you`],
+  ] as const) {
+    const row = page.match(link)?.[0] ?? "";
+    expect(row.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain(byline);
+    expect(row).toContain(`dateTime="${at}"`);
+    expect(row).toContain(">Yes<");
+    expect(row).not.toContain("You approved");
+  }
+  // The original call and the execution rows must credit the delegate as well.
+  expect(activity).not.toContain("You approved");
+
+  const page = visible(await see(owner, `/approvals/${id}`));
+  const words = page.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  expect(words).toContain(`Answered by ${name} for you`);
+  expect(page).toContain(`dateTime="${at}"`);
+  expect(page).toContain(">Yes<");
+  expect(words).not.toContain("You approved");
+});
+
 test("a mixed-case approval address shows the delegate and exact answer", async () => {
   const owner = clients.createBrowser(OWNER);
   const agent = await addAgent(["linear"]);

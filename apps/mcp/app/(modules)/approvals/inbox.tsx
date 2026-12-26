@@ -42,7 +42,7 @@ import { OneDecision } from "./decisions/one";
 import type { NotSaved } from "./decisions/outcome";
 import { AnsweredRow, OverRow, WaitingRow } from "./decisions/rows";
 import { OneUnreadable } from "./decisions/unreadable";
-import { DelegatedBy, Delegation } from "./delegation";
+import { DelegatedSummary, Delegation } from "./delegation";
 import styles from "./inbox.module.css";
 import { NoNotifications } from "./no-notifications";
 import { type NotRun, outcomeOf } from "./outcome";
@@ -245,7 +245,7 @@ export async function Inbox({
       return `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`;
     }
     const answer = byActivity.get(each.delegatedActivityId);
-    return answer ? <DelegatedBy answer={answer} /> : "Answered for you";
+    return answer ? <DelegatedSummary answer={answer} /> : "Answered for you";
   };
   const decidedRows = decided.map((item) =>
     "call" in item

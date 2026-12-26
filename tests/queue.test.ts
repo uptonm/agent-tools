@@ -3216,16 +3216,23 @@ test("what a worker writes is never a yes, and is shown as somebody else's words
 });
 
 /** What an agent reads in the list of all that waits, and in full, once the owner lets it. */
-async function toldOf(id = "") {
+async function toldOf(id = "", agent = muse) {
   await app.changePermissions(
-    ...([OWNER, muse] as const),
+    OWNER,
+    agent,
     { tool: "approvals_list_pending", setting: "allow" },
     { tool: "approvals_get_approval", setting: "allow" },
   );
-  const { pending } = ok(await asMuse("approvals_list_pending")) as {
+  const caller = await app.findAgent(OWNER, agent);
+  if (!caller) throw new Error("No agent");
+  const { pending } = ok(
+    await app.callTool(caller, "mcp", "approvals_list_pending", {}),
+  ) as {
     pending: Record<string, unknown>[];
   };
-  const { approval } = ok(await asMuse("approvals_get_approval", { id })) as {
+  const { approval } = ok(
+    await app.callTool(caller, "mcp", "approvals_get_approval", { id }),
+  ) as {
     approval: Record<string, unknown>;
   };
   // The list has looked at the specs on GitHub, and no other test here expects a copy of them.
@@ -10232,17 +10239,11 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   const [waitingPlan] = await waiting(START_PLAN);
   if (!waitingPlan) throw new Error("No plan to answer.");
   const { id } = waitingPlan;
-  const own = await toldOf(id);
   const delegate = await addAgent(database, "Akira");
-  for (const agent of [muse, delegate]) {
-    await app.changePermissions(
-      OWNER,
-      agent,
-      { tool: "approvals_get_approval", setting: "allow" },
-      { tool: "approvals_list_pending", setting: "allow" },
-      { tool: "approvals_answer", setting: "allow" },
-    );
-  }
+  const grant = (agent: string, setting: Setting) =>
+    app.changePermissions(OWNER, agent, { tool: "approvals_answer", setting });
+  await grant(delegate, "allow");
+  const own = await toldOf(id);
   const press = async (agent: string, seen: unknown, answer = {}) => {
     const caller = await app.findAgent(OWNER, agent);
     if (!caller) throw new Error("No agent");
@@ -10254,17 +10255,20 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
       ...answer,
     });
   };
+  await grant(muse, "allow");
   expect(await press(muse, own.seen)).toMatchObject({
     isError: true,
     text: expect.stringContaining("request you made yourself"),
   });
-  gate.description = "Use the new hinge.";
-  expect(await press(delegate, own.seen)).toMatchObject({
+  await grant(muse, "off");
+  const initial = await toldOf(id, delegate);
+  gate.description = "Use the new hinge.\nKeep the mounting plate.";
+  expect(await press(delegate, initial.seen)).toMatchObject({
     isError: true,
     text: expect.stringContaining("changed"),
   });
   expect(await statesOf()).toEqual([]);
-  const fresh = await toldOf(id);
+  const fresh = await toldOf(id, delegate);
   expect(fresh.offered).toMatchObject({ yes: true, no: true, answer: false });
   expect(
     await press(delegate, fresh.seen, {
@@ -10279,8 +10283,13 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   expect(await statesOf()).toEqual([]);
   expect((await press(delegate, fresh.seen)).isError).toBeFalsy();
   await settle();
+  expect(await press(delegate, fresh.seen)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("already decided"),
+  });
+  expect(await waiting(START_PLAN)).toEqual([]);
   const run = await runOf(gate);
-  expect(taskOf(run)).toContain("Use the new hinge.");
+  expect(taskOf(run)).toContain(gate.description);
   expect(run.text).toContain("“Akira” for the owner approved this task.");
   const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
   const [audit] = await delegatedAnswers(OWNER, id);
@@ -10293,20 +10302,26 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
     await worker(REPORT, {
       run: run.id,
       is: "question",
-      words: "Which bolts?",
+      words: "Which bolts?\nI can use the existing holes.",
     }),
   );
   const [question] = await waiting(RUN_ASKS);
   if (!question) throw new Error("No question from the worker.");
-  expect(
-    (await delegateDecision(question.id, "answer", "Use the longer bolts."))
-      .isError,
-  ).toBeFalsy();
-  const [delivered] = written(run.id);
-  expect(delivered).toContain(
-    "“Muse” for the owner answered:\n\nUse the longer bolts.",
-  );
-  expect(delivered).toContain("Which bolts?");
+  const reply = "Use the longer bolts.\nReuse the existing holes.";
+  const { seen } = await toldOf(question.id, delegate);
+  const response = await press(delegate, seen, {
+    id: question.id,
+    decision: "answer",
+    text: reply,
+  });
+  expect(response.isError).toBeFalsy();
+  await settle();
+  expect(await waiting(RUN_ASKS)).toEqual([]);
+  const deliveredMessages = written(run.id);
+  expect(deliveredMessages).toHaveLength(1);
+  const [delivered] = deliveredMessages;
+  expect(delivered).toContain(`“Akira” for the owner answered:\n\n${reply}`);
+  expect(delivered).toContain("Which bolts?\nI can use the existing holes.");
   expect(delivered).toContain(taskOf(run));
   expect(delivered).toContain(WORKER_RULES);
   commits[HEAD] = PASSED;
@@ -10314,6 +10329,50 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   expect(ok(ready)).toMatchObject({
     content: expect.stringContaining("You can merge your own pull request"),
   });
+
+  const { Inbox } = await import("../apps/mcp/app/(modules)/approvals/inbox");
+  const { CallRow } = await import(
+    "../apps/mcp/app/(modules)/activity/call-row"
+  );
+  const { listCalls } = await import("../apps/mcp/db/activity");
+  const render = async (node: Awaited<ReturnType<typeof Inbox>>) => {
+    const stream = await renderToReadableStream(node);
+    await stream.allReady;
+    return new Response(stream).text();
+  };
+  const html = await render(await Inbox({ userId: OWNER }));
+  expect(html).toMatch(/>Decided[\s<]/);
+  const [questionAudit] = await delegatedAnswers(OWNER, question.id);
+  const calls = await listCalls(OWNER);
+  for (const record of [audit, questionAudit]) {
+    if (!record) throw new Error("No delegated answer");
+    const row =
+      html.match(
+        new RegExp(
+          `<a[^>]*href="/approvals/${record.itemId}"[^>]*>.*?</a>`,
+          "s",
+        ),
+      )?.[0] ?? "";
+    expect(row).toContain("Answered by");
+    expect(row).toContain(">Akira<");
+    expect(row).toContain("for you");
+    expect(row).toContain(`dateTime="${record.answeredAt.toISOString()}"`);
+    expect(row.replace(/<!--.*?-->|<[^>]*>/gs, "")).toContain(record.answer);
+    expect(row).not.toMatch(/You (approved|wrote|started)/);
+
+    const call = calls.find(({ id }) => id === record.activityId);
+    if (!call) throw new Error("No Activity row");
+    const activity = await render(await CallRow({ call, answered: record }));
+    expect(activity).toContain(`href="/approvals/${record.itemId}"`);
+    expect(activity).toContain(`dateTime="${record.answeredAt.toISOString()}"`);
+    expect(activity.replace(/<!--.*?-->|<[^>]*>/gs, "")).toContain(
+      record.answer,
+    );
+    expect(activity.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain(
+      "Akira answered for you",
+    );
+    expect(activity).not.toMatch(/You (approved|wrote|started)/);
+  }
 });
 
 test("Activity identifies and links two different delegated plans with the same answer", async () => {
