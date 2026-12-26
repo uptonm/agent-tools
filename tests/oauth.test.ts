@@ -192,6 +192,15 @@ test("signing in needs the state this browser got, and gives tools only an acces
   expect(await errorOf(app.oauth.finish(USER, cloud, no))).toBe(
     "unauthorized: Example was not connected, because access was not allowed.",
   );
+  const otherRefusal = await startAt(cloud);
+  const unknown = new URLSearchParams({
+    error: "fake-secret-in-a-nonstandard-error",
+    error_description: "another fake secret",
+    state: otherRefusal.state,
+  });
+  expect(await errorOf(app.oauth.finish(USER, cloud, unknown))).toBe(
+    "unauthorized: Example was not connected, because access was not allowed.",
+  );
   expect(await countConnections()).toBe(0);
 
   await connect(cloud);

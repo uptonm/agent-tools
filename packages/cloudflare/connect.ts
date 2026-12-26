@@ -1,7 +1,7 @@
 import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
 import { type CloudflareClient, createCloudflareClient } from "./client";
 import { type Account, findAccount } from "./operations/accounts";
-import { ARTIFACT_SCOPES } from "./scopes";
+import { ARTIFACT_CLIENT_SETUP } from "./scopes";
 
 export const fields = {
   account: {
@@ -14,7 +14,7 @@ export const fields = {
     label: "Artifact token provisioning",
     kind: "switch",
     required: false,
-    help: `Add ${Object.values(ARTIFACT_SCOPES).join(", ")} to the OAuth client in Cloudflare, then turn this on and reconnect to grant them.`,
+    help: `${ARTIFACT_CLIENT_SETUP} Turn this on, save, and reconnect.`,
   },
 } as const;
 
