@@ -1,5 +1,5 @@
 import { ToolError } from "@agent-tools/internal";
-import { type Flag, flagsOf } from "../args";
+import { type Flag, flagsOf, readFlags } from "../args";
 import { COMMANDS, commandOf } from "../help";
 import {
   FLAGS,
@@ -19,7 +19,8 @@ const isShell = (name: string | undefined): name is Shell =>
   SHELLS.includes(name ?? "");
 
 /** `agent-tools completion <shell>`: a script for that shell to load. */
-export function completion([shell]: string[]): void {
+export function completion([shell, ...rest]: string[]): void {
+  readFlags(rest, {});
   if (!isShell(shell)) {
     throw new ToolError(
       "invalid_input",

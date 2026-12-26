@@ -1,6 +1,13 @@
 import type { CatalogTool } from "@agent-tools/internal";
 import { flagsOf, usageOf } from "./args";
-import { NAMES as HOME_CONNECTION } from "./home-connection/help";
+import {
+  NAMES as HOME_CONNECTION,
+  usage as homeUsage,
+  isCommand as isHomeCommand,
+} from "./home-connection/help";
+
+const AGENT_SIGN_IN =
+  "Use an agent's own sign-in or a machine sign-in that counts as Unnamed.";
 
 /** `linear_list_my_issues` becomes `linear` and `list-my-issues`. */
 export function commandOf(tool: CatalogTool): {
@@ -18,6 +25,7 @@ export const COMMANDS: {
   usage?: string;
   flags?: string[];
   text: string;
+  details?: string[];
 }[] = [
   {
     name: "agent",
@@ -27,23 +35,35 @@ export const COMMANDS: {
   },
   {
     name: "answer",
-    usage: "<request>",
+    usage: "<request> [--out <file>] [--stdout]",
+    flags: ["out", "stdout"],
     text: "Get the answer of a call that the owner had to approve first.",
   },
   {
     name: "find-tools",
     usage: "<words>",
     text: "Find tools an agent may use, including tools from a service's API.",
+    details: [
+      AGENT_SIGN_IN,
+      "Search with a description, a service, or an exact tool name.",
+    ],
   },
   {
     name: "call-tool",
     usage: "<name> --input <JSON|@file|-> [--out <file>] [--stdout]",
     flags: ["input", "out", "stdout"],
     text: "Call a tool by the name and input schema from find-tools.",
+    details: [
+      AGENT_SIGN_IN,
+      "Give --input a JSON object, @file to read a JSON file, or - to read stdin.",
+      'For a file input marked base64, use "@path" in the JSON to send a local file.',
+      "A returned file is saved in the current folder unless you use --out or --stdout.",
+      "If the owner has to approve the call, use agent-tools answer <request> to check again later.",
+    ],
   },
   {
     name: "login",
-    usage: "[--app <address>]",
+    usage: "[--app <address>] [--for home-connection]",
     flags: ["app"],
     text: "Sign this machine in. Its owner says on the page what the sign-in counts as.",
   },
@@ -65,6 +85,8 @@ export const COMMANDS: {
   },
   {
     name: "skill",
+    usage: "[--update]",
+    details: ["With --update, refresh the skill files already installed."],
     text: "Tell the coding agents on this machine that this CLI exists.",
   },
   { name: "status", text: "Check that each connector's saved keys work." },
@@ -76,15 +98,17 @@ export const COMMANDS: {
   { name: "who", text: "Say who a call from here is from." },
 ];
 
-export function commandHelp(name: string): string | undefined {
+export function commandHelp(name: string, action?: string): string | undefined {
+  if (name === "home-connection")
+    return homeUsage(action && isHomeCommand(action) ? action : undefined);
   const command = COMMANDS.find((command) => command.name === name);
   if (!command) return undefined;
-  const { usage, text } = command;
+  const { usage, text, details = [] } = command;
   return [
     `Usage: agent-tools ${name}${usage ? ` ${usage}` : ""}`,
-    "",
     text,
-  ].join("\n");
+    ...details,
+  ].join("\n\n");
 }
 
 const rows = (entries: [string, string][]) =>

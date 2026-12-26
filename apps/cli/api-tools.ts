@@ -9,9 +9,6 @@ import { callTool, findTools } from "./hosted-app";
 import { askPerson } from "./question";
 import { readLogin, type SavedLogin, signedOut } from "./saved-login";
 
-const SIGN_IN =
-  "Use an agent's own sign-in or a machine sign-in that counts as Unnamed.";
-
 function argsOf<Options extends NonNullable<ParseArgsConfig["options"]>>(
   argv: string[],
   options: Options,
@@ -30,16 +27,10 @@ async function loginForTools() {
 }
 
 export async function findFromCli(argv: string[]): Promise<void> {
-  const help = commandHelp("find-tools");
-  if (argv.includes("--help")) {
-    console.log(
-      `${help}\n\n${SIGN_IN}\nSearch with a description, a service, or an exact tool name.`,
-    );
-    return;
-  }
   const { positionals } = argsOf(argv, {});
   const query = positionals.join(" ").trim();
-  if (!query) throw new ToolError("invalid_input", help ?? "");
+  if (!query)
+    throw new ToolError("invalid_input", commandHelp("find-tools") ?? "");
   await printToolOutput(false, await findTools(await loginForTools(), query));
 }
 
@@ -100,20 +91,6 @@ async function withInputFiles(
 }
 
 export async function callFromSearch(argv: string[]): Promise<void> {
-  const help = commandHelp("call-tool");
-  if (argv.includes("--help")) {
-    console.log(
-      [
-        help,
-        SIGN_IN,
-        "Give --input a JSON object, @file to read a JSON file, or - to read stdin.",
-        'For a file input marked base64, use "@path" in the JSON to send a local file.',
-        "A returned file is saved in the current folder unless you use --out or --stdout.",
-        "If the owner has to approve the call, use agent-tools answer <request> to check again later.",
-      ].join("\n\n"),
-    );
-    return;
-  }
   const {
     positionals: [name, ...extra],
     values,
@@ -123,7 +100,7 @@ export async function callFromSearch(argv: string[]): Promise<void> {
     stdout: { type: "boolean" },
   });
   if (!name || extra.length > 0 || values.input === undefined) {
-    throw new ToolError("invalid_input", help ?? "");
+    throw new ToolError("invalid_input", commandHelp("call-tool") ?? "");
   }
   const saved = await loginForTools();
   const input = await withInputFiles(

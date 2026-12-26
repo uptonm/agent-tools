@@ -3,10 +3,16 @@ import { agent } from "./agent";
 import { isAgentToken } from "./agent-token";
 import { callFromSearch, findFromCli } from "./api-tools";
 import { answer, waitForApproval } from "./approval";
-import { parseFlags } from "./args";
+import { parseFlags, readFlags } from "./args";
 import { complete, completion } from "./completion";
 import { printToolOutput, readPiped } from "./files";
-import { commandOf, overview, serviceHelp, toolHelp } from "./help";
+import {
+  commandHelp,
+  commandOf,
+  overview,
+  serviceHelp,
+  toolHelp,
+} from "./help";
 import { callTool, getConnectorStatuses, getWho } from "./hosted-app";
 import { login } from "./login";
 import { callMachineTool, machineCatalog } from "./machine-tools";
@@ -105,31 +111,43 @@ async function withUnnamedsPage(
 export async function run(given: string[]): Promise<void> {
   // First of all: from here on, a call that names an agent only ever gets that agent's own sign-in.
   const argv = takeNamedAgent(given);
-  // A name that's set but can't be one ends every command here, also one that needs no sign-in.
-  namedAgent();
   const [service, action, ...flags] = argv;
-  // Not `complete`: it gets the words of a command that's half typed, and sends nothing as anybody.
+  const args = argv.slice(1);
+  // The completion protocol receives the literal words of a command being typed.
   if (service !== "complete") refuseLateName(argv);
-  if (service === "login") return login(argv.slice(1));
-  if (service === "agent") return agent(argv.slice(1));
-  if (service === "who") return who();
-  if (service === "find-tools") return findFromCli(argv.slice(1));
-  if (service === "call-tool") return callFromSearch(argv.slice(1));
-  if (service === "answer") return answerLater(argv.slice(1));
+  const command = service === "--version" ? "version" : service;
+  if (command && args.includes("--help")) {
+    const help = commandHelp(command, action);
+    if (help) return console.log(help);
+  }
+  // An invalid agent name must never let a call fall through to the owner's sign-in.
+  namedAgent();
+  if (service === "login") return login(args);
+  if (service === "agent") return agent(args);
+  if (service === "who") {
+    readFlags(args, {});
+    return who();
+  }
+  if (service === "find-tools") return findFromCli(args);
+  if (service === "call-tool") return callFromSearch(args);
+  if (service === "answer") return answerLater(args);
   if (service === "serve") {
     // Loaded only here: it holds every connector for the devices at home, and doubles the time to start.
     const { serve } = await import("./serve");
-    return serve(argv.slice(1));
+    return serve(args);
   }
   if (service === "home-connection") {
     const { homeConnection } = await import("./home-connection");
-    return homeConnection(argv.slice(1));
+    return homeConnection(args);
   }
-  if (service === "completion") return completion(argv.slice(1));
-  if (service === "complete") return complete(argv.slice(1));
-  if (service === "skill") return skill(argv.slice(1));
-  if (service === "upgrade") return upgrade();
-  if (service === "version" || service === "--version") return version();
+  if (service === "completion") return completion(args);
+  if (service === "complete") return complete(args);
+  if (service === "skill") return skill(args);
+  if (command === "upgrade" || command === "version") {
+    readFlags(args, {});
+    return command === "upgrade" ? upgrade() : version();
+  }
+  if (command === "status") readFlags(args, {});
 
   const find = (tools: CatalogTool[]) =>
     tools.find((tool) => {
