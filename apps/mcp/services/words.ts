@@ -20,6 +20,7 @@ const PAST = new Map([
   ["modify", "changed"],
   ["notify", "notified"],
   ["power cycle", "power cycled"],
+  ["read", "read"],
   ["run", "ran"],
   ["seek", "jumped in"],
   ["send", "sent"],
@@ -44,11 +45,15 @@ const spelled = (name: string) =>
 /** A tool's name without its service. */
 const shortName = (service: Name, tool: string) => {
   const start = `${service}_`;
-  return tool.startsWith(start) ? tool.slice(start.length) : tool;
+  if (tool.startsWith(start)) return tool.slice(start.length);
+  return namedTool(service, tool)?.title?.replaceAll(" ", "_") ?? tool;
 };
 
 const toolboxOf = (service: Name) =>
   toolboxes.find((each) => each.service === service);
+
+const namedTool = (service: Name, tool: string) =>
+  toolboxOf(service)?.tools.find(({ name }) => name === tool);
 
 const labelOf = (service: Name) => toolboxOf(service)?.label ?? service;
 
@@ -76,6 +81,6 @@ export function deedOf(service: Name, tool: string) {
 /** What the tool calls itself, otherwise "google_gmail_delete_filter" as "Delete Gmail filter". */
 export function titleOf(service: Name, tool: string): string {
   const { verb, what } = deedOf(service, tool);
-  const own = toolboxOf(service)?.tools.find(({ name }) => name === tool);
+  const own = namedTool(service, tool);
   return own?.title ?? capitalized(`${verb} ${what}`);
 }

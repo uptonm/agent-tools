@@ -99,14 +99,15 @@ test("without a setting, every tool is off, also of a connector that came later"
 });
 
 test.each([...SETTINGS])(
-  "a column on %p is %p for each of its tools, whatever they do, and for nothing else",
+  "a column on %p is %p for the tools that follow it",
   (setting, verdict) => {
     for (const { id, tools } of connectors.flatMap(partsOf)) {
       for (const column of ["reads", "writes"] as const) {
         const agent = agentWith(change(NOTHING, { part: id, column, setting }));
         const its = tools.filter((tool) => columnOf(tool) === column);
         for (const { connector, tool } of everyTool) {
-          const expected = its.includes(tool) ? verdict : "refuse";
+          const expected =
+            its.includes(tool) && !tool.startsOff ? verdict : "refuse";
           const answer = mayCall(agent, connector, tool);
           expect([tool.name, answer]).toEqual([tool.name, expected]);
         }
@@ -180,7 +181,8 @@ test("a write tells what's there only to an agent that every read next to it ans
     );
     const write = tools.find(({ effect }) => effect !== "read");
     const reads = tools.filter(({ effect }) => effect === "read");
-    if (!connector || !write) throw new Error(`${id} has no write.`);
+    if (!connector) throw new Error(`${id} has no connector.`);
+    if (!write) continue;
     const hears = (...changes: Change[]) =>
       mayHear(agentWith(change(NOTHING, ...changes)), connector, write);
     const at = (column: Column, setting: Setting) =>
@@ -213,8 +215,7 @@ test("a connector without a default doesn't build, and neither does a change wit
     action: () => "do something",
     run: async () => ({}),
   });
-  // @ts-expect-error: only a change has them.
-  defineTool({
+  const read = defineTool({
     name: "linear_peek",
     description: "",
     effect: "read",
@@ -222,6 +223,7 @@ test("a connector without a default doesn't build, and neither does a change wit
     input: z.strictObject({}),
     run: async () => ({}),
   });
+  expect(read.careful).toBe("Shows a lot");
 });
 
 test("every tool belongs to one connector, and only Google counts as three", () => {
@@ -416,12 +418,13 @@ test("what a connector names to start on Ask is a change that it has", () => {
   }
 });
 
-test("a look has no careful words, and every change says what it does", () => {
+test("a read has no action or preview, and every change says what it does", () => {
   const looks = catalog.filter(({ effect }) => effect === "read");
   expect(looks.length).toBeGreaterThan(100);
-  for (const { name, careful, hasPreview, actionOf } of looks) {
-    expect({ name, careful, hasPreview, actionOf }).toEqual({
-      ...{ name, careful: undefined, hasPreview: false },
+  for (const { name, hasPreview, actionOf } of looks) {
+    expect({ name, hasPreview, actionOf }).toEqual({
+      name,
+      hasPreview: false,
       actionOf: undefined,
     });
   }

@@ -20,8 +20,8 @@ import { FAKE_BOT_TOKEN, FAKE_GUILD } from "./fake-discord";
 import { startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
 import { connectAs } from "./mcp-caller";
 
-// A connector without tools, which only the site itself uses. T3 Code is one.
-// The pages run in this process, on a real Postgres.
+// T3 Code's hosted sign-in still backs the queue. The usage tool has its own
+// permission and reaches a local cache through Home Connection.
 
 const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
 
@@ -138,13 +138,14 @@ test("only one without tools says what it's for instead", () => {
       tools.length === 0,
     ]);
   }
-  expect(t3Code.onlyFor).toBe("the queue");
+  expect(t3Code.onlyFor).toBeUndefined();
 });
 
-test("no agent can be allowed to use it, whatever is set", async () => {
-  expect(app.toolboxes.map(({ service }) => service)).not.toContain("t3-code");
+test("the T3 usage read is offered in permissions and starts Off in every preset", async () => {
+  expect(app.toolboxes.map(({ service }) => service)).toContain("t3-code");
   for (const { permissions } of app.firstPresets()) {
-    expect([...permissions.columns.keys()]).not.toContain("t3-code");
+    expect(permissions.columns.get("t3-code")?.reads ?? "off").toBe("off");
+    expect(permissions.tools.has("t3_usage_limits")).toBe(false);
   }
   // Both are connected, or an agent's page would leave them out anyway.
   await app.connectDiscord();
@@ -162,43 +163,36 @@ test("no agent can be allowed to use it, whatever is set", async () => {
   for (const page of pages) {
     const text = await render(page);
     expect(text).toContain("Discord");
-    expect(text).not.toContain("T3 Code");
+    expect(text).toContain("T3 Code");
   }
 });
 
-test("its pages say that no agent can use it, before and after it's connected", async () => {
+test("its pages describe the usage read and the queue's sign-in", async () => {
   await addAgent(database, "Muse");
   expect(
     await render(app.Add({ searchParams: Promise.resolve({ q: "t3" }) })),
   ).toContain("|T3 Code|Starts agents on your machine.|");
   const before = await showOne("t3-code");
-  expect(before).toContain(
-    "|Who may use it|Only for the queue. No agent can use it.|",
-  );
-  expect(before).not.toContain("What agents can do");
+  expect(before).toContain("See how much of each plan is left");
   expect(before).toContain("Pick Auto.");
   expect(before).toContain("a worker could merge too");
   expect(before).toContain("without asking you");
 
   await app.connectT3Code(fake.signIn());
   const after = await showOne("t3-code");
-  expect(after).toContain(
-    "|Who may use it|Only for the queue. No agent can use it.|",
-  );
+  expect(after).toContain("Who may use it");
   expect(after).toContain("|workshop|");
-  expect(after).not.toContain("Last used");
-  expect(after).not.toContain("Muse");
+  expect(after).toContain("Muse");
+  expect(after).toContain("1 new, off");
 });
 
-test("the list says who uses it, and nothing about calls that Activity doesn't have", async () => {
+test("the list shows T3 Code as an agent connector", async () => {
   await app.connectDiscord();
   await app.connectT3Code(fake.signIn());
   const text = await render(app.Connectors({ searchParams }));
   expect(text).toContain("|T3 Code|");
-  expect(text).toContain("|Only the queue|");
-  // Only Discord's row still says it. On a phone, that one has a warning
-  // there, because nothing answers for Discord here.
-  expect(text.match(/Not lately/g)).toHaveLength(1);
+  expect(text).not.toContain("|Only the queue|");
+  expect(text).toContain("Not lately");
   expect(text).toMatch(/\|(No agents|\d+ agents?)\|/);
 });
 

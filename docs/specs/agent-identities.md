@@ -32,7 +32,7 @@ Every connector can read and change things. Agent Tools stands between your agen
 - **Each tool can have its own.** An arrow opens the connector and shows every tool it has, each with its own Off, Ask and Allow.
 - **A tool you set there is custom, and stays that way** when you change its column. The closed row says how many are, such as "2 custom", so nothing is hidden behind the arrow. **Reset** lets a tool follow its column again, and **Reset all** does that for all of them.
 - **Off has to feel like off.** Custom tools can still be on while their column is off, because "all off except this one" is useful. The row then isn't gray, and says "2 still on" in the color of a warning, also while it's closed. In the open row, one press turns them off too. They stay off if you turn the column on again.
-- **A new tool of a connector follows its column.** An API tool never does: it stays Off until you turn it on.
+- **A new tool of a connector follows its column.** API tools, the two that read Approvals and T3 Code's cached usage read start Off until you turn each one on.
 
 ### Which repos they reach
 
@@ -130,6 +130,6 @@ One of your agents can look after the others for you, such as Akira, which check
 - **No agent gets more through another than it has itself.** What another agent can have written waits for your yes in Agent Tools, or the agent that reads it asks you. Only you can make an exception, on Allow, and the row says what it means. There are two: on Allow for Writes in T3 Code, an agent can start others there, and those can do what you can on that machine. On Allow for Reads in Approvals, an agent reads all that waits for you: see [below](#an-agent-that-reads-approvals). No preset comes with either.
 - A change counts from the agent's next call. Requests it may no longer make are cancelled.
 - A new connector is off for every agent that's already in, until you turn it on.
-- When a connector gets a new tool, that follows its column: Reads or Writes, as you set it.
+- A new tool starts with the default described in [What an agent may do](#what-an-agent-may-do).
 - A disconnected agent stays out. If you let it back in, it starts over with a preset.
 - Activity keeps every call that an agent or a machine makes: who, through MCP or the CLI, which tool, and what came of it. Secrets are never in it.
