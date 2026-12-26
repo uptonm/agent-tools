@@ -116,7 +116,11 @@ export interface ApiConnector {
   readonly update: number;
   readonly scopes?: readonly string[];
   send(request: ApiRequest, context: ToolContext): Promise<ApiReply>;
-  own?(request: ApiRequest, context: ToolContext): Promise<boolean>;
+  own?(
+    request: ApiRequest,
+    context: ToolContext,
+    effect: ToolEffect,
+  ): Promise<boolean>;
   secretField?(path: string, name: string, call?: ApiCall): boolean;
   answerField?(
     call: ApiCall,
