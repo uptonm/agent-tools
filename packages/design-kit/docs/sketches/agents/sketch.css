@@ -226,10 +226,10 @@ body {
   padding: var(--space-4) var(--space-8);
 }
 .service-grid {
-  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(76px, 0.62fr));
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(116px, 0.62fr));
 }
 .tool-grid {
-  grid-template-columns: minmax(0, 1fr) minmax(76px, 0.54fr);
+  grid-template-columns: minmax(0, 1fr) minmax(116px, 0.54fr);
 }
 .service-grid .ls-btn {
   justify-content: start;
@@ -270,7 +270,7 @@ body {
   white-space: nowrap;
 }
 
-@media (width <= 860px) {
+@media (width <= 1120px) {
   .permission-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -364,5 +364,156 @@ body {
   }
   .service-line {
     min-height: var(--touch);
+  }
+}
+
+.sketch {
+  --sidebar-width: 192px;
+}
+
+.sketch :is(.ls-btn, .ls-segment) {
+  border-radius: var(--radius-8);
+}
+.sketch .ls-segment {
+  justify-self: start;
+  width: max-content;
+  max-width: 100%;
+}
+.sketch .ls-segment button {
+  justify-content: center;
+  border-radius: var(--radius-6);
+  padding-inline: var(--space-6);
+}
+.sketch .ls-segment button[aria-checked="true"] {
+  color: var(--link);
+  background: var(--info-tint);
+}
+
+.waiting {
+  padding: var(--space-4) var(--space-8);
+}
+.waiting h2 {
+  margin-bottom: var(--space-4);
+}
+
+.permission-head,
+.compact-row.permission-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.1fr) minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(
+      95px,
+      0.7fr
+    ) 76px;
+  gap: var(--space-12);
+  padding-inline: var(--space-12);
+}
+.permission-head {
+  padding-block: var(--space-6);
+  border-bottom: var(--hairline) solid var(--border);
+}
+.permission-row .state {
+  justify-self: start;
+}
+.permission-summary {
+  display: contents;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+.mobile-label {
+  display: none;
+}
+.preset-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 125px;
+  padding: var(--space-4) var(--space-8);
+}
+.preset-picker > :last-child {
+  width: 100%;
+}
+
+@media (width > 768px) {
+  .waiting {
+    display: grid;
+    grid-template-columns: 142px minmax(0, 1fr);
+    align-items: center;
+  }
+  .waiting h2 {
+    margin-bottom: 0;
+  }
+}
+
+@media (width <= 768px) {
+  .permission-head {
+    display: none;
+  }
+  .compact-row.permission-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--space-2) var(--space-8);
+    padding-inline: var(--space-8);
+  }
+  .permission-row .state {
+    justify-self: end;
+  }
+  .permission-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-8);
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .mobile-label {
+    display: inline;
+    color: var(--text-muted);
+  }
+  .waiting .compact-row {
+    min-height: 44px;
+    padding-block: var(--space-4);
+  }
+  .service-grid {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--space-6);
+  }
+  .service-grid.column-labels {
+    padding-block: var(--space-4);
+  }
+  .permission-choice > .mobile-label {
+    display: none;
+  }
+  .service-grid.column-labels,
+  .service-grid.service-line {
+    grid-template-columns: minmax(0, 1fr) repeat(2, 112px);
+  }
+  .service-grid .ls-btn {
+    padding-inline: var(--space-4);
+  }
+  .service-grid .ls-btn > svg {
+    display: none;
+  }
+  .sketch .ls-segment {
+    width: 100%;
+  }
+  .sketch .ls-segment button {
+    min-width: 0;
+    flex: 1;
+    white-space: nowrap;
+    padding-inline: var(--space-2);
+  }
+  .tool-grid {
+    grid-template-columns: minmax(0, 1fr) 112px;
+  }
+}
+
+@media (width < 350px) {
+  .service-grid.column-labels {
+    display: none;
+  }
+  .service-grid.service-line {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .service-grid.service-line > .ls-btn {
+    grid-column: 1 / -1;
+  }
+  .permission-choice > .mobile-label {
+    display: block;
+    margin-bottom: var(--space-4);
+    font: var(--text-caption);
   }
 }

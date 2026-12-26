@@ -12,6 +12,7 @@ import {
   InlineAlert,
   InlineCode,
   PageHeader,
+  SegmentedControl,
   Select,
   Sidebar,
   SkeletonRows,
@@ -26,7 +27,8 @@ type Agent = {
   name: string;
   returnsTo: string;
   state: string;
-  access: string;
+  access?: string;
+  permissions?: { reads: string; writes: string };
 };
 
 const waiting: Agent = {
@@ -42,14 +44,14 @@ const allowed: Agent[] = [
     name: "ChatGPT",
     returnsTo: "https://chatgpt.com/connector/oauth/callback",
     state: "Used 12m ago",
-    access: "Reads 12 Allow · Writes 2 Allow, 10 Ask",
+    permissions: { reads: "12 Allow", writes: "2 Allow, 10 Ask" },
   },
   {
     id: "muse",
     name: "Muse",
     returnsTo: "https://muse.example.com/oauth/agent-tools/callback",
     state: "Used 2h ago",
-    access: "Reads 8 Allow · Writes 5 Ask",
+    permissions: { reads: "8 Allow", writes: "5 Ask" },
   },
   {
     id: "calendar",
@@ -57,21 +59,42 @@ const allowed: Agent[] = [
     returnsTo:
       "https://calendar.example.com/integrations/agent-tools/oauth/callback",
     state: "Never used",
-    access: "Reads 4 Allow · Writes Off",
+    permissions: { reads: "4 Allow", writes: "Off" },
   },
   {
     id: "projects",
     name: "Project assistant",
     returnsTo: "https://projects.example.com/oauth/callback",
     state: "Used yesterday",
-    access: "Reads 6 Allow · Writes 1 Allow, 4 Ask",
+    permissions: { reads: "6 Allow", writes: "1 Allow, 4 Ask" },
   },
   {
     id: "notes",
     name: "Notes assistant",
     returnsTo: "https://notes.example.com/oauth/callback",
     state: "Used Dec 23",
-    access: "Reads 9 Allow · Writes Off",
+    permissions: { reads: "9 Allow", writes: "Off" },
+  },
+  {
+    id: "research",
+    name: "Research assistant",
+    returnsTo: "https://research.example.com/oauth/callback",
+    state: "Used 3h ago",
+    permissions: { reads: "7 Allow, 2 Off", writes: "Off" },
+  },
+  {
+    id: "inbox",
+    name: "Inbox assistant",
+    returnsTo: "https://mail.example.com/oauth/callback",
+    state: "Used 4h ago",
+    permissions: { reads: "5 Allow", writes: "2 Ask, 3 Off" },
+  },
+  {
+    id: "build",
+    name: "Build assistant",
+    returnsTo: "https://build.example.com/oauth/callback",
+    state: "Used yesterday",
+    permissions: { reads: "10 Allow", writes: "3 Allow, 2 Ask" },
   },
 ];
 const disconnected: Agent = {
@@ -138,7 +161,7 @@ function Progress({ complete, total }: { complete: number; total: number }) {
 }
 
 const agents = [waiting, ...allowed, disconnected];
-const settings = ["Off", "Ask", "Allow"];
+const settings = ["Allow", "Ask", "Off"];
 const services = [
   {
     name: "Google Calendar",
@@ -149,6 +172,9 @@ const services = [
       { name: "List events", column: "Reads", setting: "Allow" },
       { name: "Create an event", column: "Writes", setting: "Ask" },
       { name: "Delete an event", column: "Writes", setting: "Off" },
+      { name: "Find a calendar", column: "Reads", setting: "Allow" },
+      { name: "Check availability", column: "Reads", setting: "Allow" },
+      { name: "Update an event", column: "Writes", setting: "Ask" },
     ],
   },
   {
@@ -181,6 +207,26 @@ const services = [
       { name: "Start a task", column: "Writes", setting: "Off" },
     ],
   },
+  {
+    name: "Gmail",
+    icon: "inbox",
+    reads: "Allow",
+    writes: "Off",
+    tools: [
+      { name: "Find mail", column: "Reads", setting: "Allow" },
+      { name: "Send mail", column: "Writes", setting: "Off" },
+    ],
+  },
+  {
+    name: "Google Drive",
+    icon: "file",
+    reads: "Allow",
+    writes: "Ask",
+    tools: [
+      { name: "List files", column: "Reads", setting: "Allow" },
+      { name: "Share a file", column: "Writes", setting: "Ask" },
+    ],
+  },
 ];
 const linkTo = (id: string) => `#/${id}`;
 
@@ -188,18 +234,32 @@ function CompactRow({
   id,
   name,
   access,
+  permissions,
   state,
   action,
 }: Pick<Agent, "id" | "name" | "state"> & {
   access?: string;
+  permissions?: Agent["permissions"];
   action?: ReactNode;
 }) {
   return (
-    <li className="compact-row">
+    <li className={`compact-row ${permissions ? "permission-row" : ""}`}>
       <a className="agent-link" href={linkTo(id)}>
         <span className="own-name whole">{name}</span>
       </a>
       {access && <span className="access">{access}</span>}
+      {permissions && (
+        <div className="permission-summary">
+          <span>
+            <span className="mobile-label">Reads </span>
+            {permissions.reads}
+          </span>
+          <span>
+            <span className="mobile-label">Writes </span>
+            {permissions.writes}
+          </span>
+        </div>
+      )}
       <span className="state" aria-live="polite">
         {state}
       </span>
@@ -291,14 +351,22 @@ function Permissions({ startOff = false }: { startOff?: boolean }) {
               >
                 {item.name}
               </Button>
-              <Select
-                options={settings}
-                defaultValue={startOff ? "Off" : item.reads}
-              />
-              <Select
-                options={settings}
-                defaultValue={startOff ? "Off" : item.writes}
-              />
+              <div className="permission-choice">
+                <span className="mobile-label">Reads</span>
+                <SegmentedControl
+                  label={`${item.name} reads`}
+                  options={settings}
+                  defaultValue={startOff ? "Off" : item.reads}
+                />
+              </div>
+              <div className="permission-choice">
+                <span className="mobile-label">Writes</span>
+                <SegmentedControl
+                  label={`${item.name} writes`}
+                  options={settings}
+                  defaultValue={startOff ? "Off" : item.writes}
+                />
+              </div>
             </div>
           ))}
         </Card>
@@ -317,7 +385,8 @@ function Permissions({ startOff = false }: { startOff?: boolean }) {
                   {item.name}
                   <small>{item.column}</small>
                 </span>
-                <Select
+                <SegmentedControl
+                  label={item.name}
                   options={settings}
                   defaultValue={startOff ? "Off" : item.setting}
                 />
@@ -349,7 +418,7 @@ export function Sketch() {
   const [approvedWaiting, setApprovedWaiting] = useState(false);
   const waitingWithAccess = {
     ...waiting,
-    access: "Reads Off · Writes Off",
+    permissions: { reads: "Off", writes: "Off" },
     state: "Never used",
   };
   const available = approvedWaiting ? [waitingWithAccess, ...allowed] : allowed;
@@ -521,6 +590,13 @@ export function Sketch() {
                     </span>
                   </div>
                   <Card flush>
+                    <div className="permission-head column-labels">
+                      <span>Agent</span>
+                      <span>Reads</span>
+                      <span>Writes</span>
+                      <span>Last used / state</span>
+                      <span />
+                    </div>
                     <ul className="rows">
                       {connected.map((agent) => (
                         <CompactRow
@@ -611,9 +687,7 @@ export function Sketch() {
                 <section className="preset-picker">
                   <div>
                     <h2>Preset</h2>
-                    <p className="subtle">
-                      Copy a starting set of permissions.
-                    </p>
+                    <p className="subtle">Copies its permissions.</p>
                   </div>
                   <Select
                     options={["Custom", ...presets.map(({ name }) => name)]}

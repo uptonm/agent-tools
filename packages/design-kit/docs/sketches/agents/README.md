@@ -1,6 +1,6 @@
 # Agents, sketched
 
-[UPT-355](https://linear.app/uptonm/issue/UPT-355/agents-page-looks-as-good-as-tasks) uses Tasks B as its reference. The roster shows waiting, allowed, disconnected, and failed sign-ins in compact groups. Open a row for permission settings or connection diagnostics. Presets and connection instructions are under Setup.
+[UPT-355](https://linear.app/uptonm/issue/UPT-355/agents-page-looks-as-good-as-tasks) uses Tasks B as its reference. The roster aligns Reads, Writes, and last use on desktop. The detail page uses Allow, Ask, and Off segments for service defaults and tool overrides. The roster shows waiting, allowed, disconnected, and failed sign-ins in compact groups. Open a row for permission settings or connection diagnostics. Presets and connection instructions are under Setup.
 
 A row’s Pause or Resume button changes just that agent. Pause all temporarily blocks the row controls. Resuming all restores each agent’s own setting. T3 workers use machine access through the queue and keep running during either pause.
 
