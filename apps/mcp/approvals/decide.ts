@@ -40,13 +40,15 @@ export interface Description extends CallSummary {
 }
 
 async function describe(
-  { id, input, question }: SavedRequest,
+  { id, input, question, workerRunId }: SavedRequest,
   found: Allowed,
 ): Promise<Description> {
   const summary = await describeCall(found.caller, found, input, id);
-  const seen = createHash("sha256")
-    .update(JSON.stringify([found.tool.name, input, summary, question]))
-    .digest("hex");
+  const parts = [found.tool.name, input, summary, question];
+  if (workerRunId && WORKER_SPEC_TOOLS.includes(found.tool.name)) {
+    parts.push(workerRunId);
+  }
+  const seen = createHash("sha256").update(JSON.stringify(parts)).digest("hex");
   return { ...summary, seen };
 }
 

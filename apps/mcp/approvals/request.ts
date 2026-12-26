@@ -104,11 +104,7 @@ export async function requestApproval(
     connection,
   };
   const same = await findRequestFor(call);
-  if (same) {
-    return workerRunId && same.status === "waiting"
-      ? save(call, toolbox)
-      : toAnswer(same);
-  }
+  if (same) return toAnswer(same);
   // A part of Agent Tools itself has no keys that could be missing.
   if (!isOwn(toolbox)) {
     const { service, fields } = toolbox;

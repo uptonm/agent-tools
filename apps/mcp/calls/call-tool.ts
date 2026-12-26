@@ -151,7 +151,10 @@ export async function callTool(
         typeof run === "string"
           ? await workerRunFor(worker.userId, worker.agentId, run)
           : undefined;
-      if (isStopped(caller) && workerRun?.state === "waits") {
+      if (
+        workerRun?.state === "waits" &&
+        (isStopped(caller) || permission === "ask")
+      ) {
         throw new ToolError("upstream", START_PENDING);
       }
       const workerRunId =

@@ -14,6 +14,7 @@ import { countWeek } from "../../../../db/activity";
 import { isCliClient, listAgents } from "../../../../db/agents";
 import { readPause } from "../../../../db/pause";
 import { listPresets } from "../../../../db/presets";
+import { isCliPlace } from "../../../../db/sign-ins";
 import { Choice } from "../../../../design/choice";
 import { Page, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
@@ -192,6 +193,8 @@ async function Allowed({
     ),
   ]);
   const isPaused = pausedSince !== undefined || pausedAt !== null;
+  const workerCanCall =
+    pausedSince === undefined && pausedAt !== null && isCliPlace(returnsTo);
   const apiItems = await Promise.all(
     entries.map(async ({ connector }) => {
       const loaded = await loadApi(connector)?.catch(() => undefined);
@@ -243,9 +246,11 @@ async function Allowed({
             <Section
               title="What it may do"
               description={
-                isPaused
-                  ? "You can change it now. It counts once you resume."
-                  : "A change counts from its next call."
+                workerCanCall
+                  ? "Permission changes apply on the next queue worker call from this sign-in, even during the pause."
+                  : isPaused
+                    ? "You can change it now. It counts once you resume."
+                    : "A change counts from its next call."
               }
             >
               <Legend />

@@ -20,7 +20,6 @@ import {
   inArray,
   isNotNull,
   isNull,
-  not,
   notExists,
   or,
   type SQL,
@@ -161,7 +160,6 @@ type ComparedCall = Pick<
 async function findSame(
   database: Pick<ReturnType<typeof db>, "select">,
   call: ComparedCall,
-  retryWorker = false,
 ) {
   const { userId, agentId, tool, workerRunId } = call;
   // Queue writes already include the run in the digest, even before workerRunId existed.
@@ -180,16 +178,7 @@ async function findSame(
         eq(approvals.agentId, agentId),
         eq(approvals.digest, digestOf(call)),
         scope
-          ? or(
-              eq(approvals.workerRunId, scope),
-              retryWorker
-                ? and(
-                    isWaiting,
-                    isNotNull(approvals.workerRunId),
-                    not(liveWorkerRun(userId, agentId, approvals.workerRunId)),
-                  )
-                : undefined,
-            )
+          ? eq(approvals.workerRunId, scope)
           : comparesRun
             ? isNull(approvals.workerRunId)
             : undefined,
@@ -197,12 +186,7 @@ async function findSame(
         gt(approvals.changedAt, ago(HOURS_KEPT, "hours")),
       ),
     )
-    .orderBy(
-      ...(scope
-        ? [desc(sql<boolean>`${approvals.workerRunId} = ${scope}::uuid`)]
-        : []),
-      desc(approvals.createdAt),
-    )
+    .orderBy(desc(approvals.createdAt))
     .limit(1);
   return same;
 }
@@ -214,17 +198,19 @@ async function bindWorkerRun(
   same: SameRequest & { workerRunId: string | null },
 ) {
   const { userId, agentId, tool, workerRunId } = call;
-  if (!workerRunId || same.workerRunId === workerRunId) return;
-  const match = WORKER_RUN_TOOLS.includes(tool)
-    ? isNull(approvals.workerRunId)
-    : isWaiting;
+  if (
+    !workerRunId ||
+    same.workerRunId !== null ||
+    !WORKER_RUN_TOOLS.includes(tool)
+  )
+    return;
   await database
     .update(approvals)
     .set({ workerRunId })
     .where(
       and(
         eq(approvals.id, same.id),
-        match,
+        isNull(approvals.workerRunId),
         liveWorkerRun(userId, agentId, workerRunId),
       ),
     );
@@ -233,9 +219,7 @@ async function bindWorkerRun(
 export async function findRequestFor(call: ComparedCall) {
   const database = db();
   const same = await findSame(database, call);
-  if (same?.workerRunId === null && WORKER_RUN_TOOLS.includes(call.tool)) {
-    await bindWorkerRun(database, call, same);
-  }
+  if (same) await bindWorkerRun(database, call, same);
   return same;
 }
 
@@ -275,7 +259,7 @@ export async function saveRequest(
     if (!agent || agent.disconnectedAt) {
       throw new ToolError("not_allowed", "The owner disconnected this agent.");
     }
-    const same = await findSame(transaction, call, true);
+    const same = await findSame(transaction, call);
     if (same) {
       await bindWorkerRun(transaction, call, same);
       return same;
