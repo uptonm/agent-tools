@@ -6,7 +6,8 @@ import { listSignIns } from "../db/sign-ins";
 import { lookSoon } from "../queue/look";
 import { workerMachines } from "./worker-machines";
 
-export const machineName = z.string().min(1).max(100);
+export const LONGEST_MACHINE_NAME = 200;
+export const machineName = z.string().min(1).max(LONGEST_MACHINE_NAME);
 
 export async function cordonPlan(
   userId: string,
