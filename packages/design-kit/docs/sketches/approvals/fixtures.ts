@@ -17,7 +17,12 @@ export type Request = {
   update?: string;
   previousAnswer?: { answer: string; answeredBy: AnsweredBy; receipt: Receipt };
   choices?: readonly [Choice, Choice];
-  task?: { id: string; title: string; scope: string };
+  task?: {
+    id: string;
+    title: string;
+    scope: string;
+    checks?: readonly string[];
+  };
   original?: string;
   tool?: { name: string; via: string; input: string };
   timeLeft?: string;
@@ -57,6 +62,11 @@ export const requests: readonly Request[] = [
       title: "Leave a home device’s address out of an error",
       scope:
         "Remove local addresses from agent-facing home connection errors and keep enough information for the owner to troubleshoot.",
+      checks: [
+        "Check both hostnames and numeric addresses when the device is unreachable.",
+        "Keep the owner’s diagnostic detail in the connection settings.",
+        "Run the error-text tests before sending the pull request back to review.",
+      ],
     },
     original:
       "When a home device connection fails, should the agent-facing error hide the full address, or may it keep the device name for troubleshooting?",
@@ -184,6 +194,104 @@ export const requests: readonly Request[] = [
     effect: "Move one file into the archive.",
     risk: "It can be moved back.",
     state: "Check result",
+  },
+  {
+    id: "browser-log",
+    title: "Keep browser diagnostics for 14 days?",
+    kind: "Question",
+    from: "Activity worker",
+    address: "activity@workers.example",
+    asked: "38 min ago",
+    why: "A longer retention window helps compare reports across a release.",
+    effect: "The worker updates the retention proposal and its tests.",
+    risk: "Keeping logs longer uses more storage. The policy can change later.",
+    choices: [
+      {
+        label: "Keep for 14 days",
+        effect: "Reports can cover two weeks.",
+        answer: "Use a 14-day retention period.",
+      },
+      {
+        label: "Keep for 7 days",
+        effect: "Retention stays at one week.",
+        answer: "Keep the current seven-day period.",
+      },
+    ],
+  },
+  {
+    id: "release-draft",
+    title:
+      "Create a private draft for the December release notes and attach the checklist?",
+    kind: "Tool call",
+    from: "Release agent",
+    address: "release@workers.example",
+    asked: "24 min ago",
+    timeLeft: "32 min left",
+    why: "The release reviewers want the changes collected in one draft.",
+    effect: "Save one draft with the existing checklist attached.",
+    risk: "The draft stays private and can be deleted.",
+    choices: [
+      {
+        label: "Save the draft",
+        effect: "One private draft is created.",
+        answer: "Create the private release draft.",
+      },
+      {
+        label: "Skip the draft",
+        effect: "No draft is created.",
+        answer: "Do not create a release draft.",
+      },
+    ],
+    tool: {
+      name: "google_gmail_create_draft",
+      via: "CLI",
+      input:
+        'subject: "December release notes"\nattachment: "release-checklist.txt"',
+    },
+  },
+  {
+    id: "preview-build",
+    title: "Build a preview of the settings page",
+    kind: "Tool call",
+    from: "Release agent",
+    address: "release@workers.example",
+    asked: "32 min ago",
+    why: "The reviewer needs a preview to compare the settings layout.",
+    effect: "Build a preview from the current branch.",
+    risk: "The preview can be removed.",
+    state: "Running",
+  },
+  {
+    id: "pager",
+    title: "Show the affected page in a failure alert",
+    kind: "Review",
+    from: "Activity worker",
+    address: "activity@workers.example",
+    asked: "3h ago",
+    why: "Several alerts can have the same title.",
+    effect: "Add the page name to the alert.",
+    risk: "The wording can be revised.",
+    previousAnswer: {
+      receipt: "Approved",
+      answeredBy: "Mike",
+      answer: "Include the page name and keep the alert to one sentence.",
+    },
+  },
+  {
+    id: "checklist-link",
+    title: "Put the latest checklist in the release notes",
+    kind: "Review",
+    from: "Release agent",
+    address: "release@workers.example",
+    asked: "4h ago",
+    why: "The previous notes linked an older checklist.",
+    effect: "Point reviewers to the current checklist.",
+    risk: "The link can be updated again.",
+    previousAnswer: {
+      receipt: "Approved",
+      answeredBy: "Akira for Mike",
+      answer: "Link the December checklist from the draft release notes.",
+    },
   },
   {
     id: "spec",

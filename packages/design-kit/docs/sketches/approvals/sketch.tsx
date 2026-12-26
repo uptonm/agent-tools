@@ -80,6 +80,52 @@ function Ring({ done, total }: { done: number; total: number }) {
 const approvalPath = (id: string) => `/approvals/${id}`;
 const taskPath = (id: string) => `/tasks/${id}`;
 
+function RailGroup({
+  id,
+  label,
+  items,
+  limit,
+  selected,
+  row,
+}: {
+  id: string;
+  label: string;
+  items: Request[];
+  limit: number;
+  selected?: string;
+  row: (request: Request) => React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const focused = items.find((item) => item.id === selected);
+  const preview =
+    focused && items.indexOf(focused) >= limit
+      ? [...items.slice(0, limit - 1), focused]
+      : items.slice(0, limit);
+  return (
+    <section className={`inbox-group ${id}`} aria-labelledby={id}>
+      <h3 id={id}>
+        {label} <span>{items.length}</span>
+      </h3>
+      <div id={`${id}-rows`}>
+        {(expanded ? items : preview).map(row)}
+        {items.length === 0 && <p>Nothing waiting.</p>}
+      </div>
+      {items.length > limit && (
+        <button
+          className="ls-reset rail-toggle"
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={`${id}-rows`}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <Icon name={expanded ? "chevron-up" : "chevron-down"} size={12} />
+          {expanded ? "Show fewer" : `Show ${items.length - limit} more`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 function Inbox({
   waiting,
   active,
@@ -111,7 +157,7 @@ function Inbox({
         key={request.id}
         selected={selected === request.id}
         onClick={() => pick(request.id)}
-        title={request.title}
+        title={<span title={request.title}>{request.title}</span>}
         subtitle={
           request.update ? undefined : (
             <>
@@ -146,41 +192,42 @@ function Inbox({
           <SkeletonRows rows={4} />
         ) : (
           <>
-            <section className="inbox-group waiting" aria-labelledby="waiting">
-              <h3 id="waiting">
-                Waiting for you <span>{waiting.length}</span>
-              </h3>
-              {waiting.length ? waiting.map(row) : <p>Nothing waiting.</p>}
-            </section>
+            <RailGroup
+              id="waiting"
+              label="Waiting for you"
+              items={waiting}
+              limit={3}
+              {...{ selected, row }}
+            />
             {active.length > 0 && (
-              <section className="inbox-group" aria-labelledby="active">
-                <h3 id="active">
-                  In progress <span>{active.length}</span>
-                </h3>
-                {active.map(row)}
-              </section>
+              <RailGroup
+                id="active"
+                label="In progress"
+                items={active}
+                limit={2}
+                {...{ selected, row }}
+              />
             )}
             {history.length > 0 && (
-              <section className="inbox-group" aria-labelledby="history">
-                <h3 id="history">
-                  Decided <span>{history.length}</span>
-                </h3>
-                {history.map(row)}
-              </section>
-            )}
-            {updates.length > 0 && (
-              <section
-                className="inbox-group updates"
-                aria-labelledby="updates"
-              >
-                <h3 id="updates">Updates</h3>
-                <p className="update-note">No decision needed</p>
-                {updates.map(row)}
-              </section>
+              <RailGroup
+                id="history"
+                label="Decided"
+                items={history}
+                limit={2}
+                {...{ selected, row }}
+              />
             )}
           </>
         )}
       </div>
+      {updates.length > 0 && (
+        <section className="inbox-group updates" aria-labelledby="updates">
+          <h3 id="updates">
+            Updates <span>No decision needed</span>
+          </h3>
+          {updates.map(row)}
+        </section>
+      )}
     </aside>
   );
 }
@@ -306,11 +353,11 @@ function Decision({
         <section className="brief" aria-label="Decision details">
           <dl>
             <div>
-              <dt>Why it’s here</dt>
+              <dt>Why</dt>
               <dd>{request.why}</dd>
             </div>
             <div>
-              <dt>What changes</dt>
+              <dt>Effect</dt>
               <dd>{request.effect}</dd>
             </div>
             <div>
@@ -319,7 +366,7 @@ function Decision({
             </div>
             {request.recommendation && (
               <div className="recommendation">
-                <dt>Worker recommends</dt>
+                <dt>Worker’s advice</dt>
                 <dd>{request.recommendation}</dd>
               </div>
             )}
@@ -600,9 +647,19 @@ export function Approvals() {
                   {taskRequest.task.title}
                 </h2>
               </header>
-              <section className="original">
+              <section className="original task-brief">
                 <h2>Task brief</h2>
                 <p>{taskRequest.task.scope}</p>
+                {taskRequest.task.checks && (
+                  <>
+                    <h3>What to verify</h3>
+                    <ul>
+                      {taskRequest.task.checks.map((check) => (
+                        <li key={check}>{check}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
               </section>
               <section className="original">
                 <h2>Original question</h2>
