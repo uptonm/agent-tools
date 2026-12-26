@@ -2949,6 +2949,56 @@ async function reported(number = 3, title = "Fix the gate") {
   return { ...sent, reader: await readerOf(sent.task) };
 }
 
+test("a worker gets a new reminder after it reports and a reader sends it back", async () => {
+  const task = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const author = await runOf(task);
+  const worker = author.workerRun ?? "";
+  pretend.set(worker, {
+    state: "done",
+    turn: "first",
+    messageTurn: "first",
+    lastMessage: "The pull request is open.",
+  });
+  await look();
+  expect(written(author.id)).toHaveLength(1);
+  expect(written(author.id)[0]).toStartWith("Go on with your task");
+
+  const report = await machine();
+  ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+  const reader = await readerOf(task);
+  ok(await report(REPORT, wrong(reader.id)));
+  expect((await runOf(task)).state).toBe("works");
+  expect(written(author.id)).toHaveLength(2);
+  expect(written(author.id)[1]).toContain("It squeaks.");
+
+  const turn = pretend.state.runs.get(worker)?.turn ?? "";
+  const lastMessage = "Fixed, watching the checks.";
+  pretend.set(worker, {
+    state: "done",
+    turn,
+    messageTurn: turn,
+    lastMessage,
+    isWatching: true,
+  });
+  const before = [...titles];
+  await look();
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(titles).toEqual(before);
+  expect((await app.overview(OWNER)).runs).toMatchObject([
+    { update: lastMessage },
+  ]);
+  await look(29 * MINUTE);
+  expect(written(author.id)).toHaveLength(2);
+  await look(31 * MINUTE);
+  await look(32 * MINUTE);
+  expect(written(author.id)).toHaveLength(3);
+  expect(written(author.id)[2]).toStartWith("Go on with your task");
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(titles).toEqual(before);
+});
+
 test("a run's agent can report as the worker and as its reader", async () => {
   const task = issue("Fix the gate");
   expect(await startPlan()).toBe("done");

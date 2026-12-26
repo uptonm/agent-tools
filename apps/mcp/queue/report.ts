@@ -209,8 +209,8 @@ export async function report(
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
   } else if (is === "done" && merges) {
-    // The queue looks at the pull request next.
-    await changeRun(run, HEARD, { ...left, state: "read" });
+    // The worker reported. A later turn after a review can get its own reminder.
+    await changeRun(run, HEARD, { ...left, state: "read", workerTurn: null });
   } else {
     await end(run, is === "done" ? "done" : "failed", new Date(), left);
   }
