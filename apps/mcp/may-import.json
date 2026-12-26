@@ -87,6 +87,7 @@
     "approvals/as-lines",
     "approvals/count",
     "approvals/decide",
+    "approvals/delegation",
     "approvals/exact-call",
     "approvals/look",
     "calls/run-tool",

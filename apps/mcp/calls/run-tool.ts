@@ -1,5 +1,6 @@
 import { type Tool, type ToolContext, ToolError } from "@agent-tools/internal";
 import { apiNamed } from "../access/api-catalog";
+import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
 import { callOnHomeBox } from "../home-box/call";
 import { titleOf } from "../services/words";
 import { type AnyToolbox, isOwn, ownToolboxes, toolboxes } from "../toolboxes";
@@ -81,8 +82,14 @@ export async function runTool(
 ): Promise<unknown> {
   const { userId } = caller;
   if (isOwn(toolbox)) {
+    const context = ownContext(caller);
     return markOutside(
-      await tool.run(input, { ...ownContext(caller), execution }),
+      await tool.run(
+        input,
+        tool.name === DELEGATED_ANSWER_TOOL && execution
+          ? { ...context, execution }
+          : context,
+      ),
     );
   }
   if (tool.readsOnHomeConnection) {

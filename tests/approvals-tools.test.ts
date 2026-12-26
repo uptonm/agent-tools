@@ -1505,5 +1505,7 @@ test("a service choice and an owner task use the answers their pages offer", asy
   expect((await viaMcp(await press(task, "yes"))).isError).toBeFalsy();
   const response = await callAs(await callerOf(muse), "messages_list_sent");
   expect(response.text).toContain("Use the spare port.");
-  expect(response.text).toContain('"state": "done"');
+  expect(JSON.parse(response.text)).toMatchObject({
+    messages: [expect.objectContaining({ state: "done" })],
+  });
 });

@@ -13,6 +13,7 @@ type Row = typeof approvalAnswers.$inferSelect;
 type Where = Pick<Row, "userId" | "activityId" | "itemId" | "agentId">;
 type Contents = {
   readonly agentName: string;
+  readonly agentPlace: string;
   readonly answer: string;
   readonly context: string;
 };
@@ -38,7 +39,7 @@ function open(row: Row) {
     context = "",
   } = openValues(labelOf(row), row.encryptedAnswer);
   const { encryptedAnswer: _, ...where } = row;
-  return { ...where, agentName, answer, context };
+  return { ...where, agentName, agentPlace, answer, context };
 }
 
 export type DelegatedAnswer = ReturnType<typeof open>;

@@ -2,6 +2,7 @@ import { type ToolContext, ToolError } from "@agent-tools/internal";
 import { isStopped, mayCall } from "../access/may-call";
 import { asLines } from "../approvals/as-lines";
 import { answerDelegatedRequest } from "../approvals/decide";
+import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
 import { findShownTool } from "../calls/run-tool";
 import { findAgentWithName, holdPermissions } from "../db/agents";
 import { recordDelegation, type SaveDelegation } from "../db/approval-answers";
@@ -13,8 +14,6 @@ import { accept } from "../repo-texts/read";
 import { specsOf } from "../repo-texts/specs";
 import { refreshUnaccepted } from "../repo-texts/unaccepted";
 import { approvalToAnswer } from "./for-agents";
-
-import { ANSWER } from "./tools";
 
 export interface AnswerInput {
   readonly id: string;
@@ -53,7 +52,7 @@ async function checkAsker(item: Item, agentId: string) {
   if (item.source === "call") {
     if (item.request.agentId === agentId) throw self();
     // An agent cannot approve this tool itself, including upgrading its grants.
-    if (item.request.tool === ANSWER) {
+    if (item.request.tool === DELEGATED_ANSWER_TOOL) {
       throw new ToolError(
         "not_allowed",
         "Only the owner can decide a request to answer approvals.",
@@ -135,7 +134,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
   const { agentId } = calledBy;
   const { activityId, approvedRequest } = execution;
   const [found, agent, approved] = await Promise.all([
-    findShownTool(ANSWER),
+    findShownTool(DELEGATED_ANSWER_TOOL),
     findAgentWithName(userId, agentId),
     approvedRequest ? findAsked(userId, approvedRequest) : undefined,
   ]);
@@ -143,7 +142,7 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
   const ownerApproved =
     approved?.status === "running" &&
     approved.agentId === agentId &&
-    approved.tool === ANSWER;
+    approved.tool === DELEGATED_ANSWER_TOOL;
   const permitted = (access: Parameters<typeof mayCall>[0]) => {
     const verdict = mayCall(access, found.toolbox, found.tool);
     return verdict === "run" || (verdict === "ask" && ownerApproved);
@@ -179,7 +178,12 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
           agentId,
           itemId: input.id,
         },
-        { agentName: agent.name, answer, context: exact },
+        {
+          agentName: agent.name,
+          agentPlace: agent.returnsTo,
+          answer,
+          context: exact,
+        },
       );
     };
 
@@ -231,11 +235,13 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
   const pressed = decisionPress(input);
   const choice = current.shown?.choices?.find(({ value }) => value === text);
   const exactAnswer =
-    pressed.answer === "choice"
-      ? (choice?.words ?? choice?.label ?? text)
-      : text !== undefined
-        ? `${BUTTONS[decision]}\n${text}`
-        : BUTTONS[decision];
+    decision === "answer"
+      ? text
+      : pressed.answer === "choice"
+        ? (choice?.words ?? choice?.label ?? text)
+        : text !== undefined
+          ? `${BUTTONS[decision]}\n${text}`
+          : BUTTONS[decision];
   const status = await answer(
     userId,
     input.id,

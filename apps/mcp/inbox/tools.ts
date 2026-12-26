@@ -1,5 +1,6 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
+import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
 import { LONGEST_SENTENCE } from "../decisions/kind";
 import { answerForOwner, previewAnswer } from "./answer";
 import { getApproval, listPending } from "./for-agents";
@@ -83,10 +84,8 @@ export async function approvalAnswer(
   return { pending: pending.map(withoutClock), ...rest };
 }
 
-export const ANSWER = "approvals_answer";
-
 const answerTool = defineTool({
-  name: ANSWER,
+  name: DELEGATED_ANSWER_TOOL,
   title: "Answer an approval for the owner",
   description:
     "Answer one waiting approval for the owner. Read it with approvals_get_approval and send its id and seen unchanged. Use yes, no, a choice ID, or a free-text answer as offered. Use always-allow only when the owner explicitly asked you to put the requested tool on Allow. You cannot answer a request you made or a request to use this tool.",

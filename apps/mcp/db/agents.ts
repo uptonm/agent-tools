@@ -277,7 +277,7 @@ export async function findAgent(
 ): Promise<AgentCaller | undefined> {
   const found = await findAgentWithName(userId, agentId);
   if (!found) return undefined;
-  const { name: _name, ...caller } = found;
+  const { name: _name, returnsTo: _returnsTo, ...caller } = found;
   return caller;
 }
 
@@ -285,7 +285,7 @@ export async function findAgent(
 export async function findAgentWithName(
   userId: string,
   agentId: string,
-): Promise<(AgentCaller & { name: string }) | undefined> {
+): Promise<(AgentCaller & { name: string; returnsTo: string }) | undefined> {
   const [found] = await db()
     .select({ agent: agents, pausedSince: pauses.since })
     .from(agents)
@@ -306,6 +306,7 @@ export async function findAgentWithName(
     permissions: permissions ?? NOTHING,
     toolList: agent.toolList,
     name: agent.name,
+    returnsTo: agent.returnsTo,
   };
 }
 

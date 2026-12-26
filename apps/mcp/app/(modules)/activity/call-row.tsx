@@ -68,17 +68,20 @@ export async function CallRow({
 }) {
   const { via, approvalId, approval, createdAt, errorCode, errorMessage } =
     call;
+  const at = answered?.answeredAt ?? createdAt;
   const asked = errorCode === "approval_required" ? approval : null;
   const failure = asked ? null : errorMessage;
   const isUnfinished = errorCode === "unfinished";
   const { toolbox, tool } = (await findShownTool(call.tool)) ?? {};
   // Which one was read says little, and which one was changed says it all.
   const given = tool && tool.effect !== "read" ? describeInput(call.input) : "";
-  const deed = toolbox
-    ? tool?.fromApi
-      ? { verb: "call", past: "called", what: tool.title }
-      : deedOf(toolbox.service, call.tool)
-    : { verb: "call", past: "called", what: "an unknown tool" };
+  const deed = answered
+    ? { verb: "answer", past: "answered", what: "for you" }
+    : toolbox
+      ? tool?.fromApi
+        ? { verb: "call", past: "called", what: tool.title }
+        : deedOf(toolbox.service, call.tool)
+      : { verb: "call", past: "called", what: "an unknown tool" };
   return (
     <ListRow
       {...(asked === "waiting" && { href: `/approvals/${approvalId}` })}
@@ -93,7 +96,7 @@ export async function CallRow({
         <span className={styles.line}>
           {/* The owner's own call says so. So every name that stands alone is an agent's, also one that's called like a machine. */}
           {call.machine === null ? (
-            <Name text={call.agent ?? ""} />
+            <Name text={answered?.agentName ?? call.agent ?? ""} />
           ) : (
             <>
               <span className="own-says">You, on</span>{" "}
@@ -117,11 +120,12 @@ export async function CallRow({
           <span className={styles.line}>
             {call.agentReturnsTo !== null && (
               <>
-                <AgentPlace text={call.agentReturnsTo} />{" "}
+                <AgentPlace
+                  text={answered?.agentPlace ?? call.agentReturnsTo}
+                />{" "}
               </>
             )}
             {via && <Badge icon={VIA[via].icon}>{VIA[via].label}</Badge>}
-            {answered && <DelegatedBy answer={answered} />}
             {asked && (
               <span className="ls-trunc">
                 {delegated ? <DelegatedBy answer={delegated} /> : ASKED[asked]}
@@ -160,10 +164,10 @@ export async function CallRow({
           )}
           <time
             className="ls-time"
-            dateTime={createdAt.toISOString()}
-            title={createdAt.toUTCString()}
+            dateTime={at.toISOString()}
+            title={at.toUTCString()}
           >
-            {ago(createdAt)}
+            {ago(at)}
           </time>
         </>
       }
