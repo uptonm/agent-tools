@@ -58,29 +58,29 @@ export interface HomeApiAnswer {
   readonly bytes: number;
 }
 
-const decoded = (value: string) => {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-};
-
 /** Path and query arrive as data. Refuse anything that could leave this device. */
 export function checkApiTarget(path: string, query: string): void {
-  const parts = [path, query, decoded(path), decoded(query)];
-  for (const part of parts) {
-    if (
-      part.includes("..") ||
-      part.includes("//") ||
-      part.includes("\\") ||
-      part.includes("://") ||
-      /[\0\r\n]/.test(part)
-    ) {
-      throw new ToolError("invalid_input", "Invalid API path.");
-    }
+  const bad = (part: string) => /\.\.|\/\/|\\|\p{Cc}/u.test(part);
+  const invalid = () => new ToolError("invalid_input", "Invalid API path.");
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+    if (bad(decodeURIComponent(query))) throw invalid();
+  } catch {
+    throw invalid();
   }
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("?")) {
+  if (
+    !path.startsWith("/") ||
+    path !== path.trim() ||
+    /[?#]/.test(path) ||
+    /[?#%]/.test(decoded) ||
+    /%2f/i.test(path) ||
+    decoded.split("/").includes(".") ||
+    query.includes("#") ||
+    bad(path) ||
+    bad(decoded) ||
+    bad(query)
+  ) {
     throw new ToolError("invalid_input", "Invalid API path.");
   }
 }
@@ -90,6 +90,11 @@ const FORBIDDEN_HEADERS = new Set([
   "cookie",
   "host",
   "x-api-key",
+  "x-http-method",
+  "x-http-method-override",
+  "x-method-override",
+  "x-original-url",
+  "x-rewrite-url",
 ]);
 
 function safeHeaders(
@@ -103,18 +108,6 @@ function safeHeaders(
   return headers;
 }
 
-function bodyOf(request: HomeApiRequest): unknown {
-  if (request.body === undefined) return undefined;
-  if (!request.media || request.media === "application/json") {
-    try {
-      return JSON.parse(request.body);
-    } catch {
-      return request.body;
-    }
-  }
-  return request.body;
-}
-
 /**
  * Sends one finished API request to the saved address of one connector, after
  * `makeSure`. Never another host, and never a redirect.
@@ -125,18 +118,18 @@ export async function sendApiAtHome(
   request: HomeApiRequest,
   pathOnDevice: string,
   signIn: Record<string, string>,
+  signal?: AbortSignal,
 ): Promise<HomeApiAnswer> {
   checkApiTarget(request.path, request.query);
+  checkApiTarget(pathOnDevice, request.query);
   if (!METHODS.has(request.method)) {
     throw new ToolError("invalid_input", "Invalid API method.");
   }
-  await makeSure(device, isAt);
+  const deadline =
+    signal ?? AbortSignal.timeout(request.effect === "read" ? 15_000 : 30_000);
+  await makeSure(device, isAt, deadline);
   const query = request.query ? `?${request.query}` : "";
   const path = `${pathOnDevice}${query}`;
-  checkApiTarget(pathOnDevice, request.query);
-  if (request.method === "HEAD") {
-    throw new ToolError("invalid_input", "Invalid API method.");
-  }
   const asked: DeviceRequest = {
     path,
     method: request.method as DeviceRequest["method"],
@@ -144,11 +137,13 @@ export async function sendApiAtHome(
       accept: "application/json",
       ...safeHeaders(request.headers),
       ...signIn,
-      ...(request.media && request.body !== undefined
-        ? { "content-type": request.media }
+      ...(request.body !== undefined
+        ? { "content-type": request.media ?? "application/json" }
         : {}),
     },
-    ...(request.body !== undefined && { body: bodyOf(request) }),
+    ...(request.body !== undefined && { rawBody: request.body }),
+    maxBytes: API_MOST_BYTES,
+    signal: deadline,
     effect: request.effect,
   };
   const answer = await askDevice(device, asked);

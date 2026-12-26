@@ -1,9 +1,13 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, mock, test } from "bun:test";
 import {
+  API_MOST_BYTES,
   checkApiTarget,
   homeBoxPathOf,
   sendApiAtHome,
+  sendLocalApi,
+  setHomeApiTransport,
 } from "@agent-tools/internal";
+import type { ApiCall } from "@agent-tools/internal/api";
 import { answer } from "../apps/cli/serve/answer";
 import { isNetwork } from "../packages/unifi/client";
 import { PROTECT_KEY, startFakeProtect } from "./fake-protect";
@@ -34,10 +38,80 @@ test("path and query are refused when they could leave the saved address", () =>
     ["/v1/info", "next=https://evil.example"],
     ["/v1/info", "q=.."],
     ["/v1/info?x=1", ""],
+    ["/v1/%252e%252e/info", ""],
+    ["/v1/%2finfo", ""],
+    ["/v1/%2e/info", ""],
+    ["/v1/info#fragment", ""],
   ] as const) {
     expect(() => checkApiTarget(path, query)).toThrow("Invalid API path.");
   }
   expect(() => checkApiTarget("/v1/info", "offset=0")).not.toThrow();
+});
+
+test("a changing GET carries the generated effect and a 5xx cannot be retried", async () => {
+  const forward = mock(async () => ({
+    status: 503,
+    contentType: null,
+    body: "",
+    cut: false,
+    bytes: 0,
+  }));
+  setHomeApiTransport(forward);
+  const calls = [
+    { method: "GET", path: "/v1/{id}/change", effect: "destructive" },
+  ] as ApiCall[];
+  await expect(
+    sendLocalApi(
+      "owner",
+      "unifi",
+      calls,
+      {
+        method: "GET",
+        path: "/v1/test/change",
+        query: new URLSearchParams(),
+      },
+      UNIFI_KEY,
+    ),
+  ).rejects.toThrow("Check whether the change happened");
+  expect(forward).toHaveBeenCalledTimes(1);
+  expect(forward).toHaveBeenCalledWith(
+    "owner",
+    "unifi",
+    expect.objectContaining({ effect: "write" }),
+  );
+});
+
+test("serve caps the device response and sends the original request body", async () => {
+  const device = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      if ((await request.text()) !== "one=two")
+        return new Response(null, { status: 400 });
+      return new Response(new Uint8Array(API_MOST_BYTES * 2));
+    },
+  });
+  try {
+    const result = await sendApiAtHome(
+      { label: "Fake", address: device.url.origin },
+      async () => true,
+      {
+        method: "POST",
+        path: "/v1/test",
+        query: "",
+        effect: "write",
+        media: "application/x-www-form-urlencoded",
+        body: "one=two",
+      },
+      "/v1/test",
+      {},
+    );
+    expect(result.status).toBe(200);
+    expect(result.cut).toBe(true);
+    expect(Buffer.from(result.body, "base64").length).toBe(API_MOST_BYTES + 1);
+  } finally {
+    await device.stop(true);
+  }
 });
 
 test("serve sends a finished UniFi API request only to the saved console", async () => {

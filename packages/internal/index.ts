@@ -75,6 +75,7 @@ export {
   sendHomeApiRequest,
   setHomeApiTransport,
 } from "./home-api";
+export { sendLocalApi } from "./home-api-sender";
 export {
   type Found,
   foundSchema,

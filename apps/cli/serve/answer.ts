@@ -1,6 +1,7 @@
 import { servedConnectors } from "@agent-tools/catalog/serve";
 import {
   attempt,
+  checkApiTarget,
   type HomeBoxAsk,
   type KeyStore,
   type OAuthClient,
@@ -95,10 +96,9 @@ export async function answer(
     const api = connector?.homeApi;
     if (!api) return { known: false, result: UNKNOWN };
     const run = async () => {
-      if (
-        ask.effect !== "read" &&
-        (await api.own?.(ask, ask.saved, ownAddresses))
-      ) {
+      checkApiTarget(ask.path, ask.query);
+      const isChange = ask.method !== "GET" || ask.effect === "write";
+      if (isChange && (await api.own?.(ask, ask.saved, ownAddresses))) {
         throw new ToolError(
           "not_allowed",
           "This call would reach something Agent Tools itself uses.",
@@ -112,7 +112,10 @@ export async function answer(
         api.headers(ask.saved),
       );
     };
-    return { known: true, result: await attempt(run, logUnexpected) };
+    return {
+      known: true,
+      result: await attempt(run, () => "The machine at home failed."),
+    };
   }
   if (ask.kind !== "call" && ask.kind !== "check") {
     return { known: false, result: UNKNOWN };
