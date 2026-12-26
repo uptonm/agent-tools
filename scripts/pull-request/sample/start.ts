@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
 import { Pool } from "pg";
@@ -18,7 +20,7 @@ import { startLocalStack, toSettings } from "../../../tests/local-stack";
 import { freePort } from "../../../tests/postgres";
 import { withoutPaths } from "../chance";
 import { CLOCK } from "./clock";
-import { fillWithData } from "./data";
+import { fillWithData, samplePlanLimits } from "./data";
 import type { State } from "./states";
 import { addTasks } from "./tasks";
 
@@ -134,9 +136,23 @@ export async function startSample(repo: string) {
       clients.connect(newBrowser(), "Cloudflare", stack.cloudflare.approve),
     );
     const { approve: approveT3Code } = stack.t3Code;
+    const fields: Record<string, string> = { address: T3_CODE_ADDRESS };
+    if (existsSync(join(repo, "apps/mcp/app/(modules)/usage/page.tsx"))) {
+      const usage = createServer((client) => {
+        client.on("error", () => client.destroy());
+        client.end(JSON.stringify(samplePlanLimits(CLOCK.shows)));
+      });
+      const port = await freePort();
+      await new Promise<void>((resolve, reject) => {
+        usage.once("error", reject);
+        usage.listen(port, "127.0.0.1", resolve);
+      });
+      stops.push(() => usage.close());
+      fields.usageAddress = `127.0.0.1:${port}`;
+    }
     await connect({
       service: "t3-code",
-      fields: { address: T3_CODE_ADDRESS },
+      fields,
       connect: {
         approve: (page) => Object.fromEntries(approveT3Code(page).searchParams),
       },

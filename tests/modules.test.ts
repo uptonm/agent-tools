@@ -17,8 +17,13 @@ test("Tasks comes first under Workspace, and a phone keeps Approvals, Tasks, Age
     modules.map(({ label }) => label);
   expect(labels(TABS)).toEqual(["Approvals", "Tasks", "Agents", "Activity"]);
   expect(labels(MORE)).toEqual([
-    ...["Specs", "Connectors"],
+    ...["Usage", "Specs", "Connectors"],
     ...["Home Connection", "Machines"],
+  ]);
+  expect(labels(SECTIONS[0]?.modules ?? [])).toEqual([
+    "Approvals",
+    "Activity",
+    "Usage",
   ]);
   const workspace = SECTIONS.find(({ title }) => title === "Workspace");
   expect(labels(workspace?.modules ?? [])).toEqual([
