@@ -544,7 +544,10 @@ export type RunChange = Partial<
   Omit<Row, "id" | "userId" | "agentId" | (typeof WORDS)[Words]>
 > & { readonly [What in Exclude<Words, "text">]?: string | null };
 
-export type RunRead = Pick<Run, "lastWords" | "sealedQuestion" | "workerTurn">;
+export type RunRead = Pick<
+  Run,
+  "lastWords" | "sealedQuestion" | "workerTurn" | "toldAt"
+>;
 
 /**
  * Changes a run that's still in one of these states, in one step. False, and
@@ -582,6 +585,11 @@ export async function changeRun(
         inArray(runs.state, [...from]),
         isStill(runs.lastWords, asRead.lastWords),
         isStill(runs.encryptedQuestion, asRead.sealedQuestion),
+        asRead.toldAt === undefined
+          ? undefined
+          : asRead.toldAt === null
+            ? isNull(runs.toldAt)
+            : eq(runs.toldAt, asRead.toldAt),
         asRead.workerTurn === undefined
           ? undefined
           : asRead.workerTurn === null

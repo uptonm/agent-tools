@@ -209,6 +209,9 @@ both("%s: says how a worker is doing", async (runner, of) => {
           messageTurn: turn,
           ...(expected.state !== "asks" &&
             expected.state !== "out-of-usage" && { turn }),
+          ...(expected.state === "done" && {
+            earlierMessages: [said.lastMessage],
+          }),
         }
       : {};
     expect(await workers.look(run)).toEqual({ ...expected, ...metadata, link });

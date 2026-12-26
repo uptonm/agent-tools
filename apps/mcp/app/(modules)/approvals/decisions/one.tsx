@@ -109,6 +109,20 @@ export function OneDecision({
             }
           </Choices>
         )}
+        {decision.status === "done" && onlyTells && choices && (
+          <div className={request.action}>
+            Answers the agent offered
+            {choices.map(({ value, words }) => (
+              <div key={value} className={`${request.text} ${styles.words}`}>
+                {decision.saved?.answer === "choice" &&
+                  decision.saved.words === value && (
+                    <p className="ls-help">You picked this.</p>
+                  )}
+                {words !== undefined && <Untrusted text={words} />}
+              </div>
+            ))}
+          </div>
+        )}
         <WhoseWords decision={decision} />
       </Stack>
       {canPress && (

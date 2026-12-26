@@ -13,7 +13,7 @@ import {
 } from "../db/messages";
 import { ask, record } from "../decisions/ask";
 import { quoted } from "../notify/quoted";
-import { isAcknowledgment } from "../texts/owner-update";
+import { isOwnerUpdate } from "../texts/owner-update";
 import { MESSAGE_UPDATE, QUESTION, TASK, TITLES } from "./kinds";
 import { type GivenWords, LONGEST_TEXT, wordsIn } from "./words";
 
@@ -28,7 +28,7 @@ function shortOf(name: string): string {
 }
 
 const isUpdate = ({ text, steps, answers }: MessageWords) =>
-  steps === undefined && answers.length === 0 && isAcknowledgment(text);
+  steps === undefined && answers.length === 0 && isOwnerUpdate(text);
 
 const shownUpdate = (
   text: string,
@@ -104,7 +104,7 @@ export async function askOwner(sender: Sender, given: GivenWords) {
   };
 }
 
-/** Reclassifies old acknowledgments and keeps their text and sender in Decided. */
+/** Reclassifies old updates and keeps their text and sender in Decided. */
 export async function tidyOwnerMessages(): Promise<void> {
   for (const waiting of await waitingMessages(TASK)) {
     const message = await readMessage(waiting).catch(() => undefined);

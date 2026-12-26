@@ -139,6 +139,7 @@ export interface RunLine {
   readonly model: string;
   readonly since: Date;
   readonly update?: string;
+  readonly isQuiet?: boolean;
 }
 
 /** Where a run stands that isn't over, as the page says it. */
@@ -244,6 +245,9 @@ export async function overview(userId: string) {
         ...(state === "works" &&
           isUpdate &&
           run.report && { update: run.report }),
+        ...(state === "works" &&
+          run.workerTurn?.kind === "reminded" &&
+          run.toldAt !== null && { isQuiet: true }),
       },
     ];
   });

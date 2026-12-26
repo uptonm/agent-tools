@@ -59,6 +59,9 @@ export interface WorkerNow {
   /** The latest turn, and the turn that produced lastMessage if known. */
   readonly turn?: string;
   readonly messageTurn?: string;
+  /** Other assistant messages in the same completed turn, in the order they were written. */
+  readonly earlierMessages?: readonly string[];
+  /** Some of the completed turn's words may be missing. */
   readonly messageTruncated?: boolean;
   /** The runner will wake the worker for a watched pull request. */
   readonly isWatching?: boolean;

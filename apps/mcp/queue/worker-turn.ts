@@ -8,9 +8,9 @@ import { workersOf } from "../workers";
 import type { WorkerNow } from "../workers/workers";
 import {
   CLEAR_NO,
-  needsOwner,
   READ_TWICE,
   RUN_ASKS,
+  tellWorker,
   WORKER_UPDATE,
 } from "./runs";
 import { NEVER, NEVER_MAIN, stamp } from "./text";
@@ -118,10 +118,21 @@ async function remind(run: Run, id: string, now: Date) {
 }
 
 /** Uncertain or incomplete words still need the owner. */
+const OWNER_REQUEST =
+  /[?？]|\b(?:please|choose|decide|approve|approval|confirm|pick|select|your (?:answer|input|decision|permission|choice|help|guidance)|need you|should (?:i|we)|may i|can (?:i|we|you)|could (?:i|we|you)|would you|let me know|tell me|which|prefer|whether|you (?:need|must|should)|waiting (?:on|for) you)\b/iu;
+
+export function completedWords({
+  earlierMessages = [],
+  lastMessage,
+}: WorkerNow) {
+  return [...earlierMessages, lastMessage ?? ""].filter(Boolean).join("\n\n");
+}
+
 function updateWords({
   turn,
   messageTurn,
   lastMessage,
+  earlierMessages = [],
   messageTruncated,
 }: WorkerNow): string | undefined {
   if (
@@ -129,7 +140,10 @@ function updateWords({
     turn === messageTurn &&
     !messageTruncated &&
     lastMessage !== undefined &&
-    isOwnerUpdate(lastMessage)
+    isOwnerUpdate(lastMessage) &&
+    !earlierMessages.some(
+      (words) => !isOwnerUpdate(words) && OWNER_REQUEST.test(words),
+    )
   ) {
     return lastMessage;
   }
@@ -148,10 +162,15 @@ export async function handleCompletedTurn(
   if (words === undefined) return false;
   if (workerTurn?.kind === "reminded") {
     // A reminder limits writes to the worker, independently of what it says.
-    if (workerTurn.id !== turn)
+    if (workerTurn.id !== turn) {
       await recordUpdate(run, turn, words, "reminded", now);
-    else if (now.getTime() - (run.heardAt ?? now).getTime() >= WAIT_MS) {
-      await needsOwner(run, "", "stalled");
+    } else if (
+      !isWatching &&
+      run.toldAt === null &&
+      now.getTime() - (run.heardAt ?? now).getTime() >= WAIT_MS &&
+      (await changeObservedRun(run, { toldAt: now }))
+    ) {
+      tellWorker(run, "Its worker hasn't reported since the reminder.");
     }
     return true;
   }
@@ -171,7 +190,7 @@ export async function handleCompletedTurn(
   }
   if (await recordUpdate(run, turn, words, "acknowledged", now)) {
     const workerTurn = updateTurn(run, turn, "acknowledged");
-    await remind({ ...run, workerTurn, heardAt: now }, turn, now);
+    await remind({ ...run, workerTurn, heardAt: now, toldAt: null }, turn, now);
   }
   return true;
 }
@@ -185,19 +204,32 @@ export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
   )
     return;
   const worker = await workersOf(run.userId).look(run.workerRun);
-  const { state, turn, isWatching } = worker;
+  const { state, turn, messageTurn, lastMessage, isWatching } = worker;
+  const allWords = completedWords(worker);
   const words = updateWords(worker);
   if (
     state === "done" &&
     turn &&
-    words !== undefined &&
-    run.question === words
+    turn === messageTurn &&
+    lastMessage !== undefined &&
+    isOwnerUpdate(lastMessage) &&
+    (run.question === lastMessage || run.question === allWords)
   ) {
     const since = await lastAnswerAt(run.userId, run.id, [
       RUN_ASKS,
       READ_TWICE,
     ]);
     if (!(await reportedQuestion(run, since))) {
+      if (words === undefined) {
+        await changeObservedRun(run, {
+          ...(run.question !== allWords && {
+            question: allWords,
+            lastWords: RUN_ASKS,
+          }),
+          workerTurn: { kind: "question" },
+        });
+        return;
+      }
       const kind = isWatching ? "watching" : "acknowledged";
       if (await recordUpdate(run, turn, words, kind, now, RUN_ASKS)) {
         if (!isWatching) {
@@ -208,6 +240,7 @@ export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
               state: "works",
               workerTurn,
               heardAt: now,
+              toldAt: null,
               lastWords: null,
             },
             turn,

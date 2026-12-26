@@ -251,7 +251,7 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
       recentRuns: [],
       items: all.slice(-Number(limit)),
       nextPosition: null,
-      hasMore: false,
+      hasMore: all.length > Number(limit),
       earlierPosition: null,
     },
   };

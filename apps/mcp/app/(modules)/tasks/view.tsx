@@ -100,7 +100,10 @@ function TaskRow({ line }: { line: TaskLine }) {
  * the queue watches it to its end.
  */
 function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
-  const { id, task, state, isReader, model, since, update } = run;
+  const { id, task, state, isReader, model, since, update, isQuiet } = run;
+  const standing = isQuiet
+    ? "Hasn't reported since the reminder"
+    : STANDS[state];
   return (
     <ListRow
       href={
@@ -108,7 +111,7 @@ function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
       }
       lead={ICONS[state]}
       id={task}
-      title={isReader ? `Second reader. ${STANDS[state]}` : STANDS[state]}
+      title={isReader ? `Second reader. ${standing}` : standing}
       subtitle={
         <>
           On <Name text={model} />, since {ago(since).toLowerCase()}

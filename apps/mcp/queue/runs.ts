@@ -13,6 +13,7 @@ import {
   takeBack,
 } from "../db/queue";
 import { askIn, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
+import { notify } from "../notify/notify";
 import { complete, putBack } from "./linear";
 import { stamp, withWords } from "./text";
 
@@ -116,6 +117,11 @@ export const MOST_TRIES = 2;
 /** The page that a notification about the queue opens. */
 export const TASKS = "/tasks";
 
+/** A Tasks notice about a worker, without an Approvals entry. */
+export function tellWorker({ userId, task }: Run, text: string) {
+  notify(userId, async () => ({ title: `Task: ${task}`, text, path: TASKS }));
+}
+
 /** With these, whatever a run was sent to said a clear no, and says the same next time. Anything else may pass. */
 export const CLEAR_NO = [
   "invalid_input",
@@ -187,22 +193,14 @@ export async function end(
 export async function needsOwner(
   run: Run,
   words: string,
-  source: "report" | "turn" | "stalled" = "report",
+  source: "report" | "turn" = "report",
 ): Promise<void> {
-  const notice =
-    source === "stalled"
-      ? {
-          title: `Task: ${run.task}`,
-          text: "Its worker stopped without reporting.",
-        }
-      : { title: `Question: ${run.task}`, text: "Its worker waits for you." };
+  const notice = {
+    title: `Question: ${run.task}`,
+    text: "Its worker waits for you.",
+  };
   const from = source === "report" ? (["works", "asks"] as const) : [run.state];
-  const kind =
-    source === "turn"
-      ? "unreported"
-      : source === "stalled"
-        ? "stalled"
-        : "question";
+  const kind = source === "turn" ? "unreported" : "question";
   await putToOwner(run, from, RUN_ASKS, words, notice, {
     workerTurn: { kind },
     ...(source !== "report" && { asRead: run }),

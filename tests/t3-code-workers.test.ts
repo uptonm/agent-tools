@@ -432,6 +432,7 @@ test("reads a thread's state and the agent's last message", async () => {
   const workers = signedIn();
   expect(await workers.look(on("done-1"))).toEqual({
     state: "done",
+    earlierMessages: ["I'm looking for it."],
     lastMessage: "Fixed. The pull request is open.",
     turn: "run-1",
     messageTurn: "run-1",
@@ -462,15 +463,21 @@ test("reads the active pull request watch and the turn that wrote the worker's u
   thread.runs.push("run-2");
   thread.items.push(
     { type: "user_message", run: "run-2", text: "How are the checks?" },
-    { type: "assistant_message", run: "run-2", text: "They are running." },
+    {
+      type: "assistant_message",
+      run: "run-2",
+      text: "Please choose blue or green before I proceed.",
+    },
     { type: "assistant_message", run: "run-2", text: "The checks passed." },
   );
-  expect(await signedIn().look(on(thread.id))).toMatchObject({
+  expect(await signedIn().look(on(thread.id))).toEqual({
     state: "done",
     isWatching: true,
     lastMessage: "The checks passed.",
+    earlierMessages: ["Please choose blue or green before I proceed."],
     turn: "run-2",
     messageTurn: "run-2",
+    link: linkTo(thread.id),
   });
   const waiting = threadOf("waits-1");
   waiting.pullRequests = thread.pullRequests;
@@ -479,6 +486,35 @@ test("reads the active pull request watch and the turn that wrote the worker's u
     isWatching: true,
   });
 });
+
+test.each(["message", "page"])(
+  "flags an incomplete completed turn cut by a %s limit",
+  async (limit) => {
+    const thread = threadOf("done-1");
+    thread.runs.push("run-2");
+    thread.items.push({ type: "assistant_message", run: "run-2", text: LONG });
+    if (limit === "page") {
+      for (let i = 0; i < 20; i++) {
+        thread.items.push({
+          type: "assistant_message",
+          run: "run-2",
+          text: "Still working.",
+        });
+      }
+    }
+    thread.items.push({
+      type: "assistant_message",
+      run: "run-2",
+      text: "The checks passed.",
+    });
+    const now = await signedIn().look(on(thread.id));
+    expect(now).toMatchObject({
+      lastMessage: "The checks passed.",
+      messageTruncated: true,
+    });
+    if (limit === "message") expect(now.earlierMessages?.[0]).toEndWith(" […]");
+  },
+);
 
 test("a null pull request list means there is no watch", async () => {
   const thread = threadOf("done-1");

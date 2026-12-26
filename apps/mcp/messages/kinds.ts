@@ -63,6 +63,7 @@ const dropped = async (asked: Asked) => endMessage(await find(asked), "ended");
 
 /** Something for the owner to do. A no is that they won't, with a sentence if they wrote one. */
 export const taskKind = {
+  keepHistory: true,
   show: showAs(TASK),
   async yes(asked) {
     await endMessage(await find(asked), "done");
@@ -75,6 +76,7 @@ export const taskKind = {
 
 /** Something for the owner to answer. A no is none of its answers, with a sentence if they wrote one. */
 export const questionKind = {
+  keepHistory: true,
   show: showAs(QUESTION),
   async choose(asked, choice) {
     const message = await find(asked);

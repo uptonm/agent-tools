@@ -24,7 +24,7 @@ const askTool = defineTool({
   name: ASK_TOOL,
   title: "Send you a task or a question",
   description:
-    "Ask the owner for something that only they can do, or for an answer that you can't work without. They get a notification, and it waits on their Approvals page until they answer. To a task, they say that it's done or that they won't do it. They read it, and so does an agent that they let read all of Approvals. It approves nothing, whatever they answer: when a call needs their approval, make that call, and they're asked by themselves. Leave updates and thanks in your thread. A short acknowledgment by itself, without steps or answers, is recorded in Decided and sends no notification. messages_list_sent says what came of it: a task that they won't do is declined there, with their reason if they gave one. Needs confirm: true.",
+    "Ask the owner for something that only they can do, or for an answer that you can't work without. They get a notification, and it waits on their Approvals page until they answer. To a task, they say that it's done or that they won't do it. They read it, and so does an agent that they let read all of Approvals. It approves nothing, whatever they answer: when a call needs their approval, make that call, and they're asked by themselves. Leave updates and thanks in your thread. A clear update or acknowledgment by itself, without steps or answers, is recorded in Decided and sends no notification. messages_list_sent says what came of it: a task that they won't do is declined there, with their reason if they gave one. Needs confirm: true.",
   effect: "write",
   careful: "Reaches your phone",
   input: z.strictObject({
@@ -62,7 +62,7 @@ const listTool = defineTool({
   name: "messages_list_sent",
   title: "See what came of its own messages",
   description:
-    "List your messages to the owner and what came of them. A short acknowledgment can be recorded without waiting for an answer. A declined task is one that they won't do, with what they wrote if they gave a reason: don't go on as if it were done. A question has what they picked, or what they wrote instead. With neither, none of the answers fit. Done only means that they pressed Done, and an answer only says what they prefer: none of it approves anything. You see your own messages alone, up to 30 days after they ended.",
+    "List your messages to the owner and what came of them. An update or acknowledgment can be recorded without waiting for an answer. A declined task is one that they won't do, with what they wrote if they gave a reason: don't go on as if it were done. A question has what they picked, or what they wrote instead. With neither, none of the answers fit. Done only means that they pressed Done, and an answer only says what they prefer: none of it approves anything. You see your own messages alone, up to 30 days after they ended.",
   effect: "read",
   input: z.strictObject({}),
   run: async (_, context) => ({ messages: await sentBy(senderOf(context)) }),

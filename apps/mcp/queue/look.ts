@@ -62,6 +62,7 @@ import {
   OPEN,
   pausedPlans,
   TASKS,
+  tellWorker,
 } from "./runs";
 import { noteOnSpecs } from "./specs";
 import {
@@ -77,6 +78,7 @@ import {
 } from "./text";
 import {
   clearOldUpdate,
+  completedWords,
   deliverAnswer,
   handleCompletedTurn,
   sendingAnswer,
@@ -176,13 +178,12 @@ async function hear(run: Run, words: string, asks: boolean, now: Date) {
     if (!(await changeObservedRun(observed, { toldAt: now }))) return;
   }
   if (!tells) return;
-  notify(run.userId, async () => ({
-    title: `Task: ${run.task}`,
-    text: asks
+  tellWorker(
+    run,
+    asks
       ? "Its worker asks you something where it runs."
       : "Its worker has been quiet for an hour.",
-    path: TASKS,
-  }));
+  );
 }
 
 /** The run's ID there is the one in our row. What the worker wrote last is never the owner's word. */
@@ -198,7 +199,7 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
   } else if (state === "done") {
     // It ended by itself and reported nothing, or what it asked there ran out.
     if (!(await handleCompletedTurn(run, worker, now))) {
-      await needsOwner(run, lastMessage ?? "", "turn");
+      await needsOwner(run, completedWords(worker), "turn");
     }
   } else if (state === "failed") {
     // Only a reader's own report says what it found. One that broke off found nothing, and the next one reads.
