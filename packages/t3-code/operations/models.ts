@@ -67,6 +67,8 @@ export interface Models {
   readonly models: readonly Model[];
   /** The user's own entries that have one for workers next to them, also when nothing can use that right now. */
   readonly ready: readonly string[];
+  /** Listed worker models whose providers are temporarily constrained. */
+  readonly unavailable: readonly string[];
 }
 
 function effortOf(options: z.output<typeof optionsSchema>): Model["effort"] {
@@ -117,5 +119,8 @@ export async function readModels(
     },
   );
   const ready = forWorkers.map(({ own }) => own);
-  return { highestLevel: runtimeMode, models, ready };
+  const unavailable = forWorkers.flatMap(({ own, models, constraints }) =>
+    constraints.length > 0 ? models.map(({ id }) => `${own}/${id}`) : [],
+  );
+  return { highestLevel: runtimeMode, models, ready, unavailable };
 }

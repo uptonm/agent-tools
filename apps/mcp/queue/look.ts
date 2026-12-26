@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { NotSure, ToolError } from "@agent-tools/internal";
+import {
+  MachineCordoned,
+  NotSure,
+  StartDeferred,
+  ToolError,
+} from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
 import { askedOf, recoverWorkerApprovals } from "../approvals/asked";
 import { daily } from "../clock/daily";
@@ -14,9 +19,11 @@ import {
   changeObservedRun,
   changeRun,
   claimHandoffNotice,
+  deferUnsentStart,
   dispatchRun,
   doneByPlan,
   endedRuns,
+  endRun,
   findRun,
   finishHandoff,
   leavePlan,
@@ -68,6 +75,8 @@ import {
   OPEN,
   pausedPlans,
   QUIET_WORKER,
+  refuseStart,
+  retireWaitingReader,
   TASKS,
   tellWorker,
   unreviewedReportOf,
@@ -107,16 +116,44 @@ async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
   return (await placeOf(run)) <= (await readSettings(run.userId)).workers;
 }
 
+/** A known unsent start can wait without holding a worker place. */
+const waitsForDestination = ({
+  state,
+  cordonedMachines,
+  startEnvironment,
+  pendingLaunches,
+  startDeferred,
+}: Pick<
+  Run,
+  | "state"
+  | "cordonedMachines"
+  | "startEnvironment"
+  | "pendingLaunches"
+  | "startDeferred"
+>) =>
+  state === "waits" &&
+  (cordonedMachines !== null || startDeferred) &&
+  startEnvironment === null &&
+  pendingLaunches === 0;
+
 async function jobOf(
   run: Pick<Run, "userId" | "id" | "text" | "model"> &
-    Partial<Pick<Run, "routing">>,
+    Partial<Pick<Run, "routing" | "startEnvironment" | "pendingLaunches">>,
   repo: string | undefined,
 ) {
   const { userId, id: requestId, text, model } = run;
   const effort = run.routing?.choice
     ? (run.routing.choice.effort ?? undefined)
     : effortOf(await readSettings(userId), model);
-  return { requestId, text, model, effort, repo };
+  return {
+    requestId,
+    text,
+    model,
+    effort,
+    repo,
+    ...(run.startEnvironment && { environment: run.startEnvironment }),
+    ...(run.pendingLaunches === null && { recoverPrimary: true as const }),
+  };
 }
 
 async function releaseHandoff(
@@ -124,7 +161,8 @@ async function releaseHandoff(
   now: Date,
 ) {
   await finishHandoff(run, now, async (pending) => {
-    const { userId, issueId, startedAt, createdAt, heardAt } = pending;
+    const { userId, issueId, startedAt, createdAt } = pending;
+    const heardAt = pending.startAdmittedAt ?? pending.heardAt;
     // The look that reserved it can still be moving the issue in Linear.
     if (!startedAt && now.getTime() - createdAt.getTime() <= LOOK_MS)
       return false;
@@ -139,6 +177,9 @@ async function releaseHandoff(
           requestId: pending.id,
           model: pending.model,
           text: pending.text,
+          ...(pending.startEnvironment && {
+            environment: pending.startEnvironment,
+          }),
         })) ?? null;
     }
     if (worker) {
@@ -171,6 +212,7 @@ const LAUNCH_RELEASED = Symbol();
  * Starts the worker of a run that has none yet. After an answer that got
  * lost, the next look sends the same again: it's the same request, so never a
  * second worker. The text is the one in our own row, and nobody else's.
+ * Releases the place when the start is conclusively unsent and deferred.
  */
 async function send(
   run: Pick<
@@ -178,7 +220,9 @@ async function send(
     "userId" | "id" | "issueId" | "task" | "text" | "model" | "version"
   > &
     Pick<Run, "plan" | "state" | "startedAt" | "toldAt"> &
-    Partial<Pick<Run, "reads" | "routing">>,
+    Partial<
+      Pick<Run, "reads" | "routing" | "startEnvironment" | "pendingLaunches">
+    >,
   repo: string | undefined,
   now: Date,
 ): Promise<"holds" | "released"> {
@@ -207,32 +251,68 @@ async function send(
       if (!run.reads) await releaseHandoff(run, now);
       return undefined;
     }
-    if (error instanceof ToolError && error.code === "rate_limited") {
-      await end(run, "stopped", now, {
-        modelBackAt: new Date(now.getTime() + HOUR_MS),
+    if (error instanceof MachineCordoned) {
+      await changeRun(run, ["waits"], {
+        cordonedMachines: [...error.machines],
+        startDeferred: false,
       });
       return undefined;
+    }
+    if (error instanceof ToolError && error.code === "rate_limited") {
+      const saved = await findRun(userId, requestId);
+      const stopped =
+        saved &&
+        (await endRun(
+          saved,
+          ["waits"],
+          {
+            state: "stopped",
+            now,
+            more: { modelBackAt: new Date(now.getTime() + HOUR_MS) },
+            onlyUnsent: true,
+          },
+          () => putBack(userId, saved.issueId),
+        ));
+      if (stopped) return undefined;
     }
     // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
     // A reader has no tries: it waits, and the owner hears of it.
     const isClear = error instanceof ToolError && CLEAR_NO.includes(error.code);
-    if (isClear && !run.reads) {
-      await end(run, "failed", now, { report: error.message });
+    if (isClear && !run.reads && (await refuseStart(run, now, error.message))) {
       return undefined;
     }
+    const deferred =
+      error instanceof StartDeferred && (await deferUnsentStart(run));
     const since = run.startedAt?.getTime() ?? now.getTime();
-    if (!run.toldAt && now.getTime() - since >= HOUR_MS) {
-      await changeRun(run, ["waits"], { toldAt: now });
+    if (
+      !run.toldAt &&
+      now.getTime() - since >= HOUR_MS &&
+      (await changeRun(run, ["waits"], { toldAt: now }, { toldAt: null }))
+    ) {
       notify(userId, async () => ({
         title: `Task: ${run.task}`,
         text: "Its worker couldn't start.",
         path: TASKS,
       }));
     }
+    if (deferred) return undefined;
     throw error;
   });
-  if (workerRun === undefined) return "released";
-  const works = { state: "works", workerRun, heardAt: now, toldAt: null };
+  if (workerRun === undefined) {
+    const latest = await findRun(userId, requestId);
+    return !latest || latest.endedAt !== null || waitsForDestination(latest)
+      ? "released"
+      : "holds";
+  }
+  const works = {
+    state: "works",
+    workerRun,
+    pendingLaunches: 0,
+    startDeferred: false,
+    heardAt: now,
+    toldAt: null,
+    cordonedMachines: null,
+  };
   if (await changeRun(run, ["waits"], works as RunChange)) return "holds";
   if (await changeRun(run, ["handoff"], { workerRun })) {
     await releaseHandoff(run, now);
@@ -257,8 +337,17 @@ async function urge(run: Run, lastWords: string): Promise<boolean> {
   if (!run.workerRun || (await readPause(run.userId))) return false;
   if (!(await changeObservedRun(run, { lastWords }))) return false;
   const text = `You've been quiet for half an hour. If you're waiting for GitHub's checks, check their status and fix any failures. Keep going with your task. ${WORKER_RULES}`;
-  await writeWorker(run, text);
-  return true;
+  try {
+    await writeWorker(run, text);
+    return true;
+  } catch (error) {
+    if (!(error instanceof MachineCordoned)) throw error;
+    await changeObservedRun(
+      { ...run, lastWords },
+      { lastWords: run.lastWords },
+    );
+    return false;
+  }
 }
 
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
@@ -360,7 +449,11 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
     await deliverAnswer({ ...run, ...going }, request, `${text}\n\n${rules}`);
   } catch (error) {
     const works = { ...run, ...going };
-    if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
+    if (
+      !(error instanceof MachineCordoned) &&
+      error instanceof ToolError &&
+      CLEAR_NO.includes(error.code)
+    ) {
       // Its worker is gone for good. A failed try, and after a reader, the next one reads.
       const report = "Its worker was gone when the owner had answered.";
       await end(works, run.reads ? "stopped" : "failed", now, { report });
@@ -371,7 +464,7 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
         lastWords: waits,
         workerTurn: run.workerTurn,
       });
-      throw error;
+      if (!(error instanceof MachineCordoned)) throw error;
     }
   }
 }
@@ -386,6 +479,7 @@ async function begin(
   yes: Approved,
   picked: Picked,
   settings: Awaited<ReturnType<typeof readSettings>>,
+  blockedJobs: Set<string>,
   inputs: () => Promise<SelectionInputs>,
   now: Date,
 ): Promise<"started" | "waiting" | "passed" | "released"> {
@@ -460,6 +554,8 @@ async function begin(
       failed[0],
     );
     if (!choice) return "waiting";
+    const job = dispatchKey(picked.repo, choice.model);
+    if (blockedJobs.has(job)) return "waiting";
     specs ??= noteOnSpecs(userId, picked.repo, id);
     inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
     const [note, pullRequest] = await Promise.all([specs, inheritedPull]);
@@ -501,7 +597,10 @@ async function begin(
       console.error(`The queue couldn't start a worker: ${codeOf(error)}`);
       return "holds";
     });
-    return place === "released" ? "released" : "started";
+    if (place === "holds") return "started";
+    const latest = await findRun(userId, id);
+    if (latest && waitsForDestination(latest)) blockedJobs.add(job);
+    return "released";
   }
   return "waiting";
 }
@@ -537,6 +636,10 @@ async function letGo(
   }
 }
 
+/** Repo and model both decide which machine can take a job. */
+const dispatchKey = (repo: string, model: string) =>
+  JSON.stringify([repo.toLowerCase(), model]);
+
 /** Starts what's ready where a place is free, in Linear's order, and nothing in a repo that's off. Then notes whether anything more can start by itself. */
 async function fill(userId: string, now: Date): Promise<void> {
   const paused = await pausedPlans(userId);
@@ -547,6 +650,14 @@ async function fill(userId: string, now: Date): Promise<void> {
   const day = new Date(now.getTime() - 24 * HOUR_MS);
   const runs = await listRuns(userId, day);
   const open = runs.filter(({ endedAt }) => endedAt === null);
+  const repoByPlan = new Map(projects.map(({ id, repo }) => [id, repo]));
+  const blockedJobs = new Set(
+    open.filter(waitsForDestination).flatMap(({ plan, model }) => {
+      if (paused.has(plan)) return [];
+      const repo = repoByPlan.get(plan);
+      return repo ? [dispatchKey(repo, model)] : [];
+    }),
+  );
   const busy = new Set(open.map(({ issueId }) => issueId));
   const yeses = await approvals(userId);
   const ids = projects.map(({ id }) => id);
@@ -567,10 +678,17 @@ async function fill(userId: string, now: Date): Promise<void> {
   let free =
     workers -
     open.filter(
-      ({ state }) =>
-        state === "waits" || state === "works" || state === "handoff",
+      (run) =>
+        run.state === "works" ||
+        run.state === "handoff" ||
+        (run.state === "waits" && !waitsForDestination(run)),
     ).length;
-  if (!(await readPause(userId))) {
+  if (
+    free > 0 &&
+    line.some((issue) => !isBlocked(issue)) &&
+    !(await readPause(userId)) &&
+    (await workersOf(userId).blockedMachines()).length === 0
+  ) {
     for (const issue of line.filter((issue) => !isBlocked(issue))) {
       if (free <= 0) break;
       const yes = yeses.get(issue.id);
@@ -582,6 +700,7 @@ async function fill(userId: string, now: Date): Promise<void> {
         yes,
         picked,
         settings,
+        blockedJobs,
         inputs,
         now,
       );
@@ -603,7 +722,7 @@ async function fill(userId: string, now: Date): Promise<void> {
   // until it has been filled again, and only if something ran. A queue that's
   // low or has no model rests, whether anything ran or not: the net has
   // nothing to look for then.
-  const isLow = free > 0 && line.every(isBlocked);
+  const isLow = free > 0 && blockedJobs.size === 0 && line.every(isBlocked);
   const rests =
     isLow ||
     Object.values(modelPools(settings)).every((pool) => pool.length === 0);
@@ -653,8 +772,12 @@ export async function look(userId: string, now: Date): Promise<void> {
       }
       if (listed.reads) {
         // Retire any active reader from before workers took over merges.
-        if (listed.workerRun) await workersOf(userId).stop(listed.workerRun);
-        await end(listed, "stopped", now, {}, OPEN);
+        if (listed.state === "waits") {
+          await retireWaitingReader(listed, now);
+        } else {
+          if (listed.workerRun) await workersOf(userId).stop(listed.workerRun);
+          await end(listed, "stopped", now, {}, OPEN);
+        }
         continue;
       }
       if (repo !== undefined && isOff(repo)) {

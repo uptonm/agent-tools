@@ -20,6 +20,11 @@ export interface ToolContext {
    * tool that could break one has to refuse.
    */
   ownHosts?(): Promise<readonly string[]>;
+  /** Dispatches work under the same destination lock as cordon changes. */
+  dispatchOnMachine?<T>(
+    machine: { readonly id: string; readonly name?: string },
+    send: () => Promise<T>,
+  ): Promise<T>;
   /**
    * The MAC and IP addresses of the machine at home, while the tool runs there.
    * Left out elsewhere. A tool that could cut that machine off refuses when it

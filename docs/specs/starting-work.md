@@ -20,6 +20,24 @@ A worker is an agent that does one task on a machine of yours. Today T3 Code run
 - **What a worker writes is never your word.**
 - **A worker gets its task's difficulty and risk.** The queue uses difficulty and risk to select the builder pool. The review queue is paused. A builder can raise the labels for its own run through the CLI. If a Light builder adds Sensitive, the queue stops it and starts a builder in Standard or Hard when one is available. See [Difficulty and risk](tasks.md#difficulty-and-risk).
 
+## Cordon a machine
+
+Open a T3 Code destination on Machines and press **Cordon machine** to stop new work there. Work that already started can finish. Its sign-ins still work and the machine stays cordoned until you press **Uncordon machine**. You can give a proxy agent the same control with `machines_set_cordon`. The tool starts Off for every agent and uses the usual Off, Ask and Allow settings.
+
+T3 Code destinations keep their cordons by environment ID, even if they change names. Give the MCP tool both the name and the environment ID from Machines. You can also give it the exact name first to find its IDs. An approval still names that same destination if the labels change while it waits.
+
+The queue and Agent Tools' T3 Code launch and send tools check the cordon at dispatch. The queue can use a reachable linked T3 Code machine with write access and the project's repo and model, including when the connected machine lacks either. If a launch may already have reached a machine, its reserved place comes first and the queue looks for that worker there before retrying. A launch that T3 Code definitively refused releases its reservation once every attempt was refused. An unsent launch that waits for a cordoned machine gives its place to other eligible work. Further starts for the same repo and model stay in line while the waiting plan is active. Tasks names the cordoned destinations, and uncordoning makes the queue look again.
+
+A linked machine that can start workers keeps its cordon while it's offline. The queue leaves unsent work waiting for it and still tries the other machines. When a launch is refused, the queue returns the task to Linear only if no attempt may already have reached a machine.
+
+A cordon waits for launches and messages already being sent to that destination. Other destinations can still start work. A start already sent can be found on its original machine while it is cordoned.
+
+A worker's thread identifies its destination, so the reply waits until the cordon is lifted and the linked machine is reachable. A temporary refusal from an eligible destination keeps the same try available for retry.
+
+An unreachable linked worker or a temporarily unavailable model can leave a try waiting after a cordon is lifted. When nothing may have been sent, the try gives its place to other work, and Tasks shows that it waits to retry. For a reader reservation left over from before builders merged their own pull requests, the queue looks for its original thread and stops it if it is still running. An empty lookup can free the place more than five minutes after the latest launch admission, if that reservation is still current. For an older record without an admission time, the queue uses the reader's creation time.
+
+Build now, Spike now and Research now are planned controls. They must check the same cordon when they dispatch. Agent Tools scheduled and event dispatch is pending in [UPT-403](https://linear.app/uptonm/issue/UPT-403), and T3 Code's own scheduler is pending in [UPT-404](https://linear.app/uptonm/issue/UPT-404).
+
 ## What can take T3 Code's place
 
 Whatever can do these five things. Only one part of the code knows T3 Code, and none of our work is kept there: no queue, tries, schedules, approvals or questions. The same test runs against T3 Code's part and against pretend workers that know nothing of it.

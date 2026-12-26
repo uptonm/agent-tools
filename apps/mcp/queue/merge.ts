@@ -6,7 +6,7 @@ import {
   revertPull,
   runFailedAgain,
 } from "@agent-tools/github";
-import { NotSure, ToolError } from "@agent-tools/internal";
+import { MachineCordoned, NotSure, ToolError } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
 import {
   approvals,
@@ -175,6 +175,16 @@ export async function lookAtPull(run: Run, now: Date): Promise<void> {
       `Your pull request ${url} is back with you. Report it again when its checks pass.\n\n${WORKER_RULES}`,
     );
   } catch (error) {
+    if (error instanceof MachineCordoned) {
+      const { state, lastWords, workerTurn, heardAt, toldAt } = run;
+      await changeRun(
+        run,
+        ["works"],
+        { state, lastWords, workerTurn, heardAt, toldAt },
+        works,
+      );
+      return;
+    }
     if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
       await end({ ...run, ...works }, "failed", now, {
         report: "The builder is gone. Go on from its pull request.",

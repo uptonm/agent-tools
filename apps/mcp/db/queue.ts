@@ -65,8 +65,11 @@ const START: Settings = {
   ...{ projects: [], toldLowAt: null, restsSince: null },
 };
 
-export async function readSettings(userId: string): Promise<Settings> {
-  const [row] = await db()
+export async function readSettings(
+  userId: string,
+  database: Pick<ReturnType<typeof db>, "select"> = db(),
+): Promise<Settings> {
+  const [row] = await database
     .select()
     .from(queueSettings)
     .where(eq(queueSettings.userId, userId));
@@ -401,6 +404,7 @@ export async function addRun(
       ...run,
       userId,
       state: "waits",
+      pendingLaunches: 0,
       encryptedText: encrypt("text", text),
       ...(question !== undefined && {
         encryptedQuestion: encrypt("question", question),
@@ -724,11 +728,13 @@ export async function endRun(
     now,
     more = {},
     withdraw = state === "done",
+    onlyUnsent = false,
   }: {
     state: "done" | "failed" | "stopped";
     now: Date;
     more?: RunChange;
     withdraw?: boolean;
+    onlyUnsent?: boolean;
   },
   release: () => Promise<unknown>,
 ) {
@@ -748,7 +754,7 @@ export async function endRun(
       run,
       from,
       { ...more, state, endedAt },
-      undefined,
+      { onlyUnsent },
       transaction,
     );
     if (!stopped) return false;
@@ -1035,15 +1041,14 @@ export async function endPauses(userId: string, plan: string, now: Date) {
 
 /**
  * Which place a run that waits for a worker has, from 1: after all that have
- * one, and in line with those that wait. A reader goes before a task there,
- * because what it reads is finished otherwise. Asked right before each start:
- * with more workers than the owner set, it waits.
+ * one, then starts that may already have been sent, then unadmitted waits.
+ * Readers go first among waits of the same kind. Checked right before start.
  */
-export async function placeOf({
-  userId,
-  id,
-}: Pick<Run, "userId" | "id">): Promise<number> {
-  const [row] = await db()
+export async function placeOf(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  database: Pick<ReturnType<typeof db>, "select"> = db(),
+): Promise<number> {
+  const [row] = await database
     .select({ count: sql<number>`count(*)::int` })
     .from(runs)
     .where(
@@ -1053,7 +1058,14 @@ export async function placeOf({
           inArray(runs.state, ["works", "handoff"]),
           and(
             eq(runs.state, "waits"),
-            sql`(${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <= (select reads is null, created_at, id from runs where id = ${id})`,
+            or(
+              isNotNull(runs.startEnvironment),
+              sql`${runs.pendingLaunches} is distinct from 0`,
+              and(isNull(runs.cordonedMachines), eq(runs.startDeferred, false)),
+              eq(runs.id, id),
+            ),
+            sql`(${runs.startEnvironment} is null and ${runs.pendingLaunches} is not distinct from 0, ${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <=
+                (select start_environment is null and pending_launches is not distinct from 0, reads is null, created_at, id from runs where id = ${id})`,
           ),
         ),
       ),
@@ -1151,7 +1163,7 @@ export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
-  asRead: Partial<RunRead> = {},
+  asRead: Partial<RunRead> & { onlyUnsent?: boolean } = {},
   within: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
@@ -1175,6 +1187,13 @@ export async function changeRun(
         eq(runs.userId, userId),
         eq(runs.id, id),
         inArray(runs.state, [...from]),
+        asRead.onlyUnsent
+          ? and(
+              isNull(runs.endedAt),
+              isNull(runs.startEnvironment),
+              eq(runs.pendingLaunches, 0),
+            )
+          : undefined,
         change.agentId
           ? or(isNull(runs.agentId), eq(runs.agentId, change.agentId))
           : undefined,
@@ -1285,6 +1304,90 @@ export async function withWorkingRun<Result>(
       .for("update");
     if (current) return use(workerRun);
   });
+}
+
+/** Publishes a definitive refusal only if no launch may already have gone out. */
+export async function failUnsentStart(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  now: Date,
+  report: string,
+  returnTask: (issueId: string) => Promise<unknown>,
+): Promise<boolean> {
+  const run = await findRun(userId, id);
+  if (!run || run.reads) return false;
+  return endRun(
+    run,
+    ["waits"],
+    { state: "failed", now, more: { report }, onlyUnsent: true },
+    () => returnTask(run.issueId),
+  );
+}
+
+/** Sets a temporary wait only while this run has no outstanding launch. */
+export async function deferUnsentStart({
+  userId,
+  id,
+}: Pick<Run, "userId" | "id">) {
+  const [run] = await db()
+    .update(runs)
+    .set({ startDeferred: true, cordonedMachines: null })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        eq(runs.state, "waits"),
+        isNull(runs.endedAt),
+        isNull(runs.startEnvironment),
+        eq(runs.pendingLaunches, 0),
+      ),
+    )
+    .returning({ id: runs.id });
+  return run !== undefined;
+}
+
+/** Retires an unnecessary reader, provided no launch can be outstanding. */
+export async function stopUnsentReader(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  now: Date,
+) {
+  const [reader] = await db()
+    .update(runs)
+    .set({ state: "stopped", endedAt: now })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        eq(runs.state, "waits"),
+        isNull(runs.endedAt),
+        isNotNull(runs.reads),
+        isNull(runs.startEnvironment),
+        eq(runs.pendingLaunches, 0),
+      ),
+    )
+    .returning({ id: runs.id });
+  return reader !== undefined;
+}
+
+/** Ends only the reservation that the obsolete reader's thread lookup checked. */
+export async function stopReservedReader(saved: Run, now: Date) {
+  const [reader] = await db()
+    .update(runs)
+    .set({ state: "stopped", endedAt: now, pendingLaunches: 0 })
+    .where(
+      and(
+        eq(runs.userId, saved.userId),
+        eq(runs.id, saved.id),
+        eq(runs.state, "waits"),
+        isNull(runs.endedAt),
+        saved.startAdmittedAt === null
+          ? isNull(runs.startAdmittedAt)
+          : eq(runs.startAdmittedAt, saved.startAdmittedAt),
+        sql`${runs.startEnvironment} is not distinct from ${saved.startEnvironment}::text`,
+        sql`${runs.pendingLaunches} is not distinct from ${saved.pendingLaunches}::integer`,
+      ),
+    )
+    .returning({ id: runs.id });
+  return reader !== undefined;
 }
 
 /**

@@ -26,13 +26,16 @@ afterEach(async () => {
   await fake.stop();
 });
 
-function signedIn(access?: Access) {
+function signedIn(
+  access?: Access,
+  routing?: Parameters<typeof t3CodeWorkers>[1],
+) {
   const values = { address: T3_CODE_ADDRESS, accessToken: fake.signIn(access) };
   const context: ToolContext = {
     userId: "user_owner",
     keys: { read: async () => values },
   };
-  return t3CodeWorkers(context);
+  return t3CodeWorkers(context, routing);
 }
 
 /** Says it when nobody knows whether it was done, and otherwise that it surely wasn't. */
@@ -71,6 +74,210 @@ function answerWith(
 }
 const START = ["t3_thread_launch"];
 const CHANGES = [...START, "t3_thread_send", "t3_thread_interrupt"];
+
+test("checks the cordon at launch, routes around it, and recovers a lost launch on the same machine", async () => {
+  fake.state.links = [
+    {
+      environmentId: "read-only",
+      label: "Laptop",
+      status: "reachable",
+      access: "read-only",
+    },
+    {
+      environmentId: "other",
+      label: "Other workshop",
+      status: "reachable",
+      access: "auto",
+    },
+  ];
+  const blocked = new Set<string>();
+  let assigned: string | undefined;
+  const workers = signedIn("auto", {
+    isCordoned: async ({ id }) => blocked.has(id),
+    releaseRefused: async () => true,
+    async admit(_, { id }) {
+      // The primary was available during preparation.
+      if (id === ENVIRONMENT) blocked.add(id);
+      if (blocked.has(id)) return false;
+      assigned = id;
+      return true;
+    },
+  });
+  fake.state.losesAnswers = true;
+  expect(await errorOf(workers.start(JOB))).toBe(NOT_SURE);
+  expect(assigned).toBe("other");
+  expect(usedFor("t3_thread_launch")).toEqual([
+    expect.objectContaining({
+      input: expect.objectContaining({ environmentId: "other" }),
+    }),
+  ]);
+  fake.state.losesAnswers = false;
+  blocked.add("other");
+  const [thread] = started();
+  expect(await workers.start({ ...JOB, environment: "other" })).toBe(
+    `other/${thread?.id}`,
+  );
+  await expect(workers.start({ ...JOB, requestId: "next" })).rejects.toThrow(
+    "cordoned",
+  );
+  expect(usedFor("t3_thread_launch")).toHaveLength(1);
+  await expect(workers.look(`other/${thread?.id}`)).resolves.toMatchObject({
+    state: "works",
+  });
+  await workers.stop(`other/${thread?.id}`);
+  expect(usedFor("t3_thread_interrupt")).toEqual([
+    expect.objectContaining({
+      input: expect.objectContaining({ environmentId: "other" }),
+    }),
+  ]);
+});
+
+test("a reachable linked machine needs the requested repo before it can take the launch", async () => {
+  fake.state.links = [
+    {
+      environmentId: "laptop",
+      label: "Laptop",
+      status: "reachable",
+      access: "auto",
+    },
+  ];
+  const workers = signedIn("auto", {
+    isCordoned: async ({ id }) => id === ENVIRONMENT,
+    admit: async () => true,
+    releaseRefused: async () => true,
+  });
+  await expect(
+    workers.start({ ...JOB, repo: "github.com/octo/missing" }),
+  ).rejects.toMatchObject({ machines: ["workshop"] });
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
+test("a fresh start cannot move to a peer if the primary could already have its thread", async () => {
+  fake.state.links = [
+    {
+      environmentId: "laptop",
+      label: "Laptop",
+      status: "reachable",
+      access: "auto",
+    },
+  ];
+  answerWith(["t3_thread_list"], () => new Response("", { status: 502 }));
+  const workers = signedIn("auto", {
+    isCordoned: async () => false,
+    admit: async () => true,
+    releaseRefused: async () => true,
+  });
+  await expect(workers.start(JOB)).rejects.toBeInstanceOf(ToolError);
+  expect(usedFor("t3_environment_links")).toEqual([]);
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
+test("a fresh start skips a cordoned primary with a failing thread list", async () => {
+  fake.state.links = [
+    {
+      environmentId: "laptop",
+      label: "Laptop",
+      status: "reachable",
+      access: "auto",
+    },
+  ];
+  let primaryLists = 0;
+  fake.state.instead = (_, request) => {
+    if (request.headers.get("mcp-name") !== "t3_thread_list") return;
+    return request
+      .clone()
+      .json()
+      .then(({ params }) => {
+        if (params.arguments.environmentId) return;
+        primaryLists++;
+        return Response.json({});
+      });
+  };
+  const workers = signedIn("auto", {
+    isCordoned: async ({ id }) => id === ENVIRONMENT,
+    admit: async () => true,
+    releaseRefused: async () => true,
+  });
+  expect(await workers.start(JOB)).toStartWith("laptop/");
+  expect(primaryLists).toBe(0);
+  expect(usedFor("t3_thread_launch")).toHaveLength(1);
+});
+
+test.each([{ environment: ENVIRONMENT }, { recoverPrimary: true }] as const)(
+  "a possible primary launch recovers on that machine while cordoned: %j",
+  async (retry) => {
+    fake.state.links = [
+      {
+        environmentId: "laptop",
+        label: "Laptop",
+        status: "reachable",
+        access: "auto",
+      },
+    ];
+    let cordoned = false;
+    const workers = signedIn("auto", {
+      isCordoned: async ({ id }) => cordoned && id === ENVIRONMENT,
+      admit: async () => true,
+      releaseRefused: async () => true,
+    });
+    fake.state.losesAnswers = true;
+    expect(await errorOf(workers.start(JOB))).toBe(NOT_SURE);
+    fake.state.losesAnswers = false;
+    cordoned = true;
+    answerWith(["t3_thread_list"], () => Response.json({}));
+    await expect(workers.start({ ...JOB, ...retry })).rejects.toMatchObject({
+      code: "upstream",
+    });
+    fake.state.instead = undefined;
+    expect(await workers.start({ ...JOB, ...retry })).toBe(
+      on(started()[0]?.id ?? ""),
+    );
+    expect(usedFor("t3_thread_launch")).toHaveLength(1);
+  },
+);
+
+test("an offline read-only cordon does not hold work that could never start there", async () => {
+  fake.state.links = [
+    {
+      environmentId: "readonly",
+      label: "Laptop",
+      status: "unreachable",
+      access: "read-only",
+    },
+  ];
+  const workers = signedIn("auto", {
+    isCordoned: async ({ id }) => id === "readonly",
+    admit: async () => true,
+    releaseRefused: async () => true,
+  });
+  await expect(
+    workers.start({ ...JOB, repo: "github.com/example/missing" }),
+  ).rejects.toMatchObject({ code: "not_found" });
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
+test("a failed links read is different from a server that does not support links", async () => {
+  const workers = signedIn("auto", {
+    isCordoned: async () => false,
+    admit: async () => true,
+    releaseRefused: async () => true,
+  });
+  const job = { ...JOB, repo: "github.com/example/missing" };
+  answerWith(["t3_environment_links"], () => Response.json({}));
+  await expect(workers.start(job)).rejects.toMatchObject({
+    code: "upstream",
+    message: expect.stringContaining("couldn't list its linked machines"),
+  });
+  answerWith(["t3_environment_links"], () =>
+    Response.json({
+      jsonrpc: "2.0",
+      id: 1,
+      error: { code: -32602, message: "Unknown tool" },
+    }),
+  );
+  await expect(workers.start(job)).rejects.toMatchObject({ code: "not_found" });
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
 
 test("a configured model can be found when the default list omits it", async () => {
   let looks = 0;
