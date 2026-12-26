@@ -22,7 +22,7 @@ import { listConnections } from "../db/connections";
 import { artifactConnectorContext } from "./connector-context";
 
 export const artifactCleanupInstructions = (attemptId: string) =>
-  `Look for Agent Tools artifacts ${attemptId} or the token made at that time in Cloudflare. Removing the token for that attempt lets Agent Tools continue.`;
+  `Look for Agent Tools artifacts ${attemptId} or the token made at that time in Cloudflare. If you reconnected, let cleanup see the original token before removing it. Agent Tools needs proof that the original credential is gone before another run.`;
 
 export async function cleanUpArtifactAttempt(
   attempt: ProvisioningAttempt,
@@ -88,8 +88,10 @@ export async function cleanUpArtifactAttempt(
           );
       };
       if (receipt?.rawValue) {
-        await recovery.revoke(receipt, mayConfirmAbsence, () =>
-          checkReceipt(saved),
+        await recovery.revoke(
+          { id: receipt.id, rawValue: receipt.rawValue },
+          mayConfirmAbsence,
+          () => checkReceipt(saved),
         );
         await rememberArtifactRevocation(pending);
         return;
@@ -103,8 +105,8 @@ export async function cleanUpArtifactAttempt(
       if (!inspection.possible) {
         if (!(await mayConfirmAbsence()))
           throw new ToolError(
-            "upstream",
-            "Cloudflare didn't confirm absence of the artifact token.",
+            "ambiguous",
+            `Cloudflare didn't confirm the artifact token's absence after reconnecting. ${artifactCleanupInstructions(attemptId)}`,
           );
         await checkReceipt(saved);
         return;

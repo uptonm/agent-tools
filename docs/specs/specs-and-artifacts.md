@@ -136,7 +136,7 @@ The server uses the Cloudflare connector to create one Object Read & Write token
 
 The call refuses if the variables already exist. It revokes the new token if the write fails and removes any variables from that attempt. If a provider's response is lost or a run is interrupted, Agent Tools checks and retries cleanup before another run can create a token. See [Cloudflare setup](../setup.md#provision-artifact-storage).
 
-The server seals a temporary recovery receipt. A scheduled retry can revoke a live token only if Cloudflare verifies the original value for that ID. The server clears the receipt once Vercel confirms the variables or Cloudflare confirms revocation. If the creation reply was lost, the retry compares the account's tokens with the list sealed before creation. A new token that could belong to the attempt keeps cleanup pending even when its policy details are missing. Look for the attempt name shown in the error or a token made at that time. Removing the interrupted attempt's token in Cloudflare lets cleanup finish once Agent Tools can confirm its absence.
+The server seals a temporary recovery receipt. A scheduled retry can revoke a live token only if Cloudflare verifies the original value for that ID. The server clears the receipt once Vercel confirms the variables or Cloudflare confirms revocation. If the creation reply was lost, the retry compares the account's tokens with the list sealed before creation. A new token that could belong to the attempt keeps cleanup pending even when its policy details are missing. After a reconnect, cleanup can finish when Cloudflare rejects the saved original value or the new sign-in previously saw the original token and can now confirm its absence.
 
 ### Who may do what
 

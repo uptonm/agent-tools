@@ -92,6 +92,8 @@ function fakeProviders() {
     duplicateName: false,
     omitTokenPolicies: false,
     failTokenDetails: false,
+    tokenVerificationFault: undefined as 403 | 503 | "malformed" | undefined,
+    tokenVerifications: 0,
     otherMemberCanManageTokens: false,
     tokenValue: RAW_TOKEN,
     dropDevelopment: false,
@@ -168,6 +170,14 @@ function fakeProviders() {
         method === "GET"
       ) {
         expect(init?.redirect).toBe("error");
+        state.tokenVerifications++;
+        if (state.tokenVerificationFault === "malformed")
+          return new Response(LEAK, { status: 401 });
+        if (state.tokenVerificationFault)
+          return Response.json(
+            { errors: [{ code: 9109, message: LEAK }] },
+            { status: state.tokenVerificationFault },
+          );
         if (token && auth === `Bearer ${token.value}`)
           return envelope({ id: token.id, status: "active" });
         return Response.json(
@@ -194,6 +204,14 @@ function fakeProviders() {
         !state.otherMemberCanManageTokens
       ) {
         if (pathname === tokenPath && method === "GET") return envelope([]);
+        if (
+          method === "GET" &&
+          /^\/[0-9a-f]{32}$/.test(pathname.slice(tokenPath.length))
+        )
+          return Response.json(
+            { errors: [{ code: 7003, message: LEAK }] },
+            { status: 404 },
+          );
         if (tokenDeletion) {
           state.deletes.push(pathname);
           return Response.json(
@@ -1415,9 +1433,19 @@ for (const initialFailure of ["failVercel", "loseCloudflareAnswer"] as const) {
     await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
     await expect(
       app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
-    ).rejects.toThrow("cleanup still needs access");
+    ).rejects.toThrow(
+      initialFailure === "failVercel"
+        ? "cleanup still needs access"
+        : "didn't confirm the artifact token's absence after reconnecting",
+    );
     expect(fake.token()).toBeDefined();
     expect(fake.state.revoked).toBe(0);
+    expect(fake.state.deletes).toHaveLength(
+      initialFailure === "failVercel" ? 1 : 0,
+    );
+    expect(fake.state.tokenVerifications).toBe(
+      initialFailure === "failVercel" ? 1 : 0,
+    );
     expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
     await app.getAnswer(await agent(), { request: id });
     expect(await viaCli()).toMatchObject({
@@ -1427,6 +1455,108 @@ for (const initialFailure of ["failVercel", "loseCloudflareAnswer"] as const) {
     expect(fake.state.creates).toHaveLength(1);
   });
 }
+
+for (const refusal of [undefined, 403, 503, "malformed"] as const) {
+  test(`after reconnect and manual deletion, cleanup requires Cloudflare to reject the original value (${refusal ?? "401"})`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state.failVercel = true;
+    fake.state.failCleanup = true;
+    expect(await app.approve(OWNER, id, seen)).toMatchObject({
+      result: { ok: false },
+    });
+    await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
+    fake.removeToken();
+    fake.state.tokenVerificationFault = refusal;
+    const retryAt = new Date(Date.now() + 10 * 60_000);
+    if (refusal !== undefined) {
+      await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(
+        "cleanup still needs access",
+      );
+      expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+      fake.state.tokenVerificationFault = undefined;
+    }
+    await app.artifactCleanup.run(retryAt);
+    expect(fake.state.tokenVerifications).toBeGreaterThan(0);
+    expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+    expect(await app.artifactCleanup.due()).toBeNull();
+  });
+}
+
+for (const initialFailure of [
+  "loseCloudflareAnswer",
+  "omitTokenValue",
+] as const) {
+  test(`manual removal before the new sign-in sees ${initialFailure} keeps cleanup pending without the original value`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state[initialFailure] = true;
+    fake.state.failCleanup = true;
+    fake.state.hideTokens = initialFailure === "loseCloudflareAnswer";
+    expect(await app.approve(OWNER, id, seen)).toMatchObject({
+      result: { ok: false },
+    });
+    await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
+    fake.removeToken();
+    await expect(
+      app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
+    ).rejects.toThrow("let cleanup see the original token before removing it");
+    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+    expect(fake.state.tokenVerifications).toBe(0);
+    await app.getAnswer(await agent(), { request: id });
+    expect(await viaCli()).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("still being checked") },
+    });
+    expect(fake.state.creates).toHaveLength(1);
+  });
+}
+
+test("a token with the attempt name cannot substitute for a known ID hidden by a reconnect", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.omitTokenValue = true;
+  fake.state.failCleanup = true;
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({
+    result: { ok: false },
+  });
+  const original = fake.token();
+  if (!original) throw new Error("Expected the original fake token.");
+  await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
+  let showOtherToken = true;
+  fetchMock.mockImplementation(
+    Object.assign(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        if (
+          showOtherToken &&
+          new URL(String(input)).pathname === tokenPath &&
+          init?.method !== "POST"
+        ) {
+          return Response.json({
+            success: true,
+            result: [{ id: REPLACEMENT_KEY, name: original.name }],
+          });
+        }
+        return fake.fetch(input, init);
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ),
+  );
+  const retryAt = new Date(Date.now() + 10 * 60_000);
+  await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(original.name);
+  showOtherToken = false;
+  await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(
+    "didn't confirm the artifact token's absence",
+  );
+  expect(fake.token()?.id).toBe(ACCESS_KEY);
+  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+  fake.state.otherMemberCanManageTokens = true;
+  await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(original.name);
+  fake.removeToken();
+  await app.artifactCleanup.run(retryAt);
+  expect(await app.artifactCleanup.due()).toBeNull();
+});
 
 test("a denied deletion cannot be confirmed by an empty token list even under the creating sign-in", async () => {
   await grant();
@@ -1471,7 +1601,7 @@ test("a reconnect during token listing cannot confirm absence", async () => {
   fetchMock.mockImplementation(fetchWithReconnect);
   await expect(
     app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
-  ).rejects.toThrow("cleanup still needs access");
+  ).rejects.toThrow("didn't confirm the artifact token's absence");
   expect(fake.token()).toBeDefined();
   expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
 });

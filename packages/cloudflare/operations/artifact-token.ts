@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
-import { type CloudflareClient, createCloudflareClient } from "../client";
+import { type CloudflareClient, verifyAccountToken } from "../client";
 import { connect } from "../connect";
 import { ARTIFACT_TOKEN_PERMISSIONS } from "../scopes";
 
@@ -297,15 +297,17 @@ export async function artifactTokenRecovery(
     },
     revokeJustCreated: tokens.revoke,
     async revoke(
-      receipt: ArtifactTokenReceipt,
+      receipt: { id: string; rawValue: string },
       mayConfirmAbsence: () => Promise<boolean>,
       checkReceipt: () => Promise<void>,
     ) {
+      const verify = () =>
+        verifyAccountToken(accountId, receipt.id, receipt.rawValue);
       const current = await tokens.details(receipt.id);
       if (!current) {
         if (
           !(await tokens.list()).some(({ id }) => id === receipt.id) &&
-          (await mayConfirmAbsence())
+          ((await mayConfirmAbsence()) || (await verify()) === "rejected")
         ) {
           await checkReceipt();
           return;
@@ -315,26 +317,7 @@ export async function artifactTokenRecovery(
           "Cloudflare didn't confirm absence of the artifact token.",
         );
       }
-      let matches = false;
-      if (receipt.rawValue) {
-        // Cloudflare authenticates this request with the original value, rather than with the ID.
-        const original = createCloudflareClient(receipt.rawValue, {
-          redirect: "error",
-        });
-        matches = await original
-          .get(
-            `/accounts/${pathPart(accountId)}/tokens/verify`,
-            z.object({
-              id: z.literal(receipt.id),
-              status: z.literal("active"),
-            }),
-          )
-          .then(
-            () => true,
-            () => false,
-          );
-      }
-      if (!matches)
+      if ((await verify()) !== "active")
         throw new ToolError(
           "ambiguous",
           "Cloudflare couldn't verify that the pending token still has its original value. Cleanup didn't revoke it.",

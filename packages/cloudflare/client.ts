@@ -1,4 +1,4 @@
-import { requestJson, ToolError } from "@agent-tools/internal";
+import { pathPart, requestJson, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { OPTIONAL_SCOPES, type OptionalScope } from "./scopes";
 
@@ -103,8 +103,39 @@ interface Options {
   signal?: AbortSignal;
   /** The permission that its calls take. */
   needed?: OptionalScope;
-  /** A token verification must send the token only to Cloudflare's API. */
-  redirect?: "error";
+}
+
+/** Check the original value without turning a permissions or transport failure into proof of revocation. */
+export async function verifyAccountToken(
+  accountId: string,
+  tokenId: string,
+  value: string,
+): Promise<"active" | "rejected" | "unknown"> {
+  const rejected = new ToolError(
+    "unauthorized",
+    "Cloudflare rejected the original token.",
+  );
+  try {
+    await requestJson({
+      url: `${API}/accounts/${pathPart(accountId)}/tokens/verify`,
+      headers: { authorization: `Bearer ${value}` },
+      response: envelopeOf(
+        z.object({ id: z.literal(tokenId), status: z.literal("active") }),
+      ),
+      effect: "read",
+      redirect: "error",
+      explain: (body, status) =>
+        status === 401 &&
+        refusalSchema
+          .safeParse(body)
+          .data?.errors.some(({ code }) => code === TOKEN_ENDED)
+          ? rejected
+          : undefined,
+    });
+    return "active";
+  } catch (error) {
+    return error === rejected ? "rejected" : "unknown";
+  }
 }
 
 /** Such as a time that the plan doesn't keep. */
@@ -120,7 +151,6 @@ export function createCloudflareClient(
     startAgain = "Connect Cloudflare again on the Connectors page",
     signal,
     needed,
-    redirect,
   }: Options = {},
 ): CloudflareClient {
   const headers = { authorization: `Bearer ${token}` };
@@ -180,7 +210,6 @@ export function createCloudflareClient(
         startAgain,
         signal,
         needed: scope,
-        redirect,
       }),
 
     get: (path, result) =>
@@ -190,7 +219,6 @@ export function createCloudflareClient(
         response: envelopeOf(result),
         effect: "read",
         signal,
-        redirect,
         explain: explainAt(path),
       }),
 
