@@ -186,8 +186,8 @@ test("a successful artifact approval links to Cloudflare to remove the extra gra
   );
 
   await database.query(
-    "insert into artifact_provisioning (project_id, user_id, account_id, attempt_id, cloudflare_authorization_id, check_after) values ($1, $2, $3, $4, $5, now() + interval '10 minutes')",
-    [PROJECT_ID, OWNER, "fake-account", randomUUID(), randomUUID()],
+    "insert into artifact_provisioning (project_id, user_id, account_id, attempt_id, cloudflare_connected_at, check_after) values ($1, $2, $3, $4, now(), now() + interval '10 minutes')",
+    [PROJECT_ID, OWNER, "fake-account", randomUUID()],
   );
   try {
     expect(visible(await requestPage())).not.toContain(

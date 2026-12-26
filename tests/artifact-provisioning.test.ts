@@ -78,13 +78,16 @@ function fakeProviders() {
     deletes: [] as string[],
     revoked: 0,
     wrongScope: false,
+    missingTokenGrant: false,
     wrongGroup: false,
     wrongName: false,
     tokenValue: RAW_TOKEN,
     dropDevelopment: false,
     readable: false,
     failVercel: false,
+    failVercelCleanup: false,
     loseCloudflareAnswer: false,
+    loseDeleteReply: false,
     failCleanup: false,
     denyDelete: false,
     hideTokens: false,
@@ -141,7 +144,8 @@ function fakeProviders() {
       if (
         host === "api.cloudflare.com" &&
         (auth === `Bearer ${CF_CONNECTOR}` ||
-          auth === `Bearer ${REFRESHED_CF_CONNECTOR}`)
+          auth === `Bearer ${REFRESHED_CF_CONNECTOR}` ||
+          auth === `Bearer ${REAUTHORIZED_CF_CONNECTOR}`)
       ) {
         if (pathname === "/client/v4/zones" && method === "GET") {
           return envelope([
@@ -160,6 +164,11 @@ function fakeProviders() {
         }
         if (pathname === `${tokenPath}/permission_groups` && method === "GET") {
           expect(searchParams.get("name")).toBe(GROUP);
+          if (state.missingTokenGrant)
+            return Response.json(
+              { errors: [{ code: 10000, message: LEAK }] },
+              { status: 403 },
+            );
           return envelope([
             {
               id: GROUP_ID,
@@ -232,6 +241,7 @@ function fakeProviders() {
             );
           token = undefined;
           state.revoked++;
+          if (state.loseDeleteReply) throw new Error(LEAK);
           return envelope({ id: ACCESS_KEY });
         }
       }
@@ -275,6 +285,8 @@ function fakeProviders() {
           pathname.startsWith(`/v9/projects/${PROJECT_ID}/env/`) &&
           method === "DELETE"
         ) {
+          if (state.failVercelCleanup)
+            return Response.json({ error: { message: LEAK } }, { status: 503 });
           variables = variables.filter(
             ({ id }) => !pathname.endsWith(`/${id}`),
           );
@@ -328,14 +340,8 @@ afterAll(async () => {
   await local?.stop();
 });
 
-const saveCloudflare = (
-  grantedScopes = ARTIFACT_SCOPES.join(" "),
-  accessToken = CF_CONNECTOR,
-) =>
-  app.saveConnection(OWNER, "cloudflare", {
-    accessToken,
-    grantedScopes,
-  });
+const saveCloudflare = (accessToken = CF_CONNECTOR) =>
+  app.saveConnection(OWNER, "cloudflare", { accessToken });
 
 beforeEach(async () => {
   fake = fakeProviders();
@@ -577,7 +583,7 @@ test("a denied request or a connector change after asking cannot mint", async ()
 
 test("missing Cloudflare consent names the grants and existing variables refuse before minting", async () => {
   await grant();
-  await saveCloudflare(ARTIFACT_SCOPES.slice(1).join(" "));
+  fake.state.missingTokenGrant = true;
   const refused = await viaCli();
   expect(refused).toMatchObject({
     ok: false,
@@ -586,7 +592,7 @@ test("missing Cloudflare consent names the grants and existing variables refuse 
       message: expect.stringContaining("Account API Tokens Write"),
     },
   });
-  await saveCloudflare();
+  fake.state.missingTokenGrant = false;
   fake.preexisting();
   const conflict = await viaCli();
   expect(conflict).toMatchObject({
@@ -804,7 +810,7 @@ for (const initialFailure of ["failVercel", "loseCloudflareAnswer"] as const) {
       },
     });
     expect(fake.token()).toBeDefined();
-    await saveCloudflare(ARTIFACT_SCOPES.join(" "), REAUTHORIZED_CF_CONNECTOR);
+    await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
     await expect(
       app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
     ).rejects.toThrow("cleanup still needs access");
@@ -839,6 +845,64 @@ test("a denied deletion cannot be confirmed by an empty token list even under th
   expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
 });
 
+test("a reconnect during token listing cannot confirm absence", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.loseCloudflareAnswer = true;
+  fake.state.failCleanup = true;
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({
+    result: { ok: false },
+  });
+  fake.state.hideTokens = true;
+  const fetchWithReconnect: typeof fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const response = await fake.fetch(input, init);
+      if (
+        new URL(String(input)).pathname === tokenPath &&
+        init?.method !== "DELETE"
+      )
+        await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
+      return response;
+    },
+    { preconnect: globalThis.fetch.preconnect },
+  );
+  fetchMock.mockImplementation(fetchWithReconnect);
+  await expect(
+    app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
+  ).rejects.toThrow("cleanup still needs access");
+  expect(fake.token()).toBeDefined();
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+});
+
+for (const vercelRemovalFails of [false, true]) {
+  test(`confirmed revocation survives a Cloudflare reconnect when Vercel removal ${vercelRemovalFails ? "failed" : "succeeded"}`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state.failVercel = true;
+    fake.state.failVercelCleanup = vercelRemovalFails;
+    fake.state.loseDeleteReply = vercelRemovalFails;
+    expect(await app.approve(OWNER, id, seen)).toMatchObject({
+      result: { ok: false },
+    });
+    expect(fake.token()).toBeUndefined();
+    expect(fake.variables()).toHaveLength(vercelRemovalFails ? 2 : 0);
+    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+    await app.getAnswer(await agent(), { request: id });
+    await saveCloudflare(REAUTHORIZED_CF_CONNECTOR);
+    fake.state.failVercelCleanup = false;
+    await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+    expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+    expect(fake.variables()).toEqual([]);
+    expect(await app.artifactCleanup.due()).toBeNull();
+    fake.state.failVercel = false;
+    const next = await ask();
+    expect(await app.approve(OWNER, next.id, next.seen)).toMatchObject({
+      result: { ok: true },
+    });
+    expect(fake.state.creates).toHaveLength(2);
+  });
+}
+
 test("refreshing Cloudflare preserves the creating sign-in's ability to confirm absence", async () => {
   await grant();
   const { id, seen } = await ask();
@@ -860,8 +924,12 @@ test("refreshing Cloudflare preserves the creating sign-in's ability to confirm 
   );
 });
 
-for (const committed of [true, false]) {
-  test(`verified credentials survive when the journal delete ${committed ? "commits and loses its reply" : "fails before commit"}`, async () => {
+for (const [fault, committed, verifiedSaved] of [
+  ["the journal delete commits and loses its reply", true, true],
+  ["the journal delete fails before commit", false, true],
+  ["saving verification fails before commit", false, false],
+] as const) {
+  test(`verified credentials survive initially when ${fault}`, async () => {
     await grant();
     const { id, seen } = await ask();
     fake.state.failCleanup = true;
@@ -869,13 +937,15 @@ for (const committed of [true, false]) {
     const pool = db().$client;
     const original = pool.query.bind(pool);
     const query = spyOn(pool, "query");
-    let failedDeletes = 0;
+    let failedStatements = 0;
     query.mockImplementation(((...args: unknown[]) => {
       const [statement] = args as [string | { text: string }];
       const text = typeof statement === "string" ? statement : statement.text;
-      if (!text.startsWith('delete from "artifact_provisioning"'))
-        return Reflect.apply(original, pool, args);
-      failedDeletes++;
+      const target = verifiedSaved
+        ? 'delete from "artifact_provisioning"'
+        : 'update "artifact_provisioning" set "verified"';
+      if (!text.startsWith(target)) return Reflect.apply(original, pool, args);
+      failedStatements++;
       if (!committed) return Promise.reject(new Error(LEAK));
       return Promise.resolve(Reflect.apply(original, pool, args)).then(() => {
         throw new Error(LEAK);
@@ -884,22 +954,37 @@ for (const committed of [true, false]) {
     try {
       const decision = await app.approve(OWNER, id, seen);
       expect(decision).toMatchObject({ result: { ok: committed } });
+      if (!verifiedSaved)
+        expect(decision).toMatchObject({
+          result: {
+            error: {
+              message: expect.stringContaining(
+                "Cleanup may undo this run. Ask for provisioning again",
+              ),
+            },
+          },
+        });
       noCredentials(decision);
     } finally {
       query.mockRestore();
     }
-    expect(failedDeletes).toBe(1);
+    expect(failedStatements).toBe(1);
     const journal = await local.database.query(
       "select verified from artifact_provisioning where project_id = $1",
       [PROJECT_ID],
     );
-    expect(journal.rows).toEqual(committed ? [] : [{ verified: true }]);
-    await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
-    expect(await app.artifactCleanup.due()).toBeNull();
+    expect(journal.rows).toEqual(
+      committed ? [] : [{ verified: verifiedSaved }],
+    );
     expect(fake.state.deletes).toEqual([]);
     expect(fake.token()).toBeDefined();
     expect(fake.variables()).toEqual(fake.state.writes[0] ?? []);
     expect(fake.variables()).toHaveLength(4);
+    fake.state.failCleanup = false;
+    await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+    expect(await app.artifactCleanup.due()).toBeNull();
+    expect(fake.state.revoked).toBe(verifiedSaved ? 0 : 1);
+    expect(fake.variables()).toHaveLength(verifiedSaved ? 4 : 0);
   });
 }
 

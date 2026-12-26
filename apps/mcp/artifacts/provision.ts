@@ -9,7 +9,7 @@ import {
   ENVIRONMENTS,
   openArtifactVariables,
 } from "@agent-tools/vercel/artifact-variables";
-import { connectionVersion } from "../approvals/connection-version";
+import { artifactConnectionVersion } from "../approvals/connection-version";
 import { jobIsDue } from "../clock/tell";
 import {
   completeProvisioning,
@@ -73,7 +73,9 @@ export async function provisionArtifacts(
     const [account, variables] = await openTargets(userId, projectId);
     await variables.checkEmpty();
     const cloudflare = await account.prepare();
-    if (approvedConnection !== (await connectionVersion(userId, "artifacts"))) {
+    const { version, cloudflareConnectedAt } =
+      await artifactConnectionVersion(userId);
+    if (!cloudflareConnectedAt || approvedConnection !== version) {
       throw new ToolError(
         "not_allowed",
         "A connector changed since this call was approved. Ask the owner again.",
@@ -83,7 +85,7 @@ export async function provisionArtifacts(
       userId,
       projectId,
       accountId: account.accountId,
-      cloudflareAuthorizationId: account.authorizationId,
+      cloudflareConnectedAt,
       attemptId: randomUUID(),
       checkAfter: new Date(Date.now() + RECOVERY_DELAY_MS),
     } satisfies ProvisioningAttempt;

@@ -31,13 +31,12 @@ export const tiedSettings = (connector: Connector, settings: Values): Values =>
 /** What to save. */
 export function withTokens(
   { redirectUri, tied }: Origin,
-  { accessToken, refreshToken, expiresIn, grantedScopes }: Tokens,
+  { accessToken, refreshToken, expiresIn }: Tokens,
 ): Values {
   return {
     redirectUri,
     tied: JSON.stringify(tied),
     accessToken,
-    ...(grantedScopes !== undefined && { grantedScopes }),
     ...(refreshToken && { refreshToken }),
     ...(expiresIn !== undefined && {
       expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
@@ -99,27 +98,16 @@ export async function readSignIn(
     const origin = originOf(current);
     // The service may leave out a refresh token that stays the same.
     const tokens = await steps.refresh(clientFor(origin), refreshToken);
-    return {
-      ...withTokens(origin, {
-        ...tokens,
-        refreshToken: tokens.refreshToken ?? refreshToken,
-        grantedScopes: tokens.grantedScopes ?? current.grantedScopes,
-      }),
-      ...(current.authorizationId && {
-        authorizationId: current.authorizationId,
-      }),
-    };
+    return withTokens(origin, {
+      ...tokens,
+      refreshToken: tokens.refreshToken ?? refreshToken,
+    });
   };
   const renewed = await changeConnection(userId, service, renew, options);
   return renewed && forTools(renewed);
 }
 
 function forTools(saved: Values): Values {
-  const { accessToken = "", grantedScopes, authorizationId } = saved;
-  return {
-    ...originOf(saved).tied,
-    accessToken,
-    ...(grantedScopes !== undefined && { grantedScopes }),
-    ...(authorizationId && { authorizationId }),
-  };
+  const { accessToken = "" } = saved;
+  return { ...originOf(saved).tied, accessToken };
 }

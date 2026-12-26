@@ -3,8 +3,9 @@ CREATE TABLE "artifact_provisioning" (
 	"user_id" text NOT NULL,
 	"account_id" text NOT NULL,
 	"attempt_id" uuid NOT NULL,
-	"cloudflare_authorization_id" uuid NOT NULL,
+	"cloudflare_connected_at" timestamp with time zone NOT NULL,
 	"encrypted_token_id" text,
+	"revoked" boolean DEFAULT false NOT NULL,
 	"verified" boolean DEFAULT false NOT NULL,
 	"check_after" timestamp with time zone NOT NULL
 );

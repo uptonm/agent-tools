@@ -97,28 +97,39 @@ export function artifactTokenId(attempt: ProvisioningAttempt) {
   );
 }
 
+export async function rememberArtifactRevocation(attempt: ProvisioningAttempt) {
+  await db()
+    .update(artifactProvisioning)
+    .set({ revoked: true })
+    .where(attemptRow(attempt));
+}
+
 export async function finishProvisioning(attempt: ProvisioningAttempt) {
   await db().delete(artifactProvisioning).where(attemptRow(attempt));
 }
 
 /** Preserve verified credentials even if the journal deletion's reply is lost. */
 export async function completeProvisioning(attempt: ProvisioningAttempt) {
+  let verifiedSaved = false;
   try {
     await db()
       .update(artifactProvisioning)
       .set({ verified: true })
       .where(attemptRow(attempt));
+    verifiedSaved = true;
     await finishProvisioning(attempt);
   } catch {
     const pending = await readProvisioning(attempt.projectId).then(
-      (row) => row !== undefined,
-      () => true,
+      (row) => row ?? null,
+      () => undefined,
     );
-    if (pending)
-      throw new ToolError(
-        "upstream",
-        "Vercel verified the artifact variables. Agent Tools will check the unfinished provisioning journal again.",
-      );
+    if (pending === null) return;
+    throw new ToolError(
+      "upstream",
+      verifiedSaved || pending?.verified
+        ? "Vercel verified the artifact variables. Agent Tools will check the unfinished provisioning journal again."
+        : "Agent Tools couldn't record the Vercel verification. Cleanup may undo this run. Ask for provisioning again if it does.",
+    );
   }
 }
 

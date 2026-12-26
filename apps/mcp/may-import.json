@@ -21,6 +21,7 @@
     "calls/tool-context",
     "clock/tell",
     "db/artifact-provisioning",
+    "db/connections",
     "packages/catalog",
     "packages/cloudflare/artifact-token",
     "packages/vercel/artifact-variables",

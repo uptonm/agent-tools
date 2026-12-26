@@ -1,5 +1,5 @@
 {
-  "id": "7684469d-73b1-4db0-a428-b2c9c153c530",
+  "id": "cfcd11e5-7abc-46b9-904b-093fa199b236",
   "prevId": "ed8508ac-e978-4031-853e-0d3143ee32a0",
   "version": "7",
   "dialect": "postgresql",
@@ -676,9 +676,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "cloudflare_authorization_id": {
-          "name": "cloudflare_authorization_id",
-          "type": "uuid",
+        "cloudflare_connected_at": {
+          "name": "cloudflare_connected_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
@@ -687,6 +687,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "revoked": {
+          "name": "revoked",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "verified": {
           "name": "verified",

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Service, Values } from "@agent-tools/internal";
 import { and, eq } from "drizzle-orm";
 import { db } from "./client";
@@ -30,8 +29,7 @@ function isSame(label: string, sealed: string, connection: Values): boolean {
   const sorted = (values: Values) =>
     JSON.stringify(Object.entries(values).sort());
   try {
-    const { authorizationId: _, ...previous } = openValues(label, sealed);
-    return sorted(previous) === sorted(connection);
+    return sorted(openValues(label, sealed)) === sorted(connection);
   } catch {
     return false;
   }
@@ -44,13 +42,7 @@ export async function saveConnection(
   connection: Values,
 ): Promise<void> {
   const label = labelOf(userId, service);
-  // A fresh Cloudflare sign-in replaces this ID. OAuth token refresh preserves it.
-  const encryptedValues = sealValues(
-    label,
-    service === "cloudflare"
-      ? { ...connection, authorizationId: randomUUID() }
-      : connection,
-  );
+  const encryptedValues = sealValues(label, connection);
   await db().transaction(async (transaction) => {
     const [row] = await transaction
       .select({ encryptedValues: connections.encryptedValues })

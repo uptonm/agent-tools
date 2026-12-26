@@ -9,7 +9,9 @@ import {
   nextProvisioningCleanup,
   type ProvisioningAttempt,
   readProvisioning,
+  rememberArtifactRevocation,
 } from "../db/artifact-provisioning";
+import { listConnections } from "../db/connections";
 import { artifactConnectorContext } from "./connector-context";
 
 export async function cleanUpArtifactAttempt(
@@ -18,15 +20,22 @@ export async function cleanUpArtifactAttempt(
 ) {
   const { userId, projectId, accountId, attemptId } = attempt;
   const results = await Promise.allSettled([
-    Promise.resolve().then(() =>
-      revokeArtifactToken(
+    (async () => {
+      if (attempt.revoked) return;
+      const tokenId = createdId ?? artifactTokenId(attempt);
+      await revokeArtifactToken(
         artifactConnectorContext(userId, "cloudflare"),
         accountId,
         attemptId,
-        attempt.cloudflareAuthorizationId,
-        createdId ?? artifactTokenId(attempt),
-      ),
-    ),
+        async () => {
+          const current = (await listConnections(userId)).get("cloudflare");
+          return current?.getTime() === attempt.cloudflareConnectedAt.getTime();
+        },
+        tokenId,
+      );
+      // A lost response from creation can still be followed by a late token.
+      if (tokenId) await rememberArtifactRevocation(attempt);
+    })(),
     openArtifactVariables(
       artifactConnectorContext(userId, "vercel"),
       projectId,
