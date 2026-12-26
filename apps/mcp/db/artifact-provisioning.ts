@@ -1,9 +1,24 @@
-import { ToolError } from "@agent-tools/internal";
+import { seal, ToolError, unseal } from "@agent-tools/internal";
 import { and, eq, lte, min, sql } from "drizzle-orm";
+import { settings } from "../server/settings";
 import { db } from "./client";
 import { artifactProvisioning } from "./schema/artifact-provisioning";
 
 export type ProvisioningAttempt = typeof artifactProvisioning.$inferInsert;
+
+const attemptRow = ({ projectId, attemptId }: ProvisioningAttempt) =>
+  and(
+    eq(artifactProvisioning.projectId, projectId),
+    eq(artifactProvisioning.attemptId, attemptId),
+  );
+
+const tokenLabel = ({
+  userId,
+  projectId,
+  accountId,
+  attemptId,
+}: ProvisioningAttempt) =>
+  `${userId}/artifacts/${projectId}/${accountId}/${attemptId}/token-id`;
 
 /** Serialize approved runs and recovery for the same Vercel project. */
 export function holdArtifactProject<T>(
@@ -47,18 +62,43 @@ export async function startProvisioning(attempt: ProvisioningAttempt) {
   }
 }
 
-export async function finishProvisioning({
-  projectId,
-  attemptId,
-}: ProvisioningAttempt) {
-  await db()
-    .delete(artifactProvisioning)
-    .where(
-      and(
-        eq(artifactProvisioning.projectId, projectId),
-        eq(artifactProvisioning.attemptId, attemptId),
-      ),
+/** Commit the ID before checking the rest of the reply or writing to Vercel. */
+export async function rememberArtifactToken(
+  attempt: ProvisioningAttempt,
+  tokenId: string,
+) {
+  try {
+    const encryptedTokenId = seal(
+      settings().KEY_ENCRYPTION_KEY,
+      tokenLabel(attempt),
+      tokenId,
     );
+    const [saved] = await db()
+      .update(artifactProvisioning)
+      .set({ encryptedTokenId })
+      .where(attemptRow(attempt))
+      .returning({ projectId: artifactProvisioning.projectId });
+    if (saved) return;
+  } catch {
+    // A database error may include request details. Surface only fixed text.
+  }
+  throw new ToolError(
+    "internal",
+    "Agent Tools couldn't record the artifact token for cleanup.",
+  );
+}
+
+export function artifactTokenId(attempt: ProvisioningAttempt) {
+  if (attempt.encryptedTokenId == null) return undefined;
+  return unseal(
+    settings().KEY_ENCRYPTION_KEY,
+    tokenLabel(attempt),
+    attempt.encryptedTokenId,
+  );
+}
+
+export async function finishProvisioning(attempt: ProvisioningAttempt) {
+  await db().delete(artifactProvisioning).where(attemptRow(attempt));
 }
 
 export async function nextProvisioningCleanup() {

@@ -2,6 +2,7 @@ import { revokeArtifactToken } from "@agent-tools/cloudflare/artifact-token";
 import { ToolError } from "@agent-tools/internal";
 import { openArtifactVariables } from "@agent-tools/vercel/artifact-variables";
 import {
+  artifactTokenId,
   dueProvisioning,
   finishProvisioning,
   holdArtifactProject,
@@ -12,15 +13,18 @@ import {
 import { artifactConnectorContext } from "./connector-context";
 
 export async function cleanUpArtifactAttempt(
-  { userId, projectId, accountId, attemptId }: ProvisioningAttempt,
+  attempt: ProvisioningAttempt,
   createdId?: string,
 ) {
+  const { userId, projectId, accountId, attemptId } = attempt;
   const results = await Promise.allSettled([
-    revokeArtifactToken(
-      artifactConnectorContext(userId, "cloudflare"),
-      accountId,
-      attemptId,
-      createdId,
+    Promise.resolve().then(() =>
+      revokeArtifactToken(
+        artifactConnectorContext(userId, "cloudflare"),
+        accountId,
+        attemptId,
+        createdId ?? artifactTokenId(attempt),
+      ),
     ),
     openArtifactVariables(
       artifactConnectorContext(userId, "vercel"),
@@ -30,7 +34,7 @@ export async function cleanUpArtifactAttempt(
   return results.every(({ status }) => status === "fulfilled");
 }
 
-/** After interruption, revoke and remove only resources named by the journal. */
+/** After interruption, revoke and remove only resources identified by the journal. */
 export const artifactCleanup = {
   name: "clean-up-artifact-provisioning",
   due: nextProvisioningCleanup,

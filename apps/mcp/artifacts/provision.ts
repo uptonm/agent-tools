@@ -16,6 +16,7 @@ import {
   holdArtifactProject,
   type ProvisioningAttempt,
   readProvisioning,
+  rememberArtifactToken,
   startProvisioning,
 } from "../db/artifact-provisioning";
 import { settings } from "../server/settings";
@@ -94,10 +95,11 @@ export async function provisionArtifacts(
         attempt.attemptId,
       );
       createdId = accessKeyId;
+      await rememberArtifactToken(attempt, createdId);
       if (!secretAccessKey)
         throw new ToolError(
           "upstream",
-          "Cloudflare didn't confirm a token for just this bucket with Object Read & Write.",
+          "Cloudflare didn't confirm a usable token for just this bucket with Object Read & Write.",
         );
       const values = {
         R2_ACCOUNT_ID: account.accountId,

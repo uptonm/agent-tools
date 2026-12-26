@@ -1,5 +1,5 @@
 {
-  "id": "985841dd-bcca-4a65-bb3a-72a34654d077",
+  "id": "f441da0d-8aef-4b50-aee0-88ffca10e7ef",
   "prevId": "ed8508ac-e978-4031-853e-0d3143ee32a0",
   "version": "7",
   "dialect": "postgresql",
@@ -675,6 +675,12 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
+        },
+        "encrypted_token_id": {
+          "name": "encrypted_token_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "check_after": {
           "name": "check_after",

@@ -26,7 +26,13 @@ const policy = z.object({
 const createdToken = z.object({
   id,
   name: z.unknown(),
-  value: z.string().min(1).optional().catch(undefined),
+  value: z
+    .string()
+    .min(40)
+    .max(80)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional()
+    .catch(undefined),
   policies: z.array(policy).optional().catch(undefined),
 });
 

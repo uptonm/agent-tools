@@ -21,7 +21,7 @@ const PROJECT_ID = "prj_our_app";
 const ACCOUNT_ID = "a".repeat(32);
 const ACCESS_KEY = "b".repeat(32);
 const GROUP_ID = "c".repeat(32);
-const RAW_TOKEN = "fake-r2-raw-token-never-for-an-agent";
+const RAW_TOKEN = "cfat_fake_r2_token_value_never_for_an_agent_1234567890";
 const SECRET = createHash("sha256").update(RAW_TOKEN).digest("hex");
 const BUCKET = "agent-tools-artifacts";
 const ACTUAL_SCOPE = `com.cloudflare.edge.r2.bucket.${ACCOUNT_ID}_default_${BUCKET}`;
@@ -71,9 +71,12 @@ function fakeProviders() {
   const state = {
     creates: [] as Policy[][],
     writes: [] as Variable[][],
+    deletes: [] as string[],
     revoked: 0,
     wrongScope: false,
     wrongGroup: false,
+    wrongName: false,
+    tokenValue: RAW_TOKEN,
     dropDevelopment: false,
     readable: false,
     failVercel: false,
@@ -166,9 +169,9 @@ function fakeProviders() {
           state.creates.push(policies);
           token = {
             id: ACCESS_KEY,
-            name,
+            name: state.wrongName ? "Unexpected name" : name,
             policies: structuredClone(policies),
-            value: RAW_TOKEN,
+            value: state.tokenValue,
           };
           if (state.wrongScope && token.policies[0])
             token.policies[0].resources["com.cloudflare.edge.r2.bucket.*"] =
@@ -179,6 +182,7 @@ function fakeProviders() {
           return envelope(token);
         }
         if (pathname === `${tokenPath}/${ACCESS_KEY}` && method === "DELETE") {
+          state.deletes.push(pathname);
           if (state.failCleanup)
             return Response.json(
               { errors: [{ code: 9000, message: LEAK }] },
@@ -708,3 +712,65 @@ test("a failed revocation holds subsequent runs and recovery revokes by the reco
   expect(fake.token()).toBeUndefined();
   expect(await app.artifactCleanup.due()).toBeNull();
 });
+
+test("recovery revokes the encrypted token ID when Cloudflare returned an unexpected name and the first deletion failed", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.wrongName = true;
+  fake.state.failCleanup = true;
+  const decision = await app.approve(OWNER, id, seen);
+  expect(decision).toMatchObject({
+    result: {
+      ok: false,
+      error: { message: expect.stringContaining("Cleanup is pending") },
+    },
+  });
+  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  expect(fake.token()).toMatchObject({ name: "Unexpected name" });
+  expect(fake.state.writes).toEqual([]);
+  const journal = await local.database.query(
+    "select encrypted_token_id from artifact_provisioning where project_id = $1",
+    [PROJECT_ID],
+  );
+  expect(journal.rows).toEqual([{ encrypted_token_id: expect.any(String) }]);
+  noCredentials([journal.rows, decision]);
+
+  fake.state.failCleanup = false;
+  await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+  expect(fake.state.deletes).toEqual([
+    `${tokenPath}/${ACCESS_KEY}`,
+    `${tokenPath}/${ACCESS_KEY}`,
+  ]);
+  expect(fake.state.revoked).toBe(1);
+  expect(fake.token()).toBeUndefined();
+  expect(await app.artifactCleanup.due()).toBeNull();
+});
+
+for (const [kind, value] of [
+  ["truncated", "only-part-of-a-token"],
+  ["oversized", "a".repeat(81)],
+  ["masked", "*".repeat(40)],
+] as const) {
+  test(`rolls back a ${kind} Cloudflare token value without writing any variables`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state.tokenValue = value;
+    const decision = await app.approve(OWNER, id, seen);
+    expect(decision).toMatchObject({
+      result: {
+        ok: false,
+        error: {
+          message: expect.stringContaining("The new token was revoked"),
+        },
+      },
+    });
+    expect(fake.state.writes).toEqual([]);
+    expect(fake.state.revoked).toBe(1);
+    expect(fake.token()).toBeUndefined();
+    expect(await app.artifactCleanup.due()).toBeNull();
+    noCredentials([
+      decision,
+      await app.getAnswer(await agent(), { request: id }),
+    ]);
+  });
+}
