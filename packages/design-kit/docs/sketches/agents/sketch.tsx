@@ -557,8 +557,8 @@ export function Sketch() {
                   </span>
                 </div>
                 <p className="pause-scope">
-                  T3 workers use machine access through the queue. Pausing agents
-                  leaves those workers running.
+                  T3 workers use machine access through the queue. Pausing
+                  agents leaves those workers running.
                 </p>
                 <Card flush>
                   <ul className="agent-list">
