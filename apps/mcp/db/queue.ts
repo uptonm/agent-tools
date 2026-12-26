@@ -575,12 +575,14 @@ const isStill = (
     | typeof runs.encryptedQuestion
     | typeof runs.answerDecisionId
     | typeof runs.agentId
-    | typeof runs.workerRun,
-  value: string | null | undefined,
+    | typeof runs.workerRun
+    | typeof runs.heardAt
+    | typeof runs.toldAt,
+  value: string | Date | null | undefined,
 ) =>
   value === undefined
     ? undefined
-    : sql`${column} is not distinct from ${value}`;
+    : sql`${column} is not distinct from ${value instanceof Date ? value.toISOString() : value}`;
 
 /** What changes in a run. Its words are sealed here, and null empties them. */
 export type RunChange = Partial<
@@ -605,6 +607,8 @@ export async function changeRun(
       | "agentId"
       | "workerRun"
       | "answerDecisionId"
+      | "heardAt"
+      | "toldAt"
     >
   > = {},
   within: Pick<Transaction, "update"> = db(),
@@ -639,6 +643,8 @@ export async function changeRun(
         isStill(runs.agentId, asRead.agentId),
         isStill(runs.workerRun, asRead.workerRun),
         isStill(runs.answerDecisionId, asRead.answerDecisionId),
+        isStill(runs.heardAt, asRead.heardAt),
+        isStill(runs.toldAt, asRead.toldAt),
       ),
     )
     .returning({ id: runs.id });

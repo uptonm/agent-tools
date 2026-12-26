@@ -249,7 +249,30 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
       await end(works, run.reads ? "stopped" : "failed", now, { report });
     } else if (!(error instanceof NotSure)) {
       // The next look writes it again. When nobody knows whether it arrived, twice would arrive twice.
-      await changeRun(works, ["works"], { state: "asks", lastWords: waits });
+      const heardAt = run.heardAt ?? run.startedAt ?? now;
+      const since = Math.max(
+        heardAt.getTime(),
+        asked?.changedAt.getTime() ?? 0,
+      );
+      const tell = run.toldAt === null && now.getTime() - since >= HOUR_MS;
+      const restored = await changeRun(
+        works,
+        ["works"],
+        {
+          state: "asks",
+          lastWords: waits,
+          heardAt,
+          toldAt: tell ? now : run.toldAt,
+        },
+        { ...run, ...going, lastWords: null },
+      );
+      if (restored && tell) {
+        notify(userId, async () => ({
+          title: `Task: ${run.task}`,
+          text: "Its worker couldn't be told the approval outcome.",
+          path: TASKS,
+        }));
+      }
       throw error;
     }
   }

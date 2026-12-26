@@ -10,6 +10,7 @@ export interface Asked {
   readonly tool: string;
   readonly agentId: string;
   readonly delegatedActivityId: string | null;
+  readonly changedAt: Date;
 }
 
 /**

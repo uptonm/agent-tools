@@ -12,6 +12,7 @@ import {
   type Picked,
   type Run,
   readSettings,
+  requestOf,
   waitingFor,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
@@ -121,7 +122,11 @@ async function waits(
       : "";
     return withApprovalContext(told, run, delegated, task, request);
   }
-  const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
+  const waiting = {
+    state: "asks",
+    lastWords: waitingFor(request),
+    ...(requestOf(run) !== request && { toldAt: null }),
+  } as const;
   // What it asked the owner before is no question any more: it went on by itself.
   const isNoted = await changeRunWith(run, HEARD, waiting, (transaction) =>
     endQuestions(run, transaction),

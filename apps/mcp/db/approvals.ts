@@ -332,9 +332,9 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
  */
 export async function findAsked(userId: string, id: string) {
   if (!UUID.test(id)) return undefined;
-  const { status, tool, agentId, delegatedActivityId } = approvals;
+  const { status, tool, agentId, delegatedActivityId, changedAt } = approvals;
   const [row] = await db()
-    .select({ status, tool, agentId, delegatedActivityId })
+    .select({ status, tool, agentId, delegatedActivityId, changedAt })
     .from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
   return row;

@@ -2302,6 +2302,44 @@ test.each([
   },
 );
 
+test("the owner hears once after an hour when a waiting worker cannot be told an approval outcome", async () => {
+  const notice = "Its worker couldn't be told the approval outcome.";
+  const gate = issue("Fix the gate");
+  issue("A step of the other plan", { project: twin });
+  expect(await startPlan()).toBe("done");
+  const { id } = await runOf(gate);
+  const request = await callThatWaits();
+  ok(await (await machine())(REPORT, waitsFor(id, request)));
+  await database.query("update runs set heard_at = $1 where id = $2", [
+    new Date(Date.now() - 2 * HOUR),
+    id,
+  ]);
+  const { heardAt } = await runOf(gate);
+  const write = spyOn(pretend.workers, "write").mockRejectedValue(
+    new ToolError("invalid_input", "The worker message was refused."),
+  );
+  try {
+    expect(await approveIt(request)).toBe("done");
+    await look(0.9 * HOUR);
+    expect(notices).not.toContain(notice);
+    expect(await runOf(gate)).toMatchObject({
+      state: "asks",
+      heardAt,
+      toldAt: null,
+    });
+    await Promise.all([look(1.1 * HOUR), look(1.1 * HOUR)]);
+    expect((await runOf(gate)).toldAt).not.toBeNull();
+    await look(2 * HOUR);
+    expect(await runOf(gate)).toMatchObject({ state: "asks", heardAt });
+    expect(notices.filter((text) => text === notice)).toHaveLength(1);
+  } finally {
+    write.mockRestore();
+  }
+  await look(2 * HOUR);
+  expect(await runOf(gate)).toMatchObject({ state: "works", toldAt: null });
+  expect(written(id)).toHaveLength(1);
+});
+
 test("a no and a request that ran out are answers too, a reader hears them as well, and one that's answered already is said to the worker right away", async () => {
   const { task, report, author, reader } = await reported();
   const [first, second] = [
