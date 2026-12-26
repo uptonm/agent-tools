@@ -124,6 +124,7 @@
     "clock/daily",
     "clock/job",
     "clock/tell",
+    "db/approvals",
     "db/pause",
     "db/queue",
     "db/repos-on",

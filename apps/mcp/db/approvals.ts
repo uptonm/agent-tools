@@ -29,6 +29,7 @@ import {
 import { WORKER_RUN_TOOLS, WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { settings } from "../server/settings";
 import { db } from "./client";
+import { type Run, waitingFor } from "./queue";
 import { activity } from "./schema/activity";
 import { agents, pauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
@@ -59,6 +60,13 @@ export interface AskedCall {
 }
 
 type Row = typeof approvals.$inferSelect;
+
+const callFields = {
+  userId: approvals.userId,
+  agentId: approvals.agentId,
+  tool: approvals.tool,
+  id: approvals.id,
+};
 
 const ago = (amount: number, unit: "minutes" | "hours" | "days") =>
   sql`now() - ${`${amount} ${unit}`}::interval`;
@@ -104,8 +112,11 @@ const liveWorkerRun = (
       ),
   );
 
-const open = (row: Row, what: What, sealed: string): unknown =>
-  JSON.parse(unseal(key(), labelOf(row, what), sealed));
+const open = (
+  row: Pick<Row, "userId" | "agentId" | "tool" | "id">,
+  what: What,
+  sealed: string,
+): unknown => JSON.parse(unseal(key(), labelOf(row, what), sealed));
 
 /** The same for the same call, whatever the order of its values. */
 function digestOf({
@@ -391,6 +402,66 @@ export async function readRequest(
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+type SealedCall = Pick<
+  Row,
+  "userId" | "agentId" | "tool" | "id" | "encryptedInput"
+>;
+
+function savedWorkerRun(row: SealedCall): string | undefined {
+  // An older spec request has no run in its input. Neither its words nor a
+  // report alone can make it a worker request.
+  if (!row.encryptedInput || !WORKER_RUN_TOOLS.includes(row.tool)) return;
+  const { run } = Object(open(row, "input", row.encryptedInput));
+  if (typeof run === "string" && UUID.test(run)) return run.toLowerCase();
+}
+
+/** Reconnect an older write approval to the run that is still waiting for it. */
+export async function recoverWaitingWorkerRun(
+  { userId, agentId, id: runId }: Pick<Run, "userId" | "agentId" | "id">,
+  request: string,
+): Promise<void> {
+  if (!agentId || !UUID.test(request)) return;
+  const [saved] = await db()
+    .select({ ...callFields, encryptedInput: approvals.encryptedInput })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.id, request),
+        eq(approvals.userId, userId),
+        eq(approvals.agentId, agentId),
+        isNull(approvals.workerRunId),
+        inArray(approvals.tool, WORKER_RUN_TOOLS),
+        isWaiting,
+      ),
+    );
+  if (!saved?.encryptedInput || savedWorkerRun(saved) !== runId) return;
+  await db()
+    .update(approvals)
+    .set({ workerRunId: runId })
+    .where(
+      and(
+        eq(approvals.id, request),
+        isNull(approvals.workerRunId),
+        isWaiting,
+        eq(approvals.encryptedInput, saved.encryptedInput),
+        exists(
+          db()
+            .select({ id: runs.id })
+            .from(runs)
+            .where(
+              and(
+                eq(runs.id, runId),
+                eq(runs.userId, userId),
+                eq(runs.agentId, agentId),
+                eq(runs.state, "asks"),
+                eq(runs.lastWords, waitingFor(request)),
+              ),
+            ),
+        ),
+      ),
+    );
+}
+
 /**
  * Where one of this owner's requests stands, which tool it's for and which
  * agent asked. Nothing of what the call says or what came of it. Undefined
@@ -399,6 +470,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export async function findAsked(
   userId: string,
   id: string,
+  forRun?: string,
 ): Promise<
   | {
       status: ApprovalStatus;
@@ -409,12 +481,32 @@ export async function findAsked(
   | undefined
 > {
   if (!UUID.test(id)) return undefined;
-  const { status, tool, agentId, workerRunId } = approvals;
+  const { status, workerRunId, encryptedInput } = approvals;
   const [row] = await db()
-    .select({ status, tool, agentId, workerRunId })
+    .select({
+      ...callFields,
+      status,
+      workerRunId,
+      encryptedInput: sql<
+        string | null
+      >`case when ${forRun !== undefined} and ${workerRunId} is null and ${inArray(approvals.tool, WORKER_RUN_TOOLS)} then ${encryptedInput} end`,
+    })
     .from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
-  return row;
+  if (!row) return undefined;
+  if (
+    forRun !== undefined &&
+    (row.workerRunId || WORKER_RUN_TOOLS.includes(row.tool))
+  ) {
+    const run = row.workerRunId ?? savedWorkerRun(row);
+    if (run !== forRun.toLowerCase()) return undefined;
+  }
+  return {
+    status: row.status,
+    tool: row.tool,
+    agentId: row.agentId,
+    workerRunId: row.workerRunId,
+  };
 }
 
 /** With these statuses, newest first, for as long as their values are kept. */

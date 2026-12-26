@@ -39,6 +39,7 @@ const NO_WORKER = "The queue has no worker on that run.";
 async function runOf(
   { userId, calledBy }: ToolContext,
   id: string,
+  claim = true,
 ): Promise<Run> {
   if (!calledBy || ("agentId" in calledBy && !calledBy.onMachine)) {
     throw new ToolError(
@@ -46,11 +47,13 @@ async function runOf(
       "Only a worker that the queue started can say something about a run, and only with the CLI on the machine where it runs: agent-tools tasks report.",
     );
   }
+  const agentId = "agentId" in calledBy ? calledBy.agentId : undefined;
   const run =
-    "agentId" in calledBy
-      ? ((await claimRun(userId, id, calledBy.agentId)) ??
-        (await findRun(userId, id, calledBy.agentId)))
-      : await findRun(userId, id);
+    (claim && agentId && (await claimRun(userId, id, agentId))) ||
+    (await findRun(userId, id));
+  if (agentId && run?.agentId && run.agentId !== agentId) {
+    throw new ToolError("not_found", NO_WORKER);
+  }
   if (run?.state === "waits") {
     throw new ToolError("upstream", START_PENDING);
   }
@@ -87,12 +90,11 @@ const STOP =
  * One that's answered already is said right here, and nothing is written:
  * otherwise the run would wait for what has happened.
  */
-async function waits(
-  run: Run,
-  said: Report,
-  calledBy: ToolContext["calledBy"],
-): Promise<string> {
-  const { userId } = run;
+async function waits(context: ToolContext, said: Report): Promise<string> {
+  const run = await runOf(context, said.run, false);
+  const { userId, calledBy } = context;
+  const agentId =
+    calledBy && "agentId" in calledBy ? calledBy.agentId : undefined;
   const { request } = said;
   const isAlone = said.words === undefined && said.pullRequest === undefined;
   if (request === undefined || !isAlone) {
@@ -101,20 +103,25 @@ async function waits(
       "That you wait takes the request's ID, and nothing else.",
     );
   }
-  const asked = await askedOf(userId, request);
-  if (
-    !asked ||
-    (asked.workerRunId && asked.workerRunId !== run.id) ||
-    (calledBy && "agentId" in calledBy && asked.agentId !== calledBy.agentId)
-  ) {
+  const asked = await askedOf(userId, request, run.id);
+  if (!asked || (agentId && asked.agentId !== agentId)) {
     throw new ToolError(
       "not_found",
       "The owner has no request with that ID. It's in the answer of the call that has to be approved.",
     );
   }
   const told = answered(asked, request);
-  if (told) return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
-  const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
+  if (told) {
+    if (agentId && !(await claimRun(userId, run.id, agentId, true))) {
+      throw new ToolError("not_found", NO_WORKER);
+    }
+    return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
+  }
+  const waiting = {
+    state: "asks",
+    lastWords: waitingFor(request),
+    ...(agentId && { agentId }),
+  } as const;
   // What it asked the owner before is no question any more: it went on by itself.
   const isNoted = await changeRunWith(run, HEARD, waiting, (transaction) =>
     endQuestions(run, transaction),
@@ -149,8 +156,8 @@ export async function report(
   said: Report,
 ): Promise<string> {
   const { run: id, is, words, pullRequest } = said;
+  if (is === "waiting") return waits(context, said);
   const run = await runOf(context, id);
-  if (is === "waiting") return waits(run, said, context.calledBy);
   if (words === undefined || said.request !== undefined) {
     throw new ToolError(
       "invalid_input",

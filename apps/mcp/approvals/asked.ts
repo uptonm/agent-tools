@@ -19,8 +19,9 @@ export interface Asked {
 export async function askedOf(
   userId: string,
   request: string,
+  forRun?: string,
 ): Promise<Asked | undefined> {
   // One that ran out counts as that from now on.
   await tidyRequests();
-  return findAsked(userId, request);
+  return findAsked(userId, request, forRun);
 }

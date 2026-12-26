@@ -571,7 +571,10 @@ const isStill = (
 /** What changes in a run. Its words are sealed here, and null empties them. */
 export type RunChange = Partial<
   Omit<Row, "id" | "userId" | "agentId" | (typeof WORDS)[Words]>
-> & { readonly [What in Exclude<Words, "text">]?: string | null };
+> & { readonly [What in Exclude<Words, "text">]?: string | null } & {
+  /** Claim it in the same update, only if it is unclaimed or already theirs. */
+  readonly agentId?: string;
+};
 
 /**
  * Changes a run that's still in one of these states, in one step. False, and
@@ -607,6 +610,9 @@ export async function changeRun(
         eq(runs.userId, userId),
         eq(runs.id, id),
         inArray(runs.state, [...from]),
+        change.agentId
+          ? or(isNull(runs.agentId), eq(runs.agentId, change.agentId))
+          : undefined,
         isStill(runs.lastWords, asRead.lastWords),
         isStill(runs.encryptedQuestion, asRead.sealedQuestion),
       ),

@@ -6,6 +6,7 @@ import { askedOf } from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
+import { recoverWaitingWorkerRun } from "../db/approvals";
 import { readPause } from "../db/pause";
 import {
   type Approved,
@@ -221,6 +222,9 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   if (!workerRun) return;
   const asked = await askedOf(userId, request);
   if (asked?.workerRunId && asked.workerRunId !== run.id) return;
+  if (asked?.status === "waiting" && asked.workerRunId === null) {
+    await recoverWaitingWorkerRun(run, request);
+  }
   const text = answered(asked, request);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
