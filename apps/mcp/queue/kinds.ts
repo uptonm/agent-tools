@@ -323,9 +323,13 @@ async function sendAnswer(
     const original = isReaders
       ? `A second reader found something wrong with your pull request again.\n\n${readersWords(question)}`
       : `Original question from this run:\n${question}`;
-    const text = [said, never, `Task context:\n${context}`, original].join(
-      "\n\n",
-    );
+    const text = [
+      said,
+      never,
+      `Task context:\n${context}`,
+      original,
+      "End of the original context.",
+    ].join("\n\n");
     await workersOf(userId).write(run.workerRun, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.

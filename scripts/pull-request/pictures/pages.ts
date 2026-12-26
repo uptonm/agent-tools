@@ -229,6 +229,16 @@ export const PAGES: readonly PagePlan[] = [
   { name: "Approvals", path: "/approvals", state: "in use" },
   { name: "A request that waits", path: request("waiting"), state: "in use" },
   {
+    name: "A service question after approval",
+    path: async (database) => {
+      const { rows } = await database.query(
+        "select id from approvals where tool = 'google_gmail_send_message' and status = 'waiting' and encrypted_question is not null order by created_at desc limit 1",
+      );
+      return rows[0] && `/approvals/${rows[0].id}`;
+    },
+    state: "in use",
+  },
+  {
     name: "A Spotify API request that waits",
     path: async (database) => {
       const { rows } = await database.query(

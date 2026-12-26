@@ -7,7 +7,7 @@ import { z } from "zod";
 import { isStopped, refusalFor } from "../access/may-call";
 import type { Caller } from "../auth/caller";
 import { heardBy } from "../calls/heard";
-import { markOutside } from "../calls/outside-text";
+import { markOutside, OUTSIDE_NOTICE } from "../calls/outside-text";
 import { withReturnedFile } from "../calls/returned-file";
 import { findShownTool } from "../calls/run-tool";
 import { delegatedAnswer } from "../db/approval-answers";
@@ -43,6 +43,16 @@ const EXPLANATIONS: Record<ApprovalStatus, string> = {
   done: "The owner approved it, and it ran. Its answer was already deleted.",
   unknown:
     "The owner approved it, but the server stopped before it had an answer. It may have run, so check before you ask again.",
+};
+
+const DELEGATED_EXPLANATIONS: Partial<Record<ApprovalStatus, string>> = {
+  denied:
+    "An agent denied this for the owner. It didn't run. Don't ask for the same again, unless the owner tells you to.",
+  running:
+    "An agent approved this for the owner, and it's running now. Check again soon.",
+  done: "An agent approved this for the owner, and it ran. Its answer was already deleted.",
+  unknown:
+    "An agent approved this for the owner, but the server stopped before it had an answer. It may have run, so check before you ask again.",
 };
 
 /** A preview approved earlier is still available only while the agent has its grant. */
@@ -104,31 +114,32 @@ async function readAnswer(caller: Caller, input: unknown) {
           heardBy(caller, found, answer.result),
         )
       : undefined;
+  const delegated = answer.delegatedActivityId
+    ? await delegatedAnswer(caller.userId, answer.delegatedActivityId)
+    : undefined;
+  const answeredForOwner = delegated && {
+    by: delegated.agentName,
+    at: delegated.answeredAt.toISOString(),
+    text: delegated.answer,
+    request: originalRequest(delegated.context),
+  };
   return {
     status,
     tool,
     result,
     found,
-    delegatedActivityId: answer.delegatedActivityId,
+    answeredForOwner,
   };
 }
 
 /** An agent sees its own requests only. A machine never has any. */
 export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
   return attempt(async () => {
-    const { status, result, delegatedActivityId } = await readAnswer(
-      caller,
-      input,
-    );
-    const delegated = delegatedActivityId
-      ? await delegatedAnswer(caller.userId, delegatedActivityId)
-      : undefined;
-    const answer = delegated && {
-      by: delegated.agentName,
-      at: delegated.answeredAt.toISOString(),
-      text: delegated.answer,
-      request: originalRequest(delegated.context),
-    };
+    const {
+      status,
+      result,
+      answeredForOwner: answer,
+    } = await readAnswer(caller, input);
     if (!result) {
       return answer
         ? markOutside({ status, answeredForOwner: answer })
@@ -161,13 +172,21 @@ export function getAnswerInParts(
   input: unknown,
 ): Promise<ToolResult> {
   return attempt(async (): Promise<ApprovalAnswer> => {
-    const { status, tool, result, found } = await readAnswer(caller, input);
-    const message = EXPLANATIONS[status];
+    const { status, tool, result, found, answeredForOwner } = await readAnswer(
+      caller,
+      input,
+    );
+    const message =
+      (answeredForOwner && DELEGATED_EXPLANATIONS[status]) ??
+      EXPLANATIONS[status];
     return {
       status,
       message,
       tool,
       ...(found && result && { result: withReturnedFile(found.tool, result) }),
+      ...(answeredForOwner && {
+        delegation: { notice: OUTSIDE_NOTICE, answeredForOwner },
+      }),
     };
   });
 }

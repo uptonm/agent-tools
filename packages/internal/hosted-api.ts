@@ -284,5 +284,17 @@ export const approvalAnswerSchema = z.object({
   /** Which tool it was, so that a CLI knows what to do with a file. */
   tool: z.string(),
   result: toolResultSchema.optional(),
+  /** An answer for the requesting agent only, kept alongside the tool's own output. */
+  delegation: z
+    .object({
+      notice: z.string(),
+      answeredForOwner: z.object({
+        by: z.string(),
+        at: z.string(),
+        text: z.string(),
+        request: z.record(z.string(), z.unknown()),
+      }),
+    })
+    .optional(),
 });
 export type ApprovalAnswer = z.output<typeof approvalAnswerSchema>;

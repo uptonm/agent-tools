@@ -13,7 +13,10 @@ import { describeRequest } from "../../../approvals/decide";
 import { actionOf } from "../../../approvals/look";
 import { type FoundTool, findTool } from "../../../calls/run-tool";
 import { findAgent } from "../../../db/agents";
-import type { DelegatedAnswer } from "../../../db/approval-answers";
+import {
+  type DelegatedAnswer,
+  delegatedAnswer,
+} from "../../../db/approval-answers";
 import type { SavedRequest } from "../../../db/approvals";
 import { Fold } from "../../../design/fold";
 import { OneOf } from "../../../design/one-of";
@@ -87,6 +90,9 @@ export async function Request({
   const inputs = readInputs(request, found.tool);
   const { preview, seen } = description ?? {};
   const { question } = request;
+  const approver = question?.approvedByActivityId
+    ? await delegatedAnswer(request.userId, question.approvedByActivityId)
+    : undefined;
   const setting = await readSetting(request, found);
   const action = actionOf(request, found.tool);
   const outOfSight = [
@@ -143,7 +149,11 @@ export async function Request({
         notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>
       )}
       {question && (
-        <QuestionCard question={question} askedAt={request.changedAt} />
+        <QuestionCard
+          question={question}
+          askedAt={request.changedAt}
+          approver={approver?.agentName}
+        />
       )}
       {found.tool.fromApi ? (
         <ApiDetails found={found} input={request.input} preview={preview} />

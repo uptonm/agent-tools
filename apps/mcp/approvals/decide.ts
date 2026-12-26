@@ -80,6 +80,7 @@ async function run(
   answer: ToolContext["answer"],
   /** What the owner was shown as the answer. Then the agent gets that, and nothing runs again. */
   shown: unknown,
+  delegatedActivityId?: string,
 ): Promise<Decision> {
   const { userId, id, tool, input } = request;
   /** Both say for certain that nothing was changed. Any other failure is the end of the request. */
@@ -111,7 +112,7 @@ async function run(
         `the end of an approved call of ${tool}`,
         () =>
           undone
-            ? sendBack(request, allowed, startedAt, asks)
+            ? sendBack(request, allowed, startedAt, asks, delegatedActivityId)
             : finishRequest(request, result),
         { tries: TRIES_TO_FINISH },
       );
@@ -138,10 +139,11 @@ async function decide(
     description: Description,
   ) => Promise<string | undefined> = (request, found) =>
     startIfAllowed(request, found),
-  expectedRevision?: string,
+  delegated?: { revision: string; activityId: string },
 ): Promise<Decision> {
   await tidyRequests();
   const request = await readRequest(userId, id);
+  const expectedRevision = delegated?.revision;
   if (
     expectedRevision !== undefined &&
     request?.revision !== expectedRevision
@@ -174,7 +176,14 @@ async function decide(
       ? whyNotStarted(userId, id)
       : { status: "changed" };
   }
-  return run(request, allowed, startedAt, answer, description.answer);
+  return run(
+    request,
+    allowed,
+    startedAt,
+    answer,
+    description.answer,
+    delegated?.activityId,
+  );
 }
 
 /** A service's own question needs an answer, and not only a yes to the request. */
@@ -301,6 +310,6 @@ export async function answerDelegatedRequest(
       }
       return startIfAllowed(current, allowed, save(description), activityId);
     },
-    request.revision,
+    { revision: request.revision, activityId },
   );
 }

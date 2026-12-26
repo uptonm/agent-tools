@@ -102,19 +102,27 @@ interface SavedQuestion {
   readonly question: Question;
   /** What `ToolContext.answer` takes back with a yes. */
   readonly state: string;
-  /** Whether the owner approved the request itself before. */
+  /** Whether the owner or their delegate approved the request itself before. */
   readonly isApproved: boolean;
+  /** The delegated approval that led to this question, independent of its eventual answer. */
+  readonly approvedByActivityId?: string | undefined;
 }
 
 export const sealQuestion = (
   row: Pick<Row, "userId" | "agentId" | "tool" | "id">,
   { question, state }: ServiceAsks,
   isApproved: boolean,
+  approvedByActivityId?: string,
 ): string =>
   seal(
     key(),
     labelOf(row, "question"),
-    JSON.stringify({ question, state, isApproved } satisfies SavedQuestion),
+    JSON.stringify({
+      question,
+      state,
+      isApproved,
+      approvedByActivityId,
+    } satisfies SavedQuestion),
   );
 
 /** Deleted together, as soon as a request can't run any more. */
@@ -211,7 +219,9 @@ export interface SavedRequest extends Omit<AskedCall, "input"> {
   /** Undefined once it was deleted. */
   readonly input: unknown;
   /** What the service itself asks before it does this. All of it comes from the service, and can quote anybody. */
-  readonly question: (Question & Pick<SavedQuestion, "isApproved">) | undefined;
+  readonly question:
+    | (Question & Pick<SavedQuestion, "isApproved" | "approvedByActivityId">)
+    | undefined;
   /** Goes back to the service with a yes. Not for a page. */
   readonly questionState: string | undefined;
   /** To start only what was read. */
@@ -292,7 +302,11 @@ function openRequest({
     ...row,
     ...agent,
     expiresAt: new Date(createdAt.getTime() + HOURS_TO_DECIDE * 3_600_000),
-    question: asked && { ...asked.question, isApproved: asked.isApproved },
+    question: asked && {
+      ...asked.question,
+      isApproved: asked.isApproved,
+      approvedByActivityId: asked.approvedByActivityId,
+    },
     questionState: asked?.state,
     input: encryptedInput ? open(row, "input", encryptedInput) : undefined,
     ending: endingOf(openResult(row), { logged, isLongResult }),

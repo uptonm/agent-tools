@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createAgents } from "./agent";
+import { approvalDelegate } from "./agent-client";
 import { createClients, findForm, visible } from "./clients";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
 import { idOf } from "./fake-cloudflare-data";
@@ -456,6 +457,33 @@ test("a service's own question comes after Approve, with the service's own answe
   const denied = await press(owner, again, "Don't allow", other);
   expect(denied).toContain("Denied. It didn't run.");
   expect(await statusOf(other)).toBe("denied");
+});
+
+test("a service question credits the agent who approved the call and leaves the next answer open", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["google"]);
+  const delegate = await approvalDelegate(stack, database);
+  const id = await agent.ask(SEND, {
+    ...MAIL,
+    subject: "Delegate asked first",
+  });
+  expect((await delegate(id, "yes")).isError).toBeFalsy();
+  const page = await see(owner, `/approvals/${id}`);
+  const words = visible(page).replace(/<[^>]*>/g, "");
+  expect(words).toContain(
+    "Akira approved this for you. Gmail wants your answer as well",
+  );
+  expect(words).not.toContain("You approved this.");
+  expect(await statusOf(id)).toBe("waiting");
+  expect(await agent.answer(id)).toMatchObject({
+    ok: true,
+    output: { status: "waiting" },
+  });
+  expect(buttonsOf(page, id)).toContain("Allow once");
+  expect(await press(owner, visible(page), "Don't allow", id)).toContain(
+    "Denied. It didn't run.",
+  );
+  expect(await statusOf(id)).toBe("denied");
 });
 
 test("Always allow runs this one, and lets that agent use that tool from then on", async () => {

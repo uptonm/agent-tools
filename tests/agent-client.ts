@@ -7,6 +7,7 @@ import {
   StreamableHTTPClientTransport,
   type VersionNegotiationMode,
 } from "@modelcontextprotocol/client";
+import type { Pool } from "pg";
 import { OWNER } from "./fake-clerk";
 import type { LocalStack } from "./local-stack";
 
@@ -168,5 +169,35 @@ export function createAgent(
     forgetTokens() {
       tokens = undefined;
     },
+  };
+}
+
+/** A signed-in MCP agent with explicit grants to read and answer approvals. */
+export async function approvalDelegate(stack: LocalStack, database: Pool) {
+  Object.assign(stack.clerk.agents.settings, {
+    registration: true,
+    audience: true,
+  });
+  const agent = createAgent(stack, { name: "Akira" });
+  await agent.signIn();
+  await agent.call("approvals_get_approval");
+  const { rows } = await database.query(
+    "update agents set allowed_at = now() where user_id = $1 and client_id = $2 returning id",
+    [OWNER, agent.clientId],
+  );
+  await database.query(
+    "insert into agent_tools (agent_id, tool, setting) values ($1, 'approvals_get_approval', 'allow'), ($1, 'approvals_answer', 'allow')",
+    [rows[0].id],
+  );
+  return async (id: string, decision: "yes" | "no") => {
+    const read = await agent.call("approvals_get_approval", { id });
+    if (read.isError) throw new Error(read.text);
+    const { approval } = JSON.parse(read.text);
+    return agent.call("approvals_answer", {
+      id,
+      decision,
+      seen: decision === "yes" ? approval.seen : approval.seenToDeny,
+      confirm: true,
+    });
   };
 }

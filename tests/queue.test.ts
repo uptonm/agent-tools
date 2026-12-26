@@ -22,6 +22,7 @@ import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
 import { MOST_TEXT, NEVER, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
+import { checkText } from "../packages/t3-code/operations/start";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
@@ -1190,7 +1191,7 @@ test("the owner's answer only goes to the run that asked", async () => {
   expect(await say(asked?.id, "no", "Blue.")).toBe("done");
   // With the one line again that a long run could have lost.
   expect(written(asking.workerRun)).toEqual([
-    `The owner answered:\n\nBlue.\n\n${NEVER_MAIN}\n\nTask context:\n${taskOf(asking)}\n\nOriginal question from this run:\nBlue or green?`,
+    `The owner answered:\n\nBlue.\n\n${NEVER_MAIN}\n\nTask context:\n${taskOf(asking)}\n\nOriginal question from this run:\nBlue or green?\n\nEnd of the original context.`,
   ]);
   expect(written(other.workerRun)).toEqual([]);
   expect(await statesOf()).toEqual(["works", "works"]);
@@ -2119,7 +2120,7 @@ test("an answer only counts for the question that the owner saw, and none is wri
   await app.runAsks.no?.(second, "No.");
   await settle();
   expect(written()).toEqual([
-    `The owner answered:\n\nNo.\n\n${NEVER_MAIN}\n\nTask context:\n${taskOf(run)}\n\nOriginal question from this run:\nMay I take the fence down?`,
+    `The owner answered:\n\nNo.\n\n${NEVER_MAIN}\n\nTask context:\n${taskOf(run)}\n\nOriginal question from this run:\nMay I take the fence down?\n\nEnd of the original context.`,
   ]);
 });
 
@@ -3086,7 +3087,7 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
   );
   expect(answered).toContain(NEVER_MAIN);
   expect(answered).not.toContain("rusty");
-  expect(found?.endsWith(rust)).toBe(true);
+  expect(found?.endsWith(`${rust}\n\nEnd of the original context.`)).toBe(true);
   ok(await report(REPORT, again));
   const third = await readerOf(task);
   ok(await report(REPORT, { ...rusty, run: third.id }));
@@ -5189,6 +5190,39 @@ test("a delegated agent resumes a worker with the original question, task, and e
   expect(retry.text).toContain(taskOf(run));
   expect(retry.text).not.toContain("the owner answered:\n");
 });
+
+test.each([undefined, "What should I do?\n \t"])(
+  "T3 Code accepts a worker reply when its last message is %p",
+  async (lastMessage) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = run.workerRun ?? "";
+    pretend.set(worker, {
+      state: "done",
+      ...(lastMessage !== undefined && { lastMessage }),
+    });
+    await look();
+    const [question] = await waiting(RUN_ASKS);
+    const id = question?.id ?? "";
+    const write = pretend.workers.write;
+    const checked = spyOn(pretend.workers, "write").mockImplementation(
+      (id, text) => write(id, checkText(text)),
+    );
+    try {
+      const reply = "  Use the blue paint.\n ";
+      expect((await delegateDecision(id, "answer", reply)).isError).toBeFalsy();
+      const [sent] = written(run.id);
+      expect(sent).toContain(`answered:\n\n${reply}\n\n`);
+      expect(sent).toContain(
+        `Original question from this run:\n${lastMessage ?? ""}\n\nEnd of the original context.`,
+      );
+      expect((await runOf(gate)).state).toBe("works");
+    } finally {
+      checked.mockRestore();
+    }
+  },
+);
 
 test("a call wait reported while a delegated reply is carried out wins over the earlier question", async () => {
   const gate = issue("Fix the gate");

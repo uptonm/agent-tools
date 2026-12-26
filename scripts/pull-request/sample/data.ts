@@ -5,6 +5,7 @@ import type { Pool } from "pg";
 import type { createClients } from "../../../tests/clients";
 import { OWNER } from "../../../tests/fake-clerk";
 import { idOf } from "../../../tests/fake-cloudflare-data";
+import { ASKED_ABOUT } from "../../../tests/fake-google-servers";
 import { spotifyId } from "../../../tests/fake-spotify";
 import type { LocalStack } from "../../../tests/local-stack";
 import { SPEC_PUSHES } from "./specs";
@@ -617,6 +618,40 @@ async function answerExample(place: Place) {
   await place.database.query(
     "update approval_answers set answered_at = now() - interval '3 minutes' where item_id = $1",
     [id],
+  );
+
+  const tool = "google_gmail_send_message";
+  await insert(place, "agent_tools", [
+    { agent_id: CODER, tool, setting: "ask" },
+  ]);
+  const mail = await callAs(place, CODER, tool, {
+    to: ASKED_ABOUT,
+    subject: "Backup disk",
+    body: "I plugged in the backup disk.",
+    confirm: true,
+  });
+  const [request] = mail.text.match(/[0-9a-f-]{36}/) ?? [];
+  if (!request) throw new Error(`Gmail didn't ask: ${mail.text}`);
+  const got = await callAs(place, ASSISTANT, "approvals_get_approval", {
+    id: request,
+  });
+  const approved = await callAs(place, ASSISTANT, "approvals_answer", {
+    id: request,
+    seen: JSON.parse(got.text).approval.seen,
+    decision: "yes",
+    confirm: true,
+  });
+  if (approved.isFailure) {
+    throw new Error(`Gmail didn't follow up: ${approved.text}`);
+  }
+  const waiting = await place.database.query(
+    "update approvals set created_at = now() - interval '4 minutes' where id = $1 and status = 'waiting' and encrypted_question is not null",
+    [request],
+  );
+  if (!waiting.rowCount) throw new Error("Gmail didn't ask a follow-up.");
+  await place.database.query(
+    "update approval_answers set answered_at = now() - interval '4 minutes' where item_id = $1",
+    [request],
   );
 }
 
