@@ -1,0 +1,353 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+* {
+  overscroll-behavior: none;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  background-clip: padding-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+}
+
+.connection-shell {
+  --details-width: 324px;
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  background: var(--bg-sidebar);
+}
+
+.connection-shell .ls-shell {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  background: none;
+  pointer-events: none;
+}
+
+.connection-shell .ls-shell > * {
+  pointer-events: auto;
+}
+
+.connection-shell .ls-shell > .frame {
+  transition: margin-right var(--speed-move, 240ms) var(--ease-out);
+}
+
+.connection-shell .frame > .scroll {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.connection-account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding-inline: var(--space-8);
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.connection-content {
+  display: grid;
+  gap: var(--space-16);
+  max-width: 1040px;
+  margin-inline: auto;
+  padding: var(--space-24);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.connection-account img {
+  filter: invert(1);
+}
+
+.connection-intro,
+.path-node p {
+  color: var(--text-muted);
+}
+
+.connection-shell .ls-badge {
+  border-radius: var(--radius-full);
+}
+
+.connection-stack {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-12);
+}
+
+.connection-content .ls-card > .hd,
+.connection-rail .ls-card > .hd {
+  min-height: 46px;
+  padding-inline: var(--space-12);
+  border-bottom: var(--hairline) solid var(--border-panel);
+}
+
+.connection-content .ls-card > .hd + .bd:not(.flush > .bd),
+.connection-rail .ls-card > .hd + .bd:not(.flush > .bd) {
+  padding-top: var(--space-12);
+}
+
+.connection-path {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  padding: var(--space-12) 0;
+}
+
+.path-node {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  text-align: center;
+}
+
+.path-node strong {
+  color: var(--text-strong);
+  font-weight: 500;
+}
+
+.path-node p,
+.discovery-note,
+.row-state,
+.connection-tally {
+  font: var(--text-caption);
+  color: var(--text-muted);
+}
+
+.path-edge {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  min-height: 36px;
+}
+
+.path-edge::before,
+.path-edge::after {
+  content: "";
+  width: clamp(8px, 2vw, 30px);
+  border-top: var(--hairline) solid var(--border-strong);
+}
+
+.connection-tally {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.connection-ring {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: var(--success-tint);
+  stroke-width: 2.5;
+}
+
+.connection-ring .done {
+  stroke: var(--success);
+}
+
+.connection-rows > div + div {
+  border-top: var(--hairline) solid var(--border-panel);
+}
+
+.connection-rows .ls-lrow {
+  min-height: 52px;
+  padding: var(--space-8);
+}
+
+.connection-rows .ls-lrow .trail {
+  text-align: right;
+}
+
+.connection-rows .needs-attention {
+  border-radius: var(--radius-8);
+  background: var(--warning-tint);
+}
+
+.row-state.problem {
+  color: var(--warning);
+}
+
+.discovery-note {
+  padding: var(--space-8) var(--space-8) var(--space-4);
+  border-top: var(--hairline) solid var(--border-panel);
+}
+
+.connection-rail,
+.connection-switch,
+.connection-inline-details,
+.connection-tabs,
+.ls-btn.show-details {
+  display: none;
+}
+
+.connection-code {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.connection-code pre {
+  overflow-x: auto;
+}
+
+.connection-code:not(.wrap) pre {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.connection-code.wrap pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1060px) {
+  .connection-shell.show-rail .ls-shell > .frame {
+    margin-right: var(--details-width);
+  }
+
+  .connection-rail {
+    position: absolute;
+    inset: 0 0 0 auto;
+    display: flex;
+    width: var(--details-width);
+    flex-direction: column;
+    visibility: hidden;
+  }
+
+  .show-rail .connection-rail {
+    visibility: visible;
+  }
+
+  .rail-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-8) var(--space-12) var(--space-8) var(--space-16);
+    height: 52px;
+    color: var(--text-strong);
+    font: var(--text-ui-strong);
+  }
+
+  .rail-scroll {
+    min-height: 0;
+    padding: var(--space-8) var(--space-16) var(--space-24);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .ls-btn.show-details {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 1059px) {
+  .connection-switch,
+  .connection-inline-details[data-current="true"] {
+    display: block;
+  }
+
+  .connection-overview[data-current="false"] {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .connection-tabs {
+    display: block;
+  }
+
+  .connection-shell .frame > .scroll {
+    scrollbar-gutter: auto;
+  }
+
+  .connection-content {
+    padding: var(--space-16) var(--space-12) var(--space-24);
+    gap: var(--space-12);
+  }
+
+  .connection-content .ls-card > .hd {
+    min-height: 40px;
+  }
+
+  .connection-rows .ls-lrow {
+    min-height: 48px;
+  }
+
+  .connection-rows .ls-btn,
+  .connection-code .ls-btn {
+    min-width: var(--touch);
+  }
+
+  .connection-switch .ls-segment {
+    width: 100%;
+  }
+
+  .connection-switch button {
+    flex: 1;
+    justify-content: center;
+    min-height: 36px;
+  }
+
+  .connection-path {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+  }
+
+  .path-node {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    text-align: left;
+  }
+
+  .path-edge {
+    gap: var(--space-8);
+    min-height: 26px;
+    padding-left: 17px;
+  }
+
+  .path-edge::before {
+    width: 0;
+    height: 26px;
+    border-top: 0;
+    border-left: var(--hairline) solid var(--border-strong);
+  }
+
+  .path-edge::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connection-shell .ls-shell > .frame {
+    transition: none;
+  }
+}
