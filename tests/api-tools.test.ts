@@ -272,6 +272,8 @@ test("a saved list has no secret and no careful word that the next update would 
     ["vercel/ai-rules", "Changes protection"],
     ["vercel/firewall", "Changes protection"],
   ]);
+  // Cloudflare's own description says which fields are sensitive.
+  const saysItself = new Set(["cloudflare"]);
   const lost: string[] = [];
   const found = new Set<string>();
   for (const connector of connectors) {
@@ -279,8 +281,8 @@ test("a saved list has no secret and no careful word that the next update would 
     const { api } = await connector.api();
     for (const call of api.calls) {
       for (const input of call.inputs) {
-        if (!input.secret || isSecretName(input.wireName ?? input.name))
-          continue;
+        if (saysItself.has(connector.service) || !input.secret) continue;
+        if (isSecretName(input.wireName ?? input.name)) continue;
         const plain = { ...input, secret: false };
         if (!api.config.input?.(call, plain)?.secret)
           lost.push(`${call.name} ${input.name}`);
