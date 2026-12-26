@@ -2353,6 +2353,40 @@ test("a worker that can't be started for an hour: the owner hears it once", asyn
   expect(await runOf(gate)).toMatchObject({ state: "works", toldAt: null });
 });
 
+test("a clear refusal of a reserved launch notifies the owner without freeing its place", async () => {
+  const { admitStart } = await import("../apps/mcp/db/cordons");
+  const message = "Its worker couldn't start.";
+  const gate = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
+  pretend.state.losesAnswers = true;
+  expect(await startPlan()).toBe("done");
+  const { id } = await runOf(gate);
+  const target = { id: "boris", name: "Boris" };
+  expect(await admitStart(OWNER, id, target)).toBe(true);
+  spyOn(pretend.workers, "start").mockImplementation(async (job) => {
+    expect(job.environment).toBe(target.id);
+    throw new ToolError(
+      "not_allowed",
+      "The original machine lost write access.",
+    );
+  });
+  await look(0.9 * HOUR);
+  expect(notices).not.toContain(message);
+  const when = new Date(Date.now() + 1.1 * HOUR);
+  await Promise.all([app.look(OWNER, when), app.look(OWNER, when)]);
+  await settle();
+  await look(2 * HOUR);
+  expect(notices.filter((notice) => notice === message)).toHaveLength(1);
+  expect(await runOf(gate)).toMatchObject({
+    id,
+    state: "waits",
+    startEnvironment: target.id,
+    pendingLaunches: 1,
+    toldAt: expect.any(Date),
+  });
+  expect(stateOf(gate)).toBe("started");
+});
+
 test("an answer is only handed on under the question that it was for", async () => {
   const gate = issue("Fix the gate");
   expect(await startPlan()).toBe("done");

@@ -134,13 +134,15 @@ async function send(
     // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
     // A reader has no tries: it waits, and the owner hears of it.
     const isClear = error instanceof ToolError && CLEAR_NO.includes(error.code);
-    if (isClear && !run.reads) {
-      await refuseStart(run, now, error.message);
+    if (isClear && !run.reads && (await refuseStart(run, now, error.message))) {
       return undefined;
     }
     const since = run.startedAt?.getTime() ?? now.getTime();
-    if (!run.toldAt && now.getTime() - since >= HOUR_MS) {
-      await changeRun(run, ["waits"], { toldAt: now });
+    if (
+      !run.toldAt &&
+      now.getTime() - since >= HOUR_MS &&
+      (await changeRun(run, ["waits"], { toldAt: now }, { toldAt: null }))
+    ) {
       notify(userId, async () => ({
         title: `Task: ${run.task}`,
         text: "Its worker couldn't start.",

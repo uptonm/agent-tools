@@ -555,13 +555,13 @@ export type RunChange = Partial<
  * Changes a run that's still in one of these states, in one step. False, and
  * nothing changed, when it isn't: then somebody else was faster. With
  * `asRead`, it also still has to have what it had when it was read: the
- * question, the request that it waits for, or both.
+ * question, the request that it waits for, or when the owner heard about it.
  */
 export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
-  asRead: Partial<Pick<Run, "lastWords" | "sealedQuestion">> = {},
+  asRead: Partial<Pick<Run, "lastWords" | "sealedQuestion" | "toldAt">> = {},
   within: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
@@ -587,6 +587,9 @@ export async function changeRun(
         inArray(runs.state, [...from]),
         isStill(runs.lastWords, asRead.lastWords),
         isStill(runs.encryptedQuestion, asRead.sealedQuestion),
+        asRead.toldAt === null
+          ? isNull(runs.toldAt)
+          : asRead.toldAt && eq(runs.toldAt, asRead.toldAt),
       ),
     )
     .returning({ id: runs.id });
@@ -621,8 +624,8 @@ export async function failUnsentStart(
   now: Date,
   report: string,
   returnTask: (issueId: string) => Promise<unknown>,
-): Promise<void> {
-  await db().transaction(async (transaction) => {
+): Promise<boolean> {
+  return db().transaction(async (transaction) => {
     const [run] = await transaction
       .select({ issueId: runs.issueId })
       .from(runs)
@@ -638,14 +641,14 @@ export async function failUnsentStart(
         ),
       )
       .for("update");
-    if (!run) return;
+    if (!run) return false;
     await returnTask(run.issueId);
     const [yes] = await transaction
       .select({ at: tasks.approvedAt })
       .from(tasks)
       .where(and(eq(tasks.userId, userId), eq(tasks.issueId, run.issueId)));
     const endedAt = yes && yes.at > now ? yes.at : now;
-    await changeRun(
+    return changeRun(
       { userId, id },
       ["waits"],
       { state: "failed", endedAt, report },
