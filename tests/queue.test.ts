@@ -2074,8 +2074,14 @@ test("an answer only counts for the question that the owner saw, and none is wri
   await expect(app.runAsks.no?.(first, "Blue.")).rejects.toThrow(
     "has changed since",
   );
-  const { shown } = await decisionOf(asked?.id);
-  const second = { ...press, version: shown.version };
+  // The new question has an entry of its own, and the one before is over.
+  await expect(decisionOf(asked?.id)).rejects.toThrow("It shows nothing.");
+  const [newer] = await waiting(RUN_ASKS);
+  expect(newer?.id).not.toBe(asked?.id);
+  const { shown } = await decisionOf(newer?.id);
+  const second = { ...press, id: newer?.id ?? "", version: shown.version };
+  // Also when the first words are asked again: what was said about them was said before the other question.
+  expect(before.shown.version).not.toBe(shown.version);
   await app.pauseAgents(OWNER);
   await expect(app.runAsks.no?.(second, "No.")).rejects.toThrow(
     "Your agents are paused",
@@ -3110,9 +3116,12 @@ test("an answer to what two readers found never counts for a question that the a
   const press = { ...about, id: colour?.id ?? "", version: shown.version };
   await expect(app.runAsks.no?.(press, "Blue.")).rejects.toThrow();
   // The author asks something itself, before the owner said what they think of that.
-  ok(await asks("Should I replace the fence?"));
-  await expect(decisionOf(read?.id)).rejects.toThrow("It shows nothing.");
+  // It quotes the reader at the end, and it's its own question all the same.
+  const replace = "Should I replace the fence? The hinge is rusty.";
+  ok(await asks(replace));
+  expect(await waiting(READ_TWICE)).toEqual([]);
   const [fence] = await waiting(RUN_ASKS);
+  expect(fence?.id).not.toBe(colour?.id);
   const { shown: now } = await decisionOf(fence?.id);
   const late = { ...about, id: read?.id ?? "", version: now.version };
   await expect(app.readTwice.no?.(late, "Change it.")).rejects.toThrow();
@@ -3121,8 +3130,50 @@ test("an answer to what two readers found never counts for a question that the a
   ok(await report(REPORT, again));
   const { text } = await readerOf(task);
   expect(text).toContain("The owner answered:\nYes, replace it.\n\n");
-  expect(text).toEndWith("\n\nShould I replace the fence?");
-  expect(text).not.toContain("rusty");
+  expect(text).toEndWith(`\n\n${replace}`);
+  expect(text).not.toContain("Reader 2 found");
+});
+
+test("the same words asked again are another question, and an answer from before doesn't count for them", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = async (words: string) => {
+    ok(await report(REPORT, { run, is: "question", words }));
+    const [asked] = await waiting(RUN_ASKS);
+    const { shown } = await decisionOf(asked?.id);
+    return { id: asked?.id ?? "", version: shown.version };
+  };
+  const first = await asks("Proceed?");
+  await asks("Or replace it?");
+  const last = await asks("Proceed?");
+  expect(last.id).not.toBe(first.id);
+  const press = { userId: OWNER, about: run };
+  await expect(
+    app.runAsks.no?.({ ...press, ...first }, "Yes."),
+  ).rejects.toThrow("has changed since");
+  expect(written(run)).toEqual([]);
+  expect(await say(last.id, "no", "Yes.")).toBe("done");
+  expect(written(run)).toHaveLength(1);
+});
+
+test("what two readers found before it was noted whose words wait is still theirs, and the author gets both", async () => {
+  const { task, report, author, reader } = await reported();
+  const wrong = (run: string, words: string) =>
+    report(REPORT, { run, is: "failed", words });
+  ok(await wrong(reader.id, "It squeaks."));
+  ok(await report(REPORT, { run: author.id, is: "done", words: "Oiled." }));
+  ok(await wrong((await readerOf(task)).id, "The hinge is rusty."));
+  const asks = { state: "asks", lastWords: null } as const;
+  const before = { ...asks, question: "The hinge is rusty." };
+  expect(await app.changeRun(author, ["asks"], before)).toBe(true);
+  const [read] = await waiting(READ_TWICE);
+  expect((await decisionOf(read?.id)).shown.title).toContain("read twice");
+  expect(await say(read?.id, "no", "Fix the first only.")).toBe("done");
+  expect(written(author.id).at(-1)).toEndWith(
+    "Reader 1 found:\nIt squeaks.\n\nReader 2 found:\nThe hinge is rusty.",
+  );
 });
 
 test("an answer isn't saved for a question that came in at the same moment", async () => {

@@ -31,9 +31,10 @@ import { effortOf } from "./effort";
 import { reposOff } from "./github";
 import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, ownersMerge } from "./runs";
+import { end, MOST_TRIES, ownersMerge, READ_TWICE, RUN_ASKS } from "./runs";
 import {
   couldStart,
+  foundByEach,
   NEVER,
   NEVER_MAIN,
   readersWords,
@@ -259,14 +260,27 @@ async function asking(userId: string, about: string) {
 }
 
 /**
- * Whose words wait: those of two readers, or the run's own. What's said last
- * replaces what was asked before. So only one of the two waits, and an answer
- * to the other one would be handed on under words that it was never for.
+ * Whose words wait: the run's own, or those of two readers. Only one of the
+ * two does, and an answer to the other one would be handed on under words that
+ * it was never for.
  */
-async function isOfReaders(run: Run) {
-  const found = (await wrongsOf(run)).at(-1)?.report;
-  return !!found && !!run.question?.endsWith(found);
+async function askedBy(run: Run) {
+  if (run.lastWords !== null) return run.lastWords;
+  // A run that waited before that was noted. After two readers, it has exactly what the last one found.
+  const wrongs = await wrongsOf(run);
+  const isReaders =
+    wrongs.length > 0 &&
+    wrongs.length % MOST_TRIES === 0 &&
+    wrongs.at(-1)?.report === run.question;
+  return isReaders ? READ_TWICE : RUN_ASKS;
 }
+
+/** Another one each time that something is asked, also when it's the same words again. */
+const versionOfQuestion = ({ id, sealedQuestion }: Run) =>
+  stamp(id, sealedQuestion);
+
+/** What the last two readers found, the one that's furthest back first. */
+const lastWrongs = async (run: Run) => (await wrongsOf(run)).slice(-MOST_TRIES);
 
 /**
  * Writes the owner's answer to the worker that waits for it. After two
@@ -277,15 +291,12 @@ async function isOfReaders(run: Run) {
 async function sendAnswer(
   { userId, about, version }: Asked,
   wrote: string | undefined,
-  isReaders: boolean,
+  kind: typeof RUN_ASKS | typeof READ_TWICE,
 ) {
   const run = await asking(userId, about);
   // Answered before, or over.
   if (!run?.workerRun) return undefined;
-  if (
-    version !== stamp(run.id, run.question ?? "") ||
-    (await isOfReaders(run)) !== isReaders
-  )
+  if (version !== versionOfQuestion(run) || (await askedBy(run)) !== kind)
     throw changedSince("What it asks");
   if (await readPause(userId)) {
     throw new NotNow(
@@ -293,9 +304,10 @@ async function sendAnswer(
     );
   }
   const now = new Date();
-  const going = { state: "works", heardAt: now, toldAt: null } as const;
   const answer = wrote?.trim() ?? "";
-  if (!(await changeRun(run, ["asks"], { ...going, answer }, run))) {
+  const works = { state: "works", heardAt: now, toldAt: null } as const;
+  const answered = { ...works, lastWords: null, answer };
+  if (!(await changeRun(run, ["asks"], answered, run))) {
     if (await asking(userId, about)) throw changedSince("What it asks");
     return undefined;
   }
@@ -304,14 +316,18 @@ async function sendAnswer(
     : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
   try {
     const never = run.reads ? NEVER : NEVER_MAIN;
-    const text = isReaders
-      ? `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${said}\n\n${never} ${readersWords(run.question ?? "")}`
-      : `${said}\n\n${never}`;
+    // Approvals showed what both found, so the answer can be about each.
+    const text =
+      kind === READ_TWICE
+        ? `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${said}\n\n${never} ${readersWords(foundByEach(await lastWrongs(run)))}`
+        : `${said}\n\n${never}`;
     await workersOf(userId).write(run.workerRun, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
-      await changeRun(run, ["works"], { state: "asks" });
+      // As it was, and the owner's page still has the same question.
+      const { lastWords } = run;
+      await changeRun(run, ["works"], { state: "asks", lastWords });
       throw error;
     }
   }
@@ -328,11 +344,11 @@ async function sendAnswer(
 export const runAsks: DecisionKind<RunWords> = {
   async show({ userId, about }) {
     const run = await asking(userId, about);
-    if (!run || (await isOfReaders(run))) return undefined;
+    if (!run || (await askedBy(run)) !== RUN_ASKS) return undefined;
     return {
       title: `${run.task} waits for your answer`,
       line: "Task",
-      version: stamp(run.id, run.question ?? ""),
+      version: versionOfQuestion(run),
       details: {
         task: run.task,
         tries: [{ model: run.model, words: run.question ?? "" }],
@@ -342,7 +358,7 @@ export const runAsks: DecisionKind<RunWords> = {
 
   told: (shown) => toldByWorker(shown, "worker"),
 
-  no: (asked, wrote) => sendAnswer(asked, wrote, false),
+  no: (asked, wrote) => sendAnswer(asked, wrote, RUN_ASKS),
 };
 
 /** The tries that failed since the owner's last yes, the first one first. Undefined when they're fewer than two. */
@@ -416,22 +432,22 @@ export const failedTwice: DecisionKind<RunWords> = {
 export const readTwice: DecisionKind<RunWords> = {
   async show({ userId, about }) {
     const run = await asking(userId, about);
-    if (!run || !(await isOfReaders(run))) return undefined;
-    const wrongs = (await wrongsOf(run)).slice(-MOST_TRIES);
+    if (!run || (await askedBy(run)) !== READ_TWICE) return undefined;
+    const wrongs = await lastWrongs(run);
     const tries = wrongs.map(({ model, report: words = "" }) => ({
       ...{ model, words },
     }));
     return {
       title: `${run.task} was read twice and isn't right`,
       line: "Task",
-      version: stamp(run.id, run.question ?? ""),
+      version: versionOfQuestion(run),
       details: { task: run.task, tries },
     };
   },
 
   told: (shown) => toldByWorker(shown, "reader"),
 
-  no: (asked, wrote) => sendAnswer(asked, wrote, true),
+  no: (asked, wrote) => sendAnswer(asked, wrote, READ_TWICE),
 };
 
 /** What the owner sees of a merge that keeps its plan paused: which one, and what became of it. */

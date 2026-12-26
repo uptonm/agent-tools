@@ -13,7 +13,7 @@ import {
   readSettings,
   waitingFor,
 } from "../db/queue";
-import { ask, withdraw } from "../decisions/ask";
+import { ask } from "../decisions/ask";
 import type { NewDecision } from "../decisions/kind";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
@@ -28,14 +28,7 @@ import {
 import { waitingIn } from "./kinds";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
-import {
-  aboutPlan,
-  end,
-  needsOwner,
-  READ_TWICE,
-  RUN_ASKS,
-  START_PLAN,
-} from "./runs";
+import { aboutPlan, end, endQuestions, needsOwner, START_PLAN } from "./runs";
 import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
 
 const NO_WORKER = "The queue has no worker on that run.";
@@ -100,7 +93,7 @@ async function waits(
   said: Report,
   calledBy: ToolContext["calledBy"],
 ): Promise<string> {
-  const { userId, id } = run;
+  const { userId } = run;
   const { request } = said;
   const isAlone = said.words === undefined && said.pullRequest === undefined;
   if (request === undefined || !isAlone) {
@@ -126,8 +119,7 @@ async function waits(
     throw new ToolError("not_found", NO_WORKER);
   }
   // What it asked the owner before is no question any more: it went on by itself.
-  await withdraw(userId, RUN_ASKS, id);
-  await withdraw(userId, READ_TWICE, id);
+  await endQuestions(run);
   // The answer can have come meanwhile, and its place is free.
   lookSoon(userId);
   return "Noted. Stop now: you're told where you run once the owner has answered.";
