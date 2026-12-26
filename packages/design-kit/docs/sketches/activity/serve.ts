@@ -54,6 +54,9 @@ const server = Bun.serve({
     if (/^\/logos\/[\w-]+\.svg$/.test(pathname)) {
       return new Response(Bun.file(join(app, "public", pathname)));
     }
+    if (/^\/harnesses\/[\w-]+\.svg$/.test(pathname)) {
+      return new Response(Bun.file(join(here, pathname)));
+    }
     const asset = assets[pathname];
     if (asset) return new Response(Bun.file(asset));
     return new Response(page, { headers: { "content-type": "text/html" } });

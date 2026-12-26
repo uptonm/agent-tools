@@ -1,12 +1,12 @@
-# Activity sketch
+# Activity operations ledger
 
-UPT-352 keeps the Timeline full width. The Exceptions band above it shows counts for approval requests, failed calls, and calls with no recorded end. Selecting a count filters the timeline, and selecting it again clears that outcome. With no exceptions, the band becomes a short status line. Day and hour bands anchor the time rail.
+UPT-352 sketches a work session using fictional execution records and the real Agent Tools task references. Calls are counted individually in the summary, filters, and breakdowns. Routine reads from the same worker, tool, and task are grouped into a burst. A burst opens its own page, and exceptions retain individual records. Provider artwork comes from the Tasks sketch’s T3 Code assets.
 
-Desktop puts call type, source, caller, and search on one toolbar. Phones keep search and open the three filters in a sheet. Each call opens a separate page with its result, approval and answer, inputs, and call metadata. The failure example links to its original approval request. The sampled approver and receipt represent fields the live Activity response does not currently expose. Usage appears in the sketch sidebar.
+The pending production promotion opens a read-only approval sketch. The failed GitHub merge shows the request, Akira’s approval for Mike, the attempt, its refusal, and a link to find the checks in Activity. Task links open Linear.
 
-Run `bun packages/design-kit/docs/sketches/activity/serve.ts` from the repository root. Add `?scene=empty` or `?scene=loading` to the printed address to review those states. The sketch uses made-up calls and local assets.
+Run `bun packages/design-kit/docs/sketches/activity/serve.ts` from the repository root and open the printed address. The sketch bundles locally and uses no service credentials.
 
-| View                    | 1440 × 900                    | 390 × 844                 |
-| ----------------------- | ----------------------------- | ------------------------- |
-| Timeline and exceptions | [Desktop](desktop.png)        | [Phone](phone.png)        |
-| Call detail             | [Desktop](desktop-detail.png) | [Phone](phone-detail.png) |
+| View               | 1440 × 900                    | 390 × 844                 |
+| ------------------ | ----------------------------- | ------------------------- |
+| Operations ledger  | [Desktop](desktop.png)        | [Phone](phone.png)        |
+| Failed call detail | [Desktop](desktop-detail.png) | [Phone](phone-detail.png) |

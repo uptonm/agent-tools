@@ -6,7 +6,6 @@ import {
   BottomSheet,
   BottomTabBar,
   Button,
-  Card,
   CountBadge,
   EmptyState,
   Icon,
@@ -14,637 +13,741 @@ import {
   SearchField,
   Select,
   Sidebar,
-  SkeletonRows,
+  Tabs,
 } from "@agent-tools/design-kit";
-import { Fragment, type ReactNode, useState } from "react";
+import { useState } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
-import { days, type SampleCall, tools } from "./calls";
+import {
+  type Agent,
+  agents,
+  type Call,
+  type Connector,
+  calls,
+  connectors,
+  duration,
+  matches,
+  stamp,
+  stateLabels,
+  tabs,
+  taskHref,
+} from "./calls";
 
-const channels = {
-  mcp: { label: "MCP", icon: "link" },
-  cli: { label: "CLI", icon: "terminal" },
-};
-const approvalResults = {
-  waiting: "Needs approval",
-  denied: "Call didn’t run",
-  expired: "Approval expired",
-  cancelled: "Request canceled",
-  running: "Call running",
-  done: "Answer recorded",
-  unknown: "Completion unknown",
-};
-const usagePage = { path: "/usage", icon: "clock", label: "Usage" };
-const calls = days.flatMap(({ calls }) => calls);
 const params = new URLSearchParams(location.search);
-const actorOf = (call: SampleCall) =>
-  call.machine ?? call.agent ?? "Unknown caller";
-const callHref = (id: string) => `/calls/${id}${location.search}`;
-const awaiting = (call: SampleCall) =>
-  call.errorCode === "approval_required" && call.approval === "waiting";
-const failed = (call: SampleCall) =>
-  Boolean(
-    call.errorCode &&
-      call.errorCode !== "approval_required" &&
-      call.errorCode !== "unfinished",
-  );
-const waiting = calls.filter(awaiting).length;
-const clock = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
+const today = calls.filter((call) => call.ago <= 27);
+const attention = calls.filter((call) =>
+  ["asked", "failed", "running", "unknown"].includes(call.state),
+);
+const waiting = attention.filter((call) => call.state === "asked").length;
+const time = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  hour: "numeric",
   minute: "2-digit",
-  timeZone: "UTC",
 });
-const actors = [...new Set(calls.map(actorOf))];
 
-function emphasis(call: SampleCall) {
-  if (awaiting(call)) return "awaiting";
-  if (failed(call)) return "failed";
-  if (call.errorCode === "unfinished") return "unfinished";
-  return "routine";
+function href(path: string) {
+  return `${path}${location.search}`;
 }
 
-function description(call: SampleCall) {
-  const { deed, past } = tools[call.tool];
-  if (call.errorCode === "approval_required") return `asked to ${deed}`;
-  return call.errorMessage ? `tried to ${deed}` : past;
-}
-
-function resultOf(call: SampleCall) {
-  if (call.errorCode === "approval_required" && call.approval)
-    return approvalResults[call.approval];
-  if (call.errorCode === "unfinished") return "No end yet";
-  return call.errorCode ? "Call failed" : "Call completed";
-}
-
-function decisionOf(call: SampleCall) {
-  if (call.approval === "denied")
-    return call.answeredBy ? "Denied" : "You denied";
-  if (
-    call.approval === "done" ||
-    call.approval === "running" ||
-    call.approval === "unknown"
-  ) {
-    return call.answeredBy ? "Approved" : "You approved";
-  }
-}
-
-function Outcome({
-  call,
-  compact = false,
-}: {
-  call: SampleCall;
-  compact?: boolean;
-}) {
-  const result = resultOf(call);
-  const decision = decisionOf(call);
-  const tone =
-    result === "Needs approval"
-      ? "accent"
-      : result === "Call failed"
-        ? "danger"
-        : result === "No end yet" || result === "Completion unknown"
-          ? "warning"
-          : "neutral";
-  const label =
-    call.approval === "denied" && decision
-      ? compact
-        ? decision
-        : `${decision} · ${result}`
-      : result === "Call completed" || result === "Answer recorded"
-        ? null
-        : result;
-  const attribution = compact ? undefined : attributionOf(call);
-  if (!label && !attribution) return null;
+function Provider({ id, label = false }: { id: Agent; label?: boolean }) {
+  const agent = agents[id];
   return (
-    <span className="outcome">
-      {label && <Badge tone={tone}>{label}</Badge>}
-      {attribution && <Badge>{attribution}</Badge>}
+    <span className="provider" title={agent.provider}>
+      {"logo" in agent ? (
+        <img src={`/harnesses/${agent.logo}.svg`} alt={agent.provider} />
+      ) : (
+        <Icon name={agent.icon} size={14} />
+      )}
+      {label && <span>{agent.name}</span>}
     </span>
   );
 }
 
-function attributionOf(call: SampleCall) {
-  const decision = decisionOf(call);
-  if (call.approval === "denied")
-    return call.answeredBy ? `Answered by ${call.answeredBy}` : undefined;
-  return call.answeredBy && decision
-    ? `${decision} by ${call.answeredBy}`
-    : decision;
+function ConnectorTile({ id }: { id: Connector }) {
+  const connector = connectors[id];
+  return "logo" in connector ? (
+    <AppIconTile
+      name={connector.name}
+      src={`/logos/${connector.logo}.svg`}
+      size={24}
+    />
+  ) : (
+    <AppIconTile name={connector.name} icon={connector.icon} size={24} />
+  );
 }
 
-function Tile({ call, size = 24 }: { call: SampleCall; size?: number }) {
-  const { service, logo } = tools[call.tool];
-  return <AppIconTile name={service} src={`/logos/${logo}.svg`} size={size} />;
+function Outcome({ call }: { call: Call }) {
+  if (call.state === "ok") return null;
+  const tone =
+    call.state === "failed"
+      ? "danger"
+      : call.state === "asked"
+        ? "accent"
+        : call.state === "denied"
+          ? "neutral"
+          : "warning";
+  return <Badge tone={tone}>{stateLabels[call.state]}</Badge>;
 }
 
-function durationOf(call: SampleCall) {
-  return call.durationMs < 1000
-    ? `${call.durationMs} ms`
-    : `${call.durationMs / 1000} s`;
-}
-
-function CallLine({
-  call,
-  showDate = false,
-}: {
-  call: SampleCall;
-  showDate?: boolean;
-}) {
-  const channel = call.via && channels[call.via];
+function Relative({ ago }: { ago: number }) {
   return (
-    <li className={`call ${emphasis(call)}`}>
-      <a className="call-link" href={callHref(call.id)}>
-        <span className="tile">
-          <Tile call={call} />
-        </span>
-        <span className="deed">
-          <bdi className="actor">{actorOf(call)}</bdi> {description(call)}
-        </span>
-        <time
-          dateTime={call.createdAt.toISOString()}
-          title={call.createdAt.toUTCString()}
+    <time dateTime={stamp(ago).toISOString()} title={time.format(stamp(ago))}>
+      {ago < 60 ? `${ago}m` : `${Math.floor(ago / 60)}h`}
+    </time>
+  );
+}
+
+function Duration({ ms }: { ms?: number }) {
+  if (!ms) return null;
+  return (
+    <span className="duration">
+      <span className="duration-track" aria-hidden="true">
+        <span style={{ width: `${Math.min(100, Math.max(10, ms / 24))}%` }} />
+      </span>
+      {duration(ms)}
+    </span>
+  );
+}
+
+function Summary() {
+  const writes = today.filter((call) => call.write).length;
+  const approval = today.filter((call) => call.mode === "Ask");
+  const counts = today
+    .flatMap(({ ms }) => (ms ? [ms] : []))
+    .sort((a, b) => a - b);
+  const median = Math.round(
+    ((counts[Math.floor((counts.length - 1) / 2)] ?? 0) +
+      (counts[Math.floor(counts.length / 2)] ?? 0)) /
+      2,
+  );
+  const buckets = Array.from({ length: 8 }, (_, index) => {
+    const hoursAgo = 7 - index;
+    const start = hoursAgo * 60 - 27;
+    return {
+      hoursAgo,
+      count: calls.filter((call) => call.ago >= start && call.ago < start + 60)
+        .length,
+    };
+  });
+  const peak = Math.max(...buckets.map(({ count }) => count));
+  return (
+    <section className="summary" aria-label="Today’s activity">
+      <div className="stat">
+        <span>Calls today</span>
+        <strong>{today.length}</strong>
+        <small>
+          {writes} writes · {today.length - writes} reads
+        </small>
+      </div>
+      <div className="stat">
+        <span>Approvals</span>
+        <strong>{approval.length}</strong>
+        <small>
+          {approval.filter((call) => call.answeredBy).length} answered ·{" "}
+          {approval.filter((call) => call.state === "denied").length} denied
+        </small>
+      </div>
+      <div className="stat">
+        <span>Failures</span>
+        <strong className="danger-text">
+          {today.filter((call) => call.state === "failed").length}
+        </strong>
+        <small>{waiting} awaiting approval</small>
+      </div>
+      <div className="stat">
+        <span>Open calls</span>
+        <strong>
+          {today.filter((call) => matches(call, "running")).length}
+        </strong>
+        <small>
+          {today.filter((call) => call.state === "running").length} running ·{" "}
+          {today.filter((call) => call.state === "unknown").length} no end
+        </small>
+      </div>
+      <div className="stat">
+        <span>Median duration</span>
+        <strong>{duration(median)}</strong>
+        <small>Timed calls today</small>
+      </div>
+      <div className="stat activity-chart">
+        <span>Calls by hour</span>
+        <div
+          className="spark"
+          role="img"
+          aria-label={`Oldest to newest hour: ${buckets.map(({ count }) => count).join(", ")} calls`}
         >
-          {clock.format(call.createdAt)}
-          {showDate && (
-            <small>
-              {call.createdAt.toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-                timeZone: "UTC",
-              })}
-            </small>
-          )}
-        </time>
-        <span className="secondary">
-          <Outcome call={call} compact />
-          <span className="metadata">
-            {channel && (
-              <span className="source">
-                <Icon name={channel.icon} size={11} />
-                {channel.label}
-              </span>
-            )}
-            {!call.errorCode && (
-              <span className="duration">{durationOf(call)}</span>
-            )}
-            {call.target && (
-              <span className="target" dir="auto">
-                {call.target}
-              </span>
-            )}
-            {attributionOf(call) && (
-              <span className="answered">{attributionOf(call)}</span>
-            )}
+          {buckets.map(({ count, hoursAgo }) => (
+            <span
+              key={hoursAgo}
+              className={hoursAgo === 0 ? "current" : ""}
+              style={{
+                height: `${count ? Math.max(10, (count / peak) * 100) : 2}%`,
+              }}
+              title={`${count} calls`}
+            />
+          ))}
+        </div>
+        <small>Last 8 hours · ET</small>
+      </div>
+    </section>
+  );
+}
+
+function Row({ call, group = [] }: { call: Call; group?: Call[] }) {
+  const grouped = group.length > 1;
+  const span = grouped
+    ? (group[group.length - 1]?.ago ?? call.ago) - call.ago
+    : 0;
+  const link = grouped
+    ? href(`/bursts/${call.burst}`)
+    : href(`/calls/${call.id}`);
+  return (
+    <li className={`ledger-row ${call.state}`}>
+      <div className="row-clock">
+        <Relative ago={call.ago} />
+      </div>
+      <span className="node">
+        <ConnectorTile id={call.connector} />
+      </span>
+      <div className="row-body">
+        <div className="row-main">
+          <Provider id={call.agent} label />
+          <a className="row-title" href={link}>
+            {grouped ? `${group.length} reads on queue routing CI` : call.title}
+          </a>
+          {grouped ? <Badge>{span} min burst</Badge> : <Outcome call={call} />}
+        </div>
+        <div className="row-meta">
+          <a className="task-reference" href={taskHref(call.task)}>
+            {call.task}
+          </a>
+          <code>{call.tool}</code>
+          <span className="connector-name">
+            {connectors[call.connector].name}
           </span>
-        </span>
-        <span className="call-arrow">
-          <Icon name="chevron-right" size={14} />
-        </span>
-      </a>
+          <span className="target">{call.target}</span>
+          <span>{call.source}</span>
+          <span className={call.mode === "Allow" ? "allow-mode" : undefined}>
+            {call.mode}
+          </span>
+          {call.answeredBy && (
+            <span className="answerer">Answered by {call.answeredBy}</span>
+          )}
+          {!grouped && <Duration ms={call.ms} />}
+        </div>
+      </div>
     </li>
   );
 }
 
-function Day({ label, calls }: { label: string; calls: SampleCall[] }) {
-  const id = `day-${label.toLowerCase()}`;
+function Ledger({ list, group = true }: { list: Call[]; group?: boolean }) {
+  const days = [
+    { label: "Today", calls: list.filter((call) => call.ago <= 27) },
+    { label: "Yesterday", calls: list.filter((call) => call.ago > 27) },
+  ];
   return (
-    <section aria-labelledby={id}>
-      <Card flush className="day">
-        <div className="day-heading">
-          <h2 id={id}>{label}</h2>
-          <span>
-            {calls.length} {calls.length === 1 ? "call" : "calls"}
-          </span>
-          <span className="day-zone">UTC</span>
-        </div>
-        <ul className="calls">
-          {calls.map((call, index) => {
-            const latestHour = calls[0]?.createdAt.getUTCHours();
-            const earlier = call.createdAt.getUTCHours() !== latestHour;
-            const previous = calls[index - 1];
-            const showBand =
-              label === "Today" &&
-              latestHour !== undefined &&
-              (index === 0 ||
-                (earlier && previous?.createdAt.getUTCHours() === latestHour));
-            return (
-              <Fragment key={call.id}>
-                {showBand && (
-                  <li className="hour-band">
-                    {earlier
-                      ? "Earlier"
-                      : `${String(latestHour).padStart(2, "0")}:00 hour`}
-                  </li>
-                )}
-                <CallLine call={call} />
-              </Fragment>
-            );
-          })}
-        </ul>
-      </Card>
-    </section>
-  );
-}
-
-function Exceptions({
-  calls,
-  selected,
-  onSelect,
-}: {
-  calls: SampleCall[];
-  selected: string;
-  onSelect: (outcome: string) => void;
-}) {
-  const ranks = [
-    { id: "awaiting", label: "Needs approval", icon: "clock" },
-    { id: "failed", label: "Failed", icon: "error" },
-    { id: "unfinished", label: "No end yet", icon: "alert" },
-  ]
-    .map((rank) => ({
-      ...rank,
-      count: calls.filter((call) => emphasis(call) === rank.id).length,
-    }))
-    .filter((rank) => rank.count || rank.id === selected);
-
-  if (!ranks.length)
-    return <p className="exceptions-empty quiet">No exceptions in this view</p>;
-
-  return (
-    <section className="exceptions" aria-labelledby="exceptions-title">
-      <h2 id="exceptions-title">Exceptions</h2>
-      <div className="exception-filters">
-        {ranks.map(({ id, label, icon, count }) => (
-          <Button
-            key={id}
-            size="sm"
-            variant="ghost"
-            icon={icon}
-            className={`exception-filter ${id}`}
-            aria-pressed={selected === id}
-            onClick={() => onSelect(selected === id ? "all" : id)}
-          >
-            {label} <span className="exception-count">{count}</span>
-          </Button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function DetailCard({
-  title,
-  children,
-  tone = "",
-}: {
-  title: string;
-  children: ReactNode;
-  tone?: string;
-}) {
-  return (
-    <Card title={<h2>{title}</h2>} className={`detail-card ${tone}`}>
-      {children}
-    </Card>
-  );
-}
-
-function Property({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </>
-  );
-}
-
-function CallDetail({ call }: { call: SampleCall }) {
-  const result = resultOf(call);
-  const decision = decisionOf(call);
-  const inputs = Object.entries(Object(call.input)).filter(
-    ([name]) => name !== "confirm",
-  );
-  const recent = calls
-    .filter(
-      (other) =>
-        other.id !== call.id &&
-        other.id !== call.related &&
-        actorOf(other) === actorOf(call) &&
-        other.agentReturnsTo === call.agentReturnsTo,
-    )
-    .slice(0, 7);
-  return (
-    <main className="activity detail">
-      <div className={`detail-heading ${emphasis(call)}`}>
-        <Tile call={call} size={36} />
-        <div>
-          <h1>
-            <bdi>{actorOf(call)}</bdi> {description(call)}
-          </h1>
-          <div className="detail-meta">
-            <Outcome call={call} />
-            <time dateTime={call.createdAt.toISOString()}>
-              {call.createdAt.toLocaleString("en-US", {
-                dateStyle: "medium",
-                timeStyle: "short",
-                timeZone: "UTC",
-              })}{" "}
-              UTC
-            </time>
-          </div>
-        </div>
-      </div>
-      <div className="detail-columns">
-        <div className="detail-stack call-record">
-          <DetailCard title="Result" tone={emphasis(call)}>
-            {call.errorMessage ? (
-              <div className="result-note">
-                <Icon name="info" size={16} />
-                <p dir="auto">{call.errorMessage}</p>
+    <div className="ledger">
+      {days
+        .filter((day) => day.calls.length)
+        .map((day) => {
+          const bursts = Object.groupBy(
+            day.calls.filter((call) => call.state === "ok" && call.burst),
+            (call) => call.burst ?? "",
+          );
+          return (
+            <section key={day.label} aria-label={day.label}>
+              <div className="day-head">
+                <h2>{day.label}</h2>
+                <span>{day.calls.length} calls</span>
+                <span className="zone">ET</span>
               </div>
-            ) : (
-              <p>
-                {result === "Needs approval"
-                  ? "The call is waiting for an answer."
-                  : result}
-                .
-              </p>
-            )}
-          </DetailCard>
-          {call.approval && (
-            <DetailCard title="Approval" tone="approval-panel">
-              <dl>
-                <Property label="Decision">
-                  {decision ?? approvalResults[call.approval]}
-                </Property>
-                {decision && (
-                  <Property label="Answered by">
-                    {call.answeredBy ?? "You (Mike)"}
-                  </Property>
-                )}
-                {call.answerReceived && (
-                  <Property label="Receipt">
-                    <span className="quiet">Agent received the answer</span>
-                  </Property>
-                )}
-              </dl>
-              {call.related && (
-                <a className="related" href={callHref(call.related)}>
-                  {call.errorCode === "approval_required"
-                    ? "View the resulting call"
-                    : "View the approval request"}{" "}
-                  <Icon name="arrow-right" size={14} />
-                </a>
-              )}
-            </DetailCard>
-          )}
-          <DetailCard title="Inputs">
-            {inputs.length ? (
-              <dl>
-                {inputs.map(([name, value]) => (
-                  <Property
-                    key={name}
-                    label={name[0]?.toUpperCase() + name.slice(1)}
-                  >
-                    <span className="input-value" dir="auto">
-                      {String(value)}
-                    </span>
-                  </Property>
-                ))}
-              </dl>
-            ) : (
-              <p className="quiet">No inputs were recorded for this call.</p>
-            )}
-          </DetailCard>
-        </div>
-        <div className="detail-stack call-facts">
-          <DetailCard title="Call">
-            <dl>
-              <Property label="Tool">
-                <code>{call.tool}</code>
-              </Property>
-              {call.via && (
-                <Property label="Source">{channels[call.via].label}</Property>
-              )}
-              {call.agentReturnsTo && (
-                <Property label="Agent address">
-                  <bdi dir="ltr">{call.agentReturnsTo}</bdi>
-                </Property>
-              )}
-              {call.target && <Property label="Target">{call.target}</Property>}
-              {!call.errorCode && (
-                <Property label="Duration">{durationOf(call)}</Property>
-              )}
-            </dl>
-          </DetailCard>
-        </div>
-      </div>
-      {recent.length > 0 && (
-        <section aria-labelledby="recent-calls">
-          <Card flush className="day">
-            <div className="day-heading">
-              <h2 id="recent-calls">
-                Recent calls from <bdi>{actorOf(call)}</bdi>
-              </h2>
-            </div>
-            <ul className="calls">
-              {recent.map((other) => (
-                <CallLine key={other.id} call={other} showDate />
-              ))}
-            </ul>
-          </Card>
-        </section>
-      )}
-    </main>
+              <ul className="ledger-rows">
+                {day.calls.map((call) => {
+                  const members =
+                    group && call.state === "ok" && call.burst
+                      ? bursts[call.burst]
+                      : undefined;
+                  if (members && members[0] !== call) return null;
+                  return <Row key={call.id} call={call} group={members} />;
+                })}
+              </ul>
+            </section>
+          );
+        })}
+    </div>
   );
 }
 
-function ActivityList() {
-  const [query, setQuery] = useState(params.get("q") ?? "");
-  const [via, setVia] = useState(params.get("via") ?? "all");
-  const [show, setShow] = useState(params.get("show") ?? "all");
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [actor, setActor] = useState(params.get("actor") ?? "all");
-  const [outcome, setOutcome] = useState(params.get("outcome") ?? "all");
-  const scene = params.get("scene");
-  const matching = (scene === "empty" ? [] : days)
-    .map(({ label, calls }) => ({
-      label,
-      calls: calls.filter(
-        (call) =>
-          (via === "all" || call.via === via) &&
-          (actor === "all" || actorOf(call) === actor) &&
-          (show === "all" ||
-            (tools[call.tool].effect !== "read" &&
-              call.errorCode !== "confirmation_required")) &&
-          `${actorOf(call)} ${description(call)} ${call.target ?? ""}`
-            .toLowerCase()
-            .includes(query.toLowerCase().trim()),
-      ),
-    }))
-    .filter(({ calls }) => calls.length);
-  const groups =
-    outcome === "all"
-      ? matching
-      : matching
-          .map(({ label, calls }) => ({
-            label,
-            calls: calls.filter((call) => emphasis(call) === outcome),
-          }))
-          .filter(({ calls }) => calls.length);
+function Rail({
+  list,
+  onAgent,
+  onConnector,
+}: {
+  list: Call[];
+  onAgent: (value: string) => void;
+  onConnector: (value: string) => void;
+}) {
+  const issues = attention.filter((call) => list.includes(call));
+  const byAgent = Object.entries(
+    Object.groupBy(list, (call) => call.agent),
+  ).sort((a, b) => (b[1]?.length ?? 0) - (a[1]?.length ?? 0));
+  const byConnector = Object.entries(
+    Object.groupBy(list, (call) => call.connector),
+  ).sort((a, b) => (b[1]?.length ?? 0) - (a[1]?.length ?? 0));
+  return (
+    <aside className="rail" aria-label="Activity breakdown">
+      <section className="rail-panel">
+        <h2>
+          Needs attention <span>{issues.length}</span>
+        </h2>
+        {issues.length ? (
+          <ul>
+            {issues.map((call) => (
+              <li key={call.id}>
+                <a
+                  className="attention-link"
+                  href={href(
+                    call.state === "asked"
+                      ? `/approvals/${call.id}`
+                      : `/calls/${call.id}`,
+                  )}
+                >
+                  <span className="attention-status">
+                    <Outcome call={call} />
+                    <Relative ago={call.ago} />
+                  </span>
+                  <strong>{call.title}</strong>
+                  <span className="attention-footer">
+                    <span className="rail-meta">
+                      {agents[call.agent].name} · {call.task}
+                    </span>
+                    <span className="rail-action">
+                      {call.state === "asked" ? "View approval" : "View call"}{" "}
+                      <Icon name="arrow-right" size={12} />
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rail-empty">No calls need attention in this view.</p>
+        )}
+      </section>
+      <section className="rail-panel">
+        <h2>Calls by agent</h2>
+        <ul className="breakdown">
+          {byAgent.map(([id, items]) => (
+            <li key={id}>
+              <Button variant="ghost" onClick={() => onAgent(id)}>
+                <Provider id={id as Agent} label />
+                <strong>{items?.length}</strong>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="rail-panel">
+        <h2>Calls by connector</h2>
+        <ul className="breakdown">
+          {byConnector.map(([id, items]) => (
+            <li key={id}>
+              <Button variant="ghost" onClick={() => onConnector(id)}>
+                <ConnectorTile id={id as Connector} />
+                <span>{connectors[id as Connector].name}</span>
+                <strong>{items?.length}</strong>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </aside>
+  );
+}
 
+function Activity() {
+  const [filter, setFilter] = useState(params.get("filter") ?? "all");
+  const [agent, setAgent] = useState(params.get("agent") ?? "all");
+  const [connector, setConnector] = useState(params.get("connector") ?? "all");
+  const [query, setQuery] = useState(params.get("q") ?? "");
+  const [open, setOpen] = useState(false);
   function change(key: string, value: string) {
     const url = new URL(location.href);
     if (!value || value === "all") url.searchParams.delete(key);
     else url.searchParams.set(key, value);
     history.replaceState(null, "", url);
   }
-
-  const filters = (
-    <>
-      <div className="filter">
-        <span>Call type</span>
-        <Select
-          value={show}
-          onChange={(value) => {
-            setShow(value);
-            change("show", value);
-          }}
-          options={[
-            { value: "all", label: "All calls" },
-            { value: "changes", label: "Changes" },
-          ]}
-        />
-      </div>
-      <div className="filter">
-        <span>Source</span>
-        <Select
-          value={via}
-          onChange={(value) => {
-            setVia(value);
-            change("via", value);
-          }}
-          options={[
-            { value: "all", label: "Any source" },
-            { value: "mcp", label: "MCP" },
-            { value: "cli", label: "CLI" },
-          ]}
-        />
-      </div>
-      <div className="filter">
-        <span>Caller</span>
-        <Select
-          value={actor}
-          onChange={(value) => {
-            setActor(value);
-            change("actor", value);
-          }}
-          options={[{ value: "all", label: "Anyone" }, ...actors]}
-        />
-      </div>
-    </>
+  const pickFilter = (value: string) => {
+    setFilter(value);
+    change("filter", value);
+  };
+  const pickAgent = (value: string) => {
+    setAgent(value);
+    change("agent", value);
+  };
+  const pickConnector = (value: string) => {
+    setConnector(value);
+    change("connector", value);
+  };
+  const base = calls.filter(
+    (call) =>
+      (agent === "all" || call.agent === agent) &&
+      (connector === "all" || call.connector === connector) &&
+      `${call.title} ${call.task} ${call.target} ${call.tool} ${agents[call.agent].name}`
+        .toLowerCase()
+        .includes(query.toLowerCase().trim()),
   );
-  const filtered =
-    via !== "all" ||
-    show !== "all" ||
-    actor !== "all" ||
-    outcome !== "all" ||
-    Boolean(query);
+  const list = base.filter((call) => matches(call, filter));
+  const facets = (
+    <div className="facets">
+      <div>
+        <span>Agent</span>
+        <Select
+          value={agent}
+          onChange={pickAgent}
+          options={[
+            { value: "all", label: "All agents" },
+            ...Object.entries(agents).map(([value, { name: label }]) => ({
+              value,
+              label,
+            })),
+          ]}
+        />
+      </div>
+      <div>
+        <span>Connector</span>
+        <Select
+          value={connector}
+          onChange={pickConnector}
+          options={[
+            { value: "all", label: "All connectors" },
+            ...Object.entries(connectors).map(([value, { name: label }]) => ({
+              value,
+              label,
+            })),
+          ]}
+        />
+      </div>
+    </div>
+  );
+  const tabItems = tabs.map((tab) => ({
+    ...tab,
+    count: base.filter((call) => matches(call, tab.id)).length,
+  }));
   return (
     <main className="activity">
-      {scene !== "empty" && scene !== "loading" && (
-        <div className="filter-bar">
-          <div className="desktop-filters">{filters}</div>
-          <SearchField
-            aria-label="Find a call or agent"
-            placeholder="Find a call or agent"
-            value={query}
-            onChange={(value) => {
-              setQuery(value);
-              change("q", value);
-            }}
-          />
-          <div className="phone-filter">
+      <Summary />
+      <div className="operations">
+        <section className="ledger-zone" aria-labelledby="ledger-title">
+          <div className="zone-heading">
+            <h1 id="ledger-title">Call ledger</h1>
+            <span>
+              {list.length} of {calls.length} calls
+            </span>
+          </div>
+          <div className="search-bar">
+            <SearchField
+              placeholder="Search calls or UPT tickets"
+              value={query}
+              onChange={(value) => {
+                setQuery(value);
+                change("q", value);
+              }}
+            />
+            <div className="desktop-facets">{facets}</div>
             <Button
-              size="md"
+              className="mobile-filters"
+              size="touch"
               icon="sliders"
-              onClick={() => setFilterOpen(true)}
+              onClick={() => setOpen(true)}
             >
               Filters
-              {via !== "all" || show !== "all" || actor !== "all"
+              {filter !== "all" || agent !== "all" || connector !== "all"
                 ? " · On"
                 : ""}
             </Button>
           </div>
-        </div>
-      )}
-      {scene !== "empty" &&
-        scene !== "loading" &&
-        (matching.length > 0 || outcome !== "all") && (
-          <Exceptions
-            calls={matching.flatMap((group) => group.calls)}
-            selected={outcome}
-            onSelect={(value) => {
-              setOutcome(value);
-              change("outcome", value);
-            }}
-          />
-        )}
-      {scene === "loading" ? (
-        <div role="status" aria-label="Loading activity">
-          <Card>
-            <SkeletonRows rows={6} />
-          </Card>
-        </div>
-      ) : groups.length ? (
-        <section className="timeline" aria-labelledby="timeline-title">
-          <div className="feed-heading">
-            <h1 id="timeline-title">Timeline</h1>
-            <span>
-              {groups.reduce((count, group) => count + group.calls.length, 0)}{" "}
-              calls
-            </span>
+          <div className="desktop-tabs">
+            <Tabs
+              label="Call type"
+              value={filter}
+              onChange={pickFilter}
+              items={tabItems}
+            />
           </div>
-          <div className="column-guide" aria-hidden="true">
-            <span>Time</span>
-            <span>Outcome</span>
-            <span>Call</span>
-          </div>
-          {groups.map((group) => (
-            <Day key={group.label} {...group} />
-          ))}
-          <p className="quiet retention">
-            The last 100 {show === "changes" ? "changes" : "calls"}. Calls are
-            kept for 30 days.
-          </p>
+          <section className="mobile-attention" aria-label="Needs attention">
+            {attention
+              .filter((call) => base.includes(call))
+              .slice(0, 4)
+              .map((call) => (
+                <a
+                  key={call.id}
+                  href={href(
+                    call.state === "asked"
+                      ? `/approvals/${call.id}`
+                      : `/calls/${call.id}`,
+                  )}
+                >
+                  <Outcome call={call} />
+                </a>
+              ))}
+          </section>
+          {list.length ? (
+            <Ledger list={list} />
+          ) : (
+            <EmptyState icon="activity" title="No matching calls">
+              Try a different search or filter.
+            </EmptyState>
+          )}
         </section>
-      ) : (
-        <EmptyState
-          icon="activity"
-          title={filtered ? "No matching calls" : "No calls yet"}
-        >
-          {filtered
-            ? "Try a different search or filter."
-            : "What agents and machines do with your tools is listed here."}
-        </EmptyState>
-      )}
-      {filterOpen && (
+        <Rail list={list} onAgent={pickAgent} onConnector={pickConnector} />
+      </div>
+      {open && (
         <BottomSheet
           open
-          onClose={() => setFilterOpen(false)}
           title="Filter activity"
+          onClose={() => setOpen(false)}
           footer={
-            <Button size="touch" onClick={() => setFilterOpen(false)}>
+            <Button size="touch" onClick={() => setOpen(false)}>
               Done
             </Button>
           }
         >
-          <div className="sheet-filters">{filters}</div>
+          <div className="sheet-tabs">
+            <Tabs
+              label="Call type"
+              value={filter}
+              onChange={pickFilter}
+              items={tabItems}
+            />
+          </div>
+          {facets}
         </BottomSheet>
       )}
     </main>
   );
 }
 
+function Detail({ call, approval }: { call: Call; approval: boolean }) {
+  const event = stamp(call.ago);
+  const recent = calls
+    .filter((other) => other.agent === call.agent && other.id !== call.id)
+    .slice(0, 5);
+  const lifecycle = [
+    ...(call.mode === "Ask"
+      ? [
+          {
+            title: "Approval requested",
+            text: `${agents[call.agent].name} requested permission to make this change.`,
+            ago: call.ago + (call.answeredBy ? 2 : 0),
+          },
+        ]
+      : []),
+    ...(call.answeredBy
+      ? [
+          {
+            title: call.state === "denied" ? "Denied" : "Approved",
+            text: call.answeredBy,
+            ago: call.ago + (call.ms ? 1 : 0),
+          },
+        ]
+      : []),
+    ...(call.state !== "denied" && call.state !== "asked"
+      ? [
+          {
+            title: "Call sent",
+            text: `${connectors[call.connector].name} · ${call.source} · ${call.mode}`,
+            ago: call.ago,
+          },
+        ]
+      : []),
+    ...(call.state !== "asked"
+      ? [
+          {
+            title: stateLabels[call.state],
+            text:
+              call.result ?? "The connector returned a successful response.",
+            ago: call.ago,
+          },
+        ]
+      : []),
+  ];
+  return (
+    <main className="activity detail">
+      <section className={`verdict ${call.state}`}>
+        <div className="verdict-meta">
+          <ConnectorTile id={call.connector} />
+          <strong>{connectors[call.connector].name}</strong>
+          <Outcome call={call} />
+          <span>{time.format(event)} ET</span>
+        </div>
+        <h1>{approval ? `Approval for: ${call.title}` : call.title}</h1>
+        <div className="verdict-meta">
+          <Provider id={call.agent} label />
+          <a href={taskHref(call.task)}>{call.task}</a>
+          <code>{call.tool}</code>
+        </div>
+      </section>
+      <div className="operations detail-grid">
+        <div className="call-story">
+          <section className="record">
+            <h2>Result</h2>
+            {call.error && <p>{call.error}</p>}
+            <p className="result-code">
+              {call.result ??
+                (call.state === "asked"
+                  ? "Waiting for an approval decision. The call has not run."
+                  : stateLabels[call.state])}
+            </p>
+            {call.next && (
+              <Button size="sm" href={call.next.href} iconEnd="arrow-right">
+                {call.next.title}
+              </Button>
+            )}
+          </section>
+          <section className="record">
+            <h2>Call lifecycle</h2>
+            <ol className="lifecycle">
+              {lifecycle.map((item, index) => (
+                <li
+                  key={item.title}
+                  className={index === lifecycle.length - 1 ? call.state : ""}
+                >
+                  <time dateTime={stamp(item.ago).toISOString()}>
+                    {time.format(stamp(item.ago))}
+                  </time>
+                  <div>
+                    <strong>{item.title}</strong>
+                    <p>{item.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+          <section className="record">
+            <h2>Recorded inputs</h2>
+            <dl>
+              {(
+                call.inputs ?? [
+                  ["Target", call.target],
+                  ["Task", call.task],
+                ]
+              ).map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </div>
+        <aside className="rail detail-rail">
+          <section className="rail-panel facts">
+            <h2>Call context</h2>
+            <dl>
+              <div>
+                <dt>Permission</dt>
+                <dd>{call.mode}</dd>
+              </div>
+              <div>
+                <dt>Source</dt>
+                <dd>{call.source}</dd>
+              </div>
+              {call.ms && (
+                <div>
+                  <dt>Duration</dt>
+                  <dd>
+                    <Duration ms={call.ms} />
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt>Target</dt>
+                <dd>{call.target}</dd>
+              </div>
+              <div>
+                <dt>Task</dt>
+                <dd>
+                  <a href={taskHref(call.task)}>{call.task}</a>
+                </dd>
+              </div>
+              <div>
+                <dt>Agent</dt>
+                <dd>
+                  <a href={`/?agent=${call.agent}`}>
+                    <Provider id={call.agent} label />
+                  </a>
+                </dd>
+              </div>
+              {"model" in agents[call.agent] && (
+                <div>
+                  <dt>Model</dt>
+                  <dd>
+                    <Provider id={call.agent} />
+                    {(agents[call.agent] as { model: string }).model}
+                  </dd>
+                </div>
+              )}
+              {call.mode === "Ask" && !approval && (
+                <div>
+                  <dt>Approval</dt>
+                  <dd>
+                    <a href={href(`/approvals/${call.id}`)}>View decision</a>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
+          <section className="rail-panel recent">
+            <h2>Recent calls from {agents[call.agent].name}</h2>
+            <ul>
+              {recent.map((other) => (
+                <li key={other.id}>
+                  <a href={href(`/calls/${other.id}`)}>
+                    <span>{other.title}</span>
+                    <Relative ago={other.ago} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+function Burst({ list }: { list: Call[] }) {
+  const first = list[0];
+  const last = list[list.length - 1];
+  if (!first || !last) return null;
+  return (
+    <main className="activity">
+      <div className="verdict">
+        <div className="verdict-meta">
+          <Provider id={first.agent} label />
+          <a href={taskHref(first.task)}>{first.task}</a>
+        </div>
+        <h1>{list.length} reads on queue routing CI</h1>
+        <div className="verdict-meta">
+          {last.ago - first.ago} minutes <code>{first.tool}</code>
+        </div>
+      </div>
+      <Ledger list={list} group={false} />
+    </main>
+  );
+}
+
 export function Sketch() {
-  const call = calls.find(({ id }) => location.pathname === `/calls/${id}`);
+  const [, route, id] = location.pathname.split("/");
+  const call =
+    route === "calls" || route === "approvals"
+      ? calls.find((call) => call.id === id)
+      : undefined;
+  const burst =
+    route === "bursts"
+      ? calls.filter((call) => call.burst === id && call.state === "ok")
+      : [];
+  const back = call || burst.length;
   return (
     <div className="sketch">
       <AppShell
@@ -654,46 +757,46 @@ export function Sketch() {
             active="/activity"
             account={
               <span className="ls-ws">
-                <img
-                  className="brand"
-                  src="/mark.svg"
-                  width="20"
-                  height="20"
-                  alt=""
-                />
-                Agent Tools{" "}
-                <Icon name="chevron-down" size={12} color="text-muted" />
+                <img src="/mark.svg" width="20" height="20" alt="" />
+                Agent Tools <Icon name="chevron-down" size={12} />
               </span>
             }
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
-              items: [...modules, ...(title ? [] : [usagePage])].map(
-                ({ path, icon, label }) => ({
-                  id: path,
-                  icon,
-                  label,
-                  href: path === "/activity" ? "/" : undefined,
-                  trail: path === "/approvals" && (
-                    <CountBadge count={waiting} label="waiting" />
-                  ),
-                }),
-              ),
+              items: [
+                ...modules,
+                ...(title
+                  ? []
+                  : [{ path: "/usage", icon: "clock", label: "Usage" }]),
+              ].map(({ path, icon, label }) => ({
+                id: path,
+                icon,
+                label,
+                href: path === "/activity" ? "/" : undefined,
+                trail: path === "/approvals" && (
+                  <CountBadge count={waiting} label="waiting" />
+                ),
+              })),
             }))}
           />
         }
         header={
-          call ? (
+          back ? (
             <PageHeader
-              breadcrumb={
-                <BackLink href={`/${location.search}`}>Activity</BackLink>
-              }
+              breadcrumb={<BackLink href={href("/")}>Activity</BackLink>}
             />
           ) : (
             <PageHeader title="Activity" />
           )
         }
       >
-        {call ? <CallDetail call={call} /> : <ActivityList />}
+        {call ? (
+          <Detail call={call} approval={route === "approvals"} />
+        ) : burst.length ? (
+          <Burst list={burst} />
+        ) : (
+          <Activity />
+        )}
       </AppShell>
       <div className="phone-tabs">
         <BottomTabBar
