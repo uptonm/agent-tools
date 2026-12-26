@@ -9,9 +9,15 @@ import { postRead, routeShape, safeRead } from "./classify";
 import { requestValue } from "./input";
 
 const namedRead = (api: ApiConnector, call: ApiCall) =>
+  call.method === "POST" &&
   api.config.readPosts?.some(
-    (route) => routeShape(route) === routeShape(call),
+    (route) => route.method === "POST" && route.path === call.path,
   ) === true;
+
+const hasColonVerb = (api: ApiConnector) =>
+  [...api.calls, ...api.config.ours, ...api.leftOut].some((route) =>
+    /\{[a-zA-Z0-9_.-]+\}:/.test(route.path),
+  );
 
 const variable = /^\{([a-zA-Z0-9_.-]+)\}(?::([A-Za-z0-9._-]+))?$/;
 const segmentsOf = (path: string) => path.split("/").slice(1);
@@ -67,7 +73,7 @@ function checkPath(
         if (left.variable)
           return left.suffix
             ? given.endsWith(`:${left.suffix}`)
-            : !given.includes(":");
+            : !piece(current[i] ?? "").suffix;
         const want = left.suffix ? `${left.text}:${left.suffix}` : left.text;
         return given === want;
       }) &&
@@ -136,7 +142,10 @@ export function requestOf(
     if (typeof raw !== "string" && typeof raw !== "number")
       return invalidPath();
     const value = decoded(String(raw));
-    if (/[\\/%?#:\p{Cc}]/u.test(value)) return invalidPath();
+    if (
+      (hasColonVerb(api) ? /[\\/%?#:\p{Cc}]/u : /[\\/%?#\p{Cc}]/u).test(value)
+    )
+      return invalidPath();
     const verb = match[2] ? `:${match[2]}` : "";
     return { given: `${value}${verb}`, sent: `${pathPart(value)}${verb}` };
   });

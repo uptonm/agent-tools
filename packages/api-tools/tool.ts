@@ -86,6 +86,7 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
         ...call.before,
         effect: "read",
         method: "GET",
+        headers: call.before.headers,
       };
       const parsed = schemaOf(current.inputs).safeParse(values);
       if (!parsed.success)

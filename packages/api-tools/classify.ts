@@ -5,9 +5,9 @@ import { wordsOf } from "./secret-names";
 
 const set = (words: string) => new Set(words.split(" "));
 const changes = set(
-  "create add delete remove update set revoke rotate regenerate reset start stop restart trigger run execute send generate accept approve cancel activate deactivate enable disable purge sync refresh renew logout unsubscribe redeliver retry rerun dismiss move transfer import publish deploy confirm join leave claim issue mint sign roll merge promote disarm",
+  "create add delete remove update set revoke rotate regenerate reset start stop restart trigger run execute send generate accept approve cancel activate deactivate enable disable purge sync refresh renew logout unsubscribe redeliver retry rerun dismiss move transfer import publish deploy confirm join leave claim issue mint sign roll merge promote disarm close open connect disconnect request acquire release clear archive restore reboot upload reload apply rollback lock unlock block unblock subscribe register install uninstall",
 );
-const reads = set(
+export const reads = set(
   "list get search query find lookup check validate preview render count compare diff resolve simulate trace fetch retrieve read describe show view download export calculate estimate evaluate inspect analyze detect graphql",
 );
 const destructive = set(
@@ -33,7 +33,15 @@ const goingLive = set("merge rerun start trigger promote roll unpause");
 const stopping = set("cancel stop pause disable restart purge disarm");
 
 export const staticParts = (path: string) =>
-  path.split("/").filter((part) => part && !part.includes("{"));
+  path.split("/").flatMap((part) => {
+    if (!part) return [];
+    const named = /^\{[a-zA-Z0-9_.-]+\}(?::([A-Za-z0-9._-]+))?$/.exec(part);
+    if (named) return named[1] ? [named[1]] : [];
+    const colon = part.indexOf(":");
+    return colon > 0
+      ? [part.slice(0, colon), part.slice(colon + 1)].filter(Boolean)
+      : [part];
+  });
 
 export const routeKey = ({ method, path }: ApiRoute) => `${method} ${path}`;
 
@@ -43,7 +51,7 @@ export const routeShape = ({ method, path }: ApiRoute) =>
     .split("/")
     .map((part) =>
       /^\{[a-zA-Z0-9_.-]+\}(?::[A-Za-z0-9._-]+)?$/.test(part)
-        ? part.replace(/^\{[a-zA-Z0-9_.-]+\}/, "{}")
+        ? part.replace(/^\{[a-zA-Z0-9_.-]+\}/, "{}").toLowerCase()
         : part.toLowerCase(),
     )
     .join("/")}`;
@@ -56,10 +64,18 @@ export const namesKey = (title: string, path: string) =>
 export const safeRead = ({ method }: ApiRoute) =>
   method === "GET" || method === "HEAD";
 
-export const postRead = ({ method, path }: ApiRoute, title: string): boolean =>
-  method === "POST" &&
-  reads.has(wordsOf(title)[0] ?? "") &&
-  reads.has(staticParts(path).at(-1)?.toLowerCase() ?? "");
+export const postRead = (
+  { method, path }: ApiRoute,
+  title: string,
+): boolean => {
+  const verb = staticParts(path).at(-1)?.toLowerCase() ?? "";
+  return (
+    method === "POST" &&
+    reads.has(wordsOf(title)[0] ?? "") &&
+    reads.has(verb) &&
+    !changes.has(verb)
+  );
+};
 
 const namedVerbs = set(
   "create add delete remove update get list set send search fetch",
@@ -85,16 +101,41 @@ function titleOf({ summary, id }: Operation): string {
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
+const withoutLabel = (title: string) => {
+  let text = title.trim();
+  for (;;) {
+    const next = text
+      .replace(/^\[[^\]]+\]\s*/, "")
+      .replace(/^[A-Za-z][\w]*:\s*/, "")
+      .replace(/^[A-Za-z][\w]*\s+-\s+/, "");
+    if (next === text) return text;
+    text = next;
+  }
+};
+
+const stem = (word: string) =>
+  word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
+
+export const knownWord = (words: ReadonlySet<string>, word: string) =>
+  words.has(word) || words.has(stem(word));
+
+export const firstWord = (title: string) =>
+  wordsOf(withoutLabel(title))[0] ?? "";
+
 export function classify(
   op: Operation,
   groupWords: string | undefined,
   namedRead = false,
+  namedWrite = false,
 ) {
   const title = titleOf(op);
-  const verb = wordsOf(title)[0] ?? "";
+  const verb = firstWord(title);
   const looks = safeRead(op);
-  const mayChange = looks && changes.has(verb);
-  const read = (looks && !mayChange) || postRead(op, title) || namedRead;
+  const mayChange = looks && (knownWord(changes, verb) || namedWrite);
+  const read =
+    (looks && !mayChange) ||
+    postRead(op, title) ||
+    (namedRead && op.method === "POST");
   const effect: ToolEffect = read
     ? "read"
     : ["DELETE", "PUT", "PATCH"].includes(op.method) || destructive.has(verb)
