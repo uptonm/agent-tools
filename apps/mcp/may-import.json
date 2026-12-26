@@ -105,6 +105,7 @@
     "repo-texts/daily",
     "repo-texts/leftovers"
   ],
+  "machine-permissions": ["packages/catalog", "toolboxes"],
   "messages": [
     "db/messages",
     "decisions/ask",
@@ -160,6 +161,7 @@
   "texts": ["notify/quoted", "server"],
   "toolboxes": [
     "inbox/tools",
+    "machine-permissions",
     "messages/tools",
     "packages/catalog",
     "queue/tools",

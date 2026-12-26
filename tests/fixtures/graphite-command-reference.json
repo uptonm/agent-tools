@@ -1,0 +1,228 @@
+{
+  "source": "https://graphite.com/docs/command-reference.md",
+  "retrieved": "2026-12-26",
+  "testedVersion": "1.8.7",
+  "commands": {
+    "global": {
+      "--help": "implemented",
+      "--allCommands": "implemented",
+      "--cwd": "implemented",
+      "--debug": "native",
+      "--interactive": "native",
+      "--verify": "native",
+      "--quiet": "native",
+      "--version": "implemented"
+    },
+    "abort": {
+      "--force": "native"
+    },
+    "absorb": {
+      "--all": "native",
+      "--dry-run": "implemented",
+      "--force": "native",
+      "--patch": "native"
+    },
+    "add": {},
+    "aliases": {
+      "--legacy": "implemented",
+      "--reset": "implemented"
+    },
+    "auth": {
+      "--token": "native"
+    },
+    "bottom": {},
+    "changelog": {},
+    "checkout": {
+      "--all": "native",
+      "--show-untracked": "native",
+      "--stack": "native",
+      "--trunk": "implemented"
+    },
+    "cherry-pick": {},
+    "children": {},
+    "completion": {},
+    "config": {},
+    "continue": {
+      "--all": "native"
+    },
+    "create": {
+      "--ai": "native",
+      "--all": "native",
+      "--insert": "implemented",
+      "--message": "implemented",
+      "--no-ai": "implemented",
+      "--patch": "native",
+      "--update": "native",
+      "--verbose": "native",
+      "--onto": "implemented"
+    },
+    "dash": {},
+    "delete": {
+      "--close": "implemented",
+      "--downstack": "native",
+      "--force": "native",
+      "--upstack": "native"
+    },
+    "demo": {},
+    "docs": {},
+    "down": {
+      "--steps": "implemented"
+    },
+    "feedback": {
+      "--with-debug-context": "native"
+    },
+    "fish": {},
+    "fold": {
+      "--close": "implemented",
+      "--keep": "implemented",
+      "--stack": "implemented"
+    },
+    "freeze": {},
+    "get": {
+      "--checkout": "implemented",
+      "--delete-all": "implemented",
+      "--downstack": "implemented",
+      "--force": "native",
+      "--restack": "implemented",
+      "--unfrozen": "implemented",
+      "--remote-upstack": "implemented"
+    },
+    "guide": {},
+    "info": {
+      "--body": "implemented",
+      "--diff": "implemented",
+      "--patch": "implemented",
+      "--stat": "implemented"
+    },
+    "init": {
+      "--reset": "implemented",
+      "--trunk": "implemented"
+    },
+    "log": {
+      "--all": "implemented",
+      "--classic": "implemented",
+      "--reverse": "implemented",
+      "--show-untracked": "implemented",
+      "--stack": "implemented",
+      "--steps": "implemented"
+    },
+    "merge": {
+      "--confirm": "native",
+      "--dry-run": "implemented"
+    },
+    "modify": {
+      "--all": "native",
+      "--commit": "implemented",
+      "--edit": "native",
+      "--interactive-rebase": "native",
+      "--into": "implemented",
+      "--message": "implemented",
+      "--patch": "native",
+      "--reset-author": "implemented",
+      "--update": "native",
+      "--verbose": "native"
+    },
+    "move": {
+      "--all": "native",
+      "--only": "implemented",
+      "--onto": "implemented",
+      "--source": "implemented"
+    },
+    "parent": {},
+    "pop": {},
+    "pr": {
+      "--stack": "implemented"
+    },
+    "rebase": {},
+    "rename": {
+      "--force": "native"
+    },
+    "reorder": {
+      "--stack": "native"
+    },
+    "reset": {},
+    "restack": {
+      "--branch": "implemented",
+      "--downstack": "implemented",
+      "--only": "implemented",
+      "--upstack": "implemented"
+    },
+    "restore": {},
+    "revert": {
+      "--edit": "native"
+    },
+    "split": {
+      "--commit": "native",
+      "--by-commit": "native",
+      "--file": "implemented",
+      "--by-file": "implemented",
+      "--hunk": "native",
+      "--by-hunk": "native"
+    },
+    "squash": {
+      "--edit": "native",
+      "--message": "implemented",
+      "--no-edit": "implemented"
+    },
+    "submit": {
+      "--ai": "native",
+      "--always": "implemented",
+      "--branch": "implemented",
+      "--cli": "native",
+      "--comment": "implemented",
+      "--confirm": "native",
+      "--draft": "implemented",
+      "--dry-run": "implemented",
+      "--edit": "native",
+      "--edit-description": "native",
+      "--edit-title": "native",
+      "--force": "native",
+      "--ignore-out-of-sync-trunk": "native",
+      "--merge-when-ready": "implemented",
+      "--no-ai": "implemented",
+      "--no-edit": "implemented",
+      "--no-edit-description": "implemented",
+      "--no-edit-title": "implemented",
+      "--publish": "implemented",
+      "--rerequest-review": "implemented",
+      "--restack": "native",
+      "--reviewers": "implemented",
+      "--stack": "implemented",
+      "--target-trunk": "implemented",
+      "--team-reviewers": "implemented",
+      "--update-only": "implemented",
+      "--view": "native",
+      "--web": "native",
+      "--no-stack": "implemented"
+    },
+    "sync": {
+      "--all": "implemented",
+      "--delete-all": "implemented",
+      "--force": "native",
+      "--restack": "implemented",
+      "--no-restack": "implemented"
+    },
+    "top": {},
+    "track": {
+      "--force": "native",
+      "--parent": "implemented"
+    },
+    "trunk": {
+      "--add": "implemented",
+      "--all": "implemented"
+    },
+    "undo": {
+      "--force": "native"
+    },
+    "unfreeze": {},
+    "unlink": {},
+    "untrack": {
+      "--force": "native"
+    },
+    "up": {
+      "--steps": "implemented",
+      "--to": "implemented"
+    },
+    "upgrade": {}
+  }
+}

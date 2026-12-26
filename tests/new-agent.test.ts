@@ -8,7 +8,7 @@ import { standard } from "../apps/mcp/access/presets";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import { startInProcess } from "./app-in-process";
 import { columnsOf, inShort } from "./columns-of";
-import { EVERY_PART, EVERY_TOOL } from "./every-part";
+import { EVERY_MACHINE_TOOL, EVERY_PART } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { FAKE_BOT_TOKEN, FAKE_GUILD, GENERAL } from "./fake-discord";
 import { FAKE_KEY } from "./fake-linear";
@@ -500,7 +500,7 @@ test("machines don't change: every tool runs, and none says it asks", async () =
   } as const;
   const { tools } = await (await connectAs(machine)).listTools();
   const descriptions = new Map(
-    EVERY_TOOL.map(({ name, description }) => [name, description]),
+    EVERY_MACHINE_TOOL.map(({ name, description }) => [name, description]),
   );
   expect(tools.length).toBeGreaterThan(5);
   for (const { name, description } of tools) {

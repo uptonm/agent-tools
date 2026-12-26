@@ -2,7 +2,12 @@ import type { Tool } from "@agent-tools/internal";
 import { hasApiSetting, loadApi } from "../access/api-catalog";
 import { mayCall } from "../access/may-call";
 import type { Caller } from "../auth/caller";
-import { type AnyToolbox, isOwn, ownToolboxes } from "../toolboxes";
+import {
+  type AnyToolbox,
+  isOwn,
+  machineToolboxes,
+  ownToolboxes,
+} from "../toolboxes";
 import { connectedConnectors } from "./connected";
 import { offeredToolboxes } from "./run-tool";
 
@@ -19,9 +24,11 @@ function show(caller: Caller, toolbox: AnyToolbox, tool: Tool): Tool[] {
 /** The parts of Agent Tools itself are always there. Nothing has to be connected for them. */
 const connectedToolboxes = async (
   userId: string,
+  withMachineTools: boolean,
 ): Promise<readonly AnyToolbox[]> => [
   ...(await connectedConnectors(userId)),
   ...ownToolboxes,
+  ...(withMachineTools ? machineToolboxes : []),
 ];
 
 /** The tools from a service's API that this agent may call. They're only loaded when a setting could give it one. */
@@ -46,11 +53,17 @@ async function apiToolsFor(caller: Caller, toolbox: AnyToolbox) {
 export async function toolboxesFor(
   caller: Caller,
   includeApi = false,
+  via: "mcp" | "cli" = "mcp",
 ): Promise<AnyToolbox[]> {
   const isMachine = caller.kind === "machine";
-  const list = isMachine ? offeredToolboxes : connectedToolboxes;
+  const boxesForCaller = isMachine
+    ? await offeredToolboxes(caller.userId)
+    : await connectedToolboxes(
+        caller.userId,
+        via === "cli" && !!caller.machine && !caller.isPaused,
+      );
   const boxes = await Promise.all(
-    (await list(caller.userId)).map(async (toolbox) => ({
+    boxesForCaller.map(async (toolbox) => ({
       ...toolbox,
       tools: [
         ...toolbox.tools
