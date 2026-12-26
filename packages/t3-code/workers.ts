@@ -20,15 +20,18 @@ import { threadLink } from "./shown";
  * their machine. So whoever calls it decides who may start or see what.
  */
 export const t3CodeWorkers = (context: ToolContext) => ({
-  async start(thread: NewThread) {
+  async start(
+    thread: NewThread,
+    dispatch = (launch: () => Promise<string>) => launch(),
+  ) {
     const client = await connect(context);
     // First, because nothing may fail any more once the thread is there.
     const { id } = await readMachine(client);
-    return `${id}/${await startThread(client, thread)}`;
+    return `${id}/${await startThread(client, thread, { launch: dispatch })}`;
   },
-  async find(requestId: string) {
+  async find(job: Pick<NewThread, "requestId" | "text" | "model">) {
     const client = await connect(context);
-    const thread = await findStartedThread(client, requestId);
+    const thread = await findStartedThread(client, job);
     if (!thread) return undefined;
     return `${(await readMachine(client)).id}/${thread}`;
   },

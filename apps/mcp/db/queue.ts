@@ -366,20 +366,39 @@ export type NewRun = Pick<
   Partial<
     Pick<
       Run,
-      "reads" | "commit" | "pullRequest" | "startedAt" | "addedBy" | "routing"
+      | "reads"
+      | "commit"
+      | "pullRequest"
+      | "startedAt"
+      | "addedBy"
+      | "routing"
+      | "question"
+      | "answer"
     >
   >;
 
 /** Saves a run before its worker starts. False, and nothing saved, when the task has a run that isn't over, or that run a reader. */
 export async function addRun(
   userId: string,
-  { text, ...run }: NewRun,
+  { text, question, answer, ...run }: NewRun,
   within: Pick<ReturnType<typeof db>, "insert"> = db(),
 ): Promise<boolean> {
-  const encryptedText = seal(key(), labelOf(userId, run.id, "text"), text);
+  const encrypt = (what: Words, words: string) =>
+    seal(key(), labelOf(userId, run.id, what), words);
   const added = await within
     .insert(runs)
-    .values({ ...run, userId, state: "waits", encryptedText })
+    .values({
+      ...run,
+      userId,
+      state: "waits",
+      encryptedText: encrypt("text", text),
+      ...(question !== undefined && {
+        encryptedQuestion: encrypt("question", question),
+      }),
+      ...(answer !== undefined && {
+        encryptedAnswer: encrypt("answer", answer),
+      }),
+    })
     .onConflictDoNothing()
     .returning({ id: runs.id });
   return added.length > 0;
@@ -454,7 +473,10 @@ export async function rememberPickupLabels(
         [run.state],
         {
           routing: { ...previous, ...routing },
-          ...(handoff && { state: "handoff" }),
+          ...(handoff && {
+            state: "handoff",
+            ...(run.state !== "handoff" && { toldAt: null }),
+          }),
         },
         undefined,
         transaction,
@@ -532,7 +554,7 @@ export async function raiseRunLabels(
       .update(runs)
       .set({
         routing: { ...run.routing, ...routing },
-        ...(handoff && { state: "handoff" }),
+        ...(handoff && { state: "handoff", toldAt: null }),
       })
       .where(ofRun);
     if (handoff) await endHandoffQuestions(transaction);
@@ -545,16 +567,52 @@ export async function raiseRunLabels(
   });
 }
 
+/** Tell once when cleanup of this same handoff has been unable to finish. */
+export async function claimHandoffNotice(
+  { userId, id, version }: Pick<Run, "userId" | "id" | "version">,
+  now: Date,
+  since: Date,
+) {
+  const [claimed] = await db()
+    .update(runs)
+    .set({ toldAt: now })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        eq(runs.version, version),
+        eq(runs.state, "handoff"),
+        isNull(runs.toldAt),
+        sql`coalesce(${runs.heardAt}, ${runs.startedAt}, ${runs.createdAt}) <= ${since.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ task: runs.task });
+  return claimed?.task;
+}
+
 /** Keep a place for the old builder until it stops and Linear has put the task back. */
 export async function finishHandoff(
-  { userId, id }: Pick<Run, "userId" | "id">,
+  {
+    userId,
+    id,
+    issueId,
+    version,
+  }: Pick<Run, "userId" | "id" | "issueId" | "version">,
   now: Date,
   release: (run: Run) => Promise<boolean>,
 ) {
   await db().transaction(async (transaction) => {
+    const [approved] = await transaction
+      .select({ version: tasks.version })
+      .from(tasks)
+      .where(and(eq(tasks.userId, userId), eq(tasks.issueId, issueId)))
+      .for("update");
+    if (approved && approved.version !== version) return;
     const pending = and(
       eq(runs.userId, userId),
       eq(runs.id, id),
+      eq(runs.issueId, issueId),
+      eq(runs.version, version),
       eq(runs.state, "handoff"),
     );
     const [run] = await transaction
@@ -567,6 +625,30 @@ export async function finishHandoff(
       .update(runs)
       .set({ state: "stopped", endedAt: now })
       .where(pending);
+  });
+}
+
+/** Preparation can race a raise. The actual launch and the raise cannot. */
+export async function dispatchBuilder(
+  { userId, id, version }: Pick<Run, "userId" | "id" | "version">,
+  launch: () => Promise<string>,
+): Promise<string | undefined> {
+  return db().transaction(async (transaction) => {
+    const [ready] = await transaction
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.userId, userId),
+          eq(runs.id, id),
+          eq(runs.version, version),
+          eq(runs.state, "waits"),
+          isNull(runs.reads),
+          isNotNull(runs.startedAt),
+        ),
+      )
+      .for("update");
+    return ready ? launch() : undefined;
   });
 }
 
@@ -780,6 +862,29 @@ export async function endedRuns(
     .orderBy(desc(runs.endedAt))
     .limit(20);
   return rows.map(toRun);
+}
+
+/** The last PR a builder named, including one older than the recent tries. */
+export async function latestTaskPull(userId: string, issueId: string) {
+  const [found] = await db()
+    .select({
+      pullRequest: runs.pullRequest,
+      stops: runs.stops,
+      state: runs.state,
+    })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.issueId, issueId),
+        isNull(runs.reads),
+        isNotNull(runs.endedAt),
+        isNotNull(runs.pullRequest),
+      ),
+    )
+    .orderBy(desc(runs.endedAt), desc(runs.createdAt))
+    .limit(1);
+  return found;
 }
 
 /** The readers of a run, the first one first. */

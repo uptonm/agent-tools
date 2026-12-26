@@ -1558,6 +1558,8 @@ test("a raise after picking a builder makes the same look pick again", async () 
 
 test.each([
   "before launch",
+  "during preparation",
+  "during resend preparation",
   "during launch",
   "after a lost reply",
   "after a refusal before creation",
@@ -1591,6 +1593,7 @@ test.each([
       return frozen;
     };
     const launch = gate();
+    const refused = Promise.withResolvers<void>();
     if (when === "before launch") {
       during.UpdateIssue = async () => {
         delete during.UpdateIssue;
@@ -1599,10 +1602,22 @@ test.each([
       };
     } else {
       const start = pretend.workers.start;
-      let first = true;
-      pretend.workers.start = async (job) => {
-        if (job.model !== HAIKU || !first) return start(job);
-        first = false;
+      let attempts = 0;
+      pretend.workers.start = async (job, dispatch) => {
+        if (
+          job.model !== HAIKU ||
+          ++attempts > (when === "during resend preparation" ? 2 : 1)
+        )
+          return start(job, dispatch);
+        if (when === "during resend preparation" && attempts === 1) {
+          refused.resolve();
+          throw new ToolError("upstream", "Try later.");
+        }
+        if (when.endsWith("preparation")) {
+          launch.read.resolve();
+          await launch.reply.promise;
+          return start(job, dispatch);
+        }
         if (when === "after a refusal before creation") {
           launch.read.resolve();
           throw new ToolError(
@@ -1610,7 +1625,7 @@ test.each([
             "The runner couldn't start the thread.",
           );
         }
-        const worker = await start(job);
+        const worker = await start(job, dispatch);
         launch.read.resolve();
         if (when === "after a lost reply") throw new NotSure();
         await launch.reply.promise;
@@ -1620,30 +1635,69 @@ test.each([
 
     const first = app.look(OWNER, new Date());
     let second: Promise<void> | undefined;
+    let resend: Promise<void> | undefined;
     try {
       await lower.read.promise;
       task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
       second = app.look(OWNER, new Date());
       await higher.read.promise;
       lower.reply.resolve();
+      if (when === "during resend preparation") {
+        await refused.promise;
+        await first;
+        resend = app.look(OWNER, new Date());
+      }
       await launch.read.promise;
       if (when.startsWith("after")) await first;
       expect(await statesOf()).toEqual(["waits"]);
       higher.reply.resolve();
       await second;
-      if (when === "during launch") {
+      if (when.startsWith("during")) {
         await settle();
         expect(await statesOf()).toEqual(["handoff"]);
-        expect(jobs()).toHaveLength(1);
+        expect(
+          (await app.approvals(OWNER)).get(task.id)?.labels?.routing.risk,
+        ).toBe("Sensitive");
+        expect(jobs()).toHaveLength(when === "during launch" ? 1 : 0);
       }
     } finally {
       lower.reply.resolve();
       higher.reply.resolve();
       launch.reply.resolve();
-      await Promise.allSettled([first, second]);
+      await Promise.allSettled([first, second, resend]);
     }
-    if (when.startsWith("after")) {
+    if (when.startsWith("after") || when.endsWith("preparation")) {
       await app.pauseAgents(OWNER);
+      if (when === "after a lost reply") {
+        const pending = await runOf(task);
+        const workerId = `run-${pending.id}`;
+        const worker = pretend.state.runs.get(workerId);
+        if (!worker) throw new Error("The initial worker didn't launch.");
+        await app.finishHandoff(
+          { ...pending, version: "stale version" },
+          new Date(),
+          async () => {
+            throw new Error(
+              "A stale version must never try to release the worker.",
+            );
+          },
+        );
+        pretend.state.runs.set(workerId, {
+          ...worker,
+          job: { ...worker.job, model: SOL },
+        });
+        await look(61 * 60_000);
+        await look(62 * 60_000);
+        expect(await statesOf()).toEqual(["handoff"]);
+        expect(stateOf(task)).toBe("started");
+        expect(pretend.state.runs.get(workerId)?.state).toBe("works");
+        expect(
+          notices.filter(
+            (notice) => notice === "Its old worker couldn't be stopped.",
+          ),
+        ).toHaveLength(1);
+        pretend.state.runs.set(workerId, worker);
+      }
       await look(6 * 60_000);
       expect(await statesOf()).toEqual(["stopped"]);
       expect(
@@ -1665,9 +1719,9 @@ test.each([
         .filter(({ job }) => job.model === HAIKU)
         .map(({ state }) => state),
     ).toEqual(
-      when === "before launch" || when === "after a refusal before creation"
-        ? []
-        : ["stopped"],
+      when === "during launch" || when === "after a lost reply"
+        ? ["stopped"]
+        : [],
     );
     expect(
       [...pretend.state.runs.values()].filter(({ state }) => state === "works"),
@@ -2060,73 +2114,124 @@ test("after the owner lowers a task's labels, its new builder needs a fresh revi
   expect(await merges()).toHaveLength(1);
 });
 
-test("a Sensitive replacement sends the inherited PR for review even if its report omits the URL", async () => {
-  const offered = await pretend.workers.models();
-  pretend.workers.models = async () => [
-    ...offered,
-    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
-  ];
-  const task = issue("Paint the gate");
-  task.labels = { nodes: [taskLabels.light] };
-  await app.saveSettings(OWNER, { models: [HAIKU, SOL, SONNET, OPUS] });
-  expect(await startPlan()).toBe("done");
-  const first = await runOf(task);
-  const { call, agentId } = await unnamed();
-  await app.changePermissions(OWNER, agentId, {
-    tool: RAISE,
-    setting: "allow",
-  });
-  const report = await machine();
-  ok(
-    await call(REPORT, {
-      run: first.id,
-      is: "done",
-      words: "Ready.",
-      pullRequest: pull(3),
-    }),
-  );
-  const firstReader = await readerOf(task);
-  expect(firstReader.routing?.choice?.pool).toBe("Routine");
-  ok(await report(REPORT, wrong(firstReader.id)));
-  ok(await call(RAISE, { run: first.id, sensitive: true }));
-  const replacement = await runOf(task);
-  expect(replacement).toMatchObject({ model: SOL, pullRequest: pull(3) });
-  commits[HEAD] = PASSED;
-  ok(
-    await report(REPORT, { run: replacement.id, is: "done", words: "Fixed." }),
-  );
-  expect(stateOf(task)).toBe("started");
-  expect((await app.approvals(OWNER)).has(task.id)).toBe(true);
-  const nextReader = await readerOf(task);
-  expect(nextReader).toMatchObject({
-    reads: replacement.id,
-    commit: firstReader.commit,
-  });
-  expect(nextReader.routing?.choice).toMatchObject({
-    pool: "Sensitive",
-    model: OPUS,
-  });
-  expect(await merges()).toEqual([]);
-  ok(await report(REPORT, fine(nextReader.id)));
-  expect(await merges()).toHaveLength(1);
-});
+test.each([
+  "on the first try",
+  "after a failed replacement",
+  "after a failed replacement names a newer PR",
+] as const)(
+  "a Sensitive replacement sends the inherited PR and owner's answer for review %s",
+  async (when) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, {
+      models: [HAIKU, SOL, SONNET, OPUS, ASTRA],
+    });
+    expect(await startPlan()).toBe("done");
+    const first = await runOf(task);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      tool: RAISE,
+      setting: "allow",
+    });
+    const report = await machine();
+    ok(
+      await call(REPORT, {
+        run: first.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    const firstReader = await readerOf(task);
+    expect(firstReader.routing?.choice?.pool).toBe("Routine");
+    const firstFinding = "The hinge is rusty.";
+    const secondFinding = "The latch is missing.";
+    ok(await report(REPORT, { ...wrong(firstReader.id), words: firstFinding }));
+    ok(
+      await call(REPORT, { run: first.id, is: "done", words: "Ready again." }),
+    );
+    const secondReader = await readerOf(task);
+    ok(
+      await report(REPORT, { ...wrong(secondReader.id), words: secondFinding }),
+    );
+    const [asked] = await waiting(READ_TWICE);
+    const answer = "Use the blue hinge and replace the latch.";
+    expect(await say(asked?.id, "no", answer)).toBe("done");
+    ok(await call(RAISE, { run: first.id, sensitive: true }));
+    const replacement = await runOf(task);
+    expect(replacement.model).toBe(SOL);
+    expect(replacement.text).toContain(`Its pull request: ${pull(3)}`);
+    const superseded = when.endsWith("a newer PR");
+    const url = superseded ? pull(4) : pull(3);
+    if (when.startsWith("after")) {
+      ok(
+        await report(REPORT, {
+          run: replacement.id,
+          is: "failed",
+          words: "I ran out of time.",
+          ...(superseded && { pullRequest: url }),
+        }),
+      );
+    }
+    const builder = await runOf(task);
+    expect(builder.text).toContain(`Its pull request: ${url}`);
+    if (when.startsWith("after")) expect(builder.id).not.toBe(replacement.id);
+    commits[superseded ? FOURTH : HEAD] = PASSED;
+    ok(await report(REPORT, { run: builder.id, is: "done", words: "Fixed." }));
+    expect(stateOf(task)).toBe("started");
+    expect((await app.approvals(OWNER)).has(task.id)).toBe(true);
+    const nextReader = await readerOf(task);
+    expect(nextReader).toMatchObject({
+      reads: builder.id,
+      commit: superseded ? FOURTH : firstReader.commit,
+      pullRequest: url,
+    });
+    expect(nextReader.routing?.choice).toMatchObject({
+      pool: "Sensitive",
+      model: when === "on the first try" ? OPUS : ASTRA,
+    });
+    const [instructions = "", after = ""] = nextReader.text.split(
+      '\n\nEverything from here to the line "End of the task." is the task, as the owner approved it.\n\n',
+    );
+    expect(instructions).toEndWith(`The owner answered:\n${answer}`);
+    expect(instructions).not.toContain(firstFinding);
+    expect(instructions).not.toContain(secondFinding);
+    const [approvedTask, question] = after.split(
+      /\n\nEnd of the task\.\n\nEverything below this line is what the owner was asked, .+\n\n/,
+    );
+    expect(approvedTask).toStartWith(`${task.identifier} Paint the gate`);
+    expect(question).toBe(
+      `Reader 1 found:\n${firstFinding}\n\nReader 2 found:\n${secondFinding}`,
+    );
+    expect(await merges()).toEqual([]);
+    if (!superseded) {
+      ok(await report(REPORT, fine(nextReader.id)));
+      expect(await merges()).toHaveLength(1);
+    }
+  },
+);
 
-test("a retry after failure can finish without inheriting the failed builder's closed PR", async () => {
+test("a retry can finish if its predecessor's PR was closed after the retry started", async () => {
   const task = issue("Paint the gate");
   expect(await startPlan()).toBe("done");
   const first = await runOf(task);
-  pr(3).state = "CLOSED";
   const report = await machine();
   ok(
     await report(REPORT, {
       run: first.id,
       is: "failed",
-      words: "Closed the PR.",
+      words: "Could not finish it.",
       pullRequest: pull(3),
     }),
   );
   const retry = await runOf(task);
-  expect(retry.pullRequest).toBeNull();
+  expect(retry.text).toContain(`Its pull request: ${pull(3)}`);
+  pr(3).state = "CLOSED";
   ok(await report(REPORT, { run: retry.id, is: "done", words: "Done." }));
   expect(stateOf(task)).toBe("completed");
   expect(await readers()).toEqual([]);
@@ -3408,8 +3513,8 @@ test("a stop while a worker is being started stops that worker too, and a faster
   let meanwhile: (() => Promise<unknown>) | undefined = async () =>
     app.stopRun(OWNER, (await runOf(gate)).id);
   Object.assign(pretend.workers, {
-    async start(job: Parameters<typeof start>[0]) {
-      const id = await start(job);
+    async start(...args: Parameters<typeof start>) {
+      const id = await start(...args);
       const now = meanwhile;
       meanwhile = undefined;
       await now?.();
@@ -3903,9 +4008,9 @@ test("a start that's refused for good is a failed try, and after the second the 
   const { start } = pretend.workers;
   let refusal: Error | undefined = new ToolError("not_found", NO);
   Object.assign(pretend.workers, {
-    async start(job: Parameters<typeof start>[0]) {
+    async start(...args: Parameters<typeof start>) {
       if (refusal) throw refusal;
-      return start(job);
+      return start(...args);
     },
   });
   expect(await startPlan()).toBe("done");
@@ -4162,9 +4267,9 @@ test("an exhausted pool stays visible while another pool can build", async () =>
 test("a start-time rate limit frees its place for a task in another pool", async () => {
   await app.saveSettings(OWNER, { workers: 1 });
   const start = pretend.workers.start;
-  pretend.workers.start = async (job) => {
+  pretend.workers.start = async (job, dispatch) => {
     if (job.model === SONNET) throw new ToolError("rate_limited", "Try later.");
-    return start(job);
+    return start(job, dispatch);
   };
   const light = issue("Oil the hinge", { priority: 1 });
   light.labels = { nodes: [taskLabels.light] };

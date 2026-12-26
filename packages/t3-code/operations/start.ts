@@ -52,21 +52,115 @@ function titleOf(text: string, mark: string) {
 }
 
 const listSchema = z.object({
-  threads: z.array(z.object({ threadId: z.string() })),
+  threads: z.array(z.object({ threadId: z.string(), title: z.string() })),
+  nextCursor: z.number().nullable().optional(),
 });
 const startedSchema = z.object({ threadId: z.string() });
+const identitySchema = z.object({
+  thread: z.object({
+    threadId: z.string(),
+    providerInstanceId: z.string(),
+    model: z.string(),
+  }),
+  items: z.array(
+    z.object({
+      itemId: z.string(),
+      type: z.string(),
+      text: z.string().nullable(),
+      nextTextOffset: z.number().optional(),
+    }),
+  ),
+});
+
+async function modelFor(client: T3CodeClient, id: string) {
+  const slash = id.indexOf("/");
+  const { models, ready } = await readModels(client, id.slice(slash + 1));
+  const picked = models.find((model) => model.id === id);
+  if (picked) return picked;
+  throw ready.includes(id.slice(0, slash))
+    ? noSuchModel()
+    : noEntryForWorkers();
+}
+
+type Launch = (create: () => Promise<string>) => Promise<string>;
+const readLaunch = (client: T3CodeClient, input: Record<string, unknown>) =>
+  client.look(
+    "t3_thread_read",
+    { ...input, maxCharsPerItem: 20_000 },
+    identitySchema,
+  );
+
+const differentLaunch = () =>
+  new ToolError(
+    "upstream",
+    "The matching T3 Code thread doesn't identify this worker's launch.",
+  );
 
 /** Looks up a launch by its request without starting anything. */
 export async function findStartedThread(
   client: T3CodeClient,
-  requestId: string,
+  job: Pick<NewThread, "requestId" | "text" | "model">,
 ) {
-  const { threads } = await client.look(
+  const mark = markOf(job.requestId);
+  const { threads, nextCursor } = await client.look(
     "t3_thread_list",
-    { allProjects: true, titleContains: markOf(requestId) },
+    { allProjects: true, titleContains: mark, limit: 2 },
     listSchema,
   );
-  return threads[0]?.threadId;
+  if (threads.length > 1 || nextCursor != null) {
+    throw new ToolError(
+      "upstream",
+      "More than one T3 Code thread matches this launch.",
+    );
+  }
+  const [found] = threads;
+  if (!found) return undefined;
+  if (found.title !== titleOf(job.text, mark)) throw differentLaunch();
+  const { threadId } = found;
+  const [{ thread, items }, picked] = await Promise.all([
+    readLaunch(client, { threadId, afterPosition: -1, limit: 1 }),
+    modelFor(client, job.model),
+  ]).catch(() => {
+    throw differentLaunch();
+  });
+  if (
+    thread.threadId !== threadId ||
+    thread.providerInstanceId !== picked.provider ||
+    thread.model !== picked.model
+  )
+    throw differentLaunch();
+  let [first]: z.output<typeof identitySchema>["items"] = items;
+  if (first?.type !== "user_message" || first.text === null)
+    throw differentLaunch();
+  const { itemId } = first;
+  let offset = 0;
+  // The marker locates the candidate. Check the original message as well:
+  // another launch can have the same marker or a user can copy its title.
+  for (;;) {
+    const text: string | null = first.text;
+    const nextTextOffset: number | undefined = first.nextTextOffset;
+    if (text === null || !job.text.startsWith(text, offset))
+      throw differentLaunch();
+    offset += text.length;
+    if (nextTextOffset === undefined) break;
+    if (
+      text.length === 0 ||
+      nextTextOffset !== offset ||
+      offset >= job.text.length
+    )
+      throw differentLaunch();
+    [first] = (
+      await readLaunch(client, { threadId, itemId, textOffset: offset }).catch(
+        () => {
+          throw differentLaunch();
+        },
+      )
+    ).items;
+    if (first?.itemId !== itemId || first.type !== "user_message")
+      throw differentLaunch();
+  }
+  if (offset !== job.text.length) throw differentLaunch();
+  return threadId;
 }
 
 /**
@@ -76,22 +170,17 @@ export async function findStartedThread(
  */
 export async function startThread(
   client: T3CodeClient,
-  { requestId, text, model: id, effort = "", repo }: NewThread,
+  job: NewThread,
+  { launch }: { launch: Launch },
 ): Promise<string> {
+  const { requestId, text, model: id, effort = "", repo } = job;
   const message = checkText(text);
   const mark = markOf(requestId);
-  const found = await findStartedThread(client, requestId);
-  if (found) return found;
+  const found = await findStartedThread(client, job);
+  if (found) return launch(async () => found);
 
   // The provider's name comes before the first slash, and a model's can have more.
-  const slash = id.indexOf("/");
-  const { models, ready } = await readModels(client, id.slice(slash + 1));
-  const picked = models.find((model) => model.id === id);
-  if (!picked) {
-    throw ready.includes(id.slice(0, slash))
-      ? noSuchModel()
-      : noEntryForWorkers();
-  }
+  const picked = await modelFor(client, id);
   const { provider, model, level } = picked;
   const { option, values } = picked.effort;
   // Without a branch, T3 Code takes the project's default one at its host.
@@ -101,18 +190,20 @@ export async function startThread(
         workspaceStrategy: { type: "worktree", startFromOrigin: true },
       }
     : { scratch: true };
-  const { threadId } = await client.change(
-    "t3_thread_launch",
-    {
-      ...{ title: titleOf(message, mark), message, ...place },
-      modelSelection: {
-        ...{ instanceId: provider, model },
-        ...(values.includes(effort) && { options: { [option]: effort } }),
+  return launch(async () => {
+    const { threadId } = await client.change(
+      "t3_thread_launch",
+      {
+        ...{ title: titleOf(message, mark), message, ...place },
+        modelSelection: {
+          ...{ instanceId: provider, model },
+          ...(values.includes(effort) && { options: { [option]: effort } }),
+        },
+        ...{ runtimeMode: level, interactionMode: "default" },
+        clientRequestId: requestId,
       },
-      ...{ runtimeMode: level, interactionMode: "default" },
-      clientRequestId: requestId,
-    },
-    startedSchema,
-  );
-  return threadId;
+      startedSchema,
+    );
+    return threadId;
+  });
 }

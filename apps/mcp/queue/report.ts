@@ -21,6 +21,7 @@ import type { NewDecision } from "../decisions/kind";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
 import {
+  earlierPullOf,
   hubOf,
   isIn,
   isSamePull,
@@ -180,16 +181,21 @@ export async function report(
       `The pull request has to be one in the plan's repo: https://${repo ?? "github.com/owner/name"}/pull/ and its number.`,
     );
   }
-  // One that the same run named before counts too: done never completes a task past its pull request.
-  const merges = pullRequest ?? run.pullRequest ?? undefined;
-  const left = { report: words, ...(merges && { pullRequest: merges }) };
+  // A PR explicitly named by this worker takes precedence over what a stopped
+  // or failed builder left. Check whether that earlier PR is still open now.
+  const named = pullRequest ?? run.pullRequest ?? undefined;
+  const earlier =
+    is === "done" && named === undefined && repo !== undefined
+      ? await earlierPullOf(userId, issueId, repo)
+      : undefined;
+  const candidate = named ?? earlier;
   // One that the queue merged for this task before, and took back: merged as it is, it would count as done.
   const before =
-    is === "done" && merges ? await endedRuns(userId, issueId) : [];
+    is === "done" && candidate ? await endedRuns(userId, issueId) : [];
   const wasMerged = before.some(
     ({ pullRequest: earlier, stops }) =>
-      merges !== undefined &&
-      isSamePull(earlier, merges) &&
+      candidate !== undefined &&
+      isSamePull(earlier, candidate) &&
       (stops === "taken back" || stops === "not known"),
   );
   if (wasMerged) {
@@ -202,9 +208,11 @@ export async function report(
   // While the repo is off, that can't be looked up. The queue looks before it merges in any case, and no report gets lost.
   const isOff = repo !== undefined && (await reposOff(userId))(repo);
   const hub =
-    is === "done" && merges && !isOff && (await hubOf(userId, merges));
+    is === "done" && candidate && !isOff && (await hubOf(userId, candidate));
   const pull = hub && (await readPull(hub.client, hub));
-  if (pull && (!pull.isIntoMain || pull.isFromFork)) {
+  const merges =
+    earlier && pull && pull.state !== "OPEN" ? undefined : candidate;
+  if (merges && pull && (!pull.isIntoMain || pull.isFromFork)) {
     throw new ToolError(
       "invalid_input",
       "The pull request has to go into the repo's main branch, from a branch of the repo itself.",
@@ -214,6 +222,7 @@ export async function report(
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
   } else {
+    const left = { report: words, ...(merges && { pullRequest: merges }) };
     const state = is === "failed" || !merges ? "reported" : "read";
     const reported = {
       ...left,

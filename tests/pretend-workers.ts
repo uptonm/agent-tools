@@ -1,3 +1,4 @@
+import { ToolError } from "@agent-tools/internal";
 import {
   type Job,
   NotSure,
@@ -43,19 +44,29 @@ export function pretendWorkers() {
   };
 
   const workers: Workers = {
-    async start(job) {
+    async start(job, dispatch = (launch) => launch()) {
       const id = `run-${job.requestId}`;
       const { models } = workers;
       if (!(await models()).some((model) => model.id === job.model)) {
         throw new Error("There's no such model.");
       }
-      if (!runs.has(id)) runs.set(id, { job, written: [], state: "works" });
-      answer();
-      return id;
+      return dispatch(async () => {
+        if (!runs.has(id)) runs.set(id, { job, written: [], state: "works" });
+        answer();
+        return id;
+      });
     },
-    async find(requestId) {
+    async find({ requestId, model, text }) {
       const id = `run-${requestId}`;
-      return runs.has(id) ? id : undefined;
+      const found = runs.get(id);
+      if (!found) return undefined;
+      if (found.job.model !== model || found.job.text !== text) {
+        throw new ToolError(
+          "invalid_input",
+          "The launch doesn't match the worker.",
+        );
+      }
+      return id;
     },
     async look(id) {
       const { job, written, ...now } = runs.get(id) ?? { state: "gone" };

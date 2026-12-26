@@ -12,6 +12,8 @@ import {
   addTaskRun,
   approvals,
   changeRun,
+  claimHandoffNotice,
+  dispatchBuilder,
   doneByPlan,
   endedRuns,
   findRun,
@@ -40,7 +42,7 @@ import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
-import { isIn, repoOf, reposOff } from "./github";
+import { earlierPullOf, repoOf, reposOff } from "./github";
 import { pickupLabels } from "./labels";
 import { type PlanIssue, putBack, readIssues, start } from "./linear";
 import {
@@ -112,7 +114,10 @@ async function jobOf(
   return { requestId, text, model, effort, repo };
 }
 
-async function releaseHandoff(run: Pick<Run, "userId" | "id">, now: Date) {
+async function releaseHandoff(
+  run: Pick<Run, "userId" | "id" | "issueId" | "version">,
+  now: Date,
+) {
   await finishHandoff(run, now, async (pending) => {
     const { userId, issueId, startedAt, createdAt, heardAt } = pending;
     // The look that reserved it can still be moving the issue in Linear.
@@ -124,7 +129,12 @@ async function releaseHandoff(run: Pick<Run, "userId" | "id">, now: Date) {
       // Give an outstanding start time to settle. After a lost reply only
       // look for an existing worker. This run must never launch again.
       if (now.getTime() - heardAt.getTime() <= LOOK_MS) return false;
-      worker = (await workers.find(pending.id)) ?? null;
+      worker =
+        (await workers.find({
+          requestId: pending.id,
+          model: pending.model,
+          text: pending.text,
+        })) ?? null;
     }
     if (worker) {
       await workers.stop(worker).catch((error: unknown) => {
@@ -134,8 +144,23 @@ async function releaseHandoff(run: Pick<Run, "userId" | "id">, now: Date) {
     }
     await putBack(userId, issueId);
     return true;
+  }).catch(async (error) => {
+    const task = await claimHandoffNotice(
+      run,
+      now,
+      new Date(now.getTime() - HOUR_MS),
+    );
+    if (task)
+      notify(run.userId, async () => ({
+        title: `Task: ${task}`,
+        text: "Its old worker couldn't be stopped.",
+        path: TASKS,
+      }));
+    throw error;
   });
 }
+
+const LAUNCH_RELEASED = Symbol();
 
 /**
  * Starts the worker of a run that has none yet. After an answer that got
@@ -143,7 +168,10 @@ async function releaseHandoff(run: Pick<Run, "userId" | "id">, now: Date) {
  * second worker. The text is the one in our own row, and nobody else's.
  */
 async function send(
-  run: Pick<Run, "userId" | "id" | "issueId" | "task" | "text" | "model"> &
+  run: Pick<
+    Run,
+    "userId" | "id" | "issueId" | "task" | "text" | "model" | "version"
+  > &
     Pick<Run, "plan" | "state" | "startedAt" | "toldAt"> &
     Partial<Pick<Run, "reads" | "routing">>,
   repo: string | undefined,
@@ -164,7 +192,18 @@ async function send(
     await releaseHandoff(run, now);
     return "released";
   }
-  const workerRun = await workers.start(job).catch(async (error) => {
+  const dispatch = run.reads
+    ? undefined
+    : async (launch: () => Promise<string>) => {
+        const worker = await dispatchBuilder(run, launch);
+        if (worker === undefined) throw LAUNCH_RELEASED;
+        return worker;
+      };
+  const workerRun = await workers.start(job, dispatch).catch(async (error) => {
+    if (error === LAUNCH_RELEASED) {
+      await releaseHandoff(run, now);
+      return undefined;
+    }
     if (error instanceof ToolError && error.code === "rate_limited") {
       await end(run, "stopped", now, {
         modelBackAt: new Date(now.getTime() + HOUR_MS),
@@ -346,14 +385,12 @@ async function begin(
   const left = before.find(
     ({ pullRequest, report, question }) => pullRequest || report || question,
   );
-  const inheritedPull =
-    left?.state === "stopped" &&
-    !left.stops &&
-    left.pullRequest &&
-    isIn(picked.repo, left.pullRequest)
-      ? left.pullRequest
-      : undefined;
+  const answered =
+    left?.version === yes.version && left.answer && left.question
+      ? { question: left.question, answer: left.answer }
+      : {};
   let specs: Promise<string | undefined> | undefined;
+  let inheritedPull: Promise<string | undefined> | undefined;
   let observed = issue;
   // If another look raises the labels while we choose, read Linear and choose once more.
   for (let pick = 0; pick < 2; pick++) {
@@ -399,14 +436,22 @@ async function begin(
     );
     if (!choice) return "waiting";
     specs ??= noteOnSpecs(userId, picked.repo);
-    const note = await specs;
+    inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
+    const [note, pullRequest] = await Promise.all([specs, inheritedPull]);
     const run = {
       ...{ userId, id, issueId: issue.id, task: issue.identifier },
       ...{ plan: picked.id, attempt: failed.length + 1, model: choice.model },
       // The very text that the owner's yes was just compared with.
-      text: textFor(observed, picked, id, left, note, labels.routing),
+      text: textFor(
+        observed,
+        picked,
+        id,
+        pullRequest ? { ...left, stops: null, pullRequest } : left,
+        note,
+        labels.routing,
+      ),
       ...{ version: yes.version, addedBy: yes.addedByRunId },
-      ...(inheritedPull && { pullRequest: inheritedPull }),
+      ...answered,
       routing: { ...labels.routing, choice },
     };
     // The run is saved before anything starts, and Linear says no to a second taker.
