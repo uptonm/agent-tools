@@ -324,6 +324,35 @@ test("only GET and HEAD are tried again, and a service error is marked as data",
   );
 });
 
+test("a generated write's rate limit never contains the service's answer", async () => {
+  const write = fixture.calls.find(({ effect }) => effect !== "read");
+  if (!write) throw new Error("Missing a write.");
+  const limited = apiTool(
+    {
+      ...fixture,
+      async send() {
+        return {
+          response: Response.json(
+            { current: "A private draft" },
+            { status: 429 },
+          ),
+        };
+      },
+    },
+    "Test",
+    write,
+  );
+  const input = Object.fromEntries(
+    write.inputs.map((input) => [input.name, example(input)]),
+  );
+  await expect(
+    limited.run({ ...input, confirm: true }, ctx),
+  ).rejects.toMatchObject({
+    code: "rate_limited",
+    message: "The service gets too many calls right now. Try again later.",
+  });
+});
+
 test("a preview GET sends only the path values", async () => {
   const call = fixture.calls.find(
     ({ method, path }) => method === "PATCH" && path === "/things/{id}",

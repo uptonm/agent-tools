@@ -180,9 +180,10 @@ async function decide(
   seen: string,
   /** What to send along, once it's certain that the owner saw this request with this question. */
   answerTo: (request: SavedRequest) => ToolContext["answer"] | "changed",
-  start: (request: SavedRequest, tool: Tool) => Promise<string | undefined> = (
-    request,
-  ) => startRequest(request),
+  start: (
+    request: SavedRequest,
+    found: FoundTool,
+  ) => Promise<string | undefined> = (request) => startRequest(request),
 ): Promise<Decision> {
   await tidyRequests();
   const request = await readRequest(userId, id);
@@ -197,7 +198,7 @@ async function decide(
   if (now !== seen) return { status: "changed" };
   const answer = answerTo(request);
   if (answer === "changed") return { status: "changed" };
-  const startedAt = await start(request, allowed.tool);
+  const startedAt = await start(request, allowed);
   if (!startedAt) return whyNotStarted(userId, id);
   return run(request, allowed, startedAt, answer);
 }

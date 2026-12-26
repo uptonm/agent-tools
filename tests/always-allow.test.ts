@@ -4,6 +4,7 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  spyOn,
   test,
 } from "bun:test";
 import { columnsOf, inShort } from "./columns-of";
@@ -109,6 +110,34 @@ test("nothing is set by a request that was already denied, ran out or was cancel
   expect(await cancelled.press()).toEqual({ status: "cancelled" });
   expect(await permissions()).toEqual({ discord: "allow/off" });
   expect(countMessages()).toBe(before);
+});
+
+test("a permission removed after describing the call stops Always allow", async () => {
+  const before = countMessages();
+  const { id, press } = await ask("Off while looking");
+  const { findTool } = await import("../apps/mcp/calls/run-tool");
+  const found = await findTool(OWNER, SEND);
+  if (!found?.tool.describe) throw new Error("Missing the send tool.");
+  const describe = found.tool.describe.bind(found.tool);
+  const mock = spyOn(found.tool, "describe").mockImplementation(
+    async (...args) => {
+      const shown = await describe(...args);
+      // A saved permission can change without ending the request, as from an older app.
+      await agent.database.query(
+        "update agent_columns set writes = 'off' where agent_id = $1 and part = 'discord'",
+        [agent.agentId],
+      );
+      return shown;
+    },
+  );
+  try {
+    expect(await press()).toEqual({ status: "changed" });
+    expect(await permissions()).toEqual({ discord: "allow/off" });
+    expect((await agent.read(id)).status).toBe("waiting");
+    expect(countMessages()).toBe(before);
+  } finally {
+    mock.mockRestore();
+  }
 });
 
 test("nothing is set or runs while agents are paused, and the request goes on waiting", async () => {
