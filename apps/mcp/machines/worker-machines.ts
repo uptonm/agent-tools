@@ -77,6 +77,14 @@ export async function workerPlaces(
       const checkpointed = running.filter(
         ({ state }) => state === "checkpoint",
       );
+      const automaticDrainTimedOut =
+        powerState === "draining" &&
+        running.some(
+          ({ state, checkpointAskedAt }) =>
+            state === "works" &&
+            checkpointAskedAt !== null &&
+            now.getTime() - checkpointAskedAt.getTime() >= DRAIN_TIMEOUT_MS,
+        );
       return {
         id,
         name,
@@ -90,9 +98,10 @@ export async function workerPlaces(
         powerMissing: powerState === "missing",
         powerPaired: Boolean(configured?.powerTokenHash),
         timedOut:
-          !!cordon?.drainAt &&
-          occupants.length > 0 &&
-          now.getTime() - cordon.drainAt.getTime() >= DRAIN_TIMEOUT_MS,
+          automaticDrainTimedOut ||
+          (!!cordon?.drainAt &&
+            occupants.length > 0 &&
+            now.getTime() - cordon.drainAt.getTime() >= DRAIN_TIMEOUT_MS),
         active: occupants.flatMap(
           ({ id }) => running.find((run) => run.id === id)?.task ?? [],
         ),

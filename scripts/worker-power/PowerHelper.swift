@@ -42,7 +42,8 @@ private final class PowerMonitor {
     var sleeping = false
     var available = false
     var sent: Bool?
-    var lastSuccess: ContinuousClock.Instant?
+    var attempted: Bool?
+    var lastAttempt: ContinuousClock.Instant?
     var sending = false
 
     init(endpoint: URL, token: String) {
@@ -64,9 +65,10 @@ private final class PowerMonitor {
 
     private func reportIfNeeded() {
         guard !sending else { return }
-        if sent == available {
-            if !available { return }
-            if let lastSuccess, lastSuccess.duration(to: .now) < .seconds(15) { return }
+        if sent == false && !available { return }
+        if attempted == available, let lastAttempt,
+           lastAttempt.duration(to: .now) < .seconds(sent == available ? 15 : 10) {
+            return
         }
         let report = available
         var request = URLRequest(url: endpoint)
@@ -75,13 +77,14 @@ private final class PowerMonitor {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data((report ? #"{"available":true}"# : #"{"available":false}"#).utf8)
         sending = true
+        attempted = report
+        lastAttempt = .now
         Task {
             let result = try? await session.data(for: request)
             let response = result?.1 as? HTTPURLResponse
             sending = false
             if response?.statusCode == 204 {
                 sent = report
-                lastSuccess = .now
             } else {
                 sent = nil
             }
