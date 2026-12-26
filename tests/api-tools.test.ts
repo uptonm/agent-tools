@@ -140,6 +140,7 @@ test("every generated call sends the declared method and inputs, and filters its
       const values = Object.fromEntries(
         call.inputs.map((input) => [
           input.name,
+          // A picture is a file, and those come as base64.
           call.media === "image/jpeg" && input.whole
             ? "/9j/2Q=="
             : example(input),
