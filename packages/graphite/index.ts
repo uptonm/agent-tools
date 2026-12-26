@@ -19,7 +19,11 @@ import {
   submitStackTool,
   submitToTrunkTool,
 } from "./tools/submit-stack";
-import { syncAllTrunksTool, syncStackTool } from "./tools/sync-stack";
+import {
+  syncAllTrunksTool,
+  syncStackTool,
+  syncWithoutRestackTool,
+} from "./tools/sync-stack";
 import { trackBranchTool } from "./tools/track-branch";
 
 export const graphiteExtraTools: readonly Tool[] = [
@@ -29,6 +33,7 @@ export const graphiteExtraTools: readonly Tool[] = [
   createBranchOnTool,
   insertBranchTool,
   syncAllTrunksTool,
+  syncWithoutRestackTool,
   submitToTrunkTool,
   resubmitStackTool,
 ].map((tool) => withBranchApproval(tool));

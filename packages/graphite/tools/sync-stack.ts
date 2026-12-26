@@ -24,3 +24,14 @@ export const syncAllTrunksTool = defineTool({
   run: ({ skipRestack }) =>
     act(["sync", "--all", ...(skipRestack ? ["--no-restack"] : [])], 120),
 });
+
+export const syncWithoutRestackTool = defineTool({
+  name: "graphite_sync_without_restack",
+  description:
+    "Sync the current trunk and its branches with the remote, leaving restack for a separate call.",
+  effect: "destructive",
+  careful: false,
+  input: z.strictObject({}),
+  action: () => "sync the current trunk without restacking its branches",
+  run: () => act(["sync", "--no-restack"], 120),
+});

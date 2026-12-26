@@ -5,11 +5,15 @@ import { git, repoConfigPath } from "../client";
 import {
   branchAt,
   branchRevisions,
+  checkedPreview,
   checkoutRevision,
-  verifyRevisions,
 } from "./branch-revisions";
 import { pullRequestLine } from "./get-branch";
 import { listBranches, pickBranch } from "./list-branches";
+import {
+  destinationLines,
+  repositoryDestination,
+} from "./repository-destination";
 import { workingCopy } from "./working-copy";
 
 const repoConfig = z.object({
@@ -42,12 +46,12 @@ async function remoteTrunk(localTrunk: string, asked: string | undefined) {
   return target;
 }
 
-/** Which refs gt submit can change, including the trunk its first PR targets. */
-export async function submitPreview(
+async function readSubmitPlan(
   asked: string | undefined,
   scope: "stack" | "downstack",
   targetTrunk: string | undefined,
 ) {
+  const destination = await repositoryDestination();
   const { current, branches } = await listBranches();
   const branch = pickBranch(asked, current);
   const byName = new Map(branches.map((each) => [each.name, each]));
@@ -93,34 +97,58 @@ export async function submitPreview(
     pending.push(...(children.get(name) ?? []));
   }
 
+  const remoteTarget = await remoteTrunk(trunk, targetTrunk);
   const revisions = await branchRevisions();
   const head = await checkoutRevision(current, revisions);
-  const remoteTarget = await remoteTrunk(trunk, targetTrunk);
-  const lines = [
-    `Checked out: ${current ?? "(detached HEAD)"} @ ${head}`,
-    `Submit ${scope} at: ${branch}`,
-    `Trunk: ${branchAt(revisions, trunk)}`,
-    `Remote target trunk: ${remoteTarget}`,
-    "Branches to submit:",
-  ];
-  for (const name of [...affected].sort()) {
-    lines.push(
-      `  ${branchAt(revisions, name)} (parent: ${byName.get(name)?.parent})`,
-    );
-    lines.push(`    ${await pullRequestLine(name)}`);
-  }
-  lines.push(...(await workingCopy()));
-  if (remoteTarget !== (await remoteTrunk(trunk, targetTrunk))) {
-    throw new ToolError(
-      "not_allowed",
-      "The Graphite remote target trunk changed while reading the preview.",
-    );
-  }
-  await verifyRevisions(
+  return {
     current,
     head,
-    revisions,
-    new Set([...affected, trunk]),
+    branch,
+    remoteTarget,
+    destination,
+    trunk: branchAt(revisions, trunk),
+    affected: [...affected].sort().map((name) => ({
+      name,
+      revision: branchAt(revisions, name),
+      parent: byName.get(name)?.parent,
+    })),
+  };
+}
+
+/** Which refs gt submit can change, including the trunk its first PR targets. */
+export async function submitPreview(
+  asked: string | undefined,
+  scope: "stack" | "downstack",
+  targetTrunk: string | undefined,
+) {
+  const { plan, preview } = await checkedPreview(
+    () => readSubmitPlan(asked, scope, targetTrunk),
+    async ({
+      current,
+      head,
+      branch,
+      trunk,
+      remoteTarget,
+      destination,
+      affected,
+    }) => {
+      const lines = [
+        `Checked out: ${current ?? "(detached HEAD)"} @ ${head}`,
+        `Submit ${scope} at: ${branch}`,
+        `Trunk: ${trunk}`,
+        `Remote target trunk: ${remoteTarget}`,
+        ...destinationLines(destination),
+        "Branches to submit:",
+      ];
+      for (const { name, revision, parent } of affected) {
+        lines.push(
+          `  ${revision} (parent: ${parent})`,
+          `    ${await pullRequestLine(name)}`,
+        );
+      }
+      lines.push(...(await workingCopy()));
+      return lines.join("\n");
+    },
   );
-  return { branch, targetTrunk: remoteTarget, preview: lines.join("\n") };
+  return { branch: plan.branch, targetTrunk: plan.remoteTarget, preview };
 }

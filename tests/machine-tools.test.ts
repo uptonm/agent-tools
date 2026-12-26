@@ -79,6 +79,17 @@ const FAKES: Record<string, string> = {
       const state = Bun.file(import.meta.dir + "/../graphite-state");
       console.log((await state.exists()) ? await state.text() : ${JSON.stringify(STATE)});
     }
+    else if (args[0] === "repo") {
+      const config = await Bun.file(".git/.graphite_repo_config").json();
+      const remote = config.remote ?? "origin";
+      if (args[1] === "remote") console.log(remote);
+      else {
+        const child = Bun.spawn(["git", "remote", "get-url", "--", remote], { stdout: "pipe" });
+        const url = new URL((await new Response(child.stdout).text()).trim());
+        const [owner, name] = url.pathname.slice(1).replace(/\\.git$/, "").split("/");
+        console.log(args[1] === "owner" ? (config.owner ?? owner) : (config.name ?? name));
+      }
+    }
     else if (args.includes("--branch=loose")) fail(${JSON.stringify(UNTRACKED)});
     else if (args[0] === "info" && (args.includes("--body") || args.includes("--diff"))) {
       console.log(await Bun.file("graphite-output").text());
@@ -90,7 +101,7 @@ const FAKES: Record<string, string> = {
         for (let i = 0; i < 1000 && await pause.exists(); i++) await Bun.sleep(10);
         if (await pause.exists()) fail("The paused info fixture timed out.");
       }
-      console.log(${JSON.stringify(INFO)});
+      console.log(await Bun.file(import.meta.dir + "/../no-pr-info").exists() ? "No PR yet" : ${JSON.stringify(INFO)});
     }
     else if (args[0] === "restack") { console.log(${JSON.stringify(CONFLICT)}); process.exit(1); }
     else console.log("done");`,
@@ -166,6 +177,7 @@ beforeAll(async () => {
     await chmod(path, 0o755);
   }
   await Bun.$`git init -q -b b ${repo}`;
+  await Bun.$`git -C ${repo} remote add origin https://github.com/acme/fixture.git`;
   await Bun.$`git -C ${repo} -c user.name=Test -c user.email=test@example.com commit --quiet --allow-empty -m initial`;
   for (const name of ["main", "feat/a", "c", "other"]) {
     await Bun.$`git -C ${repo} branch ${name}`;
@@ -267,20 +279,20 @@ test("the command-reference inventory covers the machine catalog", async () => {
         graphiteOptions.set(`${command} ${flag}`, coverage);
     }
   }
-  for (const [command, options] of Object.entries(graphiteReference.commands)) {
-    expect(commands.has(command), command).toBe(true);
-    for (const option of options)
-      expect(
-        graphiteOptions.has(`${command} ${option}`),
-        `${command} ${option}`,
-      ).toBe(true);
-  }
-  for (const flag of espeakReference.options)
-    expect(espeakOptions.has(flag), flag).toBe(true);
-  expect(graphiteOptions.get("create --insert")).toBe("implemented");
-  expect(graphiteOptions.get("abort --force")).toBe("native");
-  expect(espeakOptions.get("--sep")).toBe("implemented");
-  expect(espeakOptions.get("--path")).toBe("native");
+  expect([...commands].sort()).toEqual(
+    Object.keys(graphiteReference.commands).sort(),
+  );
+  const expectedGraphite = Object.entries(graphiteReference.commands).flatMap(
+    ([command, options]) =>
+      Object.entries(options).map(([flag, coverage]): [string, string] => [
+        `${command} ${flag}`,
+        coverage,
+      ]),
+  );
+  expect([...graphiteOptions].sort()).toEqual(expectedGraphite.sort());
+  expect([...espeakOptions].sort()).toEqual(
+    Object.entries(espeakReference.options).sort(),
+  );
   for (const tool of agentMachineTools)
     expect(tool.startsOff, tool.name).toBe(true);
   for (const tool of standaloneTools)
@@ -486,12 +498,14 @@ test("new machine tools require an agent grant, including for CLI search, and As
   const newCommands = [
     "graphite_create_branch_on",
     "graphite_sync_all_trunks",
+    "graphite_sync_without_restack",
     "graphite_submit_to_trunk",
     "graphite_resubmit_stack",
     "graphite_reset_commit_author",
     "graphite_split_branch_by_paths",
     "graphite_stage_file",
     "graphite_restore_file",
+    "graphite_delete_branch",
     "tts_compile_mbrola",
     "tts_compile_phonemes_from_directory",
     "tts_render_with_local_voice",
@@ -879,7 +893,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
         "--pitch-range=0",
         "--deterministic",
         "--markup",
-        "--break-scale=75",
+        "--break-scale=1",
       );
       expect(recent.stdout).toBe("spoken: Hello");
       expect(recent.calls).toEqual([
@@ -891,9 +905,12 @@ test("new machine tools require an agent grant, including for CLI search, and As
           "-D",
           expect.stringMatching(/^-w.*speech\.wav$/),
           "-m",
-          "--ssml-break=75",
+          "--ssml-break=1",
         ],
       ]);
+      const zeroBreak = await renderEspeak("--markup", "--break-scale=0");
+      expect(zeroBreak.exitCode).toBe(1);
+      expect(zeroBreak.calls).toEqual([]);
       await writeFile(
         join(repo, "fixture.voice"),
         "name Fixture\nlanguage en\n",
@@ -987,6 +1004,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
         ["--skip-restack"],
         ["sync", "--all", "--no-restack"],
       ],
+      ["sync-without-restack", [], ["sync", "--no-restack"]],
       [
         "submit-to-trunk",
         ["--target-trunk=release", "--branch=b"],
@@ -1260,7 +1278,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
     );
     expect(
       refusedQueue.calls.filter((args) => args[1] === "state"),
-    ).toHaveLength(2);
+    ).toHaveLength(4);
     expect(refusedQueue.calls.some((args) => args[1] === "submit")).toBe(false);
     await Bun.$`git -C ${repo} switch -q b`;
 
@@ -1503,6 +1521,40 @@ test("new machine tools require an agent grant, including for CLI search, and As
     );
 
     const graphFile = join(folder, "graphite-state");
+    const childOfA = { trunk: false, parents: [{ ref: "feat/a" }] };
+    const childOfB = { trunk: false, parents: [{ ref: "b" }] };
+    for (const [command, branch, operation, change] of [
+      ["queue-stack", "feat/a", "submit", { other: childOfA }],
+      ["submit-downstack", "c", "submit", { c: childOfB }],
+      ["delete-branch", "c", "delete", { c: childOfB }],
+    ] as const) {
+      const call = as(
+        "ask",
+        "graphite",
+        command,
+        `--branch=${branch}`,
+        "--confirm",
+      );
+      const request = await waitFor(`graphite_${command.replaceAll("-", "_")}`);
+      const review = await describeRequest(request);
+      if (!review) throw new Error("Missing Graphite topology preview.");
+      try {
+        await duringRecheck(request.id, review.seen, () =>
+          writeFile(
+            graphFile,
+            JSON.stringify({ ...JSON.parse(STATE), ...change }),
+          ),
+        );
+        const refused = await call;
+        expect(refused.stderr).toContain(
+          "state changed while waiting for approval",
+        );
+        expect(refused.calls.some((args) => args[1] === operation)).toBe(false);
+      } finally {
+        await rm(graphFile, { force: true });
+      }
+    }
+
     const insert = (setting: Setting) =>
       as(
         setting,
@@ -1516,7 +1568,6 @@ test("new machine tools require an agent grant, including for CLI search, and As
     const noChild = await insert("allow");
     expect(noChild.exitCode).toBe(1);
     expect(noChild.calls.some((args) => args[1] === "create")).toBe(false);
-    const childOfB = { trunk: false, parents: [{ ref: "b" }] };
     const insertState = { ...JSON.parse(STATE), c: childOfB };
     try {
       await writeFile(
@@ -1574,12 +1625,13 @@ test("new machine tools require an agent grant, including for CLI search, and As
       await Bun.$`git -C ${repo} switch -q c`;
     }
 
-    const target = (name: string) =>
+    const target = (name: string, overrides: Record<string, string> = {}) =>
       writeFile(
         join(repo, ".git/.graphite_repo_config"),
         JSON.stringify({
           trunk: "main",
           trunks: [{ name: "main", targetTrunk: name }],
+          ...overrides,
         }),
       );
     await target("release");
@@ -1606,6 +1658,56 @@ test("new machine tools require an agent grant, including for CLI search, and As
       "state changed while waiting for approval",
     );
     expect(refusedTrunk.calls.some((args) => args[1] === "submit")).toBe(false);
+
+    const noPr = join(folder, "no-pr-info");
+    const credentialUrl =
+      "https://fixture-user:fixture-token@github.com/acme/fixture.git?query-secret=fixture-value";
+    const originalUrl = "https://github.com/acme/fixture.git";
+    const otherUrl = "https://github.com/acme/replacement.git";
+    await writeFile(noPr, "");
+    try {
+      for (const change of [
+        () => Bun.$`git -C ${repo} remote set-url origin ${otherUrl}`,
+        () => Bun.$`git -C ${repo} config remote.origin.pushurl ${otherUrl}`,
+        () => target("main", { owner: "replacement-owner" }),
+      ]) {
+        await target("main");
+        await Bun.$`git -C ${repo} remote set-url origin ${credentialUrl}`;
+        await Bun.$`git -C ${repo} config remote.origin.pushurl ${credentialUrl}`;
+        const call = as("ask", "graphite", "submit-downstack", "--confirm");
+        const request = await waitFor(downstack);
+        const review = await describeRequest(request);
+        if (!review) throw new Error("Missing repository preview.");
+        expect(review.preview).toContain(
+          "Repository: acme/fixture, remote origin (github.com/acme/fixture)",
+        );
+        expect(review.preview).toContain("No associated pull request");
+        for (const secret of [
+          "fixture-user",
+          "fixture-token",
+          "query-secret",
+          "fixture-value",
+        ]) {
+          expect(review.preview).not.toContain(secret);
+        }
+        await change();
+        expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+          "done",
+        );
+        const refused = await call;
+        expect(refused.stderr).toContain(
+          "state changed while waiting for approval",
+        );
+        expect(refused.calls.some((args) => args[1] === "submit")).toBe(false);
+        expect(`${refused.stdout}${refused.stderr}`).not.toContain(
+          "fixture-token",
+        );
+      }
+    } finally {
+      await Bun.$`git -C ${repo} remote set-url origin ${originalUrl}`;
+      await Bun.$`git -C ${repo} config --unset-all remote.origin.pushurl`;
+      await rm(noPr, { force: true });
+    }
 
     await writeFile(
       join(repo, ".git/.graphite_repo_config"),
@@ -1712,4 +1814,4 @@ test("new machine tools require an agent grant, including for CLI search, and As
     site.stop(true);
     await stop();
   }
-}, 180_000);
+}, 240_000);

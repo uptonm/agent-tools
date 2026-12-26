@@ -365,10 +365,10 @@ export const ttsExtraTools: readonly Tool[] = [
         ),
       breakScale: z
         .int()
-        .min(0)
+        .min(1)
         .max(500)
         .optional()
-        .describe("SSML break duration as a percentage."),
+        .describe("SSML break duration as a percentage from 1 to 500."),
       splitMinutes: z
         .int()
         .min(1)

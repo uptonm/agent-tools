@@ -3,11 +3,15 @@ import { git } from "../client";
 import {
   branchAt,
   branchRevisions,
+  checkedPreview,
   checkoutRevision,
-  verifyRevisions,
 } from "../operations/branch-revisions";
 import { pullRequestLine } from "../operations/get-branch";
 import { insertionPoint, listBranches } from "../operations/list-branches";
+import {
+  destinationLines,
+  repositoryDestination,
+} from "../operations/repository-destination";
 import { workingCopy } from "../operations/working-copy";
 
 type Target = "branch" | "onto" | "source" | "parent" | "trunk";
@@ -17,6 +21,7 @@ type Change = {
   worktree?: true;
   workingCopy?: "tracked" | "with-untracked";
   pr?: true;
+  remote?: true;
   insert?: true;
 };
 
@@ -55,7 +60,7 @@ const changes: Readonly<Record<string, Change>> = {
   graphite_move_branch: { ...worktree, targets: ["onto", "source"] },
   graphite_unlink_pr: branchAndPr,
   graphite_untrack_branch: branch,
-  graphite_get_stack: repository,
+  graphite_get_stack: { ...repository, remote: true },
   graphite_restack_branches: { ...worktree, ...branch },
   graphite_stage_file: { ...worktree, workingCopy: "with-untracked" },
   graphite_cherry_pick_commit: worktree,
@@ -66,7 +71,8 @@ const changes: Readonly<Record<string, Change>> = {
   graphite_reset_tracking: repository,
   graphite_create_branch_on: { targets: ["onto"], ...worktree },
   graphite_insert_branch: { ...worktree, insert: true },
-  graphite_sync_all_trunks: repository,
+  graphite_sync_all_trunks: { ...repository, remote: true },
+  graphite_sync_without_restack: { ...repository, remote: true },
   // Standalone tools bypass the Ask flow, so their previews are never run.
   graphite_create_branch: worktree,
   graphite_track_branch: { targets: ["branch", "parent"] },
@@ -104,7 +110,9 @@ async function trackedBranches() {
   }
 }
 
-async function branchPreview(input: Record<string, unknown>, change: Change) {
+async function readBranchPlan(input: Record<string, unknown>, change: Change) {
+  const destination =
+    change.pr || change.remote ? await repositoryDestination() : undefined;
   const { current, branches } = await trackedBranches();
   const refs = await branchRevisions();
   const head = await checkoutRevision(current, refs);
@@ -127,44 +135,55 @@ async function branchPreview(input: Record<string, unknown>, change: Change) {
         if (child.parent === name) names.add(child.name);
     }
   }
-  const lines = [`Checked out: ${current ?? "(detached HEAD)"} @ ${head}`];
-  if (insert)
-    lines.push(
-      `Insert before: ${branchAt(refs, insert.child)} (child of ${insert.parent})`,
-    );
-  for (const name of [...names].sort()) {
-    const entry = byName.get(name);
-    const parent = entry?.parent ? ` (parent: ${entry.parent})` : "";
-    lines.push(`${branchAt(refs, name)}${parent}`);
-    if (
-      entry &&
-      !entry.isTrunk &&
-      (change.pr || name === current || targets.includes(name))
-    ) {
-      lines.push(`  ${await pullRequestLine(name)}`);
-    }
-  }
-  if (change.worktree) {
-    const path =
-      change.workingCopy && typeof input.path === "string"
-        ? {
-            name: input.path,
-            includeUntracked: change.workingCopy === "with-untracked",
-          }
-        : undefined;
-    lines.push(...(await workingCopy(path)));
-  }
-  if (insert) {
-    const latest = insertionPoint(await listBranches());
-    if (latest.parent !== insert.parent || latest.child !== insert.child) {
-      throw new ToolError(
-        "not_allowed",
-        "The Graphite insertion point changed while reading the preview.",
-      );
-    }
-  }
-  await verifyRevisions(current, head, refs, names, change.all);
-  return lines.join("\n");
+  return {
+    current,
+    head,
+    destination,
+    insert: insert && { ...insert, revision: branchAt(refs, insert.child) },
+    affected: [...names].sort().map((name) => {
+      const entry = byName.get(name);
+      return {
+        name,
+        revision: branchAt(refs, name),
+        parent: entry?.parent,
+        isTrunk: entry?.isTrunk,
+        showPr:
+          entry &&
+          !entry.isTrunk &&
+          (change.pr || name === current || targets.includes(name)),
+      };
+    }),
+  };
+}
+
+async function branchPreview(input: Record<string, unknown>, change: Change) {
+  const { preview } = await checkedPreview(
+    () => readBranchPlan(input, change),
+    async ({ current, head, insert, affected, destination }) => {
+      const lines = [`Checked out: ${current ?? "(detached HEAD)"} @ ${head}`];
+      if (destination) lines.push(...destinationLines(destination));
+      if (insert)
+        lines.push(
+          `Insert before: ${insert.revision} (child of ${insert.parent})`,
+        );
+      for (const { name, revision, parent, showPr } of affected) {
+        lines.push(`${revision}${parent ? ` (parent: ${parent})` : ""}`);
+        if (showPr) lines.push(`  ${await pullRequestLine(name)}`);
+      }
+      if (change.worktree) {
+        const path =
+          change.workingCopy && typeof input.path === "string"
+            ? {
+                name: input.path,
+                includeUntracked: change.workingCopy === "with-untracked",
+              }
+            : undefined;
+        lines.push(...(await workingCopy(path)));
+      }
+      return lines.join("\n");
+    },
+  );
+  return preview;
 }
 
 export function withBranchApproval(

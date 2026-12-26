@@ -37,29 +37,23 @@ export async function checkoutRevision(
   refs: ReadonlyMap<string, string>,
 ) {
   const head = await git(["rev-parse", "--verify", "HEAD"]);
-  if (current && refs.get(current) !== head) changed();
+  if (
+    (current && refs.get(current) !== head) ||
+    (await git(["branch", "--show-current"])) !== (current ?? "")
+  )
+    changed();
   return head;
 }
 
-/** Check the Git state again after PR lookups and working-copy inspection. */
-export async function verifyRevisions(
-  current: string | null,
-  head: string,
-  refs: ReadonlyMap<string, string>,
-  names: ReadonlySet<string>,
-  all = false,
+/** Compare the same plan before and after the slower lookups. */
+export async function checkedPreview<Plan>(
+  readPlan: () => Promise<Plan>,
+  show: (plan: Plan) => Promise<string>,
 ) {
-  const latest = await branchRevisions();
-  const [checkedOut, now] = await Promise.all([
-    git(["branch", "--show-current"]),
-    git(["rev-parse", "--verify", "HEAD"]),
-  ]);
-  if (
-    checkedOut !== (current ?? "") ||
-    now !== head ||
-    (current !== null && latest.get(current) !== head) ||
-    (all && latest.size !== refs.size) ||
-    [...names].some((name) => refs.get(name) !== latest.get(name))
-  )
-    changed();
+  const plan = await readPlan();
+  const preview = await show(plan);
+  if (!isDeepStrictEqual(plan, await readPlan())) changed();
+  return { plan, preview };
 }
+
+import { isDeepStrictEqual } from "node:util";
