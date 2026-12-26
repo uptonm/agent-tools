@@ -38,7 +38,8 @@ const answerToShow = ({ toolbox, tool }: FoundTool) =>
  * something isn't there, or is too long, would already say something about it.
  */
 export const isForOwnerFirst = (found: FoundTool): boolean =>
-  answerToShow(found) !== undefined;
+  answerToShow(found) !== undefined ||
+  found.tool.localChangePreview !== undefined;
 
 /**
  * What a write would do as things are now, for whoever approves it. Throws when

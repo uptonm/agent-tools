@@ -51,6 +51,21 @@ let folder: string;
 let repo: string;
 
 /** Programs that note how they were called, and answer like the real ones. */
+const sayFormats = `
+  if (args.includes("--file-format=?") || args.includes("--data-format=?")) {
+    console.log("Fixture Formats");
+    process.exit(0);
+  }
+  if (args.includes("--bit-rate=?")) {
+    console.log("128000 192000");
+    process.exit(0);
+  }
+  const output = args.find((arg) => arg.startsWith("--output-file="));
+  if (output) {
+    await Bun.write(output.slice("--output-file=".length), "spoken: " + (await Bun.stdin.text()));
+    process.exit(0);
+  }
+`;
 const FAKES: Record<string, string> = {
   gt: `
     if (args[0] === "state") console.log(${JSON.stringify(STATE)});
@@ -61,7 +76,9 @@ const FAKES: Record<string, string> = {
     else if (args[0] === "info") console.log(${JSON.stringify(INFO)});
     else if (args[0] === "restack") { console.log(${JSON.stringify(CONFLICT)}); process.exit(1); }
     else console.log("done");`,
+  say: sayFormats,
   [speaker]: `
+    ${speaker === "say" ? sayFormats : ""}
     if (args.includes("--voices") || args.includes("?")) {
       console.log("Fixture Voice");
       process.exit(0);
@@ -97,6 +114,14 @@ beforeAll(async () => {
     await chmod(path, 0o755);
   }
   await Bun.$`git init -q -b b ${repo}`;
+  await Bun.$`git -C ${repo} -c user.name=Test -c user.email=test@example.com commit --quiet --allow-empty -m initial`;
+  for (const name of ["main", "feat/a", "c", "other"]) {
+    await Bun.$`git -C ${repo} branch ${name}`;
+  }
+  await writeFile(
+    join(folder, "mac.ts"),
+    `Object.defineProperty(process, "platform", { value: "darwin" });`,
+  );
   await writeFile(join(repo, ".git/.graphite_repo_config"), "{}");
 });
 
@@ -105,10 +130,11 @@ afterAll(() => rm(folder, { recursive: true }));
 /** Runs the real CLI, signed out, with only the fakes and git installed. */
 async function run(
   argv: string[],
-  options: { cwd?: string; path?: string; home?: string },
+  options: { cwd?: string; path?: string; home?: string; mac?: true },
 ) {
   await writeFile(join(folder, "calls"), "");
-  const child = Bun.spawn([process.execPath, CLI, ...argv], {
+  const preload = options.mac ? ["--preload", join(folder, "mac.ts")] : [];
+  const child = Bun.spawn([process.execPath, ...preload, CLI, ...argv], {
     cwd: options.cwd ?? repo,
     env: {
       PATH: options.path ?? join(folder, "bin"),
@@ -295,6 +321,9 @@ test("new machine tools require an agent grant, including for CLI search, and As
   const body = "graphite_show_pr_body";
   const diff = "graphite_show_changes";
   const mbrola = "tts_get_mbrola_phonemes";
+  const log = "graphite_show_log";
+  const publish = "graphite_publish_stack";
+  const queue = "graphite_queue_stack";
   const prCommands = [
     ["comment-on-pr", ["--message=--draft"], "--comment=--draft"],
     [
@@ -412,6 +441,11 @@ test("new machine tools require an agent grant, including for CLI search, and As
           { tool: body, setting },
           { tool: diff, setting },
           { tool: mbrola, setting },
+          { tool: log, setting },
+          { tool: publish, setting },
+          { tool: queue, setting },
+          { tool: "tts_list_audio_formats", setting },
+          { tool: "tts_render_audio", setting },
           ...prCommands.map(([command]) => ({
             tool: `graphite_${command.replaceAll("-", "_")}`,
             setting,
@@ -545,6 +579,88 @@ test("new machine tools require an agent grant, including for CLI search, and As
       ]);
     }
 
+    for (const scope of ["current", "tracked", "all-trunks"]) {
+      const result = await as(
+        "allow",
+        "graphite",
+        "show-log",
+        "--format=long",
+        `--scope=${scope}`,
+      );
+      expect(result.stderr).toContain("Graphite's long log shows all branches");
+      expect(result.calls).toEqual([]);
+    }
+    const long = await as(
+      "allow",
+      "graphite",
+      "show-log",
+      "--format=long",
+      "--scope=all-branches",
+    );
+    expect(long.calls).toEqual([["gt", "log", "long", "--no-interactive"]]);
+    const short = await as("allow", "graphite", "show-log", "--scope=current");
+    expect(short.calls).toEqual([
+      ["gt", "log", "short", "--stack", "--no-interactive"],
+    ]);
+
+    const mac = (...args: string[]) =>
+      run(["--as", "with-allow", "tts", ...args], { home, mac: true });
+    for (const [format, identifier] of [
+      ["aiff", "AIFF"],
+      ["wav", "WAVE"],
+      ["caf", "caff"],
+      ["m4a", "m4af"],
+    ] as const) {
+      const query = await mac("list-audio-formats", `--format=${format}`);
+      expect(query.calls).toEqual([
+        ["say", `--file-format=${identifier}`, "--data-format=?"],
+      ]);
+    }
+    const rates = await mac(
+      "list-audio-formats",
+      "--format=m4a",
+      "--list=bit-rates",
+    );
+    expect(JSON.parse(rates.stdout)).toMatchObject({
+      bitRates: "128000 192000",
+    });
+    expect(rates.calls).toEqual([
+      [
+        "say",
+        "--file-format=m4af",
+        "--bit-rate=?",
+        expect.stringMatching(/^--output-file=.*speech\.m4a$/),
+        "--input-file=-",
+      ],
+    ]);
+    const rendered = await mac(
+      "render-audio",
+      "--format=m4a",
+      "--text=Hello there",
+      "--voice=Alex",
+      "--encoding=aac",
+      "--sample-rate=44100",
+      "--channels=2",
+      "--bit-rate=128000",
+      "--quality=0",
+      "--stdout",
+    );
+    expect(rendered.stdout).toBe("spoken: Hello there");
+    expect(rendered.calls).toEqual([
+      [
+        "say",
+        "--voice=Alex",
+        "--rate=175",
+        "--input-file=-",
+        expect.stringMatching(/^--output-file=.*speech\.m4a$/),
+        "--file-format=m4af",
+        "--data-format=aac@44100",
+        "--channels=2",
+        "--bit-rate=128000",
+        "--quality=0",
+      ],
+    ]);
+
     const caller = await signedInAt(
       "GET /api/tools",
       new Request(site.url, {
@@ -612,8 +728,90 @@ test("new machine tools require an agent grant, including for CLI search, and As
       );
       expect(JSON.stringify(audit.rows)).not.toContain(captured);
     }
+    const revision = (await Bun.$`git -C ${repo} rev-parse b`.text()).trim();
+    const queueCall = as(
+      "ask",
+      "graphite",
+      "queue-stack",
+      "--branch=feat/a",
+      "--confirm",
+    );
+    const queueRequest = await waitFor(queue);
+    const queueReview = await describeRequest(queueRequest);
+    if (!queueReview) throw new Error("Missing stack preview.");
+    expect(queueReview.preview).toContain("Checked out: b");
+    expect(queueReview.preview).toContain(`Trunk: main @ ${revision}`);
+    expect(queueReview.preview).toContain(
+      `feat/a @ ${revision} (parent: main)`,
+    );
+    expect(queueReview.preview).toContain(`b @ ${revision} (parent: feat/a)`);
+    expect(queueReview.preview).toContain(`c @ ${revision} (parent: feat/a)`);
+    expect(queueReview.preview).not.toContain("other @");
+
+    await Bun.$`git -C ${repo} switch -q other`;
+    expect(
+      (await approve(OWNER, queueRequest.id, queueReview.seen)).status,
+    ).toBe("done");
+    const refusedQueue = await queueCall;
+    expect(refusedQueue.stderr).toContain(
+      "stack changed while waiting for approval",
+    );
+    expect(refusedQueue.calls).toEqual([
+      ["gt", "state", "--no-interactive"],
+      ["gt", "state", "--no-interactive"],
+    ]);
+    await Bun.$`git -C ${repo} switch -q b`;
+
+    const publishCall = as(
+      "ask",
+      "graphite",
+      "publish-stack",
+      "--branch=feat/a",
+      "--confirm",
+    );
+    const publishRequest = await waitFor(publish);
+    const publishReview = await describeRequest(publishRequest);
+    if (!publishReview) throw new Error("Missing revised stack preview.");
+    await Bun.$`git -C ${repo} -c user.name=Test -c user.email=test@example.com commit --quiet --allow-empty -m advance`;
+    expect(
+      (await approve(OWNER, publishRequest.id, publishReview.seen)).status,
+    ).toBe("done");
+    const refusedPublish = await publishCall;
+    expect(refusedPublish.stderr).toContain(
+      "stack changed while waiting for approval",
+    );
+    expect(refusedPublish.calls.some((args) => args.includes("submit"))).toBe(
+      false,
+    );
+
+    const approvedCall = as(
+      "ask",
+      "graphite",
+      "publish-stack",
+      "--branch=feat/a",
+      "--confirm",
+    );
+    const approvedRequest = await waitFor(publish);
+    const approvedReview = await describeRequest(approvedRequest);
+    if (!approvedReview) throw new Error("Missing unchanged stack preview.");
+    expect(
+      (await approve(OWNER, approvedRequest.id, approvedReview.seen)).status,
+    ).toBe("done");
+    const approvedPublish = await approvedCall;
+    expect(approvedPublish.exitCode).toBe(0);
+    expect(approvedPublish.stderr).toContain("Keep this CLI open");
+    expect(approvedPublish.calls.at(-1)).toEqual([
+      "gt",
+      "submit",
+      "--branch=feat/a",
+      "--stack",
+      "--publish",
+      "--no-edit",
+      "--no-ai",
+      "--no-interactive",
+    ]);
   } finally {
     site.stop(true);
     await stop();
   }
-}, 30_000);
+}, 45_000);

@@ -5,6 +5,7 @@ import { graphiteExtraTools as extraTools } from "./tools/extra";
 import { getBranchTool } from "./tools/get-branch";
 import { listBranchesTool } from "./tools/list-branches";
 import { mergeStackTool } from "./tools/merge-stack";
+import { stackPublishingTools } from "./tools/publish-stack";
 import { restackStackTool } from "./tools/restack-stack";
 import {
   previewSubmitTool,
@@ -17,6 +18,7 @@ import { trackBranchTool } from "./tools/track-branch";
 export const graphiteExtraTools: readonly Tool[] = [
   ...extraTools,
   ...pullRequestTools,
+  ...stackPublishingTools,
 ];
 
 /** Graphite's gt, on the repository in the current folder. */

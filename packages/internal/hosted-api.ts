@@ -209,6 +209,10 @@ export const localRunSchema = z.object({
   details: z.boolean(),
   capture: z.literal(true).optional(),
   approvedOutput: z.string().optional(),
+  approvedPlan: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
 });
 
 export const catalogSchema = z.object({ tools: z.array(catalogToolSchema) });

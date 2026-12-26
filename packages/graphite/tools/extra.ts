@@ -77,15 +77,32 @@ export const graphiteExtraTools: readonly Tool[] = [
   ),
   read(
     "graphite_show_log",
-    "Show tracked stacks and their relationships.",
-    z.strictObject({
-      format: z.enum(["short", "long"]).default("short"),
-      scope: z.enum(["current", "tracked", "all-trunks"]).default("tracked"),
-    }),
+    "Show tracked stacks, or show all branch history with the long format.",
+    z
+      .strictObject({
+        format: z.enum(["short", "long"]).default("short"),
+        scope: z
+          .enum(["current", "tracked", "all-trunks", "all-branches"])
+          .default("tracked"),
+      })
+      .refine(
+        ({ format, scope }) =>
+          (format === "long") === (scope === "all-branches"),
+        {
+          message:
+            "Graphite's long log shows all branches. Use all-branches with the long format, or choose a tracked scope with the short format.",
+          path: ["scope"],
+        },
+      ),
     ({ format, scope }) => [
       "log",
       format,
-      ...{ current: ["--stack"], tracked: [], "all-trunks": ["--all"] }[scope],
+      ...{
+        current: ["--stack"],
+        tracked: [],
+        "all-trunks": ["--all"],
+        "all-branches": [],
+      }[scope],
     ],
   ),
   read(
@@ -357,20 +374,6 @@ export const graphiteExtraTools: readonly Tool[] = [
       ...(draft ? ["--draft"] : []),
       ...(updateOnly ? ["--update-only"] : []),
     ],
-  ),
-  change(
-    "graphite_publish_stack",
-    "Push the current stack and publish its draft pull requests.",
-    "Sends to other people",
-    empty,
-    () => ["submit", "--stack", "--publish", "--no-edit", "--no-ai"],
-  ),
-  change(
-    "graphite_queue_stack",
-    "Push the current stack and mark its pull requests to merge when ready.",
-    "May go live",
-    empty,
-    () => ["submit", "--stack", "--merge-when-ready", "--no-edit", "--no-ai"],
   ),
   defineTool({
     name: "graphite_send_feedback",

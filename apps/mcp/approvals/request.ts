@@ -24,13 +24,13 @@ import { tellOwner } from "./tell-owner";
 
 /** Files don't count: the page offers those as a download. */
 function checkLength(
-  { inputSchema, approvesLocalOutput }: Tool,
+  { inputSchema, approvesLocalOutput, localChangePreview }: Tool,
   input: unknown,
 ): void {
   const text = Object.entries(Object(input))
     .filter(
       ([name]) =>
-        !(approvesLocalOutput && name === "snapshot") &&
+        !((approvesLocalOutput || localChangePreview) && name === "snapshot") &&
         !isFileInput(inputSchema, name),
     )
     .map(([, value]) => String(value));

@@ -891,12 +891,19 @@ Graphite's extra commands cover repository and stack work, pull requests, and
 local CLI preferences. They use Graphite 1.8.7's command reference. Authenticate
 in Graphite itself. Commands that require a person to use an editor or terminal
 wizard, such as reorder and split by hunk, are still run directly in Graphite.
+Publishing or queuing a stack takes a tracked branch name. On Ask, Approvals
+shows the stack's branches and commit revisions. The CLI checks them again
+after approval and stops if the checkout or stack changed. The long Graphite
+log requires `--scope all-branches`.
 
 The speech commands use macOS `say` or Linux `espeak-ng`. Native audio output
 and playback work on both. Audio device and format listing and AUNetSend use
 macOS. Phoneme transcription, SSML controls, and voice data compilation use
 eSpeak NG. MBROLA phoneme output also needs the MBROLA backend and an installed
 MBROLA voice.
+On macOS, use `tts list-audio-formats --format m4a --list bit-rates` to look up
+bit rates before setting the encoding, bit rate or quality with
+`tts render-audio`.
 
 ## Agents
 

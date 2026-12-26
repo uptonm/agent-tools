@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { agentMachineTools } from "@agent-tools/catalog/machine";
 import {
   localSnapshotSchema,
@@ -49,7 +50,11 @@ function permissionFor(tool: Tool): Tool {
     actionOf,
     check(raw) {
       const { place, input } = split(raw);
-      if (!tool.approvesLocalOutput && place.snapshot !== undefined) {
+      if (
+        !tool.approvesLocalOutput &&
+        !tool.localChangePreview &&
+        place.snapshot !== undefined
+      ) {
         throw new ToolError(
           "invalid_input",
           "This tool doesn't take captured output.",
@@ -63,9 +68,18 @@ function permissionFor(tool: Tool): Tool {
     },
     describe: async (raw) => {
       const { place } = split(raw);
+      const where = `Working directory on the calling machine: ${place.directory}`;
+      if (!tool.localChangePreview)
+        return { action: actionOf(raw), preview: where };
+      if (typeof place.snapshot !== "string" || !place.snapshot.trim()) {
+        throw new ToolError(
+          "invalid_input",
+          "The CLI couldn't verify which Graphite stack and revisions this call would submit.",
+        );
+      }
       return {
         action: actionOf(raw),
-        preview: `Working directory on the calling machine: ${place.directory}`,
+        preview: `${where}\n\n${place.snapshot}`,
       };
     },
     async run(raw, context) {
@@ -80,6 +94,12 @@ function permissionFor(tool: Tool): Tool {
       return {
         invocation: place.invocation,
         details: false,
+        ...(tool.localChangePreview &&
+          typeof place.snapshot === "string" && {
+            approvedPlan: createHash("sha256")
+              .update(place.snapshot)
+              .digest("hex"),
+          }),
         message: "The CLI can now run this call on the machine that asked.",
       };
     },

@@ -72,6 +72,15 @@ async function readAnswer(caller: Caller, input: unknown) {
       );
     }
   }
+  if (found?.tool.localChangePreview && result?.ok) {
+    const grant = localRunSchema.safeParse(result.output);
+    if (!grant.success || grant.data.approvedPlan === undefined) {
+      throw new ToolError(
+        "not_allowed",
+        "This request needs approval of the Graphite stack and revisions. Ask again.",
+      );
+    }
+  }
   return { status, tool, result, found };
 }
 

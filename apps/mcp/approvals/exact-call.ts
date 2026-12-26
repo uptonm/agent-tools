@@ -29,7 +29,13 @@ function givenIn(input: unknown, tool: Tool): [string, unknown][] {
   const { inputSchema, secretInputs } = tool;
   const { confirm: _, ...given } = Object(input) as Record<string, unknown>;
   return Object.entries(given)
-    .filter(([key]) => !(tool.approvesLocalOutput && key === "snapshot"))
+    .filter(
+      ([key]) =>
+        !(
+          (tool.approvesLocalOutput || tool.localChangePreview) &&
+          key === "snapshot"
+        ),
+    )
     .map(([key, value]) => {
       if (secretInputs?.includes(key)) return [key, secretOf(textOf(value))];
       if (isRun(tool, key)) return [key, hidden("Only the owner sees it.")];

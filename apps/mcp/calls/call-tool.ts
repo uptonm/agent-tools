@@ -91,7 +91,7 @@ export async function callTool(
         if (mayCall(agent, toolbox, tool) !== "ask")
           return runTool(agent, found, input);
         if (
-          tool.approvesLocalOutput &&
+          (tool.approvesLocalOutput || tool.localChangePreview) &&
           !Object.hasOwn(Object(input), "snapshot")
         ) {
           tool.check(input);

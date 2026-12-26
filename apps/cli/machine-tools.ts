@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   agentMachineTools,
   standaloneTools,
@@ -66,7 +66,9 @@ export async function callAgentMachineTool(
           saved,
           request,
           undefined,
-          snapshot === undefined ? true : "captured",
+          tool.approvesLocalOutput && snapshot !== undefined
+            ? "captured"
+            : true,
         );
       },
     );
@@ -87,11 +89,39 @@ export async function callAgentMachineTool(
         "The app didn't return the approved Graphite output.",
       );
     }
+    if (
+      waited &&
+      tool.localChangePreview &&
+      grant.data.approvedPlan === undefined
+    ) {
+      throw new ToolError(
+        "upstream",
+        "The app didn't approve the Graphite stack and revisions.",
+      );
+    }
     return grant.data;
   }
 
-  const grant = await authorize();
-  if (grant.capture) {
+  let grant = await authorize();
+  if (grant.capture && tool.localChangePreview) {
+    const preview = await tool.localChangePreview(input).catch(() => null);
+    const captured = localSnapshotSchema.safeParse(preview);
+    grant = await authorize(captured.success ? captured.data : null);
+    if (preview === null || grant.approvedPlan === undefined) {
+      throw new ToolError(
+        "upstream",
+        "The app didn't approve the Graphite stack and revisions.",
+      );
+    }
+    const approved = createHash("sha256").update(preview).digest("hex");
+    const current = await tool.localChangePreview(input).catch(() => null);
+    if (grant.approvedPlan !== approved || current !== preview) {
+      throw new ToolError(
+        "not_allowed",
+        "The checked-out branch or the Graphite stack changed while waiting for approval. Ask again with the current stack.",
+      );
+    }
+  } else if (grant.capture) {
     if (!tool.approvesLocalOutput || tool.effect !== "read") {
       throw new ToolError(
         "upstream",

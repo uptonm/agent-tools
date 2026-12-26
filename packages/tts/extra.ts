@@ -8,6 +8,12 @@ import {
   toolFile,
 } from "@agent-tools/internal";
 import { z } from "zod";
+import {
+  sayFormatArgs,
+  sayFormatQuery,
+  sayOutputArgs,
+  sayOutputSettings,
+} from "./say-format";
 import { runOrThrow } from "./synthesize";
 
 const isMac = process.platform === "darwin";
@@ -207,20 +213,31 @@ export const ttsExtraTools: readonly Tool[] = [
   defineTool({
     name: "tts_list_audio_formats",
     description:
-      "List the file formats macOS speech can write, or the encodings for one format.",
+      "List the audio containers macOS speech can write, or a container's encodings or valid bit rates.",
     effect: "read",
-    input: z.strictObject({
-      format: z.enum(["aiff", "wav", "caf", "m4a"]).optional(),
-    }),
-    async run({ format }) {
+    input: sayFormatQuery,
+    async run(values) {
       onMac();
-      const args = format
-        ? [
-            `--file-format=${format === "wav" ? "WAVE" : format}`,
-            "--data-format=?",
-          ]
-        : ["--file-format=?"];
-      return { formats: (await spokenText("", args)).trim() };
+      const args = sayFormatArgs(values);
+      if (values.list !== "bit-rates") {
+        return { formats: (await spokenText("", args)).trim() };
+      }
+      // say queries bit rates for an output file, as in the system manual.
+      const folder = await mkdtemp(join(tmpdir(), "agent-tools-tts-"));
+      try {
+        const path = join(folder, `speech.${values.format}`);
+        return {
+          bitRates: (
+            await spokenText("", [
+              ...args,
+              `--output-file=${path}`,
+              "--input-file=-",
+            ])
+          ).trim(),
+        };
+      } finally {
+        await rm(folder, { recursive: true });
+      }
     },
   }),
   defineTool({
@@ -240,27 +257,22 @@ export const ttsExtraTools: readonly Tool[] = [
     effect: "read",
     returnsFile: true,
     privateInputs: ["text"],
-    input: speech.extend({
-      format: z.enum(["aiff", "wav", "caf", "m4a"]).default("wav"),
-      sampleRate: z
-        .int()
-        .min(8000)
-        .max(192000)
-        .optional()
-        .describe("Sample rate in Hz on macOS."),
-      channels: z
-        .int()
-        .min(1)
-        .max(2)
-        .optional()
-        .describe("Channel count on macOS."),
-    }),
+    input: speech.extend(sayOutputSettings),
     run(values) {
-      const { text, format, sampleRate, channels } = values;
-      if (!isMac && (format !== "wav" || sampleRate || channels)) {
+      const { text, format, sampleRate, channels, encoding, bitRate, quality } =
+        values;
+      if (
+        !isMac &&
+        (format !== "wav" ||
+          sampleRate ||
+          channels ||
+          encoding ||
+          bitRate ||
+          quality !== undefined)
+      ) {
         throw new ToolError(
           "invalid_input",
-          "On Linux this tool supports WAV at the engine's sample rate and channel count.",
+          "On Linux this tool supports WAV with the engine's default audio settings.",
         );
       }
       const args = (path: string) =>
@@ -268,8 +280,7 @@ export const ttsExtraTools: readonly Tool[] = [
           ? [
               ...macArgs(values),
               `--output-file=${path}`,
-              ...(sampleRate ? [`--data-format=@${sampleRate}`] : []),
-              ...(channels ? [`--channels=${channels}`] : []),
+              ...sayOutputArgs(values),
             ]
           : [...linuxArgs(values), `-w${path}`];
       return render(

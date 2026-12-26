@@ -138,6 +138,8 @@ export interface Tool {
   readonly onCallingMachine?: true;
   /** On Ask, the owner approves the captured output before the CLI can show it. */
   readonly approvesLocalOutput?: true;
+  /** Describes the local state to verify immediately before executing an approved change. */
+  localChangePreview?(input: unknown): Promise<string>;
   readonly name: string;
   readonly title: string | undefined;
   readonly description: string;

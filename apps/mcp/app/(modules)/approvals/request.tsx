@@ -315,7 +315,7 @@ function Setting({
 }
 
 const previewTitle = ({ tool }: FoundTool) =>
-  tool.onCallingMachine && !tool.approvesLocalOutput
+  tool.onCallingMachine && !tool.approvesLocalOutput && !tool.localChangePreview
     ? "Where it runs"
     : tool.effect === "read"
       ? "What the agent gets"
