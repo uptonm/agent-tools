@@ -223,7 +223,7 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
   const going = { state: "works", heardAt: now, toldAt: null } as const;
-  if (!(await changeRun(run, ["asks"], { ...going, lastWords: null }, waits))) {
+  if (!(await changeRun(run, ["asks"], { ...going, lastWords: null }, run))) {
     return;
   }
   try {
