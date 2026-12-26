@@ -70,6 +70,8 @@ export interface WorkerModel {
   readonly name: string;
   /** Whose it is where it runs, such as "Claude". Two of them can have a model with the same name. */
   readonly provider: string;
+  /** The provider's driver when it differs from the ID in the model. */
+  readonly providerDriver?: string;
   /** How hard it can think, from the least to the most, such as "high". Empty when there's no choice. */
   readonly efforts: readonly string[];
 }

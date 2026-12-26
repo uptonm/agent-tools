@@ -1,29 +1,52 @@
 "use client";
 
-import { Button } from "@agent-tools/design-kit";
-import styles from "./task-controls.module.css";
+import { Button, Dialog } from "@agent-tools/design-kit";
+import { type ReactNode, useState } from "react";
+import { useIsPhone } from "../../../design/use-is-phone";
+import styles from "./settings/settings.module.css";
+import controls from "./task-controls.module.css";
 
-/** Scroll the frame alone, so the page header stays in view. */
-export function QueueShortcut() {
+export function QueueShortcut({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const isPhone = useIsPhone();
+  const close = () => setOpen(false);
+
   return (
-    <Button
-      size="sm"
-      icon="settings"
-      variant="ghost"
-      className={styles.shortcut}
-      onClick={() => {
-        const card = document.getElementById("queue-settings");
-        const frame = card?.closest(".scroll");
-        if (!card || !frame) return;
-        const offset =
-          card.getBoundingClientRect().top - frame.getBoundingClientRect().top;
-        const header =
-          Number.parseFloat(getComputedStyle(frame).scrollPaddingTop) || 0;
-        frame.scrollTop += offset - header;
-        card.focus({ preventScroll: true });
-      }}
-    >
-      Queue settings
-    </Button>
+    <>
+      <Button
+        size="sm"
+        icon="settings"
+        variant="ghost"
+        className={`${styles.phoneShortcut} ${controls.shortcut}`}
+        href="/tasks/settings"
+      >
+        Queue settings
+      </Button>
+      <Button
+        size="sm"
+        icon="settings"
+        variant="ghost"
+        className={`${styles.desktopShortcut} ${controls.shortcut}`}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        Queue settings
+      </Button>
+      {open && !isPhone && (
+        <Dialog
+          open
+          title="Queue settings"
+          onClose={close}
+          size="lg"
+          footer={
+            <Button size="sm" variant="primary" onClick={close}>
+              Done
+            </Button>
+          }
+        >
+          {children}
+        </Dialog>
+      )}
+    </>
   );
 }
