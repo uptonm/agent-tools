@@ -234,7 +234,7 @@ function Inbox({
 
 function Evidence() {
   return (
-    <section aria-labelledby="evidence">
+    <section className="decision-support" aria-labelledby="evidence">
       <h2 className="section-label" id="evidence">
         Evidence
       </h2>
@@ -304,8 +304,13 @@ function Decision({
   const original = reply ? reply.original : request.original;
   const task = reply ? reply.task : request.task;
   return (
-    <article className="decision" aria-labelledby="decision-title">
-      <header className="decision-head">
+    <article
+      className="decision approval-detail"
+      aria-labelledby="decision-title"
+    >
+      <header
+        className={`decision-head approval-head ${kinds[request.kind].color}`}
+      >
         <h2 id="decision-title" ref={titleRef} tabIndex={-1}>
           {request.title}
         </h2>
@@ -329,6 +334,30 @@ function Decision({
             </span>
           </div>
         </div>
+        {task && (
+          <div className="task-context-link">
+            <a
+              href={taskPath(task.id)}
+              onClick={(event) => {
+                if (
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.altKey ||
+                  event.shiftKey
+                )
+                  return;
+                event.preventDefault();
+                navigate(taskPath(task.id));
+              }}
+            >
+              {task.id} · Original question and task{" "}
+              <Icon name="arrow-right" size={13} />
+            </a>
+            <span>
+              {reply ? "Sent with the answer" : "Goes with your answer"}
+            </span>
+          </div>
+        )}
       </header>
 
       {reply && (
@@ -337,83 +366,69 @@ function Decision({
           <blockquote>{reply.answer}</blockquote>
         </section>
       )}
-      {task && (
-        <div className="task-context-link">
-          <a
-            href={taskPath(task.id)}
-            onClick={(event) => {
-              if (
-                event.metaKey ||
-                event.ctrlKey ||
-                event.altKey ||
-                event.shiftKey
-              )
-                return;
-              event.preventDefault();
-              navigate(taskPath(task.id));
-            }}
+      <div
+        className={`decision-reading${request.id === "review-address" || request.tool || (!task && original) ? " has-support" : ""}`}
+      >
+        {request.update ? (
+          <InlineAlert tone="neutral" title="Status update">
+            {request.update}
+          </InlineAlert>
+        ) : (
+          <section
+            className="decision-facts"
+            aria-labelledby="decision-details"
           >
-            {task.id} · Original question and task{" "}
-            <Icon name="arrow-right" size={13} />
-          </a>
-          <span>
-            {reply ? "Sent with the answer" : "Goes with your answer"}
-          </span>
-        </div>
-      )}
-      {request.update ? (
-        <InlineAlert tone="neutral" title="Status update">
-          {request.update}
-        </InlineAlert>
-      ) : (
-        <section aria-labelledby="decision-details">
-          <h2 className="section-label" id="decision-details">
-            Decision details
-          </h2>
-          <div className="brief">
-            <dl>
-              <div>
-                <dt>Why</dt>
-                <dd>{request.why}</dd>
-              </div>
-              <div>
-                <dt>Effect</dt>
-                <dd>{request.effect}</dd>
-              </div>
-              <div>
-                <dt>Risk and undo</dt>
-                <dd>{request.risk}</dd>
-              </div>
-              {request.recommendation && (
-                <div className="recommendation">
-                  <dt>Worker’s advice</dt>
-                  <dd>{request.recommendation}</dd>
+            <h2 className="section-label" id="decision-details">
+              Decision details
+            </h2>
+            <div className="brief">
+              <dl>
+                <div>
+                  <dt>Why</dt>
+                  <dd>{request.why}</dd>
                 </div>
-              )}
-            </dl>
-          </div>
-        </section>
-      )}
+                <div>
+                  <dt>Effect</dt>
+                  <dd>{request.effect}</dd>
+                </div>
+                <div>
+                  <dt>Risk and undo</dt>
+                  <dd>{request.risk}</dd>
+                </div>
+                {request.recommendation && (
+                  <div className="recommendation">
+                    <dt>Worker’s advice</dt>
+                    <dd>{request.recommendation}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          </section>
+        )}
 
-      {request.id === "review-address" && <Evidence />}
-      {!task && original && (
-        <section className="original" aria-label="Original request">
-          <h2>
-            {request.kind === "Plan"
-              ? "Tasks in this plan"
-              : "Original question"}
-          </h2>
-          <p>{original}</p>
-        </section>
-      )}
-      {request.tool && (
-        <section aria-labelledby="inputs">
-          <h2 className="section-label" id="inputs">
-            <code>{request.tool.name}</code> · {request.tool.via}
-          </h2>
-          <Code text={request.tool.input} />
-        </section>
-      )}
+        {request.id === "review-address" && <Evidence />}
+        {!task && original && (
+          <section
+            className="original decision-support"
+            aria-label="Original request"
+          >
+            <h2>
+              {request.kind === "Plan"
+                ? "Tasks in this plan"
+                : "Original question"}
+            </h2>
+            <p>{original}</p>
+          </section>
+        )}
+        {request.tool && (
+          <section className="decision-support" aria-labelledby="inputs">
+            <h2 className="section-label" id="inputs">
+              <code>{request.tool.name}</code> · {request.tool.via}
+            </h2>
+            <Code text={request.tool.input} />
+          </section>
+        )}
+      </div>
 
       {request.choices && !reply && (
         <section className="answer" aria-labelledby="answer">
@@ -421,7 +436,10 @@ function Decision({
             <h2 className="section-label" id="answer">
               Your answer
             </h2>
-            <p className="answer-next">Next request opens automatically.</p>
+            <p className="answer-next">
+              <Icon name="arrow-right" size={13} /> Next request opens
+              automatically.
+            </p>
           </div>
           <div className="answer-options">
             {request.choices.map((choice, index) => (
@@ -597,7 +615,9 @@ export function Approvals() {
         sidebar={sidebar}
         header={
           <PageHeader
-            title={taskRequest ? "Task detail" : "Approvals"}
+            title={
+              taskRequest ? "Task detail" : list ? "Requests" : "Approvals"
+            }
             actions={
               <span className="inbox-toggle">
                 <Button
@@ -621,107 +641,109 @@ export function Approvals() {
           />
         }
       >
-        <div className="decision-scroll" key={path}>
-          {notice && (
-            <div className="receipt" role="status">
-              <InlineAlert
-                tone="success"
-                title={
-                  notice.next
-                    ? "Next request opened"
-                    : "All waiting requests answered"
-                }
-                actions={
-                  <Button size="sm" onClick={() => pick(notice.id)}>
-                    View answer
-                  </Button>
-                }
-              >
-                {notice.text}
-              </InlineAlert>
-            </div>
-          )}
-          {scene === "/loading" ? (
-            <div
-              className="decision"
-              role="status"
-              aria-label="Loading approvals"
-            >
-              <SkeletonRows rows={5} />
-            </div>
-          ) : taskRequest?.task ? (
-            <article className="decision task-detail">
-              <header className="decision-head">
-                <a
-                  href={approvalPath(taskRequest.id)}
-                  onClick={(event) => {
-                    if (
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.altKey ||
-                      event.shiftKey
-                    )
-                      return;
-                    event.preventDefault();
-                    pick(taskRequest.id);
-                  }}
+        <div className="approval-workspace">
+          <Inbox
+            {...{ waiting, active, history, updates, pick, selected, replies }}
+            loading={scene === "/loading"}
+            sessionTotal={initialWaiting.length}
+          />
+          <div className="decision-scroll" key={path}>
+            {notice && (
+              <div className="receipt" role="status">
+                <InlineAlert
+                  tone="success"
+                  title={
+                    notice.next
+                      ? "Next request opened"
+                      : "All waiting requests answered"
+                  }
+                  actions={
+                    <Button size="sm" onClick={() => pick(notice.id)}>
+                      View answer
+                    </Button>
+                  }
                 >
-                  <Icon name="chevron-left" size={13} /> Back to approval
-                </a>
-                <div className="decision-meta">
-                  <Chip kind="Task" /> {taskRequest.task.id}
-                </div>
-                <h2 id="decision-title" ref={titleRef} tabIndex={-1}>
-                  {taskRequest.task.title}
-                </h2>
-              </header>
-              <section className="original task-brief">
-                <h2>Task brief</h2>
-                <p>{taskRequest.task.scope}</p>
-                {taskRequest.task.checks && (
-                  <>
-                    <h3>What to verify</h3>
-                    <ul>
-                      {taskRequest.task.checks.map((check) => (
-                        <li key={check}>{check}</li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </section>
-              <section className="original">
-                <h2>Original question</h2>
-                <p>{taskRequest.original}</p>
-              </section>
-              {replies[taskRequest.id] && (
-                <section className="answer-record">
-                  <h2>Answered by {replies[taskRequest.id]?.answeredBy}</h2>
-                  <blockquote>{replies[taskRequest.id]?.answer}</blockquote>
+                  {notice.text}
+                </InlineAlert>
+              </div>
+            )}
+            {scene === "/loading" ? (
+              <div
+                className="decision"
+                role="status"
+                aria-label="Loading approvals"
+              >
+                <SkeletonRows rows={5} />
+              </div>
+            ) : taskRequest?.task ? (
+              <article className="decision task-detail">
+                <header className="decision-head">
+                  <a
+                    href={approvalPath(taskRequest.id)}
+                    onClick={(event) => {
+                      if (
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.altKey ||
+                        event.shiftKey
+                      )
+                        return;
+                      event.preventDefault();
+                      pick(taskRequest.id);
+                    }}
+                  >
+                    <Icon name="chevron-left" size={13} /> Back to approval
+                  </a>
+                  <div className="decision-meta">
+                    <Chip kind="Task" /> {taskRequest.task.id}
+                  </div>
+                  <h2 id="decision-title" ref={titleRef} tabIndex={-1}>
+                    {taskRequest.task.title}
+                  </h2>
+                </header>
+                <section className="original task-brief">
+                  <h2>Task brief</h2>
+                  <p>{taskRequest.task.scope}</p>
+                  {taskRequest.task.checks && (
+                    <>
+                      <h3>What to verify</h3>
+                      <ul>
+                        {taskRequest.task.checks.map((check) => (
+                          <li key={check}>{check}</li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                 </section>
-              )}
-            </article>
-          ) : request ? (
-            <Decision
-              request={request}
-              reply={replies[request.id]}
-              answer={answer}
-              titleRef={titleRef}
-              navigate={navigate}
-            />
-          ) : (
-            <EmptyState icon="inbox" title="Nothing is waiting for you">
-              {notice
-                ? "You’ve answered every waiting request."
-                : "Requests appear here when an agent needs your answer."}
-            </EmptyState>
-          )}
+                <section className="original">
+                  <h2>Original question</h2>
+                  <p>{taskRequest.original}</p>
+                </section>
+                {replies[taskRequest.id] && (
+                  <section className="answer-record">
+                    <h2>Answered by {replies[taskRequest.id]?.answeredBy}</h2>
+                    <blockquote>{replies[taskRequest.id]?.answer}</blockquote>
+                  </section>
+                )}
+              </article>
+            ) : request ? (
+              <Decision
+                request={request}
+                reply={replies[request.id]}
+                answer={answer}
+                titleRef={titleRef}
+                navigate={navigate}
+              />
+            ) : (
+              <EmptyState icon="inbox" title="Nothing is waiting for you">
+                {notice
+                  ? "You’ve answered every waiting request."
+                  : "Requests appear here when an agent needs your answer."}
+              </EmptyState>
+            )}
+          </div>
         </div>
       </AppShell>
-      <Inbox
-        {...{ waiting, active, history, updates, pick, selected, replies }}
-        loading={scene === "/loading"}
-        sessionTotal={initialWaiting.length}
-      />
       <div className="phone-tabs">
         <BottomTabBar
           active="/approvals"
