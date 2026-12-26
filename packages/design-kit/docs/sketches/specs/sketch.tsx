@@ -3,6 +3,7 @@ import {
   Badge,
   BottomSheet,
   BottomTabBar,
+  BrandMark,
   Button,
   Checkbox,
   Dialog,
@@ -11,6 +12,7 @@ import {
   PageHeader,
   SearchField,
   Sidebar,
+  Tabs,
   TextArea,
   TextLink,
 } from "@agent-tools/design-kit";
@@ -30,7 +32,9 @@ import {
   type Doc,
   docs,
   type Proposal,
+  type Provider,
   proposals,
+  publishedFiles,
   sectionsOf,
   snapshotOf,
   sourceOf,
@@ -42,6 +46,50 @@ type Outcome = "accepted" | "sent back" | "pending";
 type Navigate = (place: Place) => void;
 const product = "uptonm/agent-tools";
 const github = `https://github.com/${product}`;
+const usage = { label: "Usage", path: "/usage", icon: "clock" };
+const providerMarks: Record<Provider, string> = {
+  Codex: "codex-color",
+  "Claude Code": "claudecode-color",
+  "Grok Build": "grok",
+};
+
+function Author({ name, provider }: { name?: string; provider?: Provider }) {
+  return (
+    <span className="author">
+      {provider && (
+        <span
+          className={provider === "Grok Build" ? "provider grok" : "provider"}
+          title={provider}
+        >
+          <BrandMark
+            src={`/marks/${providerMarks[provider]}.svg`}
+            name={provider}
+            size={13}
+          />
+        </span>
+      )}
+      <span>{name}</span>
+    </span>
+  );
+}
+
+function Account() {
+  return (
+    <div className="ls-ws account">
+      <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true">
+        <path
+          fill="var(--text-strong)"
+          d="M4 0h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4Z"
+        />
+        <path
+          fill="var(--bg-sidebar)"
+          d="M4 3h2v5H4ZM10 3h2v4h-2ZM6 10h4v1a2 2 0 0 1-4 0Z"
+        />
+      </svg>
+      Agent Tools <Icon name="chevron-down" size={12} color="text-muted" />
+    </div>
+  );
+}
 
 function url(place: Place = {}) {
   const query = new URLSearchParams();
@@ -137,8 +185,10 @@ function Decisions({ waiting, go }: { waiting: Proposal[]; go: Navigate }) {
                 </div>
                 <div className="proposal-details">
                   <div className="proposer">
-                    <Icon name="bot" size={14} />
-                    {proposal.author}
+                    <Author
+                      name={proposal.author}
+                      provider={proposal.provider}
+                    />
                   </div>
                   <div className="proposal-meta">
                     <Ticket id={proposal.task} />
@@ -170,7 +220,7 @@ function Freshness({ doc }: { doc: Doc }) {
   const { stale } = snapshotOf(doc);
   return (
     <span className={stale ? "freshness stale" : "freshness"}>
-      <Icon name={stale ? "clock" : "check"} size={13} />
+      {stale && <Icon name="clock" size={13} />}
       {stale ? "Sync overdue" : "On main"}
     </span>
   );
@@ -180,10 +230,12 @@ function Index({
   visible,
   waiting,
   go,
+  term,
 }: {
   visible: Doc[];
   waiting: Proposal[];
   go: Navigate;
+  term: string;
 }) {
   return (
     <section className="repository-index" aria-label="Spec index">
@@ -215,6 +267,12 @@ function Index({
             <ul>
               {items.map((doc) => {
                 const { latest, stale, checkedAt } = snapshotOf(doc);
+                const sections = sectionsOf(doc);
+                const match =
+                  term &&
+                  sections.find(([title, text]) =>
+                    `${title} ${text}`.toLowerCase().includes(term),
+                  );
                 const hasProposal = waiting.some(
                   ({ doc: id }) => id === doc.id,
                 );
@@ -234,14 +292,22 @@ function Index({
                           Proposal
                         </Link>
                       )}
+                      <span className="spec-purpose">
+                        {match ? `Matches “${match[0]}”` : doc.description}
+                      </span>
                     </div>
                     <span className="spec-sections">
-                      {sectionsOf(doc).length}
+                      {sections.length}
                       <span className="mobile-sections"> sections</span>
                     </span>
                     <span className="changed-meta">
                       <span className="spec-date">{latest?.date}</span>
-                      <span className="spec-author">{latest?.author}</span>
+                      <span className="spec-author">
+                        <Author
+                          name={latest?.author}
+                          provider={latest?.provider}
+                        />
+                      </span>
                     </span>
                     <span
                       className="source-state"
@@ -265,12 +331,22 @@ function Index({
 
 function Home({ waiting, go }: { waiting: Proposal[]; go: Navigate }) {
   const [search, setSearch] = useState("");
+  const [freshness, setFreshness] = useState("all");
   const term = search.trim().toLowerCase();
-  const visible = docs.filter((doc) =>
-    `${doc.title} ${doc.description} ${sourceOf(doc.id)}`
-      .toLowerCase()
-      .includes(term),
-  );
+  const visible = docs.filter((doc) => {
+    const overdue = snapshotOf(doc).stale;
+    const matchesFilter =
+      freshness === "all" || (freshness === "overdue" ? overdue : !overdue);
+    const body = sectionsOf(doc)
+      .map(([title, text]) => `${title} ${text}`)
+      .join(" ");
+    return (
+      matchesFilter &&
+      `${doc.title} ${doc.description} ${sourceOf(doc.id)} ${body}`
+        .toLowerCase()
+        .includes(term)
+    );
+  });
   const overdue = docs.filter((doc) => snapshotOf(doc).stale).length;
   return (
     <div className="spec-home">
@@ -288,30 +364,38 @@ function Home({ waiting, go }: { waiting: Proposal[]; go: Navigate }) {
         </div>
         <div className="home-search">
           <SearchField
-            aria-label="Search specs"
-            placeholder="Find a spec"
+            aria-label="Search spec contents"
+            placeholder="Search spec contents"
             value={search}
             onChange={setSearch}
           />
         </div>
       </header>
       <div className="freshness-strip">
-        <span>
-          <Icon name="check" size={14} />
-          {docs.length - overdue} checked
-        </span>
-        <span className="stale">
-          <Icon name="clock" size={14} />
-          {overdue} overdue
-        </span>
-        <span className="muted">Latest check 12:24 AM</span>
+        <div className="sync-description">
+          <Icon name="branch" size={14} />
+          <p>
+            Checked against GitHub <code>main</code> in the last 24h
+            <span className="muted"> · Last sync 12:24 AM</span>
+          </p>
+        </div>
+        <Tabs
+          label="Filter by source check"
+          value={freshness}
+          onChange={setFreshness}
+          items={[
+            { id: "all", label: "All", count: docs.length },
+            { id: "checked", label: "Checked", count: docs.length - overdue },
+            { id: "overdue", label: "Overdue", count: overdue },
+          ]}
+        />
       </div>
-      {!term && <Decisions waiting={waiting} go={go} />}
+      {!term && freshness === "all" && <Decisions waiting={waiting} go={go} />}
       {visible.length ? (
-        <Index visible={visible} waiting={waiting} go={go} />
+        <Index visible={visible} waiting={waiting} go={go} term={term} />
       ) : (
         <EmptyState title="No matching specs" icon="search">
-          Try a title, path, or topic.
+          Try another term or clear the source filter.
         </EmptyState>
       )}
     </div>
@@ -408,12 +492,17 @@ function Reading({
         <h1>{doc.title}</h1>
         <p className="lede">{doc.description}</p>
         <div className="file-strip">
-          <TextLink external href={`${github}/blob/main/${sourceOf(doc.id)}`}>
-            {sourceOf(doc.id)}
-          </TextLink>
+          {publishedFiles.has(doc.id) ? (
+            <TextLink external href={`${github}/blob/main/${sourceOf(doc.id)}`}>
+              {sourceOf(doc.id)}
+            </TextLink>
+          ) : (
+            <code className="spec-path">{sourceOf(doc.id)}</code>
+          )}
           <Freshness doc={doc} />
-          <span>
-            Changed {latest?.date} · {latest?.author}
+          <span className="changed-by">
+            Changed {latest?.date} ·{" "}
+            <Author name={latest?.author} provider={latest?.provider} />
           </span>
           <span>{sections.length} sections</span>
           <span className={stale ? "stale" : undefined}>
@@ -428,7 +517,7 @@ function Reading({
             <strong>Pending proposal</strong>
             <p>
               {proposal.title} <span aria-hidden="true">·</span>{" "}
-              {proposal.author}
+              <Author name={proposal.author} provider={proposal.provider} />
             </p>
           </div>
           <DiffStats proposal={proposal} />
@@ -452,6 +541,9 @@ function Reading({
               {related.map((other) => (
                 <Link key={other.id} to={{ doc: other.id }} go={go}>
                   {other.title}
+                  <span className="related-date">
+                    {snapshotOf(other).latest?.date}
+                  </span>
                 </Link>
               ))}
             </section>
@@ -460,6 +552,29 @@ function Reading({
             <section className="related">
               <h2>Related work</h2>
               <Ticket id={proposal.task} />
+            </section>
+          )}
+          {history.length > 0 && (
+            <section className="related last-change">
+              <h2>Recent on main</h2>
+              {history.slice(0, 2).map((revision) => (
+                <div className="rail-revision" key={revision.title}>
+                  <p>{revision.title}</p>
+                  <p className="revision-meta">
+                    {revision.date}{" "}
+                    <Author
+                      name={revision.author}
+                      provider={revision.provider}
+                    />
+                    {revision.pr && (
+                      <TextLink external href={`${github}/pull/${revision.pr}`}>
+                        #{revision.pr}
+                      </TextLink>
+                    )}
+                  </p>
+                </div>
+              ))}
+              <a href="#spec-history">See history</a>
             </section>
           )}
         </aside>
@@ -515,7 +630,12 @@ function Reading({
                   <time>{revision.date}</time>
                   <span>
                     <strong>{revision.title}</strong>
-                    <small>{revision.author}</small>
+                    <small>
+                      <Author
+                        name={revision.author}
+                        provider={revision.provider}
+                      />
+                    </small>
                   </span>
                   {revision.pr && (
                     <TextLink external href={`${github}/pull/${revision.pr}`}>
@@ -587,10 +707,7 @@ function Review({
           <Link to={{ doc: doc.id }} go={go}>
             {sourceOf(doc.id)}
           </Link>
-          <span className="identity">
-            <Icon name="bot" size={14} />
-            {proposal.author}
-          </span>
+          <Author name={proposal.author} provider={proposal.provider} />
           <Ticket id={proposal.task} />
           <span>{proposal.time}</span>
           <DiffStats proposal={proposal} />
@@ -631,13 +748,6 @@ function Review({
                 <Changes difference={diff} />
               </section>
             ))}
-            <div className="read-confirm" id="read-diff">
-              <Checkbox
-                label="I read the diff"
-                checked={read}
-                onChange={setRead}
-              />
-            </div>
           </section>
         </article>
         <aside className="review-rail">
@@ -653,16 +763,13 @@ function Review({
             <p className="recommendation">
               <strong>Recommendation</strong> {proposal.recommendation}
             </p>
-            <p className="decision-state" role="status">
-              {canAccept ? (
-                "Ready to accept. The current spec stays on main until the change lands."
-              ) : (
-                <>
-                  <a href="#read-diff">Confirm you read the diff</a> to enable
-                  Accept.
-                </>
-              )}
-            </p>
+            <div className="read-confirm">
+              <Checkbox
+                label="I read the diff"
+                checked={read}
+                onChange={setRead}
+              />
+            </div>
             <Button
               size="md"
               variant={canAccept ? "primary" : "secondary"}
@@ -679,7 +786,12 @@ function Review({
               >
                 Leave pending
               </Button>
-              <Button size="sm" onClick={() => setRespond(true)}>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="arrow-left"
+                onClick={() => setRespond(true)}
+              >
                 Send back
               </Button>
             </div>
@@ -802,19 +914,16 @@ export function Sketch() {
         sidebar={
           <Sidebar
             active="/specs"
-            account={
-              <div className="ls-ws account">
-                <Icon name="file" size={18} />
-                Agent Tools
-              </div>
-            }
+            account={<Account />}
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
-              items: modules.map(({ path, label, icon }) => ({
-                id: path,
-                label,
-                icon,
-              })),
+              items: [...modules, ...(title ? [] : [usage])].map(
+                ({ path, label, icon }) => ({
+                  id: path,
+                  label,
+                  icon,
+                }),
+              ),
             }))}
           />
         }
@@ -872,7 +981,7 @@ export function Sketch() {
         open={more}
         onClose={() => setMore(false)}
         title="More"
-        items={MORE.map(({ path, label, icon }) => ({
+        items={[...MORE, usage].map(({ path, label, icon }) => ({
           label,
           icon,
           checked: path === "/specs",

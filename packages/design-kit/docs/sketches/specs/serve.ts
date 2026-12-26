@@ -33,6 +33,9 @@ const server = Bun.serve({
     const { pathname } = new URL(request.url);
     const asset = assets.get(pathname);
     if (asset) return new Response(asset);
+    if (/^\/marks\/[a-z-]+\.svg$/.test(pathname)) {
+      return new Response(Bun.file(join(here, pathname)));
+    }
     if (pathname === "/kit.css")
       return new Response(Bun.file(join(kit, "kit.css")));
     if (pathname === "/base.css")
