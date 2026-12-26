@@ -1,10 +1,10 @@
 /** OAuth's ID for each permission, and its name in Cloudflare's dashboard. */
 export type Scopes = Readonly<Record<string, string>>;
 
+// The bucket lookup uses the existing workers-r2.read permission.
 export const ARTIFACT_SCOPES = {
-  "account-api-tokens.write": "Account API Tokens Write",
-  "workers-r2-bucket-item.write": "Workers R2 Storage Bucket Item Write",
-  "workers-r2.metadata_read": "Workers R2 Storage Metadata Read",
+  "account-api-tokens.write": "Account API Tokens Edit",
+  "workers-r2-bucket-item.write": "Workers R2 Storage Bucket Item Edit",
 } as const satisfies Scopes;
 
 export const hasArtifactGrant = (grantedScopes?: string) =>
@@ -12,7 +12,9 @@ export const hasArtifactGrant = (grantedScopes?: string) =>
     grantedScopes?.split(" ").includes(scope),
   );
 
-export const ARTIFACT_TOKEN_PERMISSIONS = `To provision artifact storage, add these optional permissions to the Agent Tools OAuth client in Cloudflare: ${Object.values(ARTIFACT_SCOPES).join(", ")}. On the Cloudflare connector page, turn on Artifact token provisioning, reconnect, and approve all three.`;
+export const ARTIFACT_CLIENT_SETUP = `Add ${Object.values(ARTIFACT_SCOPES).join(" and ")} to the Agent Tools OAuth client in Cloudflare. Leave Required off for both.`;
+
+export const ARTIFACT_TOKEN_PERMISSIONS = `${ARTIFACT_CLIENT_SETUP} On the Cloudflare connector page, turn on Artifact token provisioning, save, and reconnect. Approve both scopes and keep Workers R2 Storage Read granted.`;
 
 /** What the tools need. Connect saves nothing when one of these is missing. */
 export const TOOL_SCOPES: Scopes = {

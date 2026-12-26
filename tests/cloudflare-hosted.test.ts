@@ -32,6 +32,9 @@ afterAll(async () => {
 beforeEach(async () => {
   stack.cloudflare.reset();
   await database.query("delete from connections");
+  await database.query(
+    "delete from connector_fields where service = 'cloudflare'",
+  );
   await database.query("delete from activity");
 });
 
@@ -99,6 +102,53 @@ test("a sign-in that this browser didn't start, or that lacks a permission, isn'
     "Cloudflare left out permissions that are needed: DNS Write.",
   );
   expect(await savedConnection()).toBeUndefined();
+});
+
+test("a reconnect refusal shows the OAuth error and requested scope without copying callback text", async () => {
+  const browser = clients.createBrowser(OWNER);
+  const connectorPath = "/connectors/cloudflare";
+  await connect(browser);
+  const previous = await savedConnection();
+  expect(previous).toBeDefined();
+  await browser.submit(connectorPath, 'name="provisionArtifacts"', {
+    provisionArtifacts: "yes",
+  });
+  const page = await clients.pressConnect(
+    browser,
+    "Cloudflare",
+    ">Connect again<",
+  );
+  const scope = "workers-r2-bucket-item.write";
+  expect(page.searchParams.get("scope")?.split(" ")).toContain(scope);
+
+  const clientSecret = stack.cloudflare.app.clientSecret;
+  const privateEmail = "fake-owner@example.test";
+  const unknownScope = "private-account.internal";
+  const description = `Invalid scope '${scope}'. Client secret ${clientSecret}, owner ${privateEmail}, other scope ${unknownScope}.`;
+  const callback = new URL(page.searchParams.get("redirect_uri") ?? "");
+  callback.search = new URLSearchParams({
+    state: page.searchParams.get("state") ?? "",
+    error: "invalid_scope",
+    error_description: description,
+  }).toString();
+  const refused = await follow(browser, callback);
+  expect(refused).toContain(
+    "Cloudflare was not connected (invalid_scope). Check that the OAuth client allows the requested permissions.",
+  );
+  expect(refused).toContain(`Reported scopes: ${scope}.`);
+  for (const privateText of [clientSecret, privateEmail, unknownScope])
+    expect(refused).not.toContain(privateText);
+  expect(await savedConnection()).toEqual(previous);
+
+  const retry = await clients.pressConnect(
+    browser,
+    "Cloudflare",
+    ">Connect again<",
+  );
+  expect(await follow(browser, stack.cloudflare.approve(retry))).toContain(
+    "Cloudflare is connected.",
+  );
+  expect(await savedConnection()).not.toEqual(previous);
 });
 
 /** One call of every tool, as the CLI gets it. */

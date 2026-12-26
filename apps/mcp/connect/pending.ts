@@ -137,10 +137,50 @@ export async function takeWithoutState(
   throw notStartedHere();
 }
 
-/** The one-time code that the service sent. There is none when the user said no. */
-export function takeCode(sent: URLSearchParams, label: string): string {
+const oauthRejections = new Map([
+  [
+    "invalid_scope",
+    "Check that the OAuth client allows the requested permissions.",
+  ],
+  ["invalid_request", "The service rejected the sign-in request."],
+  ["unauthorized_client", "The OAuth client cannot use this sign-in method."],
+  [
+    "unsupported_response_type",
+    "The service does not support this sign-in method.",
+  ],
+  ["server_error", "The service failed during sign-in. Try again."],
+  [
+    "temporarily_unavailable",
+    "The service is temporarily unavailable. Try again.",
+  ],
+]);
+
+/** The one-time code that the service sent, or a safe explanation of the refusal. */
+export function takeCode(
+  sent: URLSearchParams,
+  label: string,
+  requestedScope?: string,
+): string {
   const code = sent.get("code");
   if (code) return code;
+  const error = sent.get("error") ?? "";
+  const explanation = oauthRejections.get(error);
+  if (explanation) {
+    // Free-form callback text can contain credentials. Show only scope IDs from our own request.
+    const description = sent.get("error_description") ?? "";
+    const mentioned = new Set(description.match(/\b[\w-]+(?:\.[\w-]+)+\b/g));
+    const scopes =
+      error === "invalid_scope"
+        ? requestedScope?.split(" ").filter((scope) => mentioned.has(scope))
+        : undefined;
+    const details = scopes?.length
+      ? ` Reported scopes: ${scopes.join(", ")}.`
+      : "";
+    throw new ToolError(
+      "unauthorized",
+      `${label} was not connected (${error}). ${explanation}${details}`,
+    );
+  }
   throw new ToolError(
     "unauthorized",
     `${label} was not connected, because access was not allowed.`,
