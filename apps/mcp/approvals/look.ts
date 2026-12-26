@@ -34,7 +34,8 @@ export async function pausesRequest(
   if (!caller.isPaused) return false;
   if (caller.isGloballyPaused || !caller.isIndividuallyPaused || !workerRunId)
     return true;
-  return !(await workerRunFor(caller.userId, caller.agentId, workerRunId));
+  const run = await workerRunFor(caller.userId, caller.agentId, workerRunId);
+  return !run || run.state === "waits";
 }
 
 /** What still allows a request to run, or undefined when something changed since it was asked. */

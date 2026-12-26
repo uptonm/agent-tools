@@ -9,7 +9,7 @@ import {
 } from "@agent-tools/internal";
 import { logged } from "../calls/log-call";
 import { markOutside } from "../calls/outside-text";
-import { type FoundTool, runTool } from "../calls/run-tool";
+import { type FoundTool, runTool, runWorkerSpec } from "../calls/run-tool";
 import { findAgent } from "../db/agents";
 import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
 import {
@@ -22,6 +22,7 @@ import {
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
 import { isCliPlace } from "../db/sign-ins";
+import { WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { attempt } from "../server/attempt";
 import { note } from "../server/note";
 import { type CallSummary, describeCall } from "./describe-call";
@@ -100,7 +101,7 @@ async function run(
   /** What the owner was shown as the answer. Then the agent gets that, and nothing runs again. */
   shown: unknown,
 ): Promise<Decision> {
-  const { userId, id, tool, input } = request;
+  const { userId, id, tool, input, workerRunId } = request;
   /** Both say for certain that nothing was changed. Any other failure is the end of the request. */
   let undone: ServiceAsks | AnswerOutdated | undefined;
   // It still runs for the agent, by the way that it has in.
@@ -109,7 +110,9 @@ async function run(
     const result = await attempt(async () => {
       if (shown !== undefined) return markOutside(shown);
       try {
-        return await runTool(allowed.caller, allowed, input, answer);
+        return workerRunId && WORKER_SPEC_TOOLS.includes(tool)
+          ? await runWorkerSpec(allowed.caller, allowed, input, workerRunId)
+          : await runTool(allowed.caller, allowed, input, answer);
       } catch (error) {
         if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {
           undone = error;

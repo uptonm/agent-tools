@@ -12,6 +12,7 @@ import {
   type Picked,
   type Run,
   readSettings,
+  START_PENDING,
   waitingFor,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
@@ -51,10 +52,7 @@ async function runOf(
         (await findRun(userId, id, calledBy.agentId)))
       : await findRun(userId, id);
   if (run?.state === "waits") {
-    throw new ToolError(
-      "upstream",
-      "The queue doesn't know yet that you started. Say it again in a few minutes.",
-    );
+    throw new ToolError("upstream", START_PENDING);
   }
   // One that asked may have gone on by itself, or with an answer where it runs.
   if (run?.state !== "works" && run?.state !== "asks") {

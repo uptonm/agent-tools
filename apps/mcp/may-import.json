@@ -46,6 +46,7 @@
     "access",
     "auth",
     "packages/cloudflare/home-box",
+    "queue/tool-names",
     "server",
     "toolboxes"
   ],

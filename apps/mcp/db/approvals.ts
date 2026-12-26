@@ -27,6 +27,7 @@ import {
   type SQLWrapper,
   sql,
 } from "drizzle-orm";
+import { WORKER_RUN_TOOLS, WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { settings } from "../server/settings";
 import { db } from "./client";
 import { activity } from "./schema/activity";
@@ -151,27 +152,36 @@ interface SameRequest {
   readonly isNew?: boolean;
 }
 
+type ComparedCall = Pick<
+  AskedCall,
+  "userId" | "agentId" | "tool" | "input" | "workerRunId"
+>;
+
 /** A request for the same call that the agent has no final answer to yet. */
 async function findSame(
   database: Pick<ReturnType<typeof db>, "select">,
-  call: Pick<
-    AskedCall,
-    "userId" | "agentId" | "tool" | "input" | "workerRunId"
-  >,
+  call: ComparedCall,
   retryWorker = false,
-): Promise<SameRequest | undefined> {
-  const { userId, agentId, workerRunId } = call;
+) {
+  const { userId, agentId, tool, workerRunId } = call;
+  // Queue writes already include the run in the digest, even before workerRunId existed.
+  const comparesRun = WORKER_SPEC_TOOLS.includes(tool);
+  const scope = comparesRun ? workerRunId : undefined;
   const [same] = await database
-    .select({ id: approvals.id, status: approvals.status })
+    .select({
+      id: approvals.id,
+      status: approvals.status,
+      workerRunId: approvals.workerRunId,
+    })
     .from(approvals)
     .where(
       and(
         eq(approvals.userId, userId),
         eq(approvals.agentId, agentId),
         eq(approvals.digest, digestOf(call)),
-        workerRunId
+        scope
           ? or(
-              eq(approvals.workerRunId, workerRunId),
+              eq(approvals.workerRunId, scope),
               retryWorker
                 ? and(
                     isWaiting,
@@ -180,27 +190,54 @@ async function findSame(
                   )
                 : undefined,
             )
-          : isNull(approvals.workerRunId),
+          : comparesRun
+            ? isNull(approvals.workerRunId)
+            : undefined,
         isNull(approvals.fetchedAt),
         gt(approvals.changedAt, ago(HOURS_KEPT, "hours")),
       ),
     )
     .orderBy(
-      workerRunId
-        ? desc(sql<boolean>`${approvals.workerRunId} = ${workerRunId}::uuid`)
-        : desc(approvals.createdAt),
+      ...(scope
+        ? [desc(sql<boolean>`${approvals.workerRunId} = ${scope}::uuid`)]
+        : []),
       desc(approvals.createdAt),
     )
     .limit(1);
   return same;
 }
 
-export const findRequestFor = (
-  call: Pick<
-    AskedCall,
-    "userId" | "agentId" | "tool" | "input" | "workerRunId"
-  >,
-) => findSame(db(), call);
+/** The verified run also lets a paused worker pick up a reply saved before run scoping. */
+async function bindWorkerRun(
+  database: Pick<ReturnType<typeof db>, "update">,
+  call: ComparedCall,
+  same: SameRequest & { workerRunId: string | null },
+) {
+  const { userId, agentId, tool, workerRunId } = call;
+  if (!workerRunId || same.workerRunId === workerRunId) return;
+  const match = WORKER_RUN_TOOLS.includes(tool)
+    ? isNull(approvals.workerRunId)
+    : isWaiting;
+  await database
+    .update(approvals)
+    .set({ workerRunId })
+    .where(
+      and(
+        eq(approvals.id, same.id),
+        match,
+        liveWorkerRun(userId, agentId, workerRunId),
+      ),
+    );
+}
+
+export async function findRequestFor(call: ComparedCall) {
+  const database = db();
+  const same = await findSame(database, call);
+  if (same?.workerRunId === null && WORKER_RUN_TOOLS.includes(call.tool)) {
+    await bindWorkerRun(database, call, same);
+  }
+  return same;
+}
 
 /**
  * Saves a call, or finds the request that it repeats. Undefined when the agent
@@ -240,19 +277,7 @@ export async function saveRequest(
     }
     const same = await findSame(transaction, call, true);
     if (same) {
-      // A still-waiting call can follow the worker's latest live run.
-      if (workerRunId && same.status === "waiting") {
-        await transaction
-          .update(approvals)
-          .set({ workerRunId })
-          .where(
-            and(
-              eq(approvals.id, same.id),
-              isWaiting,
-              liveWorkerRun(userId, agentId, workerRunId),
-            ),
-          );
-      }
+      await bindWorkerRun(transaction, call, same);
       return same;
     }
     const waiting = await transaction.$count(
@@ -486,7 +511,8 @@ export const startRequest = (
     userId,
     id,
     encryptedQuestion,
-  }: Pick<SavedRequest, "userId" | "id" | "encryptedQuestion">,
+    workerRunId,
+  }: Pick<SavedRequest, "userId" | "id" | "encryptedQuestion" | "workerRunId">,
   database?: Pick<ReturnType<typeof db>, "update">,
 ) =>
   move(
@@ -495,6 +521,7 @@ export const startRequest = (
     { status: "running", encryptedQuestion: null },
     and(
       sql`${approvals.encryptedQuestion} is not distinct from ${encryptedQuestion}::text`,
+      sql`${approvals.workerRunId} is not distinct from ${workerRunId ?? null}::uuid`,
       notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
       or(
         notExists(

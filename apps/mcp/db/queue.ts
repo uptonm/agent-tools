@@ -333,25 +333,28 @@ export async function findRun(
   return row && toRun(row);
 }
 
-/** The named live run an agent owns or may claim. */
+export const START_PENDING =
+  "The queue doesn't know yet that you started. Say it again in a few minutes.";
+
+/** The state of the named run an agent owns or may claim. A start may still be unconfirmed. */
 export async function workerRunFor(
   userId: string,
   agentId: string,
   id: string,
-): Promise<string | undefined> {
+) {
   if (!UUID.test(id)) return undefined;
   const [run] = await db()
-    .select({ id: runs.id })
+    .select({ id: runs.id, state: runs.state })
     .from(runs)
     .where(
       and(
         eq(runs.userId, userId),
         eq(runs.id, id),
         or(isNull(runs.agentId), eq(runs.agentId, agentId)),
-        inArray(runs.state, ["works", "asks"]),
+        inArray(runs.state, ["waits", "works", "asks"]),
       ),
     );
-  return run?.id;
+  return run;
 }
 
 /** Saves the first agent that names a run that can still hear from its worker. */
@@ -369,7 +372,9 @@ export async function claimRun(
       and(
         eq(runs.userId, userId),
         eq(runs.id, id),
-        isNull(runs.agentId),
+        activeOnly
+          ? or(isNull(runs.agentId), eq(runs.agentId, agentId))
+          : isNull(runs.agentId),
         inArray(
           runs.state,
           activeOnly ? ["works", "asks"] : ["waits", "works", "asks"],

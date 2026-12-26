@@ -1,5 +1,7 @@
 import { type Tool, type ToolContext, ToolError } from "@agent-tools/internal";
 import { apiNamed } from "../access/api-catalog";
+import type { AgentCaller } from "../auth/caller";
+import { claimRun, START_PENDING, workerRunFor } from "../db/queue";
 import { callOnHomeBox } from "../home-box/call";
 import { titleOf } from "../services/words";
 import { type AnyToolbox, isOwn, ownToolboxes, toolboxes } from "../toolboxes";
@@ -101,4 +103,23 @@ export async function runTool(
           ...(answer && { answer }),
         });
   return markOutside(output);
+}
+
+/** Only a successful spec read can claim a run. Recheck before its answer leaves the server. */
+export async function runWorkerSpec(
+  agent: AgentCaller,
+  found: FoundTool,
+  input: unknown,
+  runId: string,
+): Promise<unknown> {
+  const { userId, agentId } = agent;
+  const run = await workerRunFor(userId, agentId, runId);
+  const unavailable = "This sign-in no longer has that active queue run.";
+  if (!run) throw new ToolError("not_allowed", unavailable);
+  if (run.state === "waits") throw new ToolError("upstream", START_PENDING);
+  const output = await runTool(agent, found, input);
+  if (!(await claimRun(userId, runId, agentId, true))) {
+    throw new ToolError("not_allowed", unavailable);
+  }
+  return output;
 }

@@ -9,14 +9,14 @@ import { AGENTS_ONLY, mayMachineCall } from "../access/machine-tools";
 import { isStopped, mayCall, mayHear, refusalFor } from "../access/may-call";
 import { requestApproval, runUnlessAsked } from "../approvals/request";
 import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
-import { claimRun, workerRunFor } from "../db/queue";
+import { START_PENDING, workerRunFor } from "../db/queue";
 import type { Via } from "../db/schema/activity";
 import { WORKER_RUN_TOOLS, WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { attempt } from "../server/attempt";
 import { heardBy } from "./heard";
 import { knownName, listedTool, logged } from "./log-call";
 import { withReturnedFile } from "./returned-file";
-import { type FoundTool, findTool, runTool } from "./run-tool";
+import { type FoundTool, findTool, runTool, runWorkerSpec } from "./run-tool";
 import {
   type Answered,
   openAnswer,
@@ -109,7 +109,11 @@ export async function callTool(
           await requestApproval(agent, found, values, workerRunId),
         );
       }
-      if (tool.effect === "read") return runTool(agent, found, values);
+      if (tool.effect === "read") {
+        return workerRunId && WORKER_SPEC_TOOLS.includes(name)
+          ? runWorkerSpec(agent, found, values, workerRunId)
+          : runTool(agent, found, values);
+      }
       const ran = await runUnlessAsked(agent, found, values, workerRunId);
       return "output" in ran ? ran.output : waitFor(ran.request);
     }
@@ -140,16 +144,18 @@ export async function callTool(
       }
       const found = await findTool(caller.userId, name);
       const permission = found && mayCall(caller, found.toolbox, found.tool);
-      const workerRunId =
+      const workerRun =
         worker &&
         permission &&
         permission !== "refuse" &&
         typeof run === "string"
-          ? ((isSpecTool
-              ? (await claimRun(worker.userId, run, worker.agentId, true))?.id
-              : undefined) ??
-            (await workerRunFor(worker.userId, worker.agentId, run)))
+          ? await workerRunFor(worker.userId, worker.agentId, run)
           : undefined;
+      if (isStopped(caller) && workerRun?.state === "waits") {
+        throw new ToolError("upstream", START_PENDING);
+      }
+      const workerRunId =
+        workerRun?.state === "waits" ? undefined : workerRun?.id;
       if (isStopped(caller) && !workerRunId) throw notAllowed(caller, name);
       if (!found) throw new ToolError("invalid_input", "No such tool.");
       if (permission === "refuse") {

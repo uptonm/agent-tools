@@ -1127,6 +1127,72 @@ test("pause and the number of workers are checked right before each start", asyn
   expect(jobs()).toEqual([gate, fence, yard].map((each) => each.identifier));
 });
 
+test("a paused CLI worker retries a lost start and finishes after reconciliation", async () => {
+  const task = issue("Fix the gate");
+  pretend.state.losesAnswers = true;
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  expect(run.state).toBe("waits");
+  expect(jobs()).toEqual([task.identifier]);
+
+  const { call, agentId } = await unnamed("ask");
+  await app.changePermissions(OWNER, agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "allow",
+  });
+  await app.setAgentPaused(OWNER, agentId, true);
+  const add = {
+    run: run.id,
+    title: "Oil the hinge",
+    description: "It squeaks.",
+  };
+  for (const [tool, input] of [
+    ["specs_list_specs", { run: run.id }],
+    ["specs_get_spec", { run: run.id, spec: "77/docs/specs/queue.md" }],
+    [REPORT, fine(run.id)],
+    [ADD, add],
+  ] as const) {
+    expect(await call(tool, input)).toEqual({
+      ok: false,
+      error: {
+        code: "upstream",
+        message:
+          "The queue doesn't know yet that you started. Say it again in a few minutes.",
+      },
+    });
+  }
+  expect(errorOf(await call("specs_list_specs", { run: randomUUID() }))).toBe(
+    "not_allowed",
+  );
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    agentId: null,
+    state: "waits",
+  });
+
+  pretend.state.losesAnswers = false;
+  await look();
+  expect(jobs()).toEqual([task.identifier]);
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({ state: "works" });
+  ok(await call("specs_list_specs", { run: run.id }));
+  const asked = await call(REPORT, fine(run.id));
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  expect(await approveIt(asked.error.request)).toBe("done");
+  expect(
+    ok(
+      await call(ANSWER_TOOL.name, {
+        request: asked.error.request,
+        run: run.id,
+      }),
+    ),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    agentId,
+    state: "done",
+  });
+  expect((await app.findAgent(OWNER, agentId))?.isPaused).toBe(true);
+});
+
 test("a run's ID for the runner only comes from the queue's own table", async () => {
   const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
   expect(await startPlan()).toBe("done");
@@ -2956,7 +3022,7 @@ test.each(["claimed", "ended"] as const)(
       status: "waiting",
     });
     expect(await app.findRun(OWNER, b.id)).toMatchObject({
-      agentId: worker.agentId,
+      agentId: null,
     });
     ok(await worker.call(REPORT, waitsFor(b.id, request)));
 
@@ -3002,6 +3068,163 @@ test.each(["claimed", "ended"] as const)(
     expect((await app.findAgent(OWNER, worker.agentId))?.isPaused).toBe(true);
   },
 );
+
+test("a rejected spec read and a denied spec request leave the run unclaimed", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const worker = await unnamed();
+  await app.setAgentPaused(OWNER, worker.agentId, true);
+  await app.changePermissions(OWNER, worker.agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "allow",
+  });
+  expect(errorOf(await worker.call("specs_get_spec", { run }))).toBe(
+    "invalid_input",
+  );
+  expect(
+    errorOf(
+      await worker.call("specs_get_spec", {
+        run,
+        spec: "77/docs/specs/missing.md",
+      }),
+    ),
+  ).toBe("not_found");
+  expect(await app.findRun(OWNER, run)).toMatchObject({ agentId: null });
+
+  await app.changePermissions(OWNER, worker.agentId, {
+    part: "specs",
+    column: "reads",
+    setting: "ask",
+  });
+  const asked = await worker.call("specs_list_specs", { run });
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  expect(await app.readRequest(OWNER, asked.error.request)).toMatchObject({
+    workerRunId: run,
+  });
+  expect(await app.findRun(OWNER, run)).toMatchObject({ agentId: null });
+  expect(await app.requests.deny(OWNER, asked.error.request)).toMatchObject({
+    status: "denied",
+  });
+  expect(await app.findRun(OWNER, run)).toMatchObject({ agentId: null });
+  const other = await unnamed();
+  ok(await other.call(REPORT, fine(run)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: other.agentId,
+    state: "done",
+  });
+});
+
+test("only one paused sign-in can get its approved spec for an unclaimed run", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const first = await unnamed();
+  const second = await unnamed();
+  const requests = await Promise.all(
+    [first, second].map(async ({ agentId, call }) => {
+      await app.changePermissions(OWNER, agentId, {
+        part: "specs",
+        column: "reads",
+        setting: "ask",
+      });
+      await app.setAgentPaused(OWNER, agentId, true);
+      const asked = await call("specs_list_specs", { run });
+      if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+      return asked.error.request;
+    }),
+  );
+  const [firstRequest = "", secondRequest = ""] = requests;
+  expect(await app.findRun(OWNER, run)).toMatchObject({ agentId: null });
+  expect(await approveIt(firstRequest)).toBe("done");
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: first.agentId,
+  });
+  expect(
+    ok(await first.call(ANSWER_TOOL.name, { request: firstRequest, run })),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  expect(await approveIt(secondRequest)).toBe("paused");
+  await app.setAgentPaused(OWNER, second.agentId, false);
+  expect(await approveIt(secondRequest)).toBe("done");
+  expect(
+    ok(await second.call(ANSWER_TOOL.name, { request: secondRequest, run })),
+  ).toMatchObject({
+    status: "done",
+    result: { ok: false, error: { code: "not_allowed" } },
+  });
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: first.agentId,
+  });
+});
+
+test("an unfetched task write is only run once across the introduction of worker approvals", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed("ask");
+  const input = { run, title: "Oil the hinge", description: "It squeaks." };
+  const asked = await call(ADD, input);
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  // Migration 0031 leaves existing requests without worker metadata.
+  await database.query(
+    "update approvals set worker_run_id = null where id = $1",
+    [request],
+  );
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(
+    await app.requests.alwaysAllow(OWNER, request, shown?.seen ?? ""),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  expect(issues.filter(({ title }) => title === input.title)).toHaveLength(1);
+
+  await app.setAgentPaused(OWNER, agentId, true);
+  expect(await call(ADD, input)).toMatchObject({
+    ok: false,
+    error: { code: "approval_required", request },
+  });
+  expect(await app.readRequest(OWNER, request)).toMatchObject({
+    workerRunId: run,
+  });
+  expect(ok(await call(ANSWER_TOOL.name, { request, run }))).toMatchObject({
+    status: "done",
+    result: { ok: true },
+  });
+  expect(issues.filter(({ title }) => title === input.title)).toHaveLength(1);
+});
+
+test("an MCP retry can find the unfetched answer to the same CLI task write", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed("ask");
+  const input = { run, title: "Oil the hinge", description: "It squeaks." };
+  const asked = await call(ADD, input);
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(
+    await app.requests.alwaysAllow(OWNER, request, shown?.seen ?? ""),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  expect(await app.readRequest(OWNER, request)).toMatchObject({
+    workerRunId: run,
+  });
+
+  const agent = await app.findAgent(OWNER, agentId);
+  if (!agent) throw new Error("It's disconnected.");
+  expect(
+    await app.callTool(agent, "mcp", ADD, { ...input, ...YES }),
+  ).toMatchObject({
+    ok: false,
+    error: {
+      code: "approval_required",
+      message: expect.stringContaining(request),
+    },
+  });
+  expect(issues.filter(({ title }) => title === input.title)).toHaveLength(1);
+});
 
 test("a run's agent is the only agent that hears anything about it", async () => {
   const task = issue("Fix the gate");
