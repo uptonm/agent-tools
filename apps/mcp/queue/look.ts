@@ -2,11 +2,10 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NotSure, ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
-import { askedOf } from "../approvals/asked";
+import { askedOf, recoverWaitingWorkerRun } from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
-import { recoverWaitingWorkerRun } from "../db/approvals";
 import { readPause } from "../db/pause";
 import {
   type Approved,

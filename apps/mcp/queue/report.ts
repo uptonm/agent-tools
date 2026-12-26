@@ -157,13 +157,13 @@ export async function report(
 ): Promise<string> {
   const { run: id, is, words, pullRequest } = said;
   if (is === "waiting") return waits(context, said);
-  const run = await runOf(context, id);
   if (words === undefined || said.request !== undefined) {
     throw new ToolError(
       "invalid_input",
       "Say it in words, and name a request only when you wait for one.",
     );
   }
+  const run = await runOf(context, id);
   if (run.reads) return verdict(run, { ...said, words });
   const { userId, issueId } = run;
   const { projects } = await readSettings(userId);

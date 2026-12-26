@@ -1,6 +1,8 @@
 import { findAsked, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
 
+export { recoverWaitingWorkerRun } from "../db/approvals";
+
 /** What somebody else than the owner and the agent may know of a request. */
 export interface Asked {
   readonly status: ApprovalStatus;

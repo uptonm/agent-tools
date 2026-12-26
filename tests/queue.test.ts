@@ -3085,6 +3085,9 @@ test("a rejected waiting report leaves another run available to its own worker",
   expect(errorOf(await worker.call(REPORT, waitsFor(b.id, request)))).toBe(
     "not_found",
   );
+  expect(errorOf(await worker.call(REPORT, { ...fine(b.id), request }))).toBe(
+    "invalid_input",
+  );
   expect(await app.findRun(OWNER, b.id)).toMatchObject({
     agentId: null,
     state: "works",
