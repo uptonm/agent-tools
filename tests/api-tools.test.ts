@@ -279,6 +279,9 @@ test("a saved list has no secret and no careful word that the next update would 
   for (const connector of connectors) {
     if (!connector.api) continue;
     const { api } = await connector.api();
+    // The page adds these words itself.
+    for (const { name, note } of api.config.groups)
+      if (note?.includes("No Allow here")) lost.push(`${name} ${note}`);
     for (const call of api.calls) {
       for (const input of call.inputs) {
         if (saysItself.has(connector.service) || !input.secret) continue;
