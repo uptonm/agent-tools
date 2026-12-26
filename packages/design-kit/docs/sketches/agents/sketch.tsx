@@ -1,6 +1,5 @@
 import {
   AppShell,
-  Avatar,
   BottomSheet,
   BottomTabBar,
   Breadcrumb,
@@ -36,6 +35,8 @@ type Agent = {
   state: string;
   signedIn: string;
   preset: string;
+  client: string;
+  changed: string;
 };
 
 const muse: Agent = {
@@ -47,21 +48,27 @@ const muse: Agent = {
   state: "8 min ago",
   signedIn: "Dec 18",
   preset: "Custom",
+  client: "Muse web",
+  changed: "34 min ago · Mike",
 };
 const claude: Agent = {
   id: "claude",
-  name: "Claude",
+  name: "Claude · desktop app",
   provider: "claude",
   origin: "claude.ai",
   returnsTo: "https://claude.ai/api/mcp/auth_callback",
   state: "Yesterday",
   signedIn: "Dec 21",
   preset: "Look only",
+  client: "Desktop app",
+  changed: "Dec 21 · Mike",
 };
 const waiting: Agent = {
   ...claude,
   id: "claude-sign-in",
-  name: "Claude · new sign-in",
+  name: "Claude · web browser",
+  client: "Web browser",
+  changed: "No permission changes yet",
   state: "3 min ago",
   signedIn: "3 min ago",
   preset: "Custom",
@@ -69,13 +76,16 @@ const waiting: Agent = {
 const disconnected: Agent = {
   ...claude,
   id: "claude-old",
-  name: "Claude · previous sign-in",
+  name: "Claude · laptop browser",
+  client: "Laptop browser",
+  signedIn: "Dec 17",
   state: "Disconnected Dec 19",
 };
 const refusal = {
   ...claude,
   id: "claude-failed",
-  name: "Claude · failed sign-in",
+  name: "Claude · mobile browser",
+  client: "Mobile browser",
   clientId: "sample-claude-client",
   state: "Tried Dec 20",
 };
@@ -113,6 +123,9 @@ const settings: Setting[] = ["Allow", "Ask", "Off"];
 const services = [
   {
     name: "Gmail",
+    icon: "mail",
+    total: 29,
+    extraReads: { muse: 6, claude: 0 },
     tools: [
       { name: "Read mail", kind: "Read", muse: "Allow", claude: "Off" },
       { name: "Send mail", kind: "Write", muse: "Ask", claude: "Off" },
@@ -121,6 +134,9 @@ const services = [
   },
   {
     name: "Calendar",
+    icon: "calendar",
+    total: 22,
+    extraReads: { muse: 7, claude: 7 },
     tools: [
       { name: "List events", kind: "Read", muse: "Allow", claude: "Allow" },
       { name: "Create events", kind: "Write", muse: "Ask", claude: "Off" },
@@ -128,6 +144,9 @@ const services = [
   },
   {
     name: "Drive",
+    icon: "drive",
+    total: 37,
+    extraReads: { muse: 11, claude: 11 },
     tools: [
       { name: "Read files", kind: "Read", muse: "Allow", claude: "Allow" },
       { name: "Share files", kind: "Write", muse: "Off", claude: "Off" },
@@ -135,6 +154,9 @@ const services = [
   },
   {
     name: "Linear",
+    icon: "checklist",
+    total: 47,
+    extraReads: { muse: 18, claude: 8 },
     tools: [
       { name: "Read issues", kind: "Read", muse: "Allow", claude: "Allow" },
       { name: "Create issues", kind: "Write", muse: "Allow", claude: "Off" },
@@ -143,6 +165,9 @@ const services = [
   },
   {
     name: "GitHub",
+    icon: "code",
+    total: 57,
+    extraReads: { muse: 0, claude: 0 },
     tools: [
       { name: "Read pull requests", kind: "Read", muse: "Off", claude: "Off" },
       {
@@ -154,8 +179,40 @@ const services = [
     ],
   },
 ] as const;
+type Service = (typeof services)[number];
 type Tool = (typeof services)[number]["tools"][number];
 type Access = (tool: Tool) => Setting;
+type ExtraReads = (service: Service) => number;
+
+function serviceCounts(
+  service: Service,
+  access: Access,
+  extraReads: ExtraReads,
+) {
+  const tools: readonly Tool[] = service.tools;
+  const reads =
+    extraReads(service) +
+    tools.filter((tool) => tool.kind === "Read" && access(tool) === "Allow")
+      .length;
+  const writeAllow = tools.filter(
+    (tool) => tool.kind === "Write" && access(tool) === "Allow",
+  ).length;
+  const ask = tools.filter((tool) => access(tool) === "Ask").length;
+  const writeAsk = tools.filter(
+    (tool) => tool.kind === "Write" && access(tool) === "Ask",
+  ).length;
+  const allow =
+    extraReads(service) +
+    tools.filter((tool) => access(tool) === "Allow").length;
+  return {
+    reads,
+    writeAllow,
+    writeAsk,
+    allow,
+    ask,
+    off: service.total - allow - ask,
+  };
+}
 
 const events = [
   {
@@ -163,35 +220,30 @@ const events = [
     title: "Created a Linear issue",
     context: "Muse · Allowed",
     time: "8 min ago",
-    icon: "checklist",
   },
   {
     agent: "muse",
     title: "Changed Gmail sending to Ask",
     context: "Mike · Permission change",
     time: "34 min ago",
-    icon: "settings",
   },
   {
     agent: "claude",
     title: "Read a calendar",
     context: "Claude · Allowed",
     time: "Yesterday",
-    icon: "calendar",
   },
   {
     agent: "claude",
     title: "Paused Claude",
     context: "Mike · Access change",
     time: "Yesterday",
-    icon: "pause",
   },
   {
     agent: "claude",
     title: "Approved Claude’s sign-in",
     context: "Mike · Sign-in",
     time: "Dec 21",
-    icon: "lock",
   },
 ];
 const linkTo = (id: string) => `#/${id}`;
@@ -276,48 +328,85 @@ function Setup() {
   );
 }
 
+function ProviderMark({
+  provider,
+  size = 32,
+}: {
+  provider: Agent["provider"];
+  size?: number;
+}) {
+  return (
+    <span
+      className={`provider-mark ${provider}`}
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      {provider === "claude" ? (
+        <img src="/claude.svg" alt="" />
+      ) : (
+        <Icon name="compass" size={Math.round(size * 0.66)} />
+      )}
+    </span>
+  );
+}
+
 function Identity({ agent, large }: { agent: Agent; large?: boolean }) {
   return (
     <div className="identity-lockup">
-      {agent.provider === "claude" ? (
-        <span className={`provider-mark ${large ? "large" : ""}`}>
-          <img src="/claude.svg" alt="" />
-        </span>
-      ) : (
-        <Avatar name="Muse" square size={large ? 42 : 32} />
-      )}
+      <ProviderMark provider={agent.provider} size={large ? 42 : 32} />
       <div>
         {large ? (
           <h1>{agent.name}</h1>
         ) : (
           <span className="identity-name">{agent.name}</span>
         )}
-        <span className="origin">{agent.origin} · MCP sign-in</span>
+        <span className="origin">
+          {agent.origin} ·{" "}
+          {agent.id === "claude"
+            ? `Signed in ${agent.signedIn}`
+            : "MCP sign-in"}
+        </span>
       </div>
     </div>
   );
 }
 
-function Posture({ access }: { access: Access }) {
-  const tools = services.flatMap(({ tools }) => [...tools] as Tool[]);
-  const counts = settings.map(
-    (setting) => tools.filter((tool) => access(tool) === setting).length,
+function PostureTrack({ counts }: { counts: readonly number[] }) {
+  return (
+    <div className="posture-track" aria-hidden="true">
+      {settings.map((setting, i) => (
+        <span
+          key={setting}
+          className={setting.toLowerCase()}
+          style={{ flexGrow: counts[i] }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Posture({
+  access,
+  extraReads,
+}: {
+  access: Access;
+  extraReads: ExtraReads;
+}) {
+  const total = services.reduce((sum, service) => sum + service.total, 0);
+  const counts = services.reduce(
+    ([allow, ask, off], service) => {
+      const count = serviceCounts(service, access, extraReads);
+      return [allow + count.allow, ask + count.ask, off + count.off];
+    },
+    [0, 0, 0] as [number, number, number],
   );
   return (
     <div className="posture">
       <div className="posture-heading">
         <span>Tool permissions</span>
-        <span>{tools.length} tools</span>
+        <span>{total} tools</span>
       </div>
-      <div className="posture-track" aria-hidden="true">
-        {settings.map((setting, i) => (
-          <span
-            key={setting}
-            className={setting.toLowerCase()}
-            style={{ flexGrow: counts[i] }}
-          />
-        ))}
-      </div>
+      <PostureTrack counts={counts} />
       <div className="posture-legend">
         {settings.map((setting, i) => (
           <span key={setting}>
@@ -329,11 +418,15 @@ function Posture({ access }: { access: Access }) {
   );
 }
 
-function AccessSummary({ access }: { access: Access }) {
+function AccessSummary({
+  access,
+  extraReads,
+}: {
+  access: Access;
+  extraReads: ExtraReads;
+}) {
   const reads = services
-    .filter(({ tools }) =>
-      tools.some((tool) => tool.kind === "Read" && access(tool) === "Allow"),
-    )
+    .filter((service) => serviceCounts(service, access, extraReads).reads > 0)
     .map(({ name }) => name);
   const writes = (setting: Setting) =>
     services.flatMap(({ name, tools }) =>
@@ -349,16 +442,25 @@ function AccessSummary({ access }: { access: Access }) {
         <dt>Read without asking</dt>
         <dd>{reads.join(", ") || "None"}</dd>
       </div>
-      <div>
-        <dt>Writes ask first</dt>
-        <dd>{askWrites.join(" · ") || "None"}</dd>
-      </div>
-      <div>
-        <dt>Write without asking</dt>
-        <dd className={openWrites.length ? "open-write" : undefined}>
-          {openWrites.join(" · ") || "None"}
-        </dd>
-      </div>
+      {askWrites.length > 0 || openWrites.length > 0 ? (
+        <>
+          <div>
+            <dt>Writes ask first</dt>
+            <dd>{askWrites.join(" · ") || "None"}</dd>
+          </div>
+          <div>
+            <dt>Write without asking</dt>
+            <dd className={openWrites.length ? "open-write" : undefined}>
+              {openWrites.join(" · ") || "None"}
+            </dd>
+          </div>
+        </>
+      ) : (
+        <div>
+          <dt>Writes</dt>
+          <dd>All off</dd>
+        </div>
+      )}
     </dl>
   );
 }
@@ -375,7 +477,10 @@ function Timeline({ agent }: { agent?: Agent }) {
           <ol>
             {shown.map((event) => (
               <li key={event.title}>
-                <Icon name={event.icon} size={14} />
+                <ProviderMark
+                  provider={event.agent === "muse" ? "muse" : "claude"}
+                  size={24}
+                />
                 <div>
                   <strong>{event.title}</strong>
                   <p>{event.context}</p>
@@ -394,29 +499,41 @@ function Timeline({ agent }: { agent?: Agent }) {
 
 function Permissions({
   access,
+  extraReads,
   onChange,
 }: {
   access: Access;
+  extraReads: ExtraReads;
   onChange: (tool: Tool, setting: Setting) => void;
 }) {
   return (
     <section className="service-permissions">
       <h2>Permissions by service</h2>
       <Card flush>
-        {services.map(({ name, tools }) => {
-          const allowed = tools.filter(
-            (tool) => access(tool) === "Allow",
-          ).length;
-          const ask = tools.filter((tool) => access(tool) === "Ask").length;
+        {services.map((service) => {
+          const { name, tools, icon, total } = service;
+          const { reads, writeAllow, writeAsk, allow, ask, off } =
+            serviceCounts(service, access, extraReads);
+          const writePosture = [
+            writeAllow ? `${writeAllow} write Allow` : "",
+            writeAsk ? `${writeAsk} write Ask` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
           return (
             <details key={name} name="agent-services" open={name === "Gmail"}>
               <summary>
                 <Icon name="chevron-right" size={14} />
-                <strong>{name}</strong>
-                <span>
-                  {allowed === 0 && ask === 0
+                <strong className="service-name">
+                  <Icon name={icon} size={14} />
+                  {name}
+                </strong>
+                <span className="service-posture">
+                  {off === total
                     ? "All off"
-                    : `${allowed} Allow · ${ask} Ask · ${tools.length - allowed - ask} Off`}
+                    : `${reads} read Allow · ${writePosture || "Writes off"}`}
+                  <PostureTrack counts={[allow, ask, off]} />
+                  <span>{total} tools</span>
                 </span>
               </summary>
               <ul>
@@ -435,6 +552,10 @@ function Permissions({
                   </li>
                 ))}
               </ul>
+              <p className="subtle service-remaining">
+                {total - tools.length} other tools · {extraReads(service)} read
+                Allow · {total - tools.length - extraReads(service)} Off
+              </p>
             </details>
           );
         })}
@@ -497,6 +618,14 @@ export function Sketch() {
     (tool) =>
       overrides[`${agent.id}/${tool.name}`] ??
       (agent.id === waiting.id ? "Off" : tool[agent.provider]);
+  const extraReadsFor =
+    (agent: Agent): ExtraReads =>
+    (service) => {
+      const presetName = selectedPresets[agent.id];
+      if (presetName === "Standard") return service.extraReads.muse;
+      if (presetName === "Look only") return service.extraReads.claude;
+      return agent.id === waiting.id ? 0 : service.extraReads[agent.provider];
+    };
   function applyPreset(agent: Agent, name: string) {
     setSelectedPresets((current) => ({ ...current, [agent.id]: name }));
     if (name === "Custom") return;
@@ -509,7 +638,6 @@ export function Sketch() {
     setOverrides((current) => ({ ...current, ...Object.fromEntries(entries) }));
   }
   function changeAccess(agent: Agent, tool: Tool, value: Setting) {
-    setSelectedPresets((current) => ({ ...current, [agent.id]: "Custom" }));
     setOverrides((current) => ({
       ...current,
       [`${agent.id}/${tool.name}`]: value,
@@ -591,7 +719,21 @@ export function Sketch() {
             <div className="access-mast">
               <div>
                 <h1>Agent access</h1>
-                <p className="subtle">Sample permissions and activity</p>
+                {!empty && !loading && (
+                  <p className="subtle">
+                    {hasWaiting ? "1 waiting · " : ""}
+                    {
+                      connected.filter((agent) => stateFor(agent) === "Active")
+                        .length
+                    }{" "}
+                    active ·{" "}
+                    {
+                      connected.filter((agent) => stateFor(agent) !== "Active")
+                        .length
+                    }{" "}
+                    paused
+                  </p>
+                )}
               </div>
               <div className="mast-actions">
                 {!empty && !loading && connected.length > 0 && (
@@ -603,8 +745,8 @@ export function Sketch() {
                     {allPaused ? "Resume all agents" : "Pause all agents"}
                   </Button>
                 )}
-                <Button size="sm" icon="settings" href="#/setup">
-                  Setup
+                <Button size="sm" icon="plus" href="#/setup">
+                  Connect
                 </Button>
               </div>
             </div>
@@ -620,8 +762,9 @@ export function Sketch() {
               <>
                 {allPaused && (
                   <InlineAlert tone="warning" title="All agents are paused">
-                    Resume all restores individual pause settings. Running
-                    workers continue and new queue work waits.
+                    Only MCP sign-ins are paused. Resume all restores their
+                    individual settings. T3 workers keep running and taking new
+                    work.
                   </InlineAlert>
                 )}
                 <div className="access-layout">
@@ -634,7 +777,10 @@ export function Sketch() {
                           <span>Signed in {waiting.state}</span>
                         </div>
                         <Identity agent={waiting} />
-                        <p>This sign-in starts with all tools Off.</p>
+                        <p>
+                          This browser starts with all tools Off. Allowing it
+                          leaves the desktop sign-in as it is.
+                        </p>
                         <div className="detail-actions">
                           <Button
                             size="sm"
@@ -664,6 +810,7 @@ export function Sketch() {
                         {connected.map((agent) => {
                           const state = stateFor(agent);
                           const access = accessFor(agent);
+                          const extraReads = extraReadsFor(agent);
                           return (
                             <article className="agent-profile" key={agent.id}>
                               <header>
@@ -676,8 +823,14 @@ export function Sketch() {
                                   {state}
                                 </span>
                               </header>
-                              <AccessSummary access={access} />
-                              <Posture access={access} />
+                              <AccessSummary
+                                access={access}
+                                extraReads={extraReads}
+                              />
+                              <Posture
+                                access={access}
+                                extraReads={extraReads}
+                              />
                               <footer>
                                 <span>Last used · {agent.state}</span>
                                 {pauseButton(agent)}
@@ -696,6 +849,7 @@ export function Sketch() {
                               key={agent.id}
                               id={agent.id}
                               name={agent.name}
+                              access={`Signed in ${agent.signedIn}`}
                               state={
                                 removed.has(agent.id)
                                   ? "Disconnected just now"
@@ -706,6 +860,7 @@ export function Sketch() {
                           <CompactRow
                             id={refusal.id}
                             name={refusal.name}
+                            access="Sign-in failed"
                             state={refusal.state}
                           />
                         </ul>
@@ -726,8 +881,9 @@ export function Sketch() {
                         T3 workers and the CLI on signed-in machines act as you.
                       </p>
                       <p>
-                        Pause all keeps individual settings. Workers already
-                        running continue, and new work waits for Resume all.
+                        Pause all keeps each MCP sign-in’s settings. T3 workers
+                        keep running and picking up new work during either kind
+                        of pause.
                       </p>
                       <div className="machine-links">
                         <span>
@@ -788,14 +944,21 @@ export function Sketch() {
                           Tool calls are blocked while paused.
                         </p>
                       )}
-                      <AccessSummary access={accessFor(activeAgent)} />
-                      <Posture access={accessFor(activeAgent)} />
+                      <AccessSummary
+                        access={accessFor(activeAgent)}
+                        extraReads={extraReadsFor(activeAgent)}
+                      />
+                      <Posture
+                        access={accessFor(activeAgent)}
+                        extraReads={extraReadsFor(activeAgent)}
+                      />
                     </>
                   )}
                 </section>
                 {(permitted || pending) && (
                   <Permissions
                     access={accessFor(activeAgent)}
+                    extraReads={extraReadsFor(activeAgent)}
                     onChange={(tool, value) =>
                       changeAccess(activeAgent, tool, value)
                     }
@@ -806,6 +969,20 @@ export function Sketch() {
                 <Timeline agent={activeAgent} />
                 <section className="connection-facts">
                   <h2>Sign-in details</h2>
+                  <div className="change-fact">
+                    <span>Client</span>
+                    <strong>{activeAgent.client}</strong>
+                  </div>
+                  <div className="change-fact">
+                    <span>Permissions last changed</span>
+                    <strong>
+                      {Object.keys(overrides).some((key) =>
+                        key.startsWith(`${activeAgent.id}/`),
+                      )
+                        ? "Just now · Mike"
+                        : activeAgent.changed}
+                    </strong>
+                  </div>
                   {(permitted || pending) && (
                     <>
                       <div className="preset-picker">
@@ -922,7 +1099,11 @@ export function Sketch() {
         {(preset || route === "new-preset") && (
           <div className="page">
             <h1>{preset?.name ?? "New preset"}</h1>
-            <Permissions access={() => "Off"} onChange={() => {}} />
+            <Permissions
+              access={() => "Off"}
+              extraReads={() => 0}
+              onChange={() => {}}
+            />
           </div>
         )}
       </AppShell>
