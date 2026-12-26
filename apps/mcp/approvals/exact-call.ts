@@ -1,4 +1,3 @@
-import { isUtf8 } from "node:buffer";
 import { soundTypeOf, type Tool } from "@agent-tools/internal";
 import type { SavedRequest } from "../db/approvals";
 import { isFileInput } from "./file-input";
@@ -21,17 +20,6 @@ function fileOf(base64: string) {
 const textOf = (value: unknown): string =>
   typeof value === "string" ? value : JSON.stringify(value);
 
-/** Shorter than this, it's no file. */
-const LEAST_OF_A_FILE = 100;
-
-/** An API's tool takes a file, such as a picture, as a plain text. So only what's in it says that it's one. */
-const isFileText = ({ fromApi }: Tool, value: unknown): value is string =>
-  !!fromApi &&
-  typeof value === "string" &&
-  value.length >= LEAST_OF_A_FILE &&
-  /^[\w+/-]+=*\s*$/.test(value) &&
-  !isUtf8(Buffer.from(value, "base64"));
-
 /** Whoever names a run first can report for it, so another agent never gets to know one. The owner's own page has it. */
 const isRun = ({ name }: Tool, key: string) =>
   name.startsWith("tasks_") && key === "run";
@@ -43,10 +31,11 @@ function givenIn(input: unknown, tool: Tool): [string, unknown][] {
   return Object.entries(given).map(([key, value]) => {
     if (secretInputs?.includes(key)) return [key, secretOf(textOf(value))];
     if (isRun(tool, key)) return [key, hidden("Only the owner sees it.")];
-    if (isFileInput(inputSchema, key) || isFileText(tool, value)) {
+    if (isFileInput(inputSchema, key)) {
       return [key, fileOf(textOf(value))];
     }
-    return [key, value];
+    // A secret can be deep inside the body of an API's call.
+    return [key, tool.inputForApproval?.(key, value, given) ?? value];
   });
 }
 

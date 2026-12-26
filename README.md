@@ -157,7 +157,16 @@ A machine signs in without Clerk. It makes its own token, and the app only saves
 
 Coding agents find it through a short [skill file](apps/cli/skill/SKILL.md) that names the services and points to `--help`. `login` writes it for Claude Code and Codex, if they're on the machine, and `upgrade` keeps it current. `agent-tools skill` writes it again, for an agent you installed later. To opt out, delete the file: `upgrade` doesn't bring it back.
 
-The tab key completes services, tools, flags and fixed values. Add the line for your shell to its settings:
+An agent with its own sign-in, or a machine sign-in that counts as Unnamed, can search the tools it may use, including the ones from a service's API:
+
+```sh
+agent-tools find-tools get albums by ID on Spotify
+agent-tools call-tool spotify_api_get_multiple_albums --input '{"ids":"<album-id>"}'
+```
+
+Use `--input @inputs.json` to read inputs from a file or `--input -` to read stdin. To send a file, name its input, which is marked `base64`, and its path: `--file body=picture.jpg`. Returned files can use `--out <path>` or `--stdout`. If a call needs approval, the CLI prints how to check later with `agent-tools answer <request>`. API tools require an agent whose access the owner can set.
+
+The tab key completes services, tools, flags and fixed values. It also completes the commands `find-tools` and `call-tool` and their flags. Use search for names of API tools. Add the line for your shell to its settings:
 
 | Shell | File                                       | Line                                                   |
 | ----- | ------------------------------------------ | ------------------------------------------------------ |

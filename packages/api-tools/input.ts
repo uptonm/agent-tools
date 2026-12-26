@@ -1,5 +1,9 @@
-import { ToolError } from "@agent-tools/internal";
-import type { ApiInput, ApiInputType } from "@agent-tools/internal/api";
+import { fileInput, ToolError } from "@agent-tools/internal";
+import type {
+  ApiCall,
+  ApiInput,
+  ApiInputType,
+} from "@agent-tools/internal/api";
 import { z } from "zod";
 
 function scalar(type: ApiInputType): z.ZodType {
@@ -19,7 +23,7 @@ function scalar(type: ApiInputType): z.ZodType {
   }
 }
 
-function inputSchema(input: ApiInput): z.ZodType {
+function inputSchema(input: ApiInput, isFile: boolean): z.ZodType {
   const { type, items, choices, minimum, maximum, maximumLength } = input;
   let schema: z.ZodType = scalar(type);
   if (type === "number" || type === "integer") {
@@ -44,14 +48,21 @@ function inputSchema(input: ApiInput): z.ZodType {
       }
     }, "Enter JSON of the type named by this input.");
   }
+  // Then whoever approves it, or reads what waits, gets its size and not its text.
+  if (isFile) schema = fileInput();
   return (input.required ? schema : schema.optional()).describe(
     input.description,
   );
 }
 
-export function schemaOf(inputs: readonly ApiInput[]) {
+export function schemaOf({ inputs, media }: Pick<ApiCall, "inputs" | "media">) {
   return z.object(
-    Object.fromEntries(inputs.map((input) => [input.name, inputSchema(input)])),
+    Object.fromEntries(
+      inputs.map((input) => [
+        input.name,
+        inputSchema(input, media === "image/jpeg" && !!input.whole),
+      ]),
+    ),
   );
 }
 

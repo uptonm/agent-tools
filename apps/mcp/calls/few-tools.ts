@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { type Tool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { AnyToolbox } from "../toolboxes";
 import { findTools } from "./find-tools";
@@ -66,6 +66,7 @@ export function findFor(
   toolboxes: readonly AnyToolbox[],
   input: unknown,
   whyNone: string,
+  describe: (tool: Tool) => object = toMcpTool,
 ) {
   const { data, error } = findInput.safeParse(input);
   if (error) refuse(error);
@@ -79,7 +80,7 @@ export function findFor(
     );
   }
   return {
-    tools: tools.map(toMcpTool),
+    tools: tools.map(describe),
     otherNames: others,
     ...(notShown > 0 && { andMore: notShown }),
   };

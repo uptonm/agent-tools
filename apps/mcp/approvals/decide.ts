@@ -21,6 +21,7 @@ import {
 import { readPause } from "../db/pause";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
+import { isCliPlace } from "../db/sign-ins";
 import { attempt } from "../server/attempt";
 import { note } from "../server/note";
 import { type CallSummary, describeCall } from "./describe-call";
@@ -96,8 +97,9 @@ async function run(
   const { userId, id, tool, input } = request;
   /** Both say for certain that nothing was changed. Any other failure is the end of the request. */
   let undone: ServiceAsks | AnswerOutdated | undefined;
-  // It still runs for the agent, and that has no other way in than MCP.
-  const result = await logged(allowed.caller, "mcp", tool, input, async () => {
+  // It still runs for the agent, by the way that it has in.
+  const via = isCliPlace(request.agentReturnsTo) ? "cli" : "mcp";
+  const result = await logged(allowed.caller, via, tool, input, async () => {
     const result = await attempt(async () => {
       if (shown !== undefined) return markOutside(shown);
       try {

@@ -27,8 +27,8 @@ const whatToRead = z.strictObject({
     .string()
     .trim()
     .min(1)
-    // A spec's has its path in it.
-    .max(1_100)
+    // A spec's has its path in it, and up to nine signs for each letter.
+    .max(10_000)
     .describe("Its id from approvals_list_pending."),
 });
 

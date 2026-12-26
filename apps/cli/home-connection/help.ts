@@ -45,7 +45,8 @@ export const FLAGS: { readonly [name in Command]: readonly Flag[] } = {
 };
 export const textOf = (name: Command) => COMMANDS[name].text;
 
-export const isCommand = (name: string): name is Command => name in COMMANDS;
+export const isCommand = (name: string): name is Command =>
+  Object.hasOwn(COMMANDS, name);
 
 export function usage(name?: Command): string {
   if (!name) {
