@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "sh vercel-bun.sh ci",
-  "buildCommand": "sh vercel-bun.sh ../../scripts/generate.ts --registry-only && sh vercel-bun.sh server/check-clerk.ts && sh vercel-bun.sh notify/check-keys.ts && sh vercel-bun.sh connect/check-apps.ts && sh vercel-bun.sh run build && sh vercel-bun.sh db/migrate.ts",
+  "buildCommand": "sh vercel-bun.sh ../../packages/catalog/generate.ts && sh vercel-bun.sh server/check-clerk.ts && sh vercel-bun.sh notify/check-keys.ts && sh vercel-bun.sh connect/check-apps.ts && sh vercel-bun.sh run build && sh vercel-bun.sh db/migrate.ts",
   "crons": [{ "path": "/api/clock", "schedule": "*/15 * * * *" }]
 }

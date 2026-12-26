@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { generate, type Previous } from "@agent-tools/api-tools/generate";
+import { writeGenerated } from "../packages/catalog/generated-file";
 import type { ApiConfig } from "../packages/internal/api";
 import type { Tool } from "../packages/internal/tool";
-import { writeGenerated } from "./generated-file";
 
 export async function generateApiFiles(
   folder: string,

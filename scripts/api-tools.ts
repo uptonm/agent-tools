@@ -1,6 +1,6 @@
 import { join } from "node:path";
+import { generateRegistry } from "../packages/catalog/generate";
 import { generateApiFiles } from "./api-tool-files";
-import { generateRegistry } from "./connector-registry";
 
 const [service, ...options] = Bun.argv.slice(2);
 const packages = join(import.meta.dir, "..", "packages");

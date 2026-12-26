@@ -80,6 +80,7 @@
         "@agent-tools/graphite": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/tts": "workspace:*",
+        "zod": "4.6.7",
       },
     },
     "packages/cloudflare": {

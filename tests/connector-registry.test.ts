@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { generateRegistry } from "../packages/catalog/generate";
 import { checkGenerated } from "../scripts/check-generated";
-import { generateRegistry } from "../scripts/connector-registry";
 
 const root = join(import.meta.dir, "..");
 
