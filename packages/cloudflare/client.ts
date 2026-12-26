@@ -103,6 +103,8 @@ interface Options {
   signal?: AbortSignal;
   /** The permission that its calls take. */
   needed?: OptionalScope;
+  /** A token verification must send the token only to Cloudflare's API. */
+  redirect?: "error";
 }
 
 /** Such as a time that the plan doesn't keep. */
@@ -118,6 +120,7 @@ export function createCloudflareClient(
     startAgain = "Connect Cloudflare again on the Connectors page",
     signal,
     needed,
+    redirect,
   }: Options = {},
 ): CloudflareClient {
   const headers = { authorization: `Bearer ${token}` };
@@ -173,7 +176,12 @@ export function createCloudflareClient(
 
   return {
     needing: (scope) =>
-      createCloudflareClient(token, { startAgain, signal, needed: scope }),
+      createCloudflareClient(token, {
+        startAgain,
+        signal,
+        needed: scope,
+        redirect,
+      }),
 
     get: (path, result) =>
       requestJson({
@@ -182,6 +190,7 @@ export function createCloudflareClient(
         response: envelopeOf(result),
         effect: "read",
         signal,
+        redirect,
         explain: explainAt(path),
       }),
 

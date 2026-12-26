@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   ARTIFACT_BUCKET,
+  type ArtifactTokenReceipt,
   artifactAccount,
 } from "@agent-tools/cloudflare/artifact-token";
 import { ToolError } from "@agent-tools/internal";
@@ -92,15 +93,15 @@ export async function provisionArtifacts(
     await startProvisioning(attempt);
     // Wake the cleanup job even if the server stops immediately after minting.
     await jobIsDue(artifactCleanup.name, attempt.checkAfter);
-    let createdId: string | undefined;
+    let created: ArtifactTokenReceipt | undefined;
     let safe: { name: (typeof ARTIFACT_VARIABLES)[number]; length: number }[];
     let storing = false;
     try {
-      const { accessKeyId, secretAccessKey } = await cloudflare.create(
+      const { receipt, secretAccessKey } = await cloudflare.create(
         attempt.attemptId,
       );
-      createdId = accessKeyId;
-      await rememberArtifactToken(attempt, createdId);
+      created = receipt;
+      await rememberArtifactToken(attempt, JSON.stringify(receipt));
       if (!secretAccessKey)
         throw new ToolError(
           "upstream",
@@ -108,7 +109,7 @@ export async function provisionArtifacts(
         );
       const values = {
         R2_ACCOUNT_ID: account.accountId,
-        R2_ACCESS_KEY_ID: accessKeyId,
+        R2_ACCESS_KEY_ID: receipt.id,
         R2_SECRET_ACCESS_KEY: secretAccessKey,
         R2_BUCKET: ARTIFACT_BUCKET,
       };
@@ -127,17 +128,17 @@ export async function provisionArtifacts(
     } catch (error) {
       const { cleaned, ambiguity } = await cleanUpArtifactAttempt(
         attempt,
-        createdId ? { id: createdId, revoke: cloudflare.revoke } : undefined,
+        created ? { receipt: created, revoke: cloudflare.revoke } : undefined,
       );
       // After a lost write response, give the providers time to settle and check again.
-      if (cleaned && createdId && !storing) await finishProvisioning(attempt);
+      if (cleaned && created && !storing) await finishProvisioning(attempt);
       const failure =
         error instanceof ToolError
           ? error.message
           : "Artifact provisioning couldn't finish.";
       throw new ToolError(
         "upstream",
-        `${ambiguity ?? failure} ${cleaned && createdId ? "The new token was revoked." : "Cleanup is pending. Agent Tools will check again before any new token can be created."}`,
+        `${ambiguity ?? failure} ${cleaned && created ? "The new token was revoked." : "Cleanup is pending. Agent Tools will check again before any new token can be created."}`,
       );
     }
     await completeProvisioning(attempt);

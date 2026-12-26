@@ -1,5 +1,5 @@
 {
-  "id": "cfcd11e5-7abc-46b9-904b-093fa199b236",
+  "id": "73ecfe9a-b125-41b5-9ef6-bdd02cc56335",
   "prevId": "ed8508ac-e978-4031-853e-0d3143ee32a0",
   "version": "7",
   "dialect": "postgresql",
@@ -682,8 +682,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "encrypted_token_id": {
-          "name": "encrypted_token_id",
+        "encrypted_token_receipt": {
+          "name": "encrypted_token_receipt",
           "type": "text",
           "primaryKey": false,
           "notNull": false

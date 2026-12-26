@@ -65,21 +65,21 @@ export async function startProvisioning(attempt: ProvisioningAttempt) {
 /** Write an empty receipt before using or revoking a new token. */
 export async function rememberArtifactToken(
   attempt: ProvisioningAttempt,
-  tokenId: string,
+  receipt: string,
 ) {
   try {
-    const encryptedTokenId = seal(
+    const encryptedTokenReceipt = seal(
       settings().KEY_ENCRYPTION_KEY,
       tokenLabel(attempt),
-      tokenId,
+      receipt,
     );
     const [saved] = await db()
       .update(artifactProvisioning)
-      .set({ encryptedTokenId })
+      .set({ encryptedTokenReceipt })
       .where(
         and(
           attemptRow(attempt),
-          isNull(artifactProvisioning.encryptedTokenId),
+          isNull(artifactProvisioning.encryptedTokenReceipt),
           eq(artifactProvisioning.verified, false),
           eq(artifactProvisioning.revoked, false),
         ),
@@ -95,19 +95,19 @@ export async function rememberArtifactToken(
   );
 }
 
-export function artifactTokenId(attempt: ProvisioningAttempt) {
-  if (attempt.encryptedTokenId == null) return undefined;
+export function artifactTokenReceiptOf(attempt: ProvisioningAttempt) {
+  if (attempt.encryptedTokenReceipt == null) return undefined;
   return unseal(
     settings().KEY_ENCRYPTION_KEY,
     tokenLabel(attempt),
-    attempt.encryptedTokenId,
+    attempt.encryptedTokenReceipt,
   );
 }
 
 export async function rememberArtifactRevocation(attempt: ProvisioningAttempt) {
   await db()
     .update(artifactProvisioning)
-    .set({ revoked: true })
+    .set({ revoked: true, encryptedTokenReceipt: null })
     .where(attemptRow(attempt));
 }
 
@@ -121,7 +121,7 @@ export async function completeProvisioning(attempt: ProvisioningAttempt) {
   try {
     await db()
       .update(artifactProvisioning)
-      .set({ verified: true })
+      .set({ verified: true, encryptedTokenReceipt: null })
       .where(attemptRow(attempt));
     verifiedSaved = true;
     await finishProvisioning(attempt);

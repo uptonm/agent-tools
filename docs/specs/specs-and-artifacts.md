@@ -136,6 +136,8 @@ The server uses the Cloudflare connector to create one Object Read & Write token
 
 The call refuses if the variables already exist. It revokes the new token if the write fails and removes any variables from that attempt. If a provider's response is lost or a run is interrupted, Agent Tools checks and retries cleanup before another run can create a token. See [Cloudflare setup](../setup.md#provision-artifact-storage).
 
+The server seals a temporary recovery receipt. It uses the original Cloudflare token value to verify that the credential still works before a later deletion, and clears the receipt once the variables are verified or the token is revoked. If the creation reply was lost, recovery can identify the token only by the exact attempt name and the value suffix observed then. That suffix cannot prove whether the token was rolled before it was found, and Cloudflare does not guarantee that suffixes are unique. A changed or missing suffix keeps cleanup pending. A token targeting the same private bucket under another name also keeps cleanup pending if the original ID was never saved.
+
 ### Who may do what
 
 - **The row Artifacts on an agent's page decides,** with Off, Ask or Allow like any other. Reads is for listing and opening them, Writes for saving. Writes starts on Allow. When an agent makes one, it's mostly because you asked for it.

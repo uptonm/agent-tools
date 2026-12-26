@@ -1,8 +1,12 @@
-import { artifactTokenRecovery } from "@agent-tools/cloudflare/artifact-token";
+import {
+  type ArtifactTokenReceipt,
+  artifactTokenReceipt,
+  artifactTokenRecovery,
+} from "@agent-tools/cloudflare/artifact-token";
 import { ToolError } from "@agent-tools/internal";
 import { openArtifactVariables } from "@agent-tools/vercel/artifact-variables";
 import {
-  artifactTokenId,
+  artifactTokenReceiptOf,
   dueProvisioning,
   finishProvisioning,
   holdArtifactProject,
@@ -18,7 +22,7 @@ import { artifactConnectorContext } from "./connector-context";
 export async function cleanUpArtifactAttempt(
   attempt: ProvisioningAttempt,
   created?: {
-    id: string;
+    receipt: ArtifactTokenReceipt;
     revoke(
       id: string,
       mayConfirmAbsence: () => Promise<boolean>,
@@ -34,8 +38,11 @@ export async function cleanUpArtifactAttempt(
     (async () => {
       if (created) {
         // Only this run has the ID from creation. Revoke it even if the journal is unavailable.
-        await rememberArtifactToken(attempt, created.id).catch(() => undefined);
-        await created.revoke(created.id, mayConfirmAbsence);
+        await rememberArtifactToken(
+          attempt,
+          JSON.stringify(created.receipt),
+        ).catch(() => undefined);
+        await created.revoke(created.receipt.id, mayConfirmAbsence);
         await rememberArtifactRevocation(attempt);
         return;
       }
@@ -46,29 +53,31 @@ export async function cleanUpArtifactAttempt(
           "The artifact cleanup attempt changed.",
         );
       if (pending.revoked) return;
-      const savedId = artifactTokenId(pending);
+      const saved = artifactTokenReceiptOf(pending);
       const recovery = await artifactTokenRecovery(
         artifactConnectorContext(userId, "cloudflare"),
         accountId,
       );
-      const tokenId =
-        savedId ?? (await recovery.find(attemptId, mayConfirmAbsence));
-      // Without a token ID the job still has to check for a late creation.
-      if (!tokenId) return;
-      if (!savedId) await rememberArtifactToken(pending, tokenId);
-      const receipt = await readProvisioning(projectId);
-      if (
-        receipt?.attemptId !== attemptId ||
-        receipt.verified ||
-        receipt.revoked ||
-        artifactTokenId(receipt) !== tokenId
-      )
-        throw new ToolError(
-          "internal",
-          "The artifact cleanup receipt changed.",
-        );
-      await recovery.revoke(tokenId, mayConfirmAbsence);
-      await rememberArtifactRevocation(receipt);
+      const token = saved
+        ? artifactTokenReceipt.parse(JSON.parse(saved))
+        : await recovery.find(attemptId, mayConfirmAbsence);
+      if (!token) return;
+      const expected = saved ?? JSON.stringify(token);
+      if (!saved) await rememberArtifactToken(pending, expected);
+      await recovery.revoke(token, mayConfirmAbsence, async () => {
+        const receipt = await readProvisioning(projectId);
+        if (
+          receipt?.attemptId !== attemptId ||
+          receipt.verified ||
+          receipt.revoked ||
+          artifactTokenReceiptOf(receipt) !== expected
+        )
+          throw new ToolError(
+            "internal",
+            "The artifact cleanup receipt changed.",
+          );
+      });
+      await rememberArtifactRevocation(pending);
     })(),
     openArtifactVariables(
       artifactConnectorContext(userId, "vercel"),

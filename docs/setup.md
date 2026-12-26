@@ -586,6 +586,8 @@ For the first two, the server has to know its own address. In the Vercel project
 
 If a run is interrupted, Agent Tools checks for its token and variables and retries cleanup. Keep the Cloudflare sign-in that started the run and keep both connectors' provisioning permissions until cleanup finishes. If a variable already exists, the tool refuses to replace it. Vercel keeps existing Secret values write-only.
 
+If Cloudflare shows that a pending token may have been rolled, or Agent Tools cannot identify the token safely, review the account's tokens in Cloudflare. Once you remove the token that belongs to the interrupted attempt, Agent Tools can confirm its absence and finish cleanup.
+
 ## T3 Code
 
 T3 Code runs your coding agents on a machine of yours. The queue uses this connection to start workers. On **Agents**, open **T3 Code** and pick which API tools each agent may use. They all start Off.
