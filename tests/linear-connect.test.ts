@@ -153,12 +153,12 @@ test("only this browser's own sign-in connects, and Disconnect ends it at Linear
   const forged = new URL(back);
   forged.searchParams.set("state", "A".repeat(43));
   await browser.open(forged.pathname + forged.search);
-  // That used up the sign-in, so the real answer comes too late.
-  await browser.open(back.pathname + back.search);
   expect(await savedConnection()).toBeUndefined();
 
-  await clients.connectLinear(browser);
+  // The forged callback leaves this browser's real sign-in usable.
+  await browser.open(back.pathname + back.search);
   const saved = await savedConnection();
+  expect(saved).toBeDefined();
   const machine = await clients.createSignedInMachine();
   const create = ["create-issue", "--title=Hi", "--team=ENG", "--confirm"];
   expect((await machine.run("linear", ...create)).stderr).toBe("");
