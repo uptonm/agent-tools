@@ -12,6 +12,7 @@ body,
 }
 
 .sketch {
+  --sidebar-width: 192px;
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -58,9 +59,22 @@ body,
   font: var(--text-control);
 }
 .filter .ls-segment {
+  border-radius: var(--radius-10);
   flex-wrap: wrap;
   min-width: 0;
   max-width: 100%;
+}
+
+.filter .ls-segment button,
+.phone-filter .ls-btn,
+.ls-sheet .ft .ls-btn,
+.ls-sheet .shut {
+  border-radius: var(--radius-8);
+}
+
+.ls-sheet .ft .ls-btn {
+  height: var(--touch);
+  font: var(--text-ui-strong);
 }
 
 .day.ls-card > .bd {
@@ -127,6 +141,9 @@ body,
   display: contents;
 }
 .outcome {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
   grid-area: status;
   justify-self: start;
   min-width: 0;
@@ -163,13 +180,6 @@ body,
   align-items: center;
   gap: var(--space-4);
 }
-.source.mcp {
-  color: var(--info-text);
-}
-.source.cli {
-  color: var(--violet);
-}
-
 .call time {
   grid-area: time;
   color: var(--text-muted);
@@ -326,13 +336,19 @@ body,
   }
   .filter-bar {
     gap: var(--space-8);
+    min-height: var(--touch);
   }
-  .filter-bar .ls-field-box {
-    height: var(--touch);
-    min-width: 0;
+  .filter-bar .ls-field-box,
+  .phone-filter .ls-btn {
+    height: 32px;
+    min-height: 32px;
+  }
+  .filter-bar .ls-field-box > input {
+    min-height: var(--touch);
   }
   .phone-filter .ls-btn {
     padding-inline: var(--space-10);
+    font: var(--text-control);
   }
 
   .day-heading,

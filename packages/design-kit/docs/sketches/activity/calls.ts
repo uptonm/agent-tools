@@ -220,6 +220,31 @@ export const days = [
         agentReturnsTo: "https://hermes.example",
         durationMs: 410,
       }),
+      call("triage", "linear_list_issues", 25 * 60, {
+        target: "Support queue",
+        durationMs: 490,
+      }),
+      call("older-release", "github_list_prs", 26 * 60, {
+        target: "example/agent-tools",
+        durationMs: 310,
+      }),
+      call("older-workspace", "linear_list_issues", 27 * 60, {
+        target: "Workspace project",
+        durationMs: 570,
+      }),
+      call("prior-preview", "vercel_redeploy", 28 * 60, {
+        target: "Docs preview",
+        input: { deployment: "docs-preview.example" },
+        durationMs: 2300,
+      }),
+      call("prior-studio", "spotify_pause", 29 * 60, {
+        ...machine,
+        durationMs: 200,
+      }),
+      call("docs-pulls", "github_list_prs", 30 * 60, {
+        target: "example/docs",
+        durationMs: 320,
+      }),
     ],
   },
 ];

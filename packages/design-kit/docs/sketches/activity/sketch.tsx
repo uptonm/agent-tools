@@ -76,8 +76,24 @@ function Outcome({ call }: { call: SampleCall }) {
         : result === "No end yet" || result === "Completion unknown"
           ? "warning"
           : "neutral";
+  const label =
+    call.approval === "denied" && decision
+      ? `${decision} · ${result}`
+      : result === "Call completed" || result === "Answer recorded"
+        ? null
+        : result;
+  const attribution =
+    call.answeredBy && decision
+      ? `${decision} by ${call.answeredBy}`
+      : call.approval === "denied"
+        ? null
+        : decision;
+  if (!label && !attribution) return null;
   return (
-    <Badge tone={tone}>{decision ? `${decision} · ${result}` : result}</Badge>
+    <span className="outcome">
+      {label && <Badge tone={tone}>{label}</Badge>}
+      {attribution && <Badge>{attribution}</Badge>}
+    </span>
   );
 }
 
@@ -110,12 +126,10 @@ function CallLine({ call }: { call: SampleCall }) {
           {call.ago}
         </time>
         <span className="secondary">
-          <span className="outcome">
-            <Outcome call={call} />
-          </span>
+          <Outcome call={call} />
           <span className="metadata">
             {channel && (
-              <span className={`source ${call.via}`}>
+              <span className="source">
                 <Icon name={channel.icon} size={11} />
                 {channel.label}
               </span>
@@ -185,6 +199,15 @@ function CallDetail({ call }: { call: SampleCall }) {
   const inputs = Object.entries(Object(call.input)).filter(
     ([name]) => name !== "confirm",
   );
+  const recent = calls
+    .filter(
+      (other) =>
+        other.id !== call.id &&
+        other.id !== call.related &&
+        actorOf(other) === actorOf(call) &&
+        other.agentReturnsTo === call.agentReturnsTo,
+    )
+    .slice(0, 7);
   return (
     <main className="activity detail">
       <div className="detail-heading">
@@ -291,6 +314,22 @@ function CallDetail({ call }: { call: SampleCall }) {
           </DetailCard>
         </div>
       </div>
+      {recent.length > 0 && (
+        <section aria-labelledby="recent-calls">
+          <Card flush className="day">
+            <div className="day-heading">
+              <h2 id="recent-calls">
+                Recent calls from <bdi>{actorOf(call)}</bdi>
+              </h2>
+            </div>
+            <ul className="calls">
+              {recent.map((other) => (
+                <CallLine key={other.id} call={other} />
+              ))}
+            </ul>
+          </Card>
+        </section>
+      )}
     </main>
   );
 }
@@ -376,7 +415,7 @@ function ActivityList() {
           />
           <div className="phone-filter">
             <Button
-              size="touch"
+              size="md"
               icon="sliders"
               onClick={() => setFilterOpen(true)}
             >
