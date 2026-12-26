@@ -81,7 +81,7 @@ type Asks = typeof RUN_ASKS | typeof READ_TWICE;
  * run first.
  */
 export async function putToOwner(
-  run: Pick<Run, "userId" | "id">,
+  run: Pick<Run, "userId" | "id" | "agentId">,
   from: readonly RunState[],
   kind: Asks,
   words: string,
@@ -89,11 +89,12 @@ export async function putToOwner(
   also?: (transaction: Transaction) => Promise<void>,
   asRead?: RunRead,
 ): Promise<boolean> {
-  const { userId, id } = run;
+  const { userId, id, agentId } = run;
   const asks = {
     state: "asks",
     question: words,
     answer: null,
+    answerAgent: null,
     lastWords: kind,
     workerTurn: { kind: "question" },
   } as const;
@@ -105,7 +106,12 @@ export async function putToOwner(
     async (transaction) => {
       await endQuestions(run, transaction);
       await also?.(transaction);
-      tell = await askIn(transaction, userId, { kind, about: id, notice });
+      tell = await askIn(transaction, userId, {
+        kind,
+        about: id,
+        notice,
+        ...(kind === RUN_ASKS && agentId && { askedBy: { agentId } }),
+      });
     },
     asRead,
   );
@@ -151,6 +157,8 @@ export const OPEN: readonly RunState[] = [
   ...(["waits", "works", "asks", "handoff", "reported", "checkpoint"] as const),
   ...(["read", "merging", "landing", "merged", "reverting"] as const),
 ];
+
+export const RUN_STATES = [...OPEN, "done", "failed", "stopped"] as const;
 
 /**
  * With these, a merge is noted or made, and the run is the queue's to finish:

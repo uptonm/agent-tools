@@ -1,11 +1,19 @@
 import { type Tool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
+import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
+import { maySeeApprovalPreview } from "../approvals/describe-access";
+import {
+  type Description,
+  describeSavedCall,
+} from "../approvals/describe-call";
 import { exactCall, inputsOf } from "../approvals/exact-call";
 import { actionOf, findWaiting, isLate } from "../approvals/look";
 import { findShownTool, titleShown } from "../calls/run-tool";
+import { digestOf } from "../db/sealed-values";
 import { isCliPlace } from "../db/sign-ins";
 import {
   askerOf,
+  delegatedChoices,
   findDecision,
   type LookedUp,
   placeOfKind,
@@ -20,6 +28,7 @@ import {
   openUnaccepted,
   readUnaccepted,
 } from "../repo-texts/unaccepted";
+import { attempt } from "../server/attempt";
 import { ownAddress } from "../server/own-address";
 import { lengthOf } from "../server/time";
 import { beginningOf, changeInShort } from "../texts/in-short";
@@ -30,8 +39,7 @@ import { inOrder, nameOfPlace, type Place, placeFor, placeIn } from "./place";
  * What an agent reads of Approvals, once the owner lets it. It has other
  * agents' words that nobody approved, and that's what the owner allows with it.
  * It only looks, and saves nothing about what waits: `LOOKS` is in every call
- * that would. Nothing here may import what answers something: a test and
- * `may-import.json` hold that, because the owner alone answers.
+ * that would. The answer tool uses the same detail and revision.
  */
 
 /** As many characters of a call as a list has room for. */
@@ -194,7 +202,8 @@ interface Row {
 /**
  * All that waits for the owner, in the order of their page, and then the specs
  * that they haven't accepted. `after` is the place where the page before ended.
- * `without` is a request that isn't in it, because this is the answer to it.
+ * `without` leaves out the request and proposals to answer it. Approving a
+ * snapshot of the list must not change that snapshot by itself.
  */
 export async function listPending(
   userId: string,
@@ -220,7 +229,13 @@ export async function listPending(
     }
     const { request } = each;
     const { id, createdAt: at } = request;
-    if (isLate(request) || id === without) return [];
+    const target: unknown = Object(request.input).id;
+    const answersIt =
+      without !== undefined &&
+      request.tool === DELEGATED_ANSWER_TOOL &&
+      typeof target === "string" &&
+      target.toLowerCase() === without;
+    if (isLate(request) || id === without || answersIt) return [];
     const place = placeFor(0, 0, { id, at });
     const item = async () =>
       requestItem(request, (await findShownTool(request.tool))?.tool);
@@ -289,7 +304,7 @@ async function specInFull(userId: string, id: string) {
   const isMissing =
     (mark !== "deleted" && text === undefined) ||
     (mark !== "new" && approved === undefined);
-  return {
+  const approval = {
     ...specItem(spec, spec),
     spec: {
       ...{ repo: repo.name, path, is: mark },
@@ -297,30 +312,159 @@ async function specInFull(userId: string, id: string) {
       ...(isMissing && { note: NOT_SHOWN }),
     },
   };
+  return {
+    source: "spec" as const,
+    spec,
+    approval,
+    revision: isMissing
+      ? undefined
+      : JSON.stringify([spec.blob, spec.approvedBlob, spec.changedIn]),
+  };
 }
 
 async function inFull(userId: string, id: string) {
   if (!z.uuid().safeParse(id).success) return specInFull(userId, id);
   const found = await findWaiting(userId, id);
   if (found) {
-    const { request, tool } = found;
+    const { request, tool, allowed } = found;
+    const { question } = request;
     return {
-      ...(await requestItem(request, tool)),
-      call: exactCall(request, tool),
+      source: "call" as const,
+      request,
+      allowed,
+      revision: request.revision,
+      approval: {
+        ...(await requestItem(request, tool)),
+        call: exactCall(request, tool),
+        ...(question && {
+          serviceChoices: question.choices.map(
+            ({ value, label, isNo, isLasting }) => ({
+              id: value,
+              label,
+              isNo,
+              isLasting,
+            }),
+          ),
+        }),
+      },
     };
   }
   const decision = await findDecision(userId, id, LOOKS);
   return decision && ["waiting", "stuck"].includes(decision.status)
-    ? { ...(await decisionItem(decision)), ...decisionInFull(decision) }
+    ? {
+        source: "decision" as const,
+        decision,
+        revision: decision.isUnreadable ? undefined : decision.seen,
+        approval: {
+          ...(await decisionItem(decision)),
+          ...decisionInFull(decision),
+          ...(!decision.isUnreadable &&
+            decision.status === "waiting" && {
+              offered: delegatedChoices(decision),
+            }),
+        },
+      }
     : undefined;
 }
 
-/** One of them with all of its words. */
-export async function getApproval(userId: string, id: string) {
-  const approval = await inFull(userId, id);
-  if (approval) return { approval };
-  throw new ToolError(
-    "not_found",
-    "Nothing with this ID waits for the owner. They may have answered it, or its time was over. approvals_list_pending says what waits now.",
+/** The same item and version for a read and for an answer. Time elapsed doesn't change it. */
+export async function approvalToAnswer(userId: string, id: string) {
+  const found = await inFull(userId, id);
+  if (!found) return undefined;
+  const { waitingFor: _, ...exact } = found.approval;
+  const seen =
+    found.revision === undefined
+      ? undefined
+      : digestOf(
+          "delegated-approval",
+          userId,
+          found.revision,
+          JSON.stringify(exact),
+        );
+  return { ...found, exact, seen };
+}
+
+export type ToolApproval = Extract<
+  NonNullable<Awaited<ReturnType<typeof approvalToAnswer>>>,
+  { source: "call" }
+>;
+
+/** Wrap the owner's proof without sending its hash of the unredacted input. */
+export function describedApproval(
+  found: ToolApproval,
+  description: Description,
+) {
+  const { seen: ownerSaw, ...shown } = description;
+  const { aboutLasting } = found.request.question ?? {};
+  return {
+    shown: { ...shown, ...(aboutLasting && { aboutLasting }) },
+    seen: digestOf("delegated-call", found.seen ?? null, ownerSaw),
+  };
+}
+
+export async function describeApproval(found: ToolApproval, depth = 0) {
+  return describedApproval(
+    found,
+    await describeSavedCall(found.request, found.allowed, depth),
   );
+}
+
+/** One of them with all of its words. A preview can itself be an Approvals read on Ask. */
+export async function getApproval(
+  userId: string,
+  id: string,
+  agentId?: string,
+  depth = 0,
+) {
+  const found = await approvalToAnswer(userId, id);
+  if (!found) {
+    throw new ToolError(
+      "not_found",
+      "Nothing with this ID waits for the owner. They may have answered it, or its time was over. approvals_list_pending says what waits now.",
+    );
+  }
+  const { approval, seen } = found;
+  if (
+    found.source !== "call" ||
+    !(await maySeeApprovalPreview(userId, agentId))
+  ) {
+    return { approval: { ...approval, ...(seen && { seen }) } };
+  }
+  const seenToDeny = seen;
+  if (found.request.tool === DELEGATED_ANSWER_TOOL) {
+    return {
+      approval: {
+        ...approval,
+        seenToDeny,
+        previewProblem:
+          "Only the owner can decide a request to answer approvals.",
+      },
+    };
+  }
+  if (depth >= 5) {
+    return {
+      approval: {
+        ...approval,
+        seenToDeny,
+        previewProblem:
+          "This call depends on too many other previews to show here.",
+      },
+    };
+  }
+  let described: ReturnType<typeof describedApproval> | undefined;
+  const looked = await attempt(async () => {
+    described = await describeApproval(found, depth + 1);
+  }, found.request.tool);
+  if (!looked.ok) {
+    const problem = looked.error.message.split(/\r?\n/u, 1)[0];
+    return { approval: { ...approval, seenToDeny, previewProblem: problem } };
+  }
+  return {
+    approval: {
+      ...approval,
+      ...described?.shown,
+      seenToDeny,
+      seen: described?.seen,
+    },
+  };
 }

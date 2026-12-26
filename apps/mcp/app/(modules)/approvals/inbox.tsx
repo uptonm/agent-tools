@@ -3,6 +3,7 @@ import {
   Button,
   CountBadge,
   EmptyState,
+  GroupedList,
   InlineAlert,
   ListRow,
   StatusIndicator,
@@ -12,6 +13,12 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { actionOf } from "../../../approvals/look";
 import { findShownTool, titleShown } from "../../../calls/run-tool";
+import {
+  delegatedActivity,
+  delegatedAnswers,
+  delegatedDecisions,
+  delegatedSpecs,
+} from "../../../db/approval-answers";
 import {
   listEnded,
   listRequests,
@@ -35,6 +42,7 @@ import { OneDecision } from "./decisions/one";
 import type { NotSaved } from "./decisions/outcome";
 import { AnsweredRow, OverRow, WaitingRow } from "./decisions/rows";
 import { OneUnreadable } from "./decisions/unreadable";
+import { DelegatedBy, Delegation } from "./delegation";
 import styles from "./inbox.module.css";
 import { NoNotifications } from "./no-notifications";
 import { type NotRun, outcomeOf } from "./outcome";
@@ -70,11 +78,12 @@ export async function Inbox({
   const decisions = all.flatMap((each) =>
     "decision" in each ? [each.decision] : [],
   );
-  const [unsure, ended, answered, over] = await Promise.all([
+  const [unsure, ended, answered, over, specAnswers] = await Promise.all([
     listRequests(userId, ["running", "unknown"]),
     listEnded(userId),
     listAnswered(userId),
     listOver(userId),
+    delegatedSpecs(userId),
   ]);
   const foundTools = new Map(
     await Promise.all(
@@ -101,6 +110,26 @@ export async function Inbox({
         (await findDecision(userId, id)))
       : undefined;
   if (chosen && !request && !decision) notFound();
+  const history = id ? await delegatedAnswers(userId, id) : [];
+  const last = history[0];
+  const callAnswer =
+    request &&
+    history.find(
+      ({ activityId }) => activityId === request.delegatedActivityId,
+    );
+  const acceptedSpecs = specAnswers.length > 0 && (
+    <GroupedList
+      groups={[
+        {
+          title: "Specs accepted for you",
+          count: specAnswers.length,
+          children: specAnswers.map((answer) => (
+            <Delegation key={answer.activityId} answer={answer} />
+          )),
+        },
+      ]}
+    />
+  );
   if (!request && !decision) {
     return (
       <>
@@ -110,6 +139,7 @@ export async function Inbox({
           <EmptyState icon="inbox" title="Nothing is waiting for you.">
             An agent asks here before it uses what you set to Ask.
           </EmptyState>
+          {acceptedSpecs}
         </div>
       </>
     );
@@ -189,24 +219,56 @@ export async function Inbox({
   ];
   const updates = over.filter((each) => each.status === "recorded");
   const decided = [
-    ...ended.map((each) => ({
-      id: each.id,
-      at: each.changedAt,
-      content: row(each, {
-        subtitle: `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`,
-        trail: each.status === "done" && <HowItWent ending={each.ending} />,
-      }),
-    })),
+    ...ended.map((call) => ({ at: call.changedAt, call })),
     ...over
-      .filter((each) => each.status !== "recorded")
-      .map((each) => ({
-        id: each.id,
-        at: each.changedAt,
-        content: <OverRow decision={each} isChosen={isChosen(each)} />,
-      })),
+      .filter((decision) => decision.status !== "recorded")
+      .map((decision) => ({ at: decision.changedAt, decision })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, MOST_DECIDED);
+  const [byDecision, byActivity] = await Promise.all([
+    delegatedDecisions(
+      userId,
+      decided.flatMap((item) => ("decision" in item ? [item.decision.id] : [])),
+    ),
+    delegatedActivity(
+      userId,
+      decided.flatMap((item) =>
+        "call" in item && item.call.delegatedActivityId
+          ? [item.call.delegatedActivityId]
+          : [],
+      ),
+    ),
+  ]);
+  const subtitleOf = (each: SavedRequest) => {
+    if (!each.delegatedActivityId) {
+      return `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`;
+    }
+    const answer = byActivity.get(each.delegatedActivityId);
+    return answer ? <DelegatedBy answer={answer} /> : "Answered for you";
+  };
+  const decidedRows = decided.map((item) =>
+    "call" in item
+      ? {
+          id: item.call.id,
+          content: row(item.call, {
+            subtitle: subtitleOf(item.call),
+            trail: item.call.status === "done" && (
+              <HowItWent ending={item.call.ending} />
+            ),
+          }),
+        }
+      : {
+          id: item.decision.id,
+          content: (
+            <OverRow
+              decision={item.decision}
+              isChosen={isChosen(item.decision)}
+              delegated={byDecision.get(item.decision.id)}
+            />
+          ),
+        },
+  );
   const receipt =
     justAnswered &&
     ([...unsure, ...ended].some(
@@ -262,11 +324,12 @@ export async function Inbox({
             {decided.length > 0 && (
               <RailGroup
                 title="Decided"
-                rows={decided}
+                rows={decidedRows}
                 selected={id}
                 limit={2}
               />
             )}
+            {acceptedSpecs}
           </div>
           {updates.length > 0 && (
             <div className={styles.updates}>
@@ -300,7 +363,13 @@ export async function Inbox({
               </InlineAlert>
             </div>
           )}
-          {request && <Request {...{ request, notRun, isAlone }} />}
+          {request && (
+            <Request {...{ request, notRun, isAlone }} delegated={callAnswer} />
+          )}
+          {request &&
+            history.map((answer) => (
+              <Delegation key={answer.activityId} answer={answer} />
+            ))}
           {decision &&
             (decision.isUnreadable ? (
               <OneUnreadable {...{ decision, isAlone }} />
@@ -308,6 +377,7 @@ export async function Inbox({
               <OneDecision
                 {...{ decision, notSaved, isAlone }}
                 asker={await askerOf(decision)}
+                delegated={decision.status === "gone" ? undefined : last}
               />
             ))}
         </div>

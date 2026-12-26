@@ -435,7 +435,7 @@ test("an agent's sound file and its call to the house wait for the owner, then g
   const file = sound.toString("base64");
   const notify = await agent.ask("sonos_notify", { room: "Kitchen", file });
   const page = await readPage("/approvals");
-  expect(page).toContain("Nobody looked up what is there now");
+  expect(page).toMatch(/nobody looked up what is there now/i);
   expect(page).toContain("Not shown in full above: File.");
   expect(page).toContain("A file of 201 KB. Its type is mp3.");
   expect(page).not.toContain(file.slice(0, 40));
@@ -490,7 +490,7 @@ test("the owner sees what is there now before a change at home, and approves onl
   const asked = await agent.ask(SWITCH, input);
   const page = await readPage("/approvals");
   expect(visible(page)).toContain("Garden gate (switch.gate) is off now.");
-  expect(page).not.toContain("Nobody looked up what is there now");
+  expect(page).not.toMatch(/nobody looked up what is there now/i);
 
   // Somebody else opened it while the owner was reading.
   setGate("on");

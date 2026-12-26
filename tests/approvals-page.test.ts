@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createAgents } from "./agent";
+import { approvalDelegate } from "./agent-client";
 import { createClients, findForm, visible } from "./clients";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
 import { idOf } from "./fake-cloudflare-data";
@@ -185,6 +186,26 @@ test("the owner says no", async () => {
   expect(await agent.answer(id)).toMatchObject({
     output: { status: "denied" },
   });
+});
+
+test("a mixed-case approval address shows the delegate and exact answer", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const delegate = await approvalDelegate(
+    stack,
+    database,
+    "Approvals URL reviewer",
+  );
+  const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Please" });
+  expect((await delegate(id, "no")).isError).toBeFalsy();
+  const mixed = id.replace(/[a-f]/, (letter) => letter.toUpperCase());
+  expect(mixed).not.toBe(id);
+  const page = visible(await see(owner, `/approvals/${mixed}`));
+  const words = page.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  expect(words).toMatch(/Answered by Approvals URL reviewer for you/);
+  expect(words).not.toContain("Answered by you");
+  expect(words).toContain("The call was denied.");
+  expect(page).toContain(">No<");
 });
 
 test("a successful artifact approval links to Cloudflare to remove the extra grant once cleanup is clear", async () => {
@@ -518,6 +539,33 @@ test("a service's own question comes after Approve, with the service's own answe
   const denied = await press(owner, again, "Don't allow", other);
   expect(denied).toContain("Denied. It didn't run.");
   expect(await statusOf(other)).toBe("denied");
+});
+
+test("a service question credits the agent who approved the call and leaves the next answer open", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["google"]);
+  const delegate = await approvalDelegate(stack, database, "Gmail helper");
+  const id = await agent.ask(SEND, {
+    ...MAIL,
+    subject: "Delegate asked first",
+  });
+  expect((await delegate(id, "yes")).isError).toBeFalsy();
+  const page = await see(owner, `/approvals/${id}`);
+  const words = visible(page).replace(/<[^>]*>/g, "");
+  expect(words).toContain(
+    "Gmail helper approved this for you. Gmail wants your answer as well",
+  );
+  expect(words).not.toContain("You approved this.");
+  expect(await statusOf(id)).toBe("waiting");
+  expect(await agent.answer(id)).toMatchObject({
+    ok: true,
+    output: { status: "waiting" },
+  });
+  expect(buttonsOf(page, id)).toContain("Allow once");
+  expect(await press(owner, visible(page), "Don't allow", id)).toContain(
+    "Denied. It didn't run.",
+  );
+  expect(await statusOf(id)).toBe("denied");
 });
 
 test("Always allow runs this one, and lets that agent use that tool from then on", async () => {

@@ -7,7 +7,12 @@ import {
   ToolError,
 } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
-import { askedOf, recoverWorkerApprovals } from "../approvals/asked";
+import {
+  answerForWorker,
+  askedOf,
+  keepWorkerReceipt,
+  recoverWorkerApprovals,
+} from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
@@ -28,6 +33,7 @@ import {
   endRun,
   findRun,
   finishHandoff,
+  isSending,
   leavePlan,
   listRuns,
   modelsOut,
@@ -42,6 +48,7 @@ import {
   removeRun,
   requestOf,
   saveSettings,
+  sendingRequest,
   stopAndWithdraw,
   stopping,
   waitingFor,
@@ -79,6 +86,7 @@ import {
   OPEN,
   pausedPlans,
   QUIET_WORKER,
+  RUN_STATES,
   refuseStart,
   retireWaitingReader,
   TASKS,
@@ -93,13 +101,15 @@ import {
   couldStart,
   hasCurrentYes,
   isBlocked,
-  NEVER,
   primaryOnly,
   retrySpecWithRun,
   stamp,
+  taskContext,
   textFor,
+  undeliveredApproval,
   versionOf,
   WORKER_RULES,
+  withApprovalContext,
   withWords,
 } from "./text";
 import {
@@ -459,41 +469,104 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
   const asked = await askedOf(userId, request);
   if (asked?.workerRunId && asked.workerRunId !== run.id) return;
   const retry = asked?.retrySpecWithRun && asked.agentId === run.agentId;
-  const text = retry ? retrySpecWithRun(run.id) : answered(asked, request);
+  const delegated = await answerForWorker(userId, asked, run.agentId);
+  const text = retry
+    ? retrySpecWithRun(run.id)
+    : answered(asked, request, delegated);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
+  const sendingAt = new Date(Math.max(now.getTime(), Date.now()));
   const going = {
     state: "works",
-    heardAt: now,
+    heardAt: sendingAt,
     toldAt: null,
+    lastWords: sendingRequest(request),
     workerTurn: sendingAnswer(),
-    lastWords: null,
   } as const;
   if (!(await resumeInPlace(run, going))) {
     return;
   }
+  const claimed = { ...run, ...going };
+  const claim = { workerRun, lastWords: going.lastWords, heardAt: sendingAt };
+  const release = async () => {
+    if (await changeRun(run, RUN_STATES, { lastWords: null }, claim))
+      lookSoon(userId);
+  };
   try {
-    const rules = run.reads ? NEVER : WORKER_RULES;
-    await deliverAnswer({ ...run, ...going }, request, `${text}\n\n${rules}`);
+    if (asked) await keepWorkerReceipt(userId, request);
+    const task = delegated
+      ? await taskContext(run, (id) => findRun(userId, id))
+      : "";
+    if (
+      !(await deliverAnswer(
+        claimed,
+        request,
+        withApprovalContext(text, run, delegated, task, request),
+      ))
+    ) {
+      const { heardAt, toldAt, workerTurn } = run;
+      await changeRun(
+        claimed,
+        ["works"],
+        { state: "asks", lastWords: waits, heardAt, toldAt, workerTurn },
+        claim,
+      );
+      return;
+    }
   } catch (error) {
-    const works = { ...run, ...going };
     if (
       !(error instanceof MachineCordoned) &&
       error instanceof ToolError &&
+      error.code !== "invalid_input" &&
       CLEAR_NO.includes(error.code)
     ) {
       // Its worker is gone for good. A failed try, and after a reader, the next one reads.
-      const report = "Its worker was gone when the owner had answered.";
-      await end(works, run.reads ? "stopped" : "failed", now, { report });
+      const report = undeliveredApproval(asked, delegated);
+      await end(claimed, run.reads ? "stopped" : "failed", now, {
+        report,
+        lastWords: null,
+      });
+      await release();
+      return;
     } else if (!(error instanceof NotSure)) {
       // The next look writes it again. When nobody knows whether it arrived, twice would arrive twice.
-      await changeObservedRun(works, {
-        state: "asks",
-        lastWords: waits,
-        workerTurn: run.workerTurn,
-      });
+      const heardAt = run.heardAt ?? run.startedAt ?? now;
+      const since = Math.max(
+        heardAt.getTime(),
+        asked?.changedAt.getTime() ?? 0,
+      );
+      const tell =
+        !(error instanceof MachineCordoned) &&
+        run.toldAt === null &&
+        now.getTime() - since >= HOUR_MS;
+      const restored = await changeRun(
+        claimed,
+        ["works"],
+        {
+          state: "asks",
+          lastWords: waits,
+          heardAt,
+          toldAt: tell ? now : run.toldAt,
+          workerTurn: run.workerTurn,
+        },
+        claim,
+      );
+      if (restored && tell) {
+        notify(userId, async () => ({
+          title: `Task: ${run.task}`,
+          text: "Its worker couldn't be told the approval outcome.",
+          path: TASKS,
+        }));
+      }
+      if (!restored) await release();
       if (!(error instanceof MachineCordoned)) throw error;
+      return;
     }
+  }
+  try {
+    if (asked) await keepWorkerReceipt(userId, request);
+  } finally {
+    await release();
   }
 }
 
@@ -512,6 +585,7 @@ async function begin(
   now: Date,
 ): Promise<"started" | "waiting" | "passed" | "released"> {
   const before = await endedRuns(userId, issue.id);
+  if (before.some((run) => isSending(run, now))) return "waiting";
   const failed = before.filter(
     ({ state, endedAt }) =>
       state === "failed" && endedAt !== null && endedAt >= yes.approvedAt,
@@ -534,7 +608,11 @@ async function begin(
   );
   const answered =
     left?.version === yes.version && left.answer && left.question
-      ? { question: left.question, answer: left.answer }
+      ? {
+          question: left.question,
+          answer: left.answer,
+          answerAgent: left.answerAgent,
+        }
       : {};
   let specs: Promise<string | undefined> | undefined;
   let inheritedPull: Promise<string | undefined> | undefined;
@@ -603,6 +681,8 @@ async function begin(
         pullRequest ? { ...left, stops: null, pullRequest } : left,
         note,
         labels.routing,
+        yes.approvedBy,
+        yes.retryBy,
       ),
       ...{ version: yes.version, addedBy: yes.addedByRunId },
       ...answered,
@@ -822,6 +902,7 @@ export async function look(userId: string, now: Date): Promise<void> {
     );
   for (const listed of listedRuns) {
     try {
+      if (isSending(listed, now)) continue;
       if (
         listed.agentId &&
         (listed.state === "works" || listed.state === "asks")

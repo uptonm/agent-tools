@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getSpec, listSpecs, searchSpecs } from "./for-agents";
 
 const STATUS =
-  "status says whether the repo still has what they approved: approved, changed (somebody changed the file since then), or deleted (the file is gone). What they approved counts until they accept that.";
+  "status says whether the repo still has the approved text: approved, changed (somebody changed the file since then), or deleted (the file is gone). The approved text counts until a newer version is accepted.";
 
 const repo = z
   .string()
@@ -27,7 +27,7 @@ const run = z
 
 const listSpecsTool = defineTool({
   name: "specs_list_specs",
-  description: `List the specs that the owner approved. A spec is a Markdown file in docs/specs of one of their repos that says what should be true of that system. ${STATUS} note says how many new ones wait for them.`,
+  description: `List the specs that were approved. A spec is a Markdown file in docs/specs of one of the owner's repos that says what should be true of that system. ${STATUS} note says how many new ones wait for the owner.`,
   effect: "read",
   input: z.strictObject({ repo, limit: limitOf(100, 500), run }),
   run: ({ repo, limit }, { userId }) => listSpecs(userId, { repo, limit }),
@@ -35,7 +35,7 @@ const listSpecsTool = defineTool({
 
 const getSpecTool = defineTool({
   name: "specs_get_spec",
-  description: `Read one spec. Build by approvedText: that's what the owner approved last. When your checkout has something else, don't build by that. ${STATUS}`,
+  description: `Read one spec. Build by approvedText: that's the last approved version. When your checkout has something else, don't build by that. ${STATUS}`,
   effect: "read",
   input: z.strictObject({
     run,
@@ -53,7 +53,7 @@ const getSpecTool = defineTool({
 
 const searchSpecsTool = defineTool({
   name: "specs_search_specs",
-  description: `Search the specs that the owner approved, through all of what they approved. Finds the sections that have all of the words. ${STATUS} Read a spec with specs_get_spec before you build by it.`,
+  description: `Search the approved specs for sections that have all of the words. ${STATUS} Read a spec with specs_get_spec before you build by it.`,
   effect: "read",
   input: z.strictObject({
     query: z
@@ -68,7 +68,7 @@ const searchSpecsTool = defineTool({
   run: (input, { userId }) => searchSpecs(userId, input),
 });
 
-/** They only look, and only at what the owner approved. */
+/** They only read approved text. */
 export const specTools: readonly Tool[] = [
   listSpecsTool,
   getSpecTool,

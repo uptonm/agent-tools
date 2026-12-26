@@ -2,6 +2,7 @@ import { EmptyState, GroupedList } from "@agent-tools/design-kit";
 import { headers } from "next/headers";
 import { requireOwner } from "../../../auth/clerk";
 import { listCalls } from "../../../db/activity";
+import { delegatedActivity } from "../../../db/approval-answers";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { dayOf, shortDayOf } from "../../../server/time";
@@ -51,6 +52,13 @@ export default async function Activity({
   const userId = await requireOwner();
   const { via, show } = readChosen(await searchParams);
   const calls = await listCalls(userId, { via, notOf: show && READS });
+  const delegated = await delegatedActivity(
+    userId,
+    calls.flatMap((call) => [
+      call.id,
+      ...(call.delegatedActivityId ? [call.delegatedActivityId] : []),
+    ]),
+  );
   // The host adds it. Without one, a day is one in UTC.
   const timeZone = (await headers()).get("x-vercel-ip-timezone") ?? "UTC";
   const filter = (via || show || calls.length > 0) && (
@@ -75,7 +83,16 @@ export default async function Activity({
                   title,
                   count: group.length,
                   children: group.map((call) => (
-                    <CallRow key={call.id} call={call} />
+                    <CallRow
+                      key={call.id}
+                      call={call}
+                      answered={delegated.get(call.id)}
+                      delegated={
+                        call.delegatedActivityId
+                          ? delegated.get(call.delegatedActivityId)
+                          : undefined
+                      }
+                    />
                   )),
                 }))}
               />

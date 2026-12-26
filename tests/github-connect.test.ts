@@ -246,7 +246,7 @@ test("the CLI and MCP have the tools for specs, with only what the owner approve
     JSON.parse((await machine.run("specs", "list-specs")).stdout);
   expect(await listSpecs()).toMatchObject({
     specs: [],
-    note: "1 spec is new in its repo, and the owner hasn't approved it yet.",
+    note: "1 spec is new in its repo and has yet to be approved.",
   });
   await browser.submit("/specs", ">Accept it<");
   expect(await see("/specs")).not.toContain(">Accept it<");

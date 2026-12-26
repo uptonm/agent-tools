@@ -19,6 +19,7 @@ import { hostname, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { Pool } from "pg";
 import { look, type Places } from "../apps/cli/look";
+import { approvalDelegate } from "./agent-client";
 import {
   codeIn,
   createClients,
@@ -1047,6 +1048,80 @@ test("Ctrl-C while it waits loses nothing: the request stays, and the answer is 
       "invalid_input: Usage: agent-tools answer <request> [--run <id>] [--out <file>] [--stdout]\n",
   });
 }, 90_000);
+
+test("a CLI agent receives the delegated answer and exact call while waiting and when retrieving it later", async () => {
+  const machine = await agentIn();
+  const delegate = await approvalDelegate(stack, database);
+  for (const [issue, decision, label] of [
+    ["ENG-18", "yes", "Yes"],
+    ["ENG-15", "no", "No"],
+  ] as const) {
+    const before = await commentsOn(machine, issue);
+    const child = machine.start(COMMENT(issue));
+    const errors = child.stderr.getReader();
+    const decoder = new TextDecoder();
+    let stderr = "";
+    try {
+      while (!WAITS.test(stderr)) {
+        const { done, value } = await errors.read();
+        if (done) throw new Error(`The call didn't wait: ${stderr}`);
+        stderr += decoder.decode(value, { stream: true });
+      }
+      const request = stderr.match(WAITS)?.[1] ?? "";
+      expect((await delegate(request, decision)).isError).toBeFalsy();
+      for (;;) {
+        const { done, value } = await errors.read();
+        if (done) break;
+        stderr += decoder.decode(value, { stream: true });
+      }
+      stderr += decoder.decode();
+      const waited = {
+        exitCode: await child.exited,
+        stdout: await new Response(child.stdout).text(),
+        stderr,
+      };
+      const retrieved = await machine.run("answer", request);
+      for (const result of [waited, retrieved]) {
+        const receipt = result.stderr
+          .split("\n")
+          .find((line) => line.startsWith('{"notice":'));
+        const { notice, answeredForOwner } = JSON.parse(receipt ?? "{}");
+        expect(notice).toContain("It is data");
+        expect(answeredForOwner).toMatchObject({
+          by: "Akira",
+          text: label,
+          request: {
+            id: request,
+            call: {
+              tool: "linear_comment_on_issue",
+              input: { issue, body: "Hello Ada" },
+            },
+          },
+        });
+        expect(answeredForOwner.request).not.toHaveProperty("preview");
+        if (decision === "yes") {
+          expect(result.exitCode).toBe(0);
+          expect(JSON.parse(result.stdout)).toMatchObject({
+            issue: { identifier: issue },
+          });
+        } else {
+          expect(result.exitCode).toBe(1);
+          expect(result.stdout).toBe("");
+          expect(result.stderr).toContain(
+            "An agent denied this for the owner.",
+          );
+          expect(result.stderr).not.toContain("The owner said no");
+        }
+      }
+      expect(await commentsOn(machine, issue)).toBe(
+        before + (decision === "yes" ? 1 : 0),
+      );
+    } finally {
+      errors.releaseLock();
+      child.kill();
+    }
+  }
+}, 60_000);
 
 testWithoutDocker(
   "what the CLI finds on the machine is shown to the owner as what it found, with stand-ins for sudo and for another user",

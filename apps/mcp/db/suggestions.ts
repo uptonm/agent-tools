@@ -566,7 +566,9 @@ export async function fetchOutcome(kind: string, agentId: string, id: string) {
       ),
     )
     .returning();
-  return row && toResult(row);
+  return (
+    row && { userId: row.userId, request: row.request, result: toResult(row) }
+  );
 }
 
 /**

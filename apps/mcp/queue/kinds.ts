@@ -1,21 +1,22 @@
 import { NotSure } from "@agent-tools/internal";
+import { delegatedAnswers } from "../db/approval-answers";
 import { resumeInPlace } from "../db/cordons";
 import { fleet } from "../db/fleet";
 import { readPause } from "../db/pause";
 import {
   type Approved,
   approvals,
-  approve,
-  changeObservedRun,
   changeRun,
   endedRuns,
   findRun,
+  grantTaskRetry,
   openBuilders,
   type Picked,
   type PoolName,
   type Run,
   readSettings,
   requestOf,
+  SENDING,
   type Stops,
   startPlan as savePlan,
   stopAndWithdraw,
@@ -24,6 +25,7 @@ import {
 import {
   type Asked,
   type DecisionKind,
+  NoLongerWaiting,
   NotAgain,
   NotNow,
   type Shown,
@@ -49,22 +51,30 @@ import {
 import { lookSoon } from "./look";
 import { modelPools } from "./pools";
 import { sentBackWrongs } from "./routing";
-import { MOST_TRIES, ownersMerge, READ_TWICE, RUN_ASKS } from "./runs";
 import {
+  MOST_TRIES,
+  ownersMerge,
+  READ_TWICE,
+  RUN_ASKS,
+  RUN_STATES,
+} from "./runs";
+import {
+  answerer,
   foundByEach,
   NEVER,
   needsApproval,
   primaryOnly,
   readersWords,
   stamp,
+  taskContext,
   taskOf,
   versionOf,
   WORKER_RULES,
+  withOriginalContext,
 } from "./text";
 import { deliverAnswer, sendingAnswer } from "./worker-turn";
 
-// What the queue puts in front of the owner. No tool answers any of them: only
-// the page does, with the owner's own sign-in.
+// What the queue puts in front of the owner or an agent they let answer for them.
 
 const changedSince = (what: string) =>
   new NotAgain(
@@ -304,9 +314,11 @@ export const startPlan: DecisionKind<PlanToStart> = {
     if (!now) return undefined;
     if (now.version !== asked.version) throw changedSince("This plan");
     const { picked, adds, waiting } = now;
+    const [delegated] = await delegatedAnswers(asked.userId, asked.id);
     const texts = waiting.map(({ issue, version, labels }) => ({
       ...{ issueId: issue.id, version, labels },
       plan: picked.id,
+      approvedBy: delegated?.agentName,
     }));
     // In one step, and only while the queue is as they saw it.
     const isSaved = await savePlan(
@@ -327,6 +339,7 @@ export const startPlan: DecisionKind<PlanToStart> = {
 /** What the owner sees of a run that needs them: which task, and what each worker said. */
 export interface RunWords {
   readonly task: string;
+  readonly taskText?: string;
   /** The approval whose answer this worker update followed. */
   readonly approvalId?: string;
   /** In the order of the tries. The words are the worker's, and nobody approved them. */
@@ -355,6 +368,13 @@ async function asking(userId: string, about: string) {
     ? run
     : undefined;
 }
+
+async function askedByWorker({ userId, about }: Asked, agentId: string) {
+  return (await findRun(userId, about))?.agentId === agentId;
+}
+
+const contextOf = (run: Run) =>
+  taskContext(run, (id) => findRun(run.userId, id));
 
 type Asks = typeof RUN_ASKS | typeof READ_TWICE;
 
@@ -393,65 +413,123 @@ async function sendAnswer(
   wrote: string | undefined,
   kind: Asks,
 ) {
-  const run = await asking(userId, about);
-  // Answered before, or over.
-  if (!run?.workerRun) return undefined;
-  if (version !== versionOfQuestion(run) || !isOfKind(run, kind))
-    throw changedSince("What it asks");
+  const run = await findRun(userId, about);
+  if (run?.answerDecisionId === id) return undefined;
+  if (run?.state !== "asks" || !run.workerRun) throw new NoLongerWaiting();
+  if (requestOf(run) !== undefined) throw new NoLongerWaiting();
+  if (version !== versionOfQuestion(run) || !isOfKind(run, kind)) {
+    throw new NoLongerWaiting(changedSince("What it asks").message);
+  }
   if (await readPause(userId)) {
     throw new NotNow(
       "Your agents are paused. The worker gets your answer once they go on.",
     );
   }
+  const [delegated] = await delegatedAnswers(userId, id);
+  // A CLI sign-in can claim an unanswered run after the approval was saved.
+  if (delegated && delegated.agentId === run.agentId) {
+    throw new NotAgain("You can't answer a request you made yourself.", "ours");
+  }
+  const answerAgent = delegated?.agentName;
+  const answer = (delegated ? wrote : wrote?.trim()) ?? "";
+  const context = await contextOf(run);
+  const by = answerer(answerAgent);
+  const said = answer
+    ? `${by} answered:\n\n${answer}`
+    : `${by} read this and wrote no answer. Go on as you think best, or report that it can't be done.`;
+  const isReaders = kind === READ_TWICE;
+  const wrongs = isReaders ? await lastWrongs(run) : [];
+  const firstLine = run.question?.split("\n")[0]?.slice(0, 500);
+  const text = withOriginalContext(
+    [
+      ...(isReaders
+        ? [
+            "A second reader found something wrong with your pull request again. What both readers found is at the end.",
+          ]
+        : []),
+      said,
+      ...(!isReaders
+        ? [
+            `${firstLine ? `This answer is for the question beginning ${JSON.stringify(firstLine)}. ` : ""}The owner has seen nothing you wrote after that question. If anything is still open, send the whole question using the question report.`,
+          ]
+        : []),
+      run.reads ? NEVER : WORKER_RULES,
+      `Task context:\n${context}`,
+    ],
+    isReaders ? readersWords("") : "Original question from this run:\n",
+    wrongs.length ? foundByEach(wrongs) : (run.question ?? ""),
+  );
   const now = new Date();
-  const answer = wrote?.trim() ?? "";
-  const answered = {
+  const going = {
     state: "works",
     heardAt: now,
     toldAt: null,
+    lastWords: SENDING,
     workerTurn: sendingAnswer(),
-    lastWords: null,
-    answer,
   } as const;
-  if (!(await resumeInPlace(run, answered))) {
-    const current = await asking(userId, about);
-    if (!current) return undefined;
-    if (version !== versionOfQuestion(current) || !isOfKind(current, kind)) {
-      throw changedSince("What it asks");
+  if (!(await resumeInPlace(run, going))) {
+    const current = await findRun(userId, about);
+    if (current?.answerDecisionId === id) return undefined;
+    if (
+      current?.state !== "asks" ||
+      requestOf(current) !== undefined ||
+      !isOfKind(current, kind) ||
+      versionOfQuestion(current) !== version
+    ) {
+      throw new NoLongerWaiting(changedSince("What it asks").message);
+    }
+    if (delegated && delegated.agentId === current.agentId) {
+      throw new NotAgain(
+        "You can't answer a request you made yourself.",
+        "ours",
+      );
     }
     throw new NotNow(
       "The worker's machine has no place for it right now. Your answer can be sent when a place opens.",
     );
   }
-  const said = answer
-    ? `The owner answered:\n\n${answer}`
-    : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
+  const claim = {
+    workerRun: run.workerRun,
+    lastWords: going.lastWords,
+    heardAt: now,
+    sealedQuestion: run.sealedQuestion,
+  };
   try {
-    const rules = run.reads ? NEVER : WORKER_RULES;
-    // Approvals showed what both found, so the answer can be about each.
-    const firstLine = run.question?.split("\n")[0]?.slice(0, 500);
-    const question = firstLine
-      ? `This answer is for the question beginning ${JSON.stringify(firstLine)}. `
-      : "";
-    const unseen =
-      "The owner has seen nothing you wrote after that question. If anything is still open, send the whole question using the question report.";
-    const wrongs = kind === READ_TWICE ? await lastWrongs(run) : [];
-    const text =
-      kind === READ_TWICE
-        ? `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${said}\n\n${rules} ${readersWords(wrongs.length ? foundByEach(wrongs) : (run.question ?? ""))}`
-        : `${said}\n\n${question}${unseen}\n\n${rules}`;
-    await deliverAnswer({ ...run, ...answered }, id, text);
+    if (!(await deliverAnswer({ ...run, ...going }, id, text))) {
+      throw new NoLongerWaiting();
+    }
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
-      // As it was, and the owner's page still has the same question. Unless it asked something else meanwhile: then that counts.
-      await changeObservedRun(
-        { ...run, ...answered },
-        { state: "asks", lastWords: run.lastWords, workerTurn: run.workerTurn },
-      );
+      // Restore the same question only if the worker hasn't already gone on.
+      const { lastWords, heardAt, toldAt } = run;
+      const before = {
+        state: "asks",
+        lastWords,
+        heardAt,
+        toldAt,
+        workerTurn: run.workerTurn,
+      } as const;
+      if (!(await changeRun(run, ["works"], before, claim))) {
+        if (await changeRun(run, RUN_STATES, { lastWords: null }, claim))
+          lookSoon(userId);
+        throw new NoLongerWaiting();
+      }
       throw error;
     }
   }
+  // Keep the delivery receipt across reports. A new question replaces the reply.
+  await changeRun(
+    run,
+    RUN_STATES,
+    {
+      lastWords: null,
+      answerDecisionId: id,
+      answer,
+      answerAgent: answerAgent ?? null,
+    },
+    claim,
+  );
   // It has a worker again, so the net looks at it.
   lookSoon(userId);
   return undefined;
@@ -463,6 +541,8 @@ async function sendAnswer(
  * named here, by the ID in our own row.
  */
 export const runAsks: DecisionKind<RunWords> = {
+  askedByAgent: askedByWorker,
+  noWords: "answer",
   keepHistory: true,
   async show({ userId, about }) {
     const run = await asking(userId, about);
@@ -473,6 +553,7 @@ export const runAsks: DecisionKind<RunWords> = {
       version: versionOfQuestion(run),
       details: {
         task: run.task,
+        taskText: await contextOf(run),
         tries: [{ model: run.model, words: run.question ?? "" }],
       },
     };
@@ -506,6 +587,13 @@ async function failedOf({ userId, about }: Pick<Asked, "userId" | "about">) {
  * takes the owner's yes away, so it only starts again with a new one.
  */
 export const failedTwice: DecisionKind<RunWords> = {
+  async askedByAgent(asked, agentId) {
+    return (
+      (await failedOf(asked))?.tries.some((run) => run.agentId === agentId) ??
+      false
+    );
+  },
+
   async show(asked) {
     const now = await failedOf(asked);
     const task = now?.tries[0]?.task;
@@ -530,12 +618,20 @@ export const failedTwice: DecisionKind<RunWords> = {
     // Nothing left to decide: it was answered before.
     if (!now) return undefined;
     if (now.version !== asked.version) throw changedSince("The task");
-    const { version, plan, addedByRunId, labels } = now.yes;
-    const text = { issueId: asked.about, version, plan, labels };
+    const [delegated] = await delegatedAnswers(asked.userId, asked.id);
     // After every try so far, also in the same millisecond: none of them counts for the new ones.
     const last = now.tries.at(-1)?.endedAt?.getTime() ?? 0;
     const at = new Date(Math.max(Date.now(), last + 1));
-    await approve(asked.userId, [text], at, addedByRunId);
+    if (
+      !(await grantTaskRetry(
+        asked.userId,
+        now.yes,
+        at,
+        delegated?.agentName ?? null,
+      ))
+    ) {
+      throw changedSince("The task");
+    }
     lookSoon(asked.userId);
     return undefined;
   },
@@ -552,6 +648,8 @@ export const failedTwice: DecisionKind<RunWords> = {
  * own question. After that, two more readers may find something.
  */
 export const readTwice: DecisionKind<RunWords> = {
+  askedByAgent: askedByWorker,
+  noWords: "answer",
   keepHistory: true,
   async show({ userId, about }) {
     const run = await asking(userId, about);
@@ -566,6 +664,7 @@ export const readTwice: DecisionKind<RunWords> = {
       version: versionOfQuestion(run),
       details: {
         task: run.task,
+        taskText: await contextOf(run),
         tries,
         ...(tries.length === 0 &&
           run.question && { savedFindings: run.question }),
@@ -589,6 +688,7 @@ export type PausedPlan = { readonly why: Stops } & Readonly<
  * was taken back or not.
  */
 export const planPaused: DecisionKind<PausedPlan> = {
+  askedByAgent: askedByWorker,
   async show({ userId, about }) {
     const {
       task,
@@ -633,6 +733,7 @@ export type ToMerge = Readonly<Record<"task" | "pullRequest", string>> & {
  * only starts again with a new yes.
  */
 export const mergeYourself: DecisionKind<ToMerge> = {
+  askedByAgent: askedByWorker,
   async show({ userId, about }) {
     const run = await findRun(userId, about);
     const { task, pullRequest, commit = null } = run ?? {};

@@ -633,6 +633,45 @@ test("the queue's owner CLI login cannot ask or provision", async () => {
   expect(fake.state.creates).toHaveLength(0);
 });
 
+test("artifact provisioning still needs the owner when another agent can answer approvals", async () => {
+  await grant();
+  const { id } = await ask();
+  const delegateId = await addAgent(local.database, "Delegate");
+  await app.changePermissions(
+    OWNER,
+    delegateId,
+    { tool: "approvals_answer", setting: "allow" },
+    { part: "approvals", column: "reads", setting: "allow" },
+    { tool: "approvals_list_pending", setting: "allow" },
+    { tool: "approvals_get_approval", setting: "allow" },
+  );
+  const delegate = await app.findAgent(OWNER, delegateId);
+  if (!delegate) throw new Error("The test delegate is missing.");
+  const { approvalToAnswer, describeApproval } = await import(
+    "../apps/mcp/inbox/for-agents"
+  );
+  const item = await approvalToAnswer(OWNER, id);
+  if (item?.source !== "call") throw new Error("The approval is missing.");
+  const preview = await describeApproval(item);
+  for (const [decision, seen] of [
+    ["yes", preview.seen],
+    ["no", item.seen],
+  ]) {
+    const result = await callAs(delegate, "approvals_answer", {
+      id,
+      seen,
+      decision,
+      confirm: true,
+    });
+    expect(result).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("Only the owner can decide this request."),
+    });
+  }
+  expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
+  expect(fake.state.creates).toHaveLength(0);
+});
+
 test("even a stored Allow needs a fresh Ask approval, and only one owner press can mint without leaking credentials", async () => {
   await grant("allow");
   const { id, seen, preview } = await ask();

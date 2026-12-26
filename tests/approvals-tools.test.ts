@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
 import {
@@ -7,6 +15,7 @@ import {
   ServiceAsks,
   type Setting,
   type Tool,
+  ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
@@ -40,6 +49,7 @@ import { switchReposOn } from "./switch-repos-on";
 const REPO = join(import.meta.dir, "..");
 const LIST = "approvals_list_pending";
 const GET = "approvals_get_approval";
+const ANSWER = "approvals_answer";
 const TOOLS = [LIST, GET];
 const SITE = "https://tools.example.com";
 const MUSE = { name: "Muse", address: "https://agent.example" };
@@ -115,7 +125,13 @@ const reads = (setting: Setting): Change[] => [
 
 beforeEach(async () => {
   for (const table of [
-    ...["activity", "approvals", "messages_to_owner", "decisions"],
+    ...[
+      "activity",
+      "approval_answers",
+      "approvals",
+      "messages_to_owner",
+      "decisions",
+    ],
     ...["suggestions", "repo_looks", "repo_folders", "pauses"],
     "connection_picks",
   ]) {
@@ -210,7 +226,7 @@ async function saved() {
 
 // The list of what has tools, and how it loads.
 
-test("Approvals has two tools that only look, and its row says what they show", () => {
+test("Approvals has two reads and one write, and its row says what they do", () => {
   const toolbox = app.ownToolboxes.find(
     ({ service }) => service === "approvals",
   );
@@ -218,6 +234,7 @@ test("Approvals has two tools that only look, and its row says what they show", 
   expect(toolbox?.tools.map(({ name, effect }) => [name, effect])).toEqual([
     [LIST, "read"],
     [GET, "read"],
+    [ANSWER, "destructive"],
   ]);
   expect(toolbox?.readsShow).toBe(
     "all that waits for you in full, such as another agent's mail to send, also from what's off here",
@@ -253,7 +270,7 @@ test("whichever file of it loads first, in a process of its own, the list has it
       return [file, (await child.exited) === 0 ? stdout.trim() : stderr.trim()];
     }),
   );
-  const all = [LIST, GET, true].join();
+  const all = [LIST, GET, ANSWER, true].join();
   expect(loaded).toEqual(first.map((file) => [file, all]));
 }, 60_000);
 
@@ -361,6 +378,7 @@ test("a call that waits: who asked, what it would do, since when, and the exact 
   // Akira may use nothing of Linear, and that's what the owner's row says.
   expect(await get(id)).toEqual({
     ...(one as Told),
+    seen: expect.any(String),
     call: {
       ...{ service: "linear", tool: "linear_comment_on_issue" },
       input: { issue: "ENG-18", body: COMMENT },
@@ -1231,7 +1249,7 @@ test("in what the owner reads, no text can look like the next thing in the answe
 
 const ANSWERS = ["approvals/decide", "decisions/decide"];
 
-test("no tool can answer: only the owner's own page gets to what does", async () => {
+test("only the owner page and the delegated answer gateway can reach the decision handlers", async () => {
   // A new input can't smuggle one in either.
   const id = await comment();
   for (const more of [
@@ -1250,7 +1268,7 @@ test("no tool can answer: only the owner's own page gets to what does", async ()
   expect(who.length).toBeGreaterThan(0);
   expect(
     who.filter((file) => !file.startsWith("app/(modules)/approvals/")),
-  ).toEqual([]);
+  ).toEqual(["inbox/answer.ts", "inbox/answer.ts"]);
 });
 
 test("times are in words", async () => {
@@ -1259,4 +1277,713 @@ test("times are in words", async () => {
     new Date(Date.now() - 50 * HOUR),
   ]);
   expect(await get(id)).toMatchObject({ waitingFor: "2 days" });
+});
+
+const setAnswer = (id = akira, setting: Setting = "allow") =>
+  app.changePermissions(OWNER, id, { tool: ANSWER, setting });
+
+async function press(id: string, decision: string, text?: string) {
+  const approval = await get(id);
+  const choices = approval.serviceChoices as
+    | { id: string; isNo: boolean }[]
+    | undefined;
+  const denies =
+    decision === "no" ||
+    (decision === "choice" &&
+      choices?.some(({ id, isNo }) => isNo && id === text));
+  return {
+    id,
+    seen:
+      (denies ? approval.seenToDeny : approval.seen) ??
+      approval.seenToDeny ??
+      approval.seen,
+    decision,
+    ...(text !== undefined && { text }),
+    confirm: true,
+  };
+}
+
+const viaMcp = async (input: object, agent = akira) =>
+  callAs(await callerOf(agent), ANSWER, input);
+
+async function ownerWrites(id: string, why: string) {
+  const { findDecision } = await import("../apps/mcp/decisions/look");
+  const { answer } = await import("../apps/mcp/decisions/decide");
+  const decision = await findDecision(OWNER, id);
+  if (!decision || decision.isUnreadable || !decision.seen)
+    throw new Error("No decision to answer.");
+  expect(await answer(OWNER, id, decision.seen, { answer: "no", why })).toBe(
+    "done",
+  );
+}
+
+async function refuseAnswer(id: string, decision: string, text?: string) {
+  expect(await viaMcp(await press(id, decision, text))).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("isn't offered"),
+  });
+  expect((await get(id)).state).toBe("waiting");
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  expect(await delegatedAnswers(OWNER, id)).toEqual([]);
+}
+
+test("the Writes column doesn't grant approval answers and calling the tool body directly still checks the grant", async () => {
+  const input = await press(await comment(), "no");
+  await app.changePermissions(OWNER, akira, {
+    part: "approvals",
+    column: "writes",
+    setting: "allow",
+  });
+  await app.setToolList(OWNER, akira, "all");
+  const client = await connectAs(await callerOf(akira));
+  expect(
+    (await client.listTools()).tools.map(({ name }) => name),
+  ).not.toContain(ANSWER);
+  expect((await viaMcp(input)).isError).toBe(true);
+
+  // Skip the call dispatcher and supply an execution context as if it ran the tool.
+  const tool = app.ownToolboxes
+    .find(({ service }) => service === "approvals")
+    ?.tools.find(({ name }) => name === ANSWER);
+  expect(tool).toBeDefined();
+  const context = {
+    userId: OWNER,
+    calledBy: { agentId: akira },
+    execution: { activityId: crypto.randomUUID() },
+    keys: { read: async () => ({}) },
+  };
+  await expect(tool?.run(input, context)).rejects.toThrow("hasn't authorized");
+  expect((await app.readRequest(OWNER, input.id))?.status).toBe("waiting");
+});
+
+test("an agent cannot deny or approve its own Ask, even with a real seen value and Allow", async () => {
+  const id = await comment();
+  await setAnswer(muse);
+  await app.changePermissions(OWNER, muse, ...reads("allow"));
+  for (const decision of ["yes", "no", "always-allow"]) {
+    const result = await viaMcp(await press(id, decision), muse);
+    expect(result).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("request you made yourself"),
+    });
+  }
+  expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
+});
+
+test("an agent can answer Ask over MCP exactly once and the requester gets the decision with context", async () => {
+  await setAnswer();
+  const id = await comment();
+  await refuseAnswer(id, "answer", "Post it later.");
+  const input = await press(id, "yes");
+  const results = await Promise.all([viaMcp(input), viaMcp(input)]);
+  expect(results.filter(({ isError }) => !isError)).toHaveLength(1);
+  expect(results.find(({ isError }) => isError)?.text).toContain(
+    "already decided",
+  );
+  const audit = await import("../apps/mcp/db/approval-answers");
+  const [saved] = await audit.delegatedAnswers(OWNER, id);
+  expect(saved).toMatchObject({
+    agentName: "Akira",
+    agentId: akira,
+    answer: "Yes",
+    answeredAt: expect.any(Date),
+  });
+  expect(JSON.parse(saved?.context ?? "{}")).toMatchObject({
+    call: {
+      tool: "linear_comment_on_issue",
+      input: { issue: "ENG-18", body: COMMENT },
+    },
+  });
+  const response = await callAs(await callerOf(muse), "get_approval_result", {
+    request: id,
+  });
+  expect(JSON.parse(response.text)).toMatchObject({
+    answeredForOwner: { by: saved?.agentName, text: saved?.answer },
+  });
+  expect(response.text).toContain(COMMENT.split("\n")[0] ?? "");
+});
+
+test.each([
+  ["yes", true],
+  ["no", true],
+  ["yes", false],
+  ["no", false],
+] as const)(
+  "a repeated call points to its %s receipt (delegated: %s)",
+  async (decision, delegated) => {
+    await setAnswer();
+    const id = await comment();
+    if (delegated) {
+      expect((await viaMcp(await press(id, decision))).isError).toBeFalsy();
+    } else if (decision === "yes") {
+      expect(
+        (await app.approve(OWNER, id, (await shownFor(id)).seen)).status,
+      ).toBe("done");
+    } else {
+      expect((await app.deny(OWNER, id)).status).toBe("denied");
+    }
+    for (const setting of ["ask", "allow"] as const) {
+      await app.changePermissions(OWNER, muse, {
+        tool: "linear_comment_on_issue",
+        setting,
+      });
+      const repeat = await callOf(muse, "linear_comment_on_issue", {
+        issue: "ENG-18",
+        body: COMMENT,
+        confirm: true,
+      });
+      expect(requestIn(repeat)).toBe(id);
+      expect(repeat).toMatchObject({
+        ok: false,
+        error: { message: expect.stringContaining("it has been decided") },
+      });
+    }
+    const response = JSON.parse(
+      (
+        await callAs(await callerOf(muse), "get_approval_result", {
+          request: id,
+        })
+      ).text,
+    );
+    if (delegated)
+      expect(response.answeredForOwner).toMatchObject({
+        by: "Akira",
+        text: decision === "yes" ? "Yes" : "No",
+      });
+    else expect(response).not.toHaveProperty("answeredForOwner");
+  },
+);
+
+test("Always allow requires the specific answer and can change only what the owner page offers", async () => {
+  await setAnswer();
+  const id = await comment();
+  const select = await press(id, "always-allow");
+  expect(await viaMcp(select)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("approve this specific lasting grant"),
+  });
+  expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
+  expect(
+    (await callerOf(muse)).permissions.tools.get("linear_comment_on_issue"),
+  ).not.toBe("allow");
+  await setAnswer(akira, "ask");
+  const proposed = requestIn(await callOf(akira, ANSWER, select));
+  const { seen } = await shownFor(proposed);
+  expect(await app.approve(OWNER, proposed, seen)).toMatchObject({
+    status: "done",
+    result: { ok: true },
+  });
+  expect(
+    (await callerOf(muse)).permissions.tools.get("linear_comment_on_issue"),
+  ).toBe("allow");
+
+  const other = await callOf(muse, "linear_update_issue", {
+    issue: "ENG-18",
+    title: "A new title",
+    confirm: true,
+  });
+  const request = requestIn(other);
+  const input = await press(request, "always-allow");
+  const offered = requestIn(await callOf(akira, ANSWER, input));
+  const proposal = await shownFor(offered);
+  await app.changePermissions(OWNER, muse, {
+    tool: "linear_update_issue",
+    setting: "allow",
+  });
+  await expect(app.approve(OWNER, offered, proposal.seen)).rejects.toThrow(
+    "no longer offered",
+  );
+  expect((await app.readRequest(OWNER, request))?.status).toBe("waiting");
+});
+
+test("on Ask, impossible tool and spec answers never reach the owner", async () => {
+  const connection = await requestConnection();
+  const saved = await app.saveRequest(
+    {
+      userId: OWNER,
+      agentId: muse,
+      service: "linear",
+      connection,
+      tool: "linear_comment_on_issue",
+      input: { issue: "ENG-18", body: COMMENT, confirm: true },
+    },
+    new ServiceAsks(
+      {
+        from: "Linear",
+        title: "Notify people?",
+        message: "Choose one answer.",
+        choices: [
+          { value: "notify", label: "Notify", isNo: false, isLasting: false },
+        ],
+      },
+      "Private service state",
+    ),
+  );
+  if (!saved) throw new Error("The service question is missing.");
+  repo.push({ [BACKUPS]: SECOND });
+  await later();
+  await setAnswer(akira, "ask");
+  const spec = `${repo.id}/${BACKUPS}`;
+  const before = await app.page.listWaiting(OWNER);
+  for (const [id, decision, text] of [
+    [saved.id, "choice", "not-offered"],
+    [saved.id, "answer", "Notify everyone"],
+    [spec, "no", undefined],
+  ] as const) {
+    const input = await press(id, decision, text);
+    if (typeof input.seen !== "string")
+      throw new Error("The target's version is missing.");
+    expect(await callOf(akira, ANSWER, input)).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: expect.stringContaining("isn't offered"),
+      },
+    });
+  }
+  expect(await app.page.listWaiting(OWNER)).toEqual(before);
+  expect((await app.readRequest(OWNER, saved.id))?.status).toBe("waiting");
+  expect((await get(spec)).state).toBe("waiting");
+  const { rows } = await database.query(
+    "select 1 from approvals where tool = $1",
+    [ANSWER],
+  );
+  expect(rows).toEqual([]);
+});
+
+test.each([false, true])(
+  "the owner can approve a proposal to release Approvals on Ask (unrelated change: %s)",
+  async (changes) => {
+    await app.changePermissions(OWNER, muse, ...reads("ask"));
+    const target = requestIn(await callOf(muse, LIST));
+    const { preview } = await shownFor(target);
+    expect(preview).toContain("total: 0");
+    await setAnswer(akira, "ask");
+    const proposal = requestIn(
+      await callOf(akira, ANSWER, await press(target, "yes")),
+    );
+    const { seen, preview: proposed } = await shownFor(proposal);
+    expect(proposed).toContain("total: 0");
+    expect((await shownFor(target)).preview).toBe(preview);
+    if (changes) {
+      await write({ text: "A new unrelated question" });
+      await expect(app.approve(OWNER, proposal, seen)).rejects.toThrow(
+        "changed",
+      );
+      expect((await app.readRequest(OWNER, target))?.status).toBe("waiting");
+      return;
+    }
+    expect(await app.approve(OWNER, proposal, seen)).toMatchObject({
+      status: "done",
+      result: { ok: true },
+    });
+    const receipt = await callAs(await callerOf(muse), "get_approval_result", {
+      request: target,
+    });
+    expect(receipt.isError).toBeFalsy();
+    expect(JSON.parse(receipt.text)).toMatchObject({ total: 0, pending: [] });
+  },
+);
+
+test("answering on Ask needs its own owner approval and another agent cannot supply it", async () => {
+  const target = await comment();
+  await setAnswer(akira, "ask");
+  const input = await press(target, "no");
+  const request = requestIn(await callOf(akira, ANSWER, input));
+  await setAnswer(muse);
+  await app.changePermissions(OWNER, muse, ...reads("allow"));
+  expect(
+    await viaMcp(await press(request, "always-allow"), muse),
+  ).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("Only the owner can decide"),
+  });
+  expect((await app.readRequest(OWNER, target))?.status).toBe("waiting");
+  const asked = await app.readRequest(OWNER, request);
+  if (!asked) throw new Error("No request to answer.");
+  const description = await app.describeRequest(asked);
+  expect(description?.preview).toContain("The second line.");
+  expect(
+    await app.approve(OWNER, request, description?.seen ?? ""),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  expect((await app.readRequest(OWNER, target))?.status).toBe("denied");
+  expect((await callerOf(akira)).permissions.tools.get(ANSWER)).toBe("ask");
+});
+
+test.each([true, false])(
+  "a sent message keeps the exact answer and the original question (delegated: %s)",
+  async (delegated) => {
+    await setAnswer();
+    const question = "What color should I use?";
+    const id = await write({ text: question, answers: "Blue\nGreen" });
+    await refuseAnswer(id, "no");
+    const answer = delegated
+      ? "  Use a pale blue.\nLeave the trim white.  "
+      : "Use a pale blue.\nLeave the trim white.";
+    if (delegated)
+      expect(
+        (await viaMcp(await press(id, "answer", answer))).isError,
+      ).toBeFalsy();
+    else await ownerWrites(id, answer);
+    const result = await callAs(await callerOf(muse), "messages_list_sent");
+    expect(result.text).toContain(question);
+    const { delegatedAnswers } = await import(
+      "../apps/mcp/db/approval-answers"
+    );
+    const [audit] = await delegatedAnswers(OWNER, id);
+    const [message] = JSON.parse(result.text).messages;
+    expect(message).toMatchObject({
+      id,
+      state: "answered",
+      text: question,
+      wrote: answer,
+    });
+    if (delegated) {
+      expect(message.answeredForOwner).toEqual({
+        by: "Akira",
+        at: audit?.answeredAt.toISOString(),
+        text: answer,
+      });
+      expect(audit?.answer).toBe(answer);
+      expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({
+        words: question,
+      });
+    } else {
+      expect(message).not.toHaveProperty("answeredForOwner");
+      expect(audit).toBeUndefined();
+    }
+  },
+);
+
+test("a spec acceptance checks the repo again and leaves the new text waiting if it changed", async () => {
+  await setAnswer();
+  repo.push({ [BACKUPS]: SECOND });
+  await later();
+  const id = `${repo.id}/${BACKUPS}`;
+  const input = await press(id, "yes");
+  const third = "# Backups\n\nThe desktop makes them.\n";
+  repo.push({ [BACKUPS]: third });
+  expect(await viaMcp(input)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("changed"),
+  });
+  const fresh = await get(id);
+  expect(fresh.spec).toMatchObject({
+    approvedText: FIRST,
+    notApprovedText: third,
+  });
+  await refuseAnswer(id, "no");
+  expect((await viaMcp(await press(id, "yes"))).isError).toBeFalsy();
+  expect(await viaMcp({ ...input, seen: fresh.seen })).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("already decided"),
+  });
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  const [audit] = await delegatedAnswers(OWNER, id);
+  expect(audit?.answer).toBe("Accept");
+  expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({
+    spec: { approvedText: FIRST, notApprovedText: third },
+  });
+});
+
+test("a service receives exactly the selected choice recorded with an approval", async () => {
+  await setAnswer();
+  const connection = await requestConnection();
+  const saved = await app.saveRequest(
+    {
+      userId: OWNER,
+      agentId: muse,
+      service: "linear",
+      connection,
+      tool: "linear_comment_on_issue",
+      input: { issue: "ENG-18", body: COMMENT, confirm: true },
+    },
+    new ServiceAsks(
+      {
+        from: "Linear",
+        title: "Send a notification?",
+        message: "The subscribers would get it.",
+        choices: [
+          {
+            value: "notify",
+            label: "Notify subscribers",
+            isNo: false,
+            isLasting: false,
+          },
+          {
+            value: "always",
+            label: "Always notify subscribers",
+            isNo: false,
+            isLasting: true,
+          },
+          {
+            value: "decline",
+            label: "Keep it private",
+            isNo: true,
+            isLasting: false,
+          },
+        ],
+      },
+      "Only the service gets this state.",
+    ),
+  );
+  const id = saved?.id ?? "";
+  expect(await get(id)).toMatchObject({
+    serviceChoices: [
+      { id: "notify", label: "Notify subscribers", isNo: false },
+      { id: "always", label: "Always notify subscribers", isLasting: true },
+      { id: "decline", label: "Keep it private", isNo: true },
+    ],
+  });
+  const service = changingPreview();
+  try {
+    await refuseAnswer(id, "choice", "unoffered");
+    expect(await viaMcp(await press(id, "choice", "always"))).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("approve this specific lasting grant"),
+    });
+    expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
+    expect(service.run).not.toHaveBeenCalled();
+    expect(
+      (await viaMcp(await press(id, "choice", "notify"))).isError,
+    ).toBeFalsy();
+    expect((await app.readRequest(OWNER, id))?.status).toBe("done");
+    const { delegatedAnswers } = await import(
+      "../apps/mcp/db/approval-answers"
+    );
+    const [audit] = await delegatedAnswers(OWNER, id);
+    expect(audit?.answer).toBe("Notify subscribers");
+    const exact = JSON.parse(audit?.context ?? "{}");
+    expect(exact.selectedChoice).toBe("notify");
+    expect(service.run).toHaveBeenCalledTimes(1);
+    expect(service.run.mock.calls[0]?.[1]?.answer).toEqual({
+      choice: exact.selectedChoice,
+      state: "Only the service gets this state.",
+    });
+    expect(audit?.context).not.toContain("Only the service gets this state.");
+  } finally {
+    service.restore();
+  }
+});
+
+test.each([true, false])(
+  "a declined owner task delivers the reason and original steps (delegated: %s)",
+  async (delegated) => {
+    await setAnswer();
+    const task = await write({
+      text: "Plug in the cable",
+      steps: "Use the spare port.",
+    });
+    await refuseAnswer(task, "answer", "The port is broken.");
+    const why = delegated
+      ? "  The port is broken.\nUse the other one.  "
+      : "The port is broken.\nUse the other one.";
+    if (delegated)
+      expect((await viaMcp(await press(task, "no", why))).isError).toBeFalsy();
+    else await ownerWrites(task, why);
+    const response = await callAs(await callerOf(muse), "messages_list_sent");
+    const { delegatedAnswers } = await import(
+      "../apps/mcp/db/approval-answers"
+    );
+    const [audit] = await delegatedAnswers(OWNER, task);
+    const [message] = JSON.parse(response.text).messages;
+    expect(message).toMatchObject({
+      id: task,
+      state: "declined",
+      wrote: why,
+      steps: "Use the spare port.",
+    });
+    if (delegated) {
+      expect(message.answeredForOwner).toEqual({
+        by: "Akira",
+        at: audit?.answeredAt.toISOString(),
+        text: `No\n${why}`,
+      });
+      expect(audit?.answer).toBe(`No\n${why}`);
+    } else {
+      expect(message).not.toHaveProperty("answeredForOwner");
+      expect(audit).toBeUndefined();
+    }
+  },
+);
+
+test("a declined spec suggestion delivers the recorded reason", async () => {
+  await setAnswer();
+  const suggestion = await app.specs.suggest(
+    { userId: OWNER, agentId: muse },
+    `${repo.id}/${BACKUPS}`,
+    {
+      before: "Nobody checks it.",
+      after: "Dana checks it.",
+      why: "Somebody has to.",
+    },
+  );
+  const decision = (await list()).pending.find(({ kind }) => kind === "specs");
+  if (!decision) throw new Error("No suggestion to decide.");
+  await refuseAnswer(decision.id, "answer", "Leave the paragraph alone.");
+  expect((await app.specs.outcome(muse, suggestion.id)).status).toBe("waiting");
+  const reason =
+    "  Leave the paragraph alone.\nWe'll revisit this next week.  ";
+  expect(
+    (await viaMcp(await press(decision.id, "no", reason))).isError,
+  ).toBeFalsy();
+  const outcome = await app.specs.outcome(muse, suggestion.id);
+  expect(outcome).toMatchObject({
+    status: "denied",
+    answer: reason,
+    message: "It was denied.",
+    answeredForOwner: { by: "Akira" },
+  });
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  const [audit] = await delegatedAnswers(OWNER, decision.id);
+  expect(audit?.answer).toBe(`No\n${outcome.answer}`);
+});
+
+/** A preview with a deliberately changing underlying service and a counted write. */
+function changingPreview() {
+  const tool = connectors
+    .find(({ service }) => service === "linear")
+    ?.tools.find(({ name }) => name === "linear_comment_on_issue");
+  if (!tool?.describe) throw new Error("Missing Linear tool");
+  let current = "The private first version.";
+  let unavailable = false;
+  const describe = spyOn(tool, "describe").mockImplementation(async () => {
+    if (unavailable)
+      throw new ToolError("upstream", "Cannot check the issue.\nTry again.");
+    return { preview: current, action: "Comment on this issue" };
+  });
+  const run = spyOn(tool, "run").mockResolvedValue({ done: true });
+  return {
+    run,
+    describe,
+    change(text: string) {
+      current = text;
+    },
+    fail() {
+      unavailable = true;
+    },
+    restore() {
+      describe.mockRestore();
+      run.mockRestore();
+    },
+  };
+}
+
+test("only answer grants see the preview, and a changed preview refuses the yes before running", async () => {
+  const service = changingPreview();
+  try {
+    const id = await comment();
+    service.describe.mockClear();
+    expect(await get(id)).not.toHaveProperty("preview");
+    expect(service.describe).not.toHaveBeenCalled();
+    const blind = await press(id, "yes");
+    await app.changePermissions(OWNER, akira, { tool: ANSWER, setting: "ask" });
+    expect(await get(id)).toMatchObject({
+      preview: "The private first version.",
+    });
+    await setAnswer();
+
+    // A token from the ordinary read doesn't approve even an unchanged preview.
+    expect(await viaMcp(blind)).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("changed"),
+    });
+    const input = await press(id, "yes");
+    service.change("The private second version.");
+    expect(await viaMcp(input)).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("changed"),
+    });
+    expect(service.run).not.toHaveBeenCalled();
+    expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
+
+    const fresh = await press(id, "yes");
+    expect((await viaMcp(fresh)).isError).toBeFalsy();
+    expect(service.run).toHaveBeenCalledTimes(1);
+    const { delegatedAnswers } = await import(
+      "../apps/mcp/db/approval-answers"
+    );
+    const [audit] = await delegatedAnswers(OWNER, id);
+    expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({
+      action: "Comment on this issue",
+      preview: "The private second version.",
+    });
+    const receipt = await callAs(await callerOf(muse), "get_approval_result", {
+      request: id,
+    });
+    expect(receipt.text).toContain("answeredForOwner");
+    expect(receipt.text).not.toContain("The private second version.");
+  } finally {
+    service.restore();
+  }
+});
+
+test("when the preview fails the call still waits and can be denied", async () => {
+  const service = changingPreview();
+  try {
+    const id = await comment();
+    await setAnswer();
+    service.fail();
+    const read = await get(id);
+    expect(read).not.toHaveProperty("seen");
+    expect(read).toMatchObject({
+      previewProblem: "Cannot check the issue.",
+      seenToDeny: expect.any(String),
+    });
+    expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
+    expect((await viaMcp(await press(id, "no"))).isError).toBeFalsy();
+    expect((await app.readRequest(OWNER, id))?.status).toBe("denied");
+    expect(service.run).not.toHaveBeenCalled();
+  } finally {
+    service.restore();
+  }
+});
+
+test("a delegated yes sees the answer that an approved read would release, and the read loses its preview when its grant is removed", async () => {
+  const service = changingPreview();
+  try {
+    const target = await comment();
+    await setAnswer(muse);
+    await app.changePermissions(OWNER, muse, ...reads("ask"));
+    const read = requestIn(await callOf(muse, GET, { id: target }));
+    await setAnswer();
+    const before = await get(read);
+    expect(before).toMatchObject({
+      preview: expect.stringContaining(COMMENT.split("\n")[0] ?? ""),
+      answer: {
+        approval: {
+          id: target,
+          preview: "The private first version.",
+          call: { input: { body: COMMENT } },
+        },
+      },
+    });
+    service.change("The private second version.");
+    expect(
+      await viaMcp({
+        id: read,
+        seen: before.seen,
+        decision: "yes",
+        confirm: true,
+      }),
+    ).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("changed"),
+    });
+    expect((await app.readRequest(OWNER, read))?.status).toBe("waiting");
+    expect((await viaMcp(await press(read, "yes"))).isError).toBeFalsy();
+
+    await setAnswer(muse, "off");
+    const response = await callAs(await callerOf(muse), "get_approval_result", {
+      request: read,
+    });
+    expect(JSON.parse(response.text)).toMatchObject({
+      approval: { id: target },
+    });
+    expect(response.text).not.toContain("The private second version.");
+    expect(response.text).not.toContain("seenToDeny");
+    expect(service.run).not.toHaveBeenCalled();
+  } finally {
+    service.restore();
+  }
 });

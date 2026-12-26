@@ -19,7 +19,10 @@ interface Props {
 }
 
 const idIn = async (params: Props["params"]) =>
-  z.uuid().safeParse((await params).id).data;
+  z
+    .uuid()
+    .safeParse((await params).id)
+    .data?.toLowerCase();
 
 /** What it's about. This page can open by itself, and then a screen reader says its title. */
 export async function generateMetadata({ params }: Props) {

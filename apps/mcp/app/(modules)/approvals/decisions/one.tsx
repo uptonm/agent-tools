@@ -1,5 +1,6 @@
 import { Avatar, Badge, InlineAlert, TextLink } from "@agent-tools/design-kit";
 import { type ReactNode, useId } from "react";
+import type { DelegatedAnswer } from "../../../../db/approval-answers";
 import { linkToGitHub } from "../../../../decisions/ending";
 import { type Choice, LONGEST_SENTENCE } from "../../../../decisions/kind";
 import type { LookedUp } from "../../../../decisions/look";
@@ -15,6 +16,7 @@ import { AgentPlace } from "../../../agent-place";
 import { ButtonWords, isFolded, Name, Untrusted } from "../../../untrusted";
 import { NextRequest } from "../brief";
 import { Decision as Deciding } from "../decision";
+import { Delegation } from "../delegation";
 import request from "../request.module.css";
 import {
   choose,
@@ -45,8 +47,10 @@ export function OneDecision({
   notSaved,
   isAlone,
   asker,
+  delegated,
 }: {
   decision: LookedUp;
+  delegated?: DelegatedAnswer | undefined;
   /** Why the owner's press saved nothing. */
   notSaved: NotSaved | undefined;
   /** Whether the page is about nothing else. */
@@ -122,7 +126,8 @@ export function OneDecision({
           {notSaved && decision.status === "waiting" && (
             <InlineAlert tone="warning">{NOT_SAVED[notSaved]}</InlineAlert>
           )}
-          <HowItIs decision={decision} />
+          <HowItIs decision={decision} delegated={Boolean(delegated)} />
+          {delegated && <Delegation answer={delegated} />}
           {shown && Details && <Details details={details} />}
           {choices && shown && decision.can.choose && !onlyTells && (
             <Choices formId={formId} choices={choices}>
@@ -280,26 +285,35 @@ const isGoingOn = ({ status }: LookedUp) =>
   status === "waiting" || status === "answered" || status === "stuck";
 
 /** Where it is, unless it just waits for an answer. */
-function HowItIs({ decision }: { decision: LookedUp }) {
+function HowItIs({
+  decision,
+  delegated,
+}: {
+  decision: LookedUp;
+  delegated: boolean;
+}) {
   const { status, problem, saved, shown, hasChanged } = decision;
-  const said = saidOf(decision);
+  const byAgent = delegated && saved?.answer !== "drop";
+  const said = byAgent ? "An agent answered for you" : saidOf(decision);
   const choice =
     saved?.answer === "choice"
       ? shown?.choices?.find(({ value }) => value === saved.words)
       : undefined;
   const theirWords =
     saved?.answer === "no" ? saved.words : (choice?.words ?? choice?.label);
-  const receipt = saved && ["yes", "no", "choice"].includes(saved.answer) && (
-    <div className={request.next}>
-      <strong>Answered by you</strong>
-      {theirWords &&
-        (saved.answer === "no" ? (
-          <p>You wrote: {theirWords}</p>
-        ) : (
-          <Untrusted text={theirWords} />
-        ))}
-    </div>
-  );
+  const receipt = !byAgent &&
+    saved &&
+    ["yes", "no", "choice"].includes(saved.answer) && (
+      <div className={request.next}>
+        <strong>Answered by you</strong>
+        {theirWords &&
+          (saved.answer === "no" ? (
+            <p>You wrote: {theirWords}</p>
+          ) : (
+            <Untrusted text={theirWords} />
+          ))}
+      </div>
+    );
   if (status === "waiting") {
     return (
       !shown && (
@@ -349,7 +363,9 @@ function HowItIs({ decision }: { decision: LookedUp }) {
   const link = linkToGitHub(decision.ending?.link);
   return (
     <InlineAlert tone={tone}>
-      {text}
+      {byAgent && status === "done"
+        ? (decision.ending?.line ?? "The answer was carried out.")
+        : text}
       {receipt}
       {link && (
         <p className={request.next}>

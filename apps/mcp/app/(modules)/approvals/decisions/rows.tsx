@@ -6,6 +6,7 @@ import {
   StatusIndicator,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
+import type { DelegatedAnswer } from "../../../../db/approval-answers";
 import {
   type Decision,
   type LookedUp,
@@ -15,6 +16,7 @@ import {
 import { agoAfter } from "../../../../server/time";
 import { FromAgent } from "../../../agent-place";
 import { UntrustedLine } from "../../../untrusted";
+import { DelegatedBy } from "../delegation";
 import styles from "../inbox.module.css";
 import { outcomeOf } from "./outcome";
 import { viewOf } from "./views";
@@ -161,13 +163,21 @@ export const AnsweredRow = ({
 export const OverRow = ({
   decision,
   isChosen,
+  delegated,
 }: {
   decision: Decision;
+  delegated?: DelegatedAnswer | undefined;
   isChosen: boolean;
 }) => (
   <Row
     decision={decision}
-    subtitle={`${outcomeOf(decision).short}, ${agoAfter(decision.changedAt)}`}
+    subtitle={
+      delegated && decision.status === "done" ? (
+        <DelegatedBy answer={delegated} />
+      ) : (
+        `${outcomeOf(decision).short}, ${agoAfter(decision.changedAt)}`
+      )
+    }
     isChosen={isChosen}
   />
 );

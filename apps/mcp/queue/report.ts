@@ -1,6 +1,6 @@
 import { readPull } from "@agent-tools/github";
 import { type ToolContext, ToolError } from "@agent-tools/internal";
-import { askedOf } from "../approvals/asked";
+import { answerForWorker, askedOf } from "../approvals/asked";
 import {
   approvals,
   approve,
@@ -11,10 +11,12 @@ import {
   type Difficulty,
   endedRuns,
   findRun,
+  isSending,
   type Picked,
   type Run,
   raiseRunLabels,
   readSettings,
+  requestOf,
   runIsApproved,
   START_PENDING,
   waitingFor,
@@ -53,8 +55,10 @@ import {
   answered,
   NEVER,
   retrySpecWithRun,
+  taskContext,
   versionOf,
   WORKER_RULES,
+  withApprovalContext,
 } from "./text";
 import { WORKER_SPEC_TOOLS } from "./tool-names";
 
@@ -188,7 +192,7 @@ async function waits(context: ToolContext, said: Report): Promise<string> {
   const { userId, calledBy } = context;
   const agentId =
     calledBy && "agentId" in calledBy ? calledBy.agentId : undefined;
-  const { request } = said;
+  const request = said.request?.toLowerCase();
   const isAlone = said.words === undefined && said.pullRequest === undefined;
   if (request === undefined || !isAlone) {
     throw new ToolError(
@@ -209,20 +213,27 @@ async function waits(context: ToolContext, said: Report): Promise<string> {
       "The earlier spec read is still running. Try this report again in a few minutes.",
     );
   }
-  const told = answered(asked, request);
   if (asked.retrySpecWithRun) {
     return `${retrySpecWithRun(run.id)}\n\n${run.reads ? NEVER : WORKER_RULES}`;
   }
-  if (told) {
+  if (asked.status !== "waiting" && asked.status !== "running") {
     // A finished unscoped spec may no longer have the input that named a run.
-    if (asked.workerRunId || !WORKER_SPEC_TOOLS.includes(asked.tool)) {
-      await claimActiveRun(run, calledBy);
-    }
-    return `${told}\n\n${run.reads ? NEVER : WORKER_RULES}`;
+    const active =
+      asked.workerRunId || !WORKER_SPEC_TOOLS.includes(asked.tool)
+        ? await claimActiveRun(run, calledBy)
+        : run;
+    const delegated = await answerForWorker(userId, asked, active.agentId);
+    const told = answered(asked, request, delegated);
+    const task = delegated
+      ? await taskContext(active, (id) => findRun(userId, id))
+      : "";
+    if (told)
+      return withApprovalContext(told, active, delegated, task, request);
   }
   const waiting = {
     state: "asks",
     lastWords: waitingFor(request),
+    ...(requestOf(run) !== request && { toldAt: null }),
     workerTurn: null,
     ...(agentId && { agentId }),
   } as const;
@@ -355,9 +366,23 @@ export async function report(
     ...(url && { pullRequest: url }),
   };
   if (is === "done" && url) {
+    const waitForReply =
+      "An approval reply is still being delivered. Report the pull request again once it settles.";
+    if (isSending(run, new Date())) return waitForReply;
     if (!hub || !pull || pull.state === "OPEN") {
-      if (!(await changeApprovedRun(run, HEARD, { ...left, state: "works" }))) {
+      if (
+        !(await changeApprovedRun(
+          run,
+          HEARD,
+          { ...left, state: "works" },
+          {
+            lastWords: run.lastWords,
+          },
+        ))
+      ) {
         if (!(await runIsApproved(run))) return stopWithPull(url);
+        const current = await findRun(userId, run.id);
+        if (current && isSending(current, new Date())) return waitForReply;
         throw new ToolError("not_found", NO_WORKER);
       }
       if (!hub || !pull)

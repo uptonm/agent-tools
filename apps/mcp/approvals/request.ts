@@ -2,6 +2,7 @@ import {
   readFields,
   ServiceAsks,
   type Tool,
+  type ToolContext,
   ToolError,
 } from "@agent-tools/internal";
 import type { AgentCaller } from "../auth/caller";
@@ -52,7 +53,7 @@ function toAnswer({ id, status }: SavedCall): SavedAnswer {
     message:
       status === "waiting"
         ? `The owner has to approve this first, so it didn't run yet. To get the answer, ${getAnswer}. They have ${HOURS_TO_DECIDE} hours and may take a while, so tell them it's waiting, and check again later. Don't send this call again.`
-        : `You sent this same call before, and the owner has decided. To get the answer, ${getAnswer}. Don't send this call again.`,
+        : `You sent this same call before, and it has been decided. To get the answer, ${getAnswer}. Don't send this call again.`,
   };
 }
 
@@ -134,6 +135,7 @@ export async function runUnlessAsked(
   found: FoundTool,
   rawInput: unknown,
   workerRunId?: string,
+  execution?: ToolContext["execution"],
 ): Promise<{ output: unknown } | { request: SavedAnswer }> {
   const { userId, agentId } = agent;
   const { toolbox, tool } = found;
@@ -151,7 +153,7 @@ export async function runUnlessAsked(
   if (same) return { request: toAnswer(same) };
   try {
     return {
-      output: await runTool(agent, found, rawInput),
+      output: await runTool(agent, found, rawInput, { execution }),
     };
   } catch (error) {
     if (!(error instanceof ServiceAsks) || !connection) throw error;
