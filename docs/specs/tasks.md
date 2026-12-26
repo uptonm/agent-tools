@@ -10,10 +10,10 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 **This page gets redone** (UPT-337): a list of all your tasks, and not only of those in the queue. See [the decision](../decisions.md#december-25-2026). Below is how it is until then.
 
-- **The first line answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge.
+- **The first line answers "does anything need me?"** Then how many places are busy on each worker machine, how many tasks are in line, and how many wait for a merge.
 - **Workers and runs that wait for your merge or for the main branch checks,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.
 - **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line. So does one whose pull request only you can merge: the first line counts it, and its row leads to Approvals.
-- **Queue settings** has how many workers run at once (2 to begin with) and five model pools. Builders have Light, Standard and Hard. Reviewers have Routine and Sensitive. Each row shows the model, its provider and how hard it thinks. When usage is known, the provider's tightest current limit appears as a percentage left.
+- **Queue settings** has the primary machine’s worker capacity (2 to begin with) and five model pools. Set the capacity of additional worker machines on Machines. Builders have Light, Standard and Hard. Reviewers have Routine and Sensitive. Each row shows the model, its provider and how hard it thinks. When usage is known, the provider's tightest current limit appears as a percentage left.
 - **The order breaks ties when models have the same usage headroom.** Two buttons move a model up or down by its ID in the saved order. The button keeps the keyboard focus after a move. An added model goes last, and adding one that's already in the pool keeps its place.
 - **Tasks shows what each task runs on.** The queue uses the previous model order until you choose **Use these pools** or make your first valid pool edit. Either applies all five pools.
 - **Every pool edit saves itself.** A pool needs at least three models from two providers. A reviewer pool also needs at least two model families. A change that breaks one of these rules is refused, and the reason appears by the pool.
@@ -24,7 +24,7 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 ## What may start
 
-A worker can only start on a machine that is [open for new work](starting-work.md#cordon-a-machine). When all worker machines are cordoned, Tasks names them and the work waits in the queue.
+A worker needs a free place on a machine that is [eligible for that task](starting-work.md#queue-machines-and-capacity). When all eligible places are busy, offline or cordoned, Tasks shows the work waiting. A checkpoint [resumes where it was made](starting-work.md#drain-a-machine).
 
 The queue may take an issue when all of this is true:
 

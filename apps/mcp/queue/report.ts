@@ -28,6 +28,7 @@ import {
   hubOf,
   isIn,
   isSamePull,
+  pushedHead,
   refuseOff,
   repoOf,
   repoPath,
@@ -98,14 +99,77 @@ async function claimActiveRun(run: Run, calledBy: ToolContext["calledBy"]) {
 
 export interface Report {
   readonly run: string;
-  readonly is: "done" | "failed" | "question" | "waiting";
+  readonly is: "done" | "failed" | "question" | "waiting" | "checkpoint";
   /** What it did, why it can't be done, or what it asks. Not with `waiting`. */
   readonly words?: string | undefined;
   readonly pullRequest?: string | undefined;
   /** With `waiting`: the request in Approvals that its worker waits for. */
   readonly request?: string | undefined;
+  readonly branch?: string | undefined;
+  readonly commit?: string | undefined;
 }
 
+async function checkpoint(
+  run: Run,
+  { words, branch, commit, pullRequest, request }: Report,
+) {
+  if (
+    !run.checkpointAskedAt ||
+    run.state !== "works" ||
+    run.resumedAt !== null ||
+    !words ||
+    pullRequest ||
+    request ||
+    (branch === undefined) !== (commit === undefined) ||
+    (!run.reads && !branch)
+  ) {
+    throw new ToolError(
+      "invalid_input",
+      "A requested checkpoint needs a progress note and the pushed branch and commit. Readers with no changed files can report only a note.",
+    );
+  }
+  if (run.checkpointedAt !== null) {
+    if (
+      run.checkpointBranch === (branch ?? null) &&
+      run.checkpointCommit === (commit ?? null) &&
+      run.report === words
+    ) {
+      return "Checkpoint saved. End your turn now. The queue will resume this thread when the machine is available.";
+    }
+    throw new ToolError(
+      "not_allowed",
+      "This drain already has a checkpoint for the worker.",
+    );
+  }
+  if (branch && commit) {
+    const { projects } = await readSettings(run.userId);
+    const repo = projects.find(({ id }) => id === run.plan)?.repo;
+    if (!repo || (await pushedHead(run.userId, repo, branch)) !== commit) {
+      throw new ToolError(
+        "invalid_input",
+        "That commit is not the head of the pushed branch in the plan's repository.",
+      );
+    }
+  }
+  const noted = await changeRun(
+    run,
+    ["works"],
+    {
+      checkpointBranch: branch ?? null,
+      checkpointCommit: commit ?? null,
+      checkpointedAt: new Date(),
+      report: words,
+    },
+    {
+      checkpointAskedAt: run.checkpointAskedAt,
+      checkpointedAt: null,
+      resumedAt: null,
+    },
+  );
+  if (!noted) throw new ToolError("not_found", NO_WORKER);
+  lookSoon(run.userId);
+  return "Checkpoint saved. End your turn now. The queue will resume this thread when the machine is available.";
+}
 const STOP =
   "The owner was asked. Stop now: their answer is written to you where you run.";
 
@@ -199,6 +263,13 @@ export async function report(
   said: Report,
 ): Promise<string> {
   const { run: id, is, words, pullRequest } = said;
+  if (is === "checkpoint") return checkpoint(await runOf(context, id), said);
+  if (said.branch !== undefined || said.commit !== undefined) {
+    throw new ToolError(
+      "invalid_input",
+      "Branch and commit are only for a requested checkpoint.",
+    );
+  }
   if (is === "waiting") return waits(context, said);
   if (words === undefined || said.request !== undefined) {
     throw new ToolError(

@@ -126,6 +126,8 @@
   "machines": [
     "calls/tool-context",
     "db/cordons",
+    "db/fleet",
+    "db/queue",
     "packages/t3-code",
     "queue/look"
   ],
@@ -146,11 +148,14 @@
     "clock/daily",
     "clock/job",
     "clock/tell",
+    "db/cordons",
+    "db/fleet",
     "db/pause",
     "db/queue",
     "db/repos-on",
     "decisions/ask",
     "decisions/kind",
+    "machines/worker-machines",
     "notify/notify",
     "notify/quoted",
     "packages/github",
@@ -197,6 +202,7 @@
   "workers": [
     "calls/tool-context",
     "db/cordons",
+    "db/fleet",
     "home-box/call",
     "machines/worker-machines",
     "packages/t3-code"
