@@ -1,4 +1,5 @@
 import {
+  Badge,
   Button,
   Card,
   EmptyState,
@@ -8,8 +9,13 @@ import {
   StatusIcon,
   TextLink,
 } from "@agent-tools/design-kit";
-import type { TaskListIssue, TaskListResult } from "@agent-tools/linear/tasks";
+import type {
+  TaskListCursors,
+  TaskListIssue,
+  TaskListResult,
+} from "@agent-tools/linear/tasks";
 import type { ReactNode } from "react";
+import { OneOf } from "../../../design/one-of";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { effortOf } from "../../../queue/effort";
@@ -47,6 +53,7 @@ interface Props {
   readonly list?: TaskListResult;
   readonly filter?: Filter;
   readonly find?: string;
+  readonly after?: TaskListCursors;
   readonly showNow?: boolean;
   readonly listUnavailable?: boolean;
 }
@@ -156,7 +163,8 @@ function RunRow({
             <SubmitButton
               size="sm"
               variant="ghost"
-              working="Stopping"
+              className={styles.action}
+              keepSize
               aria-label={`Stop task for ${run.task}`}
             >
               Stop task
@@ -171,9 +179,11 @@ function RunRow({
 /** The first line: how many workers run, and whether anything needs the owner. */
 function FirstLine({
   overview,
+  yours,
   children,
 }: {
   overview: Overview;
+  yours: number;
   children?: ReactNode;
 }) {
   const { settings, isPaused, plans = [], runs } = overview;
@@ -182,19 +192,6 @@ function FirstLine({
   const working = runs.filter(
     ({ state }) => state === "starts" || state === "works",
   ).length;
-  const needsAnswer = new Set(
-    tasks
-      .filter(
-        ({ is }) =>
-          is === "asks" || is === "failed twice" || is === "your merge",
-      )
-      .map(({ task }) => task),
-  );
-  for (const { state, task } of runs) {
-    if (state === "asks" || state === "your merge") needsAnswer.add(task);
-  }
-  const answers = needsAnswer.size;
-  const yours = answers + of("no yes");
   const [tone, icon, title] = isPaused
     ? ([
         "warning",
@@ -221,15 +218,45 @@ function FirstLine({
           {of("read") + of("merging") + of("merged")} waiting for a merge
         </p>
       </div>
-      {answers > 0 && <div className={styles.attention}>{children}</div>}
+      {yours > 0 && <div className={styles.attention}>{children}</div>}
     </section>
+  );
+}
+
+function waitingForApproval(
+  plan: PlanLine,
+  alreadyShown?: ReadonlySet<string>,
+) {
+  return plan.tasks.filter(
+    ({ is, task }) => is === "no yes" && !alreadyShown?.has(task),
+  ).length;
+}
+
+function PlanReview({
+  id,
+  waiting,
+  action,
+  className,
+}: {
+  id: string;
+  waiting: number;
+  action: Press;
+  className?: string;
+}) {
+  return (
+    <form action={action} className={className}>
+      <input type="hidden" name="plan" value={id} />
+      <SubmitButton size="sm" className={styles.action} keepSize>
+        Look at {count(waiting, "task")} and start
+      </SubmitButton>
+    </form>
   );
 }
 
 /** A plan's tasks in the queue's order. What waits for a yes goes to Approvals, where every text is. */
 function planNotice(plan: PlanLine, press: Presses | undefined) {
   const { id, tasks, repo, isRepoOff } = plan;
-  const waiting = tasks.filter(({ is }) => is === "no yes").length;
+  const waiting = waitingForApproval(plan);
   return (
     <>
       {isRepoOff && (
@@ -253,12 +280,12 @@ function planNotice(plan: PlanLine, press: Presses | undefined) {
         <p className={`ls-help ${styles.note}`}>It has no open tasks.</p>
       )}
       {waiting > 0 && press && !isRepoOff && (
-        <form action={press.lookAtPlan} className={styles.start}>
-          <input type="hidden" name="plan" value={id} />
-          <SubmitButton size="sm" working="Opening">
-            Look at {count(waiting, "task")} and start
-          </SubmitButton>
-        </form>
+        <PlanReview
+          id={id}
+          waiting={waiting}
+          action={press.lookAtPlan}
+          className={styles.start}
+        />
       )}
     </>
   );
@@ -358,14 +385,34 @@ function Finished({ plans }: { plans: readonly FinishedPlan[] }) {
   );
 }
 
+function attentionOf({ plans = [], runs }: Overview) {
+  const waiting = runs.filter(
+    ({ state }) => state === "asks" || state === "your merge",
+  );
+  const shown = new Set(waiting.map(({ task }) => task));
+  const failed = plans.flatMap(({ tasks }) =>
+    tasks.filter(({ is, task }) => is === "failed twice" && !shown.has(task)),
+  );
+  const toReview = plans
+    .map((plan) => ({ plan, waiting: waitingForApproval(plan, shown) }))
+    .filter(({ waiting }) => waiting > 0);
+  const yours =
+    shown.size +
+    failed.length +
+    toReview.reduce((sum, { waiting }) => sum + waiting, 0);
+  return { waiting, failed, toReview, yours };
+}
+
 function Now({
   overview,
   press,
   issues,
+  attention,
 }: {
   overview: Overview;
   press: Presses | undefined;
   issues: readonly TaskListIssue[];
+  attention: ReturnType<typeof attentionOf>;
 }) {
   const { plans = [], runs, heldPlans } = overview;
   const tasks = new Map<string, TaskListIssue | TaskLine>(
@@ -383,13 +430,8 @@ function Now({
     { label: "Builders", members: workers.filter(({ isReader }) => !isReader) },
     { label: "Reviewers", members: workers.filter(({ isReader }) => isReader) },
   ];
-  const waiting = runs.filter(
-    ({ state }) => state === "asks" || state === "your merge",
-  );
+  const { waiting, failed, toReview, yours } = attention;
   const checks = runs.filter(checking);
-  const failed = plans.flatMap(({ tasks }) =>
-    tasks.filter(({ is }) => is === "failed twice"),
-  );
   const active = new Set(runs.map(({ task }) => task));
   const next = plans
     .filter(({ id, isRepoOff }) => !isRepoOff && !heldPlans.has(id))
@@ -399,7 +441,7 @@ function Now({
     .toSorted((one, other) => one.queueOrder - other.queueOrder);
   return (
     <>
-      <FirstLine overview={overview}>
+      <FirstLine overview={overview} yours={yours}>
         {waiting.map((run) => (
           <RunRow
             key={run.id}
@@ -425,7 +467,28 @@ function Now({
             }
           />
         ))}
-        <TextLink href="/approvals">Open Approvals</TextLink>
+        {toReview.map(({ plan: { id, name, isRepoOff }, waiting }) => (
+          <ListRow
+            key={id}
+            lead={ICONS["no yes"]}
+            title={<Name text={name} isWhole />}
+            subtitle={`${count(waiting, "task")} to review`}
+            actions={
+              isRepoOff ? (
+                <TextLink href="/connectors/github">Turn repo on</TextLink>
+              ) : press ? (
+                <PlanReview
+                  id={id}
+                  waiting={waiting}
+                  action={press.lookAtPlan}
+                />
+              ) : undefined
+            }
+          />
+        ))}
+        {(waiting.length > 0 || failed.length > 0) && (
+          <TextLink href="/approvals">Open Approvals</TextLink>
+        )}
       </FirstLine>
       {roles
         .filter(({ members }) => members.length > 0)
@@ -483,10 +546,12 @@ export function TasksView({
   list,
   filter = "open",
   find = "",
+  after = {},
   showNow = false,
   listUnavailable,
 }: Props) {
   const { settings, plans, finished } = overview;
+  const attention = attentionOf(overview);
   return (
     <Page isWide>
       {notSaved && (
@@ -507,44 +572,52 @@ export function TasksView({
       )}
       <nav className={styles.switch} aria-label="Tasks or Now">
         <Button
-          href={tasksAddress(filter, find)}
+          href={tasksAddress(filter, find, false, after)}
           aria-current={!showNow ? "page" : undefined}
           size="sm"
         >
           Tasks
         </Button>
         <Button
-          href={tasksAddress(filter, find, true)}
+          href={tasksAddress(filter, find, true, after)}
           aria-current={showNow ? "page" : undefined}
           size="sm"
         >
-          Now
+          Now {attention.yours > 0 && <Badge>{attention.yours} waiting</Badge>}
         </Button>
       </nav>
-      <div className={styles.layout} data-now={showNow}>
-        <section aria-label="Tasks list" className={styles.list}>
-          {list || plans?.length ? (
-            <TaskList
-              list={list}
-              plans={plans ?? []}
-              runs={overview.runs}
-              filter={filter}
-              find={find}
-              planNotice={(plan) => planNotice(plan, press)}
+      <OneOf>
+        <div className={styles.layout} data-now={showNow}>
+          <section aria-label="Tasks list" className={styles.list}>
+            {list || plans?.length ? (
+              <TaskList
+                list={list}
+                plans={plans ?? []}
+                runs={overview.runs}
+                filter={filter}
+                find={find}
+                after={after}
+                planNotice={(plan) => planNotice(plan, press)}
+              />
+            ) : (
+              <EmptyState icon="checklist" title="No plan yet">
+                Add a project below. Its tasks start once you said yes to them.
+              </EmptyState>
+            )}
+            {(filter === "done" || filter === "all") && (
+              <Finished plans={finished} />
+            )}
+          </section>
+          <aside aria-label="Now" className={styles.now}>
+            <Now
+              overview={overview}
+              press={press}
+              issues={list?.issues ?? []}
+              attention={attention}
             />
-          ) : (
-            <EmptyState icon="checklist" title="No plan yet">
-              Add a project below. Its tasks start once you said yes to them.
-            </EmptyState>
-          )}
-          {(filter === "done" || filter === "all") && (
-            <Finished plans={finished} />
-          )}
-        </section>
-        <aside aria-label="Now" className={styles.now}>
-          <Now overview={overview} press={press} issues={list?.issues ?? []} />
-        </aside>
-      </div>
+          </aside>
+        </div>
+      </OneOf>
       {press && (
         <div className={styles.queue} id="queue-settings" tabIndex={-1}>
           <Settings overview={overview} repos={repos} press={press} />

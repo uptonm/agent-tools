@@ -9,7 +9,12 @@ import {
   TextField,
   TextLink,
 } from "@agent-tools/design-kit";
-import type { TaskListIssue, TaskListResult } from "@agent-tools/linear/tasks";
+import {
+  isTaskIdentifier,
+  type TaskListCursors,
+  type TaskListIssue,
+  type TaskListResult,
+} from "@agent-tools/linear/tasks";
 import type { CSSProperties, ReactNode } from "react";
 import type {
   PlanLine,
@@ -285,6 +290,7 @@ export function TaskList({
   runs,
   filter,
   find,
+  after,
   planNotice,
 }: {
   list?: TaskListResult;
@@ -292,6 +298,7 @@ export function TaskList({
   runs: readonly RunLine[];
   filter: Filter;
   find: string;
+  after: TaskListCursors;
   planNotice: (plan: PlanLine) => ReactNode;
 }) {
   const recent = list?.issues ?? [];
@@ -329,6 +336,7 @@ export function TaskList({
   }
 
   const query = find.toLowerCase();
+  const exact = isTaskIdentifier(query);
   const shown = [...groups]
     .toSorted(([a, first], [b, second]) =>
       a === null ? 1 : b === null ? -1 : first.name.localeCompare(second.name),
@@ -339,7 +347,8 @@ export function TaskList({
         tree,
         filter,
         query,
-        group.name.toLowerCase().includes(query),
+        exact,
+        !exact && group.name.toLowerCase().includes(query),
       );
       const keepPlan =
         group.plan && filter === "open" && !query && group.issues.length === 0;
@@ -349,6 +358,31 @@ export function TaskList({
     });
   const countOf = (value: Filter) =>
     issues.filter((issue) => shows(issue, value)).length;
+  const next = list?.next;
+  const pages = [
+    ...(filter !== "done" && next?.open
+      ? [{ kind: "open", token: next.open, label: "Older open tasks" } as const]
+      : []),
+    ...((filter === "all" || filter === "done") && next?.closed
+      ? [
+          {
+            kind: "closed",
+            token: next.closed,
+            label: "Older closed tasks",
+          } as const,
+        ]
+      : []),
+    ...(next?.search
+      ? [
+          {
+            kind: "search",
+            token: next.search,
+            label: "More search results",
+          } as const,
+        ]
+      : []),
+  ];
+  const laterPage = Object.values(after).some(Boolean);
   return (
     <>
       <div className={styles.tools}>
@@ -387,11 +421,26 @@ export function TaskList({
           </form>
         </search>
       </div>
-      {list?.hasMore && (
-        <InlineAlert tone="info">
-          Showing recent issues and tasks in your queue. Search by title or
-          exact issue number to find older tasks.
-        </InlineAlert>
+      {(pages.length > 0 || laterPage) && (
+        <nav aria-label="Task pages" className={styles.pages}>
+          {laterPage && (
+            <Button size="sm" href={tasksAddress(filter, find)}>
+              First page
+            </Button>
+          )}
+          {pages.map(({ kind, token, label }) => (
+            <Button
+              key={kind}
+              size="sm"
+              href={tasksAddress(filter, find, false, {
+                ...after,
+                [kind]: token,
+              })}
+            >
+              {label}
+            </Button>
+          ))}
+        </nav>
       )}
       {list?.incomplete && (
         <InlineAlert tone="warning">
@@ -443,10 +492,38 @@ export function tasksAddress(
   filter: Filter,
   find: string,
   now = false,
+  after: TaskListCursors = {},
 ): string {
   const query = new URLSearchParams();
   if (filter !== "open") query.set("show", filter);
   if (find) query.set("find", find);
   if (now) query.set("view", "now");
+  for (const [kind, key] of Object.entries(cursorKeys)) {
+    const cursor = after[kind as keyof TaskListCursors];
+    if (cursor) query.set(key, cursor);
+  }
   return query.size ? `/tasks?${query}` : "/tasks";
+}
+
+const cursorKeys = {
+  open: "openAfter",
+  closed: "closedAfter",
+  search: "searchAfter",
+} as const;
+
+export function taskCursors(
+  params: Record<string, string | string[] | undefined>,
+): TaskListCursors {
+  const after: TaskListCursors = {};
+  for (const kind of Object.keys(cursorKeys) as Array<keyof TaskListCursors>) {
+    const cursor = params[cursorKeys[kind]];
+    if (
+      typeof cursor === "string" &&
+      cursor.length > 0 &&
+      cursor.length <= 2048
+    ) {
+      after[kind] = cursor;
+    }
+  }
+  return after;
 }

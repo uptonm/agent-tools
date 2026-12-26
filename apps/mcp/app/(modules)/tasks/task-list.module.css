@@ -15,6 +15,13 @@
   margin-bottom: var(--space-12);
 }
 
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-12);
+}
+
 .tools > search {
   min-width: 0;
   max-width: 100%;
@@ -239,6 +246,7 @@ details[open] > summary > .caret {
 
   .filter,
   .search :global(.ls-btn),
+  .pages :global(.ls-btn),
   .approval :global(.ls-btn) {
     min-height: var(--touch);
   }

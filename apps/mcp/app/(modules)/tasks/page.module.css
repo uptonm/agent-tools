@@ -125,6 +125,10 @@
   min-width: 0;
 }
 
+.layout .action:disabled {
+  cursor: wait;
+}
+
 .switch {
   display: flex;
   gap: var(--space-4);

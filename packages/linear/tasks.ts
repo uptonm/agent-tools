@@ -20,10 +20,12 @@ import { listTaskIssues, type TaskListQuery } from "./operations/task-list";
 export type { PlanIssue } from "./operations/plan-issues";
 export type { StateType } from "./operations/task-changes";
 export type {
+  TaskListCursors,
   TaskListIssue,
   TaskListQuery,
   TaskListResult,
 } from "./operations/task-list";
+export { isTaskIdentifier } from "./operations/task-list";
 
 const clientOf = async (context: ToolContext) =>
   (await connect(context)).client;

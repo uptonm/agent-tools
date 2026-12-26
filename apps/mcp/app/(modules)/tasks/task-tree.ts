@@ -98,14 +98,17 @@ export function matching(
   branches: readonly Branch[],
   filter: Filter,
   find: string,
+  exact: boolean,
   projectMatches: boolean,
 ): Branch[] {
   return branches.flatMap((branch) => {
     const { issue } = branch;
     const matches =
       projectMatches ||
-      `${issue.identifier} ${issue.title}`.toLowerCase().includes(find);
-    const children = matching(branch.children, filter, find, matches);
+      (exact
+        ? issue.identifier.toLowerCase() === find
+        : `${issue.identifier} ${issue.title}`.toLowerCase().includes(find));
+    const children = matching(branch.children, filter, find, exact, matches);
     return children.length > 0 || (matches && shows(issue, filter))
       ? [{ ...branch, children }]
       : [];

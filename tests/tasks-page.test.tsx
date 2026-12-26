@@ -3,6 +3,7 @@ import { type TaskListIssue, taskIssues } from "@agent-tools/linear/tasks";
 import type { ComponentProps } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { likelyRepo } from "../apps/mcp/app/(modules)/tasks/likely-repo";
+import { taskCursors } from "../apps/mcp/app/(modules)/tasks/task-list";
 import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
 import type { Overview, TaskLine } from "../apps/mcp/queue/overview";
 import { visible } from "./clients";
@@ -72,6 +73,14 @@ const IN_USE: Overview = {
       ...{ state: "works", isReader: false, model: "big", since: new Date() },
     },
     {
+      id: "00000000-0000-4000-8000-000000000002",
+      task: "ENG-2",
+      state: "asks",
+      isReader: false,
+      model: "big",
+      since: new Date(),
+    },
+    {
       ...{ id: "00000000-0000-4000-8000-000000000007", task: "ENG-7" },
       ...{ state: "merging", isReader: false, model: "big", since: new Date() },
     },
@@ -98,7 +107,10 @@ const PRESSES: Presses = {
 async function see(
   overview: Overview,
   notSaved = false,
-  view?: Pick<ComponentProps<typeof TasksView>, "filter" | "find" | "list">,
+  view?: Pick<
+    ComponentProps<typeof TasksView>,
+    "filter" | "find" | "list" | "after" | "showNow" | "press"
+  >,
 ) {
   const stream = await renderToReadableStream(
     <TasksView
@@ -115,12 +127,13 @@ async function see(
   return { html, text };
 }
 
-test("an empty queue says what to do first", async () => {
-  const { text } = await see(EMPTY);
+test("an empty queue says what to do first and the Now switch has no waiting count", async () => {
+  const { html, text } = await see(EMPTY);
   expect(text).toContain("Nothing waits for you");
   expect(text).toContain("No plan yet");
   expect(text).toContain("None yet. Nothing starts without one.");
   expect(text).toContain("Add a project");
+  expect(html).toMatch(/href="\/tasks\?view=now"[^>]*>Now\s*<\/a>/);
 });
 
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
@@ -132,7 +145,15 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   // The merge and failed task have links to Approvals, as does the panel.
   expect(text).toContain("|Read it|");
   expect(text).toContain("|Failed twice. Try again or leave it.|");
-  expect(html.split('href="/approvals"')).toHaveLength(6);
+  expect(html.split('href="/approvals"')).toHaveLength(7);
+  expect(html).toMatch(
+    /href="\/tasks\?view=now"[^>]*>Now [\s\S]*?5 waiting<\/span><\/a>/,
+  );
+  const attention = section(html, "Does anything need you");
+  expect(attention).toContain("2 tasks to review");
+  expect(attention).toContain("Look at 2 tasks and start");
+  expect(attention).toContain(">Answer</a>");
+  expect(attention).toContain(">Read it</a>");
   expect(text).toContain(
     "1 of 2 workers busy, 2 in line, 1 waiting for a merge",
   );
@@ -164,6 +185,44 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   expect(text).toContain("&lt;b&gt;Came later&lt;/b&gt;");
   // The run's own ID is in the form, and nothing of the runner's is on the page.
   expect(html).toContain('value="00000000-0000-4000-8000-000000000001"');
+});
+
+test("Now routes a plan-only wait to the same plan review form from every filter", async () => {
+  const plan = {
+    ...LAUNCH,
+    isRepoOff,
+    tasks: [line(5, "Needs approval", "no yes")],
+  };
+  const unused = {
+    ...LAUNCH,
+    id: "p2",
+    name: "No tasks to review",
+    isRepoOff,
+    tasks: [],
+  };
+  const overview = { ...EMPTY, plans: [plan, unused] };
+  const { html } = await see(overview, false, {
+    filter: "done",
+    showNow: true,
+  });
+  expect(html).toMatch(
+    /href="\/tasks\?show=done&view=now"[^>]*>Now [\s\S]*?1 waiting<\/span><\/a>/,
+  );
+  const attention = section(html, "Does anything need you");
+  expect(attention).toContain("1 task waits for you");
+  expect(attention).toContain("Launch");
+  expect(attention).not.toContain(unused.name);
+  expect(attention).toMatch(
+    /<form[^>]*><input type="hidden" name="plan" value="p1"\/>[\s\S]*?>Look at 1 task and start<\/button><\/form>/,
+  );
+  expect(attention).not.toContain('href="/approvals"');
+  const noActions = await see(overview, false, { press: undefined });
+  expect(section(noActions.html, "Does anything need you")).toContain(
+    "1 task to review",
+  );
+  expect(section(noActions.html, "Does anything need you")).not.toContain(
+    "<form",
+  );
 });
 
 test("each model says whose it is, and how hard it thinks", async () => {
@@ -380,12 +439,83 @@ test("a plan whose repo is off says what that means, and where to turn it on", a
     "The queue starts and merges nothing in github.com/acme/web until you turn that repo on. A worker that's on a task goes on, and its pull request waits.",
   );
   expect(off.html).toContain('href="/connectors/github"');
+  const attention = section(off.html, "Does anything need you");
+  expect(attention).toMatch(/href="\/connectors\/github"[^>]*>Turn repo on/);
+  expect(attention).toContain("2 tasks to review");
   // The tasks are still there, and there's nothing to start.
   expect(off.text).toContain("|Fix the gate|");
   expect(off.text).not.toContain("and start");
   const { text } = await see(IN_USE);
   expect(text).toContain("and start");
   expect(text).not.toContain("repo is off");
+});
+
+test("an exact issue search keeps hierarchy and skips similar numbers, titles and projects", async () => {
+  const issue = (
+    identifier: string,
+    title: string,
+    parentId?: string,
+  ): TaskListIssue => ({
+    id: identifier,
+    identifier,
+    title,
+    url: `https://linear.app/example/issue/${identifier}`,
+    project: { id: "other", name: "Project UPT-35" },
+    parentId,
+    priority: 0,
+    state: "unstarted",
+    closed: false,
+    labels: [],
+  });
+  const target = issue("UPT-35", "Exact issue", "UPT-2");
+  const others = [
+    issue("UPT-2", "Parent epic"),
+    issue("UPT-350", "Similar number"),
+    issue("UPT-359", "Another similar number"),
+    issue("UPT-21", "Mentions UPT-35 in the title"),
+  ];
+  const list = { hasMore: false, issues: [target, ...others] };
+  const match = await see(EMPTY, false, { list, find: "uPt-35" });
+  expect(match.text).toContain("|Parent epic|");
+  expect(match.text).toContain("|Exact issue|");
+  for (const unrelated of others.slice(1)) {
+    expect(match.text).not.toContain(unrelated.title);
+  }
+  const missing = await see(EMPTY, false, {
+    list: { ...list, issues: others },
+    find: "UPT-35",
+  });
+  expect(missing.text).toContain("No matching tasks");
+  const text = await see(EMPTY, false, { list, find: "similar number" });
+  expect(text.text).toContain("|Similar number|");
+  expect(text.text).toContain("|Another similar number|");
+  const fallback = await see(IN_USE, false, { find: "eng-5" });
+  expect(fallback.text).toContain("|ENG-5|");
+});
+
+test("the list links to the next Linear pages with intact cursors", async () => {
+  const { html } = await see(EMPTY, false, {
+    filter: "all",
+    after: { closed: "original/closed" },
+    list: {
+      issues: [],
+      hasMore: true,
+      next: { open: "next+open=", closed: "next/closed" },
+    },
+  });
+  const [href] =
+    html.match(/(?<=href=")[^"]+(?="[^>]*>Older open tasks<\/a>)/) ?? [];
+  if (!href) throw new Error("Missing the older open tasks link");
+  const { searchParams } = new URL(
+    href.replaceAll("&amp;", "&"),
+    "https://example.test",
+  );
+  expect(searchParams.get("show")).toBe("all");
+  expect(taskCursors(Object.fromEntries(searchParams))).toEqual({
+    open: "next+open=",
+    closed: "original/closed",
+  });
+  expect(html).toMatch(/href="\/tasks\?show=all"[^>]*>First page<\/a>/);
 });
 
 test("open and done keep the epic above the matching issues in a project outside the queue", async () => {

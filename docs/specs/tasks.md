@@ -200,9 +200,6 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 
 ## What isn't built
 
-- **A task's own page and its start buttons (UPT-380).** Spike now, Research now, Build now, and starting just one epic land together there. Tasks currently offers the whole-project approval.
-- **The Queue settings dialog on desktop, its own page on a phone, and five editable model pools (UPT-381, using UPT-346).** The current Queue card has one ordered model list.
-- **Provider usage headroom in Queue settings (UPT-382).** This uses the quota reader from UPT-342.
 - **A sign-in for each run.** When the queue starts a worker with a sign-in of its own, it can save the run's agent at the start.
 - **Known, and left so:**
   - Only the run's ID protects it until an agent first names it. Two workers using the same agent can still name each other's runs. A worker could say "fine" for the reader of its own pull request if it gets the reader's run ID. GitHub still has to pass the checks.

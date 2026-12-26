@@ -5,6 +5,7 @@ import { readTaskList } from "../../../queue/linear";
 import { overview } from "../../../queue/overview";
 import * as press from "./actions";
 import { QueueShortcut } from "./queue-shortcut";
+import { taskCursors } from "./task-list";
 import type { Filter } from "./task-tree";
 import { TasksView } from "./view";
 
@@ -28,7 +29,9 @@ const reposOf = (userId: string) =>
 /** The queue: what runs, what waits in line, what waits for the owner, and what they set for it. */
 export default async function Tasks({ searchParams }: Props) {
   const userId = await requireOwner();
-  const { notSaved, show, find, view } = await searchParams;
+  const params = await searchParams;
+  const { notSaved, show, find, view } = params;
+  const after = taskCursors(params);
   const filter: Filter =
     show === "ideas" || show === "done" || show === "all" ? show : "open";
   const words = typeof find === "string" ? find.trim().slice(0, 120) : "";
@@ -41,7 +44,9 @@ export default async function Tasks({ searchParams }: Props) {
   const [shown, repos, list] = await Promise.all([
     queue,
     reposOf(userId),
-    readTaskList(userId, { find: words, queuedIds }).catch(() => undefined),
+    readTaskList(userId, { find: words, queuedIds, after }).catch(
+      () => undefined,
+    ),
   ]);
   return (
     <>
@@ -57,6 +62,7 @@ export default async function Tasks({ searchParams }: Props) {
         listUnavailable={list === undefined}
         filter={filter}
         find={words}
+        after={after}
         showNow={view === "now"}
       />
     </>

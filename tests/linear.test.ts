@@ -74,6 +74,15 @@ test("the Tasks list finds older queued issues, parents and workspace search hit
       },
     ]);
     expect(identifiersIn(browse)).not.toContain(unqueued.identifier);
+    expect(browse.next?.open).toBe("1000");
+    const olderPage = await taskIssues(context(), {
+      find: "",
+      queuedIds: [queued.id],
+      after: browse.next,
+    });
+    expect(identifiersIn(olderPage)).toContain(unqueued.identifier);
+    expect(identifiersIn(olderPage)).not.toContain(child.identifier);
+    expect(olderPage.next?.open).toBeUndefined();
     for (const find of [unqueued.identifier.toLowerCase(), "old sundial"]) {
       const result = await taskIssues(context(), { find, queuedIds: [] });
       expect(identifiersIn(result)).toContain(unqueued.identifier);

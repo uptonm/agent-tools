@@ -6,6 +6,8 @@ import { CLOSED } from "./actionable-order";
 
 const RECENT_PER_STATE = 1000;
 
+export const isTaskIdentifier = (text: string) => /^[\w-]+-\d+$/.test(text);
+
 const FIELDS = `
   id identifier title url priority archivedAt trashed
   project { id name }
@@ -77,12 +79,18 @@ export type TaskListIssue = ReturnType<typeof toTaskIssue>;
 export interface TaskListResult {
   issues: TaskListIssue[];
   hasMore: boolean;
+  next?: TaskListCursors;
   incomplete?: boolean;
 }
+
+export type TaskListCursors = Partial<
+  Record<"open" | "closed" | "search", string>
+>;
 
 export interface TaskListQuery {
   readonly find: string;
   readonly queuedIds: readonly string[] | Promise<readonly string[]>;
+  readonly after?: TaskListCursors;
 }
 
 const byFilter = (
@@ -90,48 +98,71 @@ const byFilter = (
   filter: object,
   limit: number,
   archived = false,
+  after?: string,
 ) =>
-  collect(limit, async (page) => {
-    return (await client.query(LIST, { filter, archived, ...page }, listSchema))
-      .issues;
-  });
+  collect(
+    limit,
+    async (page) => {
+      return (
+        await client.query(LIST, { filter, archived, ...page }, listSchema)
+      ).issues;
+    },
+    after,
+  );
 
-async function search(client: LinearClient, term: string) {
-  if (/^[\w-]+-\d+$/.test(term)) {
+async function search(client: LinearClient, term: string, after?: string) {
+  if (isTaskIdentifier(term)) {
     try {
       const { issue } = await client.query(
         EXACT,
         { id: term.toUpperCase() },
         exactSchema,
       );
-      return { nodes: issue ? [issue] : [], hasMore: false };
+      return {
+        nodes: issue ? [issue] : [],
+        hasMore: false,
+        nextPageToken: undefined,
+      };
     } catch (error) {
       if (!(error instanceof ToolError) || error.code !== "not_found")
         throw error;
-      return { nodes: [], hasMore: false };
+      return { nodes: [], hasMore: false, nextPageToken: undefined };
     }
   }
-  return collect(EVERYTHING, async (page) => {
-    return (await client.query(SEARCH, { term, ...page }, searchSchema))
-      .searchIssues;
-  });
+  return collect(
+    EVERYTHING,
+    async (page) => {
+      return (await client.query(SEARCH, { term, ...page }, searchSchema))
+        .searchIssues;
+    },
+    after,
+  );
 }
 
 /** Recent open and closed issues, with workspace search and nearby hierarchy. */
 export async function listTaskIssues(
   client: LinearClient,
-  { find, queuedIds }: TaskListQuery,
+  { find, queuedIds, after = {} }: TaskListQuery,
 ): Promise<TaskListResult> {
   const issues = new Map<string, TaskListIssue>();
   const found = new Set<string>();
   let incomplete = false;
   let hasMore = false;
+  const next: TaskListCursors = {};
   async function add(
-    read: Promise<{ nodes: z.output<typeof issueSchema>[]; hasMore: boolean }>,
+    read: Promise<{
+      nodes: z.output<typeof issueSchema>[];
+      hasMore: boolean;
+      nextPageToken?: string;
+    }>,
+    view?: keyof TaskListCursors,
   ) {
     try {
       const page = await read;
-      hasMore ||= page.hasMore;
+      if (view) {
+        hasMore ||= page.hasMore;
+        if (page.nextPageToken) next[view] = page.nextPageToken;
+      }
       for (const node of page.nodes) {
         found.add(node.id);
         if (node.archivedAt === null && !node.trashed) {
@@ -144,12 +175,26 @@ export async function listTaskIssues(
   }
   await Promise.all([
     add(
-      byFilter(client, { state: { type: { nin: CLOSED } } }, RECENT_PER_STATE),
+      byFilter(
+        client,
+        { state: { type: { nin: CLOSED } } },
+        RECENT_PER_STATE,
+        false,
+        after.open,
+      ),
+      "open",
     ),
     add(
-      byFilter(client, { state: { type: { in: CLOSED } } }, RECENT_PER_STATE),
+      byFilter(
+        client,
+        { state: { type: { in: CLOSED } } },
+        RECENT_PER_STATE,
+        false,
+        after.closed,
+      ),
+      "closed",
     ),
-    ...(find ? [add(search(client, find))] : []),
+    ...(find ? [add(search(client, find, after.search), "search")] : []),
   ]);
 
   // A queue issue or a parent can fall outside either recent window. Fetch
@@ -179,6 +224,7 @@ export async function listTaskIssues(
         one.identifier.localeCompare(other.identifier, "en", { numeric: true }),
     ),
     hasMore,
+    next,
     incomplete,
   };
 }
