@@ -33,7 +33,7 @@ import {
 } from "./calls";
 
 const params = new URLSearchParams(location.search);
-const today = calls.filter((call) => call.ago <= 27);
+const longestCall = Math.max(...calls.map((call) => call.ms ?? 0));
 const attention = calls.filter((call) =>
   ["asked", "failed", "running", "unknown"].includes(call.state),
 );
@@ -100,8 +100,12 @@ function Duration({ ms }: { ms?: number }) {
   if (!ms) return null;
   return (
     <span className="duration">
-      <span className="duration-track" aria-hidden="true">
-        <span style={{ width: `${Math.min(100, Math.max(10, ms / 24))}%` }} />
+      <span
+        className="duration-track"
+        aria-hidden="true"
+        title={`Scale: 0 to ${duration(longestCall)}`}
+      >
+        <span style={{ width: `${(ms / longestCall) * 100}%` }} />
       </span>
       {duration(ms)}
     </span>
@@ -109,84 +113,41 @@ function Duration({ ms }: { ms?: number }) {
 }
 
 function Summary() {
-  const writes = today.filter((call) => call.write).length;
-  const approval = today.filter((call) => call.mode === "Ask");
-  const counts = today
-    .flatMap(({ ms }) => (ms ? [ms] : []))
-    .sort((a, b) => a - b);
-  const median = Math.round(
-    ((counts[Math.floor((counts.length - 1) / 2)] ?? 0) +
-      (counts[Math.floor(counts.length / 2)] ?? 0)) /
-      2,
-  );
-  const buckets = Array.from({ length: 8 }, (_, index) => {
-    const hoursAgo = 7 - index;
-    const start = hoursAgo * 60 - 27;
-    return {
-      hoursAgo,
-      count: calls.filter((call) => call.ago >= start && call.ago < start + 60)
-        .length,
-    };
-  });
-  const peak = Math.max(...buckets.map(({ count }) => count));
+  const writes = calls.filter((call) => call.write).length;
+  const approvals = calls.filter((call) => call.mode === "Ask");
+  const failed = calls.filter((call) => call.state === "failed").length;
+  const open = calls.filter((call) => matches(call, "running")).length;
   return (
-    <section className="summary" aria-label="Today’s activity">
-      <div className="stat">
-        <span>Calls today</span>
-        <strong>{today.length}</strong>
-        <small>
-          {writes} writes · {today.length - writes} reads
-        </small>
-      </div>
-      <div className="stat">
-        <span>Approvals</span>
-        <strong>{approval.length}</strong>
-        <small>
-          {approval.filter((call) => call.answeredBy).length} answered ·{" "}
-          {approval.filter((call) => call.state === "denied").length} denied
-        </small>
-      </div>
-      <div className="stat">
-        <span>Failures</span>
-        <strong className="danger-text">
-          {today.filter((call) => call.state === "failed").length}
-        </strong>
-        <small>{waiting} awaiting approval</small>
-      </div>
-      <div className="stat">
-        <span>Open calls</span>
-        <strong>
-          {today.filter((call) => matches(call, "running")).length}
-        </strong>
-        <small>
-          {today.filter((call) => call.state === "running").length} running ·{" "}
-          {today.filter((call) => call.state === "unknown").length} no end
-        </small>
-      </div>
-      <div className="stat">
-        <span>Median duration</span>
-        <strong>{duration(median)}</strong>
-        <small>Timed calls today</small>
-      </div>
-      <div className="stat activity-chart">
-        <span>Calls by hour</span>
-        <div
-          className="spark"
-          role="img"
-          aria-label={`Oldest to newest hour: ${buckets.map(({ count }) => count).join(", ")} calls`}
-        >
-          {buckets.map(({ count, hoursAgo }) => (
-            <span
-              key={hoursAgo}
-              className={hoursAgo === 0 ? "current" : ""}
-              style={{
-                height: `${count ? Math.max(10, (count / peak) * 100) : 2}%`,
-              }}
-              title={`${count} calls`}
-            />
-          ))}
+    <section
+      className="summary"
+      aria-label="Activity for December 25–26, Eastern time"
+    >
+      <div className="summary-attention">
+        <div>
+          <strong className="danger-text">{failed}</strong>
+          <span>Failed</span>
         </div>
-        <small>Last 8 hours · ET</small>
+        <div>
+          <strong className="approval-text">{waiting}</strong>
+          <span>Awaiting approval</span>
+        </div>
+        <div>
+          <strong className="open-text">{open}</strong>
+          <span>Open calls</span>
+        </div>
+      </div>
+      <div className="summary-context">
+        <strong>
+          {calls.length} calls <span>· Dec 25–26 ET</span>
+        </strong>
+        <span>
+          {calls.length - writes} reads / {writes} writes
+        </span>
+        <span>
+          {approvals.length} approval requests ·{" "}
+          {approvals.filter((call) => call.answeredBy).length} answered ·{" "}
+          {approvals.filter((call) => call.state === "denied").length} denied
+        </span>
       </div>
     </section>
   );
@@ -215,24 +176,39 @@ function Row({ call, group = [] }: { call: Call; group?: Call[] }) {
             {grouped ? `${group.length} reads on queue routing CI` : call.title}
           </a>
           {grouped ? <Badge>{span} min burst</Badge> : <Outcome call={call} />}
+          {call.answeredBy && (
+            <span className="answerer">Answered by {call.answeredBy}</span>
+          )}
         </div>
         <div className="row-meta">
           <a className="task-reference" href={taskHref(call.task)}>
             {call.task}
           </a>
-          <code>{call.tool}</code>
-          <span className="connector-name">
-            {connectors[call.connector].name}
+          <span className="tool-cell">
+            <code>
+              {call.tool.split("_").map((part, index, words) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: Segments of a tool identifier stay in order.
+                <span key={`${part}-${index}`}>
+                  {part}
+                  {index < words.length - 1 && (
+                    <>
+                      _<wbr />
+                    </>
+                  )}
+                </span>
+              ))}
+            </code>
           </span>
           <span className="target">{call.target}</span>
-          <span>{call.source}</span>
-          <span className={call.mode === "Allow" ? "allow-mode" : undefined}>
-            {call.mode}
+          <span className="permission">
+            <span>{call.source}</span>{" "}
+            <span className={call.mode === "Allow" ? "allow-mode" : undefined}>
+              {call.mode}
+            </span>
           </span>
-          {call.answeredBy && (
-            <span className="answerer">Answered by {call.answeredBy}</span>
-          )}
-          {!grouped && <Duration ms={call.ms} />}
+          <span className="duration-cell">
+            {!grouped && <Duration ms={call.ms} />}
+          </span>
         </div>
       </div>
     </li>
@@ -277,6 +253,28 @@ function Ledger({ list, group = true }: { list: Call[]; group?: boolean }) {
   );
 }
 
+function Share({ count, total }: { count: number; total: number }) {
+  const portion = total ? count / total : 0;
+  return (
+    <span
+      className="share"
+      title={`${Math.round(portion * 100)}% of matching calls`}
+    >
+      <span className="share-track" aria-hidden="true">
+        <span style={{ width: `${portion * 100}%` }} />
+      </span>
+      <strong>{count}</strong>
+    </span>
+  );
+}
+
+const attentionAction = {
+  asked: "Review production promotion",
+  failed: "Open the failed merge",
+  running: "Check reviewer startup",
+  unknown: "Verify the review alias",
+};
+
 function Rail({
   list,
   onAgent,
@@ -315,15 +313,13 @@ function Rail({
                     <Outcome call={call} />
                     <Relative ago={call.ago} />
                   </span>
-                  <strong>{call.title}</strong>
-                  <span className="attention-footer">
-                    <span className="rail-meta">
-                      {agents[call.agent].name} · {call.task}
-                    </span>
-                    <span className="rail-action">
-                      {call.state === "asked" ? "View approval" : "View call"}{" "}
-                      <Icon name="arrow-right" size={12} />
-                    </span>
+                  <span className="rail-action">
+                    {
+                      attentionAction[
+                        call.state as keyof typeof attentionAction
+                      ]
+                    }{" "}
+                    <Icon name="arrow-right" size={12} />
                   </span>
                 </a>
               </li>
@@ -334,27 +330,31 @@ function Rail({
         )}
       </section>
       <section className="rail-panel">
-        <h2>Calls by agent</h2>
+        <h2>
+          By agent <span>{list.length} matching</span>
+        </h2>
         <ul className="breakdown">
           {byAgent.map(([id, items]) => (
             <li key={id}>
               <Button variant="ghost" onClick={() => onAgent(id)}>
                 <Provider id={id as Agent} label />
-                <strong>{items?.length}</strong>
+                <Share count={items?.length ?? 0} total={list.length} />
               </Button>
             </li>
           ))}
         </ul>
       </section>
       <section className="rail-panel">
-        <h2>Calls by connector</h2>
+        <h2>
+          By connector <span>{list.length} matching</span>
+        </h2>
         <ul className="breakdown">
           {byConnector.map(([id, items]) => (
             <li key={id}>
               <Button variant="ghost" onClick={() => onConnector(id)}>
                 <ConnectorTile id={id as Connector} />
                 <span>{connectors[id as Connector].name}</span>
-                <strong>{items?.length}</strong>
+                <Share count={items?.length ?? 0} total={list.length} />
               </Button>
             </li>
           ))}
@@ -388,41 +388,50 @@ function Activity() {
     setConnector(value);
     change("connector", value);
   };
-  const base = calls.filter(
+  const searched = calls.filter((call) =>
+    `${call.title} ${call.task} ${call.target} ${call.tool} ${agents[call.agent].name}`
+      .toLowerCase()
+      .includes(query.toLowerCase().trim()),
+  );
+  const base = searched.filter(
     (call) =>
       (agent === "all" || call.agent === agent) &&
-      (connector === "all" || call.connector === connector) &&
-      `${call.title} ${call.task} ${call.target} ${call.tool} ${agents[call.agent].name}`
-        .toLowerCase()
-        .includes(query.toLowerCase().trim()),
+      (connector === "all" || call.connector === connector),
   );
   const list = base.filter((call) => matches(call, filter));
+  const agentOptions = searched.filter(
+    (call) =>
+      (connector === "all" || call.connector === connector) &&
+      matches(call, filter),
+  );
+  const connectorOptions = searched.filter(
+    (call) =>
+      (agent === "all" || call.agent === agent) && matches(call, filter),
+  );
   const facets = (
     <div className="facets">
       <div>
-        <span>Agent</span>
         <Select
           value={agent}
           onChange={pickAgent}
           options={[
-            { value: "all", label: "All agents" },
-            ...Object.entries(agents).map(([value, { name: label }]) => ({
+            { value: "all", label: `Agent · ${agentOptions.length}` },
+            ...Object.entries(agents).map(([value, { name }]) => ({
               value,
-              label,
+              label: `${name} · ${agentOptions.filter((call) => call.agent === value).length}`,
             })),
           ]}
         />
       </div>
       <div>
-        <span>Connector</span>
         <Select
           value={connector}
           onChange={pickConnector}
           options={[
-            { value: "all", label: "All connectors" },
-            ...Object.entries(connectors).map(([value, { name: label }]) => ({
+            { value: "all", label: `Connector · ${connectorOptions.length}` },
+            ...Object.entries(connectors).map(([value, { name }]) => ({
               value,
-              label,
+              label: `${name} · ${connectorOptions.filter((call) => call.connector === value).length}`,
             })),
           ]}
         />
@@ -438,13 +447,18 @@ function Activity() {
       <Summary />
       <div className="operations">
         <section className="ledger-zone" aria-labelledby="ledger-title">
-          <div className="zone-heading">
-            <h1 id="ledger-title">Call ledger</h1>
-            <span>
-              {list.length} of {calls.length} calls
-            </span>
-          </div>
+          <h1 id="ledger-title" className="ls-sr">
+            Call ledger
+          </h1>
           <div className="search-bar">
+            <div className="desktop-tabs">
+              <Tabs
+                label="Call type"
+                value={filter}
+                onChange={pickFilter}
+                items={tabItems}
+              />
+            </div>
             <SearchField
               placeholder="Search calls or UPT tickets"
               value={query}
@@ -466,31 +480,11 @@ function Activity() {
                 : ""}
             </Button>
           </div>
-          <div className="desktop-tabs">
-            <Tabs
-              label="Call type"
-              value={filter}
-              onChange={pickFilter}
-              items={tabItems}
-            />
-          </div>
-          <section className="mobile-attention" aria-label="Needs attention">
-            {attention
-              .filter((call) => base.includes(call))
-              .slice(0, 4)
-              .map((call) => (
-                <a
-                  key={call.id}
-                  href={href(
-                    call.state === "asked"
-                      ? `/approvals/${call.id}`
-                      : `/calls/${call.id}`,
-                  )}
-                >
-                  <Outcome call={call} />
-                </a>
-              ))}
-          </section>
+          {list.length !== calls.length && (
+            <p className="ledger-count">
+              {list.length} matching of {calls.length} calls
+            </p>
+          )}
           {list.length ? (
             <Ledger list={list} />
           ) : (
@@ -531,14 +525,17 @@ function Detail({ call, approval }: { call: Call; approval: boolean }) {
   const event = stamp(call.ago);
   const recent = calls
     .filter((other) => other.agent === call.agent && other.id !== call.id)
-    .slice(0, 5);
+    .slice(0, 6);
+  const actor = agents[call.agent];
+  const sent = call.state !== "denied" && call.state !== "asked";
+  const approvalAt = call.answeredBy && sent ? -60_000 : 0;
   const lifecycle = [
     ...(call.mode === "Ask"
       ? [
           {
             title: "Approval requested",
-            text: `${agents[call.agent].name} requested permission to make this change.`,
-            ago: call.ago + (call.answeredBy ? 2 : 0),
+            text: `${actor.name} requested permission for this change.`,
+            offset: call.answeredBy ? -120_000 : 0,
           },
         ]
       : []),
@@ -547,170 +544,143 @@ function Detail({ call, approval }: { call: Call; approval: boolean }) {
           {
             title: call.state === "denied" ? "Denied" : "Approved",
             text: call.answeredBy,
-            ago: call.ago + (call.ms ? 1 : 0),
+            offset: approvalAt,
           },
         ]
       : []),
-    ...(call.state !== "denied" && call.state !== "asked"
+    ...(sent
       ? [
           {
             title: "Call sent",
             text: `${connectors[call.connector].name} · ${call.source} · ${call.mode}`,
-            ago: call.ago,
+            offset: 0,
           },
         ]
       : []),
-    ...(call.state !== "asked"
+    ...(sent && call.state !== "running"
       ? [
           {
             title: stateLabels[call.state],
             text:
               call.result ?? "The connector returned a successful response.",
-            ago: call.ago,
+            offset: call.ms ?? 0,
           },
         ]
       : []),
   ];
+  const inputs = call.inputs ?? [
+    ["Target", call.target],
+    ["Task", call.task],
+  ];
   return (
     <main className="activity detail">
-      <section className={`verdict ${call.state}`}>
-        <div className="verdict-meta">
-          <ConnectorTile id={call.connector} />
-          <strong>{connectors[call.connector].name}</strong>
-          <Outcome call={call} />
-          <span>{time.format(event)} ET</span>
+      <section className="detail-header">
+        <div className="detail-lead">
+          <div className="verdict-meta">
+            <ConnectorTile id={call.connector} />
+            <strong>{connectors[call.connector].name}</strong>
+            <Outcome call={call} />
+            <span>{time.format(event)} ET</span>
+          </div>
+          <h1>{approval ? `Approval for: ${call.title}` : call.title}</h1>
         </div>
-        <h1>{approval ? `Approval for: ${call.title}` : call.title}</h1>
-        <div className="verdict-meta">
-          <Provider id={call.agent} label />
+        {call.next && (
+          <Button
+            className="next-action"
+            size="sm"
+            href={call.next.href}
+            iconEnd="arrow-right"
+          >
+            {call.next.title}
+          </Button>
+        )}
+        {(call.error || call.state === "asked" || call.state === "denied") && (
+          <p className="verdict-note">
+            {call.error ??
+              call.result ??
+              "Waiting for a decision. The call has not run."}
+          </p>
+        )}
+        <div className="detail-facts">
+          <a href={`/?agent=${call.agent}`}>
+            <Provider id={call.agent} label />
+          </a>
+          {"model" in actor && (
+            <span className="model">
+              <Provider id={call.agent} />
+              {actor.model}
+            </span>
+          )}
           <a href={taskHref(call.task)}>{call.task}</a>
           <code>{call.tool}</code>
+          <span>
+            {call.source} · {call.mode}
+          </span>
+          {call.ms && <Duration ms={call.ms} />}
+          {call.mode === "Ask" && !approval && (
+            <a href={href(`/approvals/${call.id}`)}>Approval record</a>
+          )}
         </div>
       </section>
-      <div className="operations detail-grid">
-        <div className="call-story">
-          <section className="record">
-            <h2>Result</h2>
-            {call.error && <p>{call.error}</p>}
-            <p className="result-code">
-              {call.result ??
-                (call.state === "asked"
-                  ? "Waiting for an approval decision. The call has not run."
-                  : stateLabels[call.state])}
-            </p>
-            {call.next && (
-              <Button size="sm" href={call.next.href} iconEnd="arrow-right">
-                {call.next.title}
-              </Button>
-            )}
-          </section>
-          <section className="record">
-            <h2>Call lifecycle</h2>
-            <ol className="lifecycle">
-              {lifecycle.map((item, index) => (
+      <div className="detail-grid">
+        <section className="record">
+          <h2>Call lifecycle</h2>
+          <ol className="lifecycle">
+            {lifecycle.map((item, index) => {
+              const previous = lifecycle[index - 1];
+              const at = new Date(event.getTime() + item.offset);
+              const delta = previous ? item.offset - previous.offset : 0;
+              return (
                 <li
                   key={item.title}
                   className={index === lifecycle.length - 1 ? call.state : ""}
                 >
-                  <time dateTime={stamp(item.ago).toISOString()}>
-                    {time.format(stamp(item.ago))}
-                  </time>
-                  <div>
+                  <div className="event-time">
+                    <time dateTime={at.toISOString()}>{time.format(at)}</time>
+                    {delta > 0 && (
+                      <span>
+                        +
+                        {delta >= 60_000
+                          ? `${delta / 60_000} min`
+                          : duration(delta)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="event-body">
                     <strong>{item.title}</strong>
                     <p>{item.text}</p>
                   </div>
                 </li>
-              ))}
-            </ol>
-          </section>
-          <section className="record">
-            <h2>Recorded inputs</h2>
-            <dl>
-              {(
-                call.inputs ?? [
-                  ["Target", call.target],
-                  ["Task", call.task],
-                ]
-              ).map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        </div>
-        <aside className="rail detail-rail">
-          <section className="rail-panel facts">
-            <h2>Call context</h2>
-            <dl>
-              <div>
-                <dt>Permission</dt>
-                <dd>{call.mode}</dd>
-              </div>
-              <div>
-                <dt>Source</dt>
-                <dd>{call.source}</dd>
-              </div>
-              {call.ms && (
-                <div>
-                  <dt>Duration</dt>
-                  <dd>
-                    <Duration ms={call.ms} />
-                  </dd>
-                </div>
-              )}
-              <div>
-                <dt>Target</dt>
-                <dd>{call.target}</dd>
-              </div>
-              <div>
-                <dt>Task</dt>
+              );
+            })}
+          </ol>
+        </section>
+        <section className="record input-record">
+          <h2>Recorded inputs</h2>
+          <dl>
+            {inputs.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
                 <dd>
-                  <a href={taskHref(call.task)}>{call.task}</a>
+                  <code>{value}</code>
                 </dd>
               </div>
-              <div>
-                <dt>Agent</dt>
-                <dd>
-                  <a href={`/?agent=${call.agent}`}>
-                    <Provider id={call.agent} label />
-                  </a>
-                </dd>
-              </div>
-              {"model" in agents[call.agent] && (
-                <div>
-                  <dt>Model</dt>
-                  <dd>
-                    <Provider id={call.agent} />
-                    {(agents[call.agent] as { model: string }).model}
-                  </dd>
-                </div>
-              )}
-              {call.mode === "Ask" && !approval && (
-                <div>
-                  <dt>Approval</dt>
-                  <dd>
-                    <a href={href(`/approvals/${call.id}`)}>View decision</a>
-                  </dd>
-                </div>
-              )}
-            </dl>
-          </section>
-          <section className="rail-panel recent">
-            <h2>Recent calls from {agents[call.agent].name}</h2>
-            <ul>
-              {recent.map((other) => (
-                <li key={other.id}>
-                  <a href={href(`/calls/${other.id}`)}>
-                    <span>{other.title}</span>
-                    <Relative ago={other.ago} />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </aside>
+            ))}
+          </dl>
+        </section>
+        <section className="rail-panel recent">
+          <h2>Recent calls from {actor.name}</h2>
+          <ul>
+            {recent.map((other) => (
+              <li key={other.id}>
+                <a href={href(`/calls/${other.id}`)}>
+                  <span>{other.title}</span>
+                  <Relative ago={other.ago} />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </main>
   );
