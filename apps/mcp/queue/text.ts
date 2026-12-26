@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Asked } from "../approvals/asked";
 import type { Approved, Picked, Run, Stops, TaskRouting } from "../db/queue";
 import { quoted } from "../notify/quoted";
-import { linearLabelsOf, lowersLabels, poolsOf } from "./labels";
+import { labelsNeedApproval, linearLabelsOf, poolsOf } from "./labels";
 import type { PlanIssue } from "./linear";
 
 /** No agent's ideas start by themselves. Linear's label by its name: each team has its own ID for it. */
@@ -36,7 +36,7 @@ export const versionOf = ({
 
 export const hasCurrentYes = (issue: PlanIssue, yes: Approved | undefined) =>
   yes?.version === versionOf(issue) &&
-  !lowersLabels(linearLabelsOf(issue), yes.labels);
+  !labelsNeedApproval(linearLabelsOf(issue), yes.labels);
 
 /** As much as the owner's page shows of one text. A longer one can't get a yes: nobody can have seen all of it. */
 export const MOST_TEXT = 20_000;
@@ -159,7 +159,7 @@ export function textFor(
       `You wait for the owner's yes to a call: ${tell("report", "--is waiting --request REQUEST")}`,
       `Work that belongs to this plan and not to this task: ${tell("add-task", '--title "A FEW WORDS" --description -')}`,
     ].join("\n"),
-    `If the owner enabled Raise the labels of your task for your agent, you can raise its labels and continue. Use ${tell("raise-labels", "--difficulty Hard")}, or pass --sensitive instead. You can pass both.`,
+    `If the owner enabled Raise the labels of your task for your agent, use ${tell("raise-labels", "--difficulty Hard")}, or pass --sensitive instead. You can pass both. If the queue says to stop, it will start a new builder on this task.`,
     "After a question, stop: the owner's answer is written to you here.",
     WAITING,
     left && "An earlier try didn't finish this task. Go on from what it left.",

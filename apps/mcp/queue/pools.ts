@@ -1,4 +1,6 @@
-import type { ModelPools, PoolMember, Settings } from "../db/queue";
+import type { ModelPools, PoolMember, PoolName, Settings } from "../db/queue";
+import { effortOf } from "./effort";
+import { eligibleInPool } from "./selection";
 
 const haiku = "claudeAgent/claude-haiku-5-5";
 const sonnet = "claudeAgent/claude-sonnet-5-6";
@@ -23,6 +25,19 @@ export const DEFAULT_POOLS: ModelPools = {
   Sensitive: withEffort("high", opus, astra, fable),
 };
 
-export function modelPools({ pools }: Pick<Settings, "pools">): ModelPools {
-  return pools ?? DEFAULT_POOLS;
+export function modelPools(
+  settings: Pick<Settings, "pools" | "models" | "efforts">,
+): ModelPools {
+  if (settings.pools) return settings.pools;
+  const membersOf = (pool: PoolName) =>
+    settings.models
+      .filter((model) => eligibleInPool(model, pool))
+      .map((model) => ({ model, effort: effortOf(settings, model) }));
+  return {
+    Light: membersOf("Light"),
+    Standard: membersOf("Standard"),
+    Hard: membersOf("Hard"),
+    Routine: membersOf("Routine"),
+    Sensitive: membersOf("Sensitive"),
+  };
 }

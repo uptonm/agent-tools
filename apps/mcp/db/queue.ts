@@ -377,7 +377,12 @@ export async function addTaskRun(
 export async function raiseRunLabels(
   { userId, issueId, id, version }: Run,
   update: (routing: TaskRouting, approved: TaskLabelState) => TaskRouting,
-): Promise<TaskRouting | undefined> {
+  needsHandoff: (
+    model: string,
+    current: NonNullable<Run["routing"]>,
+    routing: TaskRouting,
+  ) => boolean,
+) {
   return db().transaction(async (transaction) => {
     const ofTask = and(
       eq(tasks.userId, userId),
@@ -399,22 +404,52 @@ export async function raiseRunLabels(
       inArray(runs.state, ["works", "asks"]),
     );
     const [run] = await transaction
-      .select({ routing: runs.routing })
+      .select({ routing: runs.routing, model: runs.model })
       .from(runs)
       .where(ofRun)
       .for("update");
     if (!run?.routing) return undefined;
     const routing = update(run.routing, saved);
+    const handoff = needsHandoff(run.model, run.routing, routing);
     await transaction
       .update(runs)
-      .set({ routing: { ...run.routing, ...routing } })
+      .set({
+        routing: { ...run.routing, ...routing },
+        ...(handoff && { state: "handoff" }),
+      })
       .where(ofRun);
     const labels = {
       version,
       state: { ...saved, routing: update(saved.routing, saved) },
     };
     await transaction.update(tasks).set({ labels }).where(ofTask);
-    return routing;
+    return { routing, handoff };
+  });
+}
+
+/** Keep a place for the old builder until it stops and Linear has put the task back. */
+export async function finishHandoff(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  now: Date,
+  release: (worker: string | null) => Promise<void>,
+) {
+  await db().transaction(async (transaction) => {
+    const pending = and(
+      eq(runs.userId, userId),
+      eq(runs.id, id),
+      eq(runs.state, "handoff"),
+    );
+    const [run] = await transaction
+      .select({ worker: runs.workerRun })
+      .from(runs)
+      .where(pending)
+      .for("update");
+    if (!run) return;
+    await release(run.worker);
+    await transaction
+      .update(runs)
+      .set({ state: "stopped", endedAt: now })
+      .where(pending);
   });
 }
 
@@ -580,7 +615,7 @@ export async function placeOf({
       and(
         eq(runs.userId, userId),
         or(
-          eq(runs.state, "works"),
+          inArray(runs.state, ["works", "handoff"]),
           and(
             eq(runs.state, "waits"),
             sql`(${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <= (select reads is null, created_at, id from runs where id = ${id})`,
@@ -705,7 +740,7 @@ export async function ownersWithRuns(): Promise<string[]> {
     .where(
       or(
         inArray(runs.state, [
-          ...(["waits", "works", "read"] as const),
+          ...(["waits", "works", "handoff", "reported", "read"] as const),
           ...(["merging", "landing", "merged", "reverting"] as const),
         ]),
         and(eq(runs.state, "asks"), like(runs.lastWords, `${REQUEST}%`)),

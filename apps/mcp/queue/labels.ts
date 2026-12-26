@@ -62,7 +62,7 @@ export function poolsOf(
   };
 }
 
-export function lowersLabels(
+export function labelsNeedApproval(
   incoming: LinearTaskLabels,
   saved: TaskLabelState | null | undefined,
 ) {
@@ -70,7 +70,10 @@ export function lowersLabels(
   return (
     rank(incoming.difficulty ?? STANDARD) <
       rank(saved.linear.difficulty ?? STANDARD) ||
-    (saved.linear.sensitive && !incoming.sensitive)
+    (saved.linear.sensitive && !incoming.sensitive) ||
+    (saved.ownerRoutine === true && incoming.sensitive) ||
+    (saved.ownerDifficulty !== undefined &&
+      (incoming.difficulty ?? STANDARD) !== saved.ownerDifficulty)
   );
 }
 

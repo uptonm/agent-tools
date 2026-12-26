@@ -95,6 +95,11 @@ function permits(candidate: (typeof models)[number], pool: Pool) {
   return pools.includes(pool);
 }
 
+export function eligibleInPool(model: string, pool: Pool) {
+  const candidate = profile(model);
+  return candidate !== undefined && permits(candidate, pool);
+}
+
 /** Usage keys are provider drivers. Worker model IDs use a provider instance. */
 function usageFamily(provider: string): Family | undefined {
   const key = provider.toLowerCase().replaceAll(/[^a-z]/g, "");

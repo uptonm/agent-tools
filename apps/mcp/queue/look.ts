@@ -15,6 +15,7 @@ import {
   doneByPlan,
   endedRuns,
   findRun,
+  finishHandoff,
   leavePlan,
   listRuns,
   modelsOut,
@@ -64,6 +65,7 @@ import {
   OPEN,
   pausedPlans,
   TASKS,
+  unreviewedReportOf,
 } from "./runs";
 import type { SelectionInputs } from "./selection";
 import { noteOnSpecs } from "./specs";
@@ -392,7 +394,10 @@ async function fill(userId: string, now: Date): Promise<void> {
   const inputs = () => (current ??= routingInputs(userId, now, settings));
   let free =
     workers -
-    open.filter(({ state }) => state === "waits" || state === "works").length;
+    open.filter(
+      ({ state }) =>
+        state === "waits" || state === "works" || state === "handoff",
+    ).length;
   if (!(await readPause(userId))) {
     for (const issue of line.filter((issue) => !isBlocked(issue))) {
       if (free <= 0) break;
@@ -461,6 +466,28 @@ export async function look(userId: string, now: Date): Promise<void> {
   const isOff = await reposOff(userId);
   for (const listed of await listRuns(userId, now)) {
     try {
+      if (listed.state === "handoff") {
+        await finishHandoff(listed, now, async (worker) => {
+          if (worker) {
+            await workersOf(userId)
+              .stop(worker)
+              .catch((error: unknown) => {
+                if (
+                  !(error instanceof ToolError && error.code === "not_found")
+                ) {
+                  throw error;
+                }
+              });
+          }
+          await putBack(userId, listed.issueId);
+        });
+        continue;
+      }
+      const unreviewed = unreviewedReportOf(listed);
+      if (unreviewed) {
+        await end(listed, unreviewed, now);
+        continue;
+      }
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
       const author = listed.reads && (await findRun(userId, listed.reads));
       const isReading = WITH_A_READER.includes(listed.state);

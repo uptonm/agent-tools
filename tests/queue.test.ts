@@ -338,7 +338,8 @@ beforeEach(async () => {
   await app.resetPermissions(OWNER, muse, NOTHING);
   await app.changePermissions(OWNER, muse, ...tasks("allow", "allow"));
   await app.saveSettings(OWNER, {
-    ...{ workers: 2, models: [SONNET, SOL], projects: [PICKED] },
+    ...{ workers: 2, models: [SONNET, SOL, OPUS, ASTRA], projects: [PICKED] },
+    efforts: { [SONNET]: "medium", [SOL]: "medium" },
   });
 });
 
@@ -608,11 +609,11 @@ const options = [
 const SHOWN_POOLS = [
   {
     name: "Standard",
-    models: [...options, { name: "xai/grok-4.7" }, { name: NEON }],
+    models: options,
   },
   {
     name: "Routine",
-    models: [...options, { name: NEON }, { name: "xai/grok-4.7" }],
+    models: options,
   },
 ];
 /** What an agent asks with: a project that isn't in the queue, and its repo. */
@@ -1180,6 +1181,9 @@ test("only the owner can lower labels, and both choices hold through edits and r
   task.labels = { nodes: [taskLabels.standard, taskLabels.sensitive] };
   await app.saveSettings(OWNER, { pools: null });
   await look();
+  expect(await runs()).toEqual([]);
+  task.labels = { nodes: [taskLabels.light] };
+  await look();
   const run = await runOf(task);
   expect(run.text).toContain("Builder pool: Light.");
 
@@ -1200,6 +1204,9 @@ test("only the owner can lower labels, and both choices hold through edits and r
   });
   task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
   ok(await call(REPORT, { run: run.id, is: "failed", words: "Try again." }));
+  expect(await statesOf()).toEqual(["failed"]);
+  task.labels = { nodes: [taskLabels.light] };
+  await look();
   const retry = await runOf(task);
   expect(retry).toMatchObject({ attempt: 2, routing: route });
   ok(
@@ -1216,6 +1223,51 @@ test("only the owner can lower labels, and both choices hold through edits and r
     reviewerPool: "Routine",
   });
 });
+
+test.each([
+  ["difficulty", [taskLabels.hard], "Hard", "Routine", "Hard"],
+  [
+    "risk",
+    [taskLabels.light, taskLabels.sensitive],
+    "Light",
+    "Sensitive",
+    "Standard",
+  ],
+] as const)(
+  "the owner can reapprove a pinned %s on the same text",
+  async (_, labels, difficulty, risk, pool) => {
+    const task = issue("Fix permissions on the gate");
+    task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+    await app.saveSettings(OWNER, { pools: NO_MODELS });
+    expect(await startPlan()).toBe("done");
+    task.labels = { nodes: [taskLabels.light] };
+    expect(await startPlan()).toBe("done");
+    task.labels = { nodes: [...labels] };
+    await app.saveSettings(OWNER, { pools: null });
+    await look();
+    expect(await runs()).toEqual([]);
+    const [plan] = await app.plansOf(OWNER);
+    expect(
+      plan?.tasks.find((line) => line.task === task.identifier),
+    ).toMatchObject({
+      is: "no yes",
+      labels: { difficulty: "Light", risk: "Routine" },
+    });
+    const request = await app.askToStart(OWNER, OWNERS, PICKED.id);
+    const { shown } = await decisionOf(request);
+    expect((shown.details as PlanToStart).tasks[0]?.labels).toMatchObject({
+      difficulty,
+      risk,
+      builderPool: pool,
+    });
+    expect(await say(request, "yes")).toBe("done");
+    expect((await runOf(task)).routing).toMatchObject({
+      difficulty,
+      risk,
+      choice: { pool },
+    });
+  },
+);
 
 test("Linear edits can still raise both labels when the owner has not overridden them", async () => {
   const task = issue("Paint the gate");
@@ -1241,7 +1293,7 @@ test("the owner can lower difficulty again and risk can still rise on its own", 
   expect(await startPlan()).toBe("done");
   task.labels = { nodes: [taskLabels.light] };
   expect(await startPlan()).toBe("done");
-  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+  task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
   await app.saveSettings(OWNER, { pools: null });
   await look();
   expect((await runOf(task)).routing).toMatchObject({
@@ -1327,8 +1379,17 @@ test("labels from before a rollback cannot carry over to newly approved text", a
 });
 
 test("a worker's raises survive lower requests, a retry and the handoff to a reader", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: NEON, name: "Gemini Neon", provider: "Gemini", efforts: ["medium"] },
+  ];
+  await app.saveSettings(OWNER, {
+    models: [NEON, ASTRA, OPUS, SOL],
+    efforts: { [NEON]: "medium" },
+  });
   const task = issue("Make the hinge easier to see");
-  task.labels = { nodes: [taskLabels.light] };
+  task.labels = { nodes: [taskLabels.standard] };
   expect(await startPlan()).toBe("done");
   const { call, agentId } = await unnamed();
   const owner = await machine();
@@ -1356,14 +1417,14 @@ test("a worker's raises survive lower requests, a retry and the handoff to a rea
     builderPool: "Hard",
     reviewerPool: "Sensitive",
   });
-  expect(task.labels.nodes).toEqual([taskLabels.light]);
+  expect(task.labels.nodes).toEqual([taskLabels.standard]);
 
   ok(await call(REPORT, { run, is: "failed", words: "Try again." }));
   const retry = await runOf(task);
   expect(retry).toMatchObject({ attempt: 2, model: ASTRA, routing: route });
   expect(pretend.state.runs.get(`run-${retry.id}`)?.job).toMatchObject({
     model: ASTRA,
-    effort: "medium",
+    effort: "high",
   });
   expect(retry.text).toContain("Builder pool: Hard.");
   ok(
@@ -1382,6 +1443,106 @@ test("a worker's raises survive lower requests, a retry and the handoff to a rea
   });
   expect(reader.text).toContain("Review pool: Sensitive.");
 });
+
+test.each([
+  [
+    "Sensitive",
+    { sensitive: true },
+    "Light",
+    "Sensitive",
+    "Standard",
+    SONNET,
+    "medium",
+    ASTRA,
+  ],
+  [
+    "Hard",
+    { difficulty: "Hard" },
+    "Hard",
+    "Routine",
+    "Hard",
+    ASTRA,
+    "high",
+    SONNET,
+  ],
+] as const)(
+  "raising a Light builder to %s hands off before any done report can count",
+  async (_, raise, difficulty, risk, pool, model, effort, reviewer) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    await app.saveSettings(OWNER, {
+      models: [HAIKU, SONNET, ASTRA],
+      efforts: { [HAIKU]: "low", [SONNET]: "medium" },
+    });
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    expect(await startPlan()).toBe("done");
+    const old = await runOf(task);
+    expect(pretend.state.runs.get(`run-${old.id}`)?.job.model).toBe(HAIKU);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      tool: RAISE,
+      setting: "allow",
+    });
+    const stop = pretend.workers.stop;
+    pretend.workers.stop = async () => {
+      throw new ToolError("upstream", "Stop did not reach the runner.");
+    };
+    expect(ok(await call(RAISE, { run: old.id, ...raise }))).toMatchObject({
+      risk,
+      builderPool: pool,
+      next: expect.stringContaining("Stop now"),
+    });
+    expect(await statesOf()).toEqual(["handoff"]);
+    for (const details of [{}, { pullRequest: pull(3) }]) {
+      expect(
+        errorOf(
+          await call(REPORT, {
+            run: old.id,
+            is: "done",
+            words: "Ready.",
+            ...details,
+          }),
+        ),
+      ).toBe("not_found");
+    }
+    expect(await readers()).toEqual([]);
+    expect(stateOf(task)).toBe("started");
+    pretend.workers.stop = stop;
+    await look();
+    const builder = await runOf(task);
+    expect(await statesOf()).toEqual(["stopped", "works"]);
+    expect(builder).toMatchObject({
+      attempt: 1,
+      routing: {
+        difficulty,
+        risk,
+        choice: { pool },
+      },
+    });
+    expect(pretend.state.runs.get(`run-${old.id}`)?.state).toBe("stopped");
+    expect(pretend.state.runs.get(`run-${builder.id}`)?.job).toMatchObject({
+      model,
+      effort,
+    });
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: builder.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    const reader = await readerOf(task);
+    expect(pretend.state.runs.get(`run-${reader.id}`)?.job.model).toBe(
+      reviewer,
+    );
+  },
+);
 
 test("Light tasks start builders and readers from the pools their risk allows", async () => {
   const offered = await pretend.workers.models();
@@ -1980,22 +2141,27 @@ test("when a model is out of usage, the next one in the owner's order takes over
   expect(await runOf(gate)).toMatchObject({ state: "works", model: SOL });
 });
 
-test("the chosen pool effort is recorded on each run", async () => {
+test("the model controls set pool order and effort for new starts", async () => {
+  await app.saveSettings(OWNER, { models: [SONNET, SOL] });
   const { task, author, reader } = await reported();
   const effortIn = (run: { id: string }) =>
     pretend.state.runs.get(`run-${run.id}`)?.job.effort;
   // A reader too. Whether its model has that is for what runs it.
   expect([author, reader].map(effortIn)).toEqual(["medium", "medium"]);
-  await app.saveSettings(OWNER, {
-    pools: { ...NO_MODELS, Standard: [{ model: SONNET, effort: "xhigh" }] },
-  });
+  await app.set.move(OWNER, SOL, "up");
+  await app.set.effort(OWNER, SOL, "low");
+  await app.set.effort(OWNER, SONNET, "xhigh");
   const yard = issue("Sweep the yard");
   expect(await startPlan()).toBe("done");
-  expect(effortIn(await runOf(yard))).toBe("xhigh");
-  // One that runs already goes on as it is, and the order stays.
+  const next = await runOf(yard);
+  expect(next.model).toBe(SOL);
+  expect(effortIn(next)).toBe("low");
+  // A worker already running keeps its original model and effort.
   expect(effortIn(await runOf(task))).toBe("medium");
-  await app.set.effort(OWNER, SONNET, "xhigh");
-  const settings = { models: [SONNET, SOL], efforts: { [SONNET]: "xhigh" } };
+  const settings = {
+    models: [SOL, SONNET],
+    efforts: { [SONNET]: "xhigh", [SOL]: "low" },
+  };
   expect(await app.readSettings(OWNER)).toMatchObject(settings);
   // Only what a model of the order has.
   await app.saveSettings(OWNER, { models: [SONNET] });
@@ -2010,6 +2176,7 @@ test("the chosen pool effort is recorded on each run", async () => {
   }
   expect((await app.readSettings(OWNER)).efforts).toEqual({
     [SONNET]: "xhigh",
+    [SOL]: "low",
   });
 });
 
@@ -2230,13 +2397,14 @@ test("the net only looks while something can happen by itself", async () => {
   expect([await due(), await rests()]).toEqual([now, true]);
   // Without a model nothing can start either, until the owner sets one.
   ok(await report(REPORT, { ...said, run: (await runOf(after)).id }));
-  await app.saveSettings(OWNER, { models: [], pools: NO_MODELS });
+  for (const model of (await app.readSettings(OWNER)).models) {
+    await app.set.model(OWNER, model, false);
+  }
   const yard = issue("Sweep the yard");
   expect(await startPlan()).toBe("done");
   expect([await due(), await rests()]).toEqual([null, true]);
-  await app.saveSettings(OWNER, {
-    pools: { ...NO_MODELS, Standard: [{ model: SOL, effort: "medium" }] },
-  });
+  expect(await firstOf(yard)).toBeUndefined();
+  await app.set.model(OWNER, SOL, true);
   await look();
   expect(await runOf(yard)).toMatchObject({ state: "works", model: SOL });
   expect(await due()).toEqual(now);
@@ -4783,6 +4951,7 @@ test("a reader that broke off or couldn't start found nothing: the next one read
     ...offered,
     { id: NEON, name: "Gemini Neon", provider: "Gemini", efforts: ["medium"] },
   ];
+  await app.set.model(OWNER, NEON, true);
   const { task, report, author, reader } = await reported();
   const there = (run: { id: string }) =>
     pretend.state.runs.get(`run-${run.id}`);

@@ -112,7 +112,9 @@ export const tasks = pgTable(
 
 /**
  * `waits` until its worker is known to run. The others up to `reverting` have
- * no worker: `asks` waits for the owner's answer, `read` for a second reader,
+ * no worker, except `handoff` while the queue stops the old builder.
+ * `asks` waits for the owner's answer, `reported` for a report to reach Linear,
+ * `read` for a second reader,
  * `merging` for the checks of the commit that the reader found fine, and
  * `merged` for the checks of the main branch after the queue's merge.
  * `landing` is noted before GitHub is asked to merge, and `reverting` before
@@ -121,7 +123,7 @@ export const tasks = pgTable(
  * Stop ends it.
  */
 export type RunState =
-  | ("waits" | "works" | "asks" | "read" | "merging")
+  | ("waits" | "works" | "asks" | "handoff" | "reported" | "read" | "merging")
   | ("landing" | "merged" | "reverting")
   | ("done" | "failed" | "stopped");
 

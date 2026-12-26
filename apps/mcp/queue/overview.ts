@@ -63,6 +63,7 @@ import {
 export type Standing =
   | "starts"
   | "works"
+  | "handoff"
   | "asks"
   | ("read" | "merging" | "merged" | "your merge")
   | "in line"
@@ -196,7 +197,7 @@ export interface RunLine {
   readonly id: string;
   readonly task: string;
   readonly state:
-    | ("starts" | "works" | "asks")
+    | ("starts" | "works" | "asks" | "handoff")
     | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
   readonly isReader: boolean;
@@ -208,6 +209,7 @@ export interface RunLine {
 function standOf(run: Run): RunLine["state"] | undefined {
   const { state, lastWords } = run;
   if (state === "waits") return "starts";
+  if (state === "reported") return "works";
   // It's on the main branch, or about to be, until the revert is.
   if (state === "landing" || state === "reverting") return "merged";
   const isTheirs = state === "merging" && lastWords === ownersMerge(run);
@@ -314,7 +316,9 @@ export type Overview = Awaited<ReturnType<typeof overview>>;
 const NO_WORKER: readonly RunState[] = ["waits", "read", "merging"];
 
 /** What Stop ends. A merge that's noted or made is the queue's to finish. */
-const STOPPABLE = OPEN.filter((state) => !SETTLING.includes(state));
+const STOPPABLE = OPEN.filter(
+  (state) => state !== "handoff" && !SETTLING.includes(state),
+);
 
 /**
  * The owner stops a run. Which worker that is, comes from our own row, and
@@ -326,6 +330,11 @@ const STOPPABLE = OPEN.filter((state) => !SETTLING.includes(state));
 export async function stopRun(userId: string, id: string): Promise<void> {
   const run = await findRun(userId, id);
   if (!run || run.endedAt !== null) return;
+  if (run.state === "handoff") {
+    await takeBack(userId, run.issueId);
+    lookSoon(userId);
+    return;
+  }
   if (!STOPPABLE.includes(run.state)) return;
   // When this fails, nobody knows. The next look sees whether it still runs.
   if (run.workerRun) await workersOf(userId).stop(run.workerRun);

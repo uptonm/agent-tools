@@ -81,7 +81,7 @@ export const LOOK_MS = 300_000;
 
 /** With these, a run isn't over. Only `waits` and `works` take a worker's place. */
 export const OPEN: readonly RunState[] = [
-  ...(["waits", "works", "asks"] as const),
+  ...(["waits", "works", "asks", "handoff", "reported"] as const),
   ...(["read", "merging", "landing", "merged", "reverting"] as const),
 ];
 
@@ -130,6 +130,16 @@ export async function end(
     await takeBack(userId, issueId);
   }
 }
+
+/** A terminal builder report reserves the run before anything changes in Linear. */
+export const REPORTED_FAILED = "reported failed";
+
+export const unreviewedReportOf = (run: Run) =>
+  run.state === "reported"
+    ? run.lastWords === REPORTED_FAILED
+      ? "failed"
+      : "done"
+    : undefined;
 
 /**
  * A worker waits for the owner: it asked, or it ended without a report. Its

@@ -36,9 +36,11 @@ import {
   end,
   needsOwner,
   READ_TWICE,
+  REPORTED_FAILED,
   RUN_ASKS,
   START_PLAN,
 } from "./runs";
+import { eligibleInPool } from "./selection";
 import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
 
 const NO_WORKER = "The queue has no worker on that run.";
@@ -211,11 +213,19 @@ export async function report(
   if (is === "question") {
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
-  } else if (is === "done" && merges) {
-    // The queue looks at the pull request next.
-    await changeRun(run, HEARD, { ...left, state: "read" });
   } else {
-    await end(run, is === "done" ? "done" : "failed", new Date(), left);
+    const state = is === "failed" || !merges ? "reported" : "read";
+    const reported = {
+      ...left,
+      state,
+      ...(is === "failed" && { lastWords: REPORTED_FAILED }),
+    } as const;
+    if (!(await changeRun(run, HEARD, reported))) {
+      throw new ToolError("not_found", NO_WORKER);
+    }
+    if (state === "reported") {
+      await end({ ...run, state }, is, new Date());
+    }
   }
   // Its place is free, so the next task starts at once.
   lookSoon(userId);
@@ -311,15 +321,35 @@ export async function raiseLabels(
     throw new ToolError("not_allowed", "A reader may only report.");
   if (!difficulty && !sensitive)
     throw new ToolError("invalid_input", "Say which difficulty or Sensitive.");
-  const routing = await raiseRunLabels(run, (saved, approved) =>
-    raiseRouting(saved, { difficulty, sensitive }, approved),
+  const raised = await raiseRunLabels(
+    run,
+    (saved, approved) =>
+      raiseRouting(saved, { difficulty, sensitive }, approved),
+    (model, current, routing) => {
+      const { builderPool } = poolsOf(routing);
+      return (
+        (routing.risk === "Sensitive" && current.choice?.pool === "Light") ||
+        (builderPool !== poolsOf(current).builderPool &&
+          !eligibleInPool(model, builderPool))
+      );
+    },
   );
-  if (!routing)
+  if (!raised)
     throw new ToolError(
       "not_found",
       "The queue has no labels to raise for this run.",
     );
-  return { ...routing, ...poolsOf(routing) };
+  const { routing, handoff } = raised;
+  if (handoff) {
+    lookSoon(run.userId);
+    await withdraw(run.userId, RUN_ASKS, id);
+    await withdraw(run.userId, READ_TWICE, id);
+  }
+  return {
+    ...routing,
+    ...poolsOf(routing),
+    ...(handoff && { next: "Stop now. The queue will start a new builder." }),
+  };
 }
 const refuse = (message: string) => new ToolError("invalid_input", message);
 

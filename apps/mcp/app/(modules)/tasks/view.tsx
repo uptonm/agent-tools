@@ -51,6 +51,7 @@ const count = (number: number, one: string, many = `${one}s`) =>
 const STANDS: Record<Standing, string> = {
   starts: "Its worker starts",
   works: "A worker is on it",
+  handoff: "Changing builder",
   asks: "Its worker waits for your answer",
   read: "A second reader reads its pull request",
   merging: "Waits for its checks. Then the queue merges it",
@@ -68,6 +69,7 @@ const STANDS: Record<Standing, string> = {
 const ICONS: Record<Standing, ReactNode> = {
   starts: <StatusIcon status="progress" label="Starts" />,
   works: <StatusIcon status="progress" label="Works" />,
+  handoff: <StatusIcon status="progress" label="Changing builder" />,
   asks: <Icon name="user" size={16} color="var(--accent)" />,
   read: <StatusIcon status="review" label="In review" />,
   merging: <StatusIcon status="review" label="In review" />,
@@ -176,7 +178,8 @@ function FirstLine({ overview }: { overview: Overview }) {
   const tasks = plans.flatMap(({ tasks }) => tasks);
   const of = (is: Standing) => tasks.filter((task) => task.is === is).length;
   const working = runs.filter(
-    ({ state }) => state === "starts" || state === "works",
+    ({ state }) =>
+      state === "starts" || state === "works" || state === "handoff",
   ).length;
   const answers = of("asks") + of("failed twice") + of("your merge");
   const yours = answers + of("no yes");
@@ -262,7 +265,7 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
 
 /** What has or waits for a worker, a reader or a merge. */
 const UNDER_WAY: readonly Standing[] = [
-  ...(["starts", "works", "asks"] as const),
+  ...(["starts", "works", "asks", "handoff"] as const),
   ...(["read", "merging", "merged", "your merge"] as const),
 ];
 
