@@ -30,6 +30,7 @@ test("ordinary Basic and Bearer links survive authentication redaction", () => {
     `https://example.invalid/Basic%20${basic}`,
     '"Authorization": "Bearer fixture-opaque"',
     "Authorization: Bearer fixture-opaque",
+    "Use Bearer fixture-opaque-0123456789 for it",
     "Bearer eyJfixture.payload.signature",
   ]) {
     const hidden = hideApiText(text, redactions);

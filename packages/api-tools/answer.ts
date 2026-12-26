@@ -10,6 +10,8 @@ const DISCORD_WEBHOOK =
   /(?:https?:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com)?(?:\/api(?:\/v\d+)?)?\/webhooks\/\d+\/[\w-]+/gi;
 const AUTH_HEADER =
   /((?:\bproxy-)?\bauthorization["']?[ \t]*[:=][ \t]*["']?)(?:Bearer|Basic)[ \t]+[\w.~+/-]+=*/gi;
+// A word after "Bearer" can be a title. A token is long and has digits.
+const BEARER = /\b(Bearer)[ \t]+(?=[\w.~+/-]*\d)[\w.~+/-]{20,}=*/gi;
 const BASIC = /\b(Basic)[ \t]+([\da-z+/]+={0,2})(?![\da-z+/=])/gi;
 const QUERY_SECRET = /^(?:sig|signature|x-amz-signature)$/i;
 const ASSIGNMENT =
@@ -63,6 +65,7 @@ function filterText(text: string, redactions: Redactions) {
     .replace(SERVICE_TOKEN, HIDDEN)
     .replace(DISCORD_WEBHOOK, HIDDEN)
     .replace(AUTH_HEADER, `$1${HIDDEN}`)
+    .replace(BEARER, `$1 ${HIDDEN}`)
     .replace(BASIC, (all, scheme, value: string) => {
       const bytes = Buffer.from(value, "base64");
       const canonical = bytes.toString("base64");
