@@ -35,6 +35,7 @@ export async function recordDelegation(
 function open(row: Row) {
   const {
     agentName = "",
+    agentPlace = "",
     answer = "",
     context = "",
   } = openValues(labelOf(row), row.encryptedAnswer);
