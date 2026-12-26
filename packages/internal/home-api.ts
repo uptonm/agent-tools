@@ -94,7 +94,9 @@ export async function sendApiAtHome(
   isAt: Recognise,
   request: HomeApiRequest,
   pathOnDevice: string,
-  signIn: () => Record<string, string> | Promise<Record<string, string>>,
+  signIn:
+    | Readonly<Record<string, string>>
+    | (() => Record<string, string> | Promise<Record<string, string>>),
   deadline = homeApiDeadline(request),
 ): Promise<HomeApiAnswer> {
   checkApiTarget(request.path, request.query);
@@ -103,7 +105,7 @@ export async function sendApiAtHome(
     throw new ToolError("invalid_input", "Invalid API method.");
   }
   await makeSure(device, isAt, deadline);
-  const signedIn = await signIn();
+  const signedIn = typeof signIn === "function" ? await signIn() : signIn;
   const query = request.query ? `?${request.query}` : "";
   const path = `${pathOnDevice}${query}`;
   const asked: DeviceRequest = {
