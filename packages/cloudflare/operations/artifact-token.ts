@@ -288,10 +288,7 @@ export async function artifactTokenRecovery(
       const [match] = matches;
       if (match) return { id: match.id, suffix: match.token_suffix };
       if (
-        listed.some(
-          ({ policies }) =>
-            opensArtifactBucket(policies, accountId) || !policies,
-        )
+        listed.some(({ policies }) => opensArtifactBucket(policies, accountId))
       )
         throw new ToolError(
           "ambiguous",

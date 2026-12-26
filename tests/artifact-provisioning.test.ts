@@ -99,6 +99,7 @@ function fakeProviders() {
     failVercel: false,
     failVercelCleanup: false,
     loseCloudflareAnswer: false,
+    loseAnswerBeforeCreation: false,
     loseDeleteReply: false,
     failCleanup: false,
     denyDelete: false,
@@ -304,6 +305,7 @@ function fakeProviders() {
             policies: Policy[];
           };
           state.creates.push(policies);
+          if (state.loseAnswerBeforeCreation) throw new Error(LEAK);
           token = {
             id: ACCESS_KEY,
             name: state.wrongName ? "Unexpected name" : name,
@@ -1147,69 +1149,86 @@ test("another member of the account can recover the exact token from the second 
   expect(await app.artifactCleanup.due()).toBeNull();
 });
 
-for (const omitPolicies of [false, true]) {
-  test(`an unexpected-name token with an unsaved ID stays pending after a denied DELETE${omitPolicies ? " even without policy metadata" : ""}`, async () => {
-    await grant();
-    const { id, seen } = await ask();
-    fake.state.omitName = true;
-    fake.state.wrongName = true;
-    fake.state.denyDelete = true;
-    fake.state.omitTokenPolicies = omitPolicies;
+test("an unexpected-name token with an unsaved ID stays pending after a denied DELETE", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.omitName = true;
+  fake.state.wrongName = true;
+  fake.state.denyDelete = true;
 
-    const { db } = await import("../apps/mcp/db/client");
-    const pool = db().$client;
-    const originalQuery = pool.query.bind(pool);
-    const query = spyOn(pool, "query");
-    let writes = 0;
-    query.mockImplementation(((...args: unknown[]) => {
-      const [statement] = args as [string | { text: string }];
-      const text = typeof statement === "string" ? statement : statement.text;
-      if (
-        !text.startsWith(
-          'update "artifact_provisioning" set "encrypted_token_receipt" = $1 where',
-        )
+  const { db } = await import("../apps/mcp/db/client");
+  const pool = db().$client;
+  const originalQuery = pool.query.bind(pool);
+  const query = spyOn(pool, "query");
+  let writes = 0;
+  query.mockImplementation(((...args: unknown[]) => {
+    const [statement] = args as [string | { text: string }];
+    const text = typeof statement === "string" ? statement : statement.text;
+    if (
+      !text.startsWith(
+        'update "artifact_provisioning" set "encrypted_token_receipt" = $1 where',
       )
-        return Reflect.apply(originalQuery, pool, args);
-      writes++;
-      return Promise.reject(new Error(LEAK));
-    }) as typeof pool.query);
-    try {
-      expect(await app.approve(OWNER, id, seen)).toMatchObject({
-        result: {
-          ok: false,
-          error: { message: expect.stringContaining("Cleanup is pending") },
-        },
-      });
-    } finally {
-      query.mockRestore();
-    }
-    expect(writes).toBe(2);
-    expect(fake.state.writes).toEqual([]);
-    expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
-    const journal = await local.database.query(
-      "select encrypted_token_receipt, revoked from artifact_provisioning where project_id = $1",
-      [PROJECT_ID],
-    );
-    expect(journal.rows).toEqual([
-      { encrypted_token_receipt: null, revoked: false },
-    ]);
-    const retryAt = new Date(Date.now() + 10 * 60_000);
-    await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(
-      "may open the artifact bucket under another name",
-    );
-    expect(fake.token()?.id).toBe(ACCESS_KEY);
-    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
-    await app.getAnswer(await agent(), { request: id });
-    expect(await viaCli()).toMatchObject({
-      ok: false,
-      error: { message: expect.stringContaining("still being checked") },
+    )
+      return Reflect.apply(originalQuery, pool, args);
+    writes++;
+    return Promise.reject(new Error(LEAK));
+  }) as typeof pool.query);
+  try {
+    expect(await app.approve(OWNER, id, seen)).toMatchObject({
+      result: {
+        ok: false,
+        error: { message: expect.stringContaining("Cleanup is pending") },
+      },
     });
-    expect(fake.state.creates).toHaveLength(1);
-    fake.removeToken();
-    await app.artifactCleanup.run(retryAt);
-    expect(await app.artifactCleanup.due()).toBeNull();
+  } finally {
+    query.mockRestore();
+  }
+  expect(writes).toBe(2);
+  expect(fake.state.writes).toEqual([]);
+  expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+  const journal = await local.database.query(
+    "select encrypted_token_receipt, revoked from artifact_provisioning where project_id = $1",
+    [PROJECT_ID],
+  );
+  expect(journal.rows).toEqual([
+    { encrypted_token_receipt: null, revoked: false },
+  ]);
+  const retryAt = new Date(Date.now() + 10 * 60_000);
+  await expect(app.artifactCleanup.run(retryAt)).rejects.toThrow(
+    "may open the artifact bucket under another name",
+  );
+  expect(fake.token()?.id).toBe(ACCESS_KEY);
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+  await app.getAnswer(await agent(), { request: id });
+  expect(await viaCli()).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining("still being checked") },
   });
-}
+  expect(fake.state.creates).toHaveLength(1);
+  fake.removeToken();
+  await app.artifactCleanup.run(retryAt);
+  expect(await app.artifactCleanup.due()).toBeNull();
+});
+
+test("an unrelated token without listed policies does not block recovery after a lost request that minted nothing", async () => {
+  await grant();
+  fake.seedAccountToken("com.cloudflare.edge.r2.bucket.*");
+  fake.state.omitTokenPolicies = true;
+  fake.state.loseAnswerBeforeCreation = true;
+  const unrelated = fake.token();
+  const { id, seen } = await ask();
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({
+    result: { ok: false },
+  });
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+  await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+  expect(await app.artifactCleanup.due()).toBeNull();
+  expect(fake.token()).toEqual(unrelated);
+  expect(fake.state.deletes).toEqual([]);
+  expect(fake.state.writes).toEqual([]);
+  await app.getAnswer(await agent(), { request: id });
+  await ask();
+});
 
 test("preflight detects an existing token targeting the artifact bucket by policy", async () => {
   await grant();
