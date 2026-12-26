@@ -7,7 +7,7 @@ import { hasTeamKey } from "./list-teams";
 
 const RECENT_PER_STATE = 1000;
 
-const taskIdentifierPrefix = (text: string) =>
+export const taskIdentifierPrefix = (text: string) =>
   /^([a-z][a-z0-9]*)-\d+$/i.exec(text)?.[1]?.toLowerCase();
 
 const FIELDS = `
@@ -85,6 +85,8 @@ export interface TaskListResult {
   incomplete?: boolean;
   /** An exact lookup's stable issue ID, or null when that issue does not exist. */
   exactIssueId?: string | null;
+  /** Linear could not settle if the query names an issue number. */
+  numberLookupUnavailable?: boolean;
 }
 
 export type TaskListCursors = Partial<
@@ -114,23 +116,32 @@ const byFilter = (
     after,
   );
 
+async function issueNumber(client: LinearClient, term: string) {
+  try {
+    return (await client.query(EXACT, { id: term.toUpperCase() }, exactSchema))
+      .issue;
+  } catch (error) {
+    if (!(error instanceof ToolError) || error.code !== "not_found")
+      throw error;
+    return null;
+  }
+}
+
 async function search(client: LinearClient, term: string, after?: string) {
   const prefix = taskIdentifierPrefix(term);
   if (prefix) {
     try {
-      const { issue } = await client.query(
-        EXACT,
-        { id: term.toUpperCase() },
-        exactSchema,
-      );
-      if (issue)
-        return { nodes: [issue], hasMore: false, exactIssueId: issue.id };
-    } catch (error) {
-      if (!(error instanceof ToolError) || error.code !== "not_found")
-        throw error;
+      const issue = await issueNumber(client, term);
+      if (issue || (await hasTeamKey(client, prefix))) {
+        return {
+          nodes: issue ? [issue] : [],
+          hasMore: false,
+          exactIssueId: issue?.id ?? null,
+        };
+      }
+    } catch {
+      return { nodes: [], hasMore: false, numberLookupUnavailable: true };
     }
-    if (await hasTeamKey(client, prefix))
-      return { nodes: [], hasMore: false, exactIssueId: null };
   }
   return collect(
     EVERYTHING,
@@ -152,6 +163,7 @@ export async function listTaskIssues(
   let incomplete = false;
   let hasMore = false;
   let exactIssueId: string | null | undefined;
+  let numberLookupUnavailable: boolean | undefined;
   const next: TaskListCursors = {};
   async function add(
     read: Promise<{
@@ -159,12 +171,16 @@ export async function listTaskIssues(
       hasMore: boolean;
       nextPageToken?: string;
       exactIssueId?: string | null;
+      numberLookupUnavailable?: boolean;
     }>,
     view?: keyof TaskListCursors,
   ) {
     try {
       const page = await read;
-      if (view === "search") exactIssueId = page.exactIssueId;
+      if (view === "search") {
+        exactIssueId = page.exactIssueId;
+        numberLookupUnavailable = page.numberLookupUnavailable;
+      }
       if (view) {
         hasMore ||= page.hasMore;
         if (page.nextPageToken) next[view] = page.nextPageToken;
@@ -234,5 +250,6 @@ export async function listTaskIssues(
     next,
     incomplete,
     exactIssueId,
+    numberLookupUnavailable,
   };
 }

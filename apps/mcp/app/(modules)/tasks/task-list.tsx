@@ -9,10 +9,11 @@ import {
   TextField,
   TextLink,
 } from "@agent-tools/design-kit";
-import type {
-  TaskListCursors,
-  TaskListIssue,
-  TaskListResult,
+import {
+  type TaskListCursors,
+  type TaskListIssue,
+  type TaskListResult,
+  taskIdentifierPrefix,
 } from "@agent-tools/linear/tasks";
 import type { CSSProperties, ReactNode } from "react";
 import type {
@@ -352,11 +353,13 @@ export function TaskList({
 
   const query = find.toLowerCase();
   const exact = list?.exactIssueId;
-  const matchesIssue =
-    exact === undefined
-      ? ({ identifier, title }: TaskListIssue) =>
-          `${identifier} ${title}`.toLowerCase().includes(query)
-      : ({ id }: TaskListIssue) => id === exact;
+  const numberUnavailable =
+    list?.numberLookupUnavailable || (!list && !!taskIdentifierPrefix(query));
+  const matchesIssue = ({ id, identifier, title }: TaskListIssue) => {
+    if (exact !== undefined) return id === exact;
+    if (numberUnavailable) return identifier.toLowerCase() === query;
+    return `${identifier} ${title}`.toLowerCase().includes(query);
+  };
   const shown = [...groups]
     .toSorted(([a, first], [b, second]) =>
       a === null ? 1 : b === null ? -1 : first.name.localeCompare(second.name),
@@ -367,7 +370,9 @@ export function TaskList({
         tree,
         filter,
         matchesIssue,
-        exact === undefined && group.name.toLowerCase().includes(query),
+        exact === undefined &&
+          !numberUnavailable &&
+          group.name.toLowerCase().includes(query),
       );
       const keepPlan =
         group.plan && filter === "open" && !query && group.issues.length === 0;
@@ -473,6 +478,11 @@ export function TaskList({
           their labels may be missing.
         </InlineAlert>
       )}
+      {numberUnavailable && (
+        <InlineAlert tone="warning" title="Issue number lookup unavailable">
+          Showing exact matches from the tasks already loaded.
+        </InlineAlert>
+      )}
       {shown.length ? (
         <TaskHeaders>
           {shown.map(({ name, plan, key, branches, progress }) => (
@@ -509,11 +519,19 @@ export function TaskList({
       ) : (
         <EmptyState
           icon="checklist"
-          title={find ? "No matching tasks" : "No tasks here"}
+          title={
+            numberUnavailable
+              ? "No matching tasks on this page"
+              : find
+                ? "No matching tasks"
+                : "No tasks here"
+          }
         >
-          {find
-            ? "Try a task number or different words."
-            : "Switch lists to see other tasks."}
+          {numberUnavailable
+            ? "Try again to search all of Linear."
+            : find
+              ? "Try a task number or different words."
+              : "Switch lists to see other tasks."}
         </EmptyState>
       )}
     </>

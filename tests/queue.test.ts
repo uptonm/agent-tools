@@ -23,7 +23,13 @@ import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
-import { MOST_TEXT, NEVER, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
+import {
+  MOST_TEXT,
+  NEVER,
+  NEVER_MAIN,
+  taskOf,
+  versionOf,
+} from "../apps/mcp/queue/text";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
@@ -35,6 +41,7 @@ import {
   changed,
   commits,
   main,
+  OWN_PUBLIC_REPO,
   prs,
   REPO,
   revert,
@@ -2063,6 +2070,60 @@ test("the owner's Tasks page finds plan reviews beyond the combined 250-issue cu
   );
   expect(after).not.toContain('aria-label="Next"');
   expect(jobs()).not.toContain(ready.identifier);
+});
+
+test("Next takes its positions after switched-off repos leave the pickup window", async () => {
+  const [, , , phone] = projects;
+  if (!phone) throw new Error("Missing the phone plan");
+  for (let i = 0; i < 250; i++)
+    issue(`Backlog ${i}`, { project: twin, state: backlog });
+  const ready = issue("Pick up the approved phone task", { project: phone });
+  const other = {
+    id: phone.id,
+    name: "Phone layout",
+    repo: `github.com/${OWN_PUBLIC_REPO}`,
+  };
+  await app.saveSettings(OWNER, {
+    projects: [{ ...PICKED, id: twin.id, name: twin.name }, other],
+  });
+  const [review] = await app.waitingIn(OWNER, other);
+  if (!review || review.id !== ready.id)
+    throw new Error("Missing the phone task");
+  await app.approve(
+    OWNER,
+    [{ issueId: ready.id, version: versionOf(review), plan: other.id }],
+    new Date(),
+  );
+
+  const next = (overview: Awaited<ReturnType<typeof app.overview>>) =>
+    renderToStaticMarkup(createElement(TasksView, { overview })).match(
+      /<section[^>]*aria-label="Next"[^>]*>.*?<\/section>/s,
+    )?.[0];
+  const both = await app.overview(OWNER);
+  expect(both.plans?.[1]?.tasks[0]).toMatchObject({
+    task: ready.identifier,
+    is: "in line",
+    queueOrder: undefined,
+  });
+  expect(next(both)).toBeUndefined();
+
+  await flipRepo(false);
+  try {
+    const available = await app.overview(OWNER);
+    expect(available.plans?.[0]).toMatchObject({
+      id: twin.id,
+      isRepoOff: true,
+    });
+    expect(available.plans?.[0]?.tasks).toHaveLength(250);
+    expect(available.plans?.[1]?.tasks[0]).toMatchObject({
+      task: ready.identifier,
+      queueOrder: 0,
+    });
+    expect(next(available)).toContain(ready.title);
+    expect((await app.plansForAgents(OWNER))[1]?.tasks).toEqual([]);
+  } finally {
+    await flipRepo(true);
+  }
 });
 
 test("what a worker adds while it's on a task that a worker added waits for the owner's yes", async () => {

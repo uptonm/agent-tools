@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { type TaskListIssue, taskIssues } from "@agent-tools/linear/tasks";
 import type { ComponentProps } from "react";
 import { renderToReadableStream } from "react-dom/server";
@@ -14,6 +14,7 @@ import {
   makeIssue,
   projects,
   states,
+  teams,
 } from "./fake-linear-data";
 
 // The words of the Tasks page, for a queue that's invented here. What the
@@ -538,6 +539,77 @@ test("a missing issue number stays exact when the team has no issues on this pag
     }
   } finally {
     issues.splice(0, issues.length, ...saved);
+  }
+});
+
+test("an unavailable issue or team lookup only matches a full number from loaded tasks", async () => {
+  const [, ops] = teams;
+  const prefixMatch = makeIssue({
+    number: 350,
+    team: ops,
+    title: "Similar number only",
+  });
+  const titleMatch = makeIssue({
+    number: 8102,
+    title: "Mention OPS-35 in the review",
+  });
+  const exactMatch = makeIssue({
+    number: 35,
+    team: ops,
+    title: "Exact issue already on the page",
+  });
+  issues.unshift(prefixMatch, titleMatch);
+  const answering = globalThis.fetch;
+  let unavailable = "TaskListIssue";
+  const fail = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async (
+        input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1],
+      ) => {
+        const request = new Request(input, init);
+        if (new URL(request.url).hostname === "api.linear.app") {
+          const { query } = await request.clone().json();
+          if (String(query).includes(`query ${unavailable}(`)) {
+            return Response.json({
+              data: null,
+              errors: [{ message: "Lookup unavailable" }],
+            });
+          }
+        }
+        return answering(input, init);
+      },
+      answering,
+    ),
+  );
+  try {
+    for (const operation of ["TaskListIssue", "Teams"]) {
+      unavailable = operation;
+      const list = await readTaskPage(undefined, "OPS-35");
+      expect(list.numberLookupUnavailable).toBe(true);
+      expect(list.issues.map(({ id }) => id)).toEqual(
+        expect.arrayContaining([prefixMatch.id, titleMatch.id]),
+      );
+      const view = await see(EMPTY, false, { list, find: "OPS-35" });
+      expect(view.text).toContain("Issue number lookup unavailable");
+      expect(view.text).toContain("No matching tasks on this page");
+      expect(view.text).not.toContain(prefixMatch.title);
+      expect(view.text).not.toContain(titleMatch.title);
+    }
+
+    issues.unshift(exactMatch);
+    unavailable = "TaskListIssue";
+    const list = await readTaskPage(undefined, "ops-35");
+    const local = await see(EMPTY, false, { list, find: "ops-35" });
+    expect(local.text).toContain(exactMatch.title);
+    expect(local.text).not.toContain(prefixMatch.title);
+    expect(local.text).not.toContain(titleMatch.title);
+  } finally {
+    fail.mockRestore();
+    for (const item of [prefixMatch, titleMatch, exactMatch]) {
+      const at = issues.indexOf(item);
+      if (at >= 0) issues.splice(at, 1);
+    }
   }
 });
 

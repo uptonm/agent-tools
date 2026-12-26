@@ -82,16 +82,22 @@ export interface PlanLine extends Picked {
 
 async function planIssuesOf(
   userId: string,
-  ids: readonly string[],
-  forOwner: boolean,
+  projects: readonly Picked[],
+  isOff?: (repo: string) => boolean,
 ) {
+  const ids = projects.filter(({ repo }) => !isOff?.(repo)).map(({ id }) => id);
   const { issues, hasMore } = await readIssues(userId, ids);
   const queueCount = issues.length;
-  if (!forOwner || !hasMore || ids.length < 2) return { issues, queueCount };
+  if (!isOff) return { issues, queueCount };
 
-  // The owner reviews each plan separately. Keep the pickup order from the
-  // combined read, and add any tasks those reviews can see beyond its cutoff.
-  const byPlan = await Promise.all(ids.map((id) => listIssues(userId, [id])));
+  // Pickup excludes switched-off repos before reading its combined window.
+  // Keep the per-plan counts for switched-off repos and beyond that window.
+  const separate = projects.filter(
+    ({ repo }) => isOff(repo) || (hasMore && ids.length > 1),
+  );
+  const byPlan = await Promise.all(
+    separate.map(({ id }) => listIssues(userId, [id])),
+  );
   const found = new Set(issues.map(({ id }) => id));
   for (const plan of byPlan) {
     for (const issue of plan) {
@@ -108,11 +114,14 @@ async function planLines(
   forOwner: boolean,
 ): Promise<PlanLine[]> {
   const { projects } = await readSettings(userId);
-  const ids = projects.map(({ id }) => id);
+  const repoStatus = reposOff(userId);
+  const issueRead = forOwner
+    ? repoStatus.then((isOff) => planIssuesOf(userId, projects, isOff))
+    : planIssuesOf(userId, projects);
   const [isOff, { issues, queueCount }, yeses, runs, failed] =
     await Promise.all([
-      reposOff(userId),
-      planIssuesOf(userId, ids, forOwner),
+      repoStatus,
+      issueRead,
       approvals(userId),
       listRuns(userId, new Date()),
       failedTries(userId),
