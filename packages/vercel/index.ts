@@ -22,6 +22,7 @@ export const vercel: Connector = {
   access: "ask",
   fields,
   connection,
+  api: () => import("./api"),
   tools,
   status: async (context) => checkStatus(await connect(context)),
 };
