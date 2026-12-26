@@ -40,6 +40,7 @@ import { switchReposOn } from "./switch-repos-on";
 const REPO = join(import.meta.dir, "..");
 const LIST = "approvals_list_pending";
 const GET = "approvals_get_approval";
+const ANSWER = "approvals_answer";
 const TOOLS = [LIST, GET];
 const SITE = "https://tools.example.com";
 const MUSE = { name: "Muse", address: "https://agent.example" };
@@ -115,7 +116,13 @@ const reads = (setting: Setting): Change[] => [
 
 beforeEach(async () => {
   for (const table of [
-    ...["activity", "approvals", "messages_to_owner", "decisions"],
+    ...[
+      "activity",
+      "approval_answers",
+      "approvals",
+      "messages_to_owner",
+      "decisions",
+    ],
     ...["suggestions", "repo_looks", "repo_folders", "pauses"],
     "connection_picks",
   ]) {
@@ -210,7 +217,7 @@ async function saved() {
 
 // The list of what has tools, and how it loads.
 
-test("Approvals has two tools that only look, and its row says what they show", () => {
+test("Approvals has two reads and one write, and its row says what they do", () => {
   const toolbox = app.ownToolboxes.find(
     ({ service }) => service === "approvals",
   );
@@ -218,6 +225,7 @@ test("Approvals has two tools that only look, and its row says what they show", 
   expect(toolbox?.tools.map(({ name, effect }) => [name, effect])).toEqual([
     [LIST, "read"],
     [GET, "read"],
+    [ANSWER, "destructive"],
   ]);
   expect(toolbox?.readsShow).toBe(
     "all that waits for you in full, such as another agent's mail to send, also from what's off here",
@@ -253,7 +261,7 @@ test("whichever file of it loads first, in a process of its own, the list has it
       return [file, (await child.exited) === 0 ? stdout.trim() : stderr.trim()];
     }),
   );
-  const all = [LIST, GET, true].join();
+  const all = [LIST, GET, ANSWER, true].join();
   expect(loaded).toEqual(first.map((file) => [file, all]));
 }, 60_000);
 
@@ -361,6 +369,7 @@ test("a call that waits: who asked, what it would do, since when, and the exact 
   // Akira may use nothing of Linear, and that's what the owner's row says.
   expect(await get(id)).toEqual({
     ...(one as Told),
+    seen: expect.any(String),
     call: {
       ...{ service: "linear", tool: "linear_comment_on_issue" },
       input: { issue: "ENG-18", body: COMMENT },
@@ -1228,7 +1237,7 @@ test("in what the owner reads, no text can look like the next thing in the answe
 
 const ANSWERS = ["approvals/decide", "decisions/decide"];
 
-test("no tool can answer: only the owner's own page gets to what does", async () => {
+test("only the owner page and the delegated answer gateway can reach the decision handlers", async () => {
   // A new input can't smuggle one in either.
   const id = await comment();
   for (const more of [
@@ -1247,7 +1256,7 @@ test("no tool can answer: only the owner's own page gets to what does", async ()
   expect(who.length).toBeGreaterThan(0);
   expect(
     who.filter((file) => !file.startsWith("app/(modules)/approvals/")),
-  ).toEqual([]);
+  ).toEqual(["inbox/answer.ts", "inbox/answer.ts"]);
 });
 
 test("times are in words", async () => {
@@ -1256,4 +1265,245 @@ test("times are in words", async () => {
     new Date(Date.now() - 50 * HOUR),
   ]);
   expect(await get(id)).toMatchObject({ waitingFor: "2 days" });
+});
+
+const setAnswer = (id = akira, setting: Setting = "allow") =>
+  app.changePermissions(OWNER, id, { tool: ANSWER, setting });
+
+async function press(id: string, decision: string, text?: string) {
+  const { seen } = await get(id);
+  return {
+    id,
+    seen,
+    decision,
+    ...(text !== undefined && { text }),
+    confirm: true,
+  };
+}
+
+const viaMcp = async (input: object, agent = akira) =>
+  callAs(await callerOf(agent), ANSWER, input);
+
+test("the Writes column doesn't grant approval answers and calling the tool body directly still checks the grant", async () => {
+  const input = await press(await comment(), "no");
+  await app.changePermissions(OWNER, akira, {
+    part: "approvals",
+    column: "writes",
+    setting: "allow",
+  });
+  await app.setToolList(OWNER, akira, "all");
+  const client = await connectAs(await callerOf(akira));
+  expect(
+    (await client.listTools()).tools.map(({ name }) => name),
+  ).not.toContain(ANSWER);
+  expect((await viaMcp(input)).isError).toBe(true);
+
+  // Skip the call dispatcher and supply an execution context as if it ran the tool.
+  const tool = app.ownToolboxes
+    .find(({ service }) => service === "approvals")
+    ?.tools.find(({ name }) => name === ANSWER);
+  expect(tool).toBeDefined();
+  const context = {
+    userId: OWNER,
+    calledBy: { agentId: akira },
+    execution: { activityId: crypto.randomUUID() },
+    keys: { read: async () => ({}) },
+  };
+  await expect(tool?.run(input, context)).rejects.toThrow("hasn't authorized");
+  expect((await app.readRequest(OWNER, input.id))?.status).toBe("waiting");
+});
+
+test("an agent cannot deny or approve its own Ask, even with a real seen value and Allow", async () => {
+  const id = await comment();
+  await setAnswer(muse);
+  await app.changePermissions(OWNER, muse, ...reads("allow"));
+  for (const decision of ["yes", "no", "always-allow"]) {
+    const result = await viaMcp(await press(id, decision), muse);
+    expect(result).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("request you made yourself"),
+    });
+  }
+  expect((await app.readRequest(OWNER, id))?.status).toBe("waiting");
+});
+
+test("an agent can answer Ask over MCP exactly once and the requester gets the decision with context", async () => {
+  await setAnswer();
+  const id = await comment();
+  const input = await press(id, "yes");
+  const results = await Promise.all([viaMcp(input), viaMcp(input)]);
+  expect(results.filter(({ isError }) => !isError)).toHaveLength(1);
+  expect(results.find(({ isError }) => isError)?.text).toContain(
+    "already decided",
+  );
+  const audit = await import("../apps/mcp/db/approval-answers");
+  const [saved] = await audit.delegatedAnswers(OWNER, id);
+  expect(saved).toMatchObject({
+    agentName: "Akira",
+    agentId: akira,
+    answer: "Yes",
+    answeredAt: expect.any(Date),
+  });
+  expect(JSON.parse(saved?.context ?? "{}")).toMatchObject({
+    call: {
+      tool: "linear_comment_on_issue",
+      input: { issue: "ENG-18", body: COMMENT },
+    },
+  });
+  const response = await callAs(await callerOf(muse), "get_approval_result", {
+    request: id,
+  });
+  expect(response.text).toContain("answeredForOwner");
+  expect(response.text).toContain(COMMENT.split("\n")[0] ?? "");
+});
+
+test("Always allow requires the specific answer and can change only what the owner page offers", async () => {
+  await setAnswer();
+  const id = await comment();
+  expect((await viaMcp(await press(id, "always-allow"))).isError).toBeFalsy();
+  expect(
+    (await callerOf(muse)).permissions.tools.get("linear_comment_on_issue"),
+  ).toBe("allow");
+
+  const other = await callOf(muse, "linear_update_issue", {
+    issue: "ENG-18",
+    title: "A new title",
+    confirm: true,
+  });
+  const request = requestIn(other);
+  const input = await press(request, "always-allow");
+  await app.changePermissions(OWNER, muse, {
+    tool: "linear_update_issue",
+    setting: "allow",
+  });
+  expect(await viaMcp(input)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("no longer offered"),
+  });
+  expect((await app.readRequest(OWNER, request))?.status).toBe("waiting");
+});
+
+test("answering on Ask needs its own owner approval and another agent cannot supply it", async () => {
+  const target = await comment();
+  await setAnswer(akira, "ask");
+  const input = await press(target, "no");
+  const request = requestIn(await callOf(akira, ANSWER, input));
+  await setAnswer(muse);
+  await app.changePermissions(OWNER, muse, ...reads("allow"));
+  expect(
+    await viaMcp(await press(request, "always-allow"), muse),
+  ).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("Only the owner can decide"),
+  });
+  expect((await app.readRequest(OWNER, target))?.status).toBe("waiting");
+  const asked = await app.readRequest(OWNER, request);
+  if (!asked) throw new Error("No request to answer.");
+  const description = await app.describeRequest(asked);
+  expect(description?.preview).toContain("The second line.");
+  expect(
+    await app.approve(OWNER, request, description?.seen ?? ""),
+  ).toMatchObject({ status: "done", result: { ok: true } });
+  expect((await app.readRequest(OWNER, target))?.status).toBe("denied");
+  expect((await callerOf(akira)).permissions.tools.get(ANSWER)).toBe("ask");
+});
+
+test("an owner message gets the exact free-text answer and its full original question", async () => {
+  await setAnswer();
+  const question = "What color should I use?";
+  const id = await write({ text: question, answers: "Blue\nGreen" });
+  const answer = "Use a pale blue.\nLeave the trim white.";
+  expect((await viaMcp(await press(id, "answer", answer))).isError).toBeFalsy();
+  const result = await callAs(await callerOf(muse), "messages_list_sent");
+  expect(result.text).toContain(question);
+  expect(result.text).toContain("Leave the trim white.");
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  const [audit] = await delegatedAnswers(OWNER, id);
+  expect(audit?.answer).toContain(answer);
+  expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({ words: question });
+});
+
+test("a spec acceptance checks the repo again and leaves the new text waiting if it changed", async () => {
+  await setAnswer();
+  repo.push({ [BACKUPS]: SECOND });
+  await later();
+  const id = `${repo.id}/${BACKUPS}`;
+  const input = await press(id, "yes");
+  const third = "# Backups\n\nThe desktop makes them.\n";
+  repo.push({ [BACKUPS]: third });
+  expect(await viaMcp(input)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("changed"),
+  });
+  const fresh = await get(id);
+  expect(fresh.spec).toMatchObject({
+    approvedText: FIRST,
+    notApprovedText: third,
+  });
+  expect((await viaMcp(await press(id, "yes"))).isError).toBeFalsy();
+  expect(await viaMcp({ ...input, seen: fresh.seen })).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("already decided"),
+  });
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  const [audit] = await delegatedAnswers(OWNER, id);
+  expect(audit?.answer).toBe("Accept");
+  expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({
+    spec: { approvedText: FIRST, notApprovedText: third },
+  });
+});
+
+test("a service choice and an owner task use the answers their pages offer", async () => {
+  await setAnswer();
+  const connection = await requestConnection();
+  const saved = await app.saveRequest(
+    {
+      userId: OWNER,
+      agentId: muse,
+      service: "linear",
+      connection,
+      tool: "linear_comment_on_issue",
+      input: { issue: "ENG-18", body: COMMENT, confirm: true },
+    },
+    new ServiceAsks(
+      {
+        from: "Linear",
+        title: "Send a notification?",
+        message: "The subscribers would get it.",
+        choices: [
+          {
+            value: "decline",
+            label: "Keep it private",
+            isNo: true,
+            isLasting: false,
+          },
+        ],
+      },
+      "Only the service gets this state.",
+    ),
+  );
+  const id = saved?.id ?? "";
+  expect(await get(id)).toMatchObject({
+    serviceChoices: [{ id: "decline", label: "Keep it private", isNo: true }],
+  });
+  expect((await viaMcp(await press(id, "choice", "unoffered"))).isError).toBe(
+    true,
+  );
+  expect(
+    (await viaMcp(await press(id, "choice", "decline"))).isError,
+  ).toBeFalsy();
+  expect((await app.readRequest(OWNER, id))?.status).toBe("denied");
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  const [audit] = await delegatedAnswers(OWNER, id);
+  expect(audit?.answer).toBe("Keep it private");
+  expect(audit?.context).not.toContain("Only the service gets this state.");
+
+  const task = await write({
+    text: "Plug in the cable",
+    steps: "Use the spare port.",
+  });
+  expect((await viaMcp(await press(task, "yes"))).isError).toBeFalsy();
+  const response = await callAs(await callerOf(muse), "messages_list_sent");
+  expect(response.text).toContain("Use the spare port.");
+  expect(response.text).toContain('"state": "done"');
 });

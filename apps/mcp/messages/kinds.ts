@@ -54,6 +54,9 @@ async function find(asked: Asked): Promise<SavedMessage> {
   throw new NotAgain("This message isn't there any more.", "ours");
 }
 
+const askedByAgent = async (asked: Asked, agentId: string) =>
+  (await readMessage(asked))?.agentId === agentId;
+
 const dropped = async (asked: Asked) => endMessage(await find(asked), "ended");
 
 // An answer only notes something for the agent that asked, and does nothing
@@ -62,6 +65,7 @@ const dropped = async (asked: Asked) => endMessage(await find(asked), "ended");
 
 /** Something for the owner to do. A no is that they won't, with a sentence if they wrote one. */
 export const taskKind = {
+  askedByAgent,
   show: showAs(TASK),
   async yes(asked) {
     await endMessage(await find(asked), "done");
@@ -74,6 +78,7 @@ export const taskKind = {
 
 /** Something for the owner to answer. A no is none of its answers, with a sentence if they wrote one. */
 export const questionKind = {
+  askedByAgent,
   show: showAs(QUESTION),
   async choose(asked, choice) {
     const message = await find(asked);

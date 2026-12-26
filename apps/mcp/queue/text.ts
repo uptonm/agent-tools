@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { asLines } from "../approvals/as-lines";
 import type { Asked } from "../approvals/asked";
 import type { Picked, Run, Stops } from "../db/queue";
 import { quoted } from "../notify/quoted";
@@ -68,23 +69,51 @@ const WAITING =
 export function answered(
   asked: Pick<Asked, "status" | "tool"> | undefined,
   request: string,
+  by = "The owner",
 ): string | undefined {
   const call = asked ? `your call of ${asked.tool}` : "a call of yours";
   const status = asked?.status ?? "expired";
   if (status === "waiting" || status === "running") return undefined;
   const again = "Ask again only if it's still needed, or go on without it.";
   if (status === "done") {
-    return `The owner approved ${call}, and it ran. To get its answer: agent-tools answer ${request}. If you asked through a connector, call get_approval_result with that request. Then go on with your task.`;
+    return `${by} approved ${call}, and it ran. To get its answer: agent-tools answer ${request}. If you asked through a connector, call get_approval_result with that request. Then go on with your task.`;
   }
   if (status === "unknown") {
-    return `The owner approved ${call}, but the server stopped before it had an answer. It may have run, so check before you ask again. Then go on with your task.`;
+    return `${by} approved ${call}, but the server stopped before it had an answer. It may have run, so check before you ask again. Then go on with your task.`;
   }
   if (status === "denied") {
-    return `The owner said no to ${call}. It didn't run. Don't ask for the same again. Go on without it, or report that the task can't be done.`;
+    return `${by} said no to ${call}. It didn't run. Don't ask for the same again. Go on without it, or report that the task can't be done.`;
   }
   return status === "expired"
     ? `The request for ${call} ended without the owner's answer: they didn't decide in time. It didn't run. ${again}`
     : `The request for ${call} ended without the owner's answer, because your access, the service's connection or the tool changed after you asked. It didn't run. ${again}`;
+}
+
+export async function taskContext(
+  run: Run,
+  authorOf: (runId: string) => Promise<Run | undefined>,
+) {
+  if (!run.reads) return taskOf(run);
+  // A reader's startup text includes its run ID. Use the author's task instead.
+  const author = await authorOf(run.reads);
+  return author ? taskOf(author) : run.task;
+}
+
+export function withApprovalContext(
+  told: string,
+  run: Run,
+  delegated: { context: string; answer: string } | undefined,
+  taskText: string,
+) {
+  const never = run.reads ? NEVER : NEVER_MAIN;
+  if (!delegated) return `${told}\n\n${never}`;
+  return [
+    told,
+    never,
+    `Exact answer:\n${delegated.answer}`,
+    `Task context:\n${taskText}`,
+    `Original request from this run:\n${asLines(JSON.parse(delegated.context))}`,
+  ].join("\n\n");
 }
 
 /** Where what's ours begins in a worker's text, after a line of its own. Before it, it's the task as the owner approved it. */

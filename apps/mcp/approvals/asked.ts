@@ -1,3 +1,4 @@
+import { delegatedAnswer } from "../db/approval-answers";
 import { findAsked, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
 
@@ -7,6 +8,7 @@ export interface Asked {
   /** The tool's name, which is ours. */
   readonly tool: string;
   readonly agentId: string;
+  readonly delegatedActivityId: string | null;
 }
 
 /**
@@ -22,4 +24,16 @@ export async function askedOf(
   // One that ran out counts as that from now on.
   await tidyRequests();
   return findAsked(userId, request);
+}
+
+/** The original call goes only to the run whose agent actually made it. */
+export async function answerForRequester(
+  userId: string,
+  asked: Asked | undefined,
+  agentId: string | null,
+) {
+  const activityId = asked?.delegatedActivityId;
+  return activityId && asked.agentId === agentId
+    ? delegatedAnswer(userId, activityId)
+    : undefined;
 }

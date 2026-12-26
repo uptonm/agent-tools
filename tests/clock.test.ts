@@ -1172,6 +1172,7 @@ test("no two jobs have the same name, because the database knows a job by it", (
 test("the site's own jobs are the daily ones, the decisions and the queue's two", async () => {
   expect(clock.jobs.map(({ name }) => name)).toEqual([
     "tidy-requests",
+    "tidy-approval-answers",
     "tidy-machine-requests",
     "renew-sign-ins",
     "tidy-decisions",
@@ -1188,6 +1189,7 @@ test("the site's own jobs are the daily ones, the decisions and the queue's two"
     clock.jobs.filter(({ isOurs }) => isOurs).map(({ name }) => name),
   ).toEqual([
     "tidy-requests",
+    "tidy-approval-answers",
     "tidy-machine-requests",
     "tidy-decisions",
     "tidy-suggestions",
@@ -1207,6 +1209,7 @@ test("the site's own jobs are the daily ones, the decisions and the queue's two"
     "look-at-repos",
     "queue-daily",
     "renew-sign-ins",
+    "tidy-approval-answers",
     "tidy-decisions",
     "tidy-machine-requests",
     "tidy-messages",

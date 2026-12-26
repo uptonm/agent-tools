@@ -2,6 +2,7 @@ import {
   readFields,
   ServiceAsks,
   type Tool,
+  type ToolContext,
   ToolError,
 } from "@agent-tools/internal";
 import type { AgentCaller } from "../auth/caller";
@@ -124,6 +125,7 @@ export async function runUnlessAsked(
   agent: AgentCaller,
   found: FoundTool,
   rawInput: unknown,
+  execution?: ToolContext["execution"],
 ): Promise<{ output: unknown } | { request: SavedAnswer }> {
   const { userId, agentId } = agent;
   const { toolbox, tool } = found;
@@ -141,7 +143,7 @@ export async function runUnlessAsked(
   if (same) return { request: toAnswer(same) };
   try {
     return {
-      output: await runTool(agent, found, rawInput),
+      output: await runTool(agent, found, rawInput, undefined, execution),
     };
   } catch (error) {
     if (!(error instanceof ServiceAsks) || !connection) throw error;

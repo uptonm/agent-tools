@@ -628,6 +628,11 @@ export function suggestionsFor(home: Home) {
   }
 
   const decision = {
+    async askedByAgent(asked: Asked, agentId: string) {
+      return (await listRequest(requestOf(asked, kind))).some(
+        (suggestion) => suggestion.agentId === agentId,
+      );
+    },
     show,
     told({ title, words, choices = [], details }) {
       const { theirName, before = "", suggestions = [] } = details ?? {};

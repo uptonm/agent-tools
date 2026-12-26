@@ -67,3 +67,12 @@ export async function openUnaccepted(
   const spec = await open(specsOf(userId), "owner", place);
   return spec && waits(spec) ? spec : undefined;
 }
+
+/** Before an answer, check that the version is still in the repo. */
+export async function refreshUnaccepted(
+  userId: string,
+  repoId: number,
+): Promise<void> {
+  if (await lookOnly(userId, { only: repoId, mustRead: true }))
+    waitUntil(settleSoon());
+}

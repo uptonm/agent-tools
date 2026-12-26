@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NotSure, ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
-import { askedOf } from "../approvals/asked";
+import { answerForRequester, askedOf } from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
@@ -35,6 +35,7 @@ import {
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
+import { quoted } from "../notify/quoted";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
@@ -67,11 +68,12 @@ import {
   answered,
   couldStart,
   isBlocked,
-  NEVER,
   NEVER_MAIN,
   stamp,
+  taskContext,
   textFor,
   versionOf,
+  withApprovalContext,
   withWords,
 } from "./text";
 
@@ -219,7 +221,12 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
 async function lookAtRequest(run: Run, request: string, now: Date) {
   const { userId, workerRun } = run;
   if (!workerRun) return;
-  const text = answered(await askedOf(userId, request), request);
+  const asked = await askedOf(userId, request);
+  const delegated = await answerForRequester(userId, asked, run.agentId);
+  const by = delegated
+    ? `${quoted(delegated.agentName, 100)} for the owner`
+    : undefined;
+  const text = answered(asked, request, by);
   if (!text || (await readPause(userId))) return;
   const waits = waitingFor(request);
   const going = { state: "works", heardAt: now, toldAt: null } as const;
@@ -227,8 +234,13 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
     return;
   }
   try {
-    const never = run.reads ? NEVER : NEVER_MAIN;
-    await workersOf(userId).write(workerRun, `${text}\n\n${never}`);
+    const task = delegated
+      ? await taskContext(run, (id) => findRun(userId, id))
+      : "";
+    await workersOf(userId).write(
+      workerRun,
+      withApprovalContext(text, run, delegated, task),
+    );
   } catch (error) {
     const works = { ...run, state: "works" } as const;
     if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {

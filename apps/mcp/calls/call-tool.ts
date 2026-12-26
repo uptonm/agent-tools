@@ -56,7 +56,7 @@ export async function callTool(
   let approvalId: string | undefined;
   let tool: Tool | undefined;
 
-  const result = await logged(caller, via, name, input, async () => {
+  const result = await logged(caller, via, name, input, async (activityId) => {
     let question: TerminalQuestion | undefined;
 
     /** What the agent hears instead of an answer, while its owner has to decide. */
@@ -97,7 +97,7 @@ export async function callTool(
         return waitFor(await requestApproval(agent, found, input));
       }
       if (tool.effect === "read") return runTool(agent, found, input);
-      const ran = await runUnlessAsked(agent, found, input);
+      const ran = await runUnlessAsked(agent, found, input, { activityId });
       return "output" in ran ? ran.output : waitFor(ran.request);
     }
 

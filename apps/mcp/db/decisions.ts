@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import { settings } from "../server/settings";
 import { traceOf } from "../server/trace";
+import type { SaveDelegation } from "./approval-answers";
 import { db } from "./client";
 import { agents } from "./schema/agents";
 import {
@@ -415,8 +416,9 @@ async function move(
   from: DecisionStatus | DecisionStatus[],
   change: Partial<Row>,
   condition?: SQL,
+  database: Pick<ReturnType<typeof db>, "update"> = db(),
 ): Promise<boolean> {
-  const moved = await db()
+  const moved = await database
     .update(decisions)
     .set({ ...change, changedAt: sql`now()` })
     .where(
@@ -444,18 +446,28 @@ export const saveAnswer = (
   decision: Decision,
   saved: SavedAnswer,
   now: Date,
-): Promise<boolean> =>
-  move(
-    decision,
-    "waiting",
-    {
-      status: "answered",
-      answer: saved.answer,
-      ...sealAnswer(decision, saved),
-      nextTryAt: now,
-    },
-    or(isNull(decisions.endsAt), gt(decisions.endsAt, now)),
-  );
+  alongside?: SaveDelegation,
+): Promise<boolean> => {
+  const save = (database?: Pick<ReturnType<typeof db>, "update">) =>
+    move(
+      decision,
+      "waiting",
+      {
+        status: "answered",
+        answer: saved.answer,
+        ...sealAnswer(decision, saved),
+        nextTryAt: now,
+      },
+      or(isNull(decisions.endsAt), gt(decisions.endsAt, now)),
+      database,
+    );
+  if (!alongside) return save();
+  return db().transaction(async (transaction) => {
+    if (!(await save(transaction))) return false;
+    await alongside(transaction);
+    return true;
+  });
+};
 
 /**
  * Lets one that got stuck be carried out again, as often as at first. With

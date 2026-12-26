@@ -202,6 +202,8 @@ export interface SavedRequest extends Omit<AskedCall, "input"> {
   readonly status: ApprovalStatus;
   readonly createdAt: Date;
   readonly changedAt: Date;
+  readonly revision: string;
+  readonly delegatedActivityId: string | null;
   /** Nobody can decide about it any more from then on. */
   readonly expiresAt: Date;
   readonly agentName: string;
@@ -238,6 +240,7 @@ const withAgent = () =>
         >`case when not ${isLongResult} then ${approvals.encryptedResult} end`,
       },
       isLongResult,
+      revision: sql<string>`${approvals.changedAt}::text`,
       agentName: agents.name,
       agentReturnsTo: agents.returnsTo,
       logged: { id: activity.id, errorMessage: activity.errorMessage },
@@ -313,16 +316,11 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
  * agent asked. Nothing of what the call says or what came of it. Undefined
  * when they have none with this ID.
  */
-export async function findAsked(
-  userId: string,
-  id: string,
-): Promise<
-  { status: ApprovalStatus; tool: string; agentId: string } | undefined
-> {
+export async function findAsked(userId: string, id: string) {
   if (!UUID.test(id)) return undefined;
-  const { status, tool, agentId } = approvals;
+  const { status, tool, agentId, delegatedActivityId } = approvals;
   const [row] = await db()
-    .select({ status, tool, agentId })
+    .select({ status, tool, agentId, delegatedActivityId })
     .from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
   return row;
@@ -375,6 +373,7 @@ async function move(
     status: ApprovalStatus;
     encryptedInput?: null;
     encryptedQuestion: null;
+    delegatedActivityId?: string | null;
   },
   condition?: SQL,
   database: Pick<ReturnType<typeof db>, "update"> = db(),
@@ -406,25 +405,46 @@ export const startRequest = (
     userId,
     id,
     encryptedQuestion,
-  }: Pick<SavedRequest, "userId" | "id" | "encryptedQuestion">,
+    revision,
+  }: Pick<SavedRequest, "userId" | "id" | "encryptedQuestion"> & {
+    revision?: string;
+  },
   database?: Pick<ReturnType<typeof db>, "update">,
+  delegatedActivityId: string | null = null,
 ) =>
   move(
     userId,
     id,
-    { status: "running", encryptedQuestion: null },
+    { status: "running", encryptedQuestion: null, delegatedActivityId },
     and(
       sql`${approvals.encryptedQuestion} is not distinct from ${encryptedQuestion}::text`,
+      revision === undefined
+        ? undefined
+        : sql`${approvals.changedAt} = ${revision}::timestamptz`,
       notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
     ),
     database,
+  );
+
+/** A delegated no counts only for the exact waiting revision it answered. */
+export const denySeen = (
+  { userId, id, revision }: SavedRequest,
+  transaction: Pick<ReturnType<typeof db>, "update">,
+  delegatedActivityId: string,
+) =>
+  move(
+    userId,
+    id,
+    { status: "denied", ...NOTHING_LEFT, delegatedActivityId },
+    sql`${approvals.changedAt} = ${revision}::timestamptz`,
+    transaction,
   );
 
 export const endRequest = (
   userId: string,
   id: string,
   status: "denied" | "cancelled",
-) => move(userId, id, { status, ...NOTHING_LEFT });
+) => move(userId, id, { status, ...NOTHING_LEFT, delegatedActivityId: null });
 
 /** Also when it took so long that nobody expected it any more. */
 export async function finishRequest(
@@ -456,7 +476,12 @@ export async function fetchAnswer(
   agentId: string,
   id: string,
 ): Promise<
-  | { status: ApprovalStatus; tool: string; result: ToolResult | undefined }
+  | {
+      status: ApprovalStatus;
+      tool: string;
+      result: ToolResult | undefined;
+      delegatedActivityId: string | null;
+    }
   | undefined
 > {
   const [row] = await db()
@@ -471,7 +496,12 @@ export async function fetchAnswer(
       .set({ fetchedAt: now })
       .where(eq(approvals.id, id));
   }
-  return { status, tool: row.tool, result: openResult(row) };
+  return {
+    status,
+    tool: row.tool,
+    result: openResult(row),
+    delegatedActivityId: row.delegatedActivityId,
+  };
 }
 
 /** Ends what an agent still asks for, with these tools or all of them. */

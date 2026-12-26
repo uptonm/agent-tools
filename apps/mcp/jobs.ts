@@ -1,6 +1,7 @@
 import { daily } from "./clock/daily";
 import type { Job } from "./clock/job";
 import { renewSignIns } from "./connect/renew";
+import { tidyApprovalAnswers } from "./db/approval-answers";
 import { tidyRequests } from "./db/approvals";
 import { tidyDecisions } from "./db/decisions";
 import { tidyMachineRequests } from "./db/machine-requests";
@@ -27,6 +28,7 @@ const cleanUp = (name: string, run: () => Promise<unknown>): Job => ({
 export const jobs: readonly Job[] = [
   // Requests are also tidied whenever one is used. This is for when nobody does.
   cleanUp("tidy-requests", tidyRequests),
+  cleanUp("tidy-approval-answers", tidyApprovalAnswers),
   cleanUp("tidy-machine-requests", () => tidyMachineRequests()),
   daily("renew-sign-ins", renewSignIns),
   cleanUp("tidy-decisions", tidyDecisions),

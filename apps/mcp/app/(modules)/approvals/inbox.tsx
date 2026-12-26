@@ -9,6 +9,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { actionOf } from "../../../approvals/look";
 import { findShownTool, titleShown } from "../../../calls/run-tool";
+import { delegatedAnswers } from "../../../db/approval-answers";
 import {
   listEnded,
   listRequests,
@@ -30,6 +31,7 @@ import type { NotSaved } from "./decisions/outcome";
 import { answeredGroups, OverRow, waitingGroups } from "./decisions/rows";
 import { OneUnreadable } from "./decisions/unreadable";
 import { viewOf } from "./decisions/views";
+import { DelegatedBy, Delegation } from "./delegation";
 import styles from "./inbox.module.css";
 import { NoNotifications } from "./no-notifications";
 import { type NotRun, outcomeOf } from "./outcome";
@@ -60,13 +62,15 @@ export async function Inbox({
   const decisions = all.flatMap((each) =>
     "decision" in each ? [each.decision] : [],
   );
-  const [unsure, ended, answered, over, pausedSince] = await Promise.all([
-    listRequests(userId, ["running", "unknown"]),
-    listEnded(userId),
-    listAnswered(userId),
-    listOver(userId),
-    readPause(userId),
-  ]);
+  const [unsure, ended, answered, over, pausedSince, delegated] =
+    await Promise.all([
+      listRequests(userId, ["running", "unknown"]),
+      listEnded(userId),
+      listAnswered(userId),
+      listOver(userId),
+      readPause(userId),
+      delegatedAnswers(userId),
+    ]);
   const foundTools = new Map(
     await Promise.all(
       [...waiting, ...unsure, ...ended].map(
@@ -92,6 +96,27 @@ export async function Inbox({
         (await findDecision(userId, id)))
       : undefined;
   if (chosen && !request && !decision) notFound();
+  const history = id ? await delegatedAnswers(userId, id) : [];
+  const last = history[0];
+  const callAnswer =
+    request &&
+    history.find(
+      ({ activityId }) => activityId === request.delegatedActivityId,
+    );
+  const specAnswers = delegated.filter(({ itemId }) => itemId.includes("/"));
+  const acceptedSpecs = specAnswers.length > 0 && (
+    <GroupedList
+      groups={[
+        {
+          title: "Specs accepted for you",
+          count: specAnswers.length,
+          children: specAnswers.map((answer) => (
+            <Delegation key={answer.activityId} answer={answer} />
+          )),
+        },
+      ]}
+    />
+  );
   if (!request && !decision) {
     return (
       <>
@@ -101,6 +126,7 @@ export async function Inbox({
           <EmptyState icon="inbox" title="Nothing is waiting for you.">
             An agent asks here before it uses what you set to Ask.
           </EmptyState>
+          {acceptedSpecs}
         </div>
       </>
     );
@@ -179,17 +205,34 @@ export async function Inbox({
       ),
     });
   }
+  const byItem = new Map(
+    delegated.toReversed().map((answer) => [answer.itemId, answer]),
+  );
+  const subtitleOf = (each: SavedRequest) => {
+    if (!each.delegatedActivityId) {
+      return `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`;
+    }
+    const answer = byItem.get(each.id);
+    return answer ? <DelegatedBy answer={answer} /> : "Answered for you";
+  };
   const decided = [
     ...ended.map((each) => ({
       at: each.changedAt,
       row: row(each, {
-        subtitle: `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`,
+        subtitle: subtitleOf(each),
         trail: each.status === "done" && <HowItWent ending={each.ending} />,
       }),
     })),
     ...over.map((each) => ({
       at: each.changedAt,
-      row: <OverRow key={each.id} decision={each} isChosen={each.id === id} />,
+      row: (
+        <OverRow
+          key={each.id}
+          decision={each}
+          isChosen={each.id === id}
+          delegated={byItem.get(each.id)}
+        />
+      ),
     })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
@@ -216,19 +259,28 @@ export async function Inbox({
         <div className={styles.list}>
           <NoNotifications userId={userId} />
           <GroupedList groups={groups} />
+          {acceptedSpecs}
         </div>
         <div className={styles.one}>
           {request && (
             <Request
               {...{ request, notRun, isAlone }}
+              delegated={callAnswer}
               isPaused={pausedSince !== undefined}
             />
           )}
+          {request &&
+            history.map((answer) => (
+              <Delegation key={answer.activityId} answer={answer} />
+            ))}
           {decision &&
             (decision.isUnreadable ? (
               <OneUnreadable {...{ decision, isAlone }} />
             ) : (
-              <OneDecision {...{ decision, notSaved, isAlone }} />
+              <OneDecision
+                {...{ decision, notSaved, isAlone }}
+                delegated={last}
+              />
             ))}
         </div>
       </div>

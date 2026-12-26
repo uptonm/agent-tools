@@ -199,6 +199,16 @@ export async function askerOf(
   return { name: `The machine ${quoted(asker.name, NAME_CHARACTERS)}` };
 }
 
+/** Use saved identities, never the name or address that an agent can pick. */
+export async function askedByAgent(decision: Decision, agentId: string) {
+  const by = decision.askedBy;
+  if (by && "agentId" in by && by.agentId === agentId) return true;
+  return (
+    (await kindOf(decision)?.askedByAgent?.(askedOf(decision), agentId)) ??
+    false
+  );
+}
+
 /** With nothing to look up for one that can't be read. */
 async function lookUpIfPossible(
   decision: Decision | Unreadable,

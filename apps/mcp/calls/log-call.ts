@@ -73,7 +73,9 @@ export async function logged(
   via: Via,
   name: string,
   input: unknown,
-  run: () => Promise<{ result: ToolResult; approvalId?: string | undefined }>,
+  run: (
+    activityId: string,
+  ) => Promise<{ result: ToolResult; approvalId?: string | undefined }>,
 ): Promise<ToolResult> {
   const api =
     apiServiceOf(name) && caller.kind === "agent" && !isStopped(caller)
@@ -101,7 +103,7 @@ export async function logged(
     );
   }
   const startedAt = performance.now();
-  const { result, approvalId } = await run();
+  const { result, approvalId } = await run(call.id);
   const durationMs = Math.round(performance.now() - startedAt);
   const what = `${tool?.name ?? knownName(name)} (${result.ok ? "ok" : result.error.code})`;
   await note(`${what} in the activity log`, async () =>

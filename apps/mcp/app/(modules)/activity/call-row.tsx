@@ -6,6 +6,7 @@ import {
 } from "@agent-tools/design-kit";
 import { findShownTool } from "../../../calls/run-tool";
 import { type listCalls, NO_END } from "../../../db/activity";
+import type { DelegatedAnswer } from "../../../db/approval-answers";
 import type { Via } from "../../../db/schema/activity";
 import type { ApprovalStatus } from "../../../db/schema/approvals";
 import { ago, durationOf } from "../../../server/time";
@@ -13,6 +14,7 @@ import { ToolboxTile } from "../../../services/toolbox-tile";
 import { deedOf, wordsOf } from "../../../services/words";
 import { AgentPlace } from "../../agent-place";
 import { Name, Untrusted } from "../../untrusted";
+import { DelegatedBy } from "../approvals/delegation";
 import styles from "./call-row.module.css";
 
 export type Call = Awaited<ReturnType<typeof listCalls>>[number];
@@ -55,7 +57,15 @@ const describeInput = (input: unknown): string =>
     .join(", ");
 
 /** Who did what, which way it came in, and how it went. */
-export async function CallRow({ call }: { call: Call }) {
+export async function CallRow({
+  call,
+  answered,
+  delegated,
+}: {
+  call: Call;
+  answered?: DelegatedAnswer | undefined;
+  delegated?: DelegatedAnswer | undefined;
+}) {
   const { via, approvalId, approval, createdAt, errorCode, errorMessage } =
     call;
   const asked = errorCode === "approval_required" ? approval : null;
@@ -111,14 +121,29 @@ export async function CallRow({ call }: { call: Call }) {
               </>
             )}
             {via && <Badge icon={VIA[via].icon}>{VIA[via].label}</Badge>}
-            {asked && <span className="ls-trunc">{ASKED[asked]}</span>}
+            {answered && <DelegatedBy answer={answered} />}
+            {asked && (
+              <span className="ls-trunc">
+                {delegated ? <DelegatedBy answer={delegated} /> : ASKED[asked]}
+              </span>
+            )}
             {!asked && approval && (
-              <span className="ls-trunc">You approved</span>
+              <span className="ls-trunc">
+                {delegated ? (
+                  <DelegatedBy answer={delegated} />
+                ) : (
+                  "You approved"
+                )}
+              </span>
             )}
             {!asked && failure === null && durationOf(call.durationMs)}
           </span>
           {!toolbox && <Untrusted text={call.tool} />}
-          {given && <Text text={given} />}
+          {answered ? (
+            <Text text={answered.answer} />
+          ) : (
+            given && <Text text={given} />
+          )}
           {failure !== null && (
             <span className={styles.failure}>
               {isUnfinished ? NO_END : <Text text={failure} />}

@@ -1,0 +1,248 @@
+import { type ToolContext, ToolError } from "@agent-tools/internal";
+import { isStopped, mayCall } from "../access/may-call";
+import { asLines } from "../approvals/as-lines";
+import { answerDelegatedRequest } from "../approvals/decide";
+import { findShownTool } from "../calls/run-tool";
+import { findAgentWithName, holdPermissions } from "../db/agents";
+import { recordDelegation, type SaveDelegation } from "../db/approval-answers";
+import { findAsked } from "../db/approvals";
+import { readPause } from "../db/pause";
+import { answer, type Said } from "../decisions/decide";
+import { askedByAgent } from "../decisions/look";
+import { accept } from "../repo-texts/read";
+import { specsOf } from "../repo-texts/specs";
+import { refreshUnaccepted } from "../repo-texts/unaccepted";
+import { approvalToAnswer } from "./for-agents";
+
+import { ANSWER } from "./tools";
+
+export interface AnswerInput {
+  readonly id: string;
+  readonly seen: string;
+  readonly decision: "yes" | "no" | "always-allow" | "choice" | "answer";
+  readonly text?: string | undefined;
+}
+
+const notGranted = () =>
+  new ToolError(
+    "not_allowed",
+    "The owner hasn't authorized this agent to answer approvals.",
+  );
+
+const self = () =>
+  new ToolError("not_allowed", "You can't answer a request you made yourself.");
+
+const changed = () =>
+  new ToolError(
+    "invalid_input",
+    "This item changed, was already decided, or is no longer waiting. Read it again before answering.",
+  );
+
+const notOffered = () =>
+  new ToolError("invalid_input", "That answer isn't offered for this item.");
+
+async function readExact(userId: string, { id, seen }: AnswerInput) {
+  const found = await approvalToAnswer(userId, id);
+  if (!found?.seen || found.seen !== seen) throw changed();
+  return found;
+}
+
+type Item = Awaited<ReturnType<typeof readExact>>;
+
+async function checkAsker(item: Item, agentId: string) {
+  if (item.source === "call") {
+    if (item.request.agentId === agentId) throw self();
+    // An agent cannot approve this tool itself, including upgrading its grants.
+    if (item.request.tool === ANSWER) {
+      throw new ToolError(
+        "not_allowed",
+        "Only the owner can decide a request to answer approvals.",
+      );
+    }
+    return;
+  }
+  if (item.source === "decision" && !item.decision.isUnreadable) {
+    if (await askedByAgent(item.decision, agentId)) throw self();
+    if (item.decision.kind === "start-plan" && !item.decision.askedBy) {
+      throw new ToolError(
+        "not_allowed",
+        "This plan's requester wasn't recorded. Only the owner can answer it.",
+      );
+    }
+  }
+}
+
+const BUTTONS = {
+  yes: "Yes",
+  no: "No",
+  "always-allow": "Always allow",
+  choice: "Choose",
+  answer: "Answer",
+};
+
+function textOf(input: AnswerInput) {
+  const { decision, text } = input;
+  if ((decision === "answer" || decision === "choice") && !text?.trim()) {
+    throw new ToolError(
+      "invalid_input",
+      "Supply the exact answer or choice ID in text.",
+    );
+  }
+  if (
+    text !== undefined &&
+    (decision === "yes" || decision === "always-allow")
+  ) {
+    throw notOffered();
+  }
+  return text;
+}
+
+/** The owner sees what an agent on Ask proposes to answer, with the exact item. */
+export async function previewAnswer(
+  input: AnswerInput,
+  { userId, calledBy }: ToolContext,
+) {
+  if (!calledBy || !("agentId" in calledBy)) throw notGranted();
+  const item = await readExact(userId, input);
+  await checkAsker(item, calledBy.agentId);
+  return asLines({
+    decision: BUTTONS[input.decision],
+    text: textOf(input),
+    item: item.exact,
+  });
+}
+
+function decisionPress(input: AnswerInput): Said {
+  const text = textOf(input);
+  switch (input.decision) {
+    case "yes":
+      return { answer: "yes" };
+    case "no":
+    case "answer":
+      return { answer: "no", why: text };
+    case "choice":
+      return { answer: "choice", choice: text ?? "" };
+    default:
+      throw notOffered();
+  }
+}
+
+/** An agent stands in for the owner only here, with its own identity and a
+ * grant checked again in the transaction that saves the answer. */
+export async function answerForOwner(input: AnswerInput, context: ToolContext) {
+  const { userId, calledBy, execution } = context;
+  if (!calledBy || !("agentId" in calledBy) || !execution) throw notGranted();
+  const { agentId } = calledBy;
+  const { activityId, approvedRequest } = execution;
+  const [found, agent, approved] = await Promise.all([
+    findShownTool(ANSWER),
+    findAgentWithName(userId, agentId),
+    approvedRequest ? findAsked(userId, approvedRequest) : undefined,
+  ]);
+  if (!found || !agent || isStopped(agent)) throw notGranted();
+  const ownerApproved =
+    approved?.status === "running" &&
+    approved.agentId === agentId &&
+    approved.tool === ANSWER;
+  const permitted = (access: Parameters<typeof mayCall>[0]) => {
+    const verdict = mayCall(access, found.toolbox, found.tool);
+    return verdict === "run" || (verdict === "ask" && ownerApproved);
+  };
+  if (!permitted(agent)) throw notGranted();
+
+  let item = await readExact(userId, input);
+  if (item.source === "spec") {
+    await refreshUnaccepted(userId, item.spec.repoId);
+    item = await readExact(userId, input);
+  }
+  await checkAsker(item, agentId);
+  const exact = JSON.stringify(item.exact);
+  const { decision } = input;
+  const text = textOf(input);
+
+  const audit =
+    (answer: string): SaveDelegation =>
+    async (transaction) => {
+      const permissions = await holdPermissions(transaction, userId, agentId);
+      if (
+        !permissions ||
+        !permitted({ kind: "agent", isWaiting: false, permissions }) ||
+        (await readPause(userId))
+      ) {
+        throw notGranted();
+      }
+      await recordDelegation(
+        transaction,
+        {
+          userId,
+          activityId,
+          agentId,
+          itemId: input.id,
+        },
+        { agentName: agent.name, answer, context: exact },
+      );
+    };
+
+  if (item.source === "call") {
+    const { request } = item;
+    const choice = request.question?.choices.find(
+      ({ value }) => value === text,
+    );
+    if (
+      (decision === "choice" && !choice) ||
+      decision === "answer" ||
+      (decision === "no" && text !== undefined)
+    )
+      throw notOffered();
+    const { status } = await answerDelegatedRequest(
+      request,
+      decision,
+      choice,
+      audit(choice?.label ?? BUTTONS[decision]),
+      activityId,
+    );
+    if (status === "changed") throw changed();
+    if (status === "paused") throw notGranted();
+    return { id: input.id, status };
+  }
+
+  if (item.source === "spec") {
+    if (decision !== "yes") throw notOffered();
+    const { spec } = item;
+    if (spec.repo.problem || spec.repo.skippedAt) {
+      throw new ToolError(
+        "upstream",
+        "The spec can't be checked against its repo right now.",
+      );
+    }
+    if (
+      !(await accept(specsOf(userId), spec.place, spec.blob, {
+        previous: spec.approvedBlob,
+        commit: spec.changedIn,
+        save: audit("Accept"),
+      }))
+    )
+      throw changed();
+    return { id: input.id, status: "done" };
+  }
+
+  const current = item.decision;
+  if (current.isUnreadable || current.seen === undefined) throw changed();
+  const pressed = decisionPress(input);
+  const choice = current.shown?.choices?.find(({ value }) => value === text);
+  const exactAnswer =
+    pressed.answer === "choice"
+      ? (choice?.words ?? choice?.label ?? text)
+      : text !== undefined
+        ? `${BUTTONS[decision]}\n${text}`
+        : BUTTONS[decision];
+  const status = await answer(
+    userId,
+    input.id,
+    current.seen,
+    pressed,
+    audit(exactAnswer ?? BUTTONS[decision]),
+  );
+  if (status === "changed") throw changed();
+  return { id: input.id, status };
+}

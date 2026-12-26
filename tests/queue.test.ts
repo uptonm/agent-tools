@@ -47,6 +47,7 @@ import {
   projects,
   states,
 } from "./fake-linear-data";
+import { callAs } from "./mcp-caller";
 import { pretendWorkers } from "./pretend-workers";
 import { switchAllOn, switchReposOn } from "./switch-repos-on";
 
@@ -1165,6 +1166,7 @@ test("the owner's answer only goes to the run that asked", async () => {
   expect(shown.title).toBe(`${gate.identifier} waits for your answer`);
   expect(shown.details as RunWords).toEqual({
     task: gate.identifier,
+    taskText: taskOf(asking),
     tries: [{ model: "big", words: "Blue or green?" }],
   });
   // An answer about a run that didn't ask, or about somebody else's, goes nowhere.
@@ -1188,7 +1190,7 @@ test("the owner's answer only goes to the run that asked", async () => {
   expect(await say(asked?.id, "no", "Blue.")).toBe("done");
   // With the one line again that a long run could have lost.
   expect(written(asking.workerRun)).toEqual([
-    `The owner answered:\n\nBlue.\n\n${NEVER_MAIN}`,
+    `The owner answered:\n\nBlue.\n\n${NEVER_MAIN}\n\nTask context:\n${taskOf(asking)}\n\nOriginal question from this run:\nBlue or green?`,
   ]);
   expect(written(other.workerRun)).toEqual([]);
   expect(await statesOf()).toEqual(["works", "works"]);
@@ -2087,7 +2089,9 @@ test("an answer only counts for the question that the owner saw, and none is wri
   await app.resumeAgents(OWNER);
   await app.runAsks.no?.(second, "No.");
   await settle();
-  expect(written()).toEqual([`The owner answered:\n\nNo.\n\n${NEVER_MAIN}`]);
+  expect(written()).toEqual([
+    `The owner answered:\n\nNo.\n\n${NEVER_MAIN}\n\nTask context:\n${taskOf(run)}\n\nOriginal question from this run:\nMay I take the fence down?`,
+  ]);
 });
 
 // A worker's own call that waits for the owner's yes in Approvals.
@@ -3025,6 +3029,7 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
   const { shown } = await decisionOf(asked?.id);
   expect(shown.details as RunWords).toEqual({
     task: task.identifier,
+    taskText: taskOf(author),
     tries: [
       { model: "small", words: squeaks },
       { model: "small", words: rust },
@@ -4979,4 +4984,102 @@ test("a plan doesn't leave when a yes for it came while the queue looked, and wh
     ]);
     expect((await settings()).projects).toEqual([PICKED, other]);
   }
+});
+
+test("a delegated agent starts exactly the plan it read and cannot answer its own start request", async () => {
+  const gate = issue("Fix the gate");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [waitingPlan] = await waiting(START_PLAN);
+  const id = waitingPlan?.id ?? "";
+  const own = await toldOf(id);
+  const delegate = await addAgent(database, "Akira");
+  for (const agent of [muse, delegate]) {
+    await app.changePermissions(
+      OWNER,
+      agent,
+      { tool: "approvals_get_approval", setting: "allow" },
+      { tool: "approvals_list_pending", setting: "allow" },
+      { tool: "approvals_answer", setting: "allow" },
+    );
+  }
+  const press = async (agent: string, seen: unknown) => {
+    const caller = await app.findAgent(OWNER, agent);
+    if (!caller) throw new Error("No agent");
+    return callAs(caller, "approvals_answer", {
+      id,
+      seen,
+      decision: "yes",
+      confirm: true,
+    });
+  };
+  expect(await press(muse, own.seen)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("request you made yourself"),
+  });
+  gate.description = "Use the new hinge.";
+  expect(await press(delegate, own.seen)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("changed"),
+  });
+  expect(await statesOf()).toEqual([]);
+  const fresh = await toldOf(id);
+  expect((await press(delegate, fresh.seen)).isError).toBeFalsy();
+  await settle();
+  expect(taskOf(await runOf(gate))).toContain("Use the new hinge.");
+  const { delegatedAnswers } = await import("../apps/mcp/db/approval-answers");
+  const [audit] = await delegatedAnswers(OWNER, id);
+  expect(JSON.parse(audit?.context ?? "{}")).toMatchObject({
+    details: { tasks: [expect.objectContaining({ text: gate.description })] },
+  });
+});
+
+test("a delegated agent resumes a worker with the original question, task, and exact answer", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const worker = await unnamed();
+  const question = "Would you like a blue or a green gate?";
+  ok(
+    await worker.call(REPORT, { run: run.id, is: "question", words: question }),
+  );
+  const [asked] = await waiting(RUN_ASKS);
+  const id = asked?.id ?? "";
+  const { seen } = await toldOf(id);
+  await app.changePermissions(OWNER, muse, {
+    tool: "approvals_answer",
+    setting: "allow",
+  });
+  const input = {
+    id,
+    seen,
+    decision: "answer",
+    text: "Blue.\nUse the existing hinge.",
+    confirm: true,
+  };
+  await app.changePermissions(
+    OWNER,
+    worker.agentId,
+    { tool: "approvals_get_approval", setting: "allow" },
+    { tool: "approvals_list_pending", setting: "allow" },
+    { tool: "approvals_answer", setting: "allow" },
+  );
+  const own = await app.findAgent(OWNER, worker.agentId);
+  const delegate = await app.findAgent(OWNER, muse);
+  if (!own || !delegate) throw new Error("No agent");
+  expect(await callAs(own, "approvals_answer", input)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("request you made yourself"),
+  });
+  expect(
+    (await callAs(delegate, "approvals_answer", input)).isError,
+  ).toBeFalsy();
+  const written = pretend.state.runs.get(run.workerRun ?? "")?.written;
+  expect(written).toEqual([expect.stringContaining(input.text)]);
+  expect(written?.[0]).toContain(question);
+  expect(written?.[0]).toContain(taskOf(run));
+  expect(written?.[0]).toContain("Muse” for the owner answered");
+  expect(await runOf(gate)).toMatchObject({
+    state: "works",
+    answer: input.text,
+  });
 });

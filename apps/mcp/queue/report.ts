@@ -1,6 +1,6 @@
 import { readPull } from "@agent-tools/github";
 import { type ToolContext, ToolError } from "@agent-tools/internal";
-import { askedOf } from "../approvals/asked";
+import { answerForRequester, askedOf } from "../approvals/asked";
 import {
   approvals,
   approve,
@@ -36,7 +36,7 @@ import {
   RUN_ASKS,
   START_PLAN,
 } from "./runs";
-import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
+import { answered, taskContext, versionOf, withApprovalContext } from "./text";
 
 const NO_WORKER = "The queue has no worker on that run.";
 
@@ -119,8 +119,17 @@ async function waits(
       "The owner has no request with that ID. It's in the answer of the call that has to be approved.",
     );
   }
-  const told = answered(asked, request);
-  if (told) return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
+  const delegated = await answerForRequester(userId, asked, run.agentId);
+  const by = delegated
+    ? `${quoted(delegated.agentName, 100)} for the owner`
+    : undefined;
+  const told = answered(asked, request, by);
+  if (told) {
+    const task = delegated
+      ? await taskContext(run, (id) => findRun(userId, id))
+      : "";
+    return withApprovalContext(told, run, delegated, task);
+  }
   const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
   if (!(await changeRun(run, HEARD, waiting))) {
     throw new ToolError("not_found", NO_WORKER);

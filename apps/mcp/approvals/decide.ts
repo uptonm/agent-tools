@@ -7,17 +7,22 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
+import { mayCall } from "../access/may-call";
+import { offersAlwaysAllow } from "../access/permissions";
 import { logged } from "../calls/log-call";
 import { markOutside } from "../calls/outside-text";
 import { type FoundTool, runTool } from "../calls/run-tool";
 import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
+import type { SaveDelegation } from "../db/approval-answers";
 import {
+  denySeen,
   endRequest,
   finishRequest,
   readRequest,
   type SavedRequest,
   tidyRequests,
 } from "../db/approvals";
+import { db } from "../db/client";
 import { readPause } from "../db/pause";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
@@ -99,29 +104,38 @@ async function run(
   let undone: ServiceAsks | AnswerOutdated | undefined;
   // It still runs for the agent, by the way that it has in.
   const via = isCliPlace(request.agentReturnsTo) ? "cli" : "mcp";
-  const result = await logged(allowed.caller, via, tool, input, async () => {
-    const result = await attempt(async () => {
-      if (shown !== undefined) return markOutside(shown);
-      try {
-        return await runTool(allowed.caller, allowed, input, answer);
-      } catch (error) {
-        if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {
-          undone = error;
+  const result = await logged(
+    allowed.caller,
+    via,
+    tool,
+    input,
+    async (activityId) => {
+      const result = await attempt(async () => {
+        if (shown !== undefined) return markOutside(shown);
+        try {
+          return await runTool(allowed.caller, allowed, input, answer, {
+            activityId,
+            approvedRequest: id,
+          });
+        } catch (error) {
+          if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {
+            undone = error;
+          }
+          throw error;
         }
-        throw error;
-      }
-    }, tool);
-    const asks = undone instanceof ServiceAsks ? undone : undefined;
-    await note(
-      `the end of an approved call of ${tool}`,
-      () =>
-        undone
-          ? sendBack(request, allowed, startedAt, asks)
-          : finishRequest(request, result),
-      { tries: TRIES_TO_FINISH },
-    );
-    return { result, approvalId: id };
-  });
+      }, tool);
+      const asks = undone instanceof ServiceAsks ? undone : undefined;
+      await note(
+        `the end of an approved call of ${tool}`,
+        () =>
+          undone
+            ? sendBack(request, allowed, startedAt, asks)
+            : finishRequest(request, result),
+        { tries: TRIES_TO_FINISH },
+      );
+      return { result, approvalId: id };
+    },
+  );
   if (!undone) return { status: "done", result };
   const decision = await statusOf(userId, id);
   const isFromStart =
@@ -220,4 +234,54 @@ export async function deny(userId: string, id: string): Promise<Decision> {
   await tidyRequests();
   await endRequest(userId, id, "denied");
   return statusOf(userId, id);
+}
+
+/** The same start, service answer and denial as on the page, with an audit
+ * record committed alongside the transition out of waiting. */
+export async function answerDelegatedRequest(
+  request: SavedRequest,
+  decision: "yes" | "no" | "always-allow" | "choice",
+  choice: QuestionChoice | undefined,
+  save: SaveDelegation,
+  activityId: string,
+): Promise<Decision> {
+  const { question, questionState } = request;
+  if (decision === "no" || choice?.isNo) {
+    const denied = await db().transaction(async (transaction) => {
+      if (!(await denySeen(request, transaction, activityId))) return false;
+      await save(transaction);
+      return true;
+    });
+    return { status: denied ? "denied" : "changed" };
+  }
+  const allowed = await findAllowed(request);
+  if (!allowed) return { status: "changed" };
+  if (allowed.caller.isPaused) return { status: "paused" };
+  if (question && (!choice || questionState === undefined)) {
+    throw new ToolError(
+      "invalid_input",
+      "Use one of the service's offered answers.",
+    );
+  }
+  const verdict = mayCall(allowed.caller, allowed.toolbox, allowed.tool);
+  if (
+    decision === "always-allow" &&
+    !offersAlwaysAllow(verdict === "ask" ? "ask" : undefined, allowed.tool)
+  ) {
+    throw new ToolError("invalid_input", "Always allow is no longer offered.");
+  }
+  const { answer: shown } = await describe(request, allowed);
+  const start =
+    decision === "always-allow" ? startAndAlwaysAllow : startIfAllowed;
+  const startedAt = await start(request, allowed, save, activityId);
+  if (!startedAt) return { status: "changed" };
+  return run(
+    request,
+    allowed,
+    startedAt,
+    choice && questionState !== undefined
+      ? { choice: choice.value, state: questionState }
+      : undefined,
+    shown,
+  );
 }

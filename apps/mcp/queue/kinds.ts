@@ -1,4 +1,5 @@
 import { NotSure } from "@agent-tools/internal";
+import { delegatedAnswers } from "../db/approval-answers";
 import { readPause } from "../db/pause";
 import {
   approvals,
@@ -7,6 +8,7 @@ import {
   endedRuns,
   findRun,
   type Picked,
+  type Run,
   readSettings,
   requestOf,
   type Settings,
@@ -37,12 +39,12 @@ import {
   NEVER_MAIN,
   readersWords,
   stamp,
+  taskContext,
   taskOf,
   versionOf,
 } from "./text";
 
-// What the queue puts in front of the owner. No tool answers any of them: only
-// the page does, with the owner's own sign-in.
+// What the queue puts in front of the owner or an agent they let answer for them.
 
 const changedSince = (what: string) =>
   new NotAgain(
@@ -232,6 +234,7 @@ export const startPlan: DecisionKind<PlanToStart> = {
 /** What the owner sees of a run that needs them: which task, and what each worker said. */
 export interface RunWords {
   readonly task: string;
+  readonly taskText?: string;
   /** In the order of the tries. The words are the worker's, and nobody approved them. */
   readonly tries: readonly { readonly model: string; readonly words: string }[];
 }
@@ -257,20 +260,33 @@ async function asking(userId: string, about: string) {
     : undefined;
 }
 
+async function askedByWorker({ userId, about }: Asked, agentId: string) {
+  return (await findRun(userId, about))?.agentId === agentId;
+}
+
+const questionVersion = (run: Run) =>
+  stamp(run.id, run.questionRevision, run.agentId, run.workerRun);
+
+const contextOf = (run: Run) =>
+  taskContext(run, (id) => findRun(run.userId, id));
+
 /**
  * Writes the owner's answer to the worker that waits for it. After two
  * readers, it didn't ask anything itself: then what the last one found goes
  * along, or it wouldn't know what the answer is about.
  */
 async function sendAnswer(
-  { userId, about, version }: Asked,
+  { userId, id, about, version }: Asked,
   wrote: string | undefined,
   isReaders: boolean,
 ) {
   const run = await asking(userId, about);
   // Answered before, or over.
   if (!run?.workerRun) return undefined;
-  if (version !== stamp(run.id, run.question ?? ""))
+  if (
+    version !== questionVersion(run) &&
+    version !== stamp(run.id, run.question ?? "")
+  )
     throw changedSince("What it asks");
   if (await readPause(userId)) {
     throw new NotNow(
@@ -279,18 +295,31 @@ async function sendAnswer(
   }
   const now = new Date();
   const going = { state: "works", heardAt: now, toldAt: null } as const;
-  const answer = wrote?.trim() ?? "";
-  if (!(await changeRun(run, ["asks"], { ...going, answer }))) {
+  const answer = wrote ?? "";
+  const [delegated] = await delegatedAnswers(userId, id);
+  const context = await contextOf(run);
+  if (!(await changeRun(run, ["asks"], { ...going, answer }, undefined, run))) {
+    const current = await asking(userId, about);
+    if (current && questionVersion(current) !== questionVersion(run)) {
+      throw changedSince("What it asks");
+    }
     return undefined;
   }
+  const by = delegated
+    ? `${quoted(delegated.agentName, 100)} for the owner`
+    : "The owner";
   const said = answer
-    ? `The owner answered:\n\n${answer}`
-    : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
+    ? `${by} answered:\n\n${answer}`
+    : `${by} read this and wrote no answer. Go on as you think best, or report that it can't be done.`;
   try {
     const never = run.reads ? NEVER : NEVER_MAIN;
-    const text = isReaders
-      ? `A second reader found something wrong with your pull request again. What it found is at the end.\n\n${said}\n\n${never} ${readersWords(run.question ?? "")}`
-      : `${said}\n\n${never}`;
+    const question = run.question ?? "";
+    const original = isReaders
+      ? `A second reader found something wrong with your pull request again.\n\n${readersWords(question)}`
+      : `Original question from this run:\n${question}`;
+    const text = [said, never, `Task context:\n${context}`, original].join(
+      "\n\n",
+    );
     await workersOf(userId).write(run.workerRun, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
@@ -310,15 +339,17 @@ async function sendAnswer(
  * named here, by the ID in our own row.
  */
 export const runAsks: DecisionKind<RunWords> = {
+  askedByAgent: askedByWorker,
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run) return undefined;
     return {
       title: `${run.task} waits for your answer`,
       line: "Task",
-      version: stamp(run.id, run.question ?? ""),
+      version: questionVersion(run),
       details: {
         task: run.task,
+        taskText: await contextOf(run),
         tries: [{ model: run.model, words: run.question ?? "" }],
       },
     };
@@ -398,6 +429,7 @@ export const failedTwice: DecisionKind<RunWords> = {
  * own question. After that, two more readers may find something.
  */
 export const readTwice: DecisionKind<RunWords> = {
+  askedByAgent: askedByWorker,
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run) return undefined;
@@ -408,8 +440,8 @@ export const readTwice: DecisionKind<RunWords> = {
     return {
       title: `${run.task} was read twice and isn't right`,
       line: "Task",
-      version: stamp(run.id, run.question ?? ""),
-      details: { task: run.task, tries },
+      version: questionVersion(run),
+      details: { task: run.task, taskText: await contextOf(run), tries },
     };
   },
 
@@ -429,6 +461,7 @@ export type PausedPlan = { readonly why: Stops } & Readonly<
  * was taken back or not.
  */
 export const planPaused: DecisionKind<PausedPlan> = {
+  askedByAgent: askedByWorker,
   async show({ userId, about }) {
     const {
       task,
@@ -474,6 +507,7 @@ export type ToMerge = Readonly<Record<"task" | "pullRequest", string>> & {
  * only starts again with a new yes.
  */
 export const mergeYourself: DecisionKind<ToMerge> = {
+  askedByAgent: askedByWorker,
   async show({ userId, about }) {
     const run = await findRun(userId, about);
     const { task, pullRequest, commit = null } = run ?? {};

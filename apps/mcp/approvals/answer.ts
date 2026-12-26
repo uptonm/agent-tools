@@ -7,8 +7,10 @@ import { z } from "zod";
 import { isStopped, refusalFor } from "../access/may-call";
 import type { Caller } from "../auth/caller";
 import { heardBy } from "../calls/heard";
+import { markOutside } from "../calls/outside-text";
 import { withReturnedFile } from "../calls/returned-file";
 import { findShownTool } from "../calls/run-tool";
+import { delegatedAnswer } from "../db/approval-answers";
 import { fetchAnswer, HOURS_TO_DECIDE, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { attempt } from "../server/attempt";
@@ -62,17 +64,51 @@ async function readAnswer(caller: Caller, input: unknown) {
   // What it may read can have changed since it asked.
   const result =
     found && answer.result ? heardBy(caller, found, answer.result) : undefined;
-  return { status, tool, result, found };
+  return {
+    status,
+    tool,
+    result,
+    found,
+    delegatedActivityId: answer.delegatedActivityId,
+  };
 }
 
 /** An agent sees its own requests only. A machine never has any. */
 export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
   return attempt(async () => {
-    const { status, result } = await readAnswer(caller, input);
-    if (!result) return { status, message: EXPLANATIONS[status] };
-    if (result.ok) return result.output;
+    const { status, result, delegatedActivityId } = await readAnswer(
+      caller,
+      input,
+    );
+    const delegated = delegatedActivityId
+      ? await delegatedAnswer(caller.userId, delegatedActivityId)
+      : undefined;
+    const answer = delegated && {
+      by: delegated.agentName,
+      at: delegated.answeredAt.toISOString(),
+      text: delegated.answer,
+      request: JSON.parse(delegated.context),
+    };
+    if (!result) {
+      return answer
+        ? markOutside({ status, answeredForOwner: answer })
+        : { status, message: EXPLANATIONS[status] };
+    }
+    if (result.ok) {
+      if (!answer) return result.output;
+      const output = result.output;
+      return markOutside(
+        output && typeof output === "object" && !Array.isArray(output)
+          ? { ...output, answeredForOwner: answer }
+          : { result: output, answeredForOwner: answer },
+      );
+    }
     const { code, message, preview } = result.error;
-    throw new ToolError(code, message, { preview });
+    const context =
+      answer && JSON.stringify(markOutside({ answeredForOwner: answer }));
+    throw new ToolError(code, message, {
+      preview: [preview, context].filter(Boolean).join("\n\n") || undefined,
+    });
   });
 }
 

@@ -26,13 +26,18 @@ export interface ToolContext {
    * recognizes it, and otherwise says in its preview that it can't tell.
    */
   readonly ownAddresses?: readonly string[];
-  /** What the owner answered to a `ServiceAsks`. Only ever a yes that they gave themselves. */
+  /** What the owner answered to a `ServiceAsks`. Only set after an authorized approval. */
   readonly answer?: { readonly choice: string; readonly state: string };
   /**
    * Which agent or machine makes the call. Only a part of Agent Tools itself
    * gets it, such as its tasks, and that one gets no keys. A connector never
    * learns who calls it.
    */
+  /** Host-supplied information about this execution of an Agent Tools tool. */
+  readonly execution?: {
+    readonly activityId: string;
+    readonly approvedRequest?: string | undefined;
+  };
   readonly calledBy?:
     | { readonly agentId: string; readonly onMachine?: true }
     | { readonly machineId: string };

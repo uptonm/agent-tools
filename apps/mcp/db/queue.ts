@@ -265,6 +265,7 @@ function toRun(row: Row) {
     ...plain,
     text: open("text", encryptedText) ?? "",
     question: open("question", encryptedQuestion),
+    questionRevision: encryptedQuestion,
     answer: open("answer", encryptedAnswer),
     report: open("report", encryptedReport),
   };
@@ -541,6 +542,7 @@ export async function changeRun(
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
   lastWords?: string,
+  questionWas?: Pick<Run, "questionRevision" | "agentId" | "workerRun">,
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
     ([what, words]) =>
@@ -564,6 +566,12 @@ export async function changeRun(
         eq(runs.id, id),
         inArray(runs.state, [...from]),
         lastWords === undefined ? undefined : eq(runs.lastWords, lastWords),
+        questionWas &&
+          and(
+            sql`${runs.encryptedQuestion} is not distinct from ${questionWas.questionRevision}::text`,
+            sql`${runs.agentId} is not distinct from ${questionWas.agentId}::uuid`,
+            sql`${runs.workerRun} is not distinct from ${questionWas.workerRun}::text`,
+          ),
       ),
     )
     .returning({ id: runs.id });

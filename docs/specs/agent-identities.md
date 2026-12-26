@@ -97,25 +97,28 @@ Four come with it. In all of them, a connector that isn't off has its Reads on A
 
 ## An agent that reads Approvals
 
-One of your agents can look after the others for you, such as Akira, which checks every hour what waits. For that, Approvals has two tools, both under Reads, and no Writes:
+One of your agents can look after the others for you, such as Akira, which checks every hour what waits. Approvals has two Reads tools and one Writes tool:
 
 | Tool | What the agent gets |
 | --- | --- |
 | `approvals_list_pending` | Everything that waits for you: calls on Ask, plans to start, workers' questions, agents' tasks and questions, suggested changes to specs, specs that you haven't accepted, and what the queue needs you for. Each with who asked, what it is in plain words, since when it waits, and its link |
-| `approvals_get_approval` | One of them in full, such as the exact call, or a plan with the text of each task |
+| `approvals_get_approval` | One of them in full, such as the exact call or a plan with the text of each task. `seen` identifies that version |
+| `approvals_answer` | Answer one waiting item for you using its ID, version and an offered answer |
 
-- **They start on Off** for every agent and in every preset, like any new part. You turn them on for one agent on its page. The row's Reads alone turns on neither: open the row and set each one, or press **Turn on these 2**, which gives both what Reads is on.
+- **They start on Off** for every agent and in the presets that come with Agent Tools. You grant each tool from an agent's page. Changing a column alone leaves all three Off.
 - **It reads others' words that you haven't approved,** also where its own Reads are off: a mail that another agent wants to send, or a spec that somebody pushed. The row says so. They're marked as data, and that's no protection. So give it to an agent that may do little by itself.
 - **It gets no more than you see:** of a secret only its length, and of a file only its size. What's there now, which a request shows you next to the call, it doesn't get.
 - **On Ask, you say yes to the words themselves.** The request shows you the whole answer, and the agent gets exactly that one. If something changes in between, you're shown the new answer first.
 - **Until your yes, the agent hears only that it waits.** That's the same for something that waits, something that doesn't, and something too long to read. Your page says when there's nothing to say yes to, and then you can only deny it.
 - **The list says what you have to decide:** what a call would change, the service and its question, what a change to a spec takes out and puts in, and what a suggestion would change and why. Long texts are cut there, and are whole in the second tool.
-- **No tool answers.** There's none to approve, deny, or answer with, on MCP or the CLI, and there won't be one: an agent could say yes to its own call.
+- **An agent can answer for you if you give it `approvals_answer`.** On Ask, you see the proposed answer and the exact item before you decide. On Allow, the agent can confirm an offered answer. It can use **Always allow** when you expressly ask it to and the page offers it. Only you can grant or approve use of the answer tool.
+- **An agent cannot answer what it asked for itself.** The check uses the saved agent identity. A plan whose requester was never recorded needs your own answer.
+- **The answer is for the exact item that was read.** It carries back its ID and `seen`. An item that's changed or already answered needs a fresh look. Approvals and Activity show who answered for you, when, and the exact answer. Approvals also keeps what they answered, with secrets and files shown the same way as in the read. The worker gets its answer with the original question or call and the task's text.
 - **Reading changes nothing of what waits.** What's over by then, such as a call whose connection is another one now, is only left out of the answer. It ends when you open Approvals, or by itself in the background.
 - **When a plan waits, it says who asked first:** an agent, a machine, or you with the button on Tasks. For one that has waited since before that was kept, it says that nobody noted it.
 - **A long list comes in pages,** so the agent gets to the last thing too, however much waits. That holds also when you answer something between two pages.
 - **An agent that signed in from a machine has no proven address.** For it, the list has what it says about itself, and says so, as your pages do.
-- With a sign-in on a machine that counts as you, the CLI has both tools too, as it has everything.
+- A sign-in on a machine that counts as you has both Reads tools. Delegated answers require an agent sign-in.
 
 ## Letting an agent in
 

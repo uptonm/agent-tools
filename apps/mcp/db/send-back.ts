@@ -43,6 +43,7 @@ export async function sendBack(
                 : null,
             }
           : { status: "cancelled" as const, ...NOTHING_LEFT }),
+        delegatedActivityId: null,
         changedAt: sql`now()`,
       })
       .where(

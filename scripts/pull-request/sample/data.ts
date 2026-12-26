@@ -580,6 +580,46 @@ const MESSAGES = [
   },
 ];
 
+/** Show both the answer in Approvals and the answering agent's Activity. */
+async function answerExample(place: Place) {
+  const { rows } = await place.database.query(
+    "select to_regclass('approval_answers') as answers",
+  );
+  if (!rows[0].answers) return;
+
+  await insert(
+    place,
+    "agent_tools",
+    [
+      "approvals_list_pending",
+      "approvals_get_approval",
+      "approvals_answer",
+    ].map((tool) => ({ agent_id: ASSISTANT, tool, setting: "allow" })),
+  );
+  const sent = await callAs(place, CODER, "messages_ask_owner", {
+    text: "When may I restart the preview server?",
+    answers: "Now\nTomorrow morning",
+    confirm: true,
+  });
+  const { id } = JSON.parse(sent.text);
+  const read = await callAs(place, ASSISTANT, "approvals_get_approval", { id });
+  const {
+    approval: { seen },
+  } = JSON.parse(read.text);
+  const answered = await callAs(place, ASSISTANT, "approvals_answer", {
+    id,
+    seen,
+    decision: "answer",
+    text: "Tomorrow morning, after the backup finishes.",
+    confirm: true,
+  });
+  if (answered.isFailure) throw new Error(answered.text);
+  await place.database.query(
+    "update approval_answers set answered_at = now() - interval '3 minutes' where item_id = $1",
+    [id],
+  );
+}
+
 /** The coding agent sends them, once this version has messages. */
 async function askTheOwner(place: Place) {
   const { database, clients, unfit } = place;
@@ -741,6 +781,7 @@ export async function fillWithData(place: Place) {
   await askFromMachine(place);
   await askForChanges(place, hasMachines);
   await askTheOwner(place);
+  await answerExample(place);
   await copySpecs(place);
   await seenAsBefore(place);
 }

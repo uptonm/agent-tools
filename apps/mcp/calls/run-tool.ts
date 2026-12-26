@@ -77,10 +77,13 @@ export async function runTool(
   { toolbox, tool }: FoundTool,
   input: unknown,
   answer?: ToolContext["answer"],
+  execution?: ToolContext["execution"],
 ): Promise<unknown> {
   const { userId } = caller;
   if (isOwn(toolbox)) {
-    return markOutside(await tool.run(input, ownContext(caller)));
+    return markOutside(
+      await tool.run(input, { ...ownContext(caller), execution }),
+    );
   }
   if (tool.readsOnHomeConnection) {
     tool.check(input);

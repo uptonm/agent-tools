@@ -141,6 +141,7 @@ export async function needsOwner(run: Run, words: string): Promise<void> {
   if (!(await changeRun(run, ["works", "asks"], asksOwner(words)))) return;
   await ask(userId, {
     ...{ kind: RUN_ASKS, about: id },
+    ...(run.agentId && { askedBy: { agentId: run.agentId } }),
     notice: { title: `Question: ${task}`, text: "Its worker waits for you." },
   });
 }

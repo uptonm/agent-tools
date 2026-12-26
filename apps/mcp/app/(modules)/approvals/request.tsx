@@ -13,6 +13,7 @@ import { describeRequest } from "../../../approvals/decide";
 import { actionOf } from "../../../approvals/look";
 import { type FoundTool, findTool } from "../../../calls/run-tool";
 import { findAgent } from "../../../db/agents";
+import type { DelegatedAnswer } from "../../../db/approval-answers";
 import type { SavedRequest } from "../../../db/approvals";
 import { Fold } from "../../../design/fold";
 import { OneOf } from "../../../design/one-of";
@@ -55,6 +56,7 @@ export function TimeLeft({
 
 interface Props {
   request: SavedRequest;
+  delegated?: DelegatedAnswer | undefined;
   /** Why the owner's press on Approve ran nothing. */
   notRun: NotRun | undefined;
   /** Whether the owner paused all agents. Then nothing can be approved. */
@@ -64,17 +66,23 @@ interface Props {
 }
 
 /** One request: everything the owner has to know about it, and then what they can do. */
-export async function Request({ request, notRun, isPaused, isAlone }: Props) {
+export async function Request({
+  request,
+  notRun,
+  isPaused,
+  isAlone,
+  delegated,
+}: Props) {
   const found = await findTool(request.userId, request.tool);
   if (request.status !== "waiting") {
-    return <Ended {...{ request, found, isAlone }} />;
+    return <Ended {...{ request, found, isAlone, delegated }} />;
   }
   let description: Awaited<ReturnType<typeof describeRequest>>;
   const tried = await attempt(async () => {
     description = await describeRequest(request);
   });
   if (!found || (tried.ok && !description)) {
-    return <Ended {...{ request, found, isAlone }} />;
+    return <Ended {...{ request, found, isAlone, delegated }} />;
   }
   const inputs = readInputs(request, found.tool);
   const { preview, seen } = description ?? {};
@@ -400,7 +408,10 @@ async function Ended({
   request,
   found,
   isAlone,
-}: Pick<Props, "request" | "isAlone"> & { found: FoundTool | undefined }) {
+  delegated,
+}: Pick<Props, "request" | "isAlone" | "delegated"> & {
+  found: FoundTool | undefined;
+}) {
   const { service, tool, input, status, ending, createdAt, changedAt } =
     request;
   const { text, tone } = outcomeOf(request);
@@ -425,7 +436,16 @@ async function Ended({
         </InlineAlert>
       ) : (
         <InlineAlert tone={tone}>
-          {text}
+          {delegated
+            ? (
+                {
+                  done: "The call ran.",
+                  denied: "The call was denied.",
+                  running: "The call is running.",
+                  unknown: "The call may have run.",
+                } as Partial<Record<typeof status, string>>
+              )[status]
+            : text}
           {status === "running" &&
             ` It started ${lengthOf(Date.now() - changedAt.getTime())} ago. If the server stopped, this page will say so in a few minutes.`}
           {status === "unknown" &&

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { exactCall, inputsOf } from "../approvals/exact-call";
 import { actionOf, findWaiting, isLate } from "../approvals/look";
 import { findShownTool, titleShown } from "../calls/run-tool";
+import { digestOf } from "../db/sealed-values";
 import { isCliPlace } from "../db/sign-ins";
 import {
   askerOf,
@@ -30,8 +31,7 @@ import { inOrder, nameOfPlace, type Place, placeFor, placeIn } from "./place";
  * What an agent reads of Approvals, once the owner lets it. It has other
  * agents' words that nobody approved, and that's what the owner allows with it.
  * It only looks, and saves nothing about what waits: `LOOKS` is in every call
- * that would. Nothing here may import what answers something: a test and
- * `may-import.json` hold that, because the owner alone answers.
+ * that would. The answer tool uses the same detail and revision.
  */
 
 /** As many characters of a call as a list has room for. */
@@ -289,13 +289,21 @@ async function specInFull(userId: string, id: string) {
   const isMissing =
     (mark !== "deleted" && text === undefined) ||
     (mark !== "new" && approved === undefined);
-  return {
+  const approval = {
     ...specItem(spec, spec),
     spec: {
       ...{ repo: repo.name, path, is: mark },
       ...{ approvedText: approved, notApprovedText: text },
       ...(isMissing && { note: NOT_SHOWN }),
     },
+  };
+  return {
+    source: "spec" as const,
+    spec,
+    approval,
+    revision: isMissing
+      ? undefined
+      : JSON.stringify([spec.blob, spec.approvedBlob, spec.changedIn]),
   };
 }
 
@@ -304,21 +312,70 @@ async function inFull(userId: string, id: string) {
   const found = await findWaiting(userId, id);
   if (found) {
     const { request, tool } = found;
+    const { question } = request;
     return {
-      ...(await requestItem(request, tool)),
-      call: exactCall(request, tool),
+      source: "call" as const,
+      request,
+      revision: request.revision,
+      approval: {
+        ...(await requestItem(request, tool)),
+        call: exactCall(request, tool),
+        ...(question && {
+          serviceChoices: question.choices.map(({ value, label, isNo }) => ({
+            id: value,
+            label,
+            isNo,
+          })),
+        }),
+      },
     };
   }
   const decision = await findDecision(userId, id, LOOKS);
   return decision && ["waiting", "stuck"].includes(decision.status)
-    ? { ...(await decisionItem(decision)), ...decisionInFull(decision) }
+    ? {
+        source: "decision" as const,
+        decision,
+        revision: decision.isUnreadable ? undefined : decision.seen,
+        approval: {
+          ...(await decisionItem(decision)),
+          ...decisionInFull(decision),
+          ...(!decision.isUnreadable &&
+            decision.status === "waiting" && {
+              offered: {
+                yes: decision.can.yes,
+                no: decision.can.no,
+                choice: decision.can.choose,
+              },
+            }),
+        },
+      }
     : undefined;
+}
+
+/** The same item and version for a read and for an answer. Time elapsed doesn't change it. */
+export async function approvalToAnswer(userId: string, id: string) {
+  const found = await inFull(userId, id);
+  if (!found) return undefined;
+  const { waitingFor: _, ...exact } = found.approval;
+  const seen =
+    found.revision === undefined
+      ? undefined
+      : digestOf(
+          "delegated-approval",
+          userId,
+          found.revision,
+          JSON.stringify(exact),
+        );
+  return { ...found, exact, seen };
 }
 
 /** One of them with all of its words. */
 export async function getApproval(userId: string, id: string) {
-  const approval = await inFull(userId, id);
-  if (approval) return { approval };
+  const found = await approvalToAnswer(userId, id);
+  if (found)
+    return {
+      approval: { ...found.approval, ...(found.seen && { seen: found.seen }) },
+    };
   throw new ToolError(
     "not_found",
     "Nothing with this ID waits for the owner. They may have answered it, or its time was over. approvals_list_pending says what waits now.",

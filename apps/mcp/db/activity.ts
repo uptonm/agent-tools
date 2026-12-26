@@ -123,6 +123,7 @@ export function listCalls(userId: string, { via, notOf }: Wanted = {}) {
       errorMessage: activity.errorMessage,
       approvalId: activity.approvalId,
       approval: approvals.status,
+      delegatedActivityId: approvals.delegatedActivityId,
       durationMs: activity.durationMs,
       createdAt: activity.createdAt,
     })
