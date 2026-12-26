@@ -38,3 +38,8 @@ async function readSignIn(context: ToolContext) {
 
 export const connect = async (context: ToolContext): Promise<T3CodeClient> =>
   createT3CodeClient(await readSignIn(context));
+
+export async function connectForApi(context: ToolContext) {
+  const signIn = await readSignIn(context);
+  return { client: createT3CodeClient(signIn), secrets: [signIn.accessToken] };
+}

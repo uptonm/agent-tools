@@ -77,7 +77,7 @@ await Bun.write(
 );
 await Bun.write(
   join(folder, "odd-reads.json"),
-  `${JSON.stringify(result.oddReads, null, 2)}\n`,
+  `${JSON.stringify(result.oddReads, null, result.oddReads.length > 1 ? 2 : 0)}\n`,
 );
 
 function report(heading: string, lines: readonly string[]) {
