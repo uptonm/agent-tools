@@ -370,8 +370,7 @@ body,
   border: var(--hairline) solid
     color-mix(in srgb, var(--info) 27%, var(--border-panel));
   border-radius: var(--radius-12);
-  background:
-    linear-gradient(105deg, var(--info-tint), transparent 66%), var(--bg-panel);
+  background: color-mix(in srgb, var(--info) 8%, var(--bg-panel));
 }
 
 .health-heading {
@@ -383,25 +382,35 @@ body,
 }
 
 .health-ring {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-full);
-  background: conic-gradient(
-    var(--success) 0 var(--ready-share),
-    var(--warning) var(--ready-share) var(--on-share),
-    var(--border-strong) var(--on-share) 100%
-  );
+}
+
+.health-ring > svg:first-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 2.5;
+  transform: rotate(-90deg);
+}
+
+.health-ring .ring-ready {
+  stroke: var(--success);
+}
+
+.health-ring .ring-failed {
+  stroke: var(--warning);
 }
 
 .health-ring .ls-icon {
-  box-sizing: content-box;
-  padding: 8px;
   color: var(--info);
-  background: var(--bg-overlay);
-  border-radius: var(--radius-full);
 }
 
 .health-counts {
@@ -460,9 +469,13 @@ body,
   text-decoration: none;
   padding: var(--space-8) var(--space-12) var(--space-8) var(--space-16);
   min-height: 62px;
-  background:
-    linear-gradient(var(--day-line), var(--day-line)) 82px center / 1px 100%
-    no-repeat;
+}
+
+.history-link::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 82px;
+  border-inline-start: var(--hairline) solid var(--day-line);
 }
 
 .history-day :where(li + li) {
@@ -509,8 +522,7 @@ body,
   border: var(--hairline) solid
     color-mix(in srgb, var(--info) 30%, var(--border-panel));
   border-radius: var(--radius-12);
-  background:
-    linear-gradient(120deg, var(--info-tint), transparent 75%), var(--bg-panel);
+  background: color-mix(in srgb, var(--info) 7%, var(--bg-panel));
 }
 
 .receipt h2 {
@@ -600,11 +612,11 @@ body,
     color-mix(in srgb, var(--info) 35%, var(--border-panel));
 }
 
-.sound-rule :where(li:first-child)::after {
+.sound-rule li:where(:first-child)::after {
   inset-inline-start: var(--space-12);
 }
 
-.sound-rule :where(li:last-child)::after {
+.sound-rule li:where(:last-child)::after {
   inset-inline-end: calc(100% - var(--space-20));
 }
 
@@ -626,15 +638,11 @@ body,
 }
 
 .receipt.reason-2 {
-  background:
-    linear-gradient(120deg, var(--success-tint), transparent 75%),
-    var(--bg-panel);
+  background: color-mix(in srgb, var(--success) 7%, var(--bg-panel));
 }
 
 .receipt.reason-3 {
-  background:
-    linear-gradient(120deg, var(--warning-tint), transparent 75%),
-    var(--bg-panel);
+  background: color-mix(in srgb, var(--warning) 7%, var(--bg-panel));
 }
 
 .detail {
@@ -682,7 +690,6 @@ body,
   .health-ring .ls-icon {
     width: 14px;
     height: 14px;
-    padding: 5px;
   }
 
   .health-counts div:first-child {
@@ -695,7 +702,10 @@ body,
     grid-template-areas: "copy stamp icon" "copy status icon";
     gap: 2px var(--space-8);
     padding-inline-start: var(--space-12);
-    background-image: none;
+  }
+
+  .history-link::before {
+    display: none;
   }
 
   .history-copy {

@@ -16,7 +16,7 @@ import {
   Switch,
   TextLink,
 } from "@agent-tools/design-kit";
-import { type CSSProperties, useState } from "react";
+import { useState } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 
 interface Device {
@@ -479,14 +479,32 @@ function HealthOverview({ rows }: { rows: readonly Device[] }) {
   const off = rows.filter(({ isOn }) => !isOn).length;
   const failed = rows.filter(({ isOn, isFailing }) => isOn && isFailing).length;
   const ready = rows.length - off - failed;
-  const style = {
-    "--ready-share": `${(ready / rows.length) * 100}%`,
-    "--on-share": `${((ready + failed) / rows.length) * 100}%`,
-  } as CSSProperties;
+  const readyShare = ready / rows.length;
+  const failedShare = failed / rows.length;
   return (
     <section className="health-overview" aria-labelledby="health-heading">
       <div className="health-heading">
-        <span className="health-ring" style={style} aria-hidden="true">
+        <span className="health-ring" aria-hidden="true">
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <circle cx="20" cy="20" r="18" />
+            <circle
+              className="ring-ready"
+              cx="20"
+              cy="20"
+              r="18"
+              pathLength="1"
+              strokeDasharray={`${readyShare} 1`}
+            />
+            <circle
+              className="ring-failed"
+              cx="20"
+              cy="20"
+              r="18"
+              pathLength="1"
+              strokeDasharray={`${failedShare} 1`}
+              strokeDashoffset={-readyShare}
+            />
+          </svg>
           <Icon name="bell" size={18} />
         </span>
         <h2 id="health-heading">Delivery health</h2>

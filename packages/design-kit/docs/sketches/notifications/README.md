@@ -23,4 +23,4 @@ From the repository root, run `bun packages/design-kit/docs/sketches/notificatio
 | `/unsupported`          | Browser without push support                                                                |
 | `/home-screen`          | iPhone Home Screen instructions                                                             |
 
-The overview follows Tasks B’s inset surfaces, tinted section bands, and rendered guide lines. Delivery health leads into a dated timeline and separate device controls. The sketch uses sample data. Test results and notification history illustrate the proposed states. The repair action changes the sample iPhone for this browser session, and sound switches use browser storage. There are no service calls.
+The overview follows Tasks B’s flat inset surfaces, tinted section bands, and rendered guide lines. Delivery health leads into a dated timeline and separate device controls. The sketch uses sample data. Test results and notification history illustrate the proposed states. The repair action changes the sample iPhone for this browser session, and sound switches use browser storage. There are no service calls.
