@@ -25,7 +25,7 @@ function invalidPath(): never {
   );
 }
 
-const decoded = (value: string) => {
+export const decodedPathPart = (value: string) => {
   try {
     return decodeURIComponent(value);
   } catch {
@@ -36,7 +36,7 @@ const decoded = (value: string) => {
 function piece(part: string) {
   const match = variable.exec(part);
   if (match) return { variable: true, suffix: match[2]?.toLowerCase() ?? "" };
-  const text = decoded(part).toLowerCase();
+  const text = decodedPathPart(part).toLowerCase();
   const colon = text.indexOf(":");
   return colon > 0
     ? {
@@ -169,7 +169,7 @@ export function requestOf(
     const raw = input && values[input.name];
     if (!input || (typeof raw !== "string" && typeof raw !== "number"))
       return invalidPath();
-    const value = decoded(String(raw));
+    const value = decodedPathPart(String(raw));
     if (forbidden.test(value)) return invalidPath();
     const verb = match[2] ? `:${match[2]}` : "";
     const shown = showInput ? String(showInput(input, value)) : value;

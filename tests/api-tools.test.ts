@@ -142,7 +142,7 @@ test("every generated call sends the declared method and inputs, and filters its
         call.inputs.map((input) => [
           input.name,
           call.media === "image/jpeg" && input.whole
-            ? Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64")
+            ? "/9j/2Q=="
             : example(input),
         ]),
       );
@@ -190,6 +190,7 @@ test("every generated call sends the declared method and inputs, and filters its
         String(values[name]).replaceAll(" ", "%20"),
       );
       expect(request?.path).toBe(path);
+      if (call.media === "image/jpeg") expect(request?.body).toBe("/9j/2Q==");
       for (const { name, at, type, whole, wireName = name } of call.inputs) {
         if (at === "query" && type !== "array") {
           expect(request?.query.get(wireName)).toBe(String(values[name]));
