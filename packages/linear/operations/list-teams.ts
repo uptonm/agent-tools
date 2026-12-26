@@ -1,3 +1,4 @@
+import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { LinearClient } from "../client";
 import { collect, EVERYTHING, pageOf } from "../pages";
@@ -30,11 +31,17 @@ export async function listTeams(client: LinearClient) {
 
 /** A workspace team key, independent of the issues on any one page. */
 export async function hasTeamKey(client: LinearClient, key: string) {
+  const before = client.warnings.length;
   const filter = { key: { eqIgnoreCase: key } };
   const { teams } = await client.query(
     TEAMS,
     { first: 1, filter },
     teamsSchema,
   );
+  if (
+    client.warnings.length !== before ||
+    (!teams.nodes.length && teams.pageInfo.hasNextPage)
+  )
+    throw new ToolError("upstream", "Linear could not verify the team key.");
   return teams.nodes.length > 0;
 }

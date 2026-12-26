@@ -3,7 +3,10 @@ import { type TaskListIssue, taskIssues } from "@agent-tools/linear/tasks";
 import type { ComponentProps } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { likelyRepo } from "../apps/mcp/app/(modules)/tasks/likely-repo";
-import { taskCursors } from "../apps/mcp/app/(modules)/tasks/task-list";
+import {
+  shortcutsOf,
+  taskCursors,
+} from "../apps/mcp/app/(modules)/tasks/task-list";
 import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
 import type { Overview, TaskLine } from "../apps/mcp/queue/overview";
 import { visible } from "./clients";
@@ -37,6 +40,8 @@ const EMPTY: Overview = {
     ...{ toldLowAt: null, restsSince: null },
   },
   isPaused: false,
+  pickupHasMore: false,
+  finishedUnavailable: false,
   heldPlans: new Set(),
   plans: [],
   models: [
@@ -116,7 +121,14 @@ async function see(
   notSaved = false,
   view?: Pick<
     ComponentProps<typeof TasksView>,
-    "filter" | "find" | "list" | "after" | "showNow" | "press"
+    | "filter"
+    | "find"
+    | "list"
+    | "after"
+    | "showNow"
+    | "press"
+    | "searchShortened"
+    | "cursorInvalid"
   >,
 ) {
   const stream = await renderToReadableStream(
@@ -162,7 +174,7 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   expect(attention).toContain(">Answer</a>");
   expect(attention).toContain(">Read it</a>");
   expect(text).toContain(
-    "1 of 2 workers busy, 2 in line, 1 waiting for a merge",
+    "1 of 2 workers busy, 0 in line, 2 in review and checks",
   );
   expect(text).toContain("|Failed twice|");
   // It can wait for good, with a wrong number for one. So it has a Stop too.
@@ -358,9 +370,9 @@ test("a project says its repo and how far it is", async () => {
     });
     return text.match(/Launch\|github\.com\/acme\/web\|([^|]*)\|/)?.[1];
   };
-  expect(await shown(tasks, 0)).toBe("0 of 9 done");
-  expect(await shown(tasks, 3)).toBe("3 of 12 done");
-  expect(await shown([], 3)).toBe("3 of 3 done");
+  expect(await shown(tasks, 0)).toBe("0 done by queue, 9 open queue tasks");
+  expect(await shown(tasks, 3)).toBe("3 done by queue, 9 open queue tasks");
+  expect(await shown([], 3)).toBe("3 done by queue, 0 open queue tasks");
   expect(await shown([], 0)).toBe("No tasks yet");
   // While Linear can't be read, nobody knows.
   const { text } = await see({ ...IN_USE, plans: undefined });
@@ -638,6 +650,152 @@ test("the list links to the next Linear pages with intact cursors", async () => 
   expect(html).toMatch(/href="\/tasks\?show=all"[^>]*>First page<\/a>/);
 });
 
+test("search paging beyond 250 reconciles filter counts with unique rendered results", async () => {
+  const [backlog, , , done] = states;
+  const [label, project] = [labels[0], projects[0]];
+  if (!backlog || !done || !label || !project)
+    throw new Error("Missing Linear test data");
+  const find = "Boundary search";
+  const context = makeIssue({
+    number: 16000,
+    title: "Epic for context",
+    project,
+  });
+  const many = Array.from({ length: 251 }, (_, index) => {
+    const item = makeIssue({
+      number: 16001 + index,
+      title: `${find} match ${index}`,
+      state: index === 1 ? done : backlog,
+      project,
+    });
+    item.parent = context;
+    if (index === 1) item.labels.nodes = [{ ...label, name: "Idea" }];
+    return item;
+  });
+  const elsewhere = {
+    ...project,
+    id: crypto.randomUUID(),
+    name: `Other ${find}`,
+  };
+  const old = makeIssue({
+    number: 16300,
+    title: "Found from project name",
+    project: elsewhere,
+  });
+  const unrelated = Array.from({ length: 1000 }, (_, index) =>
+    makeIssue({ number: 16400 + index, title: "Unrelated search result" }),
+  );
+  issues.unshift(...many, ...unrelated, context, old);
+  try {
+    const first = await readTaskPage(undefined, find);
+    expect(first.next?.search).toBe("250");
+    const pageOne = await see(EMPTY, false, {
+      filter: "all",
+      find,
+      list: first,
+    });
+    expect(pageOne.text).toContain(
+      "|Open|249 shown|Ideas|1 shown|Done|1 shown|All|250 shown|",
+    );
+    expect(pageOne.text).toContain("Epic for context");
+    expect(pageOne.text).not.toContain("Found from project name");
+    const after = { search: first.next?.search };
+    const rest = await readTaskPage(after, find);
+    const pageTwo = await see(EMPTY, false, {
+      filter: "all",
+      find,
+      list: rest,
+      after,
+    });
+    expect(pageTwo.text).toContain(
+      "|Open|2 shown|Ideas|0 shown|Done|0 shown|All|2 shown|",
+    );
+    expect(pageTwo.text).not.toContain("Boundary search match 0");
+    expect(pageTwo.text).toContain("Boundary search match 250");
+    expect(pageTwo.text).toContain("Found from project name");
+    expect(pageTwo.html).toContain("searchAfter=250");
+  } finally {
+    issues.splice(0, many.length + unrelated.length + 2);
+  }
+});
+
+test("overlong search and invalid page links show the actual query used", async () => {
+  for (const openAfter of ["a".repeat(2049), ["one", "two"], ""]) {
+    const parameters = shortcutsOf({ find: "x".repeat(121), openAfter });
+    expect(parameters.find).toHaveLength(120);
+    expect(parameters.after).toEqual({});
+    const { text } = await see(EMPTY, false, parameters);
+    expect(text).toContain("Search uses the first 120 characters");
+    expect(text).toContain("This page link was invalid");
+  }
+});
+
+test("unavailable plans and list keep known attention and don't report an empty queue", async () => {
+  const { text, html } = await see(
+    {
+      ...IN_USE,
+      plans: undefined,
+      finishedUnavailable: true,
+    },
+    false,
+    { filter: "all" },
+  );
+  expect(text).toContain("Plan tasks unavailable");
+  expect(text).toContain("Next unavailable");
+  expect(text).toContain("Finished plans could not be checked in Linear");
+  expect(text).toContain("2 known");
+  expect(text).not.toContain("Nothing waits for you");
+  expect(section(html, "Does anything need you")).toContain(
+    'href="/approvals"',
+  );
+});
+
+test("Now reconciles distinct waiting issues, worker roles, checks and Next when paused", async () => {
+  const tasks = [
+    ...(IN_USE.plans?.[0]?.tasks ?? []),
+    line(15, "A new task in line", "in line"),
+  ];
+  const { html, text } = await see({
+    ...IN_USE,
+    isPaused: true,
+    plans: [{ ...LAUNCH, isRepoOff, tasks }],
+    runs: [
+      ...IN_USE.runs,
+      {
+        id: "moved",
+        issueId: "linear-id-2",
+        task: "OPS-2",
+        state: "asks",
+        model: "small",
+        since: new Date(),
+        isReader: true,
+      },
+      {
+        id: "reader",
+        issueId: "linear-id-7",
+        task: "ENG-7",
+        state: "works",
+        model: "small",
+        since: new Date(),
+        isReader: true,
+      },
+    ],
+  });
+  expect(text).toContain("5 waiting");
+  expect(text).toContain(
+    "2 of 2 workers busy, 1 in line, 2 in review and checks",
+  );
+  expect(section(html, "Builders")).toContain(
+    'value="00000000-0000-4000-8000-000000000001"',
+  );
+  expect(section(html, "Reviewers")).toContain('value="reader"');
+  expect(section(html, "Review and checks")).toContain(
+    'value="00000000-0000-4000-8000-000000000007"',
+  );
+  expect(section(html, "Next")).toContain("When the queue resumes");
+  expect(section(html, "Next")).toContain("A new task in line");
+});
+
 test("open and done keep the epic above the matching issues in a project outside the queue", async () => {
   const issue = (
     identifier: string,
@@ -705,7 +863,7 @@ test("Open keeps older plan issues and their start button when the workspace lis
     list: { hasMore: true, next: { open: "1000" }, issues: [recent] },
   });
   expect(text).toContain("|Open|1 shown|");
-  expect(text).toContain("|Launch|1 of 2 shown done|");
+  expect(text).toContain("|Launch|1 of 2 loaded done|");
   expect(text).toContain("|ENG-500|An older task still waiting|");
   expect(text).toContain("|Look at 1 task and start|");
   expect(text).not.toContain("A completed sibling");
@@ -779,8 +937,8 @@ test("epic progress is marked as partial on both pages past the 1,000-issue cuto
       list: firstList,
       find: "Release epic",
     });
-    expect(first.text).toContain("|Release epic|1 of 1 shown done|");
-    expect(first.text).toContain("|Open|1000 shown|");
+    expect(first.text).toContain("|Release epic|1 of 1 loaded done|");
+    expect(first.text).toContain("|Open|1 shown|");
     expect(first.text).not.toContain("|Open child|");
     expect(first.html).not.toContain("--done:");
 
@@ -792,7 +950,7 @@ test("epic progress is marked as partial on both pages past the 1,000-issue cuto
       after,
       find: "Release epic",
     });
-    expect(older.text).toContain("|Release epic|1 of 2 shown done|");
+    expect(older.text).toContain("|Release epic|1 of 2 loaded done|");
     expect(older.text).toMatch(/\|Open\|\d+ shown\|/);
     expect(older.text).toContain("|Open child|");
     expect(older.html).not.toContain("--done:");

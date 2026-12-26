@@ -1,7 +1,34 @@
+import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { LinearClient } from "../client";
-import { collect, EVERYTHING, pageOf } from "../pages";
+import {
+  collect,
+  collectAll,
+  EVERYTHING,
+  finishPage,
+  pageInfo,
+  pageOf,
+} from "../pages";
 import { CLOSED } from "./actionable-order";
+import { ISSUE_LABELS, issueLabels, issueLabelsSchema } from "./issue-labels";
+
+const RELATIONS =
+  "nodes { type issue { identifier state { type } } } pageInfo { hasNextPage endCursor }";
+const relation = z.object({
+  type: z.string(),
+  issue: z.object({
+    identifier: z.string(),
+    state: z.object({ type: z.string() }),
+  }),
+});
+const MORE_RELATIONS = `
+  query PlanIssueRelations($id: String!, $first: Int!, $after: String) {
+    issue(id: $id) { inverseRelations(first: $first, after: $after) { ${RELATIONS} } }
+  }
+`;
+const relationsSchema = z.object({
+  issue: z.object({ inverseRelations: pageOf(relation) }),
+});
 
 /** What the queue needs to know about an issue: its text, and whether it's ready. */
 export const PLAN_ISSUE = `
@@ -10,8 +37,8 @@ export const PLAN_ISSUE = `
   assignee { id }
   team { id }
   project { id }
-  labels { nodes { name } }
-  inverseRelations(first: 25) { nodes { type issue { identifier state { type } } } }
+  ${ISSUE_LABELS}
+  inverseRelations(first: 25) { ${RELATIONS} }
 `;
 
 export const planIssueSchema = z.object({
@@ -27,18 +54,8 @@ export const planIssueSchema = z.object({
   assignee: z.object({ id: z.string() }).nullable(),
   team: z.object({ id: z.string() }),
   project: z.object({ id: z.string() }).nullable(),
-  labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
-  inverseRelations: z.object({
-    nodes: z.array(
-      z.object({
-        type: z.string(),
-        issue: z.object({
-          identifier: z.string(),
-          state: z.object({ type: z.string() }),
-        }),
-      }),
-    ),
-  }),
+  labels: issueLabelsSchema,
+  inverseRelations: pageOf(relation).extend({ pageInfo: pageInfo.optional() }),
 });
 
 export function toPlanIssue(issue: z.output<typeof planIssueSchema>) {
@@ -57,16 +74,40 @@ export function toPlanIssue(issue: z.output<typeof planIssueSchema>) {
     hasPerson: issue.assignee !== null,
     isGone: issue.archivedAt !== null || issue.trashed === true,
     /** The issues that block this one and aren't closed. It comes after them. */
-    waitsFor: issue.inverseRelations.nodes
-      .filter(
-        ({ type, issue: other }) =>
-          type === "blocks" && !CLOSED.includes(other.state.type),
-      )
-      .map(({ issue: other }) => other.identifier),
+    waitsFor: [
+      ...new Set(
+        issue.inverseRelations.nodes
+          .filter(
+            ({ type, issue: other }) =>
+              type === "blocks" && !CLOSED.includes(other.state.type),
+          )
+          .map(({ issue: other }) => other.identifier),
+      ),
+    ],
   };
 }
 
 export type PlanIssue = ReturnType<typeof toPlanIssue>;
+
+async function readPlanIssue(
+  client: LinearClient,
+  node: z.output<typeof planIssueSchema>,
+) {
+  const { id } = node;
+  const [labels, relations] = await Promise.all([
+    issueLabels(client, id, node.labels),
+    finishPage(node.inverseRelations, async (page) => {
+      return (
+        await client.query(MORE_RELATIONS, { id, ...page }, relationsSchema)
+      ).issue.inverseRelations;
+    }),
+  ]);
+  return toPlanIssue({
+    ...node,
+    labels: { nodes: labels },
+    inverseRelations: { nodes: relations },
+  });
+}
 
 const ALL = `
   query PlanIssues($filter: IssueFilter, $first: Int!, $after: String) {
@@ -89,25 +130,55 @@ const rank = ({ priority }: PlanIssue) => priority || 5;
 export async function listPlanIssues(
   client: LinearClient,
   projects: readonly string[],
+  complete = false,
+  allOpenStates = false,
 ) {
   if (projects.length === 0) return { issues: [], hasMore: false };
   const filter = {
     project: { id: { in: projects } },
-    state: { type: { in: ["backlog", "unstarted", "started"] } },
+    state: {
+      type: allOpenStates
+        ? { nin: CLOSED }
+        : { in: ["backlog", "unstarted", "started"] },
+    },
   };
-  const { nodes, hasMore } = await collect(EVERYTHING, async (page) => {
+  const pageOfIssues = async (page: { first: number; after?: string }) => {
     const variables = { filter, ...page };
     return (await client.query(ALL, variables, allSchema)).issues;
-  });
-  const issues = nodes
-    .map(toPlanIssue)
-    .filter(({ isGone }) => !isGone)
-    .toSorted(
+  };
+  const warnings = client.warnings.length;
+  const { nodes, hasMore, interrupted } = complete
+    ? {
+        nodes: await collectAll(pageOfIssues),
+        hasMore: false,
+        interrupted: false,
+      }
+    : await collect(EVERYTHING, pageOfIssues);
+  if (interrupted)
+    throw new ToolError(
+      "upstream",
+      "Linear did not finish the list. Try again.",
+    );
+  const unique = new Map(nodes.map((node) => [node.id, node]));
+  const visible = [...unique.values()].filter(
+    ({ archivedAt, trashed }) => archivedAt === null && !trashed,
+  );
+  const issues = await Promise.all(
+    visible.map((node) => readPlanIssue(client, node)),
+  );
+  if (client.warnings.length > warnings)
+    throw new ToolError(
+      "upstream",
+      "Linear returned an incomplete plan. Try again.",
+    );
+  return {
+    issues: issues.toSorted(
       (one, other) =>
         rank(one) - rank(other) ||
         one.identifier.localeCompare(other.identifier, "en", { numeric: true }),
-    );
-  return { issues, hasMore };
+    ),
+    hasMore,
+  };
 }
 
 const PROJECTS = `
@@ -125,14 +196,34 @@ const projectsSchema = z.object({
   ),
 });
 
+async function projectPage(
+  client: LinearClient,
+  filter: object,
+  page: { first: number; after?: string },
+) {
+  const before = client.warnings.length;
+  const { projects } = await client.query(
+    PROJECTS,
+    { filter, ...page },
+    projectsSchema,
+  );
+  if (client.warnings.length !== before)
+    throw new ToolError(
+      "upstream",
+      "Linear returned an incomplete project list.",
+    );
+  return projects;
+}
+
 /** The projects that aren't completed or canceled, by name. */
-export async function listOpenProjects(client: LinearClient) {
+export async function listOpenProjects(client: LinearClient, complete = false) {
   const filter = { status: { type: { nin: ["completed", "canceled"] } } };
-  const { nodes } = await collect(EVERYTHING, async (page) => {
-    const variables = { filter, ...page };
-    return (await client.query(PROJECTS, variables, projectsSchema)).projects;
-  });
-  return nodes
+  const load = (page: { first: number; after?: string }) =>
+    projectPage(client, filter, page);
+  const nodes = complete
+    ? await collectAll(load)
+    : (await collect(EVERYTHING, load)).nodes;
+  return [...new Map(nodes.map((node) => [node.id, node])).values()]
     .map(({ id, name }) => ({ id, name }))
     .toSorted((one, other) =>
       one.name.localeCompare(other.name, "en", { numeric: true }),
@@ -146,9 +237,6 @@ export async function listProjectsById(
 ) {
   if (ids.length === 0) return [];
   const filter = { id: { in: ids } };
-  const { nodes } = await collect(EVERYTHING, async (page) => {
-    const variables = { filter, ...page };
-    return (await client.query(PROJECTS, variables, projectsSchema)).projects;
-  });
-  return nodes;
+  const nodes = await collectAll((page) => projectPage(client, filter, page));
+  return [...new Map(nodes.map((node) => [node.id, node])).values()];
 }

@@ -177,6 +177,12 @@ const activeCycles = () =>
     .filter(({ endsAt }) => Date.parse(endsAt) > Date.now())
     .map((cycle) => ({ ...cycle, isActive: true }));
 
+const withIssuePages = (issue: Issue) => ({
+  ...issue,
+  labels: page(issue.labels.nodes, { first: 50 }),
+  inverseRelations: page(issue.inverseRelations.nodes, { first: 25 }),
+});
+
 /** By the name each operation has in the connector. */
 const OPERATIONS: Record<string, (variables: Variables) => Data> = {
   Who: () => ({ viewer: me, organization: { name: "Example" } }),
@@ -194,27 +200,44 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
   }),
   PlanIssues: (variables) => ({
     issues: page(
-      issues.filter(({ archivedAt, trashed }) => !trashed && !archivedAt),
+      issues
+        .filter(({ archivedAt, trashed }) => !trashed && !archivedAt)
+        .map(withIssuePages),
       variables,
     ),
   }),
   TaskList: ({ archived, ...variables }) => ({
     issues: page(
-      issues.filter(
-        ({ archivedAt, trashed }) => !trashed && (archived || !archivedAt),
-      ),
+      issues
+        .filter(
+          ({ archivedAt, trashed }) => !trashed && (archived || !archivedAt),
+        )
+        .map(withIssuePages),
       variables,
     ),
   }),
-  TaskListSearch: ({ term, ...variables }) => ({
-    searchIssues: page(
-      issues.filter(({ title }) =>
-        title.toLowerCase().includes(term.toLowerCase()),
-      ),
+  TaskListSearch: (variables) => ({
+    issues: page(
+      issues
+        .filter(({ archivedAt, trashed }) => !trashed && !archivedAt)
+        .map(withIssuePages),
       variables,
     ),
   }),
-  TaskListIssue: ({ id }) => ({ issue: find("Issue", issues, id) }),
+  TaskListIssue: ({ id }) => ({
+    issue: withIssuePages(find("Issue", issues, id)),
+  }),
+  TaskIssueLabels: ({ id, ...variables }) => ({
+    issue: { labels: page(find("Issue", issues, id).labels.nodes, variables) },
+  }),
+  PlanIssueRelations: ({ id, ...variables }) => ({
+    issue: {
+      inverseRelations: page(
+        find("Issue", issues, id).inverseRelations.nodes,
+        variables,
+      ),
+    },
+  }),
   TaskProjects: (variables) => ({ projects: page(projects, variables) }),
   TaskState: ({ id }) => ({ issue: find("Issue", issues, id) }),
   // In the order of the board, which is the order of the list here.

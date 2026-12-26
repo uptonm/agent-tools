@@ -23,6 +23,11 @@ export interface Branch {
   progress: Progress;
 }
 
+export interface VisibleBranch extends Branch {
+  included: boolean;
+  children: VisibleBranch[];
+}
+
 const hasLabel = (issue: TaskListIssue, name: string) =>
   issue.labels.some((label) => label.name === name);
 
@@ -99,13 +104,23 @@ export function matching(
   filter: Filter,
   matchesIssue: (issue: TaskListIssue) => boolean,
   projectMatches: boolean,
-): Branch[] {
+): VisibleBranch[] {
   return branches.flatMap((branch) => {
     const { issue } = branch;
     const matches = projectMatches || matchesIssue(issue);
     const children = matching(branch.children, filter, matchesIssue, matches);
-    return children.length > 0 || (matches && shows(issue, filter))
-      ? [{ ...branch, children }]
+    const included = matches && shows(issue, filter);
+    return children.length > 0 || included
+      ? [{ ...branch, children, included }]
       : [];
   });
+}
+
+/** Context rows show where a result lives, without counting as results themselves. */
+export function matchingCount(branches: readonly VisibleBranch[]): number {
+  return branches.reduce(
+    (sum, { included, children }) =>
+      sum + Number(included) + matchingCount(children),
+    0,
+  );
 }

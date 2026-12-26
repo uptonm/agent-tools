@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { LinearClient } from "../client";
 import { collect, EVERYTHING, pageOf } from "../pages";
 import { CLOSED } from "./actionable-order";
+import { ISSUE_LABELS, issueLabels, issueLabelsSchema } from "./issue-labels";
 import { hasTeamKey } from "./list-teams";
 
 const RECENT_PER_STATE = 1000;
@@ -15,7 +16,7 @@ const FIELDS = `
   project { id name }
   parent { id }
   state { type }
-  labels { nodes { name parent { name } } }
+  ${ISSUE_LABELS}
 `;
 const PAGE = `nodes { ${FIELDS} } pageInfo { hasNextPage endCursor }`;
 
@@ -27,8 +28,8 @@ const LIST = `
   }
 `;
 const SEARCH = `
-  query TaskListSearch($term: String!, $first: Int!, $after: String) {
-    searchIssues(term: $term, first: $first, after: $after) { ${PAGE} }
+  query TaskListSearch($filter: IssueFilter!, $first: Int!, $after: String) {
+    issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) { ${PAGE} }
   }
 `;
 const EXACT = `
@@ -46,17 +47,9 @@ const issueSchema = z.object({
   project: z.object({ id: z.string(), name: z.string() }).nullable(),
   parent: z.object({ id: z.string() }).nullable(),
   state: z.object({ type: z.string() }),
-  labels: z.object({
-    nodes: z.array(
-      z.object({
-        name: z.string(),
-        parent: z.object({ name: z.string() }).nullable(),
-      }),
-    ),
-  }),
+  labels: issueLabelsSchema,
 });
 const listSchema = z.object({ issues: pageOf(issueSchema) });
-const searchSchema = z.object({ searchIssues: pageOf(issueSchema) });
 const exactSchema = z.object({ issue: issueSchema.nullable() });
 
 function toTaskIssue({
@@ -76,7 +69,9 @@ function toTaskIssue({
   };
 }
 
-export type TaskListIssue = ReturnType<typeof toTaskIssue>;
+export type TaskListIssue = ReturnType<typeof toTaskIssue> & {
+  labelsUnavailable?: true;
+};
 
 export interface TaskListResult {
   issues: TaskListIssue[];
@@ -87,6 +82,8 @@ export interface TaskListResult {
   exactIssueId?: string | null;
   /** Linear could not settle if the query names an issue number. */
   numberLookupUnavailable?: boolean;
+  /** IDs belonging to the current text-search page. Other issues provide context. */
+  searchIds?: Set<string>;
 }
 
 export type TaskListCursors = Partial<
@@ -105,6 +102,7 @@ const byFilter = (
   limit: number,
   archived = false,
   after?: string,
+  keepOnError = false,
 ) =>
   collect(
     limit,
@@ -114,12 +112,23 @@ const byFilter = (
       ).issues;
     },
     after,
+    keepOnError,
   );
 
 async function issueNumber(client: LinearClient, term: string) {
   try {
-    return (await client.query(EXACT, { id: term.toUpperCase() }, exactSchema))
-      .issue;
+    const before = client.warnings.length;
+    const { issue } = await client.query(
+      EXACT,
+      { id: term.toUpperCase() },
+      exactSchema,
+    );
+    if (client.warnings.length !== before)
+      throw new ToolError(
+        "upstream",
+        "Linear could not verify the issue number.",
+      );
+    return issue;
   } catch (error) {
     if (!(error instanceof ToolError) || error.code !== "not_found")
       throw error;
@@ -143,13 +152,16 @@ async function search(client: LinearClient, term: string, after?: string) {
       return { nodes: [], hasMore: false, numberLookupUnavailable: true };
     }
   }
+  const contains = { containsIgnoreCase: term };
+  const filter = { or: [{ title: contains }, { project: { name: contains } }] };
   return collect(
     EVERYTHING,
     async (page) => {
-      return (await client.query(SEARCH, { term, ...page }, searchSchema))
-        .searchIssues;
+      return (await client.query(SEARCH, { filter, ...page }, listSchema))
+        .issues;
     },
     after,
+    true,
   );
 }
 
@@ -159,11 +171,14 @@ export async function listTaskIssues(
   { find, queuedIds, after = {} }: TaskListQuery,
 ): Promise<TaskListResult> {
   const issues = new Map<string, TaskListIssue>();
+  const labelsToRead = new Map<string, z.output<typeof issueLabelsSchema>>();
   const found = new Set<string>();
   let incomplete = false;
   let hasMore = false;
   let exactIssueId: string | null | undefined;
   let numberLookupUnavailable: boolean | undefined;
+  let searchIds: Set<string> | undefined;
+  const warnings = client.warnings.length;
   const next: TaskListCursors = {};
   async function add(
     read: Promise<{
@@ -172,14 +187,22 @@ export async function listTaskIssues(
       nextPageToken?: string;
       exactIssueId?: string | null;
       numberLookupUnavailable?: boolean;
+      interrupted?: true;
     }>,
     view?: keyof TaskListCursors,
   ) {
     try {
       const page = await read;
+      incomplete ||= !!page.interrupted;
       if (view === "search") {
         exactIssueId = page.exactIssueId;
         numberLookupUnavailable = page.numberLookupUnavailable;
+        if (exactIssueId === undefined && !numberLookupUnavailable)
+          searchIds = new Set(
+            page.nodes
+              .filter(({ archivedAt, trashed }) => !archivedAt && !trashed)
+              .map(({ id }) => id),
+          );
       }
       if (view) {
         hasMore ||= page.hasMore;
@@ -190,6 +213,8 @@ export async function listTaskIssues(
         found.add(node.id);
         if (node.archivedAt === null && !node.trashed) {
           issues.set(node.id, toTaskIssue(node));
+          if (node.labels.pageInfo?.hasNextPage)
+            labelsToRead.set(node.id, node.labels);
         }
       }
     } catch {
@@ -204,6 +229,7 @@ export async function listTaskIssues(
         RECENT_PER_STATE,
         false,
         after.open,
+        true,
       ),
       "open",
     ),
@@ -214,6 +240,7 @@ export async function listTaskIssues(
         RECENT_PER_STATE,
         false,
         after.closed,
+        true,
       ),
       "closed",
     ),
@@ -240,6 +267,17 @@ export async function listTaskIssues(
     }
   }
 
+  for (const [id, first] of labelsToRead) {
+    const issue = issues.get(id);
+    if (!issue) continue;
+    try {
+      issue.labels = await issueLabels(client, id, first);
+    } catch {
+      issue.labelsUnavailable = true;
+      incomplete = true;
+    }
+  }
+
   return {
     issues: [...issues.values()].toSorted(
       (one, other) =>
@@ -248,8 +286,9 @@ export async function listTaskIssues(
     ),
     hasMore,
     next,
-    incomplete,
+    incomplete: incomplete || client.warnings.length !== warnings,
     exactIssueId,
     numberLookupUnavailable,
+    searchIds,
   };
 }

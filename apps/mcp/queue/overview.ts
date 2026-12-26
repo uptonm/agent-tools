@@ -20,7 +20,13 @@ import {
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { refuseOff, repoPath, reposOff } from "./github";
-import { findProjects, listIssues, listProjects, readIssues } from "./linear";
+import {
+  allOpenPlanIssues,
+  findProjects,
+  ownerPlanIssues,
+  ownerProjects,
+  readIssues,
+} from "./linear";
 import { lookSoon } from "./look";
 import {
   end,
@@ -31,7 +37,13 @@ import {
   pausedPlans,
   SETTLING,
 } from "./runs";
-import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
+import {
+  couldStart,
+  isBlocked,
+  isTooLong,
+  needsApproval,
+  versionOf,
+} from "./text";
 
 /**
  * Where a task stands. The first six are of its run: `starts` has its place
@@ -68,6 +80,8 @@ export interface TaskLine {
   /** Whether the owner's own yes stands for the text that it has now. Without it, the title can be any agent's words. */
   readonly isApproved: boolean;
   readonly is: Standing;
+  /** The owner's plan review includes this exact text even if an old run is still visible. */
+  readonly needsApproval?: boolean;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
   /** Its place in the queue's combined Linear read. Missing for tasks found by the owner's per-plan reads. */
@@ -88,37 +102,32 @@ async function planIssuesOf(
   const ids = projects.filter(({ repo }) => !isOff?.(repo)).map(({ id }) => id);
   const { issues, hasMore } = await readIssues(userId, ids);
   const queueCount = issues.length;
-  if (!isOff) return { issues, queueCount };
+  if (!isOff) return { issues, queueCount, hasMore };
 
   // Pickup excludes switched-off repos before reading its combined window.
   // Keep the per-plan counts for switched-off repos and beyond that window.
-  const separate = projects.filter(
-    ({ repo }) => isOff(repo) || (hasMore && ids.length > 1),
-  );
-  const byPlan = await Promise.all(
-    separate.map(({ id }) => listIssues(userId, [id])),
+  const separate = projects.filter(({ repo }) => isOff(repo) || hasMore);
+  if (separate.length === 0) return { issues, queueCount, hasMore };
+  const extra = await ownerPlanIssues(
+    userId,
+    separate.map(({ id }) => id),
   );
   const found = new Set(issues.map(({ id }) => id));
-  for (const plan of byPlan) {
-    for (const issue of plan) {
-      if (found.has(issue.id)) continue;
-      issues.push(issue);
-      found.add(issue.id);
-    }
+  for (const issue of extra) {
+    if (found.has(issue.id)) continue;
+    issues.push(issue);
+    found.add(issue.id);
   }
-  return { issues, queueCount };
+  return { issues, queueCount, hasMore };
 }
 
-async function planLines(
-  userId: string,
-  forOwner: boolean,
-): Promise<PlanLine[]> {
+async function planLines(userId: string, forOwner: boolean) {
   const { projects } = await readSettings(userId);
   const repoStatus = reposOff(userId);
   const issueRead = forOwner
     ? repoStatus.then((isOff) => planIssuesOf(userId, projects, isOff))
     : planIssuesOf(userId, projects);
-  const [isOff, { issues, queueCount }, yeses, runs, failed] =
+  const [isOff, { issues, queueCount, hasMore }, yeses, runs, failed] =
     await Promise.all([
       repoStatus,
       issueRead,
@@ -139,7 +148,7 @@ async function planLines(
     return isBlocked(issue) ? "blocked" : "in line";
   };
   const ordered = issues.map((issue, queueOrder) => ({ issue, queueOrder }));
-  return projects.map((picked) => ({
+  const plans: PlanLine[] = projects.map((picked) => ({
     ...{ ...picked, isRepoOff: isOff(picked.repo) },
     tasks: ordered
       .filter(({ issue }) => issue.plan === picked.id)
@@ -151,14 +160,17 @@ async function planLines(
           issueId: issue.id,
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
           ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
+          needsApproval: needsApproval(issue, yes?.version),
           queueOrder: queueOrder < queueCount ? queueOrder : undefined,
         };
       }),
   }));
+  return { plans, pickupHasMore: hasMore };
 }
 
 /** The picked projects as the owner can see them, including tasks beyond the pickup cutoff. */
-export const plansOf = (userId: string) => planLines(userId, true);
+export const plansOf = async (userId: string) =>
+  (await planLines(userId, true)).plans;
 
 /**
  * The same for an agent. It gets a title and its link, which has the title in
@@ -166,7 +178,7 @@ export const plansOf = (userId: string) => planLines(userId, true);
  * somebody's words that nobody approved, also one that a worker added.
  */
 export const plansForAgents = async (userId: string) =>
-  (await planLines(userId, false)).map((plan) => ({
+  (await planLines(userId, false)).plans.map((plan) => ({
     ...plan,
     tasks: plan.tasks.map(
       ({
@@ -174,6 +186,7 @@ export const plansForAgents = async (userId: string) =>
         title,
         url,
         issueId: _id,
+        needsApproval: _waiting,
         queueOrder: _order,
         ...rest
       }) => (isApproved ? { ...rest, title, url } : rest),
@@ -183,6 +196,7 @@ export const plansForAgents = async (userId: string) =>
 /** A run on the page. Its ID is our own: what the runner calls it never leaves the queue. */
 export interface RunLine {
   readonly id: string;
+  readonly issueId?: string;
   readonly task: string;
   readonly state:
     | ("starts" | "works" | "asks")
@@ -227,8 +241,7 @@ const SHOWN_MS = 7 * 24 * 3_600_000;
  * queue did a task of each in the last seven days, and Linear has no open
  * issue of it now. Nothing is saved for this. So one that the owner took out
  * when all of it was done is here too, and one that got new tasks since is
- * not. Throws when Linear can't be read, and says nothing when it has more
- * issues than it gives at once.
+ * not. Throws when Linear can't be read.
  */
 export async function finishedPlans(
   userId: string,
@@ -244,11 +257,10 @@ export async function finishedPlans(
     )
     .map(([id]) => id);
   if (ids.length === 0) return [];
-  const [projects, { issues, hasMore }] = await Promise.all([
+  const [projects, issues] = await Promise.all([
     findProjects(userId, ids),
-    readIssues(userId, ids),
+    allOpenPlanIssues(userId, ids),
   ]);
-  if (hasMore) return [];
   return projects
     .filter(({ id }) => !issues.some(({ plan }) => plan === id))
     .flatMap(({ id, name, url }) => {
@@ -267,26 +279,45 @@ export async function overview(userId: string) {
   const orNothing = <Value>(read: Promise<Value>) =>
     read.catch(() => undefined);
   const done = await doneByPlan(userId);
-  const [isPaused, plans, models, projects, runs, out, finished, heldPlans] =
+  const [isPaused, planRead, models, projects, runs, out, finished, heldPlans] =
     await Promise.all([
       readPause(userId).then((since) => since !== undefined),
-      orNothing(plansOf(userId)),
+      orNothing(planLines(userId, true)),
       orNothing(workersOf(userId).models()),
-      orNothing(listProjects(userId)),
+      orNothing(ownerProjects(userId)),
       listRuns(userId, now),
       modelsOut(userId, now),
       orNothing(finishedPlans(userId, settings.projects, done, now)),
       pausedPlans(userId),
     ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
-    const { id, task, model, createdAt: since } = run;
+    const { id, issueId, task, model, createdAt: since } = run;
     const state = standOf(run);
     return state === undefined
       ? []
-      : [{ id, task, state, isReader: run.reads !== null, model, since }];
+      : [
+          {
+            id,
+            issueId,
+            task,
+            state,
+            isReader: run.reads !== null,
+            model,
+            since,
+          },
+        ];
   });
   return {
-    ...{ settings, isPaused, plans, models, projects, runs: stoppable },
+    ...{
+      settings,
+      isPaused,
+      plans: planRead?.plans,
+      models,
+      projects,
+      runs: stoppable,
+    },
+    pickupHasMore: planRead?.pickupHasMore ?? false,
+    finishedUnavailable: finished === undefined,
     heldPlans,
     /** The models that are out of usage, each with when it has some again. */
     out: out as ReadonlyMap<string, Date>,
@@ -338,7 +369,7 @@ export const set = {
 
   /** The repo is said once for each project: its workers start there, and its pull requests count only there. */
   async pick(userId: string, id: string, repo: string) {
-    const name = (await listProjects(userId)).find(
+    const name = (await ownerProjects(userId)).find(
       (one) => one.id === id,
     )?.name;
     const path = repoPath(repo);

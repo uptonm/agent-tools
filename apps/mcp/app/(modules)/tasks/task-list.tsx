@@ -32,8 +32,8 @@ import {
   filters,
   type ListedIssue,
   matching,
+  matchingCount,
   type Progress,
-  shows,
   sumProgress,
   treeOf,
 } from "./task-tree";
@@ -104,7 +104,7 @@ function Ring({ done, total }: Progress) {
 }
 
 const progressText = ({ done, total }: Progress, partial: boolean) =>
-  `${done} of ${total}${partial ? " shown" : ""} done`;
+  `${done} of ${total}${partial ? " loaded" : ""} done`;
 
 export function LinearNumber({ task, url }: { task: string; url: string }) {
   const href = linkToLinear(url);
@@ -202,7 +202,9 @@ function Row({
             </>
           ) : (
             <Badge>
-              {issue.detailsUnavailable ? "Labels unavailable" : "Unlabeled"}
+              {issue.detailsUnavailable || issue.labelsUnavailable
+                ? "Labels unavailable"
+                : "Unlabeled"}
             </Badge>
           )}
         </span>
@@ -243,7 +245,7 @@ function Branches({
     >
       {branches.map((branch) => {
         const { issue, children } = branch;
-        const line = queued.get(issue.identifier);
+        const line = queued.get(issue.id) ?? queued.get(issue.identifier);
         return (
           <li key={issue.id}>
             {children.length ? (
@@ -307,6 +309,8 @@ export function TaskList({
   filter,
   find,
   after,
+  searchShortened,
+  cursorInvalid,
   planNotice,
 }: {
   list?: TaskListResult;
@@ -315,15 +319,18 @@ export function TaskList({
   filter: Filter;
   find: string;
   after: TaskListCursors;
+  searchShortened?: boolean;
+  cursorInvalid?: boolean;
   planNotice: (plan: PlanLine) => ReactNode;
 }) {
   const recent = list?.issues ?? [];
   const listed = new Set(recent.map(({ identifier }) => identifier));
+  const listedIds = new Set(recent.map(({ id }) => id));
   // The workspace list can leave out older issues that still wait in the queue.
   const issues = [
     ...recent,
     ...fallbackIssues(plans).filter(
-      ({ identifier }) => !listed.has(identifier),
+      ({ identifier, id }) => !listedIds.has(id) && !listed.has(identifier),
     ),
   ];
   const groups = new Map<
@@ -333,12 +340,19 @@ export function TaskList({
   const queued = new Map<string, RowStatus>();
   for (const plan of plans) {
     groups.set(plan.id, { name: plan.name, issues: [], plan });
-    for (const task of plan.tasks) queued.set(task.task, task);
+    for (const task of plan.tasks) {
+      queued.set(task.issueId, task);
+      queued.set(task.task, task);
+    }
   }
   // A reviewer can have a question while the builder's run is in review.
-  for (const { task, state } of runs) {
+  for (const { task, state, issueId } of runs) {
     if (state === "asks" || state === "your merge") {
-      queued.set(task, { is: state, after: [] });
+      const status = { is: state, after: [] };
+      const id =
+        issueId ?? issues.find(({ identifier }) => identifier === task)?.id;
+      if (id) queued.set(id, status);
+      queued.set(task, status);
     }
   }
   for (const issue of issues) {
@@ -358,30 +372,43 @@ export function TaskList({
   const matchesIssue = ({ id, identifier, title }: TaskListIssue) => {
     if (exact !== undefined) return id === exact;
     if (numberUnavailable) return identifier.toLowerCase() === query;
+    if (list?.searchIds) return list.searchIds.has(id);
     return `${identifier} ${title}`.toLowerCase().includes(query);
   };
-  const shown = [...groups]
+  const trees = [...groups]
     .toSorted(([a, first], [b, second]) =>
       a === null ? 1 : b === null ? -1 : first.name.localeCompare(second.name),
     )
-    .flatMap(([key, group]) => {
-      const tree = treeOf(group.issues);
-      const branches = matching(
-        tree,
-        filter,
-        matchesIssue,
-        exact === undefined &&
-          !numberUnavailable &&
-          group.name.toLowerCase().includes(query),
-      );
-      const keepPlan =
-        group.plan && filter === "open" && !query && group.issues.length === 0;
-      return branches.length || keepPlan
-        ? [{ ...group, key, branches, progress: sumProgress(tree) }]
-        : [];
-    });
+    .map(([key, group]) => ({ ...group, key, tree: treeOf(group.issues) }));
+  const branchesFor = ({ tree, name }: (typeof trees)[number], value: Filter) =>
+    matching(
+      tree,
+      value,
+      matchesIssue,
+      exact === undefined &&
+        !numberUnavailable &&
+        !list?.searchIds &&
+        name.toLowerCase().includes(query),
+    );
+  const shown = trees.flatMap((group) => {
+    const branches = branchesFor(group, filter);
+    const keepPlan =
+      group.plan && filter === "open" && !query && group.issues.length === 0;
+    return branches.length || keepPlan
+      ? [{ ...group, branches, progress: sumProgress(group.tree) }]
+      : [];
+  });
+  const shownCount = shown.reduce(
+    (sum, { branches }) => sum + matchingCount(branches),
+    0,
+  );
   const countOf = (value: Filter) =>
-    issues.filter((issue) => shows(issue, value)).length;
+    value === filter
+      ? shownCount
+      : trees.reduce(
+          (sum, group) => sum + matchingCount(branchesFor(group, value)),
+          0,
+        );
   const next = list?.next;
   const laterPage = Object.values(after).some(Boolean);
   const partial =
@@ -418,13 +445,13 @@ export function TaskList({
               key={key}
               className={styles.filter}
               size="sm"
-              href={tasksAddress(key as Filter, find)}
+              href={tasksAddress(key as Filter, find, false, after)}
               aria-current={key === filter ? "page" : undefined}
             >
               {label}{" "}
               <span>
                 {countOf(key as Filter)}
-                {partial && " shown"}
+                {(partial || !!next?.search || numberUnavailable) && " shown"}
               </span>
             </Button>
           ))}
@@ -443,7 +470,7 @@ export function TaskList({
               placeholder="Find a task"
               name="find"
               defaultValue={find}
-              maxLength={120}
+              maxLength={MAX_TASK_SEARCH}
             />
             <Button size="sm" type="submit">
               Find
@@ -451,6 +478,16 @@ export function TaskList({
           </form>
         </search>
       </div>
+      {searchShortened && (
+        <InlineAlert tone="warning">
+          Search uses the first {MAX_TASK_SEARCH} characters.
+        </InlineAlert>
+      )}
+      {cursorInvalid && (
+        <InlineAlert tone="warning">
+          This page link was invalid. Showing the first page.
+        </InlineAlert>
+      )}
       {(pages.length > 0 || laterPage) && (
         <nav aria-label="Task pages" className={styles.pages}>
           {laterPage && (
@@ -520,7 +557,7 @@ export function TaskList({
         <EmptyState
           icon="checklist"
           title={
-            numberUnavailable
+            numberUnavailable || (find && (partial || next?.search))
               ? "No matching tasks on this page"
               : find
                 ? "No matching tasks"
@@ -529,9 +566,11 @@ export function TaskList({
         >
           {numberUnavailable
             ? "Try again to search all of Linear."
-            : find
-              ? "Try a task number or different words."
-              : "Switch lists to see other tasks."}
+            : pages.length > 0
+              ? "Look on another page for more tasks."
+              : find
+                ? "Try a task number or different words."
+                : "Switch lists to see other tasks."}
         </EmptyState>
       )}
     </>
@@ -561,6 +600,28 @@ const cursorKeys = {
   search: "searchAfter",
 } as const;
 
+export const MAX_TASK_SEARCH = 120;
+const MAX_CURSOR = 2048;
+
+export const shortcutsOf = (
+  params: Record<string, string | string[] | undefined>,
+) => {
+  const original = typeof params.find === "string" ? params.find.trim() : "";
+  const cursorInvalid = Object.values(cursorKeys).some((key) => {
+    const value = params[key];
+    return (
+      value !== undefined &&
+      (typeof value !== "string" || !value || value.length > MAX_CURSOR)
+    );
+  });
+  return {
+    find: original.slice(0, MAX_TASK_SEARCH),
+    searchShortened: original.length > MAX_TASK_SEARCH,
+    cursorInvalid,
+    after: cursorInvalid ? {} : taskCursors(params),
+  };
+};
+
 export function taskCursors(
   params: Record<string, string | string[] | undefined>,
 ): TaskListCursors {
@@ -570,7 +631,7 @@ export function taskCursors(
     if (
       typeof cursor === "string" &&
       cursor.length > 0 &&
-      cursor.length <= 2048
+      cursor.length <= MAX_CURSOR
     ) {
       after[kind] = cursor;
     }

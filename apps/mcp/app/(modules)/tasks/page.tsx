@@ -5,7 +5,7 @@ import { readTaskList } from "../../../queue/linear";
 import { overview } from "../../../queue/overview";
 import * as press from "./actions";
 import { QueueShortcut } from "./queue-shortcut";
-import { taskCursors } from "./task-list";
+import { shortcutsOf } from "./task-list";
 import type { Filter } from "./task-tree";
 import { TasksView } from "./view";
 
@@ -30,23 +30,24 @@ const reposOf = (userId: string) =>
 export default async function Tasks({ searchParams }: Props) {
   const userId = await requireOwner();
   const params = await searchParams;
-  const { notSaved, show, find, view } = params;
-  const after = taskCursors(params);
+  const { notSaved, show, view } = params;
+  const { after, find, searchShortened, cursorInvalid } = shortcutsOf(params);
   const filter: Filter =
     show === "ideas" || show === "done" || show === "all" ? show : "open";
-  const words = typeof find === "string" ? find.trim().slice(0, 120) : "";
   const queue = overview(userId);
   const queuedIds = queue.then(
-    ({ plans }) =>
-      (plans ?? []).flatMap(({ tasks }) => tasks.map(({ issueId }) => issueId)),
+    ({ plans, runs }) => [
+      ...(plans ?? []).flatMap(({ tasks }) =>
+        tasks.map(({ issueId }) => issueId),
+      ),
+      ...runs.flatMap(({ issueId }) => (issueId ? [issueId] : [])),
+    ],
     () => [],
   );
   const [shown, repos, list] = await Promise.all([
     queue,
     reposOf(userId),
-    readTaskList(userId, { find: words, queuedIds, after }).catch(
-      () => undefined,
-    ),
+    readTaskList(userId, { find, queuedIds, after }).catch(() => undefined),
   ]);
   return (
     <>
@@ -61,7 +62,9 @@ export default async function Tasks({ searchParams }: Props) {
         list={list}
         listUnavailable={list === undefined}
         filter={filter}
-        find={words}
+        find={find}
+        searchShortened={searchShortened}
+        cursorInvalid={cursorInvalid}
         after={after}
         showNow={view === "now"}
       />

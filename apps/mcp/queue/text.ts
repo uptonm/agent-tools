@@ -46,6 +46,9 @@ export const couldStart = (issue: PlanIssue) =>
 
 export const isBlocked = ({ waitsFor }: PlanIssue) => waitsFor.length > 0;
 
+export const needsApproval = (issue: PlanIssue, approvedVersion?: string) =>
+  couldStart(issue) && approvedVersion !== versionOf(issue);
+
 /** For every worker and every reader, and again whenever one goes on: in a long run, the first text can get lost. */
 export const NEVER = "Never push to the main branch and never merge.";
 export const NEVER_MAIN = `${NEVER} Work on your own branch and open a pull request.`;

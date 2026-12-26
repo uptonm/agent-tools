@@ -54,6 +54,8 @@ interface Props {
   readonly filter?: Filter;
   readonly find?: string;
   readonly after?: TaskListCursors;
+  readonly searchShortened?: boolean;
+  readonly cursorInvalid?: boolean;
   readonly showNow?: boolean;
   readonly listUnavailable?: boolean;
 }
@@ -180,31 +182,35 @@ function RunRow({
 function FirstLine({
   overview,
   yours,
+  busy,
+  next,
+  checks,
   children,
 }: {
   overview: Overview;
   yours: number;
+  busy: number;
+  next: number;
+  checks: number;
   children?: ReactNode;
 }) {
-  const { settings, isPaused, plans = [], runs } = overview;
-  const tasks = plans.flatMap(({ tasks }) => tasks);
-  const of = (is: Standing) => tasks.filter((task) => task.is === is).length;
-  const working = runs.filter(
-    ({ state }) => state === "starts" || state === "works",
-  ).length;
+  const { settings, isPaused, plans } = overview;
+  const unavailable = !plans && settings.projects.length > 0;
   const [tone, icon, title] = isPaused
     ? ([
         "warning",
         "alert",
         "Paused. Nothing starts until your agents go on",
       ] as const)
-    : yours > 0
-      ? ([
-          "accent",
-          "user",
-          `${count(yours, "task waits", "tasks wait")} for you`,
-        ] as const)
-      : (["success", "check", "Nothing waits for you"] as const);
+    : unavailable
+      ? (["warning", "alert", "Plan tasks unavailable"] as const)
+      : yours > 0
+        ? ([
+            "accent",
+            "user",
+            `${count(yours, "task waits", "tasks wait")} for you`,
+          ] as const)
+        : (["success", "check", "Nothing waits for you"] as const);
   return (
     <section className={styles.first} aria-label="Does anything need you">
       <span className={`${styles.mark} ${styles[tone]}`}>
@@ -213,9 +219,9 @@ function FirstLine({
       <div className={styles.words}>
         <h2>{title}</h2>
         <p>
-          {working} of {count(settings.workers, "worker")} busy,{" "}
-          {of("in line") + of("blocked")} in line,{" "}
-          {of("read") + of("merging") + of("merged")} waiting for a merge
+          {busy} of {count(settings.workers, "worker")} busy,{" "}
+          {unavailable ? "Next unavailable" : `${next} in line`}, {checks} in
+          review and checks
         </p>
       </div>
       {yours > 0 && <div className={styles.attention}>{children}</div>}
@@ -223,14 +229,8 @@ function FirstLine({
   );
 }
 
-function waitingForApproval(
-  plan: PlanLine,
-  alreadyShown?: ReadonlySet<string>,
-) {
-  return plan.tasks.filter(
-    ({ is, task }) => is === "no yes" && !alreadyShown?.has(task),
-  ).length;
-}
+const waitingForApproval = ({ tasks }: PlanLine) =>
+  tasks.filter(({ is, needsApproval }) => needsApproval ?? is === "no yes");
 
 function PlanReview({
   id,
@@ -256,7 +256,7 @@ function PlanReview({
 /** A plan's tasks in the queue's order. What waits for a yes goes to Approvals, where every text is. */
 function planNotice(plan: PlanLine, press: Presses | undefined) {
   const { id, tasks, repo, isRepoOff } = plan;
-  const waiting = waitingForApproval(plan);
+  const waiting = waitingForApproval(plan).length;
   return (
     <>
       {isRepoOff && (
@@ -277,7 +277,7 @@ function planNotice(plan: PlanLine, press: Presses | undefined) {
         </div>
       )}
       {tasks.length === 0 && (
-        <p className={`ls-help ${styles.note}`}>It has no open tasks.</p>
+        <p className={`ls-help ${styles.note}`}>It has no open queue tasks.</p>
       )}
       {waiting > 0 && press && !isRepoOff && (
         <PlanReview
@@ -297,13 +297,16 @@ const UNDER_WAY: readonly Standing[] = [
   ...(["read", "merging", "merged", "your merge"] as const),
 ];
 
-/** How far a project is: of its open tasks and those that the queue finished, how many are done. */
+/** Label each source separately. A task finished by the queue can be reopened in Linear. */
 function progressOf(open: readonly TaskLine[], done: number) {
   const all = open.length + done;
   if (all === 0) return { stage: "backlog", words: "No tasks yet" } as const;
   const isUnderWay = done > 0 || open.some(({ is }) => UNDER_WAY.includes(is));
   const stage = open.length === 0 ? "done" : isUnderWay ? "progress" : "todo";
-  return { stage, words: `${done} of ${all} done` } as const;
+  return {
+    stage,
+    words: `${done} done by queue, ${open.length} open queue tasks`,
+  } as const;
 }
 
 /** What the owner sets, as the card shows it. A name that isn't ours is marked on the way. */
@@ -386,21 +389,31 @@ function Finished({ plans }: { plans: readonly FinishedPlan[] }) {
 }
 
 function attentionOf({ plans = [], runs }: Overview) {
+  const byNumber = new Map(
+    plans.flatMap(({ tasks }) =>
+      tasks.map(({ task, issueId }) => [task, issueId] as const),
+    ),
+  );
+  const keyOf = ({ task, issueId }: { task: string; issueId?: string }) =>
+    issueId ?? byNumber.get(task) ?? task;
   const waiting = runs.filter(
     ({ state }) => state === "asks" || state === "your merge",
   );
-  const shown = new Set(waiting.map(({ task }) => task));
+  const shown = new Set(waiting.map(keyOf));
   const failed = plans.flatMap(({ tasks }) =>
-    tasks.filter(({ is, task }) => is === "failed twice" && !shown.has(task)),
+    tasks.filter(
+      (task) => task.is === "failed twice" && !shown.has(keyOf(task)),
+    ),
   );
   const toReview = plans
-    .map((plan) => ({ plan, waiting: waitingForApproval(plan, shown) }))
+    .map((plan) => {
+      const tasks = waitingForApproval(plan);
+      for (const task of tasks) shown.add(keyOf(task));
+      return { plan, waiting: tasks.length };
+    })
     .filter(({ waiting }) => waiting > 0);
-  const yours =
-    shown.size +
-    failed.length +
-    toReview.reduce((sum, { waiting }) => sum + waiting, 0);
-  return { waiting, failed, toReview, yours };
+  for (const task of failed) shown.add(keyOf(task));
+  return { waiting, failed, toReview, yours: shown.size, keyOf };
 }
 
 function Now({
@@ -414,13 +427,16 @@ function Now({
   issues: readonly TaskListIssue[];
   attention: ReturnType<typeof attentionOf>;
 }) {
-  const { plans = [], runs, heldPlans } = overview;
+  const { plans = [], runs, heldPlans, pickupHasMore } = overview;
   const tasks = new Map<string, TaskListIssue | TaskLine>(
     plans.flatMap((plan) =>
-      plan.tasks.map((task) => [task.task, task] as const),
+      plan.tasks.map((task) => [task.issueId, task] as const),
     ),
   );
-  for (const issue of issues) tasks.set(issue.identifier, issue);
+  for (const issue of issues) {
+    tasks.set(issue.id, issue);
+    tasks.set(issue.identifier, issue);
+  }
   const checking = ({ state }: RunLine) =>
     state === "read" || state === "merging" || state === "merged";
   const workers = runs.filter(
@@ -430,16 +446,16 @@ function Now({
     { label: "Builders", members: workers.filter(({ isReader }) => !isReader) },
     { label: "Reviewers", members: workers.filter(({ isReader }) => isReader) },
   ];
-  const { waiting, failed, toReview, yours } = attention;
+  const { waiting, failed, toReview, yours, keyOf } = attention;
   const checks = runs.filter(checking);
-  const active = new Set(runs.map(({ task }) => task));
+  const active = new Set(runs.map(keyOf));
   const next = plans
     .filter(({ id, isRepoOff }) => !isRepoOff && !heldPlans.has(id))
     .flatMap(({ tasks }) =>
       tasks.flatMap((task) =>
         task.queueOrder !== undefined &&
         task.is === "in line" &&
-        !active.has(task.task)
+        !active.has(keyOf(task))
           ? [{ ...task, queueOrder: task.queueOrder }]
           : [],
       ),
@@ -447,13 +463,19 @@ function Now({
     .toSorted((one, other) => one.queueOrder - other.queueOrder);
   return (
     <>
-      <FirstLine overview={overview} yours={yours}>
+      <FirstLine
+        overview={overview}
+        yours={yours}
+        busy={workers.length}
+        next={next.length}
+        checks={checks.length}
+      >
         {waiting.map((run) => (
           <RunRow
             key={run.id}
             run={run}
             press={press}
-            task={tasks.get(run.task)}
+            task={tasks.get(keyOf(run))}
           />
         ))}
         {failed.map(({ task, title, url }) => (
@@ -504,7 +526,7 @@ function Now({
             <h2>{label}</h2>
             {members.map((run) => (
               <Card flush key={run.id}>
-                <RunRow run={run} press={press} task={tasks.get(run.task)} />
+                <RunRow run={run} press={press} task={tasks.get(keyOf(run))} />
               </Card>
             ))}
           </section>
@@ -517,15 +539,24 @@ function Now({
               key={run.id}
               run={run}
               press={press}
-              task={tasks.get(run.task)}
+              task={tasks.get(keyOf(run))}
               checks
             />
           ))}
         </section>
       )}
-      {next.length > 0 && (
+      {(next.length > 0 || pickupHasMore) && (
         <section aria-label="Next" className={styles.nowGroup}>
           <h2>Next</h2>
+          {overview.isPaused && (
+            <p className="ls-help">When the queue resumes</p>
+          )}
+          {pickupHasMore && (
+            <InlineAlert tone="info">
+              The queue checks the first 250 open queue tasks in enabled repos.
+              More tasks are outside this window.
+            </InlineAlert>
+          )}
           {next.map(({ task, title, url }) => (
             <ListRow
               key={task}
@@ -554,6 +585,8 @@ export function TasksView({
   filter = "open",
   find = "",
   after = {},
+  searchShortened,
+  cursorInvalid,
   showNow = false,
   listUnavailable,
 }: Props) {
@@ -590,13 +623,19 @@ export function TasksView({
           aria-current={showNow ? "page" : undefined}
           size="sm"
         >
-          Now {attention.yours > 0 && <Badge>{attention.yours} waiting</Badge>}
+          Now{" "}
+          {attention.yours > 0 && (
+            <Badge>
+              {attention.yours}
+              {!plans && settings.projects.length > 0 ? " known" : ""} waiting
+            </Badge>
+          )}
         </Button>
       </nav>
       <OneOf>
         <div className={styles.layout} data-now={showNow}>
           <section aria-label="Tasks list" className={styles.list}>
-            {list || plans?.length ? (
+            {list || plans?.length || find || cursorInvalid ? (
               <TaskList
                 list={list}
                 plans={plans ?? []}
@@ -604,16 +643,27 @@ export function TasksView({
                 filter={filter}
                 find={find}
                 after={after}
+                searchShortened={searchShortened}
+                cursorInvalid={cursorInvalid}
                 planNotice={(plan) => planNotice(plan, press)}
               />
+            ) : listUnavailable ? (
+              <EmptyState icon="checklist" title="Tasks unavailable">
+                Try again once Linear can be read.
+              </EmptyState>
             ) : (
               <EmptyState icon="checklist" title="No plan yet">
                 Add a project below. Its tasks start once you said yes to them.
               </EmptyState>
             )}
-            {(filter === "done" || filter === "all") && (
-              <Finished plans={finished} />
-            )}
+            {(filter === "done" || filter === "all") &&
+              (overview.finishedUnavailable ? (
+                <InlineAlert tone="warning">
+                  Finished plans could not be checked in Linear.
+                </InlineAlert>
+              ) : (
+                <Finished plans={finished} />
+              ))}
           </section>
           <aside aria-label="Now" className={styles.now}>
             <Now

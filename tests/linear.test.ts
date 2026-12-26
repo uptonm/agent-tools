@@ -29,6 +29,71 @@ function call(name: string, input: object = {}, fields = {}) {
 const identifiersIn = (output: { issues: { identifier: string }[] }) =>
   output.issues.map(({ identifier }) => identifier);
 
+test("exact Tasks lookup excludes archived and trashed numbers", async () => {
+  const archived = makeIssue({ number: 8011, title: "Archived" });
+  archived.archivedAt = new Date(0).toISOString();
+  const trashed = makeIssue({ number: 8012, title: "Trashed" });
+  trashed.trashed = true;
+  issues.push(archived, trashed);
+  try {
+    for (const issue of [archived, trashed]) {
+      const result = await taskIssues(context(), {
+        find: issue.identifier,
+        queuedIds: [issue.id],
+      });
+      expect(result.exactIssueId).toBe(issue.id);
+      expect(identifiersIn(result)).not.toContain(issue.identifier);
+    }
+  } finally {
+    issues.splice(-2);
+  }
+});
+
+test("queue issues and ancestors are loaded beyond the 50-ID batch with all their labels", async () => {
+  const [label] = labels;
+  if (!label) throw new Error("Missing a test label");
+  const queued = Array.from({ length: 51 }, (_, index) =>
+    makeIssue({ number: 13000 + index, title: `Queued ${index}` }),
+  );
+  const latest = queued.at(-1);
+  if (!latest) throw new Error("Missing the last task");
+  const parent = makeIssue({
+    number: 13051,
+    title: "Ancestor outside the window",
+  });
+  latest.parent = parent;
+  latest.labels.nodes = [
+    ...Array.from({ length: 50 }, (_, index) => ({
+      ...label,
+      name: `Label ${index}`,
+    })),
+    { ...label, name: "Idea" },
+  ];
+  const newer = Array.from({ length: 1000 }, (_, index) =>
+    makeIssue({ number: 13100 + index, title: "Newer" }),
+  );
+  issues.unshift(...newer, ...queued, parent);
+  try {
+    const page = await taskIssues(context(), {
+      find: "",
+      queuedIds: [...queued.map(({ id }) => id), latest.id],
+    });
+    expect(page.incomplete).toBe(false);
+    expect(page.issues.filter(({ id }) => id === latest.id)).toMatchObject([
+      {
+        parentId: parent.id,
+        labels: expect.arrayContaining([{ name: "Idea", parent: null }]),
+      },
+    ]);
+    expect(page.issues.filter(({ id }) => id === parent.id)).toHaveLength(1);
+    expect(identifiersIn(page)).toEqual(
+      expect.arrayContaining(queued.map(({ identifier }) => identifier)),
+    );
+  } finally {
+    issues.splice(0, newer.length + queued.length + 1);
+  }
+});
+
 test("the Tasks list finds older queued issues, parents and workspace search hits", async () => {
   const [project] = projects;
   const [label] = labels;

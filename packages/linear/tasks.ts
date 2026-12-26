@@ -38,11 +38,13 @@ export const taskIssues = async (context: ToolContext, query: TaskListQuery) =>
 export const planIssues = async (
   context: ToolContext,
   projects: readonly string[],
-) => listPlanIssues(await clientOf(context), projects);
+  complete = false,
+  allOpenStates = false,
+) => listPlanIssues(await clientOf(context), projects, complete, allOpenStates);
 
 /** The projects that the owner can pick from. */
-export const openProjects = async (context: ToolContext) =>
-  listOpenProjects(await clientOf(context));
+export const openProjects = async (context: ToolContext, complete = false) =>
+  listOpenProjects(await clientOf(context), complete);
 
 /** These projects with their names and links, also ones that are completed. */
 export const projectsById = async (

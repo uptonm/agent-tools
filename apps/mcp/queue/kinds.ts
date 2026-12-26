@@ -28,13 +28,18 @@ import { knownRepo } from "../repo-texts/for-agents";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
 import { reposOff } from "./github";
-import { listIssues, listProjects, type PlanIssue } from "./linear";
+import {
+  listIssues,
+  ownerPlanIssues,
+  ownerProjects,
+  type PlanIssue,
+} from "./linear";
 import { lookSoon } from "./look";
 import { end, MOST_TRIES, ownersMerge } from "./runs";
 import {
-  couldStart,
   NEVER,
   NEVER_MAIN,
+  needsApproval,
   readersWords,
   stamp,
   taskOf,
@@ -96,11 +101,12 @@ export interface PlanToStart {
 export async function waitingIn(
   userId: string,
   { id }: Pick<Picked, "id">,
+  complete = false,
 ): Promise<PlanIssue[]> {
   const yeses = await approvals(userId);
-  return (await listIssues(userId, [id])).filter(
-    (issue) =>
-      couldStart(issue) && yeses.get(issue.id)?.version !== versionOf(issue),
+  const issues = await (complete ? ownerPlanIssues : listIssues)(userId, [id]);
+  return issues.filter((issue) =>
+    needsApproval(issue, yeses.get(issue.id)?.version),
   );
 }
 
@@ -115,7 +121,7 @@ async function offered(
   repo: string,
 ): Promise<Picked | undefined> {
   const [projects, name] = await Promise.all([
-    listProjects(userId),
+    ownerProjects(userId),
     knownRepo(userId, repo.slice(repo.indexOf("/") + 1)),
   ]);
   const project = projects.find((one) => one.id === id);
@@ -135,7 +141,7 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
   const picked =
     inQueue ?? (named ? await offered(userId, id, named) : undefined);
   if (!picked) return undefined;
-  const waiting = await waitingIn(userId, picked);
+  const waiting = await waitingIn(userId, picked, true);
   if (waiting.length === 0) return undefined;
   const adds = !inQueue;
   const { workers, models } = settings;
