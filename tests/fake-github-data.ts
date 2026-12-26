@@ -81,6 +81,7 @@ const pr = (number: number, author: object | null, fields = {}) => ({
   author,
   headRefName: `branch-${number}`,
   baseRefName: "main",
+  isCrossRepository: false,
   url: `https://github.com/${REPO}/pull/${number}`,
   createdAt: time(number),
   updatedAt: time(number),
