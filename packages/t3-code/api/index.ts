@@ -11,7 +11,7 @@ export const api: ApiConnector = {
   leftOut: generated.leftOut as ApiConnector["leftOut"],
   config,
   update: description.update,
-  present: (call, tool) => present(api, call, tool),
+  present,
   secretField,
   answerField,
   send,

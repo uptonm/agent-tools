@@ -177,7 +177,6 @@
     "packages/t3-code": {
       "name": "@agent-tools/t3-code",
       "dependencies": {
-        "@agent-tools/api-tools": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "zod": "4.6.7",
       },
