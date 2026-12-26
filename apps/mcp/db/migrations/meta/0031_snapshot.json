@@ -1,6 +1,6 @@
 {
-  "id": "de41ba5e-3ef1-4e98-b7b7-b4b3a6dfc172",
-  "prevId": "70ac37aa-01d1-47cf-ab48-1495ca92c852",
+  "id": "a8610e17-9332-49dc-bdf8-a21bac7598c6",
+  "prevId": "bcd0e2b4-6af6-485a-bff8-b0cea23b6056",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -409,12 +409,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "paused_at": {
-          "name": "paused_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "last_seen_at": {
           "name": "last_seen_at",
           "type": "timestamp with time zone",
@@ -555,12 +549,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "worker_run_id": {
-          "name": "worker_run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         },
         "digest": {
           "name": "digest",
@@ -1840,6 +1828,12 @@
           "notNull": true,
           "default": "'{}'::json"
         },
+        "pools": {
+          "name": "pools",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
+        },
         "projects": {
           "name": "projects",
           "type": "json",
@@ -1918,6 +1912,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "routing": {
+          "name": "routing",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
         },
         "worker_run": {
           "name": "worker_run",
@@ -2127,6 +2127,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "labels": {
+          "name": "labels",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
         },
         "plan": {
           "name": "plan",

@@ -412,7 +412,7 @@ function savedWorkerRun(row: SealedCall): string | undefined {
   if (typeof run === "string" && UUID.test(run)) return run.toLowerCase();
 }
 
-/** Pending writes saved before 0031 can be recovered for the first day after deployment. */
+/** Older pending writes can be recovered for the first day after worker approvals start storing run IDs. */
 export async function recoverWorkerApprovals(
   userId: string,
   agentId: string,

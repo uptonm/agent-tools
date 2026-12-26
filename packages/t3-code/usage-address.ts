@@ -7,7 +7,7 @@ export const usageAddress = {
   required: false,
   isAddress: true,
   forHomeConnection: true,
-  help: "For usage limits, enter the private IPv4 address and port of the usage socket on the T3 Code machine.",
+  help: "For Usage, enter the private IPv4 address and port of the usage socket on the T3 Code machine.",
 } as const;
 
 export async function readUsageAddress(context: ToolContext) {
@@ -18,8 +18,11 @@ export async function readUsageAddress(context: ToolContext) {
       "No T3 Code usage socket address yet. Add it on the Connectors page.",
     );
   }
-  const [, host, portText] =
-    /^([^:]+):(\d{1,5})$/.exec(saved.usageAddress) ?? [];
+  return parseUsageAddress(saved.usageAddress);
+}
+
+export function parseUsageAddress(address: string) {
+  const [, host, portText] = /^([^:]+):(\d{1,5})$/.exec(address) ?? [];
   const port = Number(portText);
   const local = /^(?:10\.|127\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)/;
   if (!host || !isIPv4(host) || !local.test(host) || port < 1 || port > 65535) {

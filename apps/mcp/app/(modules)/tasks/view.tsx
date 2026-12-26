@@ -21,7 +21,8 @@ import type {
   Standing,
   TaskLine,
 } from "../../../queue/overview";
-import { ago, agoAfter } from "../../../server/time";
+import { ago, agoAfter, shortDayOf } from "../../../server/time";
+import { TaskLabels } from "../../task-labels";
 import { Address, Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
@@ -50,12 +51,14 @@ const count = (number: number, one: string, many = `${one}s`) =>
 const STANDS: Record<Standing, string> = {
   starts: "Its worker starts",
   works: "A worker is on it",
+  handoff: "Changing builder",
   asks: "Its worker waits for your answer",
   read: "A second reader reads its pull request",
   merging: "Waits for its checks. Then the queue merges it",
   merged: "Merged. Waits for the checks on the main branch",
   "your merge": "Only you can merge it. Its link is in Approvals",
   "in line": "In line",
+  "waiting for model": "Waiting for a model",
   blocked: "Waits for",
   "no yes": "Waits for your yes",
   "failed twice": "Failed twice. Try again or leave it, in Approvals",
@@ -66,12 +69,14 @@ const STANDS: Record<Standing, string> = {
 const ICONS: Record<Standing, ReactNode> = {
   starts: <StatusIcon status="progress" label="Starts" />,
   works: <StatusIcon status="progress" label="Works" />,
+  handoff: <StatusIcon status="progress" label="Changing builder" />,
   asks: <Icon name="user" size={16} color="var(--accent)" />,
   read: <StatusIcon status="review" label="In review" />,
   merging: <StatusIcon status="review" label="In review" />,
   merged: <StatusIcon status="review" label="In review" />,
   "your merge": <Icon name="user" size={16} color="var(--accent)" />,
   "in line": <StatusIcon status="todo" label="In line" />,
+  "waiting for model": <StatusIcon status="todo" label="Waiting for a model" />,
   blocked: <StatusIcon status="todo" label="Waits" />,
   "no yes": <Icon name="user" size={16} color="var(--accent)" />,
   "failed twice": <Icon name="user" size={16} color="var(--accent)" />,
@@ -80,7 +85,28 @@ const ICONS: Record<Standing, ReactNode> = {
 };
 
 function TaskRow({ line }: { line: TaskLine }) {
-  const { task, title, url, is, after } = line;
+  const {
+    task,
+    title,
+    url,
+    is,
+    after,
+    labels,
+    kind,
+    waitingForModel,
+    builder,
+    reviewer,
+  } = line;
+  const waiting =
+    waitingForModel &&
+    (waitingForModel.provider && waitingForModel.resets
+      ? `Waiting for ${waitingForModel.pool}. ${waitingForModel.provider} resets ${shortDayOf(new Date(waitingForModel.resets))}`
+      : `Waiting for an eligible model in ${waitingForModel.pool}`);
+  const reason = {
+    order: "first eligible in the pool",
+    headroom: "most usage left per day until reset",
+    retry: "different provider for the retry",
+  };
   return (
     <ListRow
       href={linkToLinear(url)}
@@ -88,7 +114,24 @@ function TaskRow({ line }: { line: TaskLine }) {
       id={task}
       title={<Name text={title} />}
       subtitle={
-        is === "blocked" ? `${STANDS[is]} ${after.join(" and ")}` : STANDS[is]
+        <>
+          {is === "blocked"
+            ? `${STANDS[is]} ${after.join(" and ")}`
+            : (waiting ?? STANDS[is])}
+          <TaskLabels labels={labels} kind={kind} />
+          {builder && (
+            <div>
+              {builder.pool} builder · <Name text={builder.model} /> ·{" "}
+              {reason[builder.reason]}
+            </div>
+          )}
+          {reviewer && (
+            <div>
+              {reviewer.pool} reviewer · <Name text={reviewer.model} /> ·{" "}
+              {reason[reviewer.reason]}
+            </div>
+          )}
+        </>
       }
     />
   );
@@ -135,7 +178,8 @@ function FirstLine({ overview }: { overview: Overview }) {
   const tasks = plans.flatMap(({ tasks }) => tasks);
   const of = (is: Standing) => tasks.filter((task) => task.is === is).length;
   const working = runs.filter(
-    ({ state }) => state === "starts" || state === "works",
+    ({ state }) =>
+      state === "starts" || state === "works" || state === "handoff",
   ).length;
   const answers = of("asks") + of("failed twice") + of("your merge");
   const yours = answers + of("no yes");
@@ -161,7 +205,7 @@ function FirstLine({ overview }: { overview: Overview }) {
         <h2>{title}</h2>
         <p>
           {working} of {count(settings.workers, "worker")} busy,{" "}
-          {of("in line") + of("blocked")} in line,{" "}
+          {of("in line") + of("blocked") + of("waiting for model")} in line,{" "}
           {of("read") + of("merging") + of("merged")} waiting for a merge
         </p>
       </div>
@@ -221,7 +265,7 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
 
 /** What has or waits for a worker, a reader or a merge. */
 const UNDER_WAY: readonly Standing[] = [
-  ...(["starts", "works", "asks"] as const),
+  ...(["starts", "works", "asks", "handoff"] as const),
   ...(["read", "merging", "merged", "your merge"] as const),
 ];
 

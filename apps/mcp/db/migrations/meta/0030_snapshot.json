@@ -1,5 +1,5 @@
 {
-  "id": "70ac37aa-01d1-47cf-ab48-1495ca92c852",
+  "id": "bcd0e2b4-6af6-485a-bff8-b0cea23b6056",
   "prevId": "ed8508ac-e978-4031-853e-0d3143ee32a0",
   "version": "7",
   "dialect": "postgresql",
@@ -405,12 +405,6 @@
         },
         "allowed_at": {
           "name": "allowed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paused_at": {
-          "name": "paused_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -1913,6 +1907,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "routing": {
+          "name": "routing",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
+        },
         "worker_run": {
           "name": "worker_run",
           "type": "text",
@@ -2121,6 +2121,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "labels": {
+          "name": "labels",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
         },
         "plan": {
           "name": "plan",
