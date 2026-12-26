@@ -301,5 +301,6 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
     audit(exactAnswer ?? BUTTONS[decision]),
   );
   if (status === "changed" || status === "gone") throw changed();
+  if (status === "stuck") await checkAsker(item, agentId);
   return { id: input.id, status };
 }

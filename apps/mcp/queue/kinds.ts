@@ -287,9 +287,10 @@ const isOfKind = ({ lastWords }: Run, kind: Asks) =>
  * that it had, or an answer from then would be to another question.
  */
 const versionOfQuestion = (run: Run) =>
-  run.lastWords === null
-    ? stamp(run.id, run.question ?? "")
-    : stamp(run.id, run.sealedQuestion, run.agentId, run.workerRun);
+  stamp(
+    run.id,
+    run.lastWords === null ? (run.question ?? "") : run.sealedQuestion,
+  );
 
 /** What the last two readers found, the one that's furthest back first. */
 const lastWrongs = async (run: Run) => (await wrongsOf(run)).slice(-MOST_TRIES);
@@ -318,6 +319,10 @@ async function sendAnswer(
   }
   const now = new Date();
   const [delegated] = await delegatedAnswers(userId, id);
+  // A CLI sign-in can claim an unanswered run after the approval was saved.
+  if (delegated && delegated.agentId === run.agentId) {
+    throw new NotAgain("You can't answer a request you made yourself.", "ours");
+  }
   const answerAgent = delegated?.agentName;
   const answer = (delegated ? wrote : wrote?.trim()) ?? "";
   const context = await contextOf(run);

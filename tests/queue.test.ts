@@ -20,7 +20,13 @@ import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
-import { MOST_TEXT, NEVER, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
+import {
+  MOST_TEXT,
+  NEVER,
+  NEVER_MAIN,
+  stamp,
+  taskOf,
+} from "../apps/mcp/queue/text";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
 import { checkText } from "../packages/t3-code/operations/start";
 import { startInProcess } from "./app-in-process";
@@ -2123,6 +2129,8 @@ test("an answer only counts for the question that the owner saw, and none is wri
   expect(newer?.id).not.toBe(asked?.id);
   const { shown } = await decisionOf(newer?.id);
   const second = { ...press, id: newer?.id ?? "", version: shown.version };
+  // This is also the version a reply saved on main carries into a retry after deploy.
+  expect(shown.version).toBe(stamp(run.id, (await runOf(gate)).sealedQuestion));
   // Also when the first words are asked again: what was said about them was said before the other question.
   expect(before.shown.version).not.toBe(shown.version);
   await app.pauseAgents(OWNER);
@@ -5490,6 +5498,41 @@ test.each([undefined, "What should I do?\n \t"])(
     }
   },
 );
+
+test("a saved delegated reply cannot go to a run the answering agent has since claimed", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  ok(await report(REPORT, { run: run.id, is: "question", words: "Blue?" }));
+  const [question] = await waiting(RUN_ASKS);
+  const id = question?.id ?? "";
+  const audit = await import("../apps/mcp/db/approval-answers");
+  const { claimRun } = await import("../apps/mcp/db/queue");
+  const record = audit.recordDelegation;
+  const onSave = spyOn(audit, "recordDelegation").mockImplementationOnce(
+    async (transaction, where, contents) => {
+      await record(transaction, where, contents);
+      expect((await claimRun(OWNER, run.id, muse))?.agentId).toBe(muse);
+    },
+  );
+  try {
+    const result = await delegateDecision(id, "answer", "Blue.");
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("request you made yourself"),
+    });
+  } finally {
+    onSave.mockRestore();
+  }
+  expect(await app.findDecision(OWNER, id)).toMatchObject({
+    status: "stuck",
+    problem: { text: "You can't answer a request you made yourself." },
+  });
+  expect(written(run.id)).toEqual([]);
+  expect(await runOf(gate)).toMatchObject({ state: "asks", answer: undefined });
+});
 
 test("a call wait reported while a delegated reply is carried out wins over the earlier question", async () => {
   const gate = issue("Fix the gate");
