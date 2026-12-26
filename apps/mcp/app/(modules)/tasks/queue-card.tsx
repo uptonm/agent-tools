@@ -443,7 +443,7 @@ export function RemoveProject({
           <input type="hidden" name="project" value={id} />
           <Over
             title={`Remove ${name} from the queue?`}
-            description="Your yes to its tasks is taken back. If you add it again, each task needs a new yes. A worker that's on a task goes on, and tasks that wait for a second reader or a merge stop."
+            description="Your yes to its tasks is taken back. If you add it again, each task needs a new yes. A worker that's on a task goes on, and tasks that wait for a merge stop."
             onClose={close}
             buttons={
               <>

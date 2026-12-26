@@ -26,7 +26,7 @@ Rules are your policies and procedures: things that are always relevant, so ever
 - **Every run that Agent Tools starts on T3 Code gets them:** workers and second readers, on Claude and on Codex. Later, also what a schedule or an event starts.
 - **They're in the text that starts it.** Nothing is saved on the machine, and you paste nothing.
 - **With each skill comes the command that reads the whole of it.**
-- **When two things disagree, the first of these counts,** and the run is told so: what Agent Tools says about the run, such as "never merge", then the task, then the repo's own `AGENTS.md`, then your rules and skills.
+- **When two things disagree, the first of these counts,** and the run is told so: what Agent Tools says about the run, such as "wait for green checks before merging", then the task, then the repo's own `AGENTS.md`, then your rules and skills.
 - **The repo's `AGENTS.md` always wins over your rules.** Your rules are generic, such as snake case. A repo may say Pascal case. A repo that is the same all through matters more than your preference.
 - **A change counts from the next start** after you accepted it. When GitHub doesn't answer, a run still gets what you accepted last.
 - **A rule is a request, not a lock.** An agent can forget it. What must never happen belongs in the agent's settings.

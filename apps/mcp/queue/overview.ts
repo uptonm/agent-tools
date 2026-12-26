@@ -84,6 +84,8 @@ import {
  */
 export type Standing =
   | "starts"
+  | "cordoned"
+  | "retrying"
   | "works"
   | "handoff"
   | "asks"
@@ -107,6 +109,7 @@ export interface TaskLine {
   readonly is: Standing;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
+  readonly cordonedMachines?: readonly string[];
   readonly labels: TaskLabelChips;
   readonly kind: "Task" | "Idea";
   readonly waitingForModel?: WaitingForModel;
@@ -115,7 +118,7 @@ export interface TaskLine {
 }
 
 export interface PlanLine extends Picked {
-  /** Whether the owner switched its repo off. Then the queue starts and merges nothing of it. */
+  /** Whether the owner switched its repo off. Then the queue starts no work there. */
   readonly isRepoOff: boolean;
   readonly tasks: readonly TaskLine[];
 }
@@ -191,6 +194,10 @@ export async function plansOf(
             is: waitingForModel ? "waiting for model" : is,
             after: issue.waitsFor,
           },
+          ...(is === "cordoned" &&
+            run?.cordonedMachines && {
+              cordonedMachines: run.cordonedMachines,
+            }),
           labels: labelChips(linearLabelsOf(issue), routing),
           kind: isIdea(issue) ? "Idea" : "Task",
           ...(waitingForModel && { waitingForModel }),
@@ -222,12 +229,14 @@ export interface RunLine {
   readonly id: string;
   readonly task: string;
   readonly state:
-    | ("starts" | "works" | "asks" | "handoff")
+    | ("starts" | "cordoned" | "retrying" | "works" | "asks" | "handoff")
     | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
   readonly isReader: boolean;
   readonly model: string;
   readonly since: Date;
+  readonly cordonedMachines?: readonly string[];
+  readonly holdsPlace?: boolean;
   readonly update?: string;
   readonly isQuiet?: boolean;
 }
@@ -235,7 +244,10 @@ export interface RunLine {
 /** Where a run stands that isn't over, as the page says it. */
 function standOf(run: Run): RunLine["state"] | undefined {
   const { state, lastWords } = run;
-  if (state === "waits") return "starts";
+  if (state === "waits") {
+    if (run.startDeferred) return "retrying";
+    return run.cordonedMachines === null ? "starts" : "cordoned";
+  }
   if (state === "reported") return "works";
   // It's on the main branch, or about to be, until the revert is.
   if (state === "landing" || state === "reverting") return "merged";
@@ -313,14 +325,21 @@ export async function overview(userId: string) {
     settings,
     SEED_MODELS.map(({ id }) => id),
   );
-  const [isPaused, plans, { available: models, out, usage }, runs, finished] =
-    await Promise.all([
-      readPause(userId).then((since) => since !== undefined),
-      orNothing(plansOf(userId, inputs)),
-      inputs,
-      listRuns(userId, now),
-      orNothing(finishedPlans(userId, settings.projects, done, now)),
-    ]);
+  const [
+    isPaused,
+    plans,
+    { available: models, out, usage },
+    runs,
+    finished,
+    cordonedMachines,
+  ] = await Promise.all([
+    readPause(userId).then((since) => since !== undefined),
+    orNothing(plansOf(userId, inputs)),
+    inputs,
+    listRuns(userId, now),
+    orNothing(finishedPlans(userId, settings.projects, done, now)),
+    orNothing(workersOf(userId).blockedMachines()),
+  ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
     const state = standOf(run);
@@ -337,6 +356,12 @@ export async function overview(userId: string) {
         isReader: run.reads !== null,
         model,
         since,
+        ...(state === "cordoned" &&
+          run.cordonedMachines && {
+            cordonedMachines: run.cordonedMachines,
+            holdsPlace:
+              run.startEnvironment !== null || run.pendingLaunches !== 0,
+          }),
         ...(state === "works" &&
           isUpdate &&
           run.report && { update: run.report }),
@@ -348,6 +373,7 @@ export async function overview(userId: string) {
   });
   return {
     ...{ settings, isPaused, plans, models, runs: stoppable },
+    cordonedMachines: cordonedMachines ?? [],
     /** The models that are out of usage, each with when it has some again. */
     out,
     remaining: remainingUsage({ usage, now }),
@@ -470,8 +496,7 @@ export const set = {
 
   /**
    * Picked again, nothing of it starts without a new yes. Its runs that have
-   * no worker end here, also those that wait for a reader or a merge: the
-   * queue merges nothing for a plan that's gone. Those that work go on, and
+   * no worker end here, including ones waiting for an owner merge. Those that work go on, and
    * after a merge the main branch is still watched. What waits in Approvals
    * about starting it ends, also a request with a repo, which would otherwise
    * offer to put it back. A yes that's being carried out still goes on.

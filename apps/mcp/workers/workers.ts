@@ -10,7 +10,7 @@ export interface Workers {
   start(job: Job, dispatch?: Dispatch): Promise<string>;
   /** Finds an existing worker by its start request. Does not start one. */
   find(
-    job: Pick<Job, "requestId" | "model" | "text">,
+    job: Pick<Job, "requestId" | "model" | "text" | "environment">,
   ): Promise<string | undefined>;
   look(run: string): Promise<WorkerNow>;
   /** One that has ended goes on. Returns the turn started by this message. */
@@ -36,6 +36,10 @@ export interface ProviderUsage {
 
 export interface Job {
   readonly requestId: string;
+  /** A previous launch may already have reached this machine. */
+  readonly environment?: string;
+  /** A saved run from before dispatch reservations can already have a thread on the primary. */
+  readonly recoverPrimary?: true;
   /**
    * All that the worker gets. The first line is also its name where it runs.
    * It starts from the repo's default branch, so to go on with somebody's

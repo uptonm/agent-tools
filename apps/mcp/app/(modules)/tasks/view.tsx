@@ -9,7 +9,7 @@ import {
   StatusIcon,
   TextLink,
 } from "@agent-tools/design-kit";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import type {
@@ -50,11 +50,13 @@ const count = (number: number, one: string, many = `${one}s`) =>
 
 const STANDS: Record<Standing, string> = {
   starts: "Its worker starts",
+  cordoned: "Waits for an eligible machine",
+  retrying: "Waits to retry its worker",
   works: "A worker is on it",
   handoff: "Changing builder",
   asks: "Its worker waits for your answer",
-  read: "A second reader reads its pull request",
-  merging: "Waits for its checks. Then the queue merges it",
+  read: "Its pull request is going back to the worker",
+  merging: "Its pull request is waiting to merge",
   merged: "Merged. Waits for the checks on the main branch",
   "your merge": "Only you can merge it. Its link is in Approvals",
   "in line": "In line",
@@ -68,6 +70,8 @@ const STANDS: Record<Standing, string> = {
 
 const ICONS: Record<Standing, ReactNode> = {
   starts: <StatusIcon status="progress" label="Starts" />,
+  cordoned: <StatusIcon status="todo" label="Waits" />,
+  retrying: <StatusIcon status="todo" label="Waits" />,
   works: <StatusIcon status="progress" label="Works" />,
   handoff: <StatusIcon status="progress" label="Changing builder" />,
   asks: <Icon name="user" size={16} color="var(--accent)" />,
@@ -91,6 +95,7 @@ function TaskRow({ line }: { line: TaskLine }) {
     url,
     is,
     after,
+    cordonedMachines,
     labels,
     kind,
     waitingForModel,
@@ -115,9 +120,16 @@ function TaskRow({ line }: { line: TaskLine }) {
       title={<Name text={title} />}
       subtitle={
         <>
-          {is === "blocked"
-            ? `${STANDS[is]} ${after.join(" and ")}`
-            : (waiting ?? STANDS[is])}
+          {is === "blocked" ? (
+            `${STANDS[is]} ${after.join(" and ")}`
+          ) : is === "cordoned" ? (
+            <>
+              {STANDS.cordoned}.{" "}
+              <CordonedDestinations machines={cordonedMachines} />
+            </>
+          ) : (
+            (waiting ?? STANDS[is])
+          )}
           <TaskLabels labels={labels} kind={kind} />
           {builder && (
             <div>
@@ -134,6 +146,33 @@ function TaskRow({ line }: { line: TaskLine }) {
         </>
       }
     />
+  );
+}
+
+function MachineNames({ machines }: { machines: readonly string[] }) {
+  return machines.map((name, i) => (
+    <Fragment key={name}>
+      {i > 0 && ", "}
+      <Name text={name} />
+    </Fragment>
+  ));
+}
+
+function CordonedDestinations({
+  machines = [],
+}: {
+  machines?: readonly string[] | undefined;
+}) {
+  return (
+    <>
+      Cordoned
+      {machines.length > 0 && (
+        <>
+          {" "}
+          · <MachineNames machines={machines} />
+        </>
+      )}
+    </>
   );
 }
 
@@ -156,10 +195,14 @@ function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
       id={task}
       title={isReader ? `Second reader. ${standing}` : standing}
       subtitle={
-        <>
-          On <Name text={model} />, since {ago(since).toLowerCase()}
-          {update && <Untrusted text={update} />}
-        </>
+        state === "cordoned" ? (
+          <CordonedDestinations machines={run.cordonedMachines} />
+        ) : (
+          <>
+            On <Name text={model} />, since {ago(since).toLowerCase()}
+            {update && <Untrusted text={update} />}
+          </>
+        )
       }
       actions={
         press &&
@@ -182,8 +225,11 @@ function FirstLine({ overview }: { overview: Overview }) {
   const tasks = plans.flatMap(({ tasks }) => tasks);
   const of = (is: Standing) => tasks.filter((task) => task.is === is).length;
   const working = runs.filter(
-    ({ state }) =>
-      state === "starts" || state === "works" || state === "handoff",
+    ({ state, holdsPlace }) =>
+      state === "starts" ||
+      state === "works" ||
+      state === "handoff" ||
+      holdsPlace,
   ).length;
   const answers = of("asks") + of("failed twice") + of("your merge");
   const yours = answers + of("no yes");
@@ -209,8 +255,13 @@ function FirstLine({ overview }: { overview: Overview }) {
         <h2>{title}</h2>
         <p>
           {working} of {count(settings.workers, "worker")} busy,{" "}
-          {of("in line") + of("blocked") + of("waiting for model")} in line,{" "}
-          {of("read") + of("merging") + of("merged")} waiting for a merge
+          {of("in line") +
+            of("blocked") +
+            of("cordoned") +
+            of("retrying") +
+            of("waiting for model")}{" "}
+          in line, {of("read") + of("merging") + of("merged")} waiting for a
+          merge
         </p>
       </div>
       {answers > 0 && (
@@ -242,9 +293,9 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
                 </Button>
               }
             >
-              The queue starts and merges nothing in <Address text={repo} />{" "}
-              until you turn that repo on. A worker that's on a task goes on,
-              and its pull request waits.
+              The queue starts no work in <Address text={repo} /> until you turn
+              that repo on. A worker that's on a task goes on, and its pull
+              request waits.
             </InlineAlert>
           </div>
         )}
@@ -370,6 +421,21 @@ export function TasksView({ overview, press, notSaved }: Props) {
         </div>
       )}
       <FirstLine overview={overview} />
+      {overview.cordonedMachines.length > 0 && (
+        <div className={styles.alert}>
+          <InlineAlert
+            tone="warning"
+            title="Queued work waits while worker machines are cordoned"
+            actions={
+              <Button size="sm" href="/machines">
+                Open Machines
+              </Button>
+            }
+          >
+            <MachineNames machines={overview.cordonedMachines} />
+          </InlineAlert>
+        </div>
+      )}
       {plans === undefined && settings.projects.length > 0 && (
         <div className={styles.alert}>
           <InlineAlert tone="warning" title="Linear can't be read right now">
