@@ -4,7 +4,9 @@
 
 Every pull request shows what it changes and that it works. `bun run pull-request` makes its text, and [CONTRIBUTING.md](CONTRIBUTING.md) says what's in it.
 
-**Never push to `main`.** Open a pull request. The lead merges it on GitHub. A worker that the queue started never merges one.
+**Never push to `main`.** Open a pull request and merge your own on GitHub once its required checks are green. Fix failing checks before merging. If your branch is behind, merge `origin/main` into it, resolve conflicts, push normally and check the new commit. Use a merge commit. Keep shared branch history intact and never force-push an update. Verify the deploy after merging.
+
+**Always wait for Mike** for money, terms, new keys, DNS, deletions, weakening security, Clerk production, home systems, and new work he hasn't approved. Only Mike makes keys. He merges pull requests that touch `.github` and ones for tasks that workers or standing security plans added.
 
 ## What it's for
 
@@ -22,8 +24,8 @@ The work is in Linear: workspace `uptonm`, team Uptonm, in the projects whose na
 
 - **One issue for each thing Mike gets,** not for each pull request. The title says it in everyday words. The text is two to four sentences and links to the pull requests or the thread, with no code, secrets or addresses at home.
 - **States:** Backlog is queued, or [an idea](docs/roadmap.md#ideas) if it has that label. In Progress has somebody on it, Done is live. Code that's only written or merged isn't Done. Todo is for what waits for Mike, and only that gets Mike as the assignee.
-- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues and keeps them right. Everybody else names their issue in the pull request.
-- **Mike reviews what has landed.** `UPT-150` links to every pull request from 75 on. After each merge, the lead adds the new one with `agent-tools linear attach-link`.
+- **Who does what:** the implementation agent moves its issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues and keeps them right. Everybody else names their issue in the pull request.
+- **Mike reviews what has landed.** `UPT-150` links to every pull request from 75 on. After each merge, the implementation agent adds its pull request with `agent-tools linear attach-link`.
 - **Only through our own CLI,** `agent-tools linear`, never on Linear's site.
 
 ## Add a connector

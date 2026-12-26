@@ -38,8 +38,8 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 **A change to a spec is true once it's merged into the main branch.** Until then, nobody builds by it. It gets there like any other work:
 
 1. **It's in a pull request,** together with the code that it's about. One that only corrects the text can come alone.
-2. **A second reader reads it,** next to the code and the task. A spec that says something else than the code is wrong, and so is code that leaves its spec behind.
-3. **GitHub's checks pass, and the queue merges it.** How is in [Tasks](tasks.md#from-a-pull-request-to-the-main-branch). A change that comes from a chat or a suggestion goes the same way, though it's no task.
+2. **The builder checks it** against the code and the task. A spec that says something else than the code is wrong, and so is code that leaves its spec behind.
+3. **The builder merges it after GitHub's checks pass.** How is in [Tasks](tasks.md#from-a-pull-request-to-the-main-branch). A change that comes from a chat or a suggestion goes the same way, though it's no task.
 
 **That's the only way for an agent to change a spec.** Nothing saves one straight onto the main branch: no agent, no setting, and no button of yours. Agent Tools' own way past a repo's rules isn't used for specs.
 
@@ -49,14 +49,14 @@ What counts is whether you asked for it, and whether Agent Tools can see that yo
 
 | | You asked: the agent is your proxy | Anything else: it counts as the agent's own idea |
 | --- | --- | --- |
-| **For example** | A task that you said yes to | A worker, a second reader, a run or the queue finds that a spec should say something else. Or an agent says that you asked it in a chat |
+| **For example** | A task that you said yes to | A worker, a run or the queue finds that a spec should say something else. Or an agent says that you asked it in a chat |
 | **What it may change** | What you asked for, and nothing more | Nothing by itself. It can suggest a change |
 | **Your yes** | You gave it to the task's exact text | You give it in Approvals, for the exact change |
 | **Then** | Second reader, checks, merge | Second reader, checks, your yes, merge |
 
 **No agent widens on its own what others build by.** An agent can't tell well whether its change widens something, so every change that nobody asked for waits for you, a small one too. Claude's pick.
 
-**In a task,** your yes to its text covers what that text asks for, and the words in the spec that describe it. Where the task leaves a detail open, the worker picks one and the spec says whose pick it is. Anything beyond the task is the worker's own idea: it doesn't belong in that pull request, and the second reader sends it back. The worker can suggest it in a pull request of its own, and that one waits for you.
+**In a task,** your yes to its text covers what that text asks for, and the words in the spec that describe it. Where the task leaves a detail open, the worker picks one and the spec says whose pick it is. Anything beyond the task is the worker's own idea: it doesn't belong in that pull request, and it still needs your approval. The worker can suggest it in a pull request of its own, and that one waits for you.
 
 - **A task that you haven't said yes to makes nobody your proxy,** such as one that a worker added or the security check opened. You merge those yourself, as [Tasks](tasks.md#from-a-pull-request-to-the-main-branch) says, and the request shows what changes in a spec.
 
@@ -70,15 +70,15 @@ What counts is whether you asked for it, and whether Agent Tools can see that yo
 - **On Allow,** it can open the pull request with its suggestion at once. The merge still waits for your yes, and the row says so where you set it.
 - **On Ask,** you see the exact change before there's a pull request. Your yes then counts for the merge too, as long as the text stays the same.
 
-**What this can't do:** whether a change stays inside its task is the second reader's judgment. It's a model, and can be wrong.
+**What this can't do:** whether a change stays inside its task is the builder's judgment. It's a model, and can be wrong.
 
 ### How you hear about it
 
 **You hear about every change that you didn't ask for in a task, before it's merged.** It's an approval, with a notification from Agent Tools itself. Those are only for a question, an approval, something to test, or more access. So you hear nothing about a change that a task of yours asked for, and never that one is merged.
 
 - **You see** the sentence that goes and the one that comes, with the changed words marked, and why the agent wants it. One tap shows them in the whole spec.
-- **It comes when it's ready:** the second reader found it fine and the checks passed. Only an agent on Ask asks before that. Either way, one press is enough. Claude's pick.
-- **Approve** counts for exactly the text that you saw, and the queue merges that. If the pull request changes afterwards, you're asked again.
+- **It comes when it's ready:** the pull request's checks passed. Only an agent on Ask asks before that. Either way, one press is enough. Claude's pick.
+- **Approve** counts for exactly the text that you saw. If the pull request changes afterwards, you're asked again.
 - **Deny** can take a sentence from you, which the agent reads. The pull request is closed.
 - **It has no clock,** unlike other approvals. Waiting does no harm, and a good one shouldn't be lost overnight.
 - **Two for the same paragraph** come as one request. You pick one, or deny both. The other agent hears that the text has changed.
@@ -89,14 +89,14 @@ What counts is whether you asked for it, and whether Agent Tools can see that yo
 
 ### When somebody goes around this
 
-**No agent may change a spec on the main branch without a pull request, a second reader, passed checks, and your yes where it needs one.** That holds for one that uses your sign-in for GitHub too. If it happens anyway, it went around the review, and Agent Tools treats it as that. It's no other way to change a spec.
+**No agent may change a spec on the main branch without a pull request, passed checks, and your yes where it needs one.** That holds for one that uses your sign-in for GitHub too. If it happens anyway, it went around the review, and Agent Tools treats it as that. It's no other way to change a spec.
 
 Agent Tools can't always stop it: GitHub takes a push or a merge from whoever has the rights. Two things make it harder: a rule on the repo that the main branch only changes through pull requests, and [sign-ins of their own](cli-identities.md) for agents on machines, in place of yours.
 
 - **You're told at the next look,** with a notification. It's one question for each push or merge: "This spec was changed without review. Keep it, or take it back?" It shows what went and what came, and who GitHub says it was. It comes for your own changes by hand too, because GitHub can't tell you from an agent with your sign-in.
-- **The main branch still counts meanwhile,** so that there's never a second version. But each worker hears at its start which spec has such a change and that you haven't answered yet. When its task depends on those words, it asks you first. Its second reader hears the same. Claude's pick.
+- **The main branch still counts meanwhile,** so that there's never a second version. But each worker hears at its start which spec has such a change and that you haven't answered yet. When its task depends on those words, it asks you first.  Claude's pick.
 - **Keep it** is your yes to exactly that text.
-- **Take it back** opens a pull request with the old words. Your press is your yes to it, and it goes through the second reader, the checks and the merge like the rest. If the text has changed since, the page says so and changes nothing.
+- **Take it back** opens a pull request with the old words. Your press is your yes to it, and it goes through the checks and the merge like the rest. If the text has changed since, the page says so and changes nothing.
 
 ### What changed
 

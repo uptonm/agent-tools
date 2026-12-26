@@ -138,7 +138,7 @@ To go back, open the last good one in Vercel's [deployments](https://vercel.com/
 
 ### When GitHub's minutes are used up
 
-Then an update goes live from the lead's machine, by hand. It takes a GitHub sign-in that may merge and release, and a Vercel sign-in that may deploy.
+This was the manual deploy process before the full checks on GitHub were restored. It does not replace the current rule to merge on green. It takes a GitHub sign-in that may merge and release, and a Vercel sign-in that may deploy.
 
 1. **Test the commit that goes live,** from a clean checkout: `bun run check:code` and every test, one part after the other. That's about 18 minutes. The pull request says that they ran there, and what came out.
 2. **Build the CLI next,** before anything goes live: with the last release's number, and compare `SHA256SUMS`, as CI does. If they differ, build the next number. If it can't be built, the site isn't deployed either.
