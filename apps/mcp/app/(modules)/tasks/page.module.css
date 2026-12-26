@@ -132,10 +132,6 @@
   min-width: 0;
 }
 
-.queue {
-  margin-top: var(--space-24);
-}
-
 .layout {
   display: grid;
   gap: var(--space-16);

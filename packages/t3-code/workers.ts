@@ -361,8 +361,9 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         }
       }
       return [...offered.values()].map(
-        ({ id, name, providerName: provider, effort }) => ({
+        ({ id, name, providerName: provider, providerDriver, effort }) => ({
           ...{ id, name, provider },
+          ...(providerDriver && { providerDriver }),
           efforts: effort.values,
         }),
       );
