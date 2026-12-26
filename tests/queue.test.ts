@@ -15,6 +15,7 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
+import { t3CodeWorkers } from "@agent-tools/t3-code/workers";
 import type { Pool } from "pg";
 import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
@@ -48,6 +49,8 @@ import {
   projects,
   states,
 } from "./fake-linear-data";
+import { startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
+import { ENVIRONMENT } from "./fake-t3-code-data";
 import { pretendWorkers } from "./pretend-workers";
 import { switchAllOn, switchReposOn } from "./switch-repos-on";
 
@@ -2153,6 +2156,57 @@ async function approveIt(request: string) {
   return status;
 }
 
+test.each(["denied", "expired", "done"])(
+  "legacy cleanup distinguishes a %s question call from an accepted report",
+  async (status) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const { call } = await unnamed("ask");
+    const words = "Noted.";
+    const waitingCall = await call(REPORT, {
+      run: run.id,
+      is: "question",
+      words,
+    });
+    expect(errorOf(waitingCall)).toBe("approval_required");
+    const [, request = ""] =
+      (waitingCall.ok ? "" : waitingCall.error.message).match(
+        /request "([^"]+)"/,
+      ) ?? [];
+    expect(request).not.toBe("");
+    if (status === "done") {
+      expect(await approveIt(request)).toBe("done");
+    } else {
+      if (status === "denied") await app.requests.deny(OWNER, request);
+      else
+        await database.query(
+          "update approvals set status = 'expired' where id = $1",
+          [request],
+        );
+      pretend.set(run.workerRun ?? "", { state: "done", lastMessage: words });
+      await look();
+    }
+    const [asked] = await waiting(RUN_ASKS);
+    expect(asked?.id).toBeDefined();
+    await database.query("update runs set worker_turn = null where id = $1", [
+      run.id,
+    ]);
+    pretend.set(run.workerRun ?? "", {
+      state: "done",
+      turn: "completed",
+      messageTurn: "completed",
+      lastMessage: words,
+    });
+    await look();
+    expect((await app.readRequest(OWNER, request))?.status).toBe(status);
+    expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
+      status: status === "done" ? "waiting" : "recorded",
+      shown: { details: { tries: [{ words }] } },
+    });
+  },
+);
+
 const waitsFor = (run: string, request: string) => ({
   ...{ run, is: "waiting", request },
 });
@@ -2417,8 +2471,8 @@ test("an old watched update leaves Waiting in place, and a reported question sta
 
 test.each([
   [null, "Thanks, got it."],
-  [RUN_ASKS, "I'm still working on it."],
-  ["unreported", "I’m still working on it."],
+  [RUN_ASKS, "OK, thanks."],
+  ["unreported", "I’m working on it."],
 ])(
   "a saved update with source %s clears after an earlier answer: %s",
   async (source, words) => {
@@ -2628,6 +2682,84 @@ test.each([
   },
 );
 
+test.each(["fresh request", "legacy request", "legacy update"])(
+  "paged and cut-off messages reach queue history: %s",
+  async (which) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = run.workerRun ?? "";
+    const latest = "The checks passed.";
+    const first = `Noted. ${"Still working. ".repeat(1_600)}${which === "legacy update" ? "Thanks." : "Which region should I deploy to?"}`;
+    const middle = Array<string>(20).fill("Continuing.");
+    const all = [first, ...middle, latest].join("\n\n");
+    let legacyId: string | undefined;
+    if (which !== "fresh request") {
+      pretend.set(worker, { state: "done", lastMessage: latest });
+      await look();
+      const [old] = await waiting(RUN_ASKS);
+      legacyId = old?.id;
+      expect(legacyId).toBeDefined();
+    }
+    const otherServices = globalThis.fetch;
+    const fake = startFakeT3Code();
+    const t3Fetch = globalThis.fetch;
+    const t3Origin = new URL(T3_CODE_ADDRESS).origin;
+    const route = (input: string | URL | Request, init?: RequestInit) =>
+      new URL(input instanceof Request ? input.url : input).origin === t3Origin
+        ? t3Fetch(input, init)
+        : otherServices(input, init);
+    globalThis.fetch = Object.assign(route, otherServices);
+    const { look: original } = pretend.workers;
+    try {
+      const thread = fake.state.threads.find(({ id }) => id === "done-1");
+      if (!thread) throw new Error("Missing fake completed thread.");
+      thread.runs.push("run-2");
+      thread.items.push(
+        ...[first, ...middle, latest].map((text) => ({
+          type: "assistant_message" as const,
+          run: "run-2",
+          text,
+        })),
+      );
+      const runner = t3CodeWorkers({
+        userId: OWNER,
+        keys: {
+          read: async () => ({
+            address: T3_CODE_ADDRESS,
+            accessToken: fake.signIn(),
+          }),
+        },
+      });
+      pretend.workers.look = (id) =>
+        id === worker ? runner.look(`${ENVIRONMENT}/done-1`) : original(id);
+      await look();
+      if (which === "legacy update") {
+        expect(await app.countWaiting(OWNER)).toBe(0);
+        expect(await app.findDecision(OWNER, legacyId ?? "")).toMatchObject({
+          status: "recorded",
+          shown: { details: { tries: [{ words: all }] } },
+        });
+      } else {
+        const [asked] = await waiting(RUN_ASKS);
+        if (legacyId) expect(asked?.id).toBe(legacyId);
+        expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+          tries: [{ words: all }],
+        });
+        expect(await say(asked?.id, "no", "Use the west region.")).toBe("done");
+        expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
+          status: "done",
+          saved: { words: "Use the west region." },
+          shown: { details: { tries: [{ words: all }] } },
+        });
+      }
+    } finally {
+      pretend.workers.look = original;
+      await fake.stop();
+    }
+  },
+);
+
 test("a status waits for the owner when part of its turn is missing", async () => {
   const gate = issue("Fix the gate");
   expect(await startPlan()).toBe("done");
@@ -2713,10 +2845,10 @@ test.each([true, false])(
     const beforeAck = [...titles];
     const beforeNotices = [...notices];
     const beforePaths = [...paths];
-    await endTurn("Thanks, got it.");
+    await endTurn("OK, thanks.");
     expect(await app.countWaiting(OWNER)).toBe(0);
     expect(titles).toEqual(beforeAck);
-    await endTurn("I’m still working on it.", isWatching);
+    await endTurn("I’m working on it.", isWatching);
     await look(59 * MINUTE);
     expect(await app.countWaiting(OWNER)).toBe(0);
     expect(await waiting(RUN_ASKS)).toEqual([]);
@@ -2764,10 +2896,7 @@ test.each([true, false])(
               approvalId: question?.id,
               tries: [
                 {
-                  words:
-                    index === 0
-                      ? "Thanks, got it."
-                      : "I’m still working on it.",
+                  words: index === 0 ? "OK, thanks." : "I’m working on it.",
                 },
               ],
             },
@@ -2807,6 +2936,12 @@ test.each([false, true])(
     let previous = "";
     if (afterAnswer) {
       const report = await machine();
+      pretend.set(worker, {
+        state: "done",
+        turn: "prior-question",
+        messageTurn: "prior-question",
+        lastMessage: "Blue or green?",
+      });
       ok(
         await report(REPORT, {
           run: run.id,
@@ -2902,6 +3037,12 @@ test("an empty turn with a watch gets no reminder before half an hour", async ()
   const run = await runOf(gate);
   const report = await machine();
   const words = "Blue or green?";
+  pretend.set(run.workerRun ?? "", {
+    state: "done",
+    turn: "prior-question",
+    messageTurn: "prior-question",
+    lastMessage: words,
+  });
   ok(await report(REPORT, { run: run.id, is: "question", words }));
   const [asked] = await waiting(RUN_ASKS);
   expect(await say(asked?.id, "no", "Blue.")).toBe("done");
@@ -2935,6 +3076,88 @@ test("an empty turn with a watch gets no reminder before half an hour", async ()
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(await app.findRun(OWNER, run.id)).toMatchObject({ state: "failed" });
   expect(await runOf(gate)).toMatchObject({ attempt: 2, state: "works" });
+});
+
+test.each(["answer", "reminder", "same running turn"])(
+  "a request before a later empty turn stays visible after a %s",
+  async (after) => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = run.workerRun ?? "";
+    const prior = after === "reminder" ? "Noted." : "Blue or green?";
+    pretend.set(worker, {
+      state: "done",
+      turn: "first",
+      messageTurn: "first",
+      lastMessage: prior,
+    });
+    if (after === "reminder") {
+      await look();
+    } else {
+      const report = await machine();
+      ok(await report(REPORT, { run: run.id, is: "question", words: prior }));
+      const [asked] = await waiting(RUN_ASKS);
+      const { write } = pretend.workers;
+      if (after === "same running turn")
+        pretend.workers.write = async (id, words) => {
+          await write(id, words);
+          return "first";
+        };
+      try {
+        expect(await say(asked?.id, "no", "Blue.")).toBe("done");
+      } finally {
+        pretend.workers.write = write;
+      }
+    }
+    const middle =
+      after === "same running turn"
+        ? "first"
+        : (pretend.state.runs.get(worker)?.turn ?? "");
+    const request = "Which region should I deploy to?";
+    pretend.set(worker, {
+      state: "done",
+      turn: "later-watch",
+      messageTurn: middle,
+      earlierMessages: ["The checks passed."],
+      lastMessage: request,
+    });
+    await look();
+    const [asked] = await waiting(RUN_ASKS);
+    expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+      tries: [{ words: `The checks passed.\n\n${request}` }],
+    });
+    expect(written(run.id)).toHaveLength(1);
+  },
+);
+
+test("records a clear update before a later empty turn without a second reminder", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const worker = run.workerRun ?? "";
+  pretend.set(worker, {
+    state: "done",
+    turn: "first",
+    messageTurn: "first",
+    lastMessage: "Noted.",
+  });
+  await look();
+  const source = pretend.state.runs.get(worker)?.turn ?? "";
+  pretend.set(worker, {
+    state: "done",
+    turn: "later-watch",
+    messageTurn: source,
+    lastMessage: "Continuing.",
+  });
+  await look();
+  await look(31 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(written(run.id)).toHaveLength(1);
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({
+    state: "works",
+    report: "Continuing.",
+  });
 });
 
 test("a new turn the queue did not start cannot hide an earlier question", async () => {
@@ -3954,45 +4177,63 @@ test("a reader hears the owner's answer to the author's own question, and not on
   expect(text).not.toContain("Blue");
 });
 
-test("a reader starts with a bounded excerpt of a long turn and the whole owner answer", async () => {
-  const task = issue("Fix the gate");
-  expect(await startPlan()).toBe("done");
-  const author = await runOf(task);
-  const report = await machine();
-  const request = "Send me the release date before I deploy.";
-  const earlierMessages = Array.from({ length: 7 }, (_, index) =>
-    index === 3 ? request : `Log ${index}: ${"x".repeat(18_000)}`,
-  );
-  const lastMessage = `Latest finding: ${"y".repeat(18_000)}`;
-  const allWords = [...earlierMessages, lastMessage].join("\n\n");
-  pretend.set(author.workerRun ?? "", {
-    state: "done",
-    turn: "completed",
-    messageTurn: "completed",
-    earlierMessages,
-    lastMessage,
-  });
-  await look();
-  const [asked] = await waiting(RUN_ASKS);
-  expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
-    tries: [{ words: allWords }],
-  });
-  const answer = "The release date is Friday. Finish the gate first.";
-  expect(await say(asked?.id, "no", answer)).toBe("done");
-  expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
-    status: "done",
-    saved: { words: answer },
-    shown: { details: { tries: [{ words: allWords }] } },
-  });
-  ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
-  const reader = await readerOf(task);
-  expect(reader.state).toBe("works");
-  expect(checkText(reader.text)).toBe(reader.text);
-  expect(reader.text).toContain(`The owner answered:\n${answer}`);
-  expect(reader.text).toContain(request);
-  expect(reader.text).toContain(lastMessage);
-  expect(reader.text).toContain("original context was left out");
-});
+test.each(["reader", "worker"])(
+  "the next %s starts with a bounded excerpt that keeps an earlier request and the answer",
+  async (kind) => {
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const author = await runOf(task);
+    const report = await machine();
+    const request = "Should I deploy to production?";
+    const earlierMessages = Array.from(
+      { length: 7 },
+      (_, index) =>
+        `Log ${index}: ${"x".repeat(18_000)}${index === 3 ? request : ""}`,
+    );
+    const lastMessage = `Latest finding: ${"y".repeat(18_000)}`;
+    const allWords = [...earlierMessages, lastMessage].join("\n\n");
+    pretend.set(author.workerRun ?? "", {
+      state: "done",
+      turn: "completed",
+      messageTurn: "completed",
+      earlierMessages,
+      lastMessage,
+    });
+    await look();
+    const [asked] = await waiting(RUN_ASKS);
+    expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+      tries: [{ words: allWords }],
+    });
+    const answer = "Yes, after the smoke test.";
+    expect(await say(asked?.id, "no", answer)).toBe("done");
+    expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
+      status: "done",
+      saved: { words: answer },
+      shown: { details: { tries: [{ words: allWords }] } },
+    });
+    if (kind === "reader")
+      ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+    else
+      ok(
+        await report(REPORT, {
+          run: author.id,
+          is: "failed",
+          words: "The worker stopped.",
+        }),
+      );
+    const next = await (kind === "reader" ? readerOf(task) : runOf(task));
+    expect(next.id).not.toBe(author.id);
+    expect(next.state).toBe("works");
+    expect(checkText(next.text)).toBe(next.text);
+    expect(next.text).toContain(answer);
+    expect(next.text).toContain(request);
+    expect(next.text).toContain(lastMessage);
+    expect(next.text).toContain("original context was left out");
+    expect(next.text).toContain(
+      "Apply the answer only to a request you can see here.",
+    );
+  },
+);
 
 test("a reader hears the owner's answer when the worker ended without a message", async () => {
   const task = issue("Fix the gate");

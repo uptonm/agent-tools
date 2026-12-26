@@ -135,7 +135,7 @@ export function withOriginalContext(
   const room = MAX_WORKER_MESSAGE - before.length - end.length;
   if (original.length <= room) return `${before}${original}${end}`.trim();
   const note = (omitted: number) =>
-    `\n\nSome original context was left out (${omitted} of ${original.length} characters).`;
+    `\n\nSome original context was left out (${omitted} of ${original.length} characters).${preserveLast ? " Apply the answer only to a request you can see here. If it is missing, a reader says so in its report and a worker asks again." : ""}`;
   const available = Math.max(0, room - note(original.length).length);
   const prefix = preserveLast ? undefined : safePrefix(original, available);
   const { text, kept } =
@@ -151,7 +151,7 @@ function latestContext(original: string, available: number) {
   const earlier = original.slice(0, startOfLast).split("\n\n");
   // Give each earlier part room so a short question between long messages still reaches the reader.
   const each = Math.floor((available - last.length) / earlier.length) - 2;
-  if (each <= 0) {
+  if (each < 3) {
     const prefix = safePrefix(original, available - last.length - 2);
     return {
       text: prefix ? `${prefix}\n\n${last}` : last,
@@ -160,10 +160,16 @@ function latestContext(original: string, available: number) {
   }
   let kept = last.length + 2 * (earlier.length - 1);
   const excerpts = earlier.map((part) => {
-    const cut = part.length > each;
-    const prefix = cut ? safePrefix(part, each - 1) : part;
-    kept += prefix.length;
-    return cut ? `${prefix}…` : prefix;
+    if (part.length <= each) {
+      kept += part.length;
+      return part;
+    }
+    const front = safePrefix(part, Math.floor((each - 1) / 2));
+    const back = part
+      .slice(-(each - front.length - 1))
+      .replace(/^[\uDC00-\uDFFF]/u, "");
+    kept += front.length + back.length;
+    return `${front}…${back}`;
   });
   return { text: `${excerpts.join("\n\n")}\n\n${last}`, kept };
 }

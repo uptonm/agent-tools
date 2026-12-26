@@ -20,7 +20,7 @@ interface Item {
     | "error";
   text: string;
   /** Its thread's only one, if it isn't said. */
-  run?: string;
+  run?: string | null;
   at?: string;
 }
 
@@ -193,7 +193,14 @@ const MESSAGES: readonly string[] = ["user_message", "assistant_message"];
 
 /** mcp/OrchestratorMcpService.ts, `readThread` */
 function readThread(input: Input, threads: FakeThread[]): Outcome {
-  const { threadId, limit = 10, maxCharsPerItem = 500 } = input;
+  const {
+    threadId,
+    limit = 10,
+    maxCharsPerItem = 500,
+    beforePosition,
+    itemId,
+    textOffset = 0,
+  } = input;
   const found = threads.find(({ id }) => id === threadId);
   if (!found) {
     const message = `Thread ${threadId} was not found.`;
@@ -204,7 +211,9 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
     ({ type }) => input.view === "activity" || MESSAGES.includes(type),
   );
   const all = seen.map(({ type, text, run = "run-1", at = AT }, position) => {
-    const isCut = text.length > Number(maxCharsPerItem);
+    const offset = itemId === `item-${position}` ? Number(textOffset) : 0;
+    const end = offset + Number(maxCharsPerItem);
+    const isCut = text.length > end;
     return {
       ...{ position, visibility: "local", sourceThreadId: id },
       itemId: `item-${position}`,
@@ -213,12 +222,19 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
       createdBy: type === "user_message" ? "user" : "agent",
       creationSource: "web",
       ...{ type, status: "completed", title: null },
-      text: text.slice(0, Number(maxCharsPerItem)),
+      text: text.slice(offset, end),
       textTruncated: isCut,
-      ...(isCut && { nextTextOffset: Number(maxCharsPerItem) }),
+      ...(isCut && { nextTextOffset: end }),
       updatedAt: at,
     };
   });
+  const matching = all.filter((item) =>
+    itemId !== undefined
+      ? item.itemId === itemId
+      : beforePosition === undefined || item.position < Number(beforePosition),
+  );
+  const page = matching.slice(-Number(limit));
+  const hasMore = matching.length > page.length;
   const run = found.status === "idle" ? null : (found.runs.at(-1) ?? null);
   return {
     success: {
@@ -249,10 +265,10 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
         ...{ createdAt: AT, updatedAt: AT },
       },
       recentRuns: [],
-      items: all.slice(-Number(limit)),
+      items: page,
       nextPosition: null,
-      hasMore: all.length > Number(limit),
-      earlierPosition: null,
+      hasMore,
+      earlierPosition: hasMore ? (page[0]?.position ?? null) : null,
     },
   };
 }

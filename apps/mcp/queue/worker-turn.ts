@@ -29,6 +29,7 @@ function updateTurn(
   { workerTurn }: Run,
   id: string,
   kind: "watching" | "watching-empty" | "acknowledged" | "reminded",
+  heard?: string,
 ) {
   const approvalId =
     workerTurn &&
@@ -36,7 +37,12 @@ function updateTurn(
     (workerTurn.kind !== "answer" || workerTurn.id === id)
       ? workerTurn.approvalId
       : undefined;
-  return { kind, id, ...(approvalId && { approvalId }) };
+  return {
+    kind,
+    id,
+    ...(approvalId && { approvalId }),
+    ...(heard && { heard }),
+  };
 }
 
 /** The runner identifies the turn that receives the answer. Another turn may need the owner. */
@@ -46,10 +52,24 @@ export async function deliverAnswer(
   approvalId: string,
   text: string,
 ): Promise<void> {
-  const turn = await workersOf(run.userId).write(workerRun, text);
+  const worker = workersOf(run.userId);
+  const before = await worker.look(workerRun).catch(() => undefined);
+  const heard =
+    before?.state === "done" &&
+    !before.messageTruncated &&
+    (completedWords(before) === run.question ||
+      isOwnerUpdate(completedWords(before)))
+      ? before.messageTurn
+      : undefined;
+  const turn = await worker.write(workerRun, text);
   try {
     await changeObservedRun(run, {
-      workerTurn: { kind: "answer", id: turn, approvalId },
+      workerTurn: {
+        kind: "answer",
+        id: turn,
+        approvalId,
+        ...(heard && heard !== turn && { heard }),
+      },
     });
   } catch {
     // The message already reached the worker. Do not write it twice.
@@ -60,12 +80,13 @@ export async function deliverAnswer(
 function recordUpdate(
   run: Run,
   id: string,
+  heard: string,
   words: string,
   kind: "watching" | "acknowledged" | "reminded",
   now: Date,
   replaces?: string,
 ) {
-  const workerTurn = updateTurn(run, id, kind);
+  const workerTurn = updateTurn(run, id, kind, heard);
   return record(
     run.userId,
     {
@@ -99,14 +120,21 @@ function recordUpdate(
 }
 
 /** Wakes an idle worker once after an answer or a completed watch turn. */
-async function remind(run: Run, id: string, now: Date) {
+async function remind(
+  run: Run,
+  id: string,
+  heard: string | undefined,
+  now: Date,
+) {
   if (!run.workerRun || (await readPause(run.userId))) return;
-  const workerTurn = updateTurn(run, id, "reminded");
+  const previous = heard ?? run.workerTurn?.heard;
+  const workerTurn = updateTurn(run, id, "reminded", previous);
   if (!(await changeObservedRun(run, { workerTurn, heardAt: now }))) return;
   const never = run.reads ? NEVER : NEVER_MAIN;
   const text = `This reminder comes from the queue. It is no answer and no approval from the owner. If you need their answer, use the question report. Otherwise go on with your task or report with the command you started with. ${never}`;
+  let retryTurn: string;
   try {
-    await workersOf(run.userId).write(run.workerRun, text);
+    retryTurn = await workersOf(run.userId).write(run.workerRun, text);
   } catch (error) {
     if (
       error instanceof NotSure ||
@@ -119,6 +147,21 @@ async function remind(run: Run, id: string, now: Date) {
     );
     throw error;
   }
+  // The reminder has reached the worker. A later look must never send it again.
+  await changeObservedRun(
+    { ...run, workerTurn },
+    {
+      workerTurn: {
+        ...updateTurn(
+          run,
+          id,
+          "reminded",
+          previous === retryTurn ? undefined : previous,
+        ),
+        retryTurn,
+      },
+    },
+  );
 }
 
 export function completedWords({
@@ -130,15 +173,13 @@ export function completedWords({
 
 function updateWords(worker: WorkerNow): string | undefined {
   const {
-    turn,
     messageTurn,
     lastMessage,
     earlierMessages = [],
     messageTruncated,
   } = worker;
   if (
-    turn &&
-    turn === messageTurn &&
+    messageTurn !== undefined &&
     !messageTruncated &&
     lastMessage !== undefined &&
     isOwnerUpdate(lastMessage) &&
@@ -155,49 +196,56 @@ export async function handleCompletedTurn(
   now: Date,
 ): Promise<boolean> {
   const { workerTurn } = run;
-  const { turn, isWatching } = worker;
+  const { turn, messageTurn, isWatching } = worker;
   if (turn === undefined) return false;
-  const queueWrote =
-    workerTurn?.kind === "answer" ||
-    workerTurn?.kind === "sending" ||
-    workerTurn?.kind === "reminded" ||
-    (workerTurn?.kind === "watching-empty" && workerTurn.id === turn);
+  const words = updateWords(worker);
+  const sameUpdate =
+    words !== undefined &&
+    (workerTurn?.kind === "watching" ||
+      workerTurn?.kind === "acknowledged" ||
+      workerTurn?.kind === "reminded") &&
+    workerTurn.id === turn;
+  const oldWords =
+    messageTurn !== undefined &&
+    messageTurn !== turn &&
+    workerTurn?.heard === messageTurn &&
+    !sameUpdate;
   const empty =
-    !worker.messageTruncated &&
-    (!completedWords(worker).trim() ||
-      (queueWrote &&
-        worker.messageTurn !== undefined &&
-        worker.messageTurn !== turn));
+    !worker.messageTruncated && (!completedWords(worker).trim() || oldWords);
   if (empty) {
     const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
     if (workerTurn?.kind === "reminded") {
-      if (workerTurn.id !== turn || quietFor >= LOOK_MS) {
+      if (workerTurn.retryTurn === turn || quietFor >= LOOK_MS) {
         await end(run, run.reads ? "stopped" : "failed", now, {
           report: "Its worker ended without a message after the reminder.",
         });
       }
     } else if (!isWatching) {
-      await remind(run, turn, now);
+      await remind(run, turn, messageTurn, now);
     } else if (
       workerTurn?.kind !== "watching-empty" ||
       workerTurn.id !== turn
     ) {
       await changeObservedRun(run, {
-        workerTurn: updateTurn(run, turn, "watching-empty"),
+        workerTurn: updateTurn(
+          run,
+          turn,
+          "watching-empty",
+          messageTurn ?? workerTurn?.heard,
+        ),
         heardAt: now,
         toldAt: null,
       });
     } else if (quietFor >= WAIT_MS) {
-      await remind(run, turn, now);
+      await remind(run, turn, messageTurn, now);
     }
     return true;
   }
-  const words = updateWords(worker);
-  if (words === undefined) return false;
+  if (words === undefined || messageTurn === undefined) return false;
   if (workerTurn?.kind === "reminded") {
     // A reminder limits writes to the worker, independently of what it says.
     if (workerTurn.id !== turn) {
-      await recordUpdate(run, turn, words, "reminded", now);
+      await recordUpdate(run, turn, messageTurn, words, "reminded", now);
     } else if (
       run.toldAt === null &&
       now.getTime() - (run.heardAt ?? now).getTime() >= HOUR_MS &&
@@ -208,22 +256,27 @@ export async function handleCompletedTurn(
     return true;
   }
   if (workerTurn?.kind === "acknowledged" && workerTurn.id === turn) {
-    await remind(run, turn, now);
+    await remind(run, turn, messageTurn, now);
     return true;
   }
   if (workerTurn?.kind === "watching" && workerTurn.id === turn) {
     if (now.getTime() - (run.heardAt ?? now).getTime() >= WAIT_MS) {
-      await remind(run, turn, now);
+      await remind(run, turn, messageTurn, now);
     }
     return true;
   }
   if (isWatching) {
-    await recordUpdate(run, turn, words, "watching", now);
+    await recordUpdate(run, turn, messageTurn, words, "watching", now);
     return true;
   }
-  if (await recordUpdate(run, turn, words, "acknowledged", now)) {
-    const workerTurn = updateTurn(run, turn, "acknowledged");
-    await remind({ ...run, workerTurn, heardAt: now, toldAt: null }, turn, now);
+  if (await recordUpdate(run, turn, messageTurn, words, "acknowledged", now)) {
+    const workerTurn = updateTurn(run, turn, "acknowledged", messageTurn);
+    await remind(
+      { ...run, workerTurn, heardAt: now, toldAt: null },
+      turn,
+      messageTurn,
+      now,
+    );
   }
   return true;
 }
@@ -243,7 +296,6 @@ export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
   if (
     state === "done" &&
     turn &&
-    turn === messageTurn &&
     lastMessage !== undefined &&
     (run.question === lastMessage || run.question === allWords)
   ) {
@@ -265,9 +317,12 @@ export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
         return;
       }
       const kind = isWatching ? "watching" : "acknowledged";
-      if (await recordUpdate(run, turn, words, kind, now, RUN_ASKS)) {
+      if (
+        messageTurn &&
+        (await recordUpdate(run, turn, messageTurn, words, kind, now, RUN_ASKS))
+      ) {
         if (!isWatching) {
-          const workerTurn = updateTurn(run, turn, kind);
+          const workerTurn = updateTurn(run, turn, kind, messageTurn);
           await remind(
             {
               ...run,
@@ -278,6 +333,7 @@ export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
               lastWords: null,
             },
             turn,
+            messageTurn,
             now,
           );
         }

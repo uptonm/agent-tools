@@ -239,6 +239,8 @@ const UPDATES = [
   "Thanks, noted.",
   "Thanks, got it.",
   "I’m still working on it.",
+  "OK, thanks.",
+  "I’m working on it.",
 ];
 
 test.each(UPDATES)(

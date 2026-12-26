@@ -10,6 +10,7 @@ import {
   isNotNull,
   isNull,
   like,
+  notInArray,
   or,
   sql,
 } from "drizzle-orm";
@@ -17,6 +18,7 @@ import { settings } from "../server/settings";
 import type { Transaction } from "./agents";
 import { db } from "./client";
 import { activity } from "./schema/activity";
+import { approvals as callApprovals } from "./schema/approvals";
 import {
   type Picked,
   queueSettings,
@@ -616,18 +618,25 @@ export async function reportedQuestion(
   const [reported] = await db()
     .select({ id: activity.id })
     .from(activity)
+    .leftJoin(callApprovals, eq(callApprovals.id, activity.approvalId))
     .where(
       and(
         eq(activity.userId, userId),
         eq(activity.tool, "tasks_report"),
         or(
           isNull(activity.errorCode),
-          inArray(activity.errorCode, [
-            "approval_required",
-            "unfinished",
-            "upstream",
-            "internal",
-          ]),
+          inArray(activity.errorCode, ["unfinished", "upstream", "internal"]),
+          and(
+            eq(activity.errorCode, "approval_required"),
+            or(
+              isNull(callApprovals.status),
+              notInArray(callApprovals.status, [
+                "denied",
+                "expired",
+                "cancelled",
+              ]),
+            ),
+          ),
         ),
         since && gte(activity.createdAt, since),
         sql`${activity.input}->>'run' = ${id}`,

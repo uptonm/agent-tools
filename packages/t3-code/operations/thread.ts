@@ -8,6 +8,18 @@ import { readUsedUp } from "./usage";
 const MESSAGES = 20;
 /** The most that T3 Code gives of one message. */
 const MAX_LETTERS = 20_000;
+/** Additional page and text reads for one observation, even for a very long turn. */
+const HISTORY_READS = 16;
+
+const itemSchema = z.object({
+  type: z.string(),
+  text: z.string().nullable(),
+  textTruncated: z.boolean(),
+  runId: z.string().nullish(),
+  itemId: z.string().optional(),
+  nextTextOffset: z.number().int().nonnegative().nullish(),
+});
+type Item = z.infer<typeof itemSchema>;
 
 const threadSchema = z.object({
   thread: z.object({
@@ -19,15 +31,9 @@ const threadSchema = z.object({
       .array(z.object({ watching: z.boolean().optional() }))
       .nullish(),
   }),
-  items: z.array(
-    z.object({
-      type: z.string(),
-      text: z.string().nullable(),
-      textTruncated: z.boolean(),
-      runId: z.string().nullable().optional(),
-    }),
-  ),
+  items: z.array(itemSchema),
   hasMore: z.boolean().optional(),
+  earlierPosition: z.number().int().nonnegative().nullish(),
 });
 
 type State = "works" | "done" | "failed" | "stopped";
@@ -68,33 +74,103 @@ export interface Thread {
 const isGone = (error: unknown) =>
   error instanceof ToolError && error.code === "not_found";
 
-const wordsOf = (item: { text: string | null; textTruncated: boolean }) =>
+const wordsOf = (item: Item) =>
   `${item.text ?? ""}${item.textTruncated ? " […]" : ""}`;
 
-/** Keeps all of the completed turn's words, and flags an incomplete view of it. */
-function earlierInTurn(
-  items: z.infer<typeof threadSchema>["items"],
-  turn: string,
-  hasMore: boolean,
-) {
-  const first = items.findIndex(({ runId }) => runId === turn);
-  const previous = items
-    .slice(0, first)
-    .findLastIndex(({ runId }) => runId != null && runId !== turn);
-  const earlier = items
+const lastAssistant = (items: readonly Item[]) =>
+  items.findLastIndex(
+    ({ type, text, textTruncated }) =>
+      type === "assistant_message" && (text || textTruncated),
+  );
+
+/** The last turn with words can be earlier than the latest turn. */
+function earlierInTurn(items: readonly Item[], latest: string | null) {
+  const last = lastAssistant(items);
+  const source =
+    items[last]?.runId ??
+    items.slice(0, last + 1).findLast(({ runId }) => runId)?.runId ??
+    latest;
+  const first = source ? items.findIndex(({ runId }) => runId === source) : -1;
+  const previous =
+    first < 0
+      ? -1
+      : items
+          .slice(0, first)
+          .findLastIndex(({ runId }) => runId != null && runId !== source);
+  const messages = items
     .slice(previous + 1)
     .filter(
       ({ type, runId }) =>
-        type === "assistant_message" && (runId === turn || !runId),
-    )
-    .slice(0, -1);
+        type === "assistant_message" && (!source || !runId || runId === source),
+    );
+  return { messages, foundStart: previous >= 0 && last >= 0 };
+}
+
+type Page = z.infer<typeof threadSchema>;
+
+async function completedTurn(
+  first: Page,
+  readMore: (input: Record<string, unknown>) => Promise<Page | undefined>,
+) {
+  const { latestRunId } = first.thread;
+  let page = first;
+  let items = first.items;
+  let group = earlierInTurn(items, latestRunId);
+  let before: number | undefined;
+  let incomplete = false;
+  while (
+    !group.foundStart &&
+    (page.earlierPosition != null ||
+      (page.hasMore ?? page.items.length >= MESSAGES))
+  ) {
+    const cursor = page.earlierPosition;
+    if (cursor == null || (before !== undefined && cursor >= before)) {
+      incomplete = true;
+      break;
+    }
+    const older = await readMore({ beforePosition: cursor });
+    if (!older || older.items.length === 0) {
+      incomplete = true;
+      break;
+    }
+    before = cursor;
+    page = older;
+    items = [...older.items, ...items];
+    group = earlierInTurn(items, latestRunId);
+  }
+
+  incomplete ||= items
+    .slice(lastAssistant(items) + 1)
+    .some(({ type, text }) => type === "assistant_message" && text === null);
+  const messages: Item[] = [];
+  for (const item of group.messages) {
+    let fragment = item;
+    let text = item.text ?? "";
+    let previousOffset = 0;
+    while (item.itemId && fragment.textTruncated) {
+      const offset = fragment.nextTextOffset;
+      if (offset == null || offset <= previousOffset) break;
+      const read = await readMore({ itemId: item.itemId, textOffset: offset });
+      const next = read?.items.find(({ itemId }) => itemId === item.itemId);
+      if (!next?.text) break;
+      previousOffset = offset;
+      text += next.text;
+      fragment = next;
+    }
+    incomplete ||= !item.runId || item.text === null || fragment.textTruncated;
+    if (text || fragment.textTruncated) {
+      messages.push({ ...item, text, textTruncated: fragment.textTruncated });
+    }
+  }
+  const last = messages.at(-1);
+  const earlier = messages.slice(0, -1);
   return {
+    ...(last && {
+      lastMessage: wordsOf(last),
+      ...(last.runId && { messageTurn: last.runId }),
+    }),
     ...(earlier.length > 0 && { earlierMessages: earlier.map(wordsOf) }),
-    ...(((previous < 0 && hasMore) ||
-      earlier.some(
-        ({ runId, text, textTruncated }) =>
-          !runId || text === null || textTruncated,
-      )) && { messageTruncated: true }),
+    ...(incomplete && { messageTruncated: true }),
   };
 }
 
@@ -114,9 +190,7 @@ export async function readThread(
     });
   if (!read) return { state: "gone" };
   const { thread, items } = read;
-  const last = items.findLast(
-    ({ type, text }) => type === "assistant_message" && text,
-  );
+  const last = items[lastAssistant(items)];
   const said = last && {
     lastMessage: wordsOf(last),
     ...(last.runId && { messageTurn: last.runId }),
@@ -126,22 +200,17 @@ export async function readThread(
   const state = Object.hasOwn(STATES, thread.status) && STATES[thread.status];
   if (!state) throw unexpected();
   const turn = thread.latestRunId;
-  const earlier =
-    state === "done" && turn && last?.runId === turn
-      ? earlierInTurn(
-          items.slice(0, items.lastIndexOf(last) + 1),
-          turn,
-          read.hasMore ?? items.length >= MESSAGES,
+  let reads = HISTORY_READS;
+  const messages =
+    state === "done"
+      ? await completedTurn(read, (more) =>
+          reads-- > 0
+            ? client
+                .look("t3_thread_read", { ...input, ...more }, threadSchema)
+                .catch(() => undefined)
+            : Promise.resolve(undefined),
         )
-      : undefined;
-  const hasMissingEnd =
-    state === "done" &&
-    items
-      .slice(last ? items.lastIndexOf(last) + 1 : 0)
-      .some(
-        ({ type, runId }) =>
-          type === "assistant_message" && (runId === turn || !runId),
-      );
+      : said;
   // Asked only then, because the reason isn't among the messages.
   const usedUp =
     state === "failed" && thread.latestRunId
@@ -151,9 +220,7 @@ export async function readThread(
     ? { state: "out-of-usage", ...usedUp, ...said }
     : {
         state,
-        ...said,
-        ...earlier,
-        ...(hasMissingEnd && { messageTruncated: true }),
+        ...messages,
         ...(turn && { turn }),
         ...(thread.pullRequests?.some(({ watching }) => watching) && {
           isWatching: true,

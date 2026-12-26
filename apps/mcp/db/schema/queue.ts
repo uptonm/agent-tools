@@ -90,7 +90,7 @@ export type Stops =
   | ("only yours" | "no revert" | "not known");
 
 /** What the queue knows about the worker's turn, independently of its words. */
-export type WorkerTurn =
+export type WorkerTurn = (
   | { readonly kind: "question" | "unreported" }
   | {
       readonly kind:
@@ -101,12 +101,14 @@ export type WorkerTurn =
         | "reminded";
       readonly id: string;
       readonly approvalId?: string;
+      readonly retryTurn?: string;
     }
   | {
       readonly kind: "answer";
       readonly id: string;
       readonly approvalId: string;
-    };
+    }
+) & { readonly heard?: string };
 
 /** One try of one worker at one task, or one read of that try's pull request. */
 export const runs = pgTable(
