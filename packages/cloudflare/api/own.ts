@@ -6,11 +6,15 @@ import { isAtOrUnder, plainName } from "../operations/names";
 import { guardOwnTunnel } from "../operations/own";
 
 const DNS = /^(\/zones\/[^/]+)\/dns_records(?:\/(.+))?$/;
+const ZONE = /^(\/zones\/[^/]+)(?:\/|$)/;
+const SITE_DOMAIN =
+  /^\/accounts\/[^/]+\/(?:workers\/domains|pages\/projects\/[^/]+\/domains)(?:\/|$)/;
 const CLOUDFLARED = /^(\/accounts\/[^/]+\/cfd_tunnel\/([^/]+))(?:\/|$)/;
 const TUNNEL =
   /^\/accounts\/[^/]+\/(?:zerotrust\/routes\/hostname|(?:cfd_tunnel|warp_connector|warp)\/[^/]+\/(?:configurations|hostnames))(?:\/|$)/;
 const HOST_RESOURCE =
   /\/(?:configurations|hostnames\/[^/]+|routes\/hostname\/[^/]+)$/;
+const WORKER_DOMAIN = /\/workers\/domains\/[^/]+$/;
 
 const hostOf = (value: string) => {
   const trimmed = value.trim();
@@ -126,7 +130,11 @@ export async function own(
   const dns = DNS.exec(path);
   const cloudflared = CLOUDFLARED.exec(path);
   const tunnelAddress = TUNNEL.test(path);
-  if (!dns && !tunnelAddress && !cloudflared) return false;
+  const changes = method !== "GET" && method !== "HEAD";
+  const zonePath = changes && !dns ? ZONE.exec(path)?.[1] : undefined;
+  const siteDomain = changes && SITE_DOMAIN.test(path);
+  if (!dns && !tunnelAddress && !cloudflared && !zonePath && !siteDomain)
+    return false;
   if (!context.ownHosts) return true;
   try {
     const hosts = (await context.ownHosts()).map(plainName);
@@ -134,7 +142,13 @@ export async function own(
       hosts.some((host) => texts.some((text) => covers(text, host)));
     const texts = textsOf(request);
     if (hits(texts)) return true;
-    if (method === "GET" || method === "HEAD") return false;
+    if (!changes) return false;
+
+    if (zonePath) {
+      const { client } = await connect(context);
+      const { name } = await client.get(zonePath, named);
+      return hits([name]);
+    }
 
     if (cloudflared) {
       const [, tunnelPath, id] = cloudflared;
@@ -158,7 +172,7 @@ export async function own(
 
     const lookups = dns
       ? dnsLookups(dns, body, texts)
-      : HOST_RESOURCE.test(path)
+      : HOST_RESOURCE.test(path) || WORKER_DOMAIN.test(path)
         ? [
             [
               path,

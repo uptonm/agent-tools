@@ -18,11 +18,6 @@ export const config: ApiConfig = {
     },
     {
       method: "GET",
-      path: "/analytics/sql",
-      reason: "Runs any SQL the caller sends.",
-    },
-    {
-      method: "GET",
       path: "/accounts/{account_id}/analytics/sql",
       reason: "Runs any SQL the caller sends.",
     },
@@ -82,11 +77,6 @@ export const config: ApiConfig = {
       method: "GET",
       path: "/accounts/{account_id}/workflows/concurrency/{key_id}",
       reason: "One concurrency limit, not a key.",
-    },
-    {
-      method: "GET",
-      path: "/billing/rate_plans/{public_key}",
-      reason: "A public plan id, not a secret.",
     },
     {
       method: "GET",
@@ -189,11 +179,6 @@ export const config: ApiConfig = {
       method: "POST",
       path: "/accounts/{account_id}/queues/{queue_id}/messages/preview",
       reason: "Shows messages without taking them.",
-    },
-    {
-      method: "POST",
-      path: "/radar/datasets/download",
-      reason: "Gets a download address.",
     },
     {
       method: "POST",

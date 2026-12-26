@@ -318,15 +318,15 @@ test("Cloudflare keeps the fixed account and zone SQL routes", () => {
   );
 });
 
-test("Cloudflare leaves out dotted templates and keeps fixed Radar dimensions", () => {
+test("Cloudflare leaves out dotted templates and accountless Radar routes", () => {
   for (const path of [
     "/accounts/{account_id}/magic/connectors/{connector_id}/telemetry/events/{event_t}.{event_n}",
     "/accounts/{account_id}/urlscanner/v2/screenshots/{scan_id}.png",
     "/radar/ai/inference/summary/{dimension}",
+    "/radar/ai/inference/summary/model",
   ]) {
     expect(generated.api.leftOut).toContainEqual({ method: "GET", path });
   }
-  expect(callFor("/radar/ai/inference/summary/model").effect).toBe("read");
 });
 
 test("Cloudflare sends a changing GET only once when the service fails", async () => {
@@ -352,6 +352,54 @@ test("Cloudflare sends a changing GET only once when the service fails", async (
   }
 });
 
+test("Cloudflare holds accountless, sign-in, credential and unsafe body routes", () => {
+  const held: [ApiCall["method"], string][] = [
+    ["GET", "/ips"],
+    ["PUT", "/accounts/{account_id}"],
+    ["PUT", "/zones/{zone_id}/access/apps/{app_id}"],
+    ["POST", "/accounts/{account_id}/access/identity_providers"],
+    ["POST", "/accounts/{account_id}/access/apps/{app_id}/policies"],
+    ["GET", "/accounts/{account_id}/cfd_tunnel/{tunnel_id}/token"],
+    ["POST", "/accounts/{account_id}/r2/temp-access-credentials"],
+    ["POST", "/accounts/{account_id}/alerting/v3/destinations/webhooks"],
+    ["POST", "/accounts/{account_id}/hyperdrive/configs"],
+  ];
+  for (const [method, path] of held)
+    expect(generated.api.leftOut).toContainEqual({ method, path });
+  expect(
+    callFor("/accounts/{account_id}/email-security/investigate").group,
+  ).toBe("cloudflare/mail");
+});
+
+test("zone and Worker domain updates look up the current address", async () => {
+  const original = globalThis.fetch;
+  const seen: string[] = [];
+  const zone = `/zones/${idOf("example.com")}`;
+  const domain = `/accounts/${ACCOUNT.id}/workers/domains/domain1`;
+  globalThis.fetch = Object.assign(
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      seen.push(`${init?.method ?? "GET"} ${url.pathname}`);
+      return Response.json({
+        success: true,
+        result: { name: "example.com", hostname: OWN },
+      });
+    },
+    original,
+  );
+  try {
+    expect(await own(request(zone, { paused: true }), context([OWN]))).toBe(
+      true,
+    );
+    expect(
+      await own({ ...request(domain), method: "DELETE" }, context([OWN])),
+    ).toBe(true);
+    expect(seen).toEqual([`GET /client/v4${zone}`, `GET /client/v4${domain}`]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("Cloudflare API access, settings, search and a filtered answer through MCP", async () => {
   const stack = await startInProcess();
   const original = globalThis.fetch;
@@ -365,11 +413,11 @@ test("Cloudflare API access, settings, search and a filtered answer through MCP"
       );
       expect(init?.redirect).toBe("manual");
       sends++;
-      if (url.pathname === "/client/v4/ips")
+      if (url.pathname === `/client/v4/accounts/${ACCOUNT.id}`)
         return Response.json({
           success: true,
           result: {
-            ipv4_cidrs: ["192.0.2.0/24"],
+            name: ACCOUNT.name,
             privateKey: "fixture-only-private",
             signed_url: "https://download.example.test/fixture-only-signed",
             note: TOKEN,
@@ -410,11 +458,14 @@ test("Cloudflare API access, settings, search and a filtered answer through MCP"
       if (!agent) throw new Error("Expected the test agent.");
       return agent;
     };
-    const ips = callFor("/ips");
-    expect((await callAs(await caller(), ips.name, {})).isError).toBe(true);
-    expect((await callTool(await caller(), "mcp", ips.name, {})).ok).toBe(
-      false,
+    const account = callFor("/accounts/{account_id}");
+    const input = { account_id: ACCOUNT.id };
+    expect((await callAs(await caller(), account.name, input)).isError).toBe(
+      true,
     );
+    expect(
+      (await callTool(await caller(), "mcp", account.name, input)).ok,
+    ).toBe(false);
     expect(sends).toBe(0);
 
     const allowed = change(
@@ -438,25 +489,27 @@ test("Cloudflare API access, settings, search and a filtered answer through MCP"
       const names = (await mcp.listTools()).tools.map(({ name }) => name);
       expect(names).toContain("find_tools");
       expect(names).toContain("call_tool");
-      expect(names).not.toContain(ips.name);
+      expect(names).not.toContain(account.name);
       const found = await mcp.callTool({
         name: "find_tools",
-        arguments: { query: ips.name },
+        arguments: { query: account.name },
       });
-      expect(JSON.stringify(found.content)).toContain(ips.name);
+      expect(JSON.stringify(found.content)).toContain(account.name);
     } finally {
       await mcp.close();
     }
     const success = await callAs(await caller(), "call_tool", {
-      name: ips.name,
-      input: {},
+      name: account.name,
+      input,
     });
     expect(success.isError).not.toBe(true);
-    expect(success.text).toContain("192.0.2.0/24");
+    expect(success.text).toContain(ACCOUNT.name);
     expect(success.text).not.toContain("fixture-only-private");
     expect(success.text).not.toContain("fixture-only-signed");
     expect(success.text).not.toContain(TOKEN);
-    expect((await callTool(await caller(), "mcp", ips.name, {})).ok).toBe(true);
+    expect(
+      (await callTool(await caller(), "mcp", account.name, input)).ok,
+    ).toBe(true);
   } finally {
     globalThis.fetch = original;
     delete process.env.CLOUDFLARE_CLIENT_ID;

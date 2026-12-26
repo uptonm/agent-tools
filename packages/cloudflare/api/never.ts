@@ -1,4 +1,5 @@
 import type { ApiConfig } from "@agent-tools/internal/api";
+import bodySecrets from "./body-secrets.json";
 
 const partsOf = (path: string) => path.split("/").filter(Boolean);
 
@@ -12,15 +13,40 @@ const hasDistinctZoneCall = new Set([
   "POST custom_ns",
 ]);
 
-const repeatedRadarDimensions = new Set([
-  "ai/inference",
-  "attacks/layer3",
-  "email/routing",
-  "email/security",
+// Hold schema-audited bodies until the shared approval view can redact nested inputs.
+const credentialBodyRoutes = new Set(bodySecrets);
+const credentialResources = new Set([
+  "api_tokens",
+  "basic-auth-credentials",
+  "client-secret",
+  "client_certificates",
+  "credential",
+  "credential_sets",
+  "credentials",
+  "deploy_hooks",
+  "direct_upload",
+  "idp_federation_grants",
+  "invites",
+  "preview_tokens",
+  "psk",
+  "psk_generate",
+  "rotate_keys",
+  "rotate_secret",
+  "secrets",
+  "secrets-bulk",
+  "service_tokens",
+  "signing_keys",
+  "temp-access-credentials",
+  "token",
+  "tokens",
+  "turn_keys",
 ]);
 
 export const never: ApiConfig["never"] = ({ method, path }) => {
   const parts = partsOf(path);
+  const [scope, id, area, subarea] = parts;
+  const readMethod = method === "GET" || method === "HEAD";
+  const canGiveAccess = !readMethod && method !== "DELETE";
   if (parts[0] === "user" && parts[1] === "tokens")
     return "A key to the whole account";
   if (parts[0] === "accounts" && parts[2] === "tokens")
@@ -54,6 +80,51 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
     )
   )
     return "Creates a token for a workflow WebSocket";
+  if (parts.some((part) => part === "webhook" || part === "webhooks"))
+    return "Could expose or register a webhook address";
+  if (
+    !readMethod &&
+    ((scope === "user" && (!id || id === "organizations")) ||
+      (scope === "accounts" && id && (!area || area === "settings")) ||
+      (area === "access" &&
+        !["tags", "policy-tests"].includes(subarea ?? "") &&
+        !path.endsWith("/custom_pages/validate")))
+  )
+    return "Can change how people sign in or reach protected applications";
+  if (
+    canGiveAccess &&
+    (parts.some((part) => credentialResources.has(part)) ||
+      (scope === "accounts" && area === "members" && method === "POST") ||
+      (scope === "accounts" &&
+        area === "ai-gateway" &&
+        parts.includes("provider_configs")) ||
+      /^\/accounts\/[^/]+\/containers\/registries(?:\/|$)/.test(path) ||
+      (scope === "accounts" &&
+        ["cfd_tunnel", "warp_connector"].includes(area ?? "") &&
+        (!subarea || parts.length === 4 || parts.at(-1) === "management")) ||
+      /^\/accounts\/[^/]+\/(?:stream|media|images\/v1)\/keys(?:\/|$)/.test(
+        path,
+      ) ||
+      /^\/accounts\/[^/]+\/(?:stream|media)\/live_inputs(?:\/|$)/.test(path) ||
+      /\/(?:alerting\/v3\/destinations\/pagerduty\/connect|gateway\/audit_ssh_settings|firewall\/payload_logging\/key|token_validation\/config)(?:\/|$)/.test(
+        path,
+      ) ||
+      /^\/accounts\/[^/]+\/realtime\/kit\/[^/]+\/meetings\/[^/]+\/participants(?:\/|$)/.test(
+        path,
+      ))
+  )
+    return "Can issue or register a credential or invitation";
+  if (
+    readMethod &&
+    (/^\/accounts\/[^/]+\/(?:cfd_tunnel|warp_connector)\/[^/]+\/(?:management|token)(?:\/|$)/.test(
+      path,
+    ) ||
+      (area === "access" &&
+        ["identity_providers", "service_tokens"].includes(subarea ?? "")))
+  )
+    return "The service may return a sign-in credential";
+  if (credentialBodyRoutes.has(`${method} ${path}`))
+    return "The request body can contain fields that need secret redaction";
   // The shared generator infers Reads for these actions and has no POST Write override.
   if (method === "POST") {
     if (/^\/accounts\/[^/]+\/d1\/database\/[^/]+\/export$/.test(path))
@@ -73,14 +144,15 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
   )
     return "Already described as separate account and zone calls";
   if (method === "GET") {
-    const radar =
-      /^\/radar\/(.+)\/(?:summary|timeseries_groups)\/\{dimension\}$/.exec(
-        path,
-      );
-    if (radar?.[1] && repeatedRadarDimensions.has(radar[1]))
-      return "Already described as a fixed route for each dimension";
     if (parts.some((part) => /\}\./.test(part)))
       return "The shared runner cannot fill this dotted path template";
   }
+  // The provider scopes these paths to the account, zone, or bearer-token user.
+  const scoped =
+    scope === "user" ||
+    ((scope === "accounts" || scope === "zones") && (id || readMethod)) ||
+    (scope === "{account_or_zone}" && id);
+  if (!scoped)
+    return "The route has no proof of a connected Cloudflare account";
   return undefined;
 };

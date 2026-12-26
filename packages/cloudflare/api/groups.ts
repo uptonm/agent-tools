@@ -63,7 +63,7 @@ export const groups: readonly ApiGroup[] = [
   },
   {
     name: "cloudflare/mail",
-    label: "Mail",
+    label: "Mail and message content",
     careful: "Changes where mail goes",
     mostIs: "ask",
     note: "No Allow here. These calls include rules that decide where mail goes.",
@@ -93,7 +93,7 @@ export const groups: readonly ApiGroup[] = [
   },
   {
     name: "cloudflare/logs",
-    label: "Numbers and logs of visits",
+    label: "Traffic, logs and analytics queries",
     mostIs: "ask",
     note: "No Allow here. These calls include rules that decide what is logged.",
   },
@@ -377,8 +377,8 @@ export const group: ApiConfig["group"] = ({ path }) => {
   if (CERT.has(area)) return "cloudflare/certificates";
   if (PROT.has(area)) return "cloudflare/protection";
   if (area === "challenges") return "cloudflare/turnstile";
+  if (area === "email" || area === "email-security") return "cloudflare/mail";
   if (DEV.has(area)) return "cloudflare/devices";
-  if (area === "email") return "cloudflare/mail";
   if (WORK.has(area)) return "cloudflare/workers";
   if (area === "pages" || parts[0] === "pages") return "cloudflare/pages";
   if (STORE.has(area)) return "cloudflare/storage";
