@@ -17,7 +17,7 @@ import {
   waysOn,
 } from "./clients";
 import { appsOfCases, CONNECTOR_CASES } from "./connector-cases";
-import { EVERY_TOOL } from "./every-part";
+import { MACHINE_TOOLS } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -99,13 +99,13 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect(JSON.parse(mcp.text)).toEqual(output);
   const hintsOf = (name: string) =>
     mcp.tools.find((tool) => tool.name === name)?.annotations;
-  // Every tool but those of the services that this server has no app for,
-  // and then those of Agent Tools itself.
+  // Every machine tool from the services available on this deployment.
   expect(mcp.tools.map(({ name }) => name)).toEqual(
-    EVERY_TOOL.map(({ name }) => name).filter(
+    MACHINE_TOOLS.map(({ name }) => name).filter(
       (name) => !/^(google|github|cloudflare)_/.test(name),
     ),
   );
+  expect(hintsOf("artifacts_provision_r2")).toBeUndefined();
   expect(hintsOf("linear_list_my_issues")).toEqual({
     readOnlyHint: true,
     destructiveHint: false,
