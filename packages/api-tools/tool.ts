@@ -32,7 +32,7 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
   const def = {
     name: call.name as Parameters<typeof defineTool>[0]["name"],
     title: call.title,
-    description: call.description || call.title,
+    description: `From ${label}'s API description: ${call.description || call.title}`,
     input,
     secretInputs,
     privateInputs: call.inputs
@@ -50,12 +50,12 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
   function requestText(raw: unknown) {
     tool.check(raw);
     const values = tool.clean(raw);
-    const { path, query } = requestOf(api, call, values);
+    const { path, query, body } = requestOf(api, call, values);
     // Use the same filter as the answer, including path and query secrets.
     const redactions = redactionsFor(api, call, values);
     const params = query.toString();
     return hideApiText(
-      `${call.method} ${path}${params ? `?${params}` : ""}`,
+      `${call.method} ${path}${params ? `?${params}` : ""}${body ? `\n${body}` : ""}`,
       redactions,
     );
   }
@@ -88,7 +88,12 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
         method: "GET",
         headers: call.before.headers,
       };
-      const parsed = schemaOf(current.inputs).safeParse(values);
+      const pathOnly = Object.fromEntries(
+        current.inputs
+          .filter(({ at }) => at === "path")
+          .map(({ name }) => [name, values[name]]),
+      );
+      const parsed = schemaOf(current.inputs).safeParse(pathOnly);
       if (!parsed.success)
         return {
           action: action(),

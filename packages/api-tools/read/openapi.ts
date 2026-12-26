@@ -17,6 +17,24 @@ const list = (value: unknown): readonly unknown[] =>
   Array.isArray(value) ? value : [];
 const strings = (value: unknown): string[] =>
   list(value).filter((each): each is string => typeof each === "string");
+/** Markdown and HTML from a description, as the words a person reads. */
+export const plainText = (value: string) =>
+  value
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(
+      /<\/?(?:p|a|b|i|em|strong|code|ul|ol|li|h[1-6]|div)(?:\s[^>]*)?>/gi,
+      "",
+    )
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(
+      /(^|[^A-Za-z0-9])_((?:[A-Za-z0-9]+_)*[A-Za-z0-9]+)_(?![A-Za-z0-9])/g,
+      "$1$2",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
 const text = (value: unknown): string =>
   typeof value === "string" ? value : "";
 const number = (value: unknown): number | undefined =>
@@ -144,7 +162,7 @@ function inputOf(
     at,
     type,
     required,
-    description: description || text(schema.description),
+    description: plainText(description || text(schema.description)),
     secret: isSecretName(name) || marked(schema),
     ...(choices.length > 0 && { choices }),
     ...(type === "array" &&
@@ -332,8 +350,8 @@ export function readOpenApi(
             method,
             path,
             id: text(op.operationId) || `${method} ${path}`,
-            summary: text(op.summary),
-            description: text(op.description),
+            summary: plainText(text(op.summary)),
+            description: plainText(text(op.description)),
             tags: strings(op.tags),
             ...body,
             inputs: separateInputs([...params.inputs, ...body.inputs]),

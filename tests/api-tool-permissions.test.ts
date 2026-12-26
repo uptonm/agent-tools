@@ -7,6 +7,7 @@ import {
   change,
   mayAlwaysAllow,
   NOTHING,
+  offersAlwaysAllow,
   type Permissions,
 } from "../apps/mcp/access/permissions";
 import { firstPresets, standard } from "../apps/mcp/access/presets";
@@ -273,6 +274,8 @@ test("a group without Allow reads a saved Allow as Ask", () => {
   expect(mayHear(agent(groupAllow), testBox, capped)).toBe(false);
   expect(mayAlwaysAllow(capped)).toBe(false);
   expect(mayAlwaysAllow(api)).toBe(true);
+  expect(offersAlwaysAllow("ask", capped)).toBe(false);
+  expect(offersAlwaysAllow("ask", api)).toBe(true);
 });
 
 test("the Standard preset cannot turn on a startOnAsk tool that starts Off", () => {

@@ -5,6 +5,10 @@ import {
   groupsFor,
   toolsFor,
 } from "../apps/mcp/app/(modules)/agents/api-tools/model";
+import {
+  ASK_MOST,
+  NO_ALLOW,
+} from "../apps/mcp/app/(modules)/agents/permission-words";
 
 const call = (
   index: number,
@@ -31,6 +35,7 @@ const call = (
 const groups = Array.from({ length: 36 }, (_, index) => ({
   name: `spotify/g${index}`,
   label: `Group ${index}`,
+  ...(index === 0 && { mostIs: "ask" as const }),
 }));
 
 const loaded = {
@@ -76,4 +81,16 @@ test("new calls in a group that is on stay off until the owner turns them on", (
     "spotify_api_tool_2",
   ]);
   expect(group?.keepOff).toBe(false);
+});
+
+test("a group without Allow shows Ask where Allow was saved, and no Allow choice", () => {
+  const permissions = change(NOTHING, {
+    group: "spotify/g0",
+    setting: { reads: "allow", writes: "allow", upTo: 2 },
+  });
+  const [group] = groupsFor(loaded, permissions);
+  expect(group?.chosen.reads).toBe("ask");
+  expect(group?.chosen.writes).toBe("ask");
+  expect(ASK_MOST.map(({ value }) => value)).toEqual(["off", "ask"]);
+  expect(NO_ALLOW).toContain("No Allow here");
 });
