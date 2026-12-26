@@ -203,7 +203,10 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
     ({ type }) => input.view === "activity" || MESSAGES.includes(type),
   );
   const all = seen.map(({ type, text, run = "run-1", at = AT }, position) => {
-    const isCut = text.length > Number(maxCharsPerItem);
+    const textOffset =
+      input.itemId === `item-${position}` ? Number(input.textOffset ?? 0) : 0;
+    const end = textOffset + Number(maxCharsPerItem);
+    const isCut = text.length > end;
     return {
       ...{ position, visibility: "local", sourceThreadId: id },
       itemId: `item-${position}`,
@@ -212,9 +215,9 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
       createdBy: type === "user_message" ? "user" : "agent",
       creationSource: "web",
       ...{ type, status: "completed", title: null },
-      text: text.slice(0, Number(maxCharsPerItem)),
+      text: text.slice(textOffset, end),
       textTruncated: isCut,
-      ...(isCut && { nextTextOffset: Number(maxCharsPerItem) }),
+      ...(isCut && { nextTextOffset: end }),
       updatedAt: at,
     };
   });
@@ -245,7 +248,11 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
         ...{ createdAt: AT, updatedAt: AT },
       },
       recentRuns: [],
-      items: all.slice(-Number(limit)),
+      items: input.itemId
+        ? all.filter(({ itemId }) => itemId === input.itemId)
+        : input.afterPosition !== undefined
+          ? all.slice(Number(input.afterPosition) + 1).slice(0, Number(limit))
+          : all.slice(-Number(limit)),
       nextPosition: null,
       hasMore: false,
       earlierPosition: null,

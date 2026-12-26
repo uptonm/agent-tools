@@ -279,6 +279,34 @@ test("a failed links read is different from a server that does not support links
   expect(usedFor("t3_thread_launch")).toEqual([]);
 });
 
+test("a configured model can be found when the default list omits it", async () => {
+  let looks = 0;
+  answerWith(["orchestrator_capabilities"], () =>
+    Response.json({
+      result: {
+        structuredContent: {
+          runtimeMode: "auto",
+          providers: [
+            {
+              providerInstanceId: "claudeAgent-workers",
+              models: [{ id: (++looks === 1 ? OPUS : HAIKU).split("/")[1] }],
+              constraints: [],
+            },
+          ],
+        },
+      },
+    }),
+  );
+  const offered = await signedIn().models([
+    OPUS,
+    HAIKU,
+    HAIKU,
+    "missing/model",
+  ]);
+  expect(offered.map(({ id }) => id)).toEqual([OPUS, HAIKU]);
+  expect(looks).toBe(2);
+});
+
 // Starting one.
 
 test("starts a thread with exactly the text, the model and what the sign-in allows", async () => {
@@ -488,9 +516,101 @@ test("finds a lost start also with a new sign-in, which T3 Code itself wouldn't"
   expect(await errorOf(signedIn().start(job))).toBe(NOT_SURE);
   fake.state.losesAnswers = false;
   const [thread] = started();
+  expect(await signedIn().find(job)).toBe(on(thread?.id ?? ""));
   expect(await signedIn().start(job)).toBe(on(thread?.id ?? ""));
   expect(started()).toHaveLength(1);
   expect(usedFor("t3_thread_launch")).toHaveLength(1);
+});
+
+test("looking for an absent launch does not create a thread", async () => {
+  expect(await signedIn().find(JOB)).toBeUndefined();
+  expect(started()).toEqual([]);
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
+test("dispatch can refuse a prepared T3 launch before it creates a thread", async () => {
+  const workers = signedIn();
+  const error = await errorOf(
+    workers.start(JOB, async () => {
+      expect(usedFor("orchestrator_capabilities").length).toBeGreaterThan(0);
+      throw new ToolError("not_allowed", "The reservation was released.");
+    }),
+  );
+  expect(error).toBe("not_allowed: The reservation was released.");
+  expect(started()).toEqual([]);
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
+test("two prepared sends on different sign-ins recover one launch after a lost reply", async () => {
+  const firstClient = signedIn();
+  const secondClient = signedIn();
+  const prepare = () => ({
+    ready: Promise.withResolvers<void>(),
+    go: Promise.withResolvers<void>(),
+  });
+  const first = prepare();
+  const second = prepare();
+  const dispatch =
+    ({ ready, go }: ReturnType<typeof prepare>) =>
+    async (launch: () => Promise<string>) => {
+      ready.resolve();
+      await go.promise;
+      return launch();
+    };
+  const initial = errorOf(firstClient.start(JOB, dispatch(first)));
+  const waiting = errorOf(secondClient.start(JOB, dispatch(second)));
+  try {
+    await Promise.all([first.ready.promise, second.ready.promise]);
+    expect(started()).toEqual([]);
+    expect(usedFor("t3_thread_list")).toHaveLength(2);
+    fake.state.losesAnswers = true;
+    first.go.resolve();
+    expect(await initial).toBe(NOT_SURE);
+    fake.state.losesAnswers = false;
+    second.go.resolve();
+    expect(await waiting).toStartWith("upstream: A thread may already exist");
+  } finally {
+    first.go.resolve();
+    second.go.resolve();
+    await Promise.allSettled([initial, waiting]);
+  }
+  const [thread] = started();
+  expect(await secondClient.start(JOB)).toBe(on(thread?.id ?? ""));
+  expect(started()).toHaveLength(1);
+  expect(thread?.status).toBe("running");
+  expect(usedFor("t3_thread_launch")).toHaveLength(1);
+});
+
+test("recovery refuses duplicate titles and the wrong model or launch message", async () => {
+  const workers = signedIn();
+  await workers.start(JOB);
+  const [thread] = started();
+  if (!thread) throw new Error("No worker started.");
+  const other = { ...thread, id: "another-launch" };
+  fake.state.threads.push(other);
+  expect(await errorOf(workers.find(JOB))).toStartWith(
+    "upstream: More than one",
+  );
+  fake.state.threads.pop();
+  expect(await errorOf(workers.find({ ...JOB, model: OPUS }))).toStartWith(
+    "upstream:",
+  );
+  expect(
+    await errorOf(workers.find({ ...JOB, text: `${TEXT}\n\nOther work.` })),
+  ).toStartWith("upstream:");
+  expect(await workers.find(JOB)).toBe(on(thread.id));
+  expect(usedFor("t3_thread_launch")).toHaveLength(1);
+  expect(usedFor("t3_thread_interrupt")).toEqual([]);
+});
+
+test("a recovery checks the rest of a long launch message", async () => {
+  const workers = signedIn();
+  const job = { ...JOB, text: `${TEXT}\n\n${"long ".repeat(4_100)}end` };
+  const worker = await workers.start(job);
+  expect(await workers.find(job)).toBe(worker);
+  expect(
+    await errorOf(workers.find({ ...job, text: `${job.text}!` })),
+  ).toStartWith("upstream:");
 });
 
 test("a start that never arrived can be sent again", async () => {

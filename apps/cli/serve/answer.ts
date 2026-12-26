@@ -12,6 +12,7 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
+import { readUsageHistory } from "@agent-tools/t3-code/usage-history";
 import { lookAt, type Search } from "./search";
 
 /** The keys that came with a request, for its own user and service only. */
@@ -63,6 +64,15 @@ export async function answer(
 ): Promise<{ known: boolean; result: ToolResult }> {
   if (ask.kind === "hello") {
     return { known: true, result: { ok: true, output: null } };
+  }
+  if (ask.kind === "t3-usage-history") {
+    return {
+      known: true,
+      result: await attempt(
+        () => readUsageHistory(ask.address, ask.days),
+        logUnexpected,
+      ),
+    };
   }
   const connector = servedConnectors.find(
     ({ service }) => service === ask.service,

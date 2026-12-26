@@ -641,10 +641,10 @@ ExecCondition=/usr/bin/test "${REMOTE_ADDR}" = <CLIENT_IP>
 ExecStart=/usr/bin/python3 /usr/local/libexec/agent-tools-t3-usage.py /absolute/path/to/t3
 StateDirectory=agent-tools-t3-usage
 StateDirectoryMode=0700
-StandardInput=null
+StandardInput=socket
 StandardOutput=socket
 StandardError=null
-RuntimeMaxSec=20s
+RuntimeMaxSec=38s
 NoNewPrivileges=yes
 ```
 
@@ -652,6 +652,12 @@ NoNewPrivileges=yes
 2. On the machine at home, run `agent-tools home-connection upgrade` once the release with this tool is available.
 3. On **Connectors → T3 Code**, connect T3 Code as above and save `<SERVER_IP>:<PORT>` under **Usage socket address**, using the values from the socket unit.
 4. On **Agents**, open the agent that you choose, expand **T3 Code**, and set **Read cached usage limits** to **Allow**.
+
+### T3 Code usage history
+
+For the owner's Usage page, the same relay runs `t3 usage cost` for the selected 7 or 30 days in UTC, using the command's temporary one-minute `diagnostics:read` session. The command revokes the session when it finishes. The relay saves only the aggregate report in its private state directory and reuses a fresh report for 15 minutes. When T3 Code is still refreshing a source, the relay tries once more after five seconds if there is time. The page shows any provisional report as stale and the next request checks again. If the command fails, the relay returns the last report for that range with its original dates and checked time. To extend an existing limits install, replace the script, apply the service settings above and run `sudo systemctl daemon-reload`.
+
+The history covers providers allowed under **Show in Usage** in that T3 Code environment. It contains distinct session counts by provider, daily model and provider totals, and cache savings where T3 Code could price them. Costs are API-equivalent USD estimates. Daily and model buckets omit session counts because a session can appear in several of them. Other T3 Code environments are outside this socket's coverage.
 
 ## Home Connection
 
@@ -880,6 +886,49 @@ These run on the machine you call them from, not in the hosted app, so there's n
 | `graphite` | Graphite's `gt`     | Graphite's `gt`              |
 
 For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth`. Run `gt init` once in each repository.
+
+The extra commands for both programs require a named agent's CLI sign-in or the
+Unnamed agent on a Guarded machine. In **Agents**, open **Graphite** or **Text to
+speech** and choose a setting for the tool. Each new command starts Off, even
+when its column is on. Run `agent-tools graphite` or `agent-tools tts` with
+that sign-in to see the commands the agent can use. On Ask, keep the CLI open
+while you approve the call. For a Graphite read, Approvals shows the captured
+output. The agent gets that exact text after you approve it.
+
+Graphite's extra commands cover repository and stack work, pull requests, and
+local CLI preferences. See the [command coverage inventory](machine-tool-coverage.md)
+for Graphite and eSpeak NG. Authenticate
+in Graphite itself. Commands that require a person to use an editor or terminal
+wizard, such as reorder and split by hunk, are still run directly in Graphite.
+Publishing or queuing a stack takes a tracked branch name. On Ask, Approvals
+shows the relevant branches and commits for publishing, queueing, downstack
+submissions, and updates to pull requests. The CLI checks them again after
+approval and uses the same remote target trunk it showed you. File changes
+include a hash of the working-copy contents and index. Editing an approved
+path while the request waits requires a new approval. `graphite show-log
+--format default` includes worktree paths when Graphite has them. The long log
+requires `--scope all-branches`. Use `graphite restack-branches --scope only`,
+`--scope upstack`, or `--scope downstack` to limit a restack.
+Use `graphite create-branch-on` to name the base, `graphite sync-all-trunks` to
+sync every configured trunk, and `graphite submit-to-trunk` to name the remote
+base for a downstack submission.
+
+The speech commands use macOS `say` or Linux `espeak-ng`. Native audio output
+and playback work on both. Audio device and format listing and AUNetSend use
+macOS. Phoneme transcription, SSML controls, and voice data compilation use
+eSpeak NG. MBROLA phoneme output also needs the MBROLA backend and an installed
+MBROLA voice.
+On Linux, `tts render-with-espeak --punctuation-characters '?!'` speaks just
+those marks. `--split-minutes` returns a ZIP of numbered WAVs, split at sentence
+boundaries. `tts transcribe-phonemes --tie default` joins multi-letter phonemes
+with eSpeak NG's default tie character.
+`tts render-with-local-voice` uses a voice file from the working directory, and
+`tts compile-phonemes-from-directory` builds from a named source directory.
+Pitch range, deterministic synthesis, and custom SSML break timing require an
+eSpeak NG build that advertises those options.
+On macOS, use `tts list-audio-formats --format m4a --list bit-rates` to look up
+bit rates before setting the encoding, bit rate or quality with
+`tts render-audio`.
 
 ## Agents
 

@@ -17,20 +17,40 @@ import { settings } from "../server/settings";
 import type { Transaction } from "./agents";
 import { db } from "./client";
 import {
+  type Difficulty,
+  type ModelChoice,
+  type ModelPools,
   type Picked,
+  type PoolMember,
+  type PoolName,
   queueSettings,
   type RunState,
   runs,
   type Stops,
+  type TaskLabelState,
+  type TaskRouting,
   tasks,
 } from "./schema/queue";
 
-export type { Picked, RunState, Stops, Transaction };
+export type {
+  Difficulty,
+  ModelChoice,
+  ModelPools,
+  Picked,
+  PoolMember,
+  PoolName,
+  RunState,
+  Stops,
+  TaskLabelState,
+  TaskRouting,
+  Transaction,
+};
 
 export interface Settings {
   readonly workers: number;
   readonly models: readonly string[];
   readonly efforts: Readonly<Record<string, string>>;
+  readonly pools?: ModelPools | null;
   readonly projects: readonly Picked[];
   readonly toldLowAt: Date | null;
   readonly restsSince: Date | null;
@@ -93,18 +113,52 @@ export async function changeSettings(
 }
 
 /** The owner's yes for one task. */
-export type Approved = Omit<typeof tasks.$inferSelect, "id" | "userId">;
+export type Approved = Omit<SavedApproval, "id" | "userId" | "labels"> & {
+  readonly labels: TaskLabelState | null;
+};
+
+type SavedApproval = typeof tasks.$inferSelect;
+
+/** A previous app can change the text while leaving the label snapshot behind. */
+const labelsOf = ({
+  labels,
+  version,
+}: Pick<SavedApproval, "labels" | "version">) =>
+  labels?.version === version ? labels.state : null;
 
 /** Every yes of this owner, by Linear's ID of the issue. */
 export async function approvals(
   userId: string,
 ): Promise<Map<string, Approved>> {
   const rows = await db().select().from(tasks).where(eq(tasks.userId, userId));
-  return new Map(rows.map((row) => [row.issueId, row]));
+  return new Map(
+    rows.map((row) => [row.issueId, { ...row, labels: labelsOf(row) }]),
+  );
+}
+
+/** Issues whose builder already has a place, even if Linear has not moved yet. */
+export async function openBuilders(
+  userId: string,
+  issueIds?: readonly string[],
+  within: Pick<Transaction, "select"> = db(),
+) {
+  const rows = await within
+    .select({ issueId: runs.issueId })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        isNull(runs.reads),
+        isNull(runs.endedAt),
+        issueIds && inArray(runs.issueId, [...issueIds]),
+      ),
+    );
+  return new Set(rows.map(({ issueId }) => issueId));
 }
 
 /** The text that a yes is for. */
-type Text = Pick<Approved, "issueId" | "version" | "plan">;
+type Text = Pick<Approved, "issueId" | "version" | "plan"> &
+  Partial<Pick<Approved, "labels">>;
 
 /** Saves a yes for each of these texts, all or none. A newer one replaces the one before. */
 export async function approve(
@@ -118,13 +172,21 @@ export async function approve(
   const said = { approvedAt, addedByRunId };
   await within
     .insert(tasks)
-    .values(texts.map((text) => ({ ...text, ...said, userId })))
+    .values(
+      texts.map(({ labels, ...text }) => ({
+        ...text,
+        ...said,
+        userId,
+        labels: labels ? { version: text.version, state: labels } : null,
+      })),
+    )
     .onConflictDoUpdate({
       target: [tasks.userId, tasks.issueId],
       set: {
         ...said,
         version: sql`excluded.version`,
         plan: sql`excluded.plan`,
+        labels: sql`excluded.labels`,
       },
     });
 }
@@ -155,6 +217,18 @@ export async function startPlan(
       .for("update");
     const inQueue = saved.projects.find((one) => one.id === id);
     if (inQueue ? inQueue.repo !== repo : !adds) return false;
+    if (texts.length > 0) {
+      const issueIds = texts.map(({ issueId }) => issueId);
+      // Reservation holds this same row until its builder has a place.
+      await transaction
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(and(eq(tasks.userId, userId), inArray(tasks.issueId, issueIds)))
+        .orderBy(asc(tasks.issueId))
+        .for("update");
+      if ((await openBuilders(userId, issueIds, transaction)).size > 0)
+        return false;
+    }
     if (!inQueue) {
       await transaction
         .update(queueSettings)
@@ -166,24 +240,16 @@ export async function startPlan(
   });
 }
 
-/** Takes every yes of a plan back: the owner took it out of the queue. */
-export async function takeBackPlan(userId: string, plan: string) {
-  await db()
-    .delete(tasks)
-    .where(and(eq(tasks.userId, userId), eq(tasks.plan, plan)));
-}
-
 /**
- * Takes a plan out of the queue because it's finished, with every yes that's
- * left of it, as when the owner takes it out. False, and nothing changed, when
- * it isn't in the queue any more, or a yes for it came since `since`: then
+ * Takes a plan and every yes it has out together. When checking for a finished
+ * plan, pass `since`: a yes that came later keeps it in the queue. Then
  * there's something new to do. The settings' row is held, as a yes that
  * starts a plan holds it, so one of the two sees what the other did.
  */
 export async function leavePlan(
   userId: string,
   plan: string,
-  since: Date,
+  since?: Date,
 ): Promise<boolean> {
   return db().transaction(async (transaction) => {
     const [saved] = await transaction
@@ -193,17 +259,32 @@ export async function leavePlan(
       .for("update");
     if (!saved?.projects.some(({ id }) => id === plan)) return false;
     const ofPlan = and(eq(tasks.userId, userId), eq(tasks.plan, plan));
-    const [fresh] = await transaction
-      .select({ issueId: tasks.issueId })
-      .from(tasks)
-      .where(and(ofPlan, gte(tasks.approvedAt, since)))
-      .limit(1);
-    if (fresh) return false;
+    if (since !== undefined) {
+      const [fresh] = await transaction
+        .select({ issueId: tasks.issueId })
+        .from(tasks)
+        .where(and(ofPlan, gte(tasks.approvedAt, since)))
+        .limit(1);
+      if (fresh) return false;
+    }
     await transaction
       .update(queueSettings)
       .set({ projects: saved.projects.filter(({ id }) => id !== plan) })
       .where(eq(queueSettings.userId, userId));
     await transaction.delete(tasks).where(ofPlan);
+    if (since === undefined) {
+      await transaction
+        .update(runs)
+        .set({ approvalWithdrawnAt: new Date() })
+        .where(
+          and(
+            eq(runs.userId, userId),
+            eq(runs.plan, plan),
+            isNull(runs.reads),
+            isNull(runs.endedAt),
+          ),
+        );
+    }
     return true;
   });
 }
@@ -278,33 +359,480 @@ function toRun(row: Row) {
 
 export type Run = ReturnType<typeof toRun>;
 
+const authorOf = (userId: string, issueId: string, version: string) =>
+  and(
+    eq(runs.userId, userId),
+    eq(runs.issueId, issueId),
+    eq(runs.version, version),
+    isNull(runs.reads),
+    isNull(runs.endedAt),
+  );
+
 /** What a new run starts with. Its ID is made first, because its text names it. The rest is a reader's. */
 export type NewRun = Pick<
   Run,
   "id" | "issueId" | "task" | "plan" | "attempt" | "model" | "text" | "version"
 > &
   Partial<
-    Pick<Run, "reads" | "commit" | "pullRequest" | "startedAt" | "addedBy">
+    Pick<
+      Run,
+      | "reads"
+      | "commit"
+      | "pullRequest"
+      | "startedAt"
+      | "addedBy"
+      | "routing"
+      | "question"
+      | "answer"
+    >
   >;
 
 /** Saves a run before its worker starts. False, and nothing saved, when the task has a run that isn't over, or that run a reader. */
 export async function addRun(
   userId: string,
-  { text, ...run }: NewRun,
+  { text, question, answer, ...run }: NewRun,
+  within: Pick<ReturnType<typeof db>, "insert"> = db(),
 ): Promise<boolean> {
-  const encryptedText = seal(key(), labelOf(userId, run.id, "text"), text);
-  const added = await db()
+  const encrypt = (what: Words, words: string) =>
+    seal(key(), labelOf(userId, run.id, what), words);
+  const added = await within
     .insert(runs)
     .values({
       ...run,
       userId,
       state: "waits",
-      encryptedText,
       pendingLaunches: 0,
+      encryptedText: encrypt("text", text),
+      ...(question !== undefined && {
+        encryptedQuestion: encrypt("question", question),
+      }),
+      ...(answer !== undefined && {
+        encryptedAnswer: encrypt("answer", answer),
+      }),
     })
     .onConflictDoNothing()
     .returning({ id: runs.id });
   return added.length > 0;
+}
+
+/** Two looks can observe different raises under the same approval. */
+const currentApproval = (userId: string, yes: Approved) =>
+  and(
+    eq(tasks.userId, userId),
+    eq(tasks.issueId, yes.issueId),
+    eq(tasks.version, yes.version),
+    eq(tasks.approvedAt, yes.approvedAt),
+  );
+
+/** Combine this pickup's observation with the latest labels under the same yes. */
+export async function rememberPickupLabels(
+  userId: string,
+  yes: Approved,
+  observe: (saved: TaskLabelState | null) => TaskLabelState,
+  needsHandoff: (run: Run, routing: TaskRouting) => boolean,
+  endHandoffQuestions: (run: Run, transaction: Transaction) => Promise<void>,
+) {
+  return db().transaction(async (transaction) => {
+    const approval = currentApproval(userId, yes);
+    const [row] = await transaction
+      .select({ labels: tasks.labels, version: tasks.version })
+      .from(tasks)
+      .where(approval)
+      .for("update");
+    if (!row) return undefined;
+    const labels = observe(labelsOf(row));
+    await transaction
+      .update(tasks)
+      .set({ labels: { version: yes.version, state: labels } })
+      .where(approval);
+    const [rowOfRun] = await transaction
+      .select()
+      .from(runs)
+      .where(
+        and(
+          authorOf(userId, yes.issueId, yes.version),
+          inArray(runs.state, [
+            "waits",
+            "works",
+            "asks",
+            "read",
+            "merging",
+            "handoff",
+          ]),
+        ),
+      )
+      .for("update");
+    const run = rowOfRun && toRun(rowOfRun);
+    const previous = run?.routing;
+    const routing = labels.routing;
+    const changed =
+      previous &&
+      (previous.difficulty !== routing.difficulty ||
+        previous.risk !== routing.risk);
+    let handoff = false;
+    if (run && changed) {
+      // A queued launch must keep its original request text on every resend.
+      // A replacement gets a new request and reads the current labels.
+      handoff =
+        run.state === "waits" ||
+        run.state === "read" ||
+        run.state === "merging" ||
+        run.state === "handoff" ||
+        needsHandoff(run, routing);
+      await changeRun(
+        run,
+        [run.state],
+        {
+          routing: { ...previous, ...routing },
+          ...(handoff && {
+            state: "handoff",
+            ...(run.state !== "handoff" && { toldAt: null }),
+          }),
+        },
+        undefined,
+        transaction,
+      );
+      if (handoff) await endHandoffQuestions(run, transaction);
+    }
+    return { labels, handoff };
+  });
+}
+
+/** Reserve the run only under the approval and classification used to pick it. */
+export async function addTaskRun(
+  userId: string,
+  yes: Approved,
+  labels: TaskLabelState,
+  run: NewRun,
+): Promise<"reserved" | "changed" | "passed"> {
+  return db().transaction(async (transaction) => {
+    const [saved] = await transaction
+      .select({
+        same: sql<boolean>`${tasks.labels}::jsonb is not distinct from ${JSON.stringify({ version: yes.version, state: labels })}::jsonb`,
+      })
+      .from(tasks)
+      .where(currentApproval(userId, yes))
+      .for("update");
+    if (!saved) return "passed";
+    if (!saved.same) return "changed";
+    const added = await addRun(
+      userId,
+      { ...run, issueId: yes.issueId, version: yes.version },
+      transaction,
+    );
+    return added ? "reserved" : "passed";
+  });
+}
+
+/** A worker raises the labels of its own open task and of its current run together. */
+export async function raiseRunLabels(
+  { userId, issueId, id, version }: Run,
+  update: (routing: TaskRouting, approved: TaskLabelState) => TaskRouting,
+  needsHandoff: (
+    model: string,
+    current: NonNullable<Run["routing"]>,
+    routing: TaskRouting,
+  ) => boolean,
+  endHandoffQuestions: (transaction: Transaction) => Promise<void>,
+) {
+  return db().transaction(async (transaction) => {
+    const ofTask = and(
+      eq(tasks.userId, userId),
+      eq(tasks.issueId, issueId),
+      eq(tasks.version, version),
+    );
+    const [approved] = await transaction
+      .select({ labels: tasks.labels, version: tasks.version })
+      .from(tasks)
+      .where(ofTask)
+      .for("update");
+    const saved = approved && labelsOf(approved);
+    if (!saved) return undefined;
+    const ofRun = and(
+      authorOf(userId, issueId, version),
+      eq(runs.id, id),
+      inArray(runs.state, ["works", "asks"]),
+    );
+    const [run] = await transaction
+      .select({ routing: runs.routing, model: runs.model })
+      .from(runs)
+      .where(ofRun)
+      .for("update");
+    if (!run?.routing) return undefined;
+    const routing = update(run.routing, saved);
+    const handoff = needsHandoff(run.model, run.routing, routing);
+    await transaction
+      .update(runs)
+      .set({
+        routing: { ...run.routing, ...routing },
+        ...(handoff && { state: "handoff", toldAt: null }),
+      })
+      .where(ofRun);
+    if (handoff) await endHandoffQuestions(transaction);
+    const labels = {
+      version,
+      state: { ...saved, routing: update(saved.routing, saved) },
+    };
+    await transaction.update(tasks).set({ labels }).where(ofTask);
+    return { routing, handoff };
+  });
+}
+
+/** Tell once when cleanup of this same handoff has been unable to finish. */
+export async function claimHandoffNotice(
+  { userId, id, version }: Pick<Run, "userId" | "id" | "version">,
+  now: Date,
+  since: Date,
+) {
+  const [claimed] = await db()
+    .update(runs)
+    .set({ toldAt: now })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        eq(runs.version, version),
+        eq(runs.state, "handoff"),
+        isNull(runs.toldAt),
+        sql`coalesce(${runs.heardAt}, ${runs.startedAt}, ${runs.createdAt}) <= ${since.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ task: runs.task });
+  return claimed?.task;
+}
+
+/** Keep a place for the old builder until it stops and Linear has put the task back. */
+export async function finishHandoff(
+  {
+    userId,
+    id,
+    issueId,
+    version,
+  }: Pick<Run, "userId" | "id" | "issueId" | "version">,
+  now: Date,
+  release: (run: Run) => Promise<boolean>,
+) {
+  await db().transaction(async (transaction) => {
+    const [approved] = await transaction
+      .select({ version: tasks.version })
+      .from(tasks)
+      .where(and(eq(tasks.userId, userId), eq(tasks.issueId, issueId)))
+      .for("update");
+    if (approved && approved.version !== version) return;
+    const pending = and(
+      eq(runs.userId, userId),
+      eq(runs.id, id),
+      eq(runs.issueId, issueId),
+      eq(runs.version, version),
+      eq(runs.state, "handoff"),
+    );
+    const [run] = await transaction
+      .select()
+      .from(runs)
+      .where(pending)
+      .for("update");
+    if (!run || !(await release(toRun(run)))) return;
+    await transaction
+      .update(runs)
+      .set({ state: "stopped", endedAt: now })
+      .where(pending);
+  });
+}
+
+/** Serialize actual launch per reservation, for builders and readers. */
+export async function dispatchRun(
+  { userId, id, version }: Pick<Run, "userId" | "id" | "version">,
+  launch: () => Promise<string>,
+): Promise<string | undefined> {
+  return db().transaction(async (transaction) => {
+    const [ready] = await transaction
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.userId, userId),
+          eq(runs.id, id),
+          eq(runs.version, version),
+          eq(runs.state, "waits"),
+          isNotNull(runs.startedAt),
+        ),
+      )
+      .for("update");
+    return ready ? launch() : undefined;
+  });
+}
+
+const approvalForRun = ({
+  userId,
+  issueId,
+  version,
+}: Pick<Run, "userId" | "issueId" | "version">) =>
+  and(
+    eq(tasks.userId, userId),
+    eq(tasks.issueId, issueId),
+    eq(tasks.version, version),
+  );
+
+/** Re-picking a project does not restore a running task's withdrawn approval. */
+export async function runIsApproved(
+  run: Pick<Run, "userId" | "id" | "issueId" | "version">,
+) {
+  const [row] = await db()
+    .select({ withdrawn: runs.approvalWithdrawnAt, yes: tasks.approvedAt })
+    .from(runs)
+    .leftJoin(tasks, approvalForRun(run))
+    .where(and(eq(runs.userId, run.userId), eq(runs.id, run.id)));
+  return row !== undefined && approvalStands(row.withdrawn, row.yes);
+}
+
+const approvalStands = (withdrawn: Date | null, yes: Date | null) =>
+  withdrawn === null || (yes !== null && yes > withdrawn);
+
+/** Either the approved transition wins the task lock, or withdrawal does. */
+export async function changeApprovedRun(
+  run: Pick<Run, "userId" | "id" | "issueId" | "version">,
+  from: readonly RunState[],
+  change: RunChange,
+) {
+  return db().transaction(async (transaction) => {
+    const [yes] = await transaction
+      .select({ at: tasks.approvedAt })
+      .from(tasks)
+      .where(approvalForRun(run))
+      .for("update");
+    const [saved] = await transaction
+      .select({ withdrawn: runs.approvalWithdrawnAt })
+      .from(runs)
+      .where(and(eq(runs.userId, run.userId), eq(runs.id, run.id)))
+      .for("update");
+    return (
+      saved !== undefined &&
+      approvalStands(saved.withdrawn, yes?.at ?? null) &&
+      changeRun(run, from, change, undefined, transaction)
+    );
+  });
+}
+
+/** Claim the end before moving Linear. The old run holds its place until both are saved. */
+export async function endRun(
+  run: Pick<Run, "userId" | "id" | "issueId" | "version" | "reads">,
+  from: readonly RunState[],
+  {
+    state,
+    now,
+    more = {},
+    withdraw = state === "done",
+    onlyUnsent = false,
+  }: {
+    state: "done" | "failed" | "stopped";
+    now: Date;
+    more?: RunChange;
+    withdraw?: boolean;
+    onlyUnsent?: boolean;
+  },
+  release: () => Promise<unknown>,
+) {
+  const approval = and(
+    eq(tasks.userId, run.userId),
+    eq(tasks.issueId, run.issueId),
+    eq(tasks.version, run.version),
+  );
+  return db().transaction(async (transaction) => {
+    const approved = transaction
+      .select({ at: tasks.approvedAt })
+      .from(tasks)
+      .where(approval);
+    const [yes] = await (run.reads ? approved : approved.for("update"));
+    const endedAt = yes && yes.at > now ? yes.at : now;
+    const stopped = await changeRun(
+      run,
+      from,
+      { ...more, state, endedAt },
+      { onlyUnsent },
+      transaction,
+    );
+    if (!stopped) return false;
+    if (!run.reads) {
+      await release();
+      if (withdraw && yes) await transaction.delete(tasks).where(approval);
+    }
+    return true;
+  });
+}
+
+/** A stopped observation only withdraws the yes if that run still owns the task. */
+export const stopAndWithdraw = (
+  run: Pick<Run, "userId" | "id" | "issueId" | "version" | "reads" | "state">,
+  now: Date,
+  release: () => Promise<unknown>,
+) =>
+  endRun(run, [run.state], { state: "stopped", now, withdraw: true }, release);
+
+/** Stop targets the run on the page. True means its handoff still needs cleanup. */
+export async function stopTaskRun(
+  run: Run,
+  now: Date,
+  stoppable: readonly RunState[],
+  release: (
+    author: Run,
+    reader: Run | undefined,
+    handoff: boolean,
+  ) => Promise<void>,
+) {
+  return db().transaction(async (transaction) => {
+    const approval = and(
+      eq(tasks.userId, run.userId),
+      eq(tasks.issueId, run.issueId),
+      eq(tasks.version, run.version),
+    );
+    const [yes] = await transaction
+      .select({ at: tasks.approvedAt })
+      .from(tasks)
+      .where(approval)
+      .for("update");
+    const openRun = async (id: string, states: readonly RunState[]) => {
+      const [row] = await transaction
+        .select()
+        .from(runs)
+        .where(
+          and(
+            eq(runs.userId, run.userId),
+            eq(runs.id, id),
+            isNull(runs.endedAt),
+            inArray(runs.state, [...states]),
+          ),
+        )
+        .for("update");
+      return row && toRun(row);
+    };
+    const author = await openRun(run.reads ?? run.id, [
+      ...stoppable,
+      "handoff",
+    ]);
+    if (!author) return false;
+    const reader = run.reads ? await openRun(run.id, stoppable) : undefined;
+    if (run.reads && !reader) return false;
+    const handoff =
+      author.state === "handoff" ||
+      (author.state === "waits" &&
+        (author.startedAt === null || author.heardAt !== null));
+    await release(author, reader, handoff);
+    await transaction.delete(tasks).where(approval);
+    const endedAt = yes && yes.at > now ? yes.at : now;
+    const stopped = { state: "stopped", endedAt } as const;
+    if (reader)
+      await changeRun(reader, [reader.state], stopped, undefined, transaction);
+    // A handoff can still have a start or a Linear move in flight. Its own
+    // cleanup finishes it. The withdrawn approval prevents a replacement.
+    await changeRun(
+      author,
+      [author.state],
+      handoff ? { state: "handoff" } : stopped,
+      undefined,
+      transaction,
+    );
+    return handoff;
+  });
 }
 
 /** Takes a run away that never had a worker, because Linear didn't let it start. */
@@ -315,7 +843,7 @@ export async function removeRun({ userId, id }: Pick<Run, "userId" | "id">) {
       and(
         eq(runs.userId, userId),
         eq(runs.id, id),
-        eq(runs.state, "waits"),
+        inArray(runs.state, ["waits", "handoff"]),
         isNull(runs.startedAt),
       ),
     );
@@ -400,6 +928,29 @@ export async function endedRuns(
   return rows.map(toRun);
 }
 
+/** The last PR a builder named, including one older than the recent tries. */
+export async function latestTaskPull(userId: string, issueId: string) {
+  const [found] = await db()
+    .select({
+      pullRequest: runs.pullRequest,
+      stops: runs.stops,
+      state: runs.state,
+    })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.issueId, issueId),
+        isNull(runs.reads),
+        isNotNull(runs.endedAt),
+        isNotNull(runs.pullRequest),
+      ),
+    )
+    .orderBy(desc(runs.endedAt), desc(runs.createdAt))
+    .limit(1);
+  return found;
+}
+
 /** The readers of a run, the first one first. */
 export async function readersOf({
   userId,
@@ -468,7 +1019,7 @@ export async function placeOf(
       and(
         eq(runs.userId, userId),
         or(
-          eq(runs.state, "works"),
+          inArray(runs.state, ["works", "handoff"]),
           and(
             eq(runs.state, "waits"),
             or(
@@ -568,7 +1119,9 @@ export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
-  asRead: Partial<Pick<Run, "lastWords" | "sealedQuestion" | "toldAt">> = {},
+  asRead: Partial<Pick<Run, "lastWords" | "sealedQuestion" | "toldAt">> & {
+    onlyUnsent?: boolean;
+  } = {},
   within: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
@@ -592,6 +1145,13 @@ export async function changeRun(
         eq(runs.userId, userId),
         eq(runs.id, id),
         inArray(runs.state, [...from]),
+        asRead.onlyUnsent
+          ? and(
+              isNull(runs.endedAt),
+              isNull(runs.startEnvironment),
+              eq(runs.pendingLaunches, 0),
+            )
+          : undefined,
         isStill(runs.lastWords, asRead.lastWords),
         isStill(runs.encryptedQuestion, asRead.sealedQuestion),
         asRead.toldAt === null
@@ -625,6 +1185,29 @@ export const changeRunWith = (
     return isChanged;
   });
 
+/** Keep a handoff or Stop from overtaking a delivery that could resume a worker. */
+export async function withWorkingRun(
+  { userId, id, workerRun }: Pick<Run, "userId" | "id" | "workerRun">,
+  use: (worker: string) => Promise<void>,
+) {
+  if (!workerRun) return;
+  await db().transaction(async (transaction) => {
+    const [current] = await transaction
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.userId, userId),
+          eq(runs.id, id),
+          eq(runs.state, "works"),
+          eq(runs.workerRun, workerRun),
+        ),
+      )
+      .for("update");
+    if (current) await use(workerRun);
+  });
+}
+
 /** Publishes a definitive refusal only if no launch may already have gone out. */
 export async function failUnsentStart(
   { userId, id }: Pick<Run, "userId" | "id">,
@@ -632,37 +1215,14 @@ export async function failUnsentStart(
   report: string,
   returnTask: (issueId: string) => Promise<unknown>,
 ): Promise<boolean> {
-  return db().transaction(async (transaction) => {
-    const [run] = await transaction
-      .select({ issueId: runs.issueId })
-      .from(runs)
-      .where(
-        and(
-          eq(runs.userId, userId),
-          eq(runs.id, id),
-          eq(runs.state, "waits"),
-          isNull(runs.endedAt),
-          isNull(runs.reads),
-          isNull(runs.startEnvironment),
-          eq(runs.pendingLaunches, 0),
-        ),
-      )
-      .for("update");
-    if (!run) return false;
-    await returnTask(run.issueId);
-    const [yes] = await transaction
-      .select({ at: tasks.approvedAt })
-      .from(tasks)
-      .where(and(eq(tasks.userId, userId), eq(tasks.issueId, run.issueId)));
-    const endedAt = yes && yes.at > now ? yes.at : now;
-    return changeRun(
-      { userId, id },
-      ["waits"],
-      { state: "failed", endedAt, report },
-      undefined,
-      transaction,
-    );
-  });
+  const run = await findRun(userId, id);
+  if (!run || run.reads) return false;
+  return endRun(
+    run,
+    ["waits"],
+    { state: "failed", now, more: { report }, onlyUnsent: true },
+    () => returnTask(run.issueId),
+  );
 }
 
 /** Sets a temporary wait only while this run has no outstanding launch. */
@@ -744,7 +1304,7 @@ export async function ownersWithRuns(): Promise<string[]> {
     .where(
       or(
         inArray(runs.state, [
-          ...(["waits", "works", "read"] as const),
+          ...(["waits", "works", "handoff", "reported", "read"] as const),
           ...(["merging", "landing", "merged", "reverting"] as const),
         ]),
         and(eq(runs.state, "asks"), like(runs.lastWords, `${REQUEST}%`)),

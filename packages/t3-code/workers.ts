@@ -85,10 +85,12 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         readonly environment?: string;
         readonly recoverPrimary?: true;
       },
+      dispatch = (launch: () => Promise<string>) => launch(),
     ) {
       const client = await connect(context);
       const primary = await readMachine(client);
-      if (!routing) return `${primary.id}/${await startThread(client, thread)}`;
+      if (!routing)
+        return `${primary.id}/${await startThread(client, thread, { launch: dispatch })}`;
 
       // A launch with a lost reply can be recovered but never moved to another machine.
       const startOn = async (
@@ -99,6 +101,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         const target = at(client, machine.id, primary);
         const started = await startThread(target, thread, {
           maxLevel,
+          recover: dispatch,
           async beforePrepare() {
             if (await routing.isCordoned(machine))
               throw new MachineCordoned([machine.name]);
@@ -108,9 +111,11 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
             if (!(await routing.admit(thread.requestId, machine)))
               throw new MachineCordoned([machine.name]);
             try {
-              return await (context.dispatchOnMachine
-                ? context.dispatchOnMachine(machine, send)
-                : send());
+              return await dispatch(() =>
+                context.dispatchOnMachine
+                  ? context.dispatchOnMachine(machine, send)
+                  : send(),
+              );
             } catch (error) {
               if (error instanceof MachineCordoned) {
                 // The cordon won after the reservation but before dispatch.
@@ -228,17 +233,17 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       if (unavailable) throw new StartDeferred(unavailable.message);
       throw primaryRefusal;
     },
-    async findStart({
-      requestId,
-      environment,
-    }: {
-      readonly requestId: string;
-      readonly environment?: string;
-    }) {
+    async find(
+      job: Pick<NewThread, "requestId" | "text" | "model"> & {
+        readonly environment?: string;
+      },
+    ) {
       const client = await connect(context);
-      const target = environment ? atEnvironment(client, environment) : client;
-      const destination = environment ?? (await readMachine(client)).id;
-      const thread = await findStartedThread(target, requestId);
+      const target = job.environment
+        ? atEnvironment(client, job.environment)
+        : client;
+      const destination = job.environment ?? (await readMachine(client)).id;
+      const thread = await findStartedThread(target, job);
       return thread && `${destination}/${thread}`;
     },
     async look(run: string) {
@@ -271,15 +276,48 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       const { thread, target } = await forRun(run);
       await stopThread(target, thread);
     },
-    async models() {
-      const { models } = await readModels(await connect(context));
-      return models.map(({ id, name, providerName: provider, effort }) => ({
-        ...{ id, name, provider },
-        efforts: effort.values,
-      }));
+    async models(requested: readonly string[] = []) {
+      const client = await connect(context);
+      const local = await modelsOf(client, requested);
+      const offered = new Map(local.map((model) => [model.id, model]));
+      if (routing) {
+        const peers = await linkedMachines(client).catch(() => []);
+        const linked = await Promise.all(
+          peers
+            .filter(({ launchLevel }) => launchLevel !== undefined)
+            .map(({ id }) =>
+              modelsOf(atEnvironment(client, id), requested).catch(() => []),
+            ),
+        );
+        for (const model of linked.flat()) {
+          if (!offered.has(model.id)) offered.set(model.id, model);
+        }
+      }
+      return [...offered.values()].map(
+        ({ id, name, providerName: provider, effort }) => ({
+          ...{ id, name, provider },
+          efforts: effort.values,
+        }),
+      );
     },
   };
 };
+
+async function modelsOf(client: T3CodeClient, requested: readonly string[]) {
+  const { models, ready } = await readModels(client);
+  const offered = new Map(models.map((model) => [model.id, model]));
+  // The default capabilities response can omit models that aren't favorites.
+  const omitted = requested.filter((id) => {
+    const provider = id.split("/")[0] ?? "";
+    return ready.includes(provider) && !offered.has(id);
+  });
+  const names = new Set(omitted.map((id) => id.slice(id.indexOf("/") + 1)));
+  for (const name of names) {
+    const extra = await readModels(client, name).catch(() => undefined);
+    for (const model of extra?.models ?? []) offered.set(model.id, model);
+  }
+  return [...offered.values()];
+}
 
 /** A run's ID is the machine's and the thread's, because its link needs both. */
 function partsOf(run: string): [machine: string, thread: string] {

@@ -6,6 +6,7 @@ import { waitForApproval } from "./approval";
 import { printToolOutput, readFileFlag, readPiped } from "./files";
 import { commandHelp } from "./help";
 import { callTool, findTools } from "./hosted-app";
+import { agentMachineTool, callAgentMachineTool } from "./machine-tools";
 import { askPerson } from "./question";
 import { readLogin, signedOut } from "./saved-login";
 
@@ -107,6 +108,11 @@ export async function callFromSearch(argv: string[]): Promise<void> {
     await readInput(values.input),
     values.file ?? [],
   );
+  const local = agentMachineTool(name);
+  if (local) {
+    const output = await callAgentMachineTool(saved, local, input);
+    return printToolOutput(local.returnsFile, output, values);
+  }
   const { output, returnsFile } = await callTool(
     saved,
     "call_tool",

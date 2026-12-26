@@ -28,8 +28,8 @@ const notAllowed = (caller: Caller, name: string) =>
   new ToolError("not_allowed", refusalFor(caller, name));
 
 /**
- * The one way for a caller to use a tool, for the CLI and MCP alike, so every
- * call is logged. `answered` is what somebody said at their terminal, after
+ * The one way for a caller to use a tool, for the CLI and MCP alike, so calls
+ * and approval requests are logged. `answered` is what somebody said at their terminal, after
  * the same call came back with a question.
  */
 export async function callTool(
@@ -58,6 +58,7 @@ export async function callTool(
 
   const result = await logged(caller, via, name, input, async () => {
     let question: TerminalQuestion | undefined;
+    let previewOnly = false;
 
     /** What the agent hears instead of an answer, while its owner has to decide. */
     function waitFor(request: { id: string; message: string }): never {
@@ -83,6 +84,27 @@ export async function callTool(
 
     async function runForAgent(agent: AgentCaller, found: FoundTool) {
       const { toolbox, tool } = found;
+      if (tool.onCallingMachine) {
+        if (via !== "cli" || !agent.machine) {
+          throw new ToolError("invalid_input", "No such tool.");
+        }
+        hear = (result) => heardBy(agent, found, result);
+        if (mayCall(agent, toolbox, tool) !== "ask")
+          return runTool(agent, found, input);
+        if (
+          (tool.approvesLocalOutput || tool.localChangePreview) &&
+          !Object.hasOwn(Object(input), "snapshot")
+        ) {
+          tool.check(input);
+          previewOnly = true;
+          return {
+            invocation: Object(input).invocation,
+            details: false,
+            capture: true,
+          };
+        }
+        return waitFor(await requestApproval(agent, found, input));
+      }
       if (!mayHear(agent, toolbox, tool)) {
         // Its own refusal only knows the input. Everything after it may have looked something up.
         tool.check(input);
@@ -116,7 +138,7 @@ export async function callTool(
         ? runForAgent(caller, found)
         : runForMachine(caller, found);
     }, knownName(name));
-    if (result.ok || !question) return { result, approvalId };
+    if (result.ok || !question) return { result, approvalId, previewOnly };
     const error = { ...result.error, question };
     return { result: { ...result, error }, approvalId };
   });

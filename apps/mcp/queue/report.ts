@@ -4,14 +4,18 @@ import { askedOf } from "../approvals/asked";
 import {
   approvals,
   approve,
+  changeApprovedRun,
   changeRun,
   changeRunWith,
   claimRun,
+  type Difficulty,
   endedRuns,
   findRun,
   type Picked,
   type Run,
+  raiseRunLabels,
   readSettings,
+  runIsApproved,
   waitingFor,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
@@ -19,17 +23,29 @@ import type { NewDecision } from "../decisions/kind";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
 import {
+  earlierPullOf,
   hubOf,
   isIn,
   isSamePull,
   refuseOff,
+  repoOf,
   repoPath,
   reposOff,
 } from "./github";
 import { waitingIn } from "./kinds";
+import { poolsOf, raiseRouting, reviewedLabels } from "./labels";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
-import { aboutPlan, end, endQuestions, needsOwner, START_PLAN } from "./runs";
+import { modelPools } from "./pools";
+import { builderNeedsHandoff } from "./routing";
+import {
+  aboutPlan,
+  end,
+  endQuestions,
+  needsOwner,
+  REPORTED_FAILED,
+  START_PLAN,
+} from "./runs";
 import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
 
 const NO_WORKER = "The queue has no worker on that run.";
@@ -162,22 +178,41 @@ export async function report(
   const { userId, issueId } = run;
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
+  const withdrawn = is === "done" && !(await runIsApproved(run));
+  // A PR explicitly named by this worker takes precedence over what a stopped
+  // or failed builder left. Check whether that earlier PR is still open now.
+  const named = pullRequest ?? run.pullRequest ?? undefined;
+  const earlier =
+    is === "done" && named === undefined
+      ? await earlierPullOf(userId, issueId, withdrawn ? undefined : repo)
+      : undefined;
+  const candidate = named ?? earlier;
+  const stopWithPull = async (url: string) => {
+    await end(
+      run,
+      "stopped",
+      new Date(),
+      { report: words, pullRequest: url },
+      HEARD,
+    );
+    lookSoon(userId);
+    return "Noted. The approval was taken back. You can stop now.";
+  };
+  if (withdrawn && candidate && repoOf(candidate))
+    return stopWithPull(candidate);
   if (pullRequest !== undefined && !(repo && isIn(repo, pullRequest))) {
     throw new ToolError(
       "invalid_input",
       `The pull request has to be one in the plan's repo: https://${repo ?? "github.com/owner/name"}/pull/ and its number.`,
     );
   }
-  // One that the same run named before counts too: done never completes a task past its pull request.
-  const merges = pullRequest ?? run.pullRequest ?? undefined;
-  const left = { report: words, ...(merges && { pullRequest: merges }) };
   // One that the queue merged for this task before, and took back: merged as it is, it would count as done.
   const before =
-    is === "done" && merges ? await endedRuns(userId, issueId) : [];
+    is === "done" && candidate ? await endedRuns(userId, issueId) : [];
   const wasMerged = before.some(
     ({ pullRequest: earlier, stops }) =>
-      merges !== undefined &&
-      isSamePull(earlier, merges) &&
+      candidate !== undefined &&
+      isSamePull(earlier, candidate) &&
       (stops === "taken back" || stops === "not known"),
   );
   if (wasMerged) {
@@ -190,9 +225,15 @@ export async function report(
   // While the repo is off, that can't be looked up. The queue looks before it merges in any case, and no report gets lost.
   const isOff = repo !== undefined && (await reposOff(userId))(repo);
   const hub =
-    is === "done" && merges && !isOff && (await hubOf(userId, merges));
+    is === "done" &&
+    candidate &&
+    repo !== undefined &&
+    !isOff &&
+    (await hubOf(userId, candidate));
   const pull = hub && (await readPull(hub.client, hub));
-  if (pull && (!pull.isIntoMain || pull.isFromFork)) {
+  const merges =
+    earlier && pull && pull.state !== "OPEN" ? undefined : candidate;
+  if (merges && pull && (!pull.isIntoMain || pull.isFromFork)) {
     throw new ToolError(
       "invalid_input",
       "The pull request has to go into the repo's main branch, from a branch of the repo itself.",
@@ -201,11 +242,26 @@ export async function report(
   if (is === "question") {
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
-  } else if (is === "done" && merges) {
-    // The queue looks at the pull request next.
-    await changeRun(run, HEARD, { ...left, state: "read" });
   } else {
-    await end(run, is === "done" ? "done" : "failed", new Date(), left);
+    const left = { report: words, ...(merges && { pullRequest: merges }) };
+    const state = is === "failed" || !merges ? "reported" : "read";
+    const reported = {
+      ...left,
+      state,
+      ...(is === "failed" && { lastWords: REPORTED_FAILED }),
+    } as const;
+    const saved =
+      state === "read"
+        ? await changeApprovedRun(run, HEARD, reported)
+        : await changeRun(run, HEARD, reported);
+    if (!saved) {
+      if (merges && state === "read" && !(await runIsApproved(run)))
+        return stopWithPull(merges);
+      throw new ToolError("not_found", NO_WORKER);
+    }
+    if (state === "reported") {
+      await end({ ...run, state }, is, new Date());
+    }
   }
   // Its place is free, so the next task starts at once.
   lookSoon(userId);
@@ -267,7 +323,12 @@ export async function addTask(
   const yes = (await approvals(userId)).get(run.issueId);
   const starts = yes?.addedByRunId === null && issue.plan === plan;
   if (starts) {
-    const text = { issueId: issue.id, version: versionOf(issue), plan };
+    const text = {
+      issueId: issue.id,
+      version: versionOf(issue),
+      plan,
+      labels: reviewedLabels(issue),
+    };
     await approve(userId, [text], new Date(), run.id);
     // A place may be free, and a queue that rested has work again.
     lookSoon(userId);
@@ -278,6 +339,46 @@ export async function addTask(
   return { task: issue.identifier, url: issue.url, next };
 }
 
+/** Only an author can raise the classification of its own active task. */
+export async function raiseLabels(
+  context: ToolContext,
+  {
+    run: id,
+    difficulty,
+    sensitive,
+  }: {
+    run: string;
+    difficulty?: Difficulty | undefined;
+    sensitive?: boolean | undefined;
+  },
+) {
+  const run = await runOf(context, id);
+  if (run.reads)
+    throw new ToolError("not_allowed", "A reader may only report.");
+  if (!difficulty && !sensitive)
+    throw new ToolError("invalid_input", "Say which difficulty or Sensitive.");
+  const pools = modelPools(await readSettings(run.userId));
+  const raised = await raiseRunLabels(
+    run,
+    (saved, approved) =>
+      raiseRouting(saved, { difficulty, sensitive }, approved),
+    (model, current, routing) =>
+      builderNeedsHandoff(model, current, routing, pools),
+    (transaction) => endQuestions(run, transaction),
+  );
+  if (!raised)
+    throw new ToolError(
+      "not_found",
+      "The queue has no labels to raise for this run.",
+    );
+  const { routing, handoff } = raised;
+  if (handoff) lookSoon(run.userId);
+  return {
+    ...routing,
+    ...poolsOf(routing),
+    ...(handoff && { next: "Stop now. The queue will start a new builder." }),
+  };
+}
 const refuse = (message: string) => new ToolError("invalid_input", message);
 
 /** The one project that's meant, by its ID or its exact name: among those in the queue and those that are open in Linear. */

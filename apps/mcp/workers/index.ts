@@ -1,5 +1,6 @@
-import { t3Code } from "@agent-tools/t3-code";
+import { t3Code, usageLimits } from "@agent-tools/t3-code";
 import { t3CodeWorkers } from "@agent-tools/t3-code/workers";
+import { z } from "zod";
 import { toolContext } from "../calls/tool-context";
 import {
   admitStart,
@@ -8,8 +9,23 @@ import {
   listCordons,
   releaseRefusedLaunch,
 } from "../db/cordons";
+import { callOnHomeBox } from "../home-box/call";
 import { workerMachines } from "../machines/worker-machines";
 import type { Workers } from "./workers";
+
+const limits = z.object({
+  providers: z.array(
+    z.object({
+      provider: z.string(),
+      windows: z.array(
+        z.object({
+          remainingPercent: z.number().min(0).max(100),
+          resetsAt: z.iso.datetime({ offset: true }).optional(),
+        }),
+      ),
+    }),
+  ),
+});
 
 const runner = (userId: string) =>
   t3CodeWorkers(toolContext(userId, t3Code), {
@@ -37,5 +53,11 @@ export const workersOf = (
     if (machines.length === 0) return cordons.map(({ name }) => name);
     const blocked = machines.every((machine) => blockedBy(cordons, machine));
     return blocked ? [...new Set(machines.map(({ name }) => name))] : [];
+  },
+  async usage() {
+    const report = limits.safeParse(
+      await callOnHomeBox(userId, t3Code, usageLimits, {}),
+    );
+    return report.success ? report.data.providers : [];
   },
 });

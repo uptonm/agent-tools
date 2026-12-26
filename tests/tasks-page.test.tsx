@@ -11,6 +11,15 @@ import { visible } from "./clients";
 const line = (number: number, title: string, is: TaskLine["is"]): TaskLine => ({
   ...{ task: `ENG-${number}`, title, is, after: [], isApproved: true },
   url: `https://linear.app/example/issue/ENG-${number}`,
+  kind: "Task",
+  labels: {
+    difficulty: "Standard",
+    risk: "Sensitive",
+    builderPool: "Standard",
+    reviewerPool: "Sensitive",
+    unlabeled: true,
+    raisedByScan: true,
+  },
 });
 
 const LAUNCH = { id: "p1", name: "Launch", repo: "github.com/acme/web" };
@@ -168,6 +177,8 @@ test("a temporarily unavailable worker leaves its place free and shows a retry",
 
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
   const { text, html } = await see(IN_USE);
+  expect(text).toContain("Task|Standard|Sensitive|Unlabeled|Raised by scan");
+  expect(html).toContain('<span class="ls-badge warning">Sensitive</span>');
   // A task that failed twice is the owner's too, and so is a merge that only they can make.
   // A run that waits for its merge takes no worker's place.
   expect(text).toContain("5 tasks wait for you");
@@ -207,41 +218,28 @@ test("each model says whose it is, and how hard it thinks", async () => {
     see({ ...EMPTY, settings: { ...EMPTY.settings, models, efforts } });
   const { text } = await withEfforts({});
   // Two of them have one name, so whose it is stands below it. High, until the owner picks something else.
-  expect(text).toContain("|1|The big one|Acme|Writes|High|");
+  expect(text).toContain("|1|The big one|Acme|High|");
   // It has no "high", so it starts with its own default, and the list shows that.
-  expect(text).toContain("|2|The big one|Ajax|Reads|Its own default|");
+  expect(text).toContain("|2|The big one|Ajax|Its own default|");
   // The third has no choice, and T3 Code doesn't have the last one any more.
-  expect(text).toContain("|3|The small one|Acme|Next in line|4|gone|Next");
+  expect(text).toContain("|3|The small one|Acme|4|gone|");
   const { text: later } = await withEfforts({ big: "xhigh", "2/big": "low" });
-  expect(later).toContain("|The big one|Acme|Writes|Extra high|");
-  expect(later).toContain("|The big one|Ajax|Reads|Low|");
+  expect(later).toContain("|The big one|Acme|Extra high|");
+  expect(later).toContain("|The big one|Ajax|Low|");
 });
 
-test("each model says what it does right now, as the queue picks them", async () => {
-  const marks = async (models: string[], out: string[] = []) => {
-    const { text } = await see({
-      ...EMPTY,
-      settings: { ...EMPTY.settings, models },
-      out: new Map(out.map((model) => [model, new Date(Date.now() + 1e7)])),
-    });
-    const all = "Writes and reads|Writes|Reads|Next in line|Out of usage";
-    return [...(text.match(new RegExp(all, "g")) ?? [])];
-  };
-  expect(await marks(["big", "2/big", "small"])).toEqual([
-    ...["Writes", "Reads", "Next in line"],
-  ]);
-  // The only one does both.
-  expect(await marks(["big"])).toEqual(["Writes and reads"]);
-  // One that's out of usage is passed over, and the next ones move up.
-  expect(await marks(["big", "2/big", "small"], ["big"])).toEqual([
-    ...["Out of usage", "Writes", "Reads"],
-  ]);
-  expect(await marks(["big", "2/big"], ["big"])).toEqual([
-    ...["Out of usage", "Writes and reads"],
-  ]);
-  expect(await marks(["big", "2/big"], ["big", "2/big"])).toEqual([
-    ...["Out of usage", "Out of usage"],
-  ]);
+test("the model card describes pools and marks models out of usage", async () => {
+  const { text } = await see({
+    ...EMPTY,
+    settings: { ...EMPTY.settings, models: ["big", "2/big"] },
+    out: new Map([["big", new Date(Date.now() + 1e7)]]),
+  });
+  expect(text).toContain(
+    "Review waits for an eligible model from a different family.",
+  );
+  expect(text).toContain("|The big one|Acme|Out of usage|");
+  expect(text).toContain("|The big one|Ajax|Its own default|");
+  expect(text).not.toMatch(/\|(Writes(?: and reads)?|Reads|Next in line)\|/);
 });
 
 test("a model moves up and down by its ID, with buttons that say whose they are", async () => {

@@ -53,21 +53,122 @@ function titleOf(text: string, mark: string) {
 }
 
 const listSchema = z.object({
-  threads: z.array(z.object({ threadId: z.string() })),
+  threads: z.array(z.object({ threadId: z.string(), title: z.string() })),
+  nextCursor: z.number().nullable().optional(),
 });
 const startedSchema = z.object({ threadId: z.string() });
+const identitySchema = z.object({
+  thread: z.object({
+    threadId: z.string(),
+    providerInstanceId: z.string(),
+    model: z.string(),
+  }),
+  items: z.array(
+    z.object({
+      itemId: z.string(),
+      type: z.string(),
+      text: z.string().nullable(),
+      nextTextOffset: z.number().optional(),
+    }),
+  ),
+});
 
-/** Looks for the original launch without starting a replacement. */
-export async function findStartedThread(
-  client: T3CodeClient,
-  requestId: string,
-) {
-  const { threads } = await client.look(
+async function modelFor(client: T3CodeClient, id: string) {
+  const slash = id.indexOf("/");
+  const { models, ready, unavailable } = await readModels(
+    client,
+    id.slice(slash + 1),
+  );
+  const picked = models.find((model) => model.id === id);
+  if (picked) return picked;
+  if (unavailable.includes(id)) throw constrainedModel();
+  throw ready.includes(id.slice(0, slash))
+    ? noSuchModel()
+    : noEntryForWorkers();
+}
+
+type Launch = (create: () => Promise<string>) => Promise<string>;
+const readLaunch = (client: T3CodeClient, input: Record<string, unknown>) =>
+  client.look(
+    "t3_thread_read",
+    { ...input, maxCharsPerItem: 20_000 },
+    identitySchema,
+  );
+
+const differentLaunch = () =>
+  new ToolError(
+    "upstream",
+    "The matching T3 Code thread doesn't identify this worker's launch.",
+  );
+
+const launchesWithMark = (client: T3CodeClient, mark: string) =>
+  client.look(
     "t3_thread_list",
-    { allProjects: true, titleContains: markOf(requestId) },
+    { allProjects: true, titleContains: mark, limit: 2 },
     listSchema,
   );
-  return threads[0]?.threadId;
+
+/** Looks up a launch by its request without starting anything. */
+export async function findStartedThread(
+  client: T3CodeClient,
+  job: Pick<NewThread, "requestId" | "text" | "model">,
+) {
+  const mark = markOf(job.requestId);
+  const { threads, nextCursor } = await launchesWithMark(client, mark);
+  if (threads.length > 1 || nextCursor != null) {
+    throw new ToolError(
+      "upstream",
+      "More than one T3 Code thread matches this launch.",
+    );
+  }
+  const [found] = threads;
+  if (!found) return undefined;
+  if (found.title !== titleOf(job.text, mark)) throw differentLaunch();
+  const { threadId } = found;
+  const [{ thread, items }, picked] = await Promise.all([
+    readLaunch(client, { threadId, afterPosition: -1, limit: 1 }),
+    modelFor(client, job.model),
+  ]).catch(() => {
+    throw differentLaunch();
+  });
+  if (
+    thread.threadId !== threadId ||
+    thread.providerInstanceId !== picked.provider ||
+    thread.model !== picked.model
+  )
+    throw differentLaunch();
+  let [first]: z.output<typeof identitySchema>["items"] = items;
+  if (first?.type !== "user_message" || first.text === null)
+    throw differentLaunch();
+  const { itemId } = first;
+  let offset = 0;
+  // The marker locates the candidate. Check the original message as well:
+  // another launch can have the same marker or a user can copy its title.
+  for (;;) {
+    const text: string | null = first.text;
+    const nextTextOffset: number | undefined = first.nextTextOffset;
+    if (text === null || !job.text.startsWith(text, offset))
+      throw differentLaunch();
+    offset += text.length;
+    if (nextTextOffset === undefined) break;
+    if (
+      text.length === 0 ||
+      nextTextOffset !== offset ||
+      offset >= job.text.length
+    )
+      throw differentLaunch();
+    [first] = (
+      await readLaunch(client, { threadId, itemId, textOffset: offset }).catch(
+        () => {
+          throw differentLaunch();
+        },
+      )
+    ).items;
+    if (first?.itemId !== itemId || first.type !== "user_message")
+      throw differentLaunch();
+  }
+  if (offset !== job.text.length) throw differentLaunch();
+  return threadId;
 }
 
 /**
@@ -77,36 +178,29 @@ export async function findStartedThread(
  */
 export async function startThread(
   client: T3CodeClient,
-  { requestId, text, model: id, effort = "", repo }: NewThread,
-  dispatch?: {
-    readonly beforePrepare: () => Promise<void>;
-    readonly launch: (
-      send: () => Promise<{ threadId: string }>,
-    ) => Promise<{ threadId: string }>;
-    readonly maxLevel: Level | undefined;
+  job: NewThread,
+  {
+    launch,
+    recover = launch,
+    beforePrepare,
+    maxLevel,
+  }: {
+    launch: Launch;
+    recover?: Launch;
+    beforePrepare?: () => Promise<void>;
+    maxLevel?: Level;
   },
 ): Promise<string> {
+  const { requestId, text, model: id, effort = "", repo } = job;
   const message = checkText(text);
   const mark = markOf(requestId);
-  const found = await findStartedThread(client, requestId);
-  if (found) return found;
-  await dispatch?.beforePrepare();
+  const found = await findStartedThread(client, job);
+  if (found) return recover(async () => found);
+  await beforePrepare?.();
 
   // The provider's name comes before the first slash, and a model's can have more.
-  const slash = id.indexOf("/");
-  const { models, ready, unavailable } = await readModels(
-    client,
-    id.slice(slash + 1),
-  );
-  const picked = models.find((model) => model.id === id);
-  if (!picked) {
-    if (unavailable.includes(id)) throw constrainedModel();
-    throw ready.includes(id.slice(0, slash))
-      ? noSuchModel()
-      : noEntryForWorkers();
-  }
+  const picked = await modelFor(client, id);
   const { provider, model, level } = picked;
-  const maxLevel = dispatch?.maxLevel;
   const runtimeMode =
     maxLevel && !levelsUpTo(maxLevel).includes(level) ? maxLevel : level;
   const { option, values } = picked.effort;
@@ -117,8 +211,17 @@ export async function startThread(
         workspaceStrategy: { type: "worktree", startFromOrigin: true },
       }
     : { scratch: true };
-  const launch = () =>
-    client.change(
+  return launch(async () => {
+    // Another look may have launched this request while we prepared. Its
+    // sign-in can differ, so the runner's request deduplication isn't enough.
+    const { threads, nextCursor } = await launchesWithMark(client, mark);
+    if (threads.length > 0 || nextCursor != null) {
+      throw new ToolError(
+        "upstream",
+        "A thread may already exist for this launch. The next look will verify it.",
+      );
+    }
+    const { threadId } = await client.change(
       "t3_thread_launch",
       {
         ...{ title: titleOf(message, mark), message, ...place },
@@ -131,6 +234,6 @@ export async function startThread(
       },
       startedSchema,
     );
-  const { threadId } = await (dispatch ? dispatch.launch(launch) : launch());
-  return threadId;
+    return threadId;
+  });
 }

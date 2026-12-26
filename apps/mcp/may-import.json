@@ -105,6 +105,7 @@
     "repo-texts/daily",
     "repo-texts/leftovers"
   ],
+  "machine-permissions": ["packages/catalog", "toolboxes"],
   "machines": [
     "calls/tool-context",
     "db/cordons",
@@ -167,6 +168,7 @@
   "toolboxes": [
     "inbox/tools",
     "machines/tools",
+    "machine-permissions",
     "messages/tools",
     "packages/catalog",
     "queue/tools",
@@ -175,6 +177,7 @@
   "workers": [
     "calls/tool-context",
     "db/cordons",
+    "home-box/call",
     "machines/worker-machines",
     "packages/t3-code"
   ]
