@@ -9,7 +9,8 @@ import {
 } from "@agent-tools/internal";
 import { logged } from "../calls/log-call";
 import { markOutside } from "../calls/outside-text";
-import { type FoundTool, runTool } from "../calls/run-tool";
+import { type FoundTool, runTool, runWorkerSpec } from "../calls/run-tool";
+import { findAgent } from "../db/agents";
 import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
 import {
   endRequest,
@@ -18,14 +19,14 @@ import {
   type SavedRequest,
   tidyRequests,
 } from "../db/approvals";
-import { readPause } from "../db/pause";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
 import { isCliPlace } from "../db/sign-ins";
+import { WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { attempt } from "../server/attempt";
 import { note } from "../server/note";
 import { type CallSummary, describeCall } from "./describe-call";
-import { type Allowed, findAllowed } from "./look";
+import { type Allowed, findAllowed, pausesRequest } from "./look";
 
 /** The one place where the owner's decisions are carried out. Whoever calls this has checked that it's the owner. */
 
@@ -39,13 +40,15 @@ export interface Description extends CallSummary {
 }
 
 async function describe(
-  { id, input, question }: SavedRequest,
+  { id, input, question, workerRunId }: SavedRequest,
   found: Allowed,
 ): Promise<Description> {
   const summary = await describeCall(found.caller, found, input, id);
-  const seen = createHash("sha256")
-    .update(JSON.stringify([found.tool.name, input, summary, question]))
-    .digest("hex");
+  const parts = [found.tool.name, input, summary, question];
+  if (workerRunId && WORKER_SPEC_TOOLS.includes(found.tool.name)) {
+    parts.push(workerRunId);
+  }
+  const seen = createHash("sha256").update(JSON.stringify(parts)).digest("hex");
   return { ...summary, seen };
 }
 
@@ -65,7 +68,7 @@ export async function describeRequest(
 export type Decision =
   /** Where the request is now, and what came of the call if this decision ran it. */
   | { readonly status: ApprovalStatus; readonly result?: ToolResult }
-  /** Not run, because it would no longer do what the owner was shown, or because all agents are paused. */
+  /** Not run because the request changed or its agent is paused. */
   | { readonly status: "changed" | "paused" };
 
 async function statusOf(userId: string, id: string): Promise<Decision> {
@@ -78,10 +81,16 @@ async function statusOf(userId: string, id: string): Promise<Decision> {
  * Looking the call up can take seconds, and the owner may pause or decide
  * meanwhile. Or the service asked something on another device.
  */
-async function whyNotStarted(userId: string, id: string): Promise<Decision> {
+async function whyNotStarted({
+  userId,
+  id,
+  agentId,
+  workerRunId,
+}: SavedRequest): Promise<Decision> {
   const decision = await statusOf(userId, id);
   if (decision.status !== "waiting") return decision;
-  const isPaused = (await readPause(userId)) !== undefined;
+  const agent = await findAgent(userId, agentId);
+  const isPaused = agent && (await pausesRequest(agent, workerRunId));
   return { status: isPaused ? "paused" : "changed" };
 }
 
@@ -94,7 +103,7 @@ async function run(
   /** What the owner was shown as the answer. Then the agent gets that, and nothing runs again. */
   shown: unknown,
 ): Promise<Decision> {
-  const { userId, id, tool, input } = request;
+  const { userId, id, tool, input, workerRunId } = request;
   /** Both say for certain that nothing was changed. Any other failure is the end of the request. */
   let undone: ServiceAsks | AnswerOutdated | undefined;
   // It still runs for the agent, by the way that it has in.
@@ -103,10 +112,12 @@ async function run(
     const result = await attempt(async () => {
       if (shown !== undefined) return markOutside(shown);
       try {
-        return await runTool(allowed.caller, allowed, input, {
-          answer,
-          approvedConnection: request.connection,
-        });
+        return workerRunId && WORKER_SPEC_TOOLS.includes(tool)
+          ? await runWorkerSpec(allowed.caller, allowed, input, workerRunId)
+          : await runTool(allowed.caller, allowed, input, {
+              answer,
+              approvedConnection: request.connection,
+            });
       } catch (error) {
         if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {
           undone = error;
@@ -152,13 +163,14 @@ async function decide(
     await endRequest(userId, id, "cancelled");
     return statusOf(userId, id);
   }
-  if (allowed.caller.isPaused) return { status: "paused" };
+  if (await pausesRequest(allowed.caller, request.workerRunId))
+    return { status: "paused" };
   const { seen: now, answer: shown } = await describe(request, allowed);
   if (now !== seen) return { status: "changed" };
   const answer = answerTo(request);
   if (answer === "changed") return { status: "changed" };
   const startedAt = await start(request, allowed);
-  if (!startedAt) return whyNotStarted(userId, id);
+  if (!startedAt) return whyNotStarted(request);
   return run(request, allowed, startedAt, answer, shown);
 }
 

@@ -71,6 +71,9 @@ export const foundByEach = (readers: readonly Pick<Run, "report">[]) =>
 const WAITING =
   "If a call of yours has to be approved by the owner first and you can't go on without it, report that you wait, with the request's ID from that call's answer. Then stop: you're told here once they have answered.";
 
+export const retrySpecWithRun = (run: string) =>
+  `Your spec request doesn't name this run. If you still need the spec, repeat the same CLI command with --run ${run}. If it asks for approval, report that you wait for the new request.`;
+
 /**
  * What a worker reads once the owner has answered a request of its own, or
  * once that ended without them. Undefined while the answer is still to come.
@@ -79,7 +82,9 @@ const WAITING =
  * Undefined `asked` is a request that isn't saved any more.
  */
 export function answered(
-  asked: Pick<Asked, "status" | "tool"> | undefined,
+  asked:
+    | (Pick<Asked, "status" | "tool"> & Partial<Pick<Asked, "workerRunId">>)
+    | undefined,
   request: string,
 ): string | undefined {
   const call = asked ? `your call of ${asked.tool}` : "a call of yours";
@@ -87,6 +92,9 @@ export function answered(
   if (status === "waiting" || status === "running") return undefined;
   const again = "Ask again only if it's still needed, or go on without it.";
   if (status === "done") {
+    if (asked?.workerRunId) {
+      return `The owner approved ${call}, and it ran. To get its answer: agent-tools answer ${request} --run ${asked.workerRunId}. Then go on with your task.`;
+    }
     return `The owner approved ${call}, and it ran. To get its answer: agent-tools answer ${request}. If you asked through a connector, call get_approval_result with that request. Then go on with your task.`;
   }
   if (status === "unknown") {

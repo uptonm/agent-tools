@@ -10,7 +10,7 @@ import { type ReactNode, useId } from "react";
 import { mayCall } from "../../../access/may-call";
 import { offersAlwaysAllow } from "../../../access/permissions";
 import { describeRequest } from "../../../approvals/decide";
-import { actionOf } from "../../../approvals/look";
+import { actionOf, pausesRequest } from "../../../approvals/look";
 import {
   artifactAudit,
   artifactSummary,
@@ -63,14 +63,12 @@ interface Props {
   request: SavedRequest;
   /** Why the owner's press on Approve ran nothing. */
   notRun: NotRun | undefined;
-  /** Whether the owner paused all agents. Then nothing can be approved. */
-  isPaused: boolean;
   /** Whether the page is about nothing else. */
   isAlone: boolean;
 }
 
 /** One request: everything the owner has to know about it, and then what they can do. */
-export async function Request({ request, notRun, isPaused, isAlone }: Props) {
+export async function Request({ request, notRun, isAlone }: Props) {
   const found = await findTool(request.userId, request.tool);
   if (request.status !== "waiting") {
     return <Ended {...{ request, found, isAlone }} />;
@@ -85,7 +83,9 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
   const inputs = readInputs(request, found.tool);
   const { preview, seen } = description ?? {};
   const { question } = request;
-  const setting = await readSetting(request, found);
+  const agent = await findAgent(request.userId, request.agentId);
+  const setting = settingFor(agent, found);
+  const isPaused = agent && (await pausesRequest(agent, request.workerRunId));
   const action = actionOf(request, found.tool);
   const outOfSight = [
     ...(question && isFolded(question.title)
@@ -132,7 +132,11 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
       {isPaused ? (
         <InlineAlert
           tone="warning"
-          title="You can't approve it while all agents are paused"
+          title={
+            agent?.isGloballyPaused
+              ? "You can't approve it while all agents are paused"
+              : "You can't approve it while this agent is paused"
+          }
         >
           Approving runs it for the agent. It waits here until you resume, or
           until its time runs out. You can deny it now.
@@ -285,11 +289,10 @@ function Frame({
 }
 
 /** What the tool is set to for this agent now. Undefined for one that's out, or a tool that's gone. */
-async function readSetting(
-  { userId, agentId }: SavedRequest,
+function settingFor(
+  agent: Awaited<ReturnType<typeof findAgent>>,
   found: FoundTool | undefined,
 ) {
-  const agent = await findAgent(userId, agentId);
   if (!agent || agent.isWaiting || !found) return undefined;
   const verdict = mayCall(agent, found.toolbox, found.tool);
   return ({ refuse: "off", ask: "ask", run: "allow" } as const)[verdict];
@@ -301,7 +304,7 @@ function Setting({
   setting,
 }: {
   request: SavedRequest;
-  setting: Awaited<ReturnType<typeof readSetting>>;
+  setting: ReturnType<typeof settingFor>;
 }) {
   if (!setting) return null;
   const now = status === "waiting" && setting === "ask" ? "" : " now";
@@ -427,7 +430,7 @@ async function Ended({
     request;
   const { text, tone } = outcomeOf(request);
   const label = found?.toolbox.label ?? service;
-  const setting = await readSetting(request, found);
+  const setting = settingFor(await findAgent(userId, request.agentId), found);
   const provisioned = tool === PROVISION_R2 && status === "done" && ending?.ok;
   const canRemoveGrant =
     provisioned && !(await hasArtifactCleanup(userId).catch(() => true));
