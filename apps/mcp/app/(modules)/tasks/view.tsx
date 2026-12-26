@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -34,6 +33,8 @@ import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
 import { QueueCard, type QueuePresses, RemoveProject } from "./queue-card";
+import { TaskTab } from "./task-controls";
+import controls from "./task-controls.module.css";
 import {
   CordonedDestinations,
   LinearNumber,
@@ -660,26 +661,27 @@ export function TasksView({
         </div>
       )}
       <nav className={styles.switch} aria-label="Tasks or Now">
-        <Button
-          href={tasksAddress(filter, find, false, after)}
-          aria-current={!showNow ? "page" : undefined}
-          size="sm"
-        >
-          Tasks
-        </Button>
-        <Button
-          href={tasksAddress(filter, find, true, after)}
-          aria-current={showNow ? "page" : undefined}
-          size="sm"
-        >
-          Now{" "}
-          {attention.yours > 0 && (
-            <Badge>
-              {attention.yours}
-              {!plans && settings.projects.length > 0 ? " known" : ""} waiting
-            </Badge>
-          )}
-        </Button>
+        <div className={controls.segments}>
+          <TaskTab
+            href={tasksAddress(filter, find, false, after)}
+            current={!showNow}
+          >
+            Tasks
+          </TaskTab>
+          <TaskTab
+            href={tasksAddress(filter, find, true, after)}
+            current={showNow}
+            count={attention.yours || undefined}
+            countLabel={
+              !plans && settings.projects.length > 0
+                ? "known waiting"
+                : "waiting"
+            }
+            attention
+          >
+            Now
+          </TaskTab>
+        </div>
       </nav>
       <OneOf>
         <div className={styles.layout} data-now={showNow}>
