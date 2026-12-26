@@ -39,7 +39,13 @@ function readPermissions({
   permissions,
   levels,
 }: Pick<typeof presets.$inferSelect, "permissions" | "levels">): Permissions {
-  const { columns = {}, tools = {}, levels: before = {} } = permissions ?? {};
+  const {
+    columns = {},
+    tools = {},
+    toolVersions,
+    groups,
+    levels: before = {},
+  } = permissions ?? {};
   const changed = entriesOf(columns).flatMap(([part]) => {
     const level = levels[part] ?? "off";
     return level === before[part] ? [] : [[part, level] as const];
@@ -53,6 +59,8 @@ function readPermissions({
   };
   return lowerTo(new Map(changed), {
     columns: new Map(entriesOf(columns)),
+    ...(toolVersions && { toolVersions: new Map(entriesOf(toolVersions)) }),
+    ...(groups && { groups: new Map(entriesOf(groups)) }),
     tools: new Map(entriesOf(tools).filter(([tool]) => !isOfNewerPart(tool))),
   });
 }
@@ -69,7 +77,7 @@ function openPreset(row: typeof presets.$inferSelect): Preset {
 
 /** With columns for everything, so that what comes later is known to be newer. */
 function rowFor(userId: string, { name, about, permissions }: NewPreset) {
-  const { columns, tools } = fillIn(permissions);
+  const { columns, tools, toolVersions, groups } = fillIn(permissions);
   const levels: SavedPermissions["levels"] = Object.fromEntries(
     toolboxes
       .flatMap(partsOf)
@@ -78,6 +86,8 @@ function rowFor(userId: string, { name, about, permissions }: NewPreset) {
   const saved: SavedPermissions = {
     columns: Object.fromEntries(columns),
     tools: Object.fromEntries(tools),
+    ...(toolVersions && { toolVersions: Object.fromEntries(toolVersions) }),
+    ...(groups && { groups: Object.fromEntries(groups) }),
     levels,
   };
   return { userId, name, about, permissions: saved, levels };

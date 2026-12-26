@@ -12,6 +12,8 @@ import {
   sql,
   TransactionRollbackError,
 } from "drizzle-orm";
+import { apiNamed } from "../access/api-catalog";
+import { apiServiceOf } from "../access/machine-tools";
 import { mayCall } from "../access/may-call";
 import {
   type Level,
@@ -32,6 +34,7 @@ import type { ToolList } from "../access/tool-list";
 import type { AgentCaller } from "../auth/caller";
 import type { AgentIdentity } from "../auth/clerk";
 import { toolboxes } from "../toolboxes";
+import { apiPermissionsOf, savedApiGroups } from "./api-permissions";
 import { cancelRequests } from "./approvals";
 import { db } from "./client";
 import {
@@ -157,22 +160,29 @@ async function readPermissions(
         ),
       ]);
       const saved: Permissions = {
+        ...apiPermissionsOf(tools.filter(({ agentId }) => agentId === id)),
         columns: new Map(
           own.map(({ saved: { part, reads, writes } }): [PartId, Columns] => [
             part,
             { reads, writes },
           ]),
         ),
-        tools: new Map(
-          tools
-            .filter(({ agentId }) => agentId === id)
-            .map(({ tool, setting }) => [tool, setting]),
-        ),
       };
       return [id, lowerTo(new Map(levels), saved)];
     }),
   );
 }
+
+/**
+ * As it was at one moment. The owner can replace all of it between the two
+ * looks, and then an agent would have the old columns with the new tools. From
+ * "Writes Allow, but this tool Off" to "Writes Off", that tool would run.
+ */
+const readPermissionsNow = (agentIds: string[]) =>
+  db().transaction((transaction) => readPermissions(transaction, agentIds), {
+    isolationLevel: "repeatable read",
+    accessMode: "read only",
+  });
 
 /**
  * Saves all that an agent may do, and ends what it asked for and may no longer
@@ -203,11 +213,27 @@ export async function replacePermissions(
     service: toolbox.service,
     level: levelWithoutParts(toolbox, permissions),
   }));
-  const tools = [...permissions.tools].map(([tool, setting]) => ({
-    agentId,
-    tool,
-    setting,
-  }));
+  const tools = [
+    ...[...permissions.tools].map(([tool, setting]) => ({
+      tool,
+      setting,
+      since: permissions.toolVersions?.get(tool),
+    })),
+    ...savedApiGroups(permissions),
+  ].map((row) => ({ agentId, ...row }));
+  const waiting = await transaction
+    .selectDistinct({ name: approvals.tool })
+    .from(approvals)
+    .where(
+      and(eq(approvals.agentId, agentId), eq(approvals.status, "waiting")),
+    );
+  for (const { name } of waiting) {
+    if (!apiServiceOf(name)) continue;
+    const api = await apiNamed(toolboxes, name);
+    const tool = api?.byName.get(name);
+    if (!api || !tool || mayCall(access, api.toolbox, tool) === "refuse")
+      refused.push(name);
+  }
   await cancelRequests(transaction, agentId, refused);
   const ended = refused.includes(ASK_TOOL)
     ? await cancelMessages(transaction, agentId)
@@ -259,7 +285,7 @@ export async function findAgent(
   const isWaiting = agent.allowedAt === null;
   const permissions = isWaiting
     ? undefined
-    : (await readPermissions(db(), [agentId])).get(agentId);
+    : (await readPermissionsNow([agentId])).get(agentId);
   return {
     kind: "agent",
     userId,
@@ -629,7 +655,7 @@ export async function seeSignIn(
 }
 
 /** Changes what an agent that's in may do, one after the other. Returns its messages that ended with it. */
-async function changeAll(
+export async function editPermissions(
   userId: string,
   agentId: string,
   next: (permissions: Permissions) => Permissions,
@@ -645,14 +671,14 @@ export const changePermissions = (
   userId: string,
   agentId: string,
   ...changes: readonly Change[]
-) => changeAll(userId, agentId, (now) => change(now, ...changes));
+) => editPermissions(userId, agentId, (now) => change(now, ...changes));
 
 /** Replaces all of it, whatever the owner chose before. */
 export const resetPermissions = (
   userId: string,
   agentId: string,
   permissions: Permissions,
-) => changeAll(userId, agentId, () => permissions);
+) => editPermissions(userId, agentId, () => permissions);
 
 /** Every agent that ever signed in, with what it may do. The last one that was let in comes first. */
 export async function listAgents(userId: string) {
@@ -661,10 +687,7 @@ export async function listAgents(userId: string) {
     .from(agents)
     .where(eq(agents.userId, userId))
     .orderBy(desc(agents.allowedAt), desc(agents.approvedAt));
-  const permissions = await readPermissions(
-    db(),
-    rows.map(({ id }) => id),
-  );
+  const permissions = await readPermissionsNow(rows.map(({ id }) => id));
   return rows.map((agent) => ({
     ...agent,
     permissions: permissions.get(agent.id) ?? NOTHING,

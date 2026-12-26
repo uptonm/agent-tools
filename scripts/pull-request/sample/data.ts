@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { Pool } from "pg";
 import type { createClients } from "../../../tests/clients";
 import { OWNER } from "../../../tests/fake-clerk";
 import { idOf } from "../../../tests/fake-cloudflare-data";
+import { spotifyId } from "../../../tests/fake-spotify";
 import type { LocalStack } from "../../../tests/local-stack";
 import { SPEC_PUSHES } from "./specs";
 
@@ -445,6 +448,16 @@ const REQUESTS = [
     is: "waiting",
     asked: "2 minutes 20 seconds",
   },
+  {
+    agent: ASSISTANT,
+    tool: "spotify_api_reorder_or_replace_playlists_items",
+    input: {
+      playlist_id: spotifyId("RadioMix"),
+      uris: `spotify:track:${spotifyId("Radio1")}`,
+    },
+    is: "waiting",
+    asked: "1 minute 10 seconds",
+  },
 ];
 
 /** Where notifications go. They have no address, so none is ever sent. */
@@ -680,7 +693,49 @@ export async function fillWithData(place: Place) {
     }
     await savePermissions(place, agent, levels);
   }
-  await insert(place, "agent_tools", CUSTOM_TOOLS);
+  await insert(place, "agent_tools", [
+    ...CUSTOM_TOOLS,
+    {
+      agent_id: ASSISTANT,
+      tool: "api:spotify/playlists:reads",
+      setting: "ask",
+      since: 1,
+    },
+    {
+      agent_id: ASSISTANT,
+      tool: "api:spotify/playlists:writes",
+      setting: "ask",
+      since: 1,
+    },
+    {
+      agent_id: ASSISTANT,
+      tool: "api:spotify/library:reads",
+      setting: "allow",
+      since: 1,
+    },
+    {
+      agent_id: ASSISTANT,
+      tool: "api:spotify/library:writes",
+      setting: "off",
+      since: 1,
+    },
+  ]);
+  if (existsSync(join(place.repo, "packages/spotify/api/calls.json"))) {
+    await place.clients.createBrowser(OWNER).open("/agents");
+    await database.query(
+      "update presets set permissions = (permissions::jsonb || $1::jsonb || jsonb_build_object('tools', permissions::jsonb->'tools' || $2::jsonb))::json where user_id = $3 and name = 'Standard'",
+      [
+        {
+          groups: {
+            "spotify/playlists": { reads: "allow", writes: "ask", upTo: 1 },
+          },
+          toolVersions: { spotify_api_reorder_or_replace_playlists_items: 1 },
+        },
+        { spotify_api_reorder_or_replace_playlists_items: "off" },
+        OWNER,
+      ],
+    );
+  }
   await insert(place, "activity", CALLS);
   await insert(place, "devices", DEVICES);
   await askFromMachine(place);

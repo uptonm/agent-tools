@@ -42,7 +42,8 @@ export interface OwnToolbox {
   /**
    * For a part whose Reads hand out words that the owner has approved nowhere.
    * On Ask, they see the whole answer before their yes, and the agent gets
-   * exactly that one: nothing is looked up again. This makes it, of the name
+   * exactly that one: nothing is looked up again. Before that yes, the agent
+   * only hears that it waits, also when this fails. This makes it, of the name
    * and the input of a tool. `request` is the one that asks, once it's saved.
    */
   readonly answerToShow?: (
@@ -60,7 +61,7 @@ export type AnyToolbox = Connector | OwnToolbox;
 export type Toolbox = Pick<
   AnyToolbox,
   "service" | "label" | "access" | "tools"
->;
+> & { readonly apiTools?: readonly Tool[] };
 
 /** Every connector has a place where its tools run, and nothing else has one. */
 export const isOwn = (toolbox: AnyToolbox): toolbox is OwnToolbox =>

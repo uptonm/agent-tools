@@ -17,7 +17,7 @@ import {
 import { type AnyToolbox, isOwn } from "../toolboxes";
 import { ANSWER_TOOL } from "./answer";
 import { connectionVersion } from "./connection-version";
-import { describeCall } from "./describe-call";
+import { describeCall, isForOwnerFirst } from "./describe-call";
 import { isFileInput } from "./file-input";
 import { refuseUnreadable } from "./readable";
 import { tellOwner } from "./tell-owner";
@@ -75,6 +75,8 @@ function cleanInput(tool: Tool, rawInput: unknown) {
 /**
  * Saves a call for the owner to decide about. Nothing runs. Throws
  * when the call can't work anyway, so the owner only sees what they can approve.
+ * Only where that would tell the agent something before their yes, it's saved
+ * all the same, and their page says why it can't be approved.
  */
 export async function requestApproval(
   agent: AgentCaller,
@@ -86,7 +88,11 @@ export async function requestApproval(
   checkLength(tool, input);
   await tidyRequests();
   const { service } = toolbox;
-  const connection = await connectionVersion(userId, service);
+  const connection = await connectionVersion(
+    userId,
+    service,
+    tool.fromApi?.since,
+  );
   const call: AskedCall = {
     userId,
     agentId,
@@ -102,7 +108,8 @@ export async function requestApproval(
     const { service, fields } = toolbox;
     await readFields(service, fields, toolContext(userId, toolbox));
   }
-  await describeCall(agent, { toolbox, tool }, input);
+  const found = { toolbox, tool };
+  if (!isForOwnerFirst(found)) await describeCall(agent, found, input);
   return save(call, toolbox);
 }
 
@@ -127,7 +134,9 @@ export async function runUnlessAsked(
     findRequestFor({ agentId, tool: tool.name, input }),
     // Before it runs, so that a question about one account is never answered for another.
     // None comes from a device at home, and a light shouldn't wait for this.
-    isAtHome ? undefined : connectionVersion(userId, service),
+    isAtHome
+      ? undefined
+      : connectionVersion(userId, service, tool.fromApi?.since),
   ]);
   if (same) return { request: toAnswer(same) };
   try {

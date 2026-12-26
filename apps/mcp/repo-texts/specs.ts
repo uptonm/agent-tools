@@ -47,16 +47,22 @@ export async function lookAtSpecs(
   const isAll = isThorough || hadLeftovers;
   if (!isAll && changed.length + closed.length === 0) return hasNews;
   const places = new Set(changed.map(placeOf));
-  // This look may have asked nobody, and the one that left something knew.
-  const repos = new Set([
-    ...closed,
-    ...(isAll ? await listClosed(specsOf(userId)) : []),
-  ]);
-  await specs.textsChanged(
-    userId,
-    (place) => isAll || places.has(place),
-    (place) => repos.has(readPlace(place, folder)?.repoId ?? 0),
-  );
+  try {
+    // This look may have asked nobody, and the one that left something knew.
+    const repos = new Set([
+      ...closed,
+      ...(isAll ? await listClosed(specsOf(userId)) : []),
+    ]);
+    await specs.textsChanged(
+      userId,
+      (place) => isAll || places.has(place),
+      (place) => repos.has(readPlace(place, folder)?.repoId ?? 0),
+    );
+  } catch (error) {
+    // The copy is up to date by now, so no later look would find this again.
+    await leaveForLater(specsOf(userId));
+    throw error;
+  }
   return hasNews || hadLeftovers;
 }
 

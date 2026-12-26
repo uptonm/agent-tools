@@ -1,7 +1,8 @@
 import type { Tool } from "@agent-tools/internal";
+import { hasApiSetting, loadApi } from "../access/api-catalog";
 import { mayCall } from "../access/may-call";
 import type { Caller } from "../auth/caller";
-import { type AnyToolbox, ownToolboxes } from "../toolboxes";
+import { type AnyToolbox, isOwn, ownToolboxes } from "../toolboxes";
 import { connectedConnectors } from "./connected";
 import { offeredToolboxes } from "./run-tool";
 
@@ -23,18 +24,41 @@ const connectedToolboxes = async (
   ...ownToolboxes,
 ];
 
+/** The tools from a service's API that this agent may call. They're only loaded when a setting could give it one. */
+async function apiToolsFor(caller: Caller, toolbox: AnyToolbox) {
+  if (
+    isOwn(toolbox) ||
+    caller.kind !== "agent" ||
+    caller.isWaiting ||
+    !hasApiSetting(toolbox.service, caller.permissions)
+  ) {
+    return [];
+  }
+  const api = await loadApi(toolbox);
+  return api?.tools.flatMap((tool) => show(caller, api.toolbox, tool)) ?? [];
+}
+
 /**
- * The tools that a caller's list has, for MCP and the CLI alike. A machine
- * gets every tool. An agent only gets what it may call, of services that are
- * connected. Services without any are left out.
+ * The tools that a caller's list has, for MCP and the CLI alike. The owner's
+ * own sign-in gets every handmade tool. An agent only gets what it may call,
+ * of services that are connected. Services without any are left out.
  */
-export async function toolboxesFor(caller: Caller): Promise<AnyToolbox[]> {
+export async function toolboxesFor(
+  caller: Caller,
+  includeApi = false,
+): Promise<AnyToolbox[]> {
   const isMachine = caller.kind === "machine";
   const list = isMachine ? offeredToolboxes : connectedToolboxes;
-  return (await list(caller.userId))
-    .map((toolbox) => ({
+  const boxes = await Promise.all(
+    (await list(caller.userId)).map(async (toolbox) => ({
       ...toolbox,
-      tools: toolbox.tools.flatMap((tool) => show(caller, toolbox, tool)),
-    }))
-    .filter(({ tools }) => tools.length > 0);
+      tools: [
+        ...toolbox.tools
+          .filter((tool) => !tool.fromApi)
+          .flatMap((tool) => show(caller, toolbox, tool)),
+        ...(includeApi ? await apiToolsFor(caller, toolbox) : []),
+      ],
+    })),
+  );
+  return boxes.filter(({ tools }) => tools.length > 0);
 }

@@ -2,6 +2,7 @@ import { requireOwner } from "../../../../../auth/clerk";
 import { listPresets } from "../../../../../db/presets";
 import { PageHeader } from "../../../../../design/page-header";
 import { listEntries } from "../../../connectors/entries";
+import { showPresets } from "../../api-preset";
 import { itemsOf } from "../../permissions";
 import { PresetForm } from "../preset-form";
 
@@ -19,7 +20,15 @@ export default async function NewPreset() {
         title="New preset"
         parents={[{ label: "Agents", href: "/agents", icon: "bot" }]}
       />
-      <PresetForm others={presets} items={itemsOf(entries)} />
+      <PresetForm
+        others={
+          await showPresets(
+            entries.map(({ connector }) => connector),
+            presets,
+          )
+        }
+        items={itemsOf(entries)}
+      />
     </>
   );
 }

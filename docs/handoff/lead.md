@@ -2,7 +2,7 @@
 
 This is for whoever takes over from me, on any model. You're **the lead**: you bring finished branches to live, in the right order, and keep the live site healthy while others build.
 
-Written on December 25, 2026. Part 3 is from 5:30 PM ET. Check it against GitHub before you act on it. Times here are ET. This machine's clock is UTC, five hours ahead.
+Written on December 25, 2026. Part 3 is from 9 PM ET. Check it against GitHub before you act on it. Times here are ET. This machine's clock is UTC, five hours ahead.
 
 **Read these first:** [AGENTS.md](../../AGENTS.md) (how code is made), [CONTRIBUTING.md](../../CONTRIBUTING.md) (issues, pull requests, when something needs Mike), [what Mike decided](../decisions.md), and [what happens on a merge](../../README.md#what-happens-on-a-merge). I don't repeat them here.
 
@@ -58,7 +58,8 @@ T3 Code's machine: 8 cores, 12 GB of memory, a disk of 96 GB that's 75% full. Ma
 | `~/.t3/scratch/2026-12-23-repo-uptonm-agent-tools-context-fc43f8a4`                                  | My thread's own folder. It's linked to the Vercel project: run `vercel` there. Leave its branch as it is |
 | `~/.cache/att/press`                                                                                 | `next-up`, pull request 85, which is live. Free                                                          |
 | `~/.cache/att/repos`                                                                                 | `github-repos`, pull request 92, which is live. Free                                                     |
-| `~/.cache/att/sign-ins`                                                                              | `run-agent`, the next pull request                                                                       |
+| `~/.cache/att/sign-ins`                                                                              | `run-agent`, pull request 95, which is live. Free                                                        |
+| `~/.cache/att/ground`                                                                                | `api-tools-ground`, the next pull request                                                                |
 | `~/.cache/att/next-words`                                                                            | `faster-tasks`, which is live                                                                            |
 | `~/.cache/att/api-tools`                                                                             | `api-tools`, the notes and base for the generated tools                                                  |
 | `~/.cache/att/handoff`                                                                               | This text                                                                                                |
@@ -102,29 +103,28 @@ Where secrets are: the site's own are settings of the Vercel project, and what u
 
 ## 3. What's in the air right now
 
-**Live:** `main` at `c40f43be` (pull request 92, the switches for GitHub's repos) since 8:16 PM ET on December 25, CLI v37. All live checks passed. The way back is the deployment `agent-tools-g1q4qldiq-mike-uptons-projects.vercel.app`, from pull request 93. The sign-ins (UPT-118) go out with the pull request that this text is in. After it, the way back is `agent-tools-m8tn2nmdy-mike-uptons-projects.vercel.app`, or a newer one if the queue merged something in between.
+**Live:** `main` at `027c3dce` (pull request 95, sign-ins for agents on machines) since 9 PM ET on December 25. The way back is the deployment `agent-tools-m8tn2nmdy-mike-uptons-projects.vercel.app`, from pull request 92. The ground of the API tools (UPT-302) goes out with the pull request that this text is in.
 
 ### The queue's plans
 
 **Never do the queue's work by hand:** a merge by you would hide what's wrong with it. Watch it, and write down what happened in `first-plan-report.md`. Your own pull requests go out between its merges, with `gap-merge.sh`.
 
-- **"Agent Tools: First tasks from the queue"** has UPT-238, 265 and 264. The first two are live. 264 is pull request 89: three readers each found something true, and the fourth reads it now.
+- **"Agent Tools: First tasks from the queue"** has UPT-238, 265 and 264. The first two are live. 264 is pull request 89: five readers each found something true, each time something rarer.
 - **"Agent Tools: tools for Akira"** has UPT-340 to 344. Akira wrote it, and Mike said yes to each. 343 is live, 340 and 344 are the pull requests 90 and 94. Mike's answer for another task closed 341, so ask Claude whether it comes back. Its branch stays. 342 waits for the ground, below.
 - **"Agent Tools: right model for each task"** has UPT-345 to 348, with Mike's yes. They change the queue itself.
 - **A conflict with `main` goes back to the task's worker by itself** since pull request 92. The first one did, 34 seconds after the deploy.
 
 ### In the order they go live
 
-| #   | Branch                                 | What's in it                                                                                                                                                                                                                                                                                   | What it waits for                                                                                                      |
-| --- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 1   | `run-agent`, UPT-118, 250, 241         | Agents on the command line sign in as themselves. What gives no name is "Unnamed". A run belongs to its agent. Two migrations                                                                                                                                                                  | This pull request                                                                                                      |
-| 2   | `api-tools-ground` `b8c08fb3`, UPT-302 | The ground for tools generated from a service's API, with Spotify. Its `since` column takes the next free migration number, and a new time                                                                                                                                                     | 1. Alone in its pull request. `apps/mcp/activity/list.ts` of UPT-341 has to use `findShownTool` if that comes back     |
-| 3   | `platform-agent`                       | T3 Code as a normal connector, and Agent Tools as an agent with its own fixed access                                                                                                                                                                                                           | Part 1 goes right after 2. Its thread says when it's ready, then a security review                                     |
-| 4   | Connectors in bundles                  | Discord, Linear and Google (`api-tools-discord-linear-google`). Vercel and GitHub (`api-tools-vercel-github`). Cloudflare (`api-tools-cloudflare`). UniFi and Protect (`api-tools-unifi-protect`), and on top of it Sonos, Beszel, Home Assistant and Uptime Kuma, with one release of the CLI | 2 and 3, or January 1. A security review by a model that hasn't seen it for each bundle. One commit for each connector |
+| #   | Branch                      | What's in it                                                                                                                                                                                                                                                                                   | What it waits for                                                                                                                                                                   |
+| --- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `api-tools-ground`, UPT-302 | The ground for tools generated from a service's API, with Spotify. One migration                                                                                                                                                                                                               | This pull request. `apps/mcp/activity/list.ts` of UPT-341 has to use `findShownTool` if that comes back                                                                             |
+| 2   | `platform-agent`            | T3 Code as a normal connector, and Agent Tools as an agent with its own fixed access                                                                                                                                                                                                           | Part 1 goes right after 1. Its thread says when it's ready, then a security review                                                                                                  |
+| 3   | Connectors in bundles       | Discord, Linear and Google (`api-tools-discord-linear-google`). Vercel and GitHub (`api-tools-vercel-github`). Cloudflare (`api-tools-cloudflare`). UniFi and Protect (`api-tools-unifi-protect`), and on top of it Sonos, Beszel, Home Assistant and Uptime Kuma, with one release of the CLI | 1 and 2, or January 1. A security review by a model that hasn't seen it for each bundle: the first one found real gaps in Discord, Linear and Google. One commit for each connector |
 
-**GitHub's minutes decide the order until January 1.** 2,482 of 3,000 were used at 8:17 PM ET on December 25, and 200 stay back. A pull request costs 26 to 31, and twice that when something else was merged since its checks. Claude decided: 1 goes alone, so that it can go back alone. Then the queue gets the minutes, except for 2. Testing something here first saves none: a merge into `main` runs all tests there unless the pull request did.
+**GitHub's minutes decide the order until January 1.** About 2,700 of 3,000 were used at 9 PM ET on December 25, and 200 stay back. A pull request costs 26 to 31, and twice that when something else was merged since its checks. Claude decided: 1 goes alone, so that it can go back alone. The rest is the queue's. Testing something here first saves none: a merge into `main` runs all tests there unless the pull request did.
 
-Clerk's own connector (UPT-317) waits for Mike's yes to its spec and for a key. Graphite and text to speech wait for 1. `boris-runners` and `next-repo-texts-allow` are on hold: leave them.
+Clerk's own connector (UPT-317) waits for Mike's yes to its spec and for a key. Graphite and text to speech can go on, now that the sign-ins are live. `boris-runners` and `next-repo-texts-allow` are on hold: leave them.
 
 ### What I promised
 
@@ -140,7 +140,7 @@ Clerk's own connector (UPT-317) waits for Mike's yes to its spec and for a key. 
 
 **Later:** the coverage of 84, 85 and `faster-tasks` (each folder `pr-…` has its command). The plan with the 15 tools that workers need most (UPT-319 to 333) starts on January 1 at the earliest, and Claude asks Mike. When the weekly security check is built, its standing plan must not leave the queue when it's empty.
 
-**The list for Mike,** which is only given to him through Claude: his yes to the drafts on Specs, and what may be deleted when he says so (five test threads and two folders in his T3 Code, and the copies `~/.t3/userdata/settings.json.before-workers.*.bak`). When 1 is live: he sets Tasks to Allow for Unnamed on T3 Code's machine, and then guards that machine.
+**The list for Mike,** which is only given to him through Claude: his yes to the drafts on Specs, and what may be deleted when he says so (five test threads and two folders in his T3 Code, and the copies `~/.t3/userdata/settings.json.before-workers.*.bak`). Since the sign-ins are live: he sets Tasks to Allow for Unnamed on T3 Code's machine, and then guards that machine.
 
 ### Rules that I set myself
 
@@ -162,7 +162,8 @@ Clerk's own connector (UPT-317) waits for Mike's yes to its spec and for a key. 
 7. **`git commit -a` after a failed merge saves the conflict markers.** I pushed them.
 8. **`/tmp` ran full, and tests died for no visible reason.** Look at the memory and the disk first.
 9. **Look at the live settings before the merge, too.** Without a "before", nobody can say whether a deploy changed what an agent may do.
-10. **My times were too early nearly every time, and once in the wrong zone.** Say what has to happen first instead.
+10. **GitHub's machine isn't ours.** It may use Docker, and has `sudo` without a password. Tests that look at the machine were green here and red there.
+11. **My times were too early nearly every time, and once in the wrong zone.** Say what has to happen first instead.
 
 ## 5. When Claude is out
 

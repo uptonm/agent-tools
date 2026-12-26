@@ -1,5 +1,5 @@
 {
-  "id": "e22e284b-a245-4c75-86e2-4f3dcf9e1b5b",
+  "id": "6352be43-8b17-4321-92bf-9dcd915ed25f",
   "prevId": "ce9bba6d-b158-4359-af7b-4ea5b02145ce",
   "version": "7",
   "dialect": "postgresql",
@@ -323,6 +323,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "since": {
+          "name": "since",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -954,12 +960,6 @@
         "encrypted_ending": {
           "name": "encrypted_ending",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asked_by": {
-          "name": "asked_by",
-          "type": "json",
           "primaryKey": false,
           "notNull": false
         },
@@ -2330,13 +2330,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "has_leftovers": {
-          "name": "has_leftovers",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {},

@@ -31,12 +31,45 @@ function isLike(one: string, other: string): boolean {
   );
 }
 
+interface PreparedWords {
+  readonly names: readonly string[];
+  readonly description: readonly string[];
+  readonly about: readonly string[];
+}
+
+// The name is stable and the description can have one extra line for Ask.
+const wordsByTool = new Map<string, PreparedWords>();
+
+function toolWords({ label, about }: AnyToolbox, tool: Tool): PreparedWords {
+  const key = JSON.stringify([
+    tool.name,
+    label,
+    about,
+    tool.title,
+    tool.description,
+  ]);
+  const saved = wordsByTool.get(key);
+  if (saved) return saved;
+  const prepared = {
+    names: wordsOf(
+      `${label} ${tool.name}${tool.fromApi ? ` ${tool.title ?? ""}` : ""}`,
+    ),
+    description: wordsOf(tool.description),
+    about: wordsOf(about),
+  };
+  wordsByTool.set(key, prepared);
+  return prepared;
+}
+
 /** How well a word fits a tool. Its name says more about it than the rest. */
-function fit(word: string, { label, about }: AnyToolbox, tool: Tool): number {
-  const isIn = (text: string) =>
-    wordsOf(text).some((each) => isLike(each, word));
-  if (isIn(`${label} ${tool.name}`)) return 2;
-  if (isIn(tool.description)) return 1;
+function fit(
+  word: string,
+  { names, description, about }: PreparedWords,
+): number {
+  const isIn = (words: readonly string[]) =>
+    words.some((each) => isLike(each, word));
+  if (isIn(names)) return 2;
+  if (isIn(description)) return 1;
   return isIn(about) ? 0.5 : 0;
 }
 
@@ -51,7 +84,7 @@ export function findTools(
   const named = new Set(wanted.match(/[\w-]+/g));
   const all = toolboxes.flatMap((toolbox) =>
     toolbox.tools.map((tool) => ({
-      toolbox,
+      prepared: toolWords(toolbox, tool),
       tool,
       // One that's asked for by its exact name comes first.
       score: named.has(tool.name) ? Number.MAX_VALUE : 0,
@@ -59,17 +92,22 @@ export function findTools(
   );
   const words = new Set(wordsOf(wanted).filter((w) => !EMPTY_WORDS.has(w)));
   for (const word of words) {
-    const fits = all.map(({ toolbox, tool }) => fit(word, toolbox, tool));
+    const fits = all.map(({ prepared }) => fit(word, prepared));
     // Never 0: an agent with one service may ask for it by its name.
     const rarity =
       Math.log((all.length + 1) / fits.filter(Boolean).length) ** 2;
     for (const [index, each] of all.entries()) {
-      if (fits[index]) each.score += fits[index] * rarity;
+      if (fits[index])
+        each.score += fits[index] * rarity * (each.tool.fromApi ? 0.5 : 1);
     }
   }
   const found = all
     .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        Number(!!a.tool.fromApi) - Number(!!b.tool.fromApi),
+    )
     .map(({ tool }) => tool);
   return {
     tools: found.slice(0, FOUND_IN_FULL),

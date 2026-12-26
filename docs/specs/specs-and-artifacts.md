@@ -23,6 +23,8 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 - **A diagram written in Mermaid is drawn,** in its place in the text. **Not built yet:** today you see how it's written.
 - You can't type in a spec here. Ask an agent, or change the file in the repo.
 - **An agent only gets what counts as approved by you.** If the repo has something else, it hears that, and not what.
+- **There's one exception, and only you can make it:** [Reads for Approvals](agent-identities.md#an-agent-that-reads-approvals). An agent with those also gets the texts that wait for you to accept them, next to the one you approved, and hears that they aren't approved. That's for telling you what waits. Those Reads start Off, and on Ask you see the whole answer first.
+- **Every worker builds by the version you approved,** also when an agent has read the other one. Reading a text in Approvals accepts nothing.
 - **A repo starts with nothing approved.** You accept all that waits in it [with one press](#changed-in-the-repo).
 - **When the App can't see a repo any more,** what you approved of it stays here for 30 days. The rest goes at once.
 

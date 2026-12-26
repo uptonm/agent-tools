@@ -19,21 +19,20 @@ import { toMcpTool } from "./mcp-tool";
 import { toolboxesFor } from "./toolboxes-for";
 
 async function listTools(caller: Caller) {
-  const toolboxes = await toolboxesFor(caller);
+  const toolboxes = await toolboxesFor(caller, caller.kind === "agent");
   const all = toolboxes.flatMap(({ tools }) => tools);
   if (caller.kind === "machine") return all;
 
   const { toolList, isWaiting } = caller;
+  const handmade = all.filter(({ fromApi }) => !fromApi);
+  const hasApi = handmade.length < all.length;
   const isSearch =
-    toolList === "auto" ? all.length > MANY_TOOLS : toolList === "search";
-  // Many agents read their list only once. With these two and the one for
-  // answers, one that waits can start as soon as it's allowed.
-  const tools =
-    isWaiting || isSearch
+    toolList === "auto" ? handmade.length > MANY_TOOLS : toolList === "search";
+  const search =
+    isWaiting || isSearch || hasApi
       ? describeFewTools(toolboxes, refusalFor(caller, "any tool"))
-      : all;
-  // Also with nothing on Ask: a tool may just have gone to Allow while its
-  // answer is still there, and a service can ask the owner by itself.
+      : [];
+  const tools = isWaiting || isSearch ? search : [...handmade, ...search];
   return isWaiting || all.length > 0 ? [ANSWER_TOOL, ...tools] : tools;
 }
 
@@ -51,7 +50,7 @@ async function call(
     return attempt(async () => {
       const whyNone = refusalFor(caller, "any tool");
       if (isStopped(caller)) throw new ToolError("not_allowed", whyNone);
-      return findFor(await toolboxesFor(caller), input, whyNone);
+      return findFor(await toolboxesFor(caller, true), input, whyNone);
     });
   }
   if (caller.kind === "agent" && name === CALL_TOOL) {

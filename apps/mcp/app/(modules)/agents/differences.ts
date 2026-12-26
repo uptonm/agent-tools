@@ -52,5 +52,5 @@ export const isOff = (
   permissions: Permissions,
 ): boolean =>
   tools.every(
-    ({ name, column }) => settingOf(permissions, id, column, name) === "off",
+    (tool) => settingOf(permissions, id, tool.column, tool) === "off",
   );

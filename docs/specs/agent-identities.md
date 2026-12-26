@@ -32,7 +32,7 @@ Every connector can read and change things. Agent Tools stands between your agen
 - **Each tool can have its own.** An arrow opens the connector and shows every tool it has, each with its own Off, Ask and Allow.
 - **A tool you set there is custom, and stays that way** when you change its column. The closed row says how many are, such as "2 custom", so nothing is hidden behind the arrow. **Reset** lets a tool follow its column again, and **Reset all** does that for all of them.
 - **Off has to feel like off.** Custom tools can still be on while their column is off, because "all off except this one" is useful. The row then isn't gray, and says "2 still on" in the color of a warning, also while it's closed. In the open row, one press turns them off too. They stay off if you turn the column on again.
-- **A new tool of a connector follows its column.**
+- **A new tool of a connector follows its column.** An API tool never does: it stays Off until you turn it on.
 
 ### Which repos they reach
 
@@ -107,8 +107,9 @@ One of your agents can look after the others for you, such as Akira, which check
 - **They start on Off** for every agent and in every preset, like any new part. You turn them on for one agent on its page.
 - **It reads others' words that you haven't approved,** also where its own Reads are off: a mail that another agent wants to send, or a spec that somebody pushed. The row says so. They're marked as data, and that's no protection. So give it to an agent that may do little by itself.
 - **It gets no more than you see:** of a secret only its length, and of a file only its size. What's there now, which a request shows you next to the call, it doesn't get.
-- **On Ask, you say yes to the words themselves.** The request shows you the whole answer, and the agent gets exactly that one. If something changes in between, you're shown the new answer first. What's too long for you to read there, it can't ask for.
-- **The list says what you have to decide:** the service and its question, what a change to a spec takes out and puts in, and what a suggestion would change and why. Long texts are cut there, and are whole in the second tool.
+- **On Ask, you say yes to the words themselves.** The request shows you the whole answer, and the agent gets exactly that one. If something changes in between, you're shown the new answer first.
+- **Until your yes, the agent hears only that it waits.** That's the same for something that waits, something that doesn't, and something too long to read. Your page says when there's nothing to say yes to, and then you can only deny it.
+- **The list says what you have to decide:** what a call would change, the service and its question, what a change to a spec takes out and puts in, and what a suggestion would change and why. Long texts are cut there, and are whole in the second tool.
 - **No tool answers.** There's none to approve, deny, or answer with, on MCP or the CLI, and there won't be one: an agent could say yes to its own call.
 - **Reading changes nothing of what waits.** What's over by then, such as a call whose connection is another one now, is only left out of the answer. It ends when you open Approvals, or by itself in the background.
 - **When a plan waits, it says who asked first:** an agent, a machine, or you with the button on Tasks. For one that has waited since before that was kept, it says that nobody noted it.

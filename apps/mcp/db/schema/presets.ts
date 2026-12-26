@@ -2,7 +2,7 @@ import type { PartId, Setting } from "@agent-tools/internal";
 import { sql } from "drizzle-orm";
 import { json, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { Level } from "../../access/older-levels";
-import type { Columns } from "../../access/permissions";
+import type { ApiGroupSetting, Columns } from "../../access/permissions";
 import { time } from "./time";
 
 type SavedLevels = Partial<Record<PartId, Level>>;
@@ -13,6 +13,8 @@ export interface SavedPermissions {
   readonly columns: Partial<Record<PartId, Columns>>;
   /** The custom tools. */
   readonly tools: Readonly<Record<string, Setting>>;
+  readonly toolVersions?: Readonly<Record<string, number>>;
+  readonly groups?: Readonly<Record<string, ApiGroupSetting>>;
   /** What was saved in `levels` with it. Another one there now is from an older version. */
   readonly levels: SavedLevels;
 }

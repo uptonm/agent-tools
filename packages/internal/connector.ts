@@ -1,4 +1,5 @@
 import type { Part, Setting } from "./access";
+import type { ApiConnector } from "./api";
 import type { Connection, SignInSteps } from "./connection";
 import { ToolError } from "./errors";
 import type { Service } from "./key-store/key-store";
@@ -102,6 +103,7 @@ export interface Connector {
   /** Set when the Connect button does the rest. */
   readonly connection?: Connection;
   readonly tools: readonly Tool[];
+  readonly api?: () => Promise<{ readonly api: ApiConnector }>;
   /**
    * Asks the service whether the saved values work, and says who they belong
    * to. Throws a ToolError when they don't. The first value is in

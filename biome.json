@@ -10,7 +10,8 @@
       "**",
       "!packages/design-kit/export",
       "!packages/design-kit/built",
-      "!docs/specs"
+      "!docs/specs",
+      "!packages/*/api/calls.json"
     ]
   },
   "formatter": {

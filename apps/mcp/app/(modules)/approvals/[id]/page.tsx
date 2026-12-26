@@ -2,12 +2,10 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { actionOf } from "../../../../approvals/look";
 import { requireOwner } from "../../../../auth/clerk";
-import { findToolIn } from "../../../../calls/run-tool";
+import { findShownTool, titleShown } from "../../../../calls/run-tool";
 import { readRequest } from "../../../../db/approvals";
 import { findTitle } from "../../../../decisions/look";
 import { quoted } from "../../../../notify/quoted";
-import { titleOf } from "../../../../services/words";
-import { toolboxes } from "../../../../toolboxes";
 import { notSavedIn } from "../decisions/outcome";
 import { Inbox } from "../inbox";
 import { NOT_RUN, type NotRun } from "../outcome";
@@ -30,9 +28,9 @@ export async function generateMetadata({ params }: Props) {
   const request = id && (await readRequest(userId, id));
   if (request) {
     const { service, tool } = request;
-    const action = actionOf(request, findToolIn(toolboxes, tool)?.tool);
+    const action = actionOf(request, (await findShownTool(tool))?.tool);
     const about = action ? ` ${quoted(action, ACTION_CHARACTERS)}` : "";
-    return { title: `${titleOf(service, tool)}${about}` };
+    return { title: `${await titleShown(service, tool)}${about}` };
   }
   return { title: (id && (await findTitle(userId, id))) || "Request" };
 }
