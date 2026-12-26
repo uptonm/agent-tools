@@ -1232,6 +1232,25 @@ test("Linear edits can still raise both labels when the owner has not overridden
   });
 });
 
+test("the owner can lower difficulty again and risk can still rise on its own", async () => {
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.hard] };
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
+  expect(await startPlan()).toBe("done");
+  task.labels = { nodes: [taskLabels.standard] };
+  expect(await startPlan()).toBe("done");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+  await app.saveSettings(OWNER, { pools: null });
+  await look();
+  expect((await runOf(task)).routing).toMatchObject({
+    difficulty: "Light",
+    risk: "Sensitive",
+    choice: { pool: "Standard" },
+  });
+});
+
 test("a changed task row and its new approval use the same fresh scan", async () => {
   const task = issue("Explain tokens", { description: "Update the wording." });
   await app.saveSettings(OWNER, { pools: NO_MODELS });

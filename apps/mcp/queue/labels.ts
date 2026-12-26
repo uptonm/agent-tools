@@ -68,10 +68,9 @@ export function lowersLabels(
 ) {
   if (!saved) return false;
   return (
-    (!saved.ownerDifficulty &&
-      rank(incoming.difficulty ?? STANDARD) <
-        rank(saved.linear.difficulty ?? STANDARD)) ||
-    (!saved.ownerRoutine && saved.linear.sensitive && !incoming.sensitive)
+    rank(incoming.difficulty ?? STANDARD) <
+      rank(saved.linear.difficulty ?? STANDARD) ||
+    (saved.linear.sensitive && !incoming.sensitive)
   );
 }
 
