@@ -64,9 +64,10 @@ const runner = (userId: string) =>
 /** What runs this user's workers. Another one would go in here, and nowhere else. */
 export const workersOf = (
   userId: string,
-): Workers & {
-  blockedMachines(): Promise<readonly string[]>;
-} => ({
+): Workers &
+  Pick<ReturnType<typeof runner>, "inventory" | "repository"> & {
+    blockedMachines(): Promise<readonly string[]>;
+  } => ({
   ...runner(userId),
   async blockedMachines() {
     const [saved, registered] = await Promise.all([

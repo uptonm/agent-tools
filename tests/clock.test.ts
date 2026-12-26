@@ -1172,6 +1172,7 @@ test("no two jobs have the same name, because the database knows a job by it", (
 test("the site's jobs include artifact recovery, which only runs when due", async () => {
   expect(clock.jobs.map(({ name }) => name)).toEqual([
     "clean-up-artifact-provisioning",
+    "tidy-drains",
     "tidy-requests",
     "tidy-approval-answers",
     "tidy-machine-requests",
@@ -1189,6 +1190,7 @@ test("the site's jobs include artifact recovery, which only runs when due", asyn
   expect(
     clock.jobs.filter(({ isOurs }) => isOurs).map(({ name }) => name),
   ).toEqual([
+    "tidy-drains",
     "tidy-requests",
     "tidy-approval-answers",
     "tidy-machine-requests",
@@ -1212,6 +1214,7 @@ test("the site's jobs include artifact recovery, which only runs when due", asyn
     "renew-sign-ins",
     "tidy-approval-answers",
     "tidy-decisions",
+    "tidy-drains",
     "tidy-machine-requests",
     "tidy-messages",
     "tidy-requests",

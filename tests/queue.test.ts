@@ -406,6 +406,7 @@ beforeEach(async () => {
       "approvals",
       "approval_answers",
       "machine_cordons",
+      "machine_drains",
       "queue_machines",
       "queue_power_signals",
     ],
@@ -6649,6 +6650,270 @@ test("power reports gate the laptop, and only an explicit unavailable report ask
   ).toMatchObject({ cordoned: true, powerMissing: true });
 });
 
+test("a worker cannot drain either destination even with an accidental CLI grant", async () => {
+  const { laptop } = await testFleet();
+  const tool = "machines_drain_machine";
+  const worker = await unnamed();
+  await app.changePermissions(OWNER, worker.agentId, {
+    tool,
+    setting: "allow",
+  });
+  for (const input of [
+    { machine: laptop.label, environment: laptop.environmentId },
+    { machine: "Workshop", environment: ENVIRONMENT },
+  ]) {
+    expect(errorOf(await asMuse(tool, input))).toBe("not_allowed");
+    expect(errorOf(await worker.call(tool, input))).toBe("not_allowed");
+    expect(errorOf(await (await machine())(tool, input))).toBe("not_allowed");
+  }
+  expect((await database.query("select * from machine_cordons")).rows).toEqual(
+    [],
+  );
+});
+
+test("one proxy drain fences dispatch, steers only live turns and keeps checkpoints and monitors in Activity", async () => {
+  const { drainActivity, progressOf } = await import("../apps/mcp/db/drains");
+  const { dispatchOnMachine, isCordoned } = await import(
+    "../apps/mcp/db/cordons"
+  );
+  const { server, laptop } = await testFleet();
+  const tool = "machines_drain_machine";
+  const input = { machine: laptop.label, environment: laptop.environmentId };
+  const target = { id: input.environment, name: input.machine };
+  const add = (id: string, changes: Partial<FakeThread> = {}) => {
+    const thread: FakeThread = {
+      id,
+      environment: input.environment,
+      title: `Private ${id}`,
+      project: PROJECT,
+      status: "running",
+      runs: ["run-1"],
+      model: SONNET,
+      provider: "claudeAgent-workers",
+      level: "auto",
+      pendingRequests: 0,
+      items: [],
+      ...changes,
+    };
+    server.state.threads.push(thread);
+    return thread;
+  };
+  for (let n = 0; n < 51; n++) add(`old-${n}`, { status: "completed" });
+  const active = add("active");
+  const owner = add("asks", { pendingRequests: 1 });
+  const review = add("review", { blockedOnThreadWait: true });
+  const monitor = add("monitor", {
+    status: "waiting",
+    pendingBackgroundTasks: [{ kind: "monitor", taskId: "monitor-1" }],
+  });
+  const watch = add("watch", {
+    status: "completed",
+    pullRequests: [
+      { repository: "example/private", number: 3, watching: true },
+    ],
+  });
+  add("command", {
+    status: "completed",
+    pendingBackgroundTasks: [{ kind: "command", taskId: "job-1" }],
+  });
+  const elsewhere = add("other", { environment: ENVIRONMENT });
+  await app.changePermissions(
+    OWNER,
+    muse,
+    { tool, setting: "allow" },
+    { tool: "machines_set_cordon", setting: "allow" },
+  );
+  let attempts = 0;
+  let started = false;
+  const respond = server.state.instead;
+  server.state.instead = async (path, request) => {
+    if (request.headers.get("mcp-name") === "t3_thread_send") {
+      attempts++;
+      await dispatchOnMachine(OWNER, target, async () => {
+        started = true;
+      }).catch(() => {});
+    }
+    if (request.headers.get("mcp-name") === "t3_project_read")
+      return t3Result({
+        id: PROJECT,
+        repositoryIdentity: { canonicalKey: PICKED.repo },
+      });
+    return respond?.(path, request);
+  };
+  const report = ok(await asMuse(tool, input));
+  expect(report).toMatchObject({
+    zero: false,
+    outstanding: 1,
+    monitorsToRearm: 3,
+  });
+  expect(JSON.stringify(report)).not.toContain("Private");
+  expect(JSON.stringify(report)).not.toContain("example/private");
+  expect(attempts).toBe(1);
+  expect(started).toBe(false);
+  for (const thread of [owner, review, monitor, watch, elsewhere])
+    expect(thread.items).toHaveLength(0);
+  const token = active.items
+    .at(-1)
+    ?.text.match(/CHECKPOINT ([0-9a-f]{64})/)?.[1];
+  expect(token).toBeDefined();
+  const [first] = await drainActivity(OWNER);
+  expect(
+    first?.report?.threads.filter((t) => t.state === "waiting"),
+  ).toHaveLength(4);
+  expect(first?.report?.monitors).toContain(
+    "Private watch · PR watch example/private#3",
+  );
+  expect(first?.report?.monitors).toContain(
+    "Private monitor · monitor monitor-1",
+  );
+  expect(first?.report?.monitors).toContain("Private command · command job-1");
+  expect(await drainActivity("someone-else")).toEqual([]);
+  active.status = "completed";
+  active.items.push({
+    type: "assistant_message",
+    text: `CHECKPOINT ${token} repair-latch ${HEAD}`,
+  });
+  githubSays = (request) =>
+    request.url.endsWith("/commits/refs%2Fheads%2Frepair-latch")
+      ? new Response(FIRST)
+      : undefined;
+  await look();
+  const [wrong] = await drainActivity(OWNER);
+  expect(wrong && progressOf(wrong).zero).toBe(false);
+  expect(wrong?.report?.threads.find((t) => t.id === "active")?.state).toBe(
+    "unresolved",
+  );
+  githubSays = (request) =>
+    request.url.endsWith("/commits/refs%2Fheads%2Frepair-latch")
+      ? new Response(HEAD)
+      : undefined;
+  monitor.pendingBackgroundTasks = [];
+  await look();
+  const [done] = await drainActivity(OWNER);
+  expect(done && progressOf(done).zero).toBe(true);
+  expect(done?.report?.threads.find((t) => t.id === "active")).toMatchObject({
+    branch: "repair-latch",
+    commit: HEAD,
+    state: "checkpoint",
+  });
+  expect(done?.report?.monitors).toHaveLength(3);
+  expect(attempts).toBe(1);
+  expect(await isCordoned(OWNER, target)).toBe(true);
+  ok(await asMuse("machines_set_cordon", { ...input, cordoned: false }));
+  await settle();
+  expect(await isCordoned(OWNER, target)).toBe(false);
+  expect((await drainActivity(OWNER))[0]).toMatchObject({
+    id: first?.id,
+    report: done?.report,
+    releasedAt: expect.any(Date),
+  });
+});
+
+test("one drain call follows more live threads than the connection pool to verified zero", async () => {
+  const { drainActivity, progressOf } = await import("../apps/mcp/db/drains");
+  const { server, laptop } = await testFleet();
+  const input = { machine: laptop.label, environment: laptop.environmentId };
+  const tool = "machines_drain_machine";
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  const live = Array.from(
+    { length: 12 },
+    (_, index): FakeThread => ({
+      id: `busy-${index}`,
+      // A worker that woke to fix a failed check is still watching its PR.
+      pullRequests: [
+        { repository: PICKED.repo, number: index + 1, watching: true },
+      ],
+      title: `Work ${index}`,
+      environment: input.environment,
+      project: PROJECT,
+      status: "running",
+      runs: ["run-1"],
+      model: SONNET,
+      provider: "claudeAgent-workers",
+      level: "auto",
+      pendingRequests: 0,
+      items: [],
+    }),
+  );
+  server.state.threads.push(...live);
+  server.state.instead = (_, request) =>
+    request.headers.get("mcp-name") === "t3_project_read"
+      ? t3Result({
+          id: PROJECT,
+          repositoryIdentity: { canonicalKey: PICKED.repo },
+        })
+      : undefined;
+  githubSays = (request) =>
+    request.url.includes("/commits/refs%2Fheads%2Fbusy-")
+      ? new Response(HEAD)
+      : undefined;
+  const previous = { ...app.patience };
+  Object.assign(app.patience, { everyMs: 30, stayMs: 3000 });
+  try {
+    expect(ok(await asMuse(tool, input))).toMatchObject({ outstanding: 12 });
+    for (const thread of live) {
+      const token = thread.items[0]?.text.match(
+        /CHECKPOINT ([0-9a-f]{64})/,
+      )?.[1];
+      expect(token).toBeDefined();
+      thread.items.push({
+        type: "assistant_message",
+        text: `CHECKPOINT ${token} ${thread.id} ${HEAD}`,
+      });
+      thread.status = "completed";
+    }
+    await settle();
+    const [done] = await drainActivity(OWNER);
+    expect(done && progressOf(done).zero).toBe(true);
+    expect(done?.report?.monitors).toHaveLength(12);
+    expect(done?.report?.threads.map((thread) => thread.branch).sort()).toEqual(
+      live.map((thread) => thread.id).sort(),
+    );
+    expect(
+      server.state.used.filter((call) => call.tool === "t3_thread_send"),
+    ).toHaveLength(12);
+  } finally {
+    Object.assign(app.patience, previous);
+  }
+}, 15000);
+
+test("a drain never declares zero when the inventory is lost and names stuck turns after timeout", async () => {
+  const { drainActivity, progressOf } = await import("../apps/mcp/db/drains");
+  const { server, laptop } = await testFleet();
+  const input = { machine: laptop.label, environment: laptop.environmentId };
+  const tool = "machines_drain_machine";
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  const busy = server.state.threads.find((thread) => thread.id === "works-1");
+  if (!busy) throw new Error("No fake live thread");
+  busy.environment = input.environment;
+  const first = ok(await asMuse(tool, input));
+  expect(first).toMatchObject({ zero: false, outstanding: 1 });
+  await database.query(
+    "update machine_drains set started_at=now()-interval '6 minutes'",
+  );
+  const timeout = ok(await asMuse(tool, input));
+  expect(timeout).toMatchObject({ zero: false, timedOut: true });
+  const [drain] = await drainActivity(OWNER);
+  expect(drain && progressOf(drain).running).toMatchObject([
+    { name: busy.title, reason: "Waiting for a pushed checkpoint" },
+  ]);
+  server.state.instead = (_, request) =>
+    request.headers.get("mcp-name") === "t3_thread_list"
+      ? t3Result({ threads: [], nextCursor: null, total: 1 })
+      : undefined;
+  expect(ok(await asMuse(tool, input))).toMatchObject({
+    zero: false,
+    unavailable: true,
+    timedOut: true,
+  });
+  expect(
+    server.state.used.filter(({ tool }) => tool === "t3_thread_send"),
+  ).toHaveLength(1);
+  expect(
+    server.state.used.filter(({ tool }) => tool === "t3_thread_interrupt"),
+  ).toHaveLength(0);
+});
+
 test("drain holds a place until the worker yields with a pushed checkpoint and resumes the same thread", async () => {
   const { startDrain, saveCordon } = await import("../apps/mcp/db/cordons");
   const { server, laptop } = await testFleet();
@@ -6696,6 +6961,11 @@ test("drain holds a place until the worker yields with a pushed checkpoint and r
       ? new Response(HEAD)
       : undefined;
   ok(await report(REPORT, checkpoint));
+  ok(await report(REPORT, checkpoint));
+  expect(
+    task.comments.nodes.filter((note) => note.body.includes(HEAD)),
+  ).toHaveLength(1);
+  expect(JSON.stringify(task.comments)).not.toContain(checkpoint.words);
   expect((await runOf(task)).state).toBe("works");
   const respond = server.state.instead;
   const every = app.patience.everyMs;

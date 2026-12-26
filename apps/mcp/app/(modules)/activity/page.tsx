@@ -3,10 +3,14 @@ import { headers } from "next/headers";
 import { requireOwner } from "../../../auth/clerk";
 import { listCalls } from "../../../db/activity";
 import { delegatedActivity } from "../../../db/approval-answers";
+import { drainActivity, progressOf } from "../../../db/drains";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
+import { TitledCard } from "../../../design/titled-card";
 import { dayOf, shortDayOf } from "../../../server/time";
 import { toolboxes } from "../../../toolboxes";
+import { Name } from "../../untrusted";
+import { DrainReport } from "../machines/drain-report";
 import { type Call, CallRow } from "./call-row";
 import { type Chosen, Filter } from "./filter";
 import styles from "./page.module.css";
@@ -51,7 +55,10 @@ export default async function Activity({
 }) {
   const userId = await requireOwner();
   const { via, show } = readChosen(await searchParams);
-  const calls = await listCalls(userId, { via, notOf: show && READS });
+  const [calls, drains] = await Promise.all([
+    listCalls(userId, { via, notOf: show && READS }),
+    via ? [] : drainActivity(userId),
+  ]);
   const delegated = await delegatedActivity(
     userId,
     calls.flatMap((call) => [
@@ -71,10 +78,42 @@ export default async function Activity({
       </PageHeader>
       <Page>
         {filter && <div className={styles.below}>{filter}</div>}
+        {drains.length > 0 && (
+          <div className={styles.drains}>
+            <TitledCard title="Machine drains">
+              {drains.map((drain) => {
+                const progress = progressOf(drain);
+                return (
+                  <details key={drain.id}>
+                    <summary>
+                      <Name text={drain.name} /> ·{" "}
+                      {progress.zero
+                        ? "0 running"
+                        : progress.timedOut
+                          ? "Timed out"
+                          : drain.releasedAt
+                            ? "Ended early"
+                            : "Draining"}{" "}
+                      · {shortDayOf(drain.startedAt, timeZone)}{" "}
+                      {drain.startedAt.toLocaleTimeString("en-US", {
+                        timeZone,
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </summary>
+                    <DrainReport drain={drain} />
+                  </details>
+                );
+              })}
+            </TitledCard>
+          </div>
+        )}
         {calls.length === 0 ? (
-          <EmptyState icon="activity" title={titleOfNothing({ via, show })}>
-            What agents and machines do with your tools is listed here.
-          </EmptyState>
+          drains.length ? null : (
+            <EmptyState icon="activity" title={titleOfNothing({ via, show })}>
+              What agents and machines do with your tools is listed here.
+            </EmptyState>
+          )
         ) : (
           <>
             <div className={styles.list}>

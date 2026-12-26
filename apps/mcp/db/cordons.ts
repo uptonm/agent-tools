@@ -6,6 +6,7 @@ import {
 } from "@agent-tools/internal";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "./client";
+import type { Drain } from "./drains";
 import { fleet, isPowerHeld, occupied } from "./fleet";
 import {
   changeApprovedRun,
@@ -16,6 +17,7 @@ import {
 } from "./queue";
 import {
   machineCordons,
+  machineDrains,
   queueMachines,
   queuePowerSignals,
 } from "./schema/machines";
@@ -76,6 +78,16 @@ export function saveCordon(
     await lock(tx, ["machine-cordons", userId, environment]);
     if (!cordoned) {
       await tx
+        .update(machineDrains)
+        .set({ releasedAt: new Date() })
+        .where(
+          and(
+            eq(machineDrains.userId, userId),
+            eq(machineDrains.environment, environment),
+            isNull(machineDrains.releasedAt),
+          ),
+        );
+      await tx
         .delete(machineCordons)
         .where(
           and(
@@ -103,7 +115,18 @@ export function startDrain(
 ) {
   return db().transaction(async (tx) => {
     await lock(tx, ["machine-cordons", userId, environment]);
-    await tx
+    const [existing] = await tx
+      .select()
+      .from(machineDrains)
+      .where(
+        and(
+          eq(machineDrains.userId, userId),
+          eq(machineDrains.environment, environment),
+          isNull(machineDrains.releasedAt),
+        ),
+      );
+    if (existing) return existing;
+    const [cordon] = await tx
       .insert(machineCordons)
       .values({ userId, name, environment, drainAt: now })
       .onConflictDoUpdate({
@@ -111,8 +134,37 @@ export function startDrain(
         set: {
           drainAt: sql`coalesce(${machineCordons.drainAt}, ${now.toISOString()}::timestamptz)`,
         },
-      });
+      })
+      .returning();
+    const [drain] = await tx
+      .insert(machineDrains)
+      .values({ userId, name, environment, startedAt: cordon?.drainAt ?? now })
+      .returning();
+    if (!drain) throw new Error("Could not record the drain.");
+    return drain;
   });
+}
+
+/** An uncordon waits for in-flight steers and fences out stale observers. */
+export function whileDraining({ userId, environment, id }: Drain) {
+  return (send: () => Promise<void>) =>
+    db().transaction(async (tx) => {
+      await lock(tx, ["machine-cordons", userId, environment], true);
+      const [drain] = await tx
+        .select({ id: machineDrains.id })
+        .from(machineDrains)
+        .where(
+          and(
+            eq(machineDrains.userId, userId),
+            eq(machineDrains.environment, environment),
+            eq(machineDrains.id, id),
+            isNull(machineDrains.releasedAt),
+          ),
+        );
+      if (!drain)
+        throw new ToolError("not_allowed", "This drain was released.");
+      await send();
+    });
 }
 
 export function registerOverflow(
