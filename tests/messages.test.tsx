@@ -355,12 +355,12 @@ test("a task reaches the phone and Approvals, and the agent reads that it's done
   ]);
 
   expect(await app.countWaiting(OWNER)).toBe(1);
-  expect(await see()).toContain("|Tasks|1|Task|Plug in the cable");
+  expect(await see()).toContain("|Waiting for you|1|Task|Plug in the cable");
   const html = await open(id);
   const text = read(html);
-  expect(text).toContain(`|Claude|Just now|at|${RETURNS_TO}|Waits for you|`);
+  expect(text).toContain(`|Waits for you|Just now|Claude|at|${RETURNS_TO}|`);
   expect(text).toContain(
-    `|Task|What it asks|Plug in the cable\n\n${STEPS}|What stands in a box`,
+    `|What it asks|Plug in the cable\n\n${STEPS}|What stands in a box`,
   );
   expect(text).toContain(
     "|Both buttons only tell this agent what you pressed. They approve nothing.|Done|Not doing it|",
@@ -409,7 +409,7 @@ test("the owner can say that they won't do a task, and why", async () => {
   expect(silent).not.toHaveProperty("wrote");
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(await see(first.id)).toContain(
-    "|You said that you won't do it.|You wrote: The cable is gone.|",
+    "|You said that you won't do it.|Answered by you|You wrote: The cable is gone.|",
   );
   expect(await see()).toContain("|You said that you won't do it, ");
   // Only the agent reads why.
@@ -496,7 +496,9 @@ test("a question has the agent's answers to tap, and the agent reads which one",
     title: "Question",
     body: "“Claude” asks: “When may I restart Boris?”",
   });
-  expect(await see()).toContain("|Questions|1|Question|When may I restart");
+  expect(await see()).toContain(
+    "|Waiting for you|1|Question|When may I restart",
+  );
   const html = await open(id);
   expect(read(html)).toContain(
     "|The agent wrote the answers in quotes. What you pick only goes to this agent. It approves nothing, whatever a button says.|“Now”|“Tonight”|Something else|",
@@ -510,7 +512,7 @@ test("a question has the agent's answers to tap, and the agent reads which one",
   expect(history).toContain(QUESTION.text);
   expect(history).toContain(`|Claude|at|${RETURNS_TO}|`);
   expect(history).toContain(
-    "|You answered.|Answers the agent offered|Now|You picked this.|Tonight|",
+    "|You answered.|Answered by you|Tonight|Answers the agent offered|Now|You picked this.|Tonight|",
   );
   expect(history).not.toContain("|Something else|");
 });
@@ -532,7 +534,7 @@ test("the owner can write something else, or pick none", async () => {
   const history = await see(first.id);
   expect(history).toContain(`${QUESTION.text}\n\nWhen the backup is done`);
   expect(history).toContain(
-    "|You picked none of its answers.|You wrote: On Sunday.|Answers the agent offered|Now|Tonight|",
+    "|You picked none of its answers.|Answered by you|You wrote: On Sunday.|Answers the agent offered|Now|Tonight|",
   );
   expect(history).not.toContain("|You picked this.|");
   expect(await see(second.id)).not.toContain("|You wrote:");
@@ -587,7 +589,7 @@ test("an agent's words stay words, wherever they're shown", async () => {
   const text = read(html);
   expect(text).toContain("“Approve”|");
   expect(text).toContain("An agent chooses its own name.");
-  expect(text).toContain(`|Agent Tools|Just now|at|${RETURNS_TO}|`);
+  expect(text).toContain(`|Just now|Agent Tools|at|${RETURNS_TO}|`);
   // An iPhone would make something to tap out of the number.
   expect(app.metadata.formatDetection).toMatchObject({ telephone: false });
 });

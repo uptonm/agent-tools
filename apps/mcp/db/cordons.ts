@@ -6,7 +6,7 @@ import {
 } from "@agent-tools/internal";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "./client";
-import { fleet, occupied } from "./fleet";
+import { fleet, isPowerHeld, occupied } from "./fleet";
 import {
   changeApprovedRun,
   placeOf,
@@ -14,7 +14,11 @@ import {
   type RunChange,
   readSettings,
 } from "./queue";
-import { machineCordons, queueMachines } from "./schema/machines";
+import {
+  machineCordons,
+  queueMachines,
+  queuePowerSignals,
+} from "./schema/machines";
 import { runs } from "./schema/queue";
 
 type Database = Pick<ReturnType<typeof db>, "select">;
@@ -37,7 +41,10 @@ export function listCordons(userId: string, database: Database = db()) {
 }
 
 export async function isCordoned(userId: string, machine: Destination) {
-  return blockedBy(await listCordons(userId), machine) !== undefined;
+  return (
+    blockedBy(await listCordons(userId), machine) !== undefined ||
+    (await isPowerHeld(userId, machine.id))
+  );
 }
 
 export function blockedBy(
@@ -111,9 +118,11 @@ export function startDrain(
 export function registerOverflow(
   userId: string,
   primary: Destination,
-  laptop: Destination,
+  laptop: Destination & { system?: string },
   capacity: number,
 ) {
+  const powerRequired =
+    laptop.system === "darwin" || laptop.system === "unknown";
   return db().transaction(async (tx) => {
     await lock(tx, ["machine-cordons", userId, laptop.id]);
     await lock(tx, ["worker-places", userId]);
@@ -144,11 +153,88 @@ export function registerOverflow(
         name: laptop.name,
         primary: false,
         capacity,
+        powerRequired,
       })
       .onConflictDoUpdate({
         target: [queueMachines.userId, queueMachines.environment],
-        set: { capacity },
+        set: { capacity, ...(powerRequired && { powerRequired }) },
       });
+  });
+}
+
+/** Only the owner's machine page pairs or ends a helper sign-in. */
+export function pairPowerHelper(
+  userId: string,
+  environment: string,
+  tokenHash: string | null,
+) {
+  return db().transaction(async (tx) => {
+    await lock(tx, ["machine-cordons", userId, environment]);
+    const destination = and(
+      eq(queueMachines.userId, userId),
+      eq(queueMachines.environment, environment),
+      eq(queueMachines.primary, false),
+      eq(queueMachines.powerRequired, true),
+    );
+    const [saved] = await tx
+      .select({ tokenHash: queueMachines.powerTokenHash })
+      .from(queueMachines)
+      .where(destination);
+    if (!saved || saved.tokenHash === tokenHash) return;
+    await tx
+      .update(queueMachines)
+      .set({ powerTokenHash: tokenHash })
+      .where(destination);
+    if (saved.tokenHash)
+      await tx
+        .delete(queuePowerSignals)
+        .where(eq(queuePowerSignals.tokenHash, saved.tokenHash));
+  });
+}
+
+/** Orders a helper report with new starts without changing the manual cordon. */
+export function savePowerReport(
+  {
+    userId,
+    environment,
+    tokenHash,
+  }: {
+    readonly userId: string;
+    readonly environment: string;
+    readonly tokenHash: string;
+  },
+  available: boolean,
+) {
+  return db().transaction(async (tx) => {
+    await lock(tx, ["machine-cordons", userId, environment]);
+    const [saved] = await tx
+      .select({ tokenHash: queueMachines.powerTokenHash })
+      .from(queueMachines)
+      .where(
+        and(
+          eq(queueMachines.userId, userId),
+          eq(queueMachines.environment, environment),
+        ),
+      );
+    if (saved?.tokenHash !== tokenHash) return undefined;
+    const [previous] = await tx
+      .select({
+        available: sql<boolean>`coalesce(${queuePowerSignals.availableUntil} > clock_timestamp(), false)`,
+        draining: isNull(queuePowerSignals.availableUntil),
+      })
+      .from(queuePowerSignals)
+      .where(eq(queuePowerSignals.tokenHash, tokenHash));
+    const availableUntil = available
+      ? sql`clock_timestamp() + interval '45 seconds'`
+      : null;
+    await tx
+      .insert(queuePowerSignals)
+      .values({ tokenHash, availableUntil })
+      .onConflictDoUpdate({
+        target: queuePowerSignals.tokenHash,
+        set: { availableUntil },
+      });
+    return available ? !previous?.available : !previous?.draining;
   });
 }
 
@@ -161,6 +247,7 @@ export function resumeInPlace(run: Run, change: RunChange, checkpoint = false) {
     await lock(tx, ["machine-cordons", userId, environment], true);
     if (blockedBy(await listCordons(userId, tx), { id: environment }))
       return false;
+    if (await isPowerHeld(userId, environment, tx)) return false;
     const machines = await fleet(userId, tx);
     const primary = machines.find((machine) => machine.primary);
     if (primary || checkpoint) {
@@ -200,6 +287,8 @@ export async function dispatchOnMachine<T>(
       await lock(tx, ["machine-cordons", userId, machine.id], true);
       const cordon = blockedBy(await listCordons(userId, tx), machine);
       if (cordon) throw new MachineCordoned([machine.name ?? cordon.name]);
+      if (await isPowerHeld(userId, machine.id, tx))
+        throw new MachineCordoned([machine.name ?? machine.id]);
       const result = await send();
       answered = true;
       return result;
@@ -239,6 +328,7 @@ export function admitStart(
       );
     await lock(tx, ["worker-places", userId]);
     if (blockedBy(await listCordons(userId, tx), machine)) return false;
+    if (await isPowerHeld(userId, machine.id, tx)) return false;
     const configured = await fleet(userId, tx);
     const primary = configured.find((entry) => entry.primary);
     const settings = await readSettings(userId, tx);

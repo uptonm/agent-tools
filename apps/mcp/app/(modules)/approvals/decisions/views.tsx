@@ -161,10 +161,10 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
     name: "Plan",
     icon: "checklist",
     words: {
-      yes: "Start it",
-      no: "Not yet",
-      saidYes: "You started it",
-      saidNo: "You didn't start it",
+      yes: "Approve and queue",
+      no: "Decline plan",
+      saidYes: "You approved the plan",
+      saidNo: "You declined the plan",
       why: {
         title: "Not yet?",
         about:

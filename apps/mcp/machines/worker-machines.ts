@@ -1,8 +1,17 @@
 import { t3Code } from "@agent-tools/t3-code";
-import { t3CodeMachines } from "@agent-tools/t3-code/workers";
+import {
+  t3CodeMachines,
+  t3CodeWorkerMachine,
+} from "@agent-tools/t3-code/workers";
 import { toolContext } from "../calls/tool-context";
 import { type CordonTarget, listCordons } from "../db/cordons";
-import { DRAIN_TIMEOUT_MS, destinationOf, fleet, occupied } from "../db/fleet";
+import {
+  DRAIN_TIMEOUT_MS,
+  destinationOf,
+  fleet,
+  occupied,
+  powerStates,
+} from "../db/fleet";
 import { listRuns, readSettings } from "../db/queue";
 
 interface DiscoveredMachine {
@@ -18,6 +27,9 @@ export const workerMachines = (
   userId: string,
 ): Promise<readonly DiscoveredMachine[]> =>
   t3CodeMachines(toolContext(userId, t3Code)).catch(() => []);
+
+export const verifyWorkerMachine = (userId: string, environment: string) =>
+  t3CodeWorkerMachine(toolContext(userId, t3Code), environment);
 
 /** A saved destination stays selectable when it is disconnected or offline. */
 export function knownDestinations(
@@ -37,13 +49,16 @@ export async function workerPlaces(
   discovered = workerMachines(userId),
 ) {
   const now = new Date();
-  const [known, registered, cordons, settings, runs] = await Promise.all([
-    discovered,
-    fleet(userId),
-    listCordons(userId),
-    readSettings(userId),
-    listRuns(userId, now),
-  ]);
+  const [known, registered, cordons, settings, runs, power] = await Promise.all(
+    [
+      discovered,
+      fleet(userId),
+      listCordons(userId),
+      readSettings(userId),
+      listRuns(userId, now),
+      powerStates(userId),
+    ],
+  );
   const primary =
     registered.find((one) => one.primary)?.environment ??
     known.find((one) => one.primary)?.id;
@@ -53,6 +68,7 @@ export async function workerPlaces(
       const observed = known.find((one) => one.id === id);
       const configured = registered.find((one) => one.environment === id);
       const cordon = cordons.find((one) => one.environment === id);
+      const powerState = power.find((one) => one.environment === id)?.state;
       const occupants = busy.filter(({ environment }) => environment === id);
       const running = runs.filter(
         (run) =>
@@ -61,6 +77,14 @@ export async function workerPlaces(
       const checkpointed = running.filter(
         ({ state }) => state === "checkpoint",
       );
+      const automaticDrainTimedOut =
+        powerState === "draining" &&
+        running.some(
+          ({ state, checkpointAskedAt }) =>
+            state === "works" &&
+            checkpointAskedAt !== null &&
+            now.getTime() - checkpointAskedAt.getTime() >= DRAIN_TIMEOUT_MS,
+        );
       return {
         id,
         name,
@@ -70,11 +94,15 @@ export async function workerPlaces(
         capacity: id === primary ? settings.workers : configured?.capacity,
         online: observed?.online ?? observed?.canStart ?? false,
         canStart: observed?.canStart ?? false,
-        draining: Boolean(cordon?.drainAt),
+        draining: Boolean(cordon?.drainAt) || powerState === "draining",
+        powerManaged: powerState !== undefined,
+        powerMissing: powerState === "missing",
+        powerPaired: Boolean(configured?.powerTokenHash),
         timedOut:
-          !!cordon?.drainAt &&
-          occupants.length > 0 &&
-          now.getTime() - cordon.drainAt.getTime() >= DRAIN_TIMEOUT_MS,
+          automaticDrainTimedOut ||
+          (!!cordon?.drainAt &&
+            occupants.length > 0 &&
+            now.getTime() - cordon.drainAt.getTime() >= DRAIN_TIMEOUT_MS),
         active: occupants.flatMap(
           ({ id }) => running.find((run) => run.id === id)?.task ?? [],
         ),
@@ -100,6 +128,7 @@ export function availability(machine: WorkerPlaces): string {
   if (machine.draining) return machine.busy === 0 ? "Drained" : "Draining";
   if (machine.cordoned) return "Cordoned";
   if (!machine.online) return "Offline";
+  if (machine.powerMissing) return "Waiting for power helper";
   if (!machine.canStart) return "Worker access unavailable";
   return machine.capacity === undefined ? "Not registered" : "Online";
 }

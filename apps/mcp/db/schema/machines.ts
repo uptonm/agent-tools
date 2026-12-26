@@ -47,9 +47,18 @@ export const queueMachines = pgTable(
     name: text("name").notNull(),
     primary: boolean("is_primary").notNull(),
     capacity: integer("capacity").notNull(),
+    powerRequired: boolean("power_required").notNull().default(false),
+    powerTokenHash: text("power_token_hash").unique(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.environment] })],
 );
+
+/** Current signal only. The migration makes this table unlogged. */
+export const queuePowerSignals = pgTable("queue_power_signals", {
+  tokenHash: text("token_hash").primaryKey(),
+  /** Null means the helper explicitly asked this machine to drain. */
+  availableUntil: time("available_until"),
+});
 
 /**
  * Until the owner answers, once. After ten minutes, nobody can any more.
