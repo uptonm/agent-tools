@@ -82,6 +82,19 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
     return "Creates a token for a workflow WebSocket";
   if (parts.some((part) => part === "webhook" || part === "webhooks"))
     return "Could expose or register a webhook address";
+  const sharePart = parts[4];
+  if (
+    scope === "accounts" &&
+    area === "shares" &&
+    ((method === "POST" &&
+      (!subarea || sharePart === "recipients" || sharePart === "resources")) ||
+      (method === "PUT" &&
+        (sharePart === "recipients" ||
+          sharePart === "resources" ||
+          sharePart === "excluded-recipients")) ||
+      (method === "DELETE" && sharePart === "excluded-recipients"))
+  )
+    return "Gives another account access to a shared resource";
   if (
     !readMethod &&
     ((scope === "user" && (!id || id === "organizations")) ||

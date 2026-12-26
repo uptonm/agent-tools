@@ -374,6 +374,8 @@ export const group: ApiConfig["group"] = ({ path }) => {
     return "cloudflare/money";
   if (SITE.has(area)) return "cloudflare/site";
   if (RULES.has(area)) return "cloudflare/rules";
+  if (area === "custom_hostnames" && parts.includes("certificate_pack"))
+    return "cloudflare/certificates";
   if (CERT.has(area)) return "cloudflare/certificates";
   if (PROT.has(area)) return "cloudflare/protection";
   if (area === "challenges") return "cloudflare/turnstile";
@@ -386,6 +388,12 @@ export const group: ApiConfig["group"] = ({ path }) => {
     return "cloudflare/keys";
   if (AI.has(area) || parts[0] === "ai") return "cloudflare/ai";
   if (BROW.has(area)) return "cloudflare/browser";
+  if (
+    area === "realtime" &&
+    parts.includes("participants") &&
+    parts.includes("token")
+  )
+    return "cloudflare/people";
   if (MEDIA.has(area)) return "cloudflare/media";
   if (LOGS.has(area)) return "cloudflare/logs";
   if (ALERT.has(area)) return "cloudflare/alerts";

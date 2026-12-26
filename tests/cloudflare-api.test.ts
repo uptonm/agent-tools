@@ -363,12 +363,24 @@ test("Cloudflare holds accountless, sign-in, credential and unsafe body routes",
     ["POST", "/accounts/{account_id}/r2/temp-access-credentials"],
     ["POST", "/accounts/{account_id}/alerting/v3/destinations/webhooks"],
     ["POST", "/accounts/{account_id}/hyperdrive/configs"],
+    ["POST", "/accounts/{account_id}/shares/{share_id}/recipients"],
+    [
+      "DELETE",
+      "/accounts/{account_id}/shares/{share_id}/excluded-recipients/{excluded_recipient_id}",
+    ],
   ];
   for (const [method, path] of held)
     expect(generated.api.leftOut).toContainEqual({ method, path });
   expect(
     callFor("/accounts/{account_id}/email-security/investigate").group,
   ).toBe("cloudflare/mail");
+  expect(
+    callFor("/accounts/{account_id}/shares/{share_id}", "DELETE").careful,
+  ).toBe("Changes who gets in");
+  expect(
+    callFor("/zones/{zone_id}/leaked-credential-checks/detections", "POST")
+      .careful,
+  ).toBe("Changes protection");
 });
 
 test("zone and Worker domain updates look up the current address", async () => {
