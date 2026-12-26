@@ -1185,7 +1185,7 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
 test("labels from before a rollback cannot carry over to newly approved text", async () => {
   const task = issue("Fix permissions on the gate");
   task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
-  await app.saveSettings(OWNER, { models: [] });
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
   expect(await startPlan()).toBe("done");
   task.labels = { nodes: [taskLabels.light] };
   expect(await startPlan()).toBe("done");
@@ -1212,14 +1212,15 @@ test("labels from before a rollback cannot carry over to newly approved text", a
   expect(
     plan?.tasks.find((line) => line.task === task.identifier),
   ).toMatchObject({
-    is: "in line",
+    is: "waiting for model",
     labels: { risk: "Sensitive", raisedByScan: true, builderPool: "Standard" },
   });
-  await app.saveSettings(OWNER, { models: ["big"] });
+  await app.saveSettings(OWNER, { pools: null });
   await look();
   expect((await runOf(task)).routing).toMatchObject({
     risk: "Sensitive",
     raisedByScan: true,
+    choice: { pool: "Standard", model: SONNET },
   });
   expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
     ownerRoutine: false,
@@ -2914,6 +2915,26 @@ test("an exhausted pool stays visible while another pool can build", async () =>
       },
     }),
   );
+});
+
+test("a start-time rate limit frees its place for a task in another pool", async () => {
+  await app.saveSettings(OWNER, { workers: 1 });
+  const start = pretend.workers.start;
+  pretend.workers.start = async (job) => {
+    if (job.model === SONNET) throw new ToolError("rate_limited", "Try later.");
+    return start(job);
+  };
+  const light = issue("Oil the hinge", { priority: 1 });
+  light.labels = { nodes: [taskLabels.light] };
+  const standard = issue("Paint the fence", { priority: 2 });
+  expect(await startPlan()).toBe("done");
+  expect(await runOf(light)).toMatchObject({
+    state: "stopped",
+    attempt: 1,
+    modelBackAt: expect.any(Date),
+  });
+  expect(await runOf(standard)).toMatchObject({ state: "works", model: SOL });
+  expect(await app.failedTries(OWNER)).toEqual(new Map());
 });
 
 test("the last failed builder's provider is avoided and the retry thinks one step harder", async () => {

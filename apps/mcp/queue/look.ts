@@ -105,8 +105,8 @@ async function send(
     Partial<Pick<Run, "reads" | "routing">>,
   repo: string | undefined,
   now: Date,
-): Promise<void> {
-  if (repo === undefined || !(await mayStart(run))) return;
+): Promise<"holds" | "released"> {
+  if (repo === undefined || !(await mayStart(run))) return "holds";
   const { userId, id: requestId, text, model } = run;
   const workers = workersOf(userId);
   const effort = run.routing?.choice
@@ -138,14 +138,16 @@ async function send(
     }
     throw error;
   });
-  if (workerRun === undefined) return;
+  if (workerRun === undefined) return "released";
   const works = { state: "works", workerRun, heardAt: now, toldAt: null };
-  if (await changeRun(run, ["waits"], works as RunChange)) return;
+  if (await changeRun(run, ["waits"], works as RunChange)) return "holds";
   // The owner stopped it while it started: then this worker is nobody's. After
   // another look that was faster, it's that look's worker too, and it stays.
   if ((await findRun(userId, requestId))?.endedAt !== null) {
     await workers.stop(workerRun);
+    return "released";
   }
+  return "holds";
 }
 
 /**
@@ -267,7 +269,7 @@ async function begin(
   settings: Awaited<ReturnType<typeof readSettings>>,
   inputs: () => Promise<SelectionInputs>,
   now: Date,
-): Promise<"started" | "waiting" | "passed"> {
+): Promise<"started" | "waiting" | "passed" | "released"> {
   const before = await endedRuns(userId, issue.id);
   const failed = before.filter(
     ({ state, endedAt }) =>
@@ -319,10 +321,15 @@ async function begin(
   }
   // It has its place, and the next look sends it again.
   const saved = { ...run, startedAt: now, toldAt: null };
-  await send({ ...saved, state: "waits" }, picked.repo, now).catch((error) =>
-    console.error(`The queue couldn't start a worker: ${codeOf(error)}`),
-  );
-  return "started";
+  const place = await send(
+    { ...saved, state: "waits" },
+    picked.repo,
+    now,
+  ).catch((error) => {
+    console.error(`The queue couldn't start a worker: ${codeOf(error)}`);
+    return "holds";
+  });
+  return place === "released" ? "released" : "started";
 }
 
 /**
@@ -401,10 +408,12 @@ async function fill(userId: string, now: Date): Promise<void> {
         inputs,
         now,
       );
-      if (result !== "waiting") line = line.filter(({ id }) => id !== issue.id);
+      if (result === "started" || result === "passed") {
+        line = line.filter(({ id }) => id !== issue.id);
+      }
       if (result === "started") free--;
       // A refused start may have just updated the rate-limit record.
-      if (result === "started" && current) {
+      if (result === "released" && current) {
         const previous = current;
         current = previous.then(async (data) => ({
           ...data,
