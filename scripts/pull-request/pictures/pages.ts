@@ -132,6 +132,7 @@ export const PAGES: readonly PagePlan[] = [
     { name: "Approvals", path: "/approvals" },
     { name: "Tasks", path: "/tasks" },
     { name: "Activity", path: "/activity" },
+    { name: "Usage", path: "/usage" },
     { name: "Specs", path: "/specs" },
     { name: "Connectors", path: "/connectors" },
     { name: "Add a connector", path: "/connectors/add" },
@@ -179,6 +180,7 @@ export const PAGES: readonly PagePlan[] = [
 
   // First, because opening it is what gives the owner the presets.
   { name: "Agents", path: "/agents", state: "in use" },
+  { name: "Usage", path: "/usage", state: "in use" },
   { name: "One agent", path: `/agents/${ASSISTANT}`, state: "in use" },
   {
     name: "Spotify API tools",
