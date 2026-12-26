@@ -1,5 +1,6 @@
 .report {
   display: grid;
+  margin-block: var(--space-12);
   gap: var(--space-12);
   overflow-wrap: anywhere;
   min-width: 0;

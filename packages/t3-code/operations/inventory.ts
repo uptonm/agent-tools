@@ -26,7 +26,7 @@ const page = z.object({
       waitingForInput: z.boolean().nullish(),
       blockedOnThreadWait: z.boolean().nullish(),
       readOnly: z.boolean().nullish(),
-      parentThreadId: z.string().nullish(),
+
       pullRequests: z
         .array(
           z.object({
@@ -106,7 +106,6 @@ export async function inventory(client: T3CodeClient, environment: string) {
       waiting,
       monitors,
       readOnly: !!thread.readOnly,
-      parent: thread.parentThreadId,
     };
   });
 }

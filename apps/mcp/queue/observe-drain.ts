@@ -68,6 +68,8 @@ async function observeThread(
     reason,
     turn: previous?.turn,
   });
+  if (run?.state === "handoff")
+    return problem("Waiting for a handoff to settle");
   if (run?.state === "asks") return wait("Waiting for you");
   if (run && !["works", "checkpoint"].includes(run.state))
     return wait("Waiting for review or merge");
@@ -90,6 +92,8 @@ async function observeThread(
     const stopped = current.state === "done" || current.state === "stopped";
     if (run) {
       if (run.resumedAt) return problem("Resume has not been confirmed");
+      if (!thread.running && current.state === "works")
+        return problem("Worker has no confirmed live turn");
       if (run.state === "works")
         await lookAtCheckpoint(run, drains, new Date(), false, {
           drain,
@@ -184,7 +188,7 @@ export async function observeDrain(drain: Drain, drains: Drains) {
     report?.threads.map((thread) => [thread.id, thread]),
   );
   const monitors = new Set(report?.monitors);
-  const threads: DrainThread[] = [];
+  const pending: Promise<DrainThread>[] = [];
   for (const thread of inventory ?? []) {
     const run = known.get(thread.id);
     for (const monitor of thread.monitors)
@@ -199,10 +203,9 @@ export async function observeDrain(drain: Drain, drains: Drains) {
       !before.turn
     )
       continue;
-    threads.push(
-      await observeThread(drain, drains, workers, thread, run, before),
-    );
+    pending.push(observeThread(drain, drains, workers, thread, run, before));
   }
+  const threads = await Promise.all(pending);
   const seen = new Set(threads.map((thread) => thread.id));
   for (const run of runs) {
     const id = run.workerRun?.slice(environment.length + 1) ?? run.id;

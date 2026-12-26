@@ -17,16 +17,20 @@ export function DrainReport({
     <div className={styles.report}>
       {live && !zero && !timedOut && !releasedAt && <RefreshDrain />}
       {zero ? (
-        <p>0 running · All requested checkpoints are saved.</p>
+        <p>Drained · 0 running</p>
       ) : (
         <InlineAlert
           tone="warning"
           title={
-            timedOut
-              ? "Drain timed out"
-              : releasedAt
-                ? "Drain ended early"
-                : `${running.length} still to confirm`
+            unavailable
+              ? timedOut
+                ? "Drain timed out · Inventory incomplete"
+                : "Inventory incomplete"
+              : timedOut
+                ? `Drain timed out · ${running.length} still to confirm`
+                : releasedAt
+                  ? "Drain ended early"
+                  : `${running.length} still to confirm`
           }
         >
           {unavailable
@@ -34,18 +38,24 @@ export function DrainReport({
             : "Check the threads below before disconnecting. Drain never forces them to stop."}
         </InlineAlert>
       )}
-      {report?.threads.map(({ id, name, reason, branch, commit }, index) => (
-        <p key={id}>
-          {index + 1}. <Name text={name} /> · {reason}
-          {branch && commit && (
-            <>
-              <br />
-              <InlineCode>{branch}</InlineCode> at{" "}
-              <InlineCode>{commit}</InlineCode>
-            </>
-          )}
-        </p>
-      ))}
+      {report?.threads.map(
+        ({ id, name, reason, branch, commit, state }, index) => (
+          <p key={id}>
+            {index + 1}. <Name text={name} /> ·{" "}
+            {timedOut && (state === "running" || state === "unresolved") && (
+              <strong>Stuck · </strong>
+            )}
+            {reason}
+            {branch && commit && (
+              <>
+                <br />
+                <InlineCode>{branch}</InlineCode> at{" "}
+                <InlineCode>{commit}</InlineCode>
+              </>
+            )}
+          </p>
+        ),
+      )}
       {report && report.monitors.length > 0 && (
         <>
           <p>

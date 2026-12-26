@@ -79,32 +79,34 @@ export default async function Activity({
       <Page>
         {filter && <div className={styles.below}>{filter}</div>}
         {drains.length > 0 && (
-          <TitledCard title="Machine drains">
-            {drains.map((drain) => {
-              const progress = progressOf(drain);
-              return (
-                <details key={drain.id}>
-                  <summary>
-                    <Name text={drain.name} /> ·{" "}
-                    {progress.zero
-                      ? "0 running"
-                      : progress.timedOut
-                        ? "Timed out"
-                        : drain.releasedAt
-                          ? "Ended early"
-                          : "Draining"}{" "}
-                    · {shortDayOf(drain.startedAt, timeZone)}{" "}
-                    {drain.startedAt.toLocaleTimeString("en-US", {
-                      timeZone,
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
-                  </summary>
-                  <DrainReport drain={drain} />
-                </details>
-              );
-            })}
-          </TitledCard>
+          <div className={styles.drains}>
+            <TitledCard title="Machine drains">
+              {drains.map((drain) => {
+                const progress = progressOf(drain);
+                return (
+                  <details key={drain.id}>
+                    <summary>
+                      <Name text={drain.name} /> ·{" "}
+                      {progress.zero
+                        ? "0 running"
+                        : progress.timedOut
+                          ? "Timed out"
+                          : drain.releasedAt
+                            ? "Ended early"
+                            : "Draining"}{" "}
+                      · {shortDayOf(drain.startedAt, timeZone)}{" "}
+                      {drain.startedAt.toLocaleTimeString("en-US", {
+                        timeZone,
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </summary>
+                    <DrainReport drain={drain} />
+                  </details>
+                );
+              })}
+            </TitledCard>
+          </div>
         )}
         {calls.length === 0 ? (
           drains.length ? null : (

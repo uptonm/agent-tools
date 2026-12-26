@@ -215,9 +215,9 @@ const list: FakeTool["answer"] = (input, { state }) => {
   const threads = state.threads
     .filter(
       (thread) =>
-        !input.allProjects ||
-        (thread.environment ?? "be570947-7a7d-4737-a706-fd85aaad4e7f") ===
-          input.environmentId,
+        !input.includeSubagents ||
+        (thread.environment ?? state.environment) ===
+          (input.environmentId ?? state.environment),
     )
     .filter(({ title }) => title.toLowerCase().includes(part))
     .filter(({ isArchived }) => !isArchived)

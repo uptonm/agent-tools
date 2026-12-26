@@ -186,9 +186,9 @@ function On({
       )}
       {count > 0 && <Kind machine={machine} />}
       {environment && (
-        <TitledCard title="New work">
+        <TitledCard title={places?.drain ? "Machine drain" : "New work"}>
           <div className={styles.add}>
-            {places && (
+            {places && !places.drain && (
               <p>
                 {availability(places)}
                 {places.capacity !== undefined &&
@@ -243,12 +243,12 @@ function On({
                 ))}
               </ul>
             )}
-            {!places?.draining && (
+            {(!places?.draining || (places.drain && places.timedOut)) && (
               <form action={drainWorkerMachine}>
                 <input type="hidden" name="name" value={name} />
                 <input type="hidden" name="environment" value={environment} />
                 <SubmitButton working="Requesting checkpoints">
-                  Drain machine
+                  {places?.drain ? "Check progress" : "Drain machine"}
                 </SubmitButton>
               </form>
             )}

@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { CHANGING } from "./fake-t3-code-changes";
 import {
+  ENVIRONMENT,
   linkTo,
   PROJECTS,
   PROVIDERS,
@@ -57,6 +58,7 @@ const json = (body: unknown, status = 200, headers = {}) =>
   });
 
 const newState = () => ({
+  environment: ENVIRONMENT,
   codes: new Map<string, Code>(),
   sessions: new Map<string, Session>(),
   threads: structuredClone(THREADS),
