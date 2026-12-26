@@ -70,9 +70,13 @@ function lastRule(level: Level | undefined, tool: Tool): Setting {
 const isMore = (one: Setting, other: Setting) =>
   SETTINGS.indexOf(one) > SETTINGS.indexOf(other);
 
-const parts = forAgents.flatMap((connector) =>
-  partsOf(connector).map((part) => ({ connector, part })),
-);
+// T3 Code only started offering an agent tool after the old levels were retired.
+const parts = forAgents
+  .filter(({ service }) => service !== "t3-code")
+  .flatMap((connector) =>
+    partsOf(connector).map((part) => ({ connector, part })),
+  );
+const NEWER_PARTS = ["t3-code", ...OWN_PARTS];
 const everyTool = parts.flatMap(({ connector, part }) =>
   part.tools.map((tool) => ({ connector, part, tool })),
 );
@@ -277,8 +281,7 @@ test.each([...LEVELS])("a preset that had %p has the same", async (level) => {
   const preset = await app.findPreset(OWNER, id);
   if (!preset) throw new Error("No such preset.");
   expectSame(preset.permissions, level);
-  // Messages and Tasks came after it, and are off in it.
-  expect(preset.newer).toEqual(OWN_PARTS);
+  expect(preset.newer).toEqual(NEWER_PARTS);
 });
 
 test("what always asked is set to Ask by itself where the rest is on Allow, and nowhere else", async () => {
@@ -338,7 +341,7 @@ test("a preset that the owner never changed becomes the new one", async () => {
       permissions: app.fillIn(preset.permissions),
     })),
   );
-  for (const { newer } of presets) expect(newer).toEqual(OWN_PARTS);
+  for (const { newer } of presets) expect(newer).toEqual(NEWER_PARTS);
   // A rollback brings back the one from before, and no more than this one gives.
   for (const [index, { permissions }] of presets.entries()) {
     const { levels = {} } = GIVEN[index] ?? {};

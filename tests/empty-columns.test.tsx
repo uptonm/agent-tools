@@ -161,13 +161,19 @@ test("an agent's page has a switch for each column that has a tool, and for no o
   expect(switches).toEqual(withTools(switches));
   expect(switches).toContain("reads:specs");
   expect(switches).not.toContain("writes:specs");
+  expect(switches).toContain("reads:t3-code");
+  expect(switches).not.toContain("writes:t3-code");
   expect(switches).toContain("writes:tasks");
   expect(new Set(sentBy(html))).toEqual(new Set(switches));
   // Its place stays, so that Writes are below Writes in every row.
   const rows = html.split('aria-label="Reads of ').slice(1);
-  const specs = rows.find((row) => row.startsWith("Specs"));
-  expect(specs).toMatch(/<div class="[^"]*writes[^"]*"><\/div>/);
-  const others = rows.filter((row) => !row.startsWith("Specs"));
+  const hasNoWrites = (row: string) => /^(Specs|T3 Code)"/.test(row);
+  const readOnly = rows.filter(hasNoWrites);
+  expect(readOnly).toHaveLength(2);
+  for (const row of readOnly) {
+    expect(row).toMatch(/<div class="[^"]*writes[^"]*"><\/div>/);
+  }
+  const others = rows.filter((row) => !hasNoWrites(row));
   expect(others.length).toBeGreaterThan(5);
   for (const row of others) {
     expect(row).not.toMatch(/<div class="[^"]*writes[^"]*"><\/div>/);
