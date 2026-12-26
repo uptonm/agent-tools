@@ -17,6 +17,11 @@ const SECRET = createHash("sha256").update(RAW_TOKEN).digest("hex");
 const BUCKET = "agent-tools-artifacts";
 const ACTUAL_SCOPE = `com.cloudflare.edge.r2.bucket.${ACCOUNT_ID}_default_${BUCKET}`;
 const GROUP = "Workers R2 Storage Bucket Item Write";
+const ARTIFACT_SCOPES = [
+  "account-api-tokens.write",
+  "workers-r2-bucket-item.write",
+  "workers-r2.metadata_read",
+];
 const TARGETS = ["production", "preview", "development"];
 const CF_CONNECTOR = "fake-cloudflare-connector-token";
 const VERCEL_CONNECTOR = "fake-vercel-connector-token";
@@ -97,8 +102,12 @@ function fakeProviders() {
             },
           ]);
         }
-        if (pathname.endsWith(`/r2/buckets/${BUCKET}`) && method === "GET")
-          return envelope({ name: BUCKET });
+        if (pathname.endsWith("/r2/buckets") && method === "GET") {
+          expect(searchParams.get("name_contains")).toBe(BUCKET);
+          return envelope({
+            buckets: [{ name: BUCKET, jurisdiction: "default" }],
+          });
+        }
         if (pathname === `${tokenPath}/permission_groups` && method === "GET") {
           expect(searchParams.get("name")).toBe(GROUP);
           return envelope([
@@ -235,9 +244,7 @@ afterAll(async () => {
   await local?.stop();
 });
 
-const saveCloudflare = (
-  grantedScopes = "account-api-tokens.write workers-r2.write",
-) =>
+const saveCloudflare = (grantedScopes = ARTIFACT_SCOPES.join(" ")) =>
   app.saveConnection(OWNER, "cloudflare", {
     accessToken: CF_CONNECTOR,
     grantedScopes,
@@ -413,7 +420,9 @@ test("even a stored Allow needs a fresh Ask approval, and only one owner press c
       input: expect.objectContaining({
         bucket: BUCKET,
         environments: TARGETS.join(", "),
-        R2_SECRET_ACCESS_KEY: "64 characters",
+        variables: expect.stringContaining(
+          "R2_SECRET_ACCESS_KEY (64 characters)",
+        ),
       }),
     }),
   );
@@ -447,7 +456,7 @@ test("a denied request or a connector change after asking cannot mint", async ()
 
 test("missing Cloudflare consent names the grants and existing variables refuse before minting", async () => {
   await grant();
-  await saveCloudflare("workers-r2.write");
+  await saveCloudflare(ARTIFACT_SCOPES.slice(1).join(" "));
   const refused = await viaCli();
   expect(refused).toMatchObject({
     ok: false,
@@ -479,13 +488,14 @@ test("Cloudflare reconnect asks for token creation only when enabled and names a
   const ask = { state: "state", challenge: "challenge" };
   const scopesOf = (address: string) =>
     new URL(address).searchParams.get("scope")?.split(" ") ?? [];
-  expect(scopesOf(await connection.signInPage(client, ask))).not.toContain(
-    "account-api-tokens.write",
-  );
+  expect(
+    scopesOf(await connection.signInPage(client, ask)).filter((scope) =>
+      ARTIFACT_SCOPES.includes(scope),
+    ),
+  ).toEqual([]);
   const provisioning = { ...client, settings: { provisionArtifacts: "yes" } };
   const scopes = scopesOf(await connection.signInPage(provisioning, ask));
-  expect(scopes).toContain("account-api-tokens.write");
-  expect(scopes).toContain("workers-r2.write");
+  expect(scopes).toEqual(expect.arrayContaining(ARTIFACT_SCOPES));
   const revoked: string[] = [];
   const exchange = async (
     input: Parameters<typeof fetch>[0],
@@ -582,6 +592,7 @@ test("a failed revocation holds subsequent runs and recovery revokes by the reco
     },
   });
   expect(fake.token()).toBeDefined();
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
   await app.getAnswer(await agent(), { request: id });
   expect(await viaCli()).toMatchObject({
     ok: false,

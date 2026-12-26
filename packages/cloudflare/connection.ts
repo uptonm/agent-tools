@@ -8,8 +8,9 @@ import {
   signInPage,
 } from "./oauth";
 import {
+  ARTIFACT_SCOPES,
   ARTIFACT_TOKEN_PERMISSIONS,
-  ARTIFACT_TOKEN_SCOPE,
+  hasArtifactGrant,
   OPTIONAL_SCOPES,
   TOOL_SCOPES,
 } from "./scopes";
@@ -19,9 +20,7 @@ const requestedScopes = ({
 }: Parameters<OAuthSignIn["signInPage"]>[0]) => ({
   ...TOOL_SCOPES,
   ...OPTIONAL_SCOPES,
-  ...(settings.provisionArtifacts === "yes" && {
-    [ARTIFACT_TOKEN_SCOPE]: "Account API Tokens Write",
-  }),
+  ...(settings.provisionArtifacts === "yes" && ARTIFACT_SCOPES),
 });
 
 export const connection: OAuthSignIn = {
@@ -49,9 +48,7 @@ export const connection: OAuthSignIn = {
     const { refreshToken, expiresIn } = tokens;
     const missingArtifactGrant =
       client.settings.provisionArtifacts === "yes" &&
-      ![ARTIFACT_TOKEN_SCOPE, "workers-r2.write"].every((scope) =>
-        tokens.grantedScopes?.split(" ").includes(scope),
-      );
+      !hasArtifactGrant(tokens.grantedScopes);
     const problem =
       required ??
       (missingArtifactGrant

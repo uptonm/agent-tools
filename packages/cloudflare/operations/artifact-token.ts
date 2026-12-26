@@ -148,14 +148,36 @@ export async function artifactAccount(context: Parameters<typeof connect>[0]) {
   return {
     accountId: account.id,
     async prepare() {
-      await cloudflare(
+      const query = new URLSearchParams({
+        name_contains: ARTIFACT_BUCKET,
+        per_page: "1000",
+      });
+      const { buckets } = await cloudflare(
         () =>
           connected.client.get(
-            `/accounts/${pathPart(account.id)}/r2/buckets/${ARTIFACT_BUCKET}`,
-            z.object({ name: z.literal(ARTIFACT_BUCKET) }),
+            `/accounts/${pathPart(account.id)}/r2/buckets?${query}`,
+            z.object({
+              buckets: z.array(
+                z.object({
+                  name: z.string(),
+                  jurisdiction: z.string().default("default"),
+                }),
+              ),
+            }),
           ),
         "Cloudflare couldn't verify the artifact bucket in the connected account.",
       );
+      if (
+        !buckets.some(
+          ({ name, jurisdiction }) =>
+            name === ARTIFACT_BUCKET && jurisdiction === "default",
+        )
+      ) {
+        throw new ToolError(
+          "not_found",
+          "Cloudflare didn't find the artifact bucket in the connected account's default jurisdiction.",
+        );
+      }
       const tokens = accountTokens(connected.client, account.id);
       const permission = await tokens.permission();
       if (

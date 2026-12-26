@@ -19,6 +19,7 @@
   "artifacts": [
     "approvals/connection-version",
     "calls/tool-context",
+    "clock/tell",
     "db/artifact-provisioning",
     "packages/catalog",
     "packages/cloudflare/artifact-token",

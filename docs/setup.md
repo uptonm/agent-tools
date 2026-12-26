@@ -533,8 +533,8 @@ An **account** is optional, under **Settings** on the same page. Only needed whe
 
 ### Provision artifact storage
 
-1. In Cloudflare, open **Manage account**, **OAuth clients**, and the Agent Tools client. Add **Account API Tokens Write** (`account-api-tokens.write`) as an optional scope. The Cloudflare account role needs to allow account token provisioning.
-2. On the Agent Tools **Cloudflare** connector page, turn on **Artifact token provisioning** in **Settings** and reconnect. In Cloudflare's consent screen, choose the account with `agent-tools-artifacts` and approve **Account API Tokens Write** and **Workers R2 Storage Write**.
+1. In Cloudflare, open **Manage account**, **OAuth clients**, and the Agent Tools client. Add **Account API Tokens Write** (`account-api-tokens.write`), **Workers R2 Storage Bucket Item Write** (`workers-r2-bucket-item.write`) and **Workers R2 Storage Metadata Read** (`workers-r2.metadata_read`) as optional scopes. The Cloudflare account role needs to allow account token provisioning.
+2. On the Agent Tools **Cloudflare** connector page, turn on **Artifact token provisioning** in **Settings** and reconnect. In Cloudflare's consent screen, choose the account with `agent-tools-artifacts` and approve those three scopes.
 3. In Vercel, give the Agent Tools integration access to the `agent-tools` project, with **Read and write** for **Project Environment Variables**. Enable access to **System Environment Variables** in that project's settings so the deployment can verify its own project ID.
 4. In Agent Tools, open Akira's permissions and set **Provision artifact storage** under **Artifacts** to **Ask**. Then approve its request in **Approvals**. Check the four variable names, environments and lengths there or in **Activity**.
 

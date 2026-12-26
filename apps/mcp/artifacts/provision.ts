@@ -13,6 +13,7 @@ import {
 } from "@agent-tools/vercel/artifact-variables";
 import { connectionVersion } from "../approvals/connection-version";
 import { toolContext } from "../calls/tool-context";
+import { jobIsDue } from "../clock/tell";
 import {
   dueProvisioning,
   finishProvisioning,
@@ -26,6 +27,7 @@ import { settings } from "../server/settings";
 import { ARTIFACT_LENGTHS } from "./metadata";
 
 const RECOVERY_DELAY_MS = 5 * 60_000;
+const CLEANUP_JOB = "clean-up-artifact-provisioning";
 
 function contextFor(userId: string, service: "cloudflare" | "vercel") {
   const connector = connectors.find((each) => each.service === service);
@@ -112,6 +114,8 @@ export async function provisionArtifacts(
       checkAfter: new Date(Date.now() + RECOVERY_DELAY_MS),
     } satisfies ProvisioningAttempt;
     await startProvisioning(attempt);
+    // Wake the cleanup job even if the server stops immediately after minting.
+    await jobIsDue(CLEANUP_JOB, attempt.checkAfter);
     let createdId: string | undefined;
     let storing = false;
     try {
@@ -162,7 +166,7 @@ export async function provisionArtifacts(
 
 /** After interruption, retry rollback. It can revoke and remove only resources named by the journal. */
 export const artifactCleanup = {
-  name: "clean-up-artifact-provisioning",
+  name: CLEANUP_JOB,
   due: nextProvisioningCleanup,
   async run(now: Date) {
     for (const { projectId } of await dueProvisioning(now)) {

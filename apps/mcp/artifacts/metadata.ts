@@ -13,18 +13,13 @@ export const ARTIFACT_LENGTHS = {
   R2_BUCKET: ARTIFACT_BUCKET.length,
 };
 
+export const artifactSummary = Object.entries(ARTIFACT_LENGTHS)
+  .map(([name, length]) => `${name} (${length} characters)`)
+  .join(", ");
+
 export const artifactAudit = {
   project: ARTIFACT_PROJECT,
   bucket: ARTIFACT_BUCKET,
   environments: ENVIRONMENTS.join(", "),
-  ...Object.fromEntries(
-    Object.entries(ARTIFACT_LENGTHS).map(([name, length]) => [
-      name,
-      `${length} characters`,
-    ]),
-  ),
+  variables: artifactSummary,
 };
-
-export const artifactSummary = Object.entries(ARTIFACT_LENGTHS)
-  .map(([name, length]) => `${name} (${length} characters)`)
-  .join(", ");

@@ -1,7 +1,7 @@
 import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
 import { type CloudflareClient, createCloudflareClient } from "./client";
 import { type Account, findAccount } from "./operations/accounts";
-import { ARTIFACT_TOKEN_SCOPE } from "./scopes";
+import { ARTIFACT_SCOPES, hasArtifactGrant } from "./scopes";
 
 export const fields = {
   account: {
@@ -14,7 +14,7 @@ export const fields = {
     label: "Artifact token provisioning",
     kind: "switch",
     required: false,
-    help: "After adding Account API Tokens Write to the OAuth client in Cloudflare, turn this on and reconnect to grant it and Workers R2 Storage Write.",
+    help: `Add ${Object.values(ARTIFACT_SCOPES).join(", ")} to the OAuth client in Cloudflare, then turn this on and reconnect to grant them.`,
   },
 } as const;
 
@@ -52,10 +52,7 @@ export async function connect(
   return {
     client,
     mayProvisionArtifacts:
-      provisionArtifacts === "yes" &&
-      [ARTIFACT_TOKEN_SCOPE, "workers-r2.write"].every((scope) =>
-        grantedScopes?.split(" ").includes(scope),
-      ),
+      provisionArtifacts === "yes" && hasArtifactGrant(grantedScopes),
     account: () => findAccount(client, account),
     async ownHosts() {
       if (context.ownHosts) return context.ownHosts();
