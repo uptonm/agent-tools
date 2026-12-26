@@ -44,6 +44,8 @@ export interface SessionOptions {
 interface InstanceOptions {
   /** Clerk's kind of instance for trying things out. */
   isDevelopment?: boolean;
+  /** Builds shared by sequential CI fixtures contain this frontend address. */
+  port?: number;
 }
 
 const base64url = (value: unknown) =>
@@ -64,7 +66,7 @@ export function createCertificate(folder: string) {
 
 export function startFakeClerk(
   folder: string,
-  { isDevelopment = false }: InstanceOptions = {},
+  { isDevelopment = false, port = 0 }: InstanceOptions = {},
 ) {
   /** An instance has IDs of its own, so the same person has another one at each. */
   const idHere = (userId: string) =>
@@ -196,7 +198,7 @@ export function startFakeClerk(
   agents.addClient({ id: CLI_CLIENT_ID, name: "Agent Tools CLI" });
   const clerk = Bun.serve({
     hostname: "127.0.0.1",
-    port: 0,
+    port,
     tls: { key: Bun.file(key), cert: Bun.file(cert) },
     routes: {
       "/.well-known/oauth-authorization-server": ({ url }) => {
