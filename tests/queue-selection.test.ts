@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { DEFAULT_POOLS } from "../apps/mcp/queue/pools";
-import { pickModel, type SelectionInputs } from "../apps/mcp/queue/selection";
+import {
+  pickModel,
+  remainingUsage,
+  type SelectionInputs,
+} from "../apps/mcp/queue/selection";
 import { ASTRA, NEON, OPUS, SOL, SONNET } from "./pretend-workers";
 
 const now = new Date("2026-01-01T12:00:00Z");
@@ -13,6 +17,28 @@ const available = [SONNET, SOL, NEON, OPUS, ASTRA].map((id) => ({
   efforts: ["medium", "high"],
 }));
 const inputs: SelectionInputs = { available, out: new Map(), usage: [], now };
+
+test("displayed usage is the tightest active limit for each provider", () => {
+  const usage = [
+    {
+      provider: "claudeAgent",
+      windows: [
+        { remainingPercent: 0, resetsAt: now.toISOString() },
+        { remainingPercent: 65, resetsAt: tomorrow },
+        { remainingPercent: 35, resetsAt: month },
+      ],
+    },
+    { provider: "anthropic", windows: [{ remainingPercent: 40 }] },
+    { provider: "cursor", windows: [{ remainingPercent: 0 }] },
+    { provider: "antigravity", windows: [] },
+  ];
+  expect(remainingUsage({ usage, now })).toEqual(
+    new Map([
+      ["claude", 35],
+      ["cursor", 0],
+    ]),
+  );
+});
 
 test("headroom uses remaining percent per day to reset, then the saved order", () => {
   const pick = (percent: number) =>

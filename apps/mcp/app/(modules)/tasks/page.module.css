@@ -87,6 +87,10 @@
 
 /* The button under a plan's tasks. */
 .start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
   padding: var(--space-12) var(--space-16);
 }
 
