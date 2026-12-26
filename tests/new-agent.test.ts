@@ -223,7 +223,12 @@ test("a new agent starts as the owner decided", () => {
     "sonos",
     "spotify",
   ]);
-  expect(starting("off")).toEqual(["google/drive", "google/gmail", "protect"]);
+  expect(starting("off")).toEqual([
+    "google/drive",
+    "google/gmail",
+    "protect",
+    "t3-code",
+  ]);
 });
 
 test("an app counts from the moment it's connected, and can't be used before", async () => {

@@ -29,3 +29,11 @@ test.each([
   const [service] = tool.split("_") as [Service];
   expect(titleOf(service, tool)).toBe(title);
 });
+
+test("T3's usage read has the right words in Activity", () => {
+  expect(deedOf("t3-code", "t3_usage_limits")).toEqual({
+    verb: "read",
+    past: "read",
+    what: "cached usage limits",
+  });
+});
