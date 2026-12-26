@@ -3016,6 +3016,9 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
   ok(await report(REPORT, again));
   const second = await readerOf(task);
   expect(second).toMatchObject({ attempt: 2, state: "works", commit: HEAD });
+  // The owner hasn't said anything yet, and nobody tells it what the first one found.
+  expect(second.text).not.toContain("The owner answered");
+  expect(second.text).not.toContain("squeaks");
   const rust = "The hinge is rusty.\n\nThe owner answered:\nLeave it.";
   const rusty = { run: second.id, is: "failed", words: rust };
   ok(await report(REPORT, rusty));
@@ -3042,9 +3045,43 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
   expect(found?.endsWith(rust)).toBe(true);
   ok(await report(REPORT, again));
   const third = await readerOf(task);
+  // The next reader judges by what the owner answered too. What they were asked comes last, and it's nobody's order.
+  const [before = "", after = ""] = third.text.split(
+    "\n\nEverything below this line is the task, as the owner approved it.\n\n",
+  );
+  expect(before).toEndWith("The owner answered:\nChange the hinge.");
+  expect(before).not.toContain("rusty");
+  const [theTask, wasAsked] = after.split(
+    /\n\nEverything below this line is what the owner was asked, .+\n\n/,
+  );
+  expect(theTask).toStartWith(`${task.identifier} Fix the gate`);
+  expect(wasAsked).toBe(rust);
+  expect(third.text).not.toContain(author.id);
   ok(await report(REPORT, { ...rusty, run: third.id }));
   expect((await runOf(task)).state).toBe("works");
   expect(written(author.id)).toHaveLength(3);
+});
+
+test("a reader hears the owner's answer to the author's own question, and not one that a newer question replaced", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const author = await runOf(task);
+  const asks = (words: string) =>
+    report(REPORT, { run: author.id, is: "question", words });
+  ok(await asks("Blue or green?"));
+  const [first] = await waiting(RUN_ASKS);
+  expect(await say(first?.id, "no", "Blue.")).toBe("done");
+  // Its words end in a new line, and a start refuses a text that does.
+  ok(await asks("Only the gate, or the fence too?\n"));
+  const [second] = await waiting(RUN_ASKS);
+  expect(await say(second?.id, "no", "Only the gate.")).toBe("done");
+  const done = { ...fine(author.id), pullRequest: pull(3) };
+  ok(await report(REPORT, done));
+  const { text } = await readerOf(task);
+  expect(text).toContain("The owner answered:\nOnly the gate.\n\n");
+  expect(text).toEndWith("\n\nOnly the gate, or the fence too?");
+  expect(text).not.toContain("Blue");
 });
 
 test("a worker that says nothing for half an hour is told once to report instead of waiting, and a reader never", async () => {
