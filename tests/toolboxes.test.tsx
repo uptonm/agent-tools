@@ -327,12 +327,37 @@ function problemsIn(list: readonly OwnToolbox[]): string[] {
 test("the site's own parts keep the rules, and its list is the connectors and then them", () => {
   expect(real.own.map(({ service }) => service)).toEqual([
     "approvals",
+    "machines",
     "messages",
     "tasks",
     "specs",
   ]);
   expect(real.all).toEqual([...forAgents, ...real.own]);
   expect(problemsIn(real.own)).toEqual([]);
+});
+
+test("the Machines tool is available whichever of its files loads first", async () => {
+  const repo = join(import.meta.dir, "..");
+  const first = [...new Bun.Glob("apps/mcp/machines/*.ts").scanSync(repo)];
+  expect(first).toContain("apps/mcp/machines/tools.ts");
+  const script = `
+    await import(process.argv[1]);
+    const { ownToolboxes } = await import("./apps/mcp/toolboxes.ts");
+    const { tools } = ownToolboxes.find(({ service }) => service === "machines");
+    console.log(tools.map(({ name }) => name).join());
+  `;
+  const loaded = await Promise.all(
+    first.map(async (file) => {
+      const child = Bun.spawn([process.execPath, "-e", script, `./${file}`], {
+        cwd: repo,
+        stdout: "pipe",
+        stderr: "inherit",
+      });
+      const output = (await new Response(child.stdout).text()).trim();
+      return [file, await child.exited, output];
+    }),
+  );
+  expect(loaded).toEqual(first.map((file) => [file, 0, "machines_set_cordon"]));
 });
 
 test("a list of them keeps the rules, and the check finds what breaks them", () => {
