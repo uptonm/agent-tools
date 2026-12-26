@@ -3135,10 +3135,11 @@ test("the owner's answer only goes to the run that asked", async () => {
   expect(await startPlan()).toBe("done");
   const [asking, other] = [await runOf(gate), await runOf(fence)];
   const report = await machine();
+  const question = "Blue or green?\n\nOptions:\n- Blue.\n- Green.";
   ok(
     await report(REPORT, {
       ...{ run: asking.id, is: "question" },
-      words: "Blue or green?",
+      words: question,
     }),
   );
   // It waits for the owner, its place is free, and it's no failed try.
@@ -3150,8 +3151,13 @@ test("the owner's answer only goes to the run that asked", async () => {
   expect(shown.details as RunWords).toEqual({
     task: gate.identifier,
     taskText: taskOf(asking),
-    tries: [{ model: SONNET, words: "Blue or green?" }],
+    tries: [{ model: SONNET, words: question }],
   });
+  const { questionOptions } = await import(
+    "../apps/mcp/app/(modules)/approvals/decisions/queue"
+  );
+  const [choice] = questionOptions(shown.details as RunWords);
+  expect(choice).toBe("Blue.");
   // An answer about a run that didn't ask, or about somebody else's, goes nowhere.
   const version = shown.version ?? "";
   await expect(
@@ -3174,18 +3180,18 @@ test("the owner's answer only goes to the run that asked", async () => {
   expect([written(asking.workerRun), written(other.workerRun)]).toEqual([
     ...[[], []],
   ]);
-  expect(await say(asked?.id, "no", "Blue.")).toBe("done");
+  expect(await say(asked?.id, "no", choice)).toBe("done");
   expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
     status: "done",
     saved: { answer: "no", words: "Blue." },
     shown: {
-      details: { task: gate.identifier, tries: [{ words: "Blue or green?" }] },
+      details: { task: gate.identifier, tries: [{ words: question }] },
     },
     can: { no: false, yes: false, choose: false },
   });
   // With the one line again that a long run could have lost.
   expect(written(asking.workerRun)).toEqual([
-    `The owner answered:\n\nBlue.\n\nThis answer is for the question beginning "Blue or green?". The owner has seen nothing you wrote after that question. If anything is still open, send the whole question using the question report.\n\n${WORKER_RULES}\n\nTask context:\n${taskOf(asking)}\n\nOriginal question from this run:\nBlue or green?\n\nEnd of the original context.`,
+    `The owner answered:\n\nBlue.\n\nThis answer is for the question beginning "Blue or green?". The owner has seen nothing you wrote after that question. If anything is still open, send the whole question using the question report.\n\n${WORKER_RULES}\n\nTask context:\n${taskOf(asking)}\n\nOriginal question from this run:\n${question}\n\nEnd of the original context.`,
   ]);
   expect(written(other.workerRun)).toEqual([]);
   expect(await statesOf()).toEqual(["works", "works"]);

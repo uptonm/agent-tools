@@ -40,7 +40,7 @@ import { FromAgent } from "../../agent-place";
 import { UntrustedLine } from "../../untrusted";
 import { OneDecision } from "./decisions/one";
 import type { NotSaved } from "./decisions/outcome";
-import { AnsweredRow, OverRow, WaitingRow } from "./decisions/rows";
+import { AnsweredRow, OverRow, UpdateRow, WaitingRow } from "./decisions/rows";
 import { OneUnreadable } from "./decisions/unreadable";
 import { DelegatedSummary, Delegation } from "./delegation";
 import styles from "./inbox.module.css";
@@ -341,7 +341,7 @@ export async function Inbox({
                 rows={updates.map((each) => ({
                   id: each.id,
                   content: (
-                    <OverRow decision={each} isChosen={isChosen(each)} />
+                    <UpdateRow decision={each} isChosen={isChosen(each)} />
                   ),
                 }))}
               />

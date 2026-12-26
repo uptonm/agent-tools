@@ -55,7 +55,7 @@ export async function addRuns(
   if (rows.length === 0) return;
   const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
 
-  const add = async ({ asked, question, report, ...run }: Run) => {
+  const add = async ({ asked, question, report, text, ...run }: Run) => {
     const sealed = (what: string, words: unknown) =>
       typeof words === "string"
         ? seal(key, `${OWNER}/run/${run.id}/${what}`, words)
@@ -66,7 +66,7 @@ export async function addRuns(
         ...{ user_id: OWNER, plan, attempt: 1, model: "opus" },
         ...{ id, issue_id: issueId, reads: reads as string | undefined },
         worker_run: randomUUID(),
-        encrypted_text: sealed("text", run.task),
+        encrypted_text: sealed("text", text ?? run.task),
         encrypted_question: sealed("question", question),
         encrypted_report: sealed("report", report),
         ...{ created_at: ago(asked), started_at: ago(asked) },
@@ -75,8 +75,13 @@ export async function addRuns(
     ]);
   };
 
-  /** Puts one of them in front of the owner. */
-  const ask = async (kind: string, about: string, title: string) => {
+  /** Puts one of them in front of the owner, or leaves its example receipt. */
+  const ask = async (
+    kind: string,
+    about: string,
+    title: string,
+    receipt?: Record<string, unknown>,
+  ) => {
     const id = randomUUID();
     const label = `${OWNER}/decision/${id}/${kind}/${about}/title`;
     await insert(place, "decisions", [
@@ -84,6 +89,25 @@ export async function addRuns(
         ...{ id, user_id: OWNER, kind, about, status: "waiting" },
         encrypted_title: seal(key, label, title),
         ...{ created_at: ago("5 minutes"), changed_at: ago("5 minutes") },
+        ...(receipt && {
+          status: "done",
+          answer: "no",
+          encrypted_words: seal(
+            key,
+            label.replace(/title$/u, "words"),
+            "Keep the old address as a redirect.",
+          ),
+          encrypted_version: seal(
+            key,
+            label.replace(/title$/u, "version"),
+            "sample-answer",
+          ),
+          encrypted_context: seal(
+            key,
+            label.replace(/title$/u, "context"),
+            JSON.stringify(receipt),
+          ),
+        }),
       },
     ]);
   };
@@ -192,6 +216,34 @@ export async function addRuns(
     "select 1 from information_schema.columns where table_name = 'decisions' and column_name = 'encrypted_context'",
   );
   if (rowCount) {
+    const question = [
+      "Should the old help page redirect or stay online for a week?",
+      "The new help page is ready. Old links still lead there from onboarding emails. I recommend a redirect so readers reach the current guide. We can remove the redirect if we need to restore the old page.",
+      "Options:\n- Keep the old address as a redirect.\n- Keep both pages for one week.",
+    ].join("\n\n");
+    const example = about(links);
+    const model = "grokBuild/claude-opus";
+    const taskText = `${example.task} Move help links to the new guide.`;
+    await add({
+      ...example,
+      state: "asks",
+      asked: "8 minutes",
+      model,
+      question,
+      text: taskText,
+      last_words: RUN_ASKS,
+    });
+    const questionTitle = `${example.task} waits for your answer`;
+    await ask(RUN_ASKS, example.id, questionTitle);
+    await ask(RUN_ASKS, example.id, questionTitle, {
+      title: questionTitle,
+      version: "sample-answer",
+      details: {
+        task: example.task,
+        taskText,
+        tries: [{ model, words: question }],
+      },
+    });
     const version = stamp(watched.id, "sample-watch");
     await add({
       ...watched,

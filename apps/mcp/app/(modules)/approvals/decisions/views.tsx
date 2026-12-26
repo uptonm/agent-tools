@@ -22,6 +22,7 @@ import {
   PlanLine,
   ReadDetails,
   RunDetails,
+  RunQuestion,
 } from "./queue";
 import { Suggested } from "./suggested";
 
@@ -78,6 +79,8 @@ export interface DecisionView<Details = unknown> {
    * quotes.
    */
   readonly onlyTells?: string;
+  /** The choice panel sends a reply to whoever asked. */
+  readonly question?: boolean;
   /** For a message to the owner: they can tap an address in `Shown.words`, and see all of it before it opens. */
   readonly canTap?: boolean;
   /**
@@ -151,9 +154,9 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
   },
   "message-update": {
     group: "Message updates",
-    name: "Message update",
+    name: "Message",
     icon: "message",
-    words: { heading: "What it says" },
+    words: { heading: "Status update" },
     canTap: true,
   },
   [START_PLAN]: view<PlanToStart>({
@@ -177,8 +180,9 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
   }),
   [RUN_ASKS]: view<RunWords>({
     group: "Workers that wait for you",
-    name: "Worker that waits for you",
+    name: "Question",
     icon: "message",
+    question: true,
     words: {
       no: "Answer",
       saidNo: "You answered",
@@ -188,7 +192,7 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
           "This worker gets it and goes on. The reader of its pull request gets it too, and so does the next worker if the task is tried again.",
       },
     },
-    Details: RunDetails,
+    Details: RunQuestion,
   }),
   [WORKER_UPDATE]: view<RunWords>({
     group: "Worker updates",

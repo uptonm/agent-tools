@@ -258,7 +258,7 @@ test.each(UPDATES)(
       note: "It was recorded in Decided. Nothing waits and nobody was notified.",
     });
     expect(await app.countWaiting(OWNER)).toBe(0);
-    expect(await see(update.id)).toContain("No answer needed");
+    expect(await see(update.id)).toContain("No decision needed");
     expect(await see(update.id)).toContain(text);
     expect(await agent.sent()).toMatchObject([
       { id: update.id, state: "recorded", text },
@@ -325,7 +325,7 @@ test.each(UPDATES)(
       { id: task.id, state: "waiting" },
       { id: update.id, state: "recorded" },
     ]);
-    expect(await see(update.id)).toContain("No answer needed");
+    expect(await see(update.id)).toContain("No decision needed");
     expect(await see(update.id)).toContain(text);
     expect(await see(task.id)).toContain("Not doing it");
   },

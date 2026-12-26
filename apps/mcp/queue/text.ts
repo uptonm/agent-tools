@@ -357,6 +357,7 @@ export function textFor(
     ]
       .filter(Boolean)
       .join("\n"),
+    "When you report a question, give the owner the reason, exact effect, risks, recommendation, and evidence they need to answer. To offer replies, end the question with an Options: line followed by two to four bullets, each containing the exact reply the owner can send.",
     !research &&
       `If the owner enabled Raise the labels of your task for your agent, use ${tell("raise-labels", "--difficulty Hard")}, or pass --sensitive instead. You can pass both. If the queue says to stop, it will start a new builder on this task.`,
     "After a question, stop: the owner's answer is written to you here.",

@@ -1,5 +1,6 @@
 import { TextLink } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
+import { LONGEST_SENTENCE } from "../../../../decisions/kind";
 import { Fold } from "../../../../design/fold";
 import { TitledCard } from "../../../../design/titled-card";
 import { repoOf } from "../../../../queue/github";
@@ -11,6 +12,7 @@ import type {
 } from "../../../../queue/kinds";
 import { TaskLabels } from "../../../task-labels";
 import { Address, Name, Untrusted } from "../../../untrusted";
+import { taskAddress } from "../../tasks/task-address";
 import { ApprovalOption, Brief } from "../brief";
 import request from "../request.module.css";
 import { ProviderModel } from "./provider-model";
@@ -286,6 +288,58 @@ export const RunDetails = ({ details }: { details: RunWords }) => (
     )}
   </>
 );
+
+/** A worker can end its question with an Options section of two to four bullets. */
+export function questionOptions(details: RunWords | undefined): string[] {
+  const original = details?.tries.at(-1)?.words.trimEnd() ?? "";
+  const sections = original.split(/(?:^|\n)Options:[ \t]*\r?\n/u);
+  if (sections.length < 2) return [];
+  const lines = sections.at(-1)?.split(/\r?\n/u) ?? [];
+  if (lines.length < 2 || lines.length > 4) return [];
+  const replies = lines.map(
+    (line) => line.match(/^[-*] +(.+)$/u)?.[1]?.trim() ?? "",
+  );
+  return replies.every((reply) => reply && reply.length <= LONGEST_SENTENCE) &&
+    new Set(replies).size === replies.length
+    ? replies
+    : [];
+}
+
+export function RunQuestion({ details }: { details: RunWords }) {
+  const last = details.tries.at(-1);
+  return (
+    <>
+      <div className={request.action}>
+        <span>
+          Original question{" "}
+          {last && (
+            <>
+              from <ProviderModel name={last.model} />
+            </>
+          )}
+        </span>
+        <div className={request.text}>
+          {last?.words ? (
+            <Untrusted text={last.words} />
+          ) : (
+            <p>The worker stopped before reporting a question.</p>
+          )}
+        </div>
+      </div>
+      <TitledCard title="Task context">
+        <TextLink href={taskAddress(details.task)}>
+          Open task {details.task}
+        </TextLink>
+        {details.taskText && (
+          <details className={request.next}>
+            <summary>Task text sent with the answer</summary>
+            <Untrusted text={details.taskText} />
+          </details>
+        )}
+      </TitledCard>
+    </>
+  );
+}
 
 /** A pull request that two readers didn't find right: what each of them said. */
 export const ReadDetails = ({ details }: { details: RunWords }) =>

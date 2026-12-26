@@ -9,7 +9,7 @@ import { Stack } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { quoted } from "../../../../notify/quoted";
-import type { PlanToStart } from "../../../../queue/kinds";
+import type { PlanToStart, RunWords } from "../../../../queue/kinds";
 import { START_PLAN } from "../../../../queue/runs";
 import { ago } from "../../../../server/time";
 import { AgentPlace } from "../../../agent-place";
@@ -31,11 +31,14 @@ import {
   type NotSaved,
   nextTryOf,
   outcomeOf,
+  recordedAnswer,
   saidOf,
 } from "./outcome";
-import { PlanChoices } from "./queue";
+import { QuestionReply } from "./question-reply";
+import { PlanChoices, questionOptions } from "./queue";
 import { TimeToAnswer } from "./rows";
 import { SayNo } from "./say-no";
+import { UpdateRead } from "./update-read";
 import { viewOf, wordsOf } from "./views";
 
 /** More than any button needs. */
@@ -66,7 +69,8 @@ export function OneDecision({
     kind === START_PLAN ? (details as PlanToStart | undefined) : undefined;
   const planChoice =
     plan && decision.status === "waiting" && canAnswerPlan(decision);
-  const { Details, name, onlyTells, canTap = false } = viewOf(kind);
+  const { Details, name, onlyTells, question, canTap = false } = viewOf(kind);
+  const replying = question && decision.can.no && decision.seen;
   const { heading } = wordsOf(kind);
   const Title = isAlone ? "h1" : "h2";
   const buttons = <Buttons decision={decision} formId={formId} />;
@@ -126,7 +130,9 @@ export function OneDecision({
           {notSaved && decision.status === "waiting" && (
             <InlineAlert tone="warning">{NOT_SAVED[notSaved]}</InlineAlert>
           )}
-          <HowItIs decision={decision} delegated={Boolean(delegated)} />
+          {decision.status !== "recorded" && (
+            <HowItIs decision={decision} delegated={Boolean(delegated)} />
+          )}
           {delegated && <Delegation answer={delegated} />}
           {shown && Details && <Details details={details} />}
           {choices && shown && decision.can.choose && !onlyTells && (
@@ -152,10 +158,22 @@ export function OneDecision({
           )}
           <WhoseWords decision={decision} />
         </Stack>
+        {decision.status === "recorded" && (
+          <div className={styles.updateFooter}>
+            <Badge tone="neutral">No decision needed</Badge>
+            <UpdateRead id={id} />
+          </div>
+        )}
         {canPress && (
           <Deciding
             key={id}
-            title={planChoice ? "Approve this request?" : undefined}
+            title={
+              replying
+                ? "Your answer"
+                : planChoice
+                  ? "Approve this request?"
+                  : undefined
+            }
           >
             {isOutOfSight && (
               <InlineAlert tone="warning">
@@ -166,7 +184,13 @@ export function OneDecision({
             {onlyTells && decision.status === "waiting" && (
               <p className="ls-help">{onlyTells}</p>
             )}
-            {planChoice ? (
+            {replying ? (
+              <QuestionReply
+                id={id}
+                seen={replying}
+                options={questionOptions(details as RunWords | undefined)}
+              />
+            ) : planChoice ? (
               <OneOf>
                 <PlanChoices
                   plan={plan}
@@ -300,14 +324,18 @@ function HowItIs({
       ? shown?.choices?.find(({ value }) => value === saved.words)
       : undefined;
   const theirWords =
-    saved?.answer === "no" ? saved.words : (choice?.words ?? choice?.label);
+    viewOf(decision.kind).question || decision.kind === START_PLAN
+      ? recordedAnswer(decision)
+      : saved?.answer === "no"
+        ? saved.words
+        : (choice?.words ?? choice?.label);
   const receipt = !byAgent &&
     saved &&
     ["yes", "no", "choice"].includes(saved.answer) && (
       <div className={request.next}>
         <strong>Answered by you</strong>
         {theirWords &&
-          (saved.answer === "no" ? (
+          (saved.answer === "no" && saved.words ? (
             <p>You wrote: {theirWords}</p>
           ) : (
             <Untrusted text={theirWords} />
