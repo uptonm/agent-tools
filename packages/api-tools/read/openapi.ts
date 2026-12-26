@@ -21,7 +21,10 @@ const strings = (value: unknown): string[] =>
 export const plainText = (value: string) =>
   value
     .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<\/?[a-zA-Z][^>]*>/g, "")
+    .replace(
+      /<\/?(?:p|a|b|i|em|strong|code|ul|ol|li|h[1-6]|div)(?:\s[^>]*)?>/gi,
+      "",
+    )
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1")

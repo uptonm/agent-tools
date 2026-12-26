@@ -212,6 +212,7 @@ export function generate(
   });
   const omitted: string[] = [...skipped];
   const keyReads: string[] = [];
+  const previewGets: ApiCall[] = [];
   const leftOut: ApiRoute[] = operations.flatMap((op) =>
     op.skip ? [{ method: op.method, path: op.path }] : [],
   );
@@ -235,6 +236,26 @@ export function generate(
           `${key} — ${never ?? `already made by ${covered?.join(", ")}`}`,
         );
         leftOut.push({ method: op.method, path: op.path });
+        if (covered && !never && op.method === "GET" && effect === "read")
+          previewGets.push({
+            name: "",
+            method: op.method,
+            path: op.path,
+            title,
+            description: op.description.slice(0, 300),
+            effect,
+            careful,
+            group,
+            ...(op.headers && { headers: op.headers }),
+            since: revision,
+            inputs: op.inputs,
+            leavesOut: op.leavesOut,
+            needs: op.needs,
+            showsNow: false,
+            old: op.old,
+            ...(op.alternatives && { alternatives: op.alternatives }),
+            ...(op.media && { media: op.media }),
+          });
         return [];
       }
       if (
@@ -312,7 +333,7 @@ export function generate(
     a.name.localeCompare(b.name),
   );
   const previews = new Map(
-    kept
+    [...kept, ...previewGets]
       .filter((call) => call.method === "GET" && call.effect === "read")
       .map((call) => [call.path, call]),
   );
