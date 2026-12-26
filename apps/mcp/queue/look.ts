@@ -27,9 +27,9 @@ import {
   type RunChange,
   type RunState,
   readSettings,
+  rememberPickupLabels,
   removeRun,
   requestOf,
-  savePickupLabels,
   saveSettings,
   stopping,
   takeBack,
@@ -79,6 +79,7 @@ import {
   NEVER_MAIN,
   stamp,
   textFor,
+  versionOf,
   withWords,
 } from "./text";
 
@@ -290,51 +291,78 @@ async function begin(
     }
     return "passed";
   }
-  const labels = pickupLabels(issue, yes.labels);
-  const { choice } = pickBuilder(
-    settings,
-    await inputs(),
-    labels.routing,
-    failed[0],
-  );
-  if (!choice) {
-    return (await savePickupLabels(userId, yes, labels)) ? "waiting" : "passed";
-  }
   const id = randomUUID();
   const left = before.find(
     ({ pullRequest, report, question }) => pullRequest || report || question,
   );
-  const specs = await noteOnSpecs(userId, picked.repo);
-  const run = {
-    ...{ userId, id, issueId: issue.id, task: issue.identifier },
-    ...{ plan: picked.id, attempt: failed.length + 1, model: choice.model },
-    // The very text that the owner's yes was just compared with.
-    text: textFor(issue, picked, id, left, specs, labels.routing),
-    ...{ version: yes.version, addedBy: yes.addedByRunId },
-    routing: { ...labels.routing, choice },
-  };
-  // The run is saved before anything starts, and Linear says no to a second taker.
-  if (!(await addTaskRun(userId, yes, labels, run))) return "passed";
-  if (!(await start(userId, issue.id))) {
-    await removeRun(run);
-    return "passed";
+  let specs: Promise<string | undefined> | undefined;
+  let observed = issue;
+  // If another look raises the labels while we choose, read Linear and choose once more.
+  for (let pick = 0; pick < 2; pick++) {
+    if (pick > 0) {
+      const { issues } = await readIssues(userId, [picked.id]);
+      const fresh = issues.find(({ id }) => id === issue.id);
+      if (
+        !fresh ||
+        !couldStart(fresh) ||
+        isBlocked(fresh) ||
+        versionOf(fresh) !== yes.version
+      ) {
+        return "passed";
+      }
+      observed = fresh;
+    }
+    const labels = await rememberPickupLabels(userId, yes, (saved) =>
+      pickupLabels(observed, saved),
+    );
+    if (!labels) return "passed";
+    if (!hasCurrentYes(observed, { ...yes, labels })) {
+      if (pick === 0) continue;
+      return "passed";
+    }
+    const { choice } = pickBuilder(
+      settings,
+      await inputs(),
+      labels.routing,
+      failed[0],
+    );
+    if (!choice) return "waiting";
+    specs ??= noteOnSpecs(userId, picked.repo);
+    const note = await specs;
+    const run = {
+      ...{ userId, id, issueId: issue.id, task: issue.identifier },
+      ...{ plan: picked.id, attempt: failed.length + 1, model: choice.model },
+      // The very text that the owner's yes was just compared with.
+      text: textFor(observed, picked, id, left, note, labels.routing),
+      ...{ version: yes.version, addedBy: yes.addedByRunId },
+      routing: { ...labels.routing, choice },
+    };
+    // The run is saved before anything starts, and Linear says no to a second taker.
+    const reserved = await addTaskRun(userId, yes, labels, run);
+    if (reserved === "changed") continue;
+    if (reserved === "passed") return "passed";
+    if (!(await start(userId, issue.id))) {
+      await removeRun(run);
+      return "passed";
+    }
+    // Only a run that Linear knows of gets a worker.
+    if (!(await changeRun(run, ["waits"], { startedAt: now }))) {
+      await putBack(userId, issue.id);
+      return "passed";
+    }
+    // It has its place, and the next look sends it again.
+    const saved = { ...run, startedAt: now, toldAt: null };
+    const place = await send(
+      { ...saved, state: "waits" },
+      picked.repo,
+      now,
+    ).catch((error) => {
+      console.error(`The queue couldn't start a worker: ${codeOf(error)}`);
+      return "holds";
+    });
+    return place === "released" ? "released" : "started";
   }
-  // Only a run that Linear knows of gets a worker.
-  if (!(await changeRun(run, ["waits"], { startedAt: now }))) {
-    await putBack(userId, issue.id);
-    return "passed";
-  }
-  // It has its place, and the next look sends it again.
-  const saved = { ...run, startedAt: now, toldAt: null };
-  const place = await send(
-    { ...saved, state: "waits" },
-    picked.repo,
-    now,
-  ).catch((error) => {
-    console.error(`The queue couldn't start a worker: ${codeOf(error)}`);
-    return "holds";
-  });
-  return place === "released" ? "released" : "started";
+  return "waiting";
 }
 
 /**

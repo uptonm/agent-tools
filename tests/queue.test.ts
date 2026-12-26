@@ -136,7 +136,7 @@ const steadyBuilds = builds.length;
 const projectNames = projects.map(({ name }) => name);
 
 /** What a test does when Linear is asked for something, by the operation's name. A response from it is Linear's answer. */
-let during: Record<string, () => unknown> = {};
+let during: Record<string, (request: Request) => unknown> = {};
 let isGithubDown = false;
 /** What a test does when GitHub is asked for something. A response from it is GitHub's answer. */
 let githubSays: ((request: Request) => unknown) | undefined;
@@ -146,6 +146,7 @@ const ALL_APPROVED: NotAsApproved = {
 };
 /** What of the specs isn't as the owner approved it. The real look is in `specs-tools.test.ts`. */
 let specsAre = ALL_APPROVED;
+let beforeSpecs: (() => Promise<void>) | undefined;
 /** For which repos the queue asked that. */
 let specsOf: string[] = [];
 /** The repos that our App sees, as GitHub spells them. */
@@ -184,7 +185,7 @@ async function watchedFetch(input: string | URL | Request, init?: RequestInit) {
   if (host === "api.linear.app") {
     const { query } = await request.clone().json();
     const [, name = ""] = String(query).match(/(?:query|mutation) (\w+)/) ?? [];
-    const instead = await during[name]?.();
+    const instead = await during[name]?.(request);
     if (instead instanceof Response) return instead;
   }
   return answering(input, init);
@@ -208,6 +209,7 @@ async function loadApp() {
     ...forAgents,
     notAsApproved: async (_: string, name: string) => {
       specsOf.push(name);
+      await beforeSpecs?.();
       return specsAre;
     },
     // The real ones are in `specs-tools.test.ts`.
@@ -314,6 +316,7 @@ beforeEach(async () => {
   Object.assign(main, { head: BEFORE, refuses: undefined, since: [1] });
   githubSays = undefined;
   specsAre = ALL_APPROVED;
+  beforeSpecs = undefined;
   specsOf = [];
   seen = [REPO];
   Object.assign(revert, { makes: 7, made: 0 });
@@ -1337,6 +1340,122 @@ test.each([
     });
   },
 );
+
+test.each([
+  ["Standard first", 0],
+  ["Sensitive first", 1],
+] as const)(
+  "overlapping pickups keep both raises with %s",
+  async (_, firstToSave) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    await app.saveSettings(OWNER, { models: [HAIKU] });
+
+    const gate = () => ({
+      observed: Promise.withResolvers<void>(),
+      save: Promise.withResolvers<void>(),
+    });
+    const gates = [gate(), gate()] as const;
+    const remaining = [...gates];
+    during.PlanIssues = async (request) => {
+      const entry = remaining.shift();
+      if (!entry) return;
+      const frozen = await answering(request);
+      entry.observed.resolve();
+      await entry.save.promise;
+      return frozen;
+    };
+    const looks: Promise<void>[] = [];
+    try {
+      task.labels = { nodes: [taskLabels.standard] };
+      looks.push(app.look(OWNER, new Date()));
+      await gates[0].observed.promise;
+      task.labels = { nodes: [taskLabels.standard, taskLabels.sensitive] };
+      looks.push(app.look(OWNER, new Date()));
+      await gates[1].observed.promise;
+      for (const index of [firstToSave, firstToSave === 0 ? 1 : 0] as const) {
+        gates[index].save.resolve();
+        await looks[index];
+      }
+    } finally {
+      for (const entry of gates) entry.save.resolve();
+      await Promise.allSettled(looks);
+      delete during.PlanIssues;
+    }
+    expect(await runs()).toEqual([]);
+    expect((await app.approvals(OWNER)).get(task.id)?.labels).toMatchObject({
+      linear: { difficulty: "Standard", sensitive: true },
+      routing: { difficulty: "Standard", risk: "Sensitive" },
+    });
+
+    task.labels = { nodes: [taskLabels.standard] };
+    await app.saveSettings(OWNER, { models: [SONNET] });
+    await look();
+    expect(await runs()).toEqual([]);
+    const [plan] = await app.plansOf(OWNER);
+    expect(
+      plan?.tasks.find(({ task: id }) => id === task.identifier),
+    ).toMatchObject({
+      is: "no yes",
+      labels: { difficulty: "Standard", risk: "Sensitive" },
+    });
+  },
+);
+
+test("a raise after picking a builder makes the same look pick again", async () => {
+  const offered = await pretend.workers.models();
+  const haiku = {
+    id: HAIKU,
+    name: "Claude Haiku",
+    provider: "Claude",
+    efforts: ["low"],
+  };
+  const models = async () => [...offered, haiku];
+  pretend.workers.models = models;
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  await app.saveSettings(OWNER, { models: [] });
+  expect(await startPlan()).toBe("done");
+  await app.saveSettings(OWNER, { models: [HAIKU, SONNET] });
+
+  const picked = Promise.withResolvers<void>();
+  const reserve = Promise.withResolvers<void>();
+  beforeSpecs = async () => {
+    picked.resolve();
+    await reserve.promise;
+  };
+  const first = app.look(OWNER, new Date());
+  try {
+    await picked.promise;
+    beforeSpecs = undefined;
+    task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+    pretend.workers.models = async () => [haiku];
+    await look();
+    expect(await runs()).toEqual([]);
+    expect(
+      (await app.approvals(OWNER)).get(task.id)?.labels?.routing.risk,
+    ).toBe("Sensitive");
+  } finally {
+    beforeSpecs = undefined;
+    pretend.workers.models = models;
+    reserve.resolve();
+    await first;
+  }
+  expect(await statesOf()).toEqual(["works"]);
+  const run = await runOf(task);
+  expect(run.routing).toMatchObject({
+    risk: "Sensitive",
+    choice: { pool: "Standard", model: SONNET },
+  });
+  expect(pretend.state.runs.get(`run-${run.id}`)?.job.model).toBe(SONNET);
+});
 
 test("the owner can lower difficulty again and risk can still rise on its own", async () => {
   const task = issue("Paint the gate");
@@ -3930,6 +4049,35 @@ test("two qualified Sensitive send-backs go to the owner, skipping an unqualifie
   ok(await report(REPORT, { ...rusty, run: third.id }));
   expect((await runOf(task)).state).toBe("works");
   expect(written(author.id)).toHaveLength(3);
+});
+
+test("a pending review from before routing shows and delivers its saved findings", async () => {
+  const { task, report, author, reader } = await reported();
+  const first = "The hinge is rusty.";
+  const second = "The latch is missing.";
+  ok(await report(REPORT, { run: reader.id, is: "failed", words: first }));
+  ok(
+    await report(REPORT, { run: author.id, is: "done", words: "Ready again." }),
+  );
+  const next = await readerOf(task);
+  ok(await report(REPORT, { run: next.id, is: "failed", words: second }));
+  const legacy = `Reader 1 found:\n${first}\n\nReader 2 found:\n${second}`;
+  for (const old of [reader, next]) {
+    await app.changeRun(old, ["failed"], { routing: null, lastWords: null });
+  }
+  await app.changeRun(author, ["asks"], { routing: null, question: legacy });
+  const [asked] = await waiting(READ_TWICE);
+  const { shown } = await decisionOf(asked?.id);
+  expect(shown.details as RunWords).toEqual({
+    task: task.identifier,
+    tries: [],
+    savedFindings: legacy,
+  });
+  expect(await say(asked?.id, "no", "Fix both.")).toBe("done");
+  const sent = written(author.id).at(-1);
+  expect(sent).toContain("The owner answered:\n\nFix both.");
+  expect(sent).toEndWith(legacy);
+  expect(await merges()).toEqual([]);
 });
 
 test("a reader hears the owner's answer to the author's own question, and not one that a newer question replaced", async () => {

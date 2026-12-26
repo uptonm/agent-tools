@@ -344,51 +344,61 @@ export async function addRun(
   return added.length > 0;
 }
 
-/** Keep what pickup observed only while the same approval and labels still stand. */
-export async function savePickupLabels(
+/** Two looks can observe different raises under the same approval. */
+const currentApproval = (userId: string, yes: Approved) =>
+  and(
+    eq(tasks.userId, userId),
+    eq(tasks.issueId, yes.issueId),
+    eq(tasks.version, yes.version),
+    eq(tasks.approvedAt, yes.approvedAt),
+  );
+
+/** Combine this pickup's observation with the latest labels under the same yes. */
+export async function rememberPickupLabels(
   userId: string,
   yes: Approved,
-  labels: TaskLabelState,
-  within: Pick<ReturnType<typeof db>, "update"> = db(),
-): Promise<boolean> {
-  const currentLabels = sql`case when ${tasks.labels}->>'version' = ${tasks.version} then (${tasks.labels}->'state')::jsonb end`;
-  const saved = await within
-    .update(tasks)
-    .set({ labels: { version: yes.version, state: labels } })
-    .where(
-      and(
-        eq(tasks.userId, userId),
-        eq(tasks.issueId, yes.issueId),
-        eq(tasks.version, yes.version),
-        eq(tasks.approvedAt, yes.approvedAt),
-        sql`${currentLabels} is not distinct from ${yes.labels === null ? null : JSON.stringify(yes.labels)}::jsonb`,
-      ),
-    )
-    .returning({ id: tasks.id });
-  return saved.length > 0;
+  observe: (saved: TaskLabelState | null) => TaskLabelState,
+): Promise<TaskLabelState | undefined> {
+  return db().transaction(async (transaction) => {
+    const approval = currentApproval(userId, yes);
+    const [row] = await transaction
+      .select({ labels: tasks.labels, version: tasks.version })
+      .from(tasks)
+      .where(approval)
+      .for("update");
+    if (!row) return undefined;
+    const labels = observe(labelsOf(row));
+    await transaction
+      .update(tasks)
+      .set({ labels: { version: yes.version, state: labels } })
+      .where(approval);
+    return labels;
+  });
 }
 
-/** Keep the pickup's classification and reserve the run under the same yes. */
+/** Reserve the run only under the approval and classification used to pick it. */
 export async function addTaskRun(
   userId: string,
   yes: Approved,
   labels: TaskLabelState,
   run: NewRun,
-): Promise<boolean> {
+): Promise<"reserved" | "changed" | "passed"> {
   return db().transaction(async (transaction) => {
-    return (
-      (await savePickupLabels(userId, yes, labels, transaction)) &&
-      (await addRun(
-        userId,
-        {
-          ...run,
-          issueId: yes.issueId,
-          version: yes.version,
-          routing: { ...run.routing, ...labels.routing },
-        },
-        transaction,
-      ))
+    const [saved] = await transaction
+      .select({
+        same: sql<boolean>`${tasks.labels}::jsonb is not distinct from ${JSON.stringify({ version: yes.version, state: labels })}::jsonb`,
+      })
+      .from(tasks)
+      .where(currentApproval(userId, yes))
+      .for("update");
+    if (!saved) return "passed";
+    if (!saved.same) return "changed";
+    const added = await addRun(
+      userId,
+      { ...run, issueId: yes.issueId, version: yes.version },
+      transaction,
     );
+    return added ? "reserved" : "passed";
   });
 }
 

@@ -275,6 +275,8 @@ export interface RunWords {
   readonly task: string;
   /** In the order of the tries. The words are the worker's, and nobody approved them. */
   readonly tries: readonly { readonly model: string; readonly words: string }[];
+  /** The combined findings already saved for a review from before pool routing. */
+  readonly savedFindings?: string;
 }
 
 /** The last thing that was said, and by which model. */
@@ -359,10 +361,14 @@ async function sendAnswer(
   try {
     const never = run.reads ? NEVER : NEVER_MAIN;
     // Approvals showed what both found, so the answer can be about each.
-    const text =
-      kind === READ_TWICE
-        ? `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${said}\n\n${never} ${readersWords(foundByEach(await lastWrongs(run)))}`
-        : `${said}\n\n${never}`;
+    let text = `${said}\n\n${never}`;
+    if (kind === READ_TWICE) {
+      const wrongs = await lastWrongs(run);
+      const findings = wrongs.length
+        ? foundByEach(wrongs)
+        : (run.question ?? "");
+      text = `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${text} ${readersWords(findings)}`;
+    }
     await workersOf(userId).write(run.workerRun, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
@@ -484,7 +490,12 @@ export const readTwice: DecisionKind<RunWords> = {
       title: `${run.task} was read twice and isn't right`,
       line: "Task",
       version: versionOfQuestion(run),
-      details: { task: run.task, tries },
+      details: {
+        task: run.task,
+        tries,
+        ...(tries.length === 0 &&
+          run.question && { savedFindings: run.question }),
+      },
     };
   },
 

@@ -160,9 +160,17 @@ export const RunDetails = ({ details }: { details: RunWords }) => (
 );
 
 /** A pull request that two readers didn't find right: what each of them said. */
-export const ReadDetails = ({ details }: { details: RunWords }) => (
-  <Said details={details} who="reader" />
-);
+export const ReadDetails = ({ details }: { details: RunWords }) =>
+  details.savedFindings ? (
+    <div className={request.action}>
+      <span>What the readers said about {details.task}</span>
+      <div className={request.text}>
+        <Untrusted text={details.savedFindings} />
+      </div>
+    </div>
+  ) : (
+    <Said details={details} who="reader" />
+  );
 
 const WHY: Record<PausedPlan["why"], string> = {
   "taken back":

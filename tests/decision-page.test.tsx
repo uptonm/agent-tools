@@ -506,6 +506,22 @@ test("a run that needs the owner shows what each worker said, in boxes", async (
   expect(asks.text).not.toContain("|Approve|");
 });
 
+test("a legacy review shows both saved findings in an untrusted box", async () => {
+  const { html, text } = await seeQueue(
+    "read-twice",
+    {
+      task: "ENG-12",
+      tries: [],
+      savedFindings:
+        "Reader 1 found:\nThe hinge is rusty.\n\nReader 2 found:\nThe latch is missing.",
+    },
+    "no",
+  );
+  expect(html).toMatch(/class="untrusted"[^>]*>Reader 1 found:/);
+  expect(text).toContain("The hinge is rusty.");
+  expect(text).toContain("The latch is missing.");
+});
+
 test("a merge that's the owner's leads to its pull request, and only to one on GitHub", async () => {
   const pullRequest = "https://github.com/acme/web/pull/42";
   const theirs = await seeQueue(
