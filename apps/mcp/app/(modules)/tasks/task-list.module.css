@@ -17,6 +17,10 @@
   margin-bottom: var(--space-12);
 }
 
+.project:global(.ls-card.flush) > :global(.bd) {
+  padding: 0;
+}
+
 .projectHeader,
 .row {
   display: grid;
@@ -25,6 +29,10 @@
   min-height: var(--row);
   padding: var(--space-6) var(--space-12);
   border-bottom: var(--hairline) solid var(--border);
+}
+
+:where(details:not([open])) > .projectHeader {
+  border-bottom-color: transparent;
 }
 
 .row[data-attention="true"] {
