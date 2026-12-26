@@ -16,7 +16,7 @@ import {
   Sidebar,
   SkeletonRows,
 } from "@agent-tools/design-kit";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 import { days, type SampleCall, tools } from "./calls";
 
@@ -86,7 +86,13 @@ function decisionOf(call: SampleCall) {
   }
 }
 
-function Outcome({ call }: { call: SampleCall }) {
+function Outcome({
+  call,
+  compact = false,
+}: {
+  call: SampleCall;
+  compact?: boolean;
+}) {
   const result = resultOf(call);
   const decision = decisionOf(call);
   const tone =
@@ -99,16 +105,13 @@ function Outcome({ call }: { call: SampleCall }) {
           : "neutral";
   const label =
     call.approval === "denied" && decision
-      ? `${decision} · ${result}`
+      ? compact
+        ? decision
+        : `${decision} · ${result}`
       : result === "Call completed" || result === "Answer recorded"
         ? null
         : result;
-  const attribution =
-    call.answeredBy && decision
-      ? `${decision} by ${call.answeredBy}`
-      : call.approval === "denied"
-        ? null
-        : decision;
+  const attribution = compact ? undefined : attributionOf(call);
   if (!label && !attribution) return null;
   return (
     <span className="outcome">
@@ -116,6 +119,15 @@ function Outcome({ call }: { call: SampleCall }) {
       {attribution && <Badge>{attribution}</Badge>}
     </span>
   );
+}
+
+function attributionOf(call: SampleCall) {
+  const decision = decisionOf(call);
+  if (call.approval === "denied")
+    return call.answeredBy ? `Answered by ${call.answeredBy}` : undefined;
+  return call.answeredBy && decision
+    ? `${decision} by ${call.answeredBy}`
+    : decision;
 }
 
 function Tile({ call, size = 24 }: { call: SampleCall; size?: number }) {
@@ -162,7 +174,7 @@ function CallLine({
           )}
         </time>
         <span className="secondary">
-          <Outcome call={call} />
+          <Outcome call={call} compact />
           <span className="metadata">
             {channel && (
               <span className="source">
@@ -177,6 +189,9 @@ function CallLine({
               <span className="target" dir="auto">
                 {call.target}
               </span>
+            )}
+            {attributionOf(call) && (
+              <span className="answered">{attributionOf(call)}</span>
             )}
           </span>
         </span>
@@ -201,12 +216,92 @@ function Day({ label, calls }: { label: string; calls: SampleCall[] }) {
           <span className="day-zone">UTC</span>
         </div>
         <ul className="calls">
-          {calls.map((call) => (
-            <CallLine key={call.id} call={call} />
-          ))}
+          {calls.map((call, index) => {
+            const latestHour = calls[0]?.createdAt.getUTCHours();
+            const earlier = call.createdAt.getUTCHours() !== latestHour;
+            const previous = calls[index - 1];
+            const showBand =
+              label === "Today" &&
+              latestHour !== undefined &&
+              (index === 0 ||
+                (earlier && previous?.createdAt.getUTCHours() === latestHour));
+            return (
+              <Fragment key={call.id}>
+                {showBand && (
+                  <li className="hour-band">
+                    {earlier
+                      ? "Earlier"
+                      : `${String(latestHour).padStart(2, "0")}:00 hour`}
+                  </li>
+                )}
+                <CallLine call={call} />
+              </Fragment>
+            );
+          })}
         </ul>
       </Card>
     </section>
+  );
+}
+
+function Exceptions({ calls }: { calls: SampleCall[] }) {
+  const ranks = [
+    { id: "awaiting", label: "Needs approval", icon: "clock" },
+    { id: "failed", label: "Failed", icon: "error" },
+    { id: "unfinished", label: "No end yet", icon: "alert" },
+  ];
+  const sections = ranks
+    .map((rank) => ({
+      ...rank,
+      calls: calls.filter((call) => emphasis(call) === rank.id),
+    }))
+    .filter((rank) => rank.calls.length);
+  return (
+    <aside className="exceptions" aria-labelledby="exceptions-title">
+      <div className="feed-heading">
+        <h2 id="exceptions-title">Exceptions</h2>
+        <span>
+          {sections.reduce((count, rank) => count + rank.calls.length, 0)} calls
+        </span>
+      </div>
+      {sections.length ? (
+        sections.map((rank) => (
+          <section
+            className={`exception-group ${rank.id}`}
+            key={rank.id}
+            aria-label={rank.label}
+          >
+            <div className="exception-band">
+              <Icon name={rank.icon} size={14} />
+              <h3>{rank.label}</h3>
+              <span>{rank.calls.length}</span>
+            </div>
+            <ul>
+              {rank.calls.map((call) => (
+                <li key={call.id}>
+                  <a href={callHref(call.id)}>
+                    <span>
+                      <bdi className="actor">{actorOf(call)}</bdi>{" "}
+                      {description(call)}
+                    </span>
+                    <time dateTime={call.createdAt.toISOString()}>
+                      {clock.format(call.createdAt)}
+                    </time>
+                    {(attributionOf(call) || call.target) && (
+                      <span className="exception-context">
+                        {attributionOf(call) ?? call.target}
+                      </span>
+                    )}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      ) : (
+        <p className="quiet exceptions-empty">No exceptions in this view.</p>
+      )}
+    </aside>
   );
 }
 
@@ -272,7 +367,7 @@ function CallDetail({ call }: { call: SampleCall }) {
         </div>
       </div>
       <div className="detail-columns">
-        <div className="detail-stack">
+        <div className="detail-stack call-record">
           <DetailCard title="Result" tone={emphasis(call)}>
             {call.errorMessage ? (
               <div className="result-note">
@@ -288,26 +383,6 @@ function CallDetail({ call }: { call: SampleCall }) {
               </p>
             )}
           </DetailCard>
-          <DetailCard title="Inputs">
-            {inputs.length ? (
-              <dl>
-                {inputs.map(([name, value]) => (
-                  <Property
-                    key={name}
-                    label={name[0]?.toUpperCase() + name.slice(1)}
-                  >
-                    <span className="input-value" dir="auto">
-                      {String(value)}
-                    </span>
-                  </Property>
-                ))}
-              </dl>
-            ) : (
-              <p className="quiet">No inputs were recorded for this call.</p>
-            )}
-          </DetailCard>
-        </div>
-        <div className="detail-stack">
           {call.approval && (
             <DetailCard title="Approval" tone="approval-panel">
               <dl>
@@ -335,6 +410,26 @@ function CallDetail({ call }: { call: SampleCall }) {
               )}
             </DetailCard>
           )}
+          <DetailCard title="Inputs">
+            {inputs.length ? (
+              <dl>
+                {inputs.map(([name, value]) => (
+                  <Property
+                    key={name}
+                    label={name[0]?.toUpperCase() + name.slice(1)}
+                  >
+                    <span className="input-value" dir="auto">
+                      {String(value)}
+                    </span>
+                  </Property>
+                ))}
+              </dl>
+            ) : (
+              <p className="quiet">No inputs were recorded for this call.</p>
+            )}
+          </DetailCard>
+        </div>
+        <div className="detail-stack call-facts">
           <DetailCard title="Call">
             <dl>
               <Property label="Tool">
@@ -451,6 +546,22 @@ function ActivityList() {
           options={[{ value: "all", label: "Anyone" }, ...actors]}
         />
       </div>
+      <div className="filter">
+        <span>Outcome</span>
+        <Select
+          value={outcome}
+          onChange={(value) => {
+            setOutcome(value);
+            change("outcome", value);
+          }}
+          options={[
+            { value: "all", label: "Any outcome" },
+            { value: "awaiting", label: "Needs approval" },
+            { value: "failed", label: "Failed" },
+            { value: "unfinished", label: "No end yet" },
+          ]}
+        />
+      </div>
     </>
   );
   const filtered =
@@ -459,68 +570,36 @@ function ActivityList() {
     actor !== "all" ||
     outcome !== "all" ||
     Boolean(query);
-  const totals = [
-    { id: "all", label: "Recent calls", count: calls.length, icon: "activity" },
-    { id: "awaiting", label: "Need approval", count: waiting, icon: "clock" },
-    {
-      id: "failed",
-      label: "Failed",
-      count: calls.filter(failed).length,
-      icon: "error",
-    },
-  ];
   return (
     <main className="activity">
       {scene !== "empty" && scene !== "loading" && (
-        <>
-          <section className="stream-heading" aria-label="Activity overview">
-            <h1>Activity stream</h1>
-            <div className="overview">
-              {totals.map(({ id, label, count, icon }) => (
-                <Button
-                  key={id}
-                  variant="ghost"
-                  className={`overview-item ${id}`}
-                  aria-pressed={outcome === id}
-                  onClick={() => {
-                    setOutcome(id);
-                    change("outcome", id);
-                  }}
-                >
-                  <span className="metric-number">
-                    <Icon name={icon} size={16} />
-                    {count}
-                  </span>
-                  <span className="metric-label">{label}</span>
-                </Button>
-              ))}
-            </div>
-          </section>
-          <div className="filter-bar">
-            <div className="desktop-filters">{filters}</div>
-            <SearchField
-              aria-label="Find a call or agent"
-              placeholder="Find a call or agent"
-              value={query}
-              onChange={(value) => {
-                setQuery(value);
-                change("q", value);
-              }}
-            />
-            <div className="phone-filter">
-              <Button
-                size="md"
-                icon="sliders"
-                onClick={() => setFilterOpen(true)}
-              >
-                Filters
-                {via !== "all" || show !== "all" || actor !== "all"
-                  ? " · On"
-                  : ""}
-              </Button>
-            </div>
+        <div className="filter-bar">
+          <div className="desktop-filters">{filters}</div>
+          <SearchField
+            aria-label="Find a call or agent"
+            placeholder="Find a call or agent"
+            value={query}
+            onChange={(value) => {
+              setQuery(value);
+              change("q", value);
+            }}
+          />
+          <div className="phone-filter">
+            <Button
+              size="md"
+              icon="sliders"
+              onClick={() => setFilterOpen(true)}
+            >
+              Filters
+              {via !== "all" ||
+              show !== "all" ||
+              actor !== "all" ||
+              outcome !== "all"
+                ? " · On"
+                : ""}
+            </Button>
           </div>
-        </>
+        </div>
       )}
       {scene === "loading" ? (
         <div role="status" aria-label="Loading activity">
@@ -529,15 +608,30 @@ function ActivityList() {
           </Card>
         </div>
       ) : groups.length ? (
-        <>
-          {groups.map((group) => (
-            <Day key={group.label} {...group} />
-          ))}
-          <p className="quiet retention">
-            The last 100 {show === "changes" ? "changes" : "calls"}. Calls are
-            kept for 30 days.
-          </p>
-        </>
+        <div className="feed-layout">
+          <Exceptions calls={groups.flatMap((group) => group.calls)} />
+          <section className="timeline" aria-labelledby="timeline-title">
+            <div className="feed-heading">
+              <h1 id="timeline-title">Timeline</h1>
+              <span>
+                {groups.reduce((count, group) => count + group.calls.length, 0)}{" "}
+                calls
+              </span>
+            </div>
+            <div className="column-guide" aria-hidden="true">
+              <span>Time</span>
+              <span>Outcome</span>
+              <span>Call</span>
+            </div>
+            {groups.map((group) => (
+              <Day key={group.label} {...group} />
+            ))}
+            <p className="quiet retention">
+              The last 100 {show === "changes" ? "changes" : "calls"}. Calls are
+              kept for 30 days.
+            </p>
+          </section>
+        </div>
       ) : (
         <EmptyState
           icon="activity"
