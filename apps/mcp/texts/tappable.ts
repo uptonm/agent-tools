@@ -11,13 +11,13 @@ export interface Tappable {
 
 /**
  * An address of any kind, up to the next gap. What's in another kind belongs to
- * it, as in "ftp://a.example/https://b.example", and "git-https://" is one too.
- * A kind starts with a letter, so "1.https://" isn't. Those without "//" are
- * the ones that can have an address in them. Any others, such as "Here:", are
- * only words.
+ * it, as in "ftp://a.example/https://b.example" or "magnet:?xs=https://…", and
+ * "git-https://" is one too. A kind starts with a letter, so "1.https://" isn't.
+ * A word right before an address on the web is only a word, as in
+ * "Here:https://…", unless it's a kind that stands before a whole address.
  */
 const START =
-  /(?:[a-z][a-z\d+.-]*:\/\/|(?:blob|data|feed|filesystem|javascript|mailto|view-source):)\S+/giu;
+  /(?:(?:blob|data|feed|filesystem|jar|javascript|mailto|view-source):|[a-z][a-z\d+.-]*:(?![(<["'`“‘«*]*https?:\/\/))\S+/giu;
 const WEB = /^https?:\/\//i;
 /**
  * "https://google.com@example.com" goes to example.com. Some programs read
