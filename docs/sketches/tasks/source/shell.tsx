@@ -55,6 +55,7 @@ export function Shell({
   corner,
   size,
   trail,
+  isOnSettings,
   children,
 }: {
   /** How many requests wait in Approvals. */
@@ -72,9 +73,16 @@ export function Shell({
   size?: Size;
   /** A breadcrumb, in place of the title. */
   trail?: ReactNode;
+  /** A phone on the settings' page, which hides the page under it. */
+  isOnSettings?: boolean;
   children: ReactNode;
 }) {
-  const classes = ["sk-shell", isUncovered && "uncovered", size && `is-${size}`];
+  const classes = [
+    "sk-shell",
+    isUncovered && "uncovered",
+    size && `is-${size}`,
+    isOnSettings && "on-settings",
+  ];
   return (
     <div className={classes.filter(Boolean).join(" ")}>
       {corner && <div className="sk-corner">{corner}</div>}

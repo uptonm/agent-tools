@@ -2054,7 +2054,6 @@ html:has(.sk-shell[class*="is-"]) body {
 .sk-shell.is-wide,
 .sk-shell.is-middle {
   --sidebar-width: 200px;
-  --panel-width: 300px;
 }
 
 .sk-shell.is-wide .ls-sidebar,
@@ -2070,14 +2069,6 @@ html:has(.sk-shell[class*="is-"]) body {
   width: 300px;
   padding-inline: var(--space-8);
   gap: var(--space-16);
-}
-
-.sk-shell.is-wide .sk-under {
-  padding-inline: 0 var(--space-4);
-}
-
-.sk-shell.is-wide .sk-under > .scroll {
-  padding-inline: var(--space-8);
 }
 
 /* What waits, and who works, each tighter. */
@@ -2628,4 +2619,280 @@ html:has(.sk-shell[class*="is-"]) body {
 
 .q-detail .q-line .q-state {
   display: inline;
+}
+
+/*
+ * Project, epic, task. A rail in the project's color runs down all that's in
+ * it, one in the epic's color down its tasks, and each row has a tick off its
+ * own rail. They're backgrounds, so no row grows for them.
+ */
+.q-b .q-group {
+  --project: color-mix(in srgb, var(--warning) 60%, transparent);
+  --epic: color-mix(in srgb, var(--orange) 75%, transparent);
+  --p: 18px;
+  --e: 42px;
+  --y: 50%;
+}
+
+.q-b .q-group > header {
+  border-bottom: 2px solid var(--project);
+  border-radius: var(--radius-12) var(--radius-12) 0 0;
+  background: color-mix(in srgb, var(--warning) 11%, var(--bg-panel));
+}
+
+.q-b .q-group .rows > :first-child {
+  border-top: 0;
+}
+
+/* Straight in the project: a tick off its rail. */
+.q-b .q-group .rows > :is(.q-line, .q-row),
+.q-b .q-group .q-branch > .epic {
+  background-image:
+    linear-gradient(var(--project), var(--project)),
+    linear-gradient(var(--project), var(--project));
+  background-position:
+    var(--p) 0,
+    var(--p) var(--y);
+  background-size:
+    2px 100%,
+    8px 2px;
+  background-repeat: no-repeat;
+}
+
+/* The epic itself reads as a parent. */
+.q-b .q-group .q-branch > .epic {
+  background-color: color-mix(in srgb, var(--orange) 10%, var(--bg-panel));
+  font: var(--text-ui-strong);
+}
+
+.q-b .q-group .q-branch > :not(.epic) {
+  background-image:
+    linear-gradient(var(--project), var(--project)),
+    linear-gradient(var(--epic), var(--epic)),
+    linear-gradient(var(--epic), var(--epic));
+  background-position:
+    var(--p) 0,
+    var(--e) 0,
+    var(--e) var(--y);
+  background-size:
+    2px 100%,
+    2px 100%,
+    8px 2px;
+  background-repeat: no-repeat;
+}
+
+/* Each rail stops at its last tick. */
+.q-b .q-group .rows > :is(.q-line, .q-row):last-child {
+  background-size:
+    2px var(--y),
+    8px 2px;
+}
+
+.q-b .q-group .q-branch > :not(.epic):last-child {
+  background-size:
+    2px 100%,
+    2px var(--y),
+    8px 2px;
+}
+
+.q-b .q-group .q-branch:last-child > .epic {
+  background-size:
+    2px var(--y),
+    8px 2px;
+}
+
+.q-b .q-group .q-branch:last-child > :not(.epic) {
+  background-size:
+    0 0,
+    2px 100%,
+    8px 2px;
+}
+
+.q-b .q-group .q-branch:last-child > :not(.epic):last-child {
+  background-size:
+    0 0,
+    2px var(--y),
+    8px 2px;
+}
+
+.q-b .q-group .q-line.epic.tree {
+  padding-left: 36px;
+}
+
+@container (width < 760px) {
+  .q-b .q-group {
+    --e: 36px;
+  }
+
+  .q-b .q-group .q-line.tree {
+    padding-left: 56px;
+  }
+
+  .q-b .q-group .rows > .q-line.tree {
+    padding-left: 32px;
+  }
+
+  .q-b .q-group .q-line.epic.tree {
+    padding-left: 28px;
+  }
+
+  .q-b .q-group .q-note {
+    padding-left: 56px;
+  }
+}
+
+.is-phone .q-b .q-group {
+  --e: 39px;
+  --y: 16px;
+}
+
+.is-phone .q-b .q-group .rows > .q-row {
+  padding-left: 30px;
+}
+
+.is-phone .q-b .q-group .q-branch > .q-row {
+  padding-left: 50px;
+}
+
+.is-phone .q-b .q-group .q-branch > .q-row.epic {
+  padding-left: 30px;
+}
+
+.is-phone .q-b .q-group .q-branch > .q-note {
+  padding: var(--space-4) var(--space-8) var(--space-6) 50px;
+}
+
+.is-phone .q-b .q-row .q-meta {
+  gap: 5px;
+}
+
+/* The parents stay in sight while their tasks go by, under the top bar. */
+.is-phone .q-b .q-group > header {
+  position: sticky;
+  top: 48px;
+  z-index: 3;
+  height: 44px;
+}
+
+.is-phone .q-b .q-branch > .q-row.epic {
+  position: sticky;
+  top: 92px;
+  z-index: 2;
+}
+
+/* At the end of the first line, so it never wraps to a line of its own. */
+.sk-shell.is-phone .q-row .q-name > .ls-icon {
+  float: right;
+  margin: 3px 0 0 var(--space-6);
+}
+
+/* The settings over Tasks: the list behind keeps its whole width. */
+.ls-overlay:has(.sk-settings) {
+  padding-top: 6vh;
+  overscroll-behavior: none;
+}
+
+.ls-dialog.lg:has(.sk-settings) {
+  max-width: 1080px;
+}
+
+.ls-dialog:has(.sk-settings) .bd {
+  max-height: calc(94vh - 160px);
+  overflow: auto;
+  overscroll-behavior: none;
+}
+
+.ls-dialog .sk-settings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: var(--space-12) var(--space-16);
+}
+
+.ls-dialog .sk-settings section {
+  align-items: stretch;
+}
+
+.ls-dialog .sk-settings section:nth-child(1) {
+  grid-area: 1 / 1;
+}
+
+.ls-dialog .sk-settings section:nth-child(2) {
+  grid-area: 2 / 1;
+}
+
+.ls-dialog .sk-settings section:nth-child(3) {
+  grid-area: 1 / 2 / 3;
+}
+
+.ls-dialog .sk-settings section:nth-child(4) {
+  grid-area: 1 / 3 / 3;
+}
+
+/* A pool and a provider stand off the dialog's own ground. */
+.ls-dialog .q-usage .provider,
+.ls-dialog .q-pool {
+  background: var(--bg-base);
+}
+
+@media (width < 1100px) {
+  .ls-dialog .sk-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .ls-dialog .sk-settings section:nth-child(3) {
+    grid-area: 1 / 2 / 3;
+  }
+
+  .ls-dialog .sk-settings section:nth-child(4) {
+    grid-area: 3 / 2;
+  }
+}
+
+/* The settings' own page on a phone. */
+.sk-shell.on-settings
+  .ls-shell
+  > .frame
+  > .scroll
+  > :not(.q-set-top, .q-set) {
+  display: none;
+}
+
+.q-set {
+  padding: var(--space-12) var(--space-12) var(--space-24);
+}
+
+.q-set .sk-settings {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.q-set .sk-settings section {
+  align-items: stretch;
+}
+
+.q-set .sk-settings .q-once {
+  align-items: center;
+}
+
+/* A long epic's title wraps under itself, not under its caret. */
+.sk-shell.is-phone .q-row.epic .q-name {
+  padding-left: 26px;
+}
+
+.sk-shell.is-phone .q-row.epic .q-name > .ls-btn {
+  float: left;
+  margin: -4px 2px -4px -26px;
+}
+
+/* "Not approved" says it, so its empty circle gives the words room. */
+.sk-shell.is-phone .q-row.open .q-meta .q-mark {
+  display: none;
+}
+
+.sk-shell.is-phone .q-b .q-row .q-meta {
+  gap: 4px;
 }

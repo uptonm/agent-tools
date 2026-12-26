@@ -9,11 +9,17 @@ import {
   IconButton,
   Popover,
   PriorityIcon,
-  SidePanel,
+  Dialog,
   StatusIcon,
   Switch,
 } from "@agent-tools/design-kit";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { needsYou, type Project, type Task, TEXTS } from "./data";
 import { BUILDERS } from "./models";
 import { Name, TaskText } from "./parts";
@@ -310,11 +316,14 @@ export function Line({
         onClick={open}
       >
         <div className="q-name">
-          <Name text={task.title} />
           <Icon name="chevron-right" size={12} />
+          <Name text={task.title} />
         </div>
         <div className="q-meta">
-          <Chip kind={kindOf(task)} isSmall />
+          {/* Under an epic a task is what's expected, so only others say. */}
+          {(level < 2 || kindOf(task) !== "Task") && (
+            <Chip kind={kindOf(task)} isSmall />
+          )}
           <Mark task={task} />
           <span className="q-id">{task.id}</span>
           {/* One chip for both labels. Red with a lock is Sensitive. */}
@@ -594,16 +603,44 @@ export function Page({
   const [hasSettings, setSettings] = useState(Boolean(isOpen));
   const measured = useSize();
   const size = adapts ? measured : "wide";
-  const isUnder = size === "wide";
-  const toggle = () => setSettings((open) => !open);
+  // A and C keep the settings under the card. B opens them over it.
+  const isUnder = !adapts;
+  // On a phone they're a page: in the address, and left with the back button.
+  const isPage = size === "phone" && hasSettings;
+  const kept = useRef(0);
+  const scroller = () =>
+    document.querySelector(".ls-shell > .frame > .scroll");
+  useEffect(() => {
+    if (!adapts) return;
+    const follow = () => setSettings(location.pathname === "/b/settings");
+    addEventListener("popstate", follow);
+    return () => removeEventListener("popstate", follow);
+  }, [adapts]);
+  useEffect(() => {
+    if (size === "phone") scroller()?.scrollTo(0, isPage ? 0 : kept.current);
+  }, [isPage, size]);
+  const close = () => {
+    if (history.state?.settings) return history.back();
+    if (location.pathname === "/b/settings") history.replaceState(null, "", "/b");
+    setSettings(false);
+  };
+  const toggle = () => {
+    if (hasSettings) return close();
+    if (size === "phone") {
+      kept.current = scroller()?.scrollTop ?? 0;
+      history.pushState({ settings: true }, "", "/b/settings");
+    }
+    setSettings(true);
+  };
   return (
     <>
       <Shell
         size={adapts ? size : undefined}
         trail={trail}
         waiting={needsYou(all).length}
+        isOnSettings={isPage}
         corner={
-          size === "phone" ? (
+          isPage ? undefined : size === "phone" ? (
             <IconButton
               icon="sliders"
               label="Queue settings"
@@ -630,26 +667,33 @@ export function Page({
           ) : undefined
         }
       >
+        {isPage && (
+          <>
+            <div className="q-top q-set-top">
+              <IconButton icon="chevron-left" label="Back" onClick={close} />
+              <span className="where">Queue settings</span>
+            </div>
+            <div className="q-set">
+              <SettingsBody />
+            </div>
+          </>
+        )}
         {children}
       </Shell>
-      {size === "phone" && (
-        <BottomSheet
+      {adapts && size !== "phone" && (
+        <Dialog
           open={hasSettings}
-          onClose={() => setSettings(false)}
+          onClose={close}
           title="Queue settings"
+          size="lg"
+          footer={
+            <Button size="sm" variant="primary" onClick={close}>
+              Done
+            </Button>
+          }
         >
           <SettingsBody />
-        </BottomSheet>
-      )}
-      {size === "middle" && (
-        <SidePanel
-          open={hasSettings}
-          onClose={() => setSettings(false)}
-          title="Queue settings"
-          width={388}
-        >
-          <SettingsBody />
-        </SidePanel>
+        </Dialog>
       )}
     </>
   );

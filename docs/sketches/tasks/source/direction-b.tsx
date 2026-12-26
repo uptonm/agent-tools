@@ -84,6 +84,7 @@ function Group({
     if (tasks.length === 0) return null;
     const isOpen = !shutEpics.includes(item.id);
     const toStart = openOf(item.tasks);
+    const toOpen = item.tasks.length - doneOf(item.tasks);
     const openIt = (event: { target: EventTarget }) => {
       const target = event.target as Element;
       if (target.closest("button, a, .ls-pop, .ls-overlay")) return;
@@ -106,7 +107,7 @@ function Group({
       </Button>
     );
     return (
-      <div key={item.id}>
+      <div key={item.id} className="q-branch">
         {isPhone ? (
           // biome-ignore lint/a11y/noStaticElementInteractions: a sketch.
           // biome-ignore lint/a11y/useKeyWithClickEvents: the same.
@@ -118,16 +119,14 @@ function Group({
                 label={isOpen ? "Fold the epic" : "Unfold the epic"}
                 onClick={toggle}
               />
-              <Name text={item.title} />
               <Icon name="chevron-right" size={12} />
+              <Name text={item.title} />
             </div>
             <div className="q-meta">
               <Chip kind="Epic" isSmall />
               <Ring done={doneOf(item.tasks)} total={item.tasks.length} />
               <span className="q-id">{item.id}</span>
-              <span className="q-state">
-                {doneOf(item.tasks)} of {item.tasks.length}
-              </span>
+              <span className="q-state">{toOpen} open</span>
               {item.automatic && (
                 <AutomaticPopover isOpen={scene === "automatic"} />
               )}
@@ -205,7 +204,7 @@ function Group({
         <Name text={name} />
         <span className="count">
           {isPhone ? (
-            `${done}/${total}`
+            `${open} open · ${done}/${total}`
           ) : (
             <>
               {done} of {total} done
