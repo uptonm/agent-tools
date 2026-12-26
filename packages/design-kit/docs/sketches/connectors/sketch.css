@@ -57,6 +57,15 @@ body {
   overflow-wrap: anywhere;
 }
 
+.connector-search {
+  min-width: 0;
+}
+
+.no-results {
+  padding: var(--space-12);
+  color: var(--text-muted);
+}
+
 .group {
   min-width: 0;
   background: var(--bg-panel);
@@ -123,7 +132,7 @@ body {
 
 .connection {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, 1.25fr) minmax(
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.65fr) minmax(0, 1.15fr) minmax(
       100px,
       0.8fr
     );
@@ -132,6 +141,10 @@ body {
   min-height: 62px;
   padding: var(--space-12);
   border-top: var(--hairline) solid var(--border-panel);
+}
+
+.connection[hidden] {
+  display: none;
 }
 
 .connection:last-child {
@@ -153,6 +166,15 @@ body {
 .usage {
   display: grid;
   gap: 2px;
+}
+
+.access {
+  color: var(--text);
+}
+
+.access > span {
+  color: var(--text-muted);
+  margin-right: var(--space-4);
 }
 
 .identity-text a,
@@ -253,14 +275,23 @@ body {
     gap: var(--space-12) var(--space-24);
   }
 
+  .connector-search {
+    grid-column: 1 / -1;
+    width: 240px;
+  }
+
+  .hosted {
+    grid-row: 2;
+  }
+
   .local {
     grid-column: 1;
-    grid-row: 2;
+    grid-row: 3;
   }
 
   .home-connection {
     grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-row: 2 / span 2;
     align-self: start;
   }
 }
@@ -275,6 +306,14 @@ body {
   .content {
     gap: var(--space-12);
     padding: var(--space-12);
+  }
+
+  .connector-search .ls-field-box {
+    min-height: var(--touch);
+  }
+
+  .connector-search .ls-kbd {
+    display: none;
   }
 
   .sketch .ls-pagehead {
@@ -306,15 +345,11 @@ body {
 
   .usage {
     grid-area: usage;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-8);
     padding-left: 38px;
   }
 
-  .usage > span + span::before {
-    content: "·";
-    margin-right: var(--space-8);
+  .connection[data-state="waiting"] .state {
+    max-width: 16ch;
   }
 
   .missing {

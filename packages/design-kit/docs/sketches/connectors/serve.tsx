@@ -7,6 +7,7 @@ import {
   CountBadge,
   Icon,
   PageHeader,
+  SearchField,
   Sidebar,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
@@ -16,7 +17,7 @@ type Connection = {
   service: string;
   label: string;
   account: string;
-  usedBy: string;
+  mayUse: string;
   lastUsed?: string;
 } & (
   | { state: "working" | "waiting" }
@@ -28,7 +29,7 @@ const hosted: Connection[] = [
     service: "github",
     label: "GitHub",
     account: "uptonm",
-    usedBy: "6 agents",
+    mayUse: "Claude, Codex, Reviewer, Release, Docs, Home",
     lastUsed: "4 min ago",
     state: "reauthorize",
     missing: "Actions (read and write), Deployments (read)",
@@ -37,7 +38,7 @@ const hosted: Connection[] = [
     service: "linear",
     label: "Linear",
     account: "Uptonm",
-    usedBy: "6 agents",
+    mayUse: "Claude, Codex, Reviewer, Release, Docs, Home",
     lastUsed: "2 min ago",
     state: "working",
   },
@@ -45,7 +46,7 @@ const hosted: Connection[] = [
     service: "google",
     label: "Google",
     account: "mike@example.com",
-    usedBy: "3 agents",
+    mayUse: "Claude, Codex, Docs",
     lastUsed: "18 min ago",
     state: "working",
   },
@@ -53,7 +54,7 @@ const hosted: Connection[] = [
     service: "vercel",
     label: "Vercel",
     account: "uptonm",
-    usedBy: "4 agents",
+    mayUse: "Claude, Codex, Reviewer, Release",
     lastUsed: "1 hour ago",
     state: "working",
   },
@@ -61,14 +62,14 @@ const hosted: Connection[] = [
     service: "t3-code",
     label: "T3 Code",
     account: "Mike’s workstation",
-    usedBy: "Only the queue",
+    mayUse: "Only the queue",
     state: "working",
   },
   {
     service: "spotify",
     label: "Spotify",
     account: "Mike",
-    usedBy: "1 agent",
+    mayUse: "Claude",
     lastUsed: "Yesterday",
     state: "working",
   },
@@ -79,7 +80,7 @@ const local: Connection[] = [
     service: "assistant",
     label: "Home Assistant",
     account: "—",
-    usedBy: "2 agents",
+    mayUse: "Claude, Home",
     lastUsed: "27 min ago",
     state: "waiting",
   },
@@ -87,7 +88,7 @@ const local: Connection[] = [
     service: "protect",
     label: "UniFi Protect",
     account: "—",
-    usedBy: "No agents",
+    mayUse: "No agents",
     lastUsed: "Not lately",
     state: "waiting",
   },
@@ -122,7 +123,11 @@ function Row({ entry }: { entry: Connection }) {
   const path = `/connectors/${entry.service}`;
   const needsReauth = entry.state === "reauthorize";
   return (
-    <li className="connection" data-state={entry.state}>
+    <li
+      className="connection"
+      data-state={entry.state}
+      data-search={`${entry.label} ${entry.account} ${entry.mayUse}`}
+    >
       <div className="identity">
         <span aria-hidden="true">
           <AppIconTile
@@ -144,7 +149,9 @@ function Row({ entry }: { entry: Connection }) {
         </div>
       </div>
       <div className="usage">
-        <span>{entry.usedBy}</span>
+        <span className="access">
+          <span>May use</span> {entry.mayUse}
+        </span>
         {entry.lastUsed && (
           <span>
             <span className="sr-only">Last used </span>
@@ -156,7 +163,7 @@ function Row({ entry }: { entry: Connection }) {
         {needsReauth
           ? "Needs reauthorization"
           : entry.state === "waiting"
-            ? "Waiting"
+            ? "Waiting for Home Connection"
             : "Working"}
       </span>
       {needsReauth && (
@@ -274,6 +281,13 @@ function Sketch() {
         }
       >
         <main className="content" aria-label="Connected services">
+          <div className="connector-search">
+            <SearchField placeholder="Search connectors" kbd="/" />
+            <span className="sr-only" role="status" id="search-status" />
+          </div>
+          <p className="no-results" hidden>
+            No connectors match your search.
+          </p>
           <Group id="hosted" name="Hosted" icon="globe" entries={hosted} />
           <HomeConnection />
           <Group id="local" name="Local" icon="home" entries={local} />
@@ -312,6 +326,7 @@ const page = `<!doctype html>
 <link rel="stylesheet" href="/base.css">
 <link rel="stylesheet" href="/sketch.css">
 ${renderToStaticMarkup(<Sketch />)}
+<script src="/search.js" defer></script>
 </html>`;
 
 const kit = new URL("../../../built/", import.meta.url);
@@ -319,6 +334,7 @@ const assets = new Map([
   ["/kit.css", new URL("kit.css", kit)],
   ["/base.css", new URL("design/base.css", app)],
   ["/sketch.css", new URL("sketch.css", import.meta.url)],
+  ["/search.js", new URL("search.js", import.meta.url)],
   ["/agent-tools.svg", new URL("app/icon.svg", app)],
   ...[...hosted, ...local].map(({ service }): [string, URL] => [
     `/logos/${service}.svg`,
