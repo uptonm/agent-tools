@@ -39,6 +39,7 @@ function example({
   items,
   minimum,
   maximum,
+  maximumLength,
   choices,
 }: ApiInput): unknown {
   if (choices?.length) return choices[0];
@@ -50,7 +51,7 @@ function example({
     return JSON.stringify(
       items === "string" ? ["example"] : items === "integer" ? [1] : [{}],
     );
-  return name === "id" ? "id example" : "test-input";
+  return (name === "id" ? "id example" : "test-input").slice(0, maximumLength);
 }
 
 const sensitive = [
