@@ -1,5 +1,4 @@
 import type { ApiConfig } from "@agent-tools/internal/api";
-import bodySecrets from "./body-secrets.json";
 
 const partsOf = (path: string) => path.split("/").filter(Boolean);
 
@@ -13,8 +12,6 @@ const hasDistinctZoneCall = new Set([
   "POST custom_ns",
 ]);
 
-// Hold schema-audited bodies until the shared approval view can redact nested inputs.
-const credentialBodyRoutes = new Set(bodySecrets);
 const credentialResources = new Set([
   "api_tokens",
   "basic-auth-credentials",
@@ -136,8 +133,6 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
         ["identity_providers", "service_tokens"].includes(subarea ?? "")))
   )
     return "The service may return a sign-in credential";
-  if (credentialBodyRoutes.has(`${method} ${path}`))
-    return "The request body can contain fields that need secret redaction";
   // The shared generator infers Reads for these actions and has no POST Write override.
   if (method === "POST") {
     if (/^\/accounts\/[^/]+\/d1\/database\/[^/]+\/export$/.test(path))

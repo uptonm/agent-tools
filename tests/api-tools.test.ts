@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, onTestFinished, spyOn, test } from "bun:test";
 import { apiTool } from "@agent-tools/api-tools";
 import { generate } from "@agent-tools/api-tools/generate";
 import { connectors } from "@agent-tools/catalog";
@@ -26,9 +26,12 @@ const fixture: ApiConnector = {
 
 const ctx: ToolContext = {
   userId: "test",
+  async ownHosts() {
+    return ["tools.example.test", "home.example.test"];
+  },
   keys: {
     async read() {
-      return {};
+      return { accessToken: "fixture-cloudflare" };
     },
   },
 };
@@ -50,6 +53,7 @@ function example({
   maximum,
   choices,
 }: ApiInput): unknown {
+  if (name === "account_or_zone" && choices?.includes("zones")) return "zones";
   if (type === "string" && choices?.length) return choices[0];
   if (type === "boolean") return true;
   if (type === "number" || type === "integer")
@@ -100,6 +104,26 @@ test("a Write that's a GET never tells the owner that it reads", async () => {
 });
 
 test("every generated call sends the declared method and inputs, and filters its answer and error", async () => {
+  // Own-host preflights still run, with a separate Cloudflare read fixture.
+  const cloudflare = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      expect(url.origin).toBe("https://api.cloudflare.com");
+      expect(init?.method ?? "GET").toBe("GET");
+      const result =
+        url.pathname === "/client/v4/zones"
+          ? []
+          : {
+              name: "ordinary.example.test",
+              hostname: "ordinary.example.test",
+              tunnel_id: "fixture-tunnel",
+              config_src: "cloudflare",
+              config: { ingress: [] },
+            };
+      return Response.json({ success: true, result });
+    }, globalThis.fetch),
+  );
+  onTestFinished(() => cloudflare.mockRestore());
   const catalogs = [
     fixture,
     ...(await Promise.all(
@@ -140,6 +164,10 @@ test("every generated call sends the declared method and inputs, and filters its
       const values = Object.fromEntries(
         call.inputs.map((input) => [input.name, example(input)]),
       );
+      if (call.path.endsWith("/dns_records/batch")) {
+        for (const name of ["deletes", "patches", "puts"])
+          if (name in values) values[name] = JSON.stringify([{ id: "record" }]);
+      }
       const box = {
         service: "spotify",
         label: "Test",
@@ -218,7 +246,7 @@ test("every generated call sends the declared method and inputs, and filters its
       ).rejects.toMatchObject({ code: "unauthorized" });
     }
   }
-}, 2_000);
+}, 10_000);
 
 test("a path input cannot move the request to another operation", async () => {
   const call = fixture.calls.find(

@@ -27,8 +27,20 @@ function nameTheChange(call: ApiCall): ApiCall {
   return call;
 }
 
+function markBodyInputs(call: ApiCall): ApiCall {
+  const inputs = call.inputs.map((input) =>
+    input.at === "body" &&
+    !input.secret &&
+    !input.whole &&
+    config.bodySecret?.(call, input.wireName ?? input.name)
+      ? { ...input, secret: true }
+      : input,
+  );
+  return { ...call, inputs };
+}
+
 export const api: ApiConnector = {
-  calls: file.calls.map(nameTheChange),
+  calls: file.calls.map((call) => nameTheChange(markBodyInputs(call))),
   leftOut: file.leftOut,
   config,
   update: description.update,

@@ -352,7 +352,7 @@ test("Cloudflare sends a changing GET only once when the service fails", async (
   }
 });
 
-test("Cloudflare holds accountless, sign-in, credential and unsafe body routes", () => {
+test("Cloudflare holds accountless, sign-in and credential routes", () => {
   const held: [ApiCall["method"], string][] = [
     ["GET", "/ips"],
     ["PUT", "/accounts/{account_id}"],
@@ -362,7 +362,6 @@ test("Cloudflare holds accountless, sign-in, credential and unsafe body routes",
     ["GET", "/accounts/{account_id}/cfd_tunnel/{tunnel_id}/token"],
     ["POST", "/accounts/{account_id}/r2/temp-access-credentials"],
     ["POST", "/accounts/{account_id}/alerting/v3/destinations/webhooks"],
-    ["POST", "/accounts/{account_id}/hyperdrive/configs"],
     ["POST", "/accounts/{account_id}/shares/{share_id}/recipients"],
     [
       "DELETE",
@@ -381,6 +380,31 @@ test("Cloudflare holds accountless, sign-in, credential and unsafe body routes",
     callFor("/zones/{zone_id}/leaked-credential-checks/detections", "POST")
       .careful,
   ).toBe("Changes protection");
+});
+
+test("Cloudflare redacts storage credentials inside an approval body", () => {
+  const call = callFor(
+    "/accounts/{account_id}/r2/buckets/{bucket_name}/sippy",
+    "PUT",
+  );
+  const tool = generated.tools.find(({ name }) => name === call.name);
+  if (!tool?.inputForApproval || !tool.apiDetails)
+    throw new Error("Missing R2 migration approval details.");
+
+  const source = { bucket: "archive", accountKey: "fixture-only-storage-key" };
+  const body = JSON.stringify({ source });
+  const approved = String(tool.inputForApproval("body", body));
+  const request = tool.apiDetails.requestOf({
+    account_id: ACCOUNT.id,
+    bucket_name: "target",
+    body,
+    confirm: true,
+  });
+  for (const shown of [approved, request]) {
+    expect(shown).toContain("archive");
+    expect(shown).toContain("[hidden, 24 characters]");
+    expect(shown).not.toContain(source.accountKey);
+  }
 });
 
 test("zone and Worker domain updates look up the current address", async () => {

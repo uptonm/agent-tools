@@ -2,6 +2,7 @@ import type { ApiConfig } from "@agent-tools/internal/api";
 import { group, groups } from "./groups";
 import { never } from "./never";
 import ours from "./ours.json";
+import { bodySecret } from "./secrets";
 
 export const config: ApiConfig = {
   url: "https://raw.githubusercontent.com/cloudflare/api-schemas/194ec6f335455631b89ae8d33a1ceb991831076b/openapi.json",
@@ -10,6 +11,7 @@ export const config: ApiConfig = {
   never,
   ours: ours as ApiConfig["ours"],
   headers: ["Cloudflare-Version"],
+  bodySecret,
   writeGets: [
     {
       method: "GET",
