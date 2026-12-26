@@ -1,6 +1,21 @@
-import { definePlannedTool } from "@agent-tools/internal";
+import {
+  definePlannedTool,
+  type ToolContext,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import { cordonPlan, drainPlan, environmentId, machineName } from "./cordon";
+
+// Queue workers use a machine's CLI, including before a run is claimed.
+// A grant belongs to the proxy's own MCP identity, never a shared CLI login.
+async function proxy({ userId, calledBy }: ToolContext) {
+  if (!calledBy || !("agentId" in calledBy) || calledBy.onMachine)
+    throw new ToolError(
+      "not_allowed",
+      "Use a separately granted MCP agent or the Machines page.",
+    );
+  return userId;
+}
 
 const setCordon = definePlannedTool(
   {
@@ -25,7 +40,7 @@ const setCordon = definePlannedTool(
     plan: ({ machine, cordoned, environment }, userId: string) =>
       cordonPlan(userId, machine, cordoned, environment),
   },
-  async ({ userId }) => userId,
+  proxy,
 );
 
 const drain = definePlannedTool(
@@ -42,7 +57,7 @@ const drain = definePlannedTool(
     plan: ({ machine, environment }, userId: string) =>
       drainPlan(userId, machine, environment),
   },
-  async ({ userId }) => userId,
+  proxy,
 );
 
 export const machineTools = [setCordon, drain] as const;

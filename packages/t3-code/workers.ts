@@ -8,6 +8,7 @@ import {
 import { atEnvironment, type T3CodeClient } from "./client";
 import { connect } from "./connect";
 import type { Level } from "./levels";
+import { inventory, repositoryOf } from "./operations/inventory";
 import {
   linkedMachines,
   readMachine,
@@ -296,6 +297,18 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         onMachine(job, destination),
       );
       return thread && `${destination}/${thread}`;
+    },
+    async inventory(environment: string) {
+      return inventory(
+        atEnvironment(await connect(context), environment),
+        environment,
+      );
+    },
+    async repository(environment: string, project: string) {
+      return repositoryOf(
+        atEnvironment(await connect(context), environment),
+        project,
+      );
     },
     async look(run: string) {
       const { machine, thread, target } = await forRun(run);

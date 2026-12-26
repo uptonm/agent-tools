@@ -15,6 +15,11 @@ const threadSchema = z.object({
     status: z.string(),
     latestRunId: z.string().nullable(),
     pendingRequestCount: z.number(),
+    waitingForInput: z.boolean().nullish(),
+    blockedOnThreadWait: z.boolean().nullish(),
+    pendingBackgroundTasks: z
+      .array(z.object({ awaited: z.boolean().nullish() }))
+      .nullish(),
     pullRequests: z
       .array(z.object({ watching: z.boolean().optional() }))
       .nullish(),
@@ -91,7 +96,8 @@ export async function readThread(
   const said = last && {
     lastMessage: `${last.text}${last.textTruncated ? " […]" : ""}`,
   };
-  if (thread.pendingRequestCount > 0) return { state: "asks", ...said };
+  if (thread.pendingRequestCount > 0 || thread.waitingForInput)
+    return { state: "asks", ...said };
   const state = Object.hasOwn(STATES, thread.status) && STATES[thread.status];
   if (!state) throw unexpected();
   const current =
@@ -123,7 +129,11 @@ export async function readThread(
     : {
         state,
         ...said,
-        ...(thread.status === "waiting" && { waitsInBackground: true }),
+        ...((thread.status === "waiting" ||
+          thread.blockedOnThreadWait ||
+          thread.pendingBackgroundTasks?.some((task) => task.awaited)) && {
+          waitsInBackground: true,
+        }),
         ...(turn && { turn }),
         ...(state === "done" && {
           messages: current.flatMap(({ text, textTruncated }) =>
