@@ -142,16 +142,16 @@ function TokenTotals({
   total,
   snapshot,
 }: {
-  total: Totals;
+  total?: Totals;
   snapshot?: Snapshot;
 }) {
   const savings = snapshot?.cacheSavingsUsd;
   const partial = snapshot?.cacheSavingsStatus === "partial";
   const metrics = [
-    ["Processed tokens", tokens(processed(total))],
-    ["Cached input", tokens(total.cachedInputTokens)],
-    ["Uncached input", tokens(uncached(total))],
-    ["Output", tokens(total.outputTokens)],
+    ["Processed tokens", total ? tokens(processed(total)) : "Unavailable"],
+    ["Cached input", total ? tokens(total.cachedInputTokens) : "Unavailable"],
+    ["Uncached input", total ? tokens(uncached(total)) : "Unavailable"],
+    ["Output", total ? tokens(total.outputTokens) : "Unavailable"],
     [
       partial ? "Cache savings (partial)" : "Cache savings",
       savings == null || snapshot?.cacheSavingsStatus === "unavailable"
@@ -225,7 +225,6 @@ export function Spend({
     : byProvider.filter((entry) => entry.provider.id === selection.provider);
   const dates = daysOf(snapshot);
   const total = sum(rows);
-  const cost = costOf(total);
   const sessionCounts = overview
     ? snapshot.providers
     : snapshot.providers.filter(
@@ -238,6 +237,8 @@ export function Spend({
   const byDay = grouped(rows, (row) => row.day);
   const partial =
     snapshot.incompleteSources > 0 || snapshot.pendingAccess > 0 || stale;
+  const noRecords = rows.length === 0 && partial;
+  const cost = noRecords ? null : costOf(total);
   const noScopeData = !overview && rows.length === 0 && !sessionText;
 
   return (
@@ -252,7 +253,10 @@ export function Spend({
             {selection.model ? (
               <>
                 <a
-                  href={usageHref({ days: selection.days, provider: scope.id })}
+                  href={usageHref({
+                    days: selection.days,
+                    provider: selection.provider,
+                  })}
                 >
                   {scope.name}
                 </a>
@@ -289,7 +293,7 @@ export function Spend({
               <DailyCost days={dates} rows={rows} providers={chartSeries} />
             )}
             <TokenTotals
-              total={total}
+              total={noRecords ? undefined : total}
               snapshot={overview ? snapshot : undefined}
             />
           </>
