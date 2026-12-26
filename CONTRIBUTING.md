@@ -46,12 +46,12 @@ A spec says how something is, and the code does it. When they differ, one of the
 
 ## Test it without waiting twice
 
-All tests take 15 minutes on T3 Code's machine and 6 at GitHub, which runs them on every pull request anyway. A small task should take under 40 minutes from its start to the merge. So nothing big runs twice:
+GitHub runs the full suite on the pull request's merge checkout and again on `main` before deployment. Its parallel parts use the test file durations in `tests/timings.json`. Refresh those timings from successful GitHub runs when the parts drift apart. The shared hosted test build belongs to one part of one run. A small task should take under 40 minutes from its start to the merge:
 
 1. **Before the pull request,** run `bun run check:quick`: types, lint, and the test files that your change can reach, without those that take over half a minute. That's a few minutes. When one of the long ones is about what you changed, run it too: `bun test --isolate tests/install.test.ts`.
 2. **Run all of them first,** with `bun run check`, only when half the tests depend on what you changed: the database's tables, signing in, or the local stack in `tests`.
 3. **Open the pull request with its pictures,** and leave the coverage for later: `--skip coverage="It follows"`.
-4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn: it wakes you. A task is only done when they passed, so a worker reports it after that. When they aren't over after half an hour, it reports anyway and says so, because it holds a place meanwhile, and the queue only merges once they passed. Look at why something failed before you run it again: each full run takes about 30 of the 3,000 minutes that we have in a month.
+4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn so it can wake you. Workers report once the checks pass, or say the checks are still running if they take more than half an hour. Look at why a check failed before running it again.
 5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
 ## What every pull request has

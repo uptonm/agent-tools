@@ -90,8 +90,11 @@ const FAKES: Record<string, string> = {
         return;
       }
       await Bun.write(import.meta.dir + "/../" + kind + "-entered", "");
-      for (let i = 0; i < 1000 && await pause.exists(); i++) await Bun.sleep(10);
-      if (await pause.exists()) fail("The paused " + kind + " fixture timed out.");
+      // The parent removes the file after editing the fixture. Check the path
+      // anew each time because reading a BunFile can cache its metadata.
+      const isPaused = () => Bun.file(path).exists();
+      for (let i = 0; i < 1000 && await isPaused(); i++) await Bun.sleep(10);
+      if (await isPaused()) fail("The paused " + kind + " fixture timed out.");
     }
     if (args[0] === "state") {
       const state = Bun.file(import.meta.dir + "/../graphite-state");
@@ -201,19 +204,29 @@ beforeAll(async () => {
     join(folder, "mac.ts"),
     `Object.defineProperty(process, "platform", { value: "darwin" });`,
   );
+  // Keep using the CLI's real approval loop and the real HTTP route. The
+  // fixture acts as the owner within milliseconds, so shorten the poll delay.
+  await writeFile(
+    join(folder, "approval-poll.ts"),
+    `const sleep = Bun.sleep;
+    Bun.sleep = (ms) => sleep(ms === 2_000 || ms === 5_000 ? 25 : ms);`,
+  );
   await writeFile(join(repo, ".git/.graphite_repo_config"), "{}");
 });
 
 afterAll(() => rm(folder, { recursive: true }));
 
-/** Runs the real CLI, signed out, with only the fakes and git installed. */
+/** Runs the real CLI with only the fakes and git installed. */
 async function run(
   argv: string[],
   options: { cwd?: string; path?: string; home?: string; mac?: true },
 ) {
   await writeFile(join(folder, "calls"), "");
-  const preload = options.mac ? ["--preload", join(folder, "mac.ts")] : [];
-  const child = Bun.spawn([process.execPath, ...preload, CLI, ...argv], {
+  const preloads = [
+    ...(options.mac ? ["--preload", join(folder, "mac.ts")] : []),
+    ...(options.home ? ["--preload", join(folder, "approval-poll.ts")] : []),
+  ];
+  const child = Bun.spawn([process.execPath, ...preloads, CLI, ...argv], {
     cwd: options.cwd ?? repo,
     env: {
       PATH: options.path ?? join(folder, "bin"),

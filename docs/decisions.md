@@ -6,6 +6,8 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ## December 26, 2026
 
+- **Make GitHub's checks much faster** (UPT-419). Mike said “Yes 100%” at 2:09 PM ET. The full gate still runs on the pull request's merge checkout and on `main` before deploy. The dispatch asks for real run timings and a deliberate failure to verify the gate.
+
 - **Home Connection may read Usage history through T3 Code's official cost command** (UPT-386). Mike approved it by voice at 12:37 PM ET. The command makes and revokes its own one-minute `diagnostics:read` session. Only cached aggregates leave the machine, with account, machine and session identifiers removed. The existing limits approval covers its own command and scope.
 
 - **The Tasks page and the Approvals page get built as sketched** (UPT-379 to 382, UPT-377 and 378). Akira passed on that he approved the final pictures of both, and he started both plans in Approvals. Queue settings is a dialog on a computer and a page of its own on a phone. What has been used in detail gets a page of its own too, Usage (UPT-374).
