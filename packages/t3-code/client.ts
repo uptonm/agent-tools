@@ -36,6 +36,7 @@ const META = {
 type Look =
   | "orchestrator_capabilities"
   | "t3_environment_read"
+  | "t3_environment_links"
   | "t3_project_list"
   | "t3_project_read"
   | "list_scheduled_tasks"
@@ -98,6 +99,23 @@ export interface T3CodeClient {
     read: boolean,
     modeLimit?: string,
   ): Promise<unknown>;
+}
+
+/** Keep the same connection and send each request to the chosen linked machine. */
+export function atEnvironment(
+  client: T3CodeClient,
+  environmentId: string,
+): T3CodeClient {
+  return {
+    look: (tool, input, schema) =>
+      client.look(tool, { ...input, environmentId }, schema),
+    lookAction: ({ tool, input }, schema) =>
+      client.lookAction({ tool, input: { ...input, environmentId } }, schema),
+    change: (tool, input, schema) =>
+      client.change(tool, { ...input, environmentId }, schema),
+    apiCall: (tool, input, read, modeLimit) =>
+      client.apiCall(tool, { ...input, environmentId }, read, modeLimit),
+  };
 }
 
 /** Make one for each thing to do. */

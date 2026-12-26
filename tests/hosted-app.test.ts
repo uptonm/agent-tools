@@ -106,6 +106,7 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
       (name) => !/^(google|github|cloudflare)_/.test(name),
     ),
   );
+  expect(hintsOf("machines_set_cordon")).toBeUndefined();
   expect(hintsOf("linear_list_my_issues")).toEqual({
     readOnlyHint: true,
     destructiveHint: false,

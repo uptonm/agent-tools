@@ -110,6 +110,12 @@
     "repo-texts/leftovers"
   ],
   "machine-permissions": ["packages/catalog", "toolboxes"],
+  "machines": [
+    "calls/tool-context",
+    "db/cordons",
+    "packages/t3-code",
+    "queue/look"
+  ],
   "messages": [
     "db/messages",
     "decisions/ask",
@@ -167,11 +173,18 @@
   "texts": ["notify/quoted", "server"],
   "toolboxes": [
     "inbox/tools",
+    "machines/tools",
     "machine-permissions",
     "messages/tools",
     "packages/catalog",
     "queue/tools",
     "repo-texts/tools"
   ],
-  "workers": ["calls/tool-context", "home-box/call", "packages/t3-code"]
+  "workers": [
+    "calls/tool-context",
+    "db/cordons",
+    "home-box/call",
+    "machines/worker-machines",
+    "packages/t3-code"
+  ]
 }

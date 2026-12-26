@@ -1,6 +1,6 @@
-import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
+import { CannotStartHere } from "../refusals";
 
 const PAGE = 100;
 /** More than anyone has. It ends a list that never does. */
@@ -37,11 +37,11 @@ export async function findProject(
   const [project] = found;
   if (project && found.size === 1) return project;
   throw project
-    ? new ToolError(
+    ? new CannotStartHere(
         "ambiguous",
         `T3 Code has ${found.size} projects for ${repo}, so nothing was started. Archive all but one there.`,
       )
-    : new ToolError(
+    : new CannotStartHere(
         "not_found",
         `T3 Code has no project for ${repo}, so nothing was started. Add it there first.`,
       );
