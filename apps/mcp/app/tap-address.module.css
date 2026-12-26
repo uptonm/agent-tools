@@ -1,0 +1,23 @@
+/* All of it, however long, and each sign as it is: "->" would look like an arrow. */
+.place {
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.place > p {
+  margin: 0;
+}
+
+.place > .host {
+  margin-bottom: var(--space-4);
+  color: var(--text-strong);
+  font-weight: 500;
+}
+
+@media (width <= 768px) {
+  /* Below the sheet's title, which is further in than its fields. */
+  .place {
+    padding-inline: var(--space-8);
+  }
+}

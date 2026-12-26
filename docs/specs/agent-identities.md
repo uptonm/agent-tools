@@ -32,7 +32,7 @@ Every connector can read and change things. Agent Tools stands between your agen
 - **Each tool can have its own.** An arrow opens the connector and shows every tool it has, each with its own Off, Ask and Allow.
 - **A tool you set there is custom, and stays that way** when you change its column. The closed row says how many are, such as "2 custom", so nothing is hidden behind the arrow. **Reset** lets a tool follow its column again, and **Reset all** does that for all of them.
 - **Off has to feel like off.** Custom tools can still be on while their column is off, because "all off except this one" is useful. The row then isn't gray, and says "2 still on" in the color of a warning, also while it's closed. In the open row, one press turns them off too. They stay off if you turn the column on again.
-- **A new tool of a connector follows its column.** API tools and T3 Code's cached usage read start Off until you turn each one on.
+- **A new tool of a connector follows its column.** API tools, the Approvals reads, and T3 Code's cached usage read start Off until you turn each one on.
 
 ### Which repos they reach
 
@@ -95,6 +95,28 @@ Four come with it. In all of them, a connector that isn't off has its Reads on A
 - **Linear:** deleting, and what goes out to others.
 - **Sonos and Spotify:** none.
 
+## An agent that reads Approvals
+
+One of your agents can look after the others for you, such as Akira, which checks every hour what waits. For that, Approvals has two tools, both under Reads, and no Writes:
+
+| Tool | What the agent gets |
+| --- | --- |
+| `approvals_list_pending` | Everything that waits for you: calls on Ask, plans to start, workers' questions, agents' tasks and questions, suggested changes to specs, specs that you haven't accepted, and what the queue needs you for. Each with who asked, what it is in plain words, since when it waits, and its link |
+| `approvals_get_approval` | One of them in full, such as the exact call, or a plan with the text of each task |
+
+- **They start on Off** for every agent and in every preset, like any new part. You turn them on for one agent on its page. The row's Reads alone turns on neither: open the row and set each one, or press **Turn on these 2**, which gives both what Reads is on.
+- **It reads others' words that you haven't approved,** also where its own Reads are off: a mail that another agent wants to send, or a spec that somebody pushed. The row says so. They're marked as data, and that's no protection. So give it to an agent that may do little by itself.
+- **It gets no more than you see:** of a secret only its length, and of a file only its size. What's there now, which a request shows you next to the call, it doesn't get.
+- **On Ask, you say yes to the words themselves.** The request shows you the whole answer, and the agent gets exactly that one. If something changes in between, you're shown the new answer first.
+- **Until your yes, the agent hears only that it waits.** That's the same for something that waits, something that doesn't, and something too long to read. Your page says when there's nothing to say yes to, and then you can only deny it.
+- **The list says what you have to decide:** what a call would change, the service and its question, what a change to a spec takes out and puts in, and what a suggestion would change and why. Long texts are cut there, and are whole in the second tool.
+- **No tool answers.** There's none to approve, deny, or answer with, on MCP or the CLI, and there won't be one: an agent could say yes to its own call.
+- **Reading changes nothing of what waits.** What's over by then, such as a call whose connection is another one now, is only left out of the answer. It ends when you open Approvals, or by itself in the background.
+- **When a plan waits, it says who asked first:** an agent, a machine, or you with the button on Tasks. For one that has waited since before that was kept, it says that nobody noted it.
+- **A long list comes in pages,** so the agent gets to the last thing too, however much waits. That holds also when you answer something between two pages.
+- **An agent that signed in from a machine has no proven address.** For it, the list has what it says about itself, and says so, as your pages do.
+- With a sign-in on a machine that counts as you, the CLI has both tools too, as it has everything.
+
 ## Letting an agent in
 
 1. The agent signs in, and you approve it. That only says who it is.
@@ -105,7 +127,7 @@ Four come with it. In all of them, a connector that isn't off has its Reads on A
 ## Rules that always hold
 
 - An agent can't change permissions, its own or another's, and can't approve anything. That means there is no tool for it, and nothing more: **an agent that may merge on GitHub can merge a change to Agent Tools itself.** Mike accepted that on December 24, 2026.
-- **No agent gets more through another than it has itself.** What another agent can have written waits for your yes in Agent Tools, or the agent that reads it asks you. Only you can make an exception, on Allow, and the row says what it means. There are two: on Allow for Writes in Specs, an agent's change counts as approved, and every agent builds by it. On Allow for Writes in T3 Code, an agent can start others there, and those can do what you can on that machine. No preset comes with either.
+- **No agent gets more through another than it has itself.** What another agent can have written waits for your yes in Agent Tools, or the agent that reads it asks you. Only you can make an exception, on Allow, and the row says what it means. There are two: on Allow for Writes in T3 Code, an agent can start others there, and those can do what you can on that machine. On Allow for Reads in Approvals, an agent reads all that waits for you: see [below](#an-agent-that-reads-approvals). No preset comes with either.
 - A change counts from the agent's next call. Requests it may no longer make are cancelled.
 - A new connector is off for every agent that's already in, until you turn it on.
 - A new tool starts with the default described in [What an agent may do](#what-an-agent-may-do).
