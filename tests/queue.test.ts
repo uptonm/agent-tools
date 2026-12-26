@@ -18,7 +18,10 @@ import {
 } from "@agent-tools/internal";
 import { t3CodeWorkers } from "@agent-tools/t3-code/workers";
 import type { Pool } from "pg";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
+import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { poolsOf } from "../apps/mcp/queue/labels";
@@ -4158,6 +4161,194 @@ test("two picked projects with the same name: an agent has to say which by its I
   expect(await waiting(START_PLAN)).toEqual([]);
   ok(await asMuse(ASK, { plan: launch.id }));
   expect(await waiting(START_PLAN)).toMatchObject([{ about: launch.id }]);
+});
+
+test("the Tasks overview keeps Linear priority positions across project groups", async () => {
+  const recent = issue("Recent low priority", { project: twin, priority: 4 });
+  const older = issue("Older urgent", { priority: 1 });
+  const other = { id: twin.id, name: "Twin", repo: IN_REPO };
+  await app.saveSettings(OWNER, { projects: [other, PICKED] });
+  let reads = 0;
+  during.PlanIssues = () => {
+    reads++;
+  };
+  const [first, second] = await app.plansOf(OWNER);
+  const low = first?.tasks.find(({ task }) => task === recent.identifier);
+  const urgent = second?.tasks.find(({ task }) => task === older.identifier);
+  expect(low?.queueOrder).toBeDefined();
+  expect(urgent?.queueOrder).toBeLessThan(low?.queueOrder ?? 0);
+  expect(reads).toBe(1);
+});
+
+test("the owner's Tasks page finds plan reviews beyond the combined 250-issue cutoff", async () => {
+  const [, , , phone] = projects;
+  if (!phone) throw new Error("Missing the phone plan");
+  for (let i = 0; i < 250; i++)
+    issue(`Backlog ${i}`, { project: twin, state: backlog });
+  const ready = issue("Review the phone layout", { project: phone });
+  const other = { id: phone.id, name: "Phone layout", repo: IN_REPO };
+  await app.saveSettings(OWNER, {
+    projects: [{ ...PICKED, id: twin.id, name: twin.name }, other],
+  });
+  const review = await app.waitingIn(OWNER, other);
+  expect(review.map(({ id }) => id)).toEqual([ready.id]);
+  const overview = await app.overview(OWNER);
+  expect(overview.plans?.[0]?.tasks).toHaveLength(250);
+  expect(overview.plans?.[1]?.tasks).toMatchObject([
+    { task: ready.identifier, is: "no yes" },
+  ]);
+  expect((await app.plansForAgents(OWNER))[1]?.tasks).toEqual([]);
+
+  const stub = async () => {};
+  const press: Presses = {
+    lookAtPlan: stub,
+    stop: stub,
+    setWorkers: stub,
+    unpickProject: stub,
+    activatePools: stub,
+    editPool: async () => null,
+  };
+  const html = renderToStaticMarkup(
+    createElement(TasksView, { overview, press }),
+  );
+  expect(html).toMatch(
+    /href="\/tasks\?view=now"[^>]*>Now .*?1 waiting<\/span><\/a>/s,
+  );
+  const [now] =
+    html.match(
+      /<section[^>]*aria-label="Does anything need you"[^>]*>.*?<\/section>/s,
+    ) ?? [];
+  expect(now).toContain("1 task waits for you");
+  expect(now).toContain(other.name);
+  expect(now).toContain(`name="plan" value="${other.id}"`);
+  expect(now).toContain("Look at 1 task and start");
+  expect(html).not.toContain("It has no open queue tasks");
+
+  const decision = await app.askToStart(OWNER, OWNERS, other.id);
+  expect(await say(decision, "yes")).toBe("done");
+  const approved = await app.overview(OWNER);
+  expect(approved.plans?.[1]?.tasks[0]).toMatchObject({
+    task: ready.identifier,
+    is: "in line",
+    queueOrder: undefined,
+  });
+  const after = renderToStaticMarkup(
+    createElement(TasksView, { overview: approved, press }),
+  );
+  expect(after).toContain("More tasks are outside this window");
+  expect(
+    after.match(/<section[^>]*aria-label="Next"[^>]*>.*?<\/section>/s)?.[0],
+  ).not.toContain(ready.title);
+  expect(jobs()).not.toContain(ready.identifier);
+});
+
+test("a single picked plan reviews and approves a task beyond 250 without starting it early", async () => {
+  const picked = { ...PICKED, id: twin.id, name: twin.name };
+  await app.saveSettings(OWNER, { projects: [picked] });
+  for (let i = 0; i < 250; i++)
+    issue(`Backlog ${i}`, { project: twin, state: backlog });
+  const ready = issue("Ready past the boundary", { project: twin });
+  let pages = 0;
+  during.PlanIssues = () => {
+    pages++;
+  };
+  const overview = await app.overview(OWNER);
+  expect(pages).toBe(21); // Ten pickup pages and eleven for the complete owner read.
+  expect(overview.plans?.[0]?.tasks).toHaveLength(251);
+  expect(
+    overview.plans?.[0]?.tasks.filter(({ needsApproval }) => needsApproval),
+  ).toMatchObject([{ issueId: ready.id }]);
+  expect(overview.pickupHasMore).toBe(true);
+  expect((await app.plansForAgents(OWNER))[0]?.tasks).toHaveLength(250);
+  const decision = await app.askToStart(OWNER, OWNERS, picked.id);
+  const shown = (await decisionOf(decision)).shown.details as PlanToStart;
+  expect(shown.tasks.map(({ task }) => task)).toEqual([ready.identifier]);
+  expect(await say(decision, "yes")).toBe("done");
+  expect((await app.approvals(OWNER)).has(ready.id)).toBe(true);
+  expect(jobs()).not.toContain(ready.identifier);
+});
+
+test("a blocker after the first 25 relations keeps a task out of Next and pickup", async () => {
+  const blocker = issue("Still open", { state: backlog });
+  const history = Array.from({ length: 25 }, (_, i) => ({
+    type: "blocks",
+    issue: {
+      identifier: `ENG-${6000 + i}`,
+      title: "Already finished",
+      state: { type: "completed" },
+    },
+  }));
+  const ready = issue("Waiting for the last blocker", {
+    blockers: [...history, blockedBy(blocker)],
+  });
+  expect(await startPlan()).toBe("done");
+  const overview = await app.overview(OWNER);
+  expect(
+    overview.plans?.[0]?.tasks.find(({ issueId }) => issueId === ready.id),
+  ).toMatchObject({ is: "blocked", after: [blocker.identifier] });
+  expect(jobs()).not.toContain(ready.identifier);
+  const html = renderToStaticMarkup(createElement(TasksView, { overview }));
+  expect(html).not.toContain('aria-label="Next"');
+  expect(html).toContain(blocker.identifier);
+  during.PlanIssueRelations = () => new Response("", { status: 502 });
+  expect((await app.overview(OWNER)).plans).toBeUndefined();
+  await expect(look()).rejects.toThrow("api.linear.app returned 502");
+  expect(jobs()).not.toContain(ready.identifier);
+});
+
+test("Next takes its positions after switched-off repos leave the pickup window", async () => {
+  const [, , , phone] = projects;
+  if (!phone) throw new Error("Missing the phone plan");
+  for (let i = 0; i < 250; i++)
+    issue(`Backlog ${i}`, { project: twin, state: backlog });
+  const ready = issue("Pick up the approved phone task", { project: phone });
+  const other = {
+    id: phone.id,
+    name: "Phone layout",
+    repo: `github.com/${OWN_PUBLIC_REPO}`,
+  };
+  await app.saveSettings(OWNER, {
+    projects: [{ ...PICKED, id: twin.id, name: twin.name }, other],
+  });
+  const [review] = await app.waitingIn(OWNER, other);
+  if (!review || review.id !== ready.id)
+    throw new Error("Missing the phone task");
+  await app.approve(
+    OWNER,
+    [{ issueId: ready.id, version: versionOf(review), plan: other.id }],
+    new Date(),
+  );
+
+  const next = (overview: Awaited<ReturnType<typeof app.overview>>) =>
+    renderToStaticMarkup(createElement(TasksView, { overview })).match(
+      /<section[^>]*aria-label="Next"[^>]*>.*?<\/section>/s,
+    )?.[0];
+  const both = await app.overview(OWNER);
+  expect(both.plans?.[1]?.tasks[0]).toMatchObject({
+    task: ready.identifier,
+    is: "in line",
+    queueOrder: undefined,
+  });
+  expect(next(both)).toContain("More tasks are outside this window");
+  expect(next(both)).not.toContain(ready.title);
+
+  await flipRepo(false);
+  try {
+    const available = await app.overview(OWNER);
+    expect(available.plans?.[0]).toMatchObject({
+      id: twin.id,
+      isRepoOff: true,
+    });
+    expect(available.plans?.[0]?.tasks).toHaveLength(250);
+    expect(available.plans?.[1]?.tasks[0]).toMatchObject({
+      task: ready.identifier,
+      queueOrder: 0,
+    });
+    expect(next(available)).toContain(ready.title);
+    expect((await app.plansForAgents(OWNER))[1]?.tasks).toEqual([]);
+  } finally {
+    await flipRepo(true);
+  }
 });
 
 test("what a worker adds while it's on a task that a worker added waits for the owner's yes", async () => {
@@ -8585,6 +8776,7 @@ test("when the main branch's checks fail twice after the merge, the queue takes 
   expect((await decisionOf(paused?.id)).shown.details).toEqual({
     ...{ task: task.identifier, pullRequest: pull(3), why: "taken back" },
   });
+  expect((await app.overview(OWNER)).heldPlans.has(launch.id)).toBe(true);
   commits[FOURTH] = PASSED;
   issue("Sweep the yard");
   expect(await startPlan()).toBe("done");
@@ -8595,6 +8787,7 @@ test("when the main branch's checks fail twice after the merge, the queue takes 
   // "Go on": the task is tried again, the other one starts, and the merge that waited is tried.
   expect(await say(paused?.id, "yes")).toBe("done");
   await look();
+  expect((await app.overview(OWNER)).heldPlans.has(launch.id)).toBe(false);
   expect(await statesOf()).toEqual(["failed", "works", "works"]);
   // What became of the merge stays in the row.
   expect(await firstOf(task)).toMatchObject({ stops: "taken back" });
@@ -9460,12 +9653,14 @@ test("Tasks shows a plan as finished for seven days: when it's not in the queue,
       "Twin 1",
     ]);
   });
-  // More issues than Linear gives at once, and Twin's open one is past them: nobody can say, so nothing is shown.
+  // Twin is still open beyond the first 250. A truly finished plan still appears.
   const many = Array.from({ length: 251 }, (_, index) =>
     issue(`One of many ${index}`, { state: backlog }),
   );
   const late = issue("One more", { project: twin });
-  expect(await shown([did(twin, 1), did(launch, 1)])).toEqual([]);
+  expect(await shown([did(twin, 1), did(launch, 1), did(archive, 1)])).toEqual([
+    "Archive 1",
+  ]);
   issues.splice(
     0,
     issues.length,
@@ -9478,6 +9673,30 @@ test("Tasks shows a plan as finished for seven days: when it's not in the queue,
   // While Linear can't be read, nobody can say.
   during.TaskProjects = () => new Response("", { status: 502 });
   await expect(shown([did(twin, 1)])).rejects.toThrow();
+});
+
+test("picking a project and finished plans read beyond 250 projects", async () => {
+  const many = Array.from({ length: 251 }, (_, index) => ({
+    ...launch,
+    id: randomUUID(),
+    name: `Project ${index + 1}`,
+  }));
+  const last = many.at(-1);
+  if (!last) throw new Error("Missing the last project");
+  projects.push(...many);
+  try {
+    const now = new Date();
+    const done = new Map(many.map(({ id }) => [id, { tasks: 1, lastAt: now }]));
+    const finished = await app.finishedPlans(OWNER, [], done, now);
+    expect(finished).toHaveLength(251);
+    expect(finished.some(({ id }) => id === last.id)).toBe(true);
+    await app.set.pick(OWNER, last.id, IN_REPO);
+    expect((await settings()).projects.some(({ id }) => id === last.id)).toBe(
+      true,
+    );
+  } finally {
+    projects.splice(-many.length);
+  }
 });
 
 test("a plan doesn't leave when a yes for it came while the queue looked, and what the owner sets in that moment isn't lost", async () => {

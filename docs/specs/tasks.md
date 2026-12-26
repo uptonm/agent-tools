@@ -8,10 +8,10 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 ## What you open it for
 
-**This page gets redone** (UPT-337): a list of all your tasks, and not only of those in the queue. See [the decision](../decisions.md#december-25-2026). Below is how it is until then.
+**Tasks shows your Linear issues, including projects outside the queue.** Projects and epics fold up, and their headings stay in view while you scroll through their tasks on a phone. A task number opens its issue in Linear. Open is the first view. Ideas, Done and All have their own views, and you can search by words or issue number. Older issues are on further pages. When a page shows only part of the list, its counts say what is shown and the progress rings are hidden. A task that's done can still show as the parent of an open task.
 
-- **The first line answers "does anything need me?"** Then how many places are busy on each worker machine, how many tasks are in line, and how many wait for a merge.
-- **Workers and runs that wait for your merge or for the main branch checks,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.
+- **Now answers "does anything need me?"** Then how many places are busy on each worker machine, how many tasks are in line, how many are in review or checks, and how many wait for your merge. It lists builders and reviewers by their roles, also when one asks a question. Next follows the queue's order across enabled projects and says when it only sees part of the queue. It's beside the list on a wide screen and a separate view on a phone.
+- **Workers, readers, and runs that wait for a reader, for their checks or for the main branch's,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.
 - **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line. So does one whose pull request only you can merge: the first line counts it, and its row leads to Approvals.
 - **Queue settings** has the primary machine’s worker capacity (2 to begin with) and five model pools. Set the capacity of additional worker machines on Machines. Builders have Light, Standard and Hard. Reviewers have Routine and Sensitive. Each row shows the model, its provider and how hard it thinks. When usage is known, the provider's tightest current limit appears as a percentage left.
 - **The order breaks ties when models have the same usage headroom.** Two buttons move a model up or down by its ID in the saved order. The button keeps the keyboard focus after a move. An added model goes last, and adding one that's already in the pool keeps its place.
@@ -19,8 +19,9 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 - **Every pool edit saves itself.** A pool needs at least three models from two providers. A reviewer pool also needs at least two model families. A change that breaks one of these rules is refused, and the reason appears by the pool.
 - **A model can have a different effort in each pool.** Its choices come from T3 Code. One that offers no choice starts with its own default.
 - **A project's repo is picked when you approve starting the plan,** from the repos that are on under GitHub in Connectors. Once it's in the queue, you can remove the plan from its task list. The page asks first, because your yes to its tasks goes with it.
-- **A finished plan stays below your plans for seven days,** in one quiet line with how many tasks the queue did, and a link to its project in Linear. See [your yes](#your-yes).
-- There's no number on Tasks in the menu, and no columns.
+- **A project says how far it is.** The list uses its Linear issues. A queued project also says how many tasks the queue finished and how many are open for the queue.
+- **A finished plan stays in Done and All for seven days,** in one quiet line with how many tasks the queue did, and a link to its project in Linear. See [your yes](#your-yes).
+- There's no number on Tasks in the menu.
 
 ## What may start
 

@@ -88,9 +88,9 @@ export async function addRuns(
     ]);
   };
 
-  const [pictures, search, checks, links] = issues;
-  if (!pictures || !search || !checks || !links)
-    throw new Error("Four issues, please.");
+  const [pictures, search, checks, browser, links] = issues;
+  if (!pictures || !search || !checks || !browser || !links)
+    throw new Error("Five issues, please.");
   const about = ({ id: issueId, name: task, version }: Started) => ({
     ...{ id: randomUUID(), issueId, task, version },
   });
@@ -166,6 +166,24 @@ export async function addRuns(
     ...{ last_words: stamp(MERGE_YOURSELF, COMMIT), heard_at: ago("1 minute") },
   });
   await ask(MERGE_YOURSELF, theirs.id, `${theirs.task}: yours to merge`);
+
+  const author = about(browser);
+  await add({
+    ...author,
+    state: "read",
+    asked: "20 minutes",
+    commit: COMMIT,
+    pull_request: pull(43),
+  });
+  await add({
+    ...about(browser),
+    state: "works",
+    reads: author.id,
+    model: "sonnet",
+    asked: "5 minutes",
+    commit: COMMIT,
+    pull_request: pull(43),
+  });
 
   const watched = about(links);
   const progress =

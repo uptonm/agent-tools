@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { ToolContext } from "@agent-tools/internal";
 import { linear } from "@agent-tools/linear";
+import { taskIssues } from "@agent-tools/linear/tasks";
 import { FAKE_KEY } from "./fake-linear";
 import {
   ANSWER_ON_SPARE,
@@ -8,6 +9,8 @@ import {
   COMMENT_ON_SPARE,
   documents,
   issues,
+  labels,
+  makeIssue,
   projects,
 } from "./fake-linear-data";
 
@@ -25,6 +28,169 @@ function call(name: string, input: object = {}, fields = {}) {
 
 const identifiersIn = (output: { issues: { identifier: string }[] }) =>
   output.issues.map(({ identifier }) => identifier);
+
+test("exact Tasks lookup excludes archived and trashed numbers", async () => {
+  const archived = makeIssue({ number: 8011, title: "Archived" });
+  archived.archivedAt = new Date(0).toISOString();
+  const trashed = makeIssue({ number: 8012, title: "Trashed" });
+  trashed.trashed = true;
+  issues.push(archived, trashed);
+  try {
+    for (const issue of [archived, trashed]) {
+      const result = await taskIssues(context(), {
+        find: issue.identifier,
+        queuedIds: [issue.id],
+      });
+      expect(result.exactIssueId).toBe(issue.id);
+      expect(identifiersIn(result)).not.toContain(issue.identifier);
+    }
+  } finally {
+    issues.splice(-2);
+  }
+});
+
+test("queue issues and ancestors are loaded beyond the 50-ID batch with all their labels", async () => {
+  const [label] = labels;
+  if (!label) throw new Error("Missing a test label");
+  const queued = Array.from({ length: 51 }, (_, index) =>
+    makeIssue({ number: 13000 + index, title: `Queued ${index}` }),
+  );
+  const latest = queued.at(-1);
+  if (!latest) throw new Error("Missing the last task");
+  const parent = makeIssue({
+    number: 13051,
+    title: "Ancestor outside the window",
+  });
+  latest.parent = parent;
+  latest.labels.nodes = [
+    ...Array.from({ length: 50 }, (_, index) => ({
+      ...label,
+      name: `Label ${index}`,
+    })),
+    { ...label, name: "Idea" },
+  ];
+  const newer = Array.from({ length: 1000 }, (_, index) =>
+    makeIssue({ number: 13100 + index, title: "Newer" }),
+  );
+  issues.unshift(...newer, ...queued, parent);
+  try {
+    const page = await taskIssues(context(), {
+      find: "",
+      queuedIds: [...queued.map(({ id }) => id), latest.id],
+    });
+    expect(page.incomplete).toBe(false);
+    expect(page.issues.filter(({ id }) => id === latest.id)).toMatchObject([
+      {
+        parentId: parent.id,
+        labels: expect.arrayContaining([{ name: "Idea", parent: null }]),
+      },
+    ]);
+    expect(page.issues.filter(({ id }) => id === parent.id)).toHaveLength(1);
+    expect(identifiersIn(page)).toEqual(
+      expect.arrayContaining(queued.map(({ identifier }) => identifier)),
+    );
+  } finally {
+    issues.splice(0, newer.length + queued.length + 1);
+  }
+});
+
+test("the Tasks list finds older queued issues, parents and workspace search hits", async () => {
+  const [project] = projects;
+  const [label] = labels;
+  if (!project || !label) throw new Error("Missing Linear test data");
+  const parent = makeIssue({ number: 8001, project, title: "Older epic" });
+  const child = makeIssue({ number: 8002, project, title: "Recent child" });
+  const queued = makeIssue({
+    number: 8003,
+    project,
+    title: "Older queued child",
+  });
+  const unqueued = makeIssue({
+    number: 8004,
+    title: "Fix an old sundial with gpt-6",
+  });
+  child.parent = parent;
+  queued.parent = parent;
+  queued.labels.nodes = [
+    { ...label, name: "Sensitive" },
+    { ...label, name: "Hard", parent: { name: "Difficulty" } },
+  ];
+  const newer = Array.from({ length: 1000 }, (_, index) =>
+    makeIssue({
+      number: 8100 + index,
+      title: index === 0 ? "Recent gpt-6 task" : "Recent unrelated task",
+    }),
+  );
+  issues.unshift(child, ...newer, parent, queued, unqueued);
+  try {
+    const browse = await taskIssues(context(), {
+      find: "",
+      queuedIds: [queued.id],
+    });
+    expect(browse).toMatchObject({ hasMore: true, incomplete: false });
+    expect(
+      browse.issues.filter(({ id }) =>
+        [parent.id, child.id, queued.id].includes(id),
+      ),
+    ).toMatchObject([
+      { id: parent.id, identifier: parent.identifier },
+      { id: child.id, parentId: parent.id },
+      {
+        id: queued.id,
+        parentId: parent.id,
+        labels: [
+          { name: "Sensitive", parent: null },
+          { name: "Hard", parent: { name: "Difficulty" } },
+        ],
+      },
+    ]);
+    expect(identifiersIn(browse)).not.toContain(unqueued.identifier);
+    expect(browse.next?.open).toBe("1000");
+    const olderPage = await taskIssues(context(), {
+      find: "",
+      queuedIds: [queued.id],
+      after: browse.next,
+    });
+    expect(identifiersIn(olderPage)).toContain(unqueued.identifier);
+    expect(identifiersIn(olderPage)).not.toContain(child.identifier);
+    expect(olderPage.next?.open).toBeUndefined();
+    for (const find of [unqueued.identifier.toLowerCase(), "old sundial"]) {
+      const result = await taskIssues(context(), { find, queuedIds: [] });
+      expect(identifiersIn(result)).toContain(unqueued.identifier);
+      expect(result.incomplete).toBe(false);
+    }
+    const exact = await taskIssues(context(), {
+      find: unqueued.identifier.toLowerCase(),
+      queuedIds: [],
+    });
+    expect(exact.exactIssueId).toBe(unqueued.id);
+    const model = await taskIssues(context(), { find: "gpt-6", queuedIds: [] });
+    expect(model.exactIssueId).toBeUndefined();
+    expect(model.issues.map(({ title }) => title)).toEqual(
+      expect.arrayContaining([unqueued.title, "Recent gpt-6 task"]),
+    );
+  } finally {
+    issues.splice(0, newer.length + 4);
+  }
+});
+
+test("a visible child of an archived issue does not make the Tasks list incomplete", async () => {
+  const parent = makeIssue({ number: 9200, title: "Archived parent" });
+  const child = makeIssue({ number: 9201, title: "Visible child" });
+  parent.archivedAt = "2026-04-01T00:00:00.000Z";
+  child.parent = parent;
+  issues.unshift(parent, child);
+  try {
+    const result = await taskIssues(context(), { find: "", queuedIds: [] });
+    expect(result.incomplete).toBe(false);
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({ id: child.id, parentId: parent.id }),
+    );
+    expect(identifiersIn(result)).not.toContain(parent.identifier);
+  } finally {
+    issues.splice(0, 2);
+  }
+});
 
 async function errorOf(running: Promise<unknown>) {
   const error = await running.then(
