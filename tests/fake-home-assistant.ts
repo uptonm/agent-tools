@@ -62,6 +62,7 @@ export function startFakeHomeAssistant(
     Date.parse(query.get("end_time") ?? "") > Date.now() - 60_000;
 
   const routes: Record<string, (asked: Asked) => Response | undefined> = {
+    "GET /api/": () => Response.json({ message: "API running." }),
     "GET /api/config": () => Response.json(CONFIG),
     "GET /api/states": () => Response.json(entities),
     "GET /api/states/.+": ({ last }) => {
