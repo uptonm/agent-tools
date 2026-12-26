@@ -3,6 +3,7 @@ import type { ApiConnector } from "./api";
 import type { Connection, SignInSteps, Values } from "./connection";
 import type { Device } from "./device";
 import { ToolError } from "./errors";
+import type { HomeApiRequest } from "./home-api";
 import type { Service } from "./key-store/key-store";
 import type { DeviceSearch, Recognise } from "./recognise";
 import type { Tool, ToolContext } from "./tool";
@@ -127,12 +128,7 @@ export interface ServedApi {
   headers(saved: Values): Record<string, string>;
   /** True when this call would cut off the machine at home. */
   own?(
-    request: {
-      readonly method: string;
-      readonly path: string;
-      readonly query: string;
-      readonly body?: string;
-    },
+    request: HomeApiRequest,
     saved: Values,
     ownAddresses: readonly string[],
   ): Promise<boolean>;

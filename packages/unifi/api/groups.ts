@@ -1,5 +1,11 @@
 import type { ApiConfig, ApiGroup } from "@agent-tools/internal/api";
 
+const canDisconnectHome = {
+  mostIs: "ask",
+  careful: "Can disconnect Home Connection",
+  note: "Changes can take your network offline and cut off Agent Tools' Home Connection.",
+} as const;
+
 export const groups: readonly ApiGroup[] = [
   { name: "unifi/console", label: "The console" },
   {
@@ -10,24 +16,24 @@ export const groups: readonly ApiGroup[] = [
   {
     name: "unifi/devices",
     label: "UniFi devices",
-    careful: "Can take the network offline",
+    ...canDisconnectHome,
   },
   {
     name: "unifi/networks",
     label: "Networks",
-    careful: "Can take the network offline",
+    ...canDisconnectHome,
   },
   {
     name: "unifi/wifi",
     label: "Wi-Fi",
-    careful: "Can take the network offline",
+    ...canDisconnectHome,
   },
   {
     name: "unifi/firewall",
     label: "Firewall",
-    careful: "Changes protection",
+    ...canDisconnectHome,
   },
-  { name: "unifi/acl", label: "ACL rules", careful: "Changes protection" },
+  { name: "unifi/acl", label: "ACL rules", ...canDisconnectHome },
   { name: "unifi/dns", label: "Local DNS", careful: "Changes a live address" },
   { name: "unifi/hotspot", label: "Guest Wi-Fi", careful: "Lets somebody in" },
   { name: "unifi/switching", label: "Switching" },
@@ -35,7 +41,7 @@ export const groups: readonly ApiGroup[] = [
   {
     name: "unifi/traffic",
     label: "Traffic lists",
-    careful: "Changes protection",
+    ...canDisconnectHome,
   },
   { name: "unifi/radius", label: "RADIUS" },
   { name: "unifi/dpi", label: "Traffic inspection" },

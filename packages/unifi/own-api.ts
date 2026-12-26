@@ -1,184 +1,361 @@
-import { sendApiAtHome, ToolError } from "@agent-tools/internal";
+import { pathPart, sendApiAtHome, ToolError } from "@agent-tools/internal";
+import { z } from "zod";
 import { isNetwork } from "./client";
-import { isSameMac } from "./operations/find-one";
+import { ipToNumber, isInSubnet } from "./operations/collections/ip";
+import { touchesOwnTraffic } from "./operations/firewall-policies/own-traffic";
+import {
+  policySchema,
+  type Site,
+} from "./operations/firewall-policies/policies";
+import { isOwn } from "./operations/own-machine";
 
 interface Ask {
   readonly method: string;
   readonly path: string;
   readonly query: string;
   readonly body?: string;
+  readonly effect: "read" | "write";
 }
 
-const isOwn = (ownAddresses: readonly string[], value: string | undefined) =>
-  !!value && ownAddresses.some((own) => own === value || isSameMac(own, value));
+const id = z.string().min(1);
+const ip = z.union([z.ipv4(), z.ipv6()]);
+const mac = z.string().regex(/^(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}$/i);
+const clients = z.discriminatedUnion("type", [
+  z.object({
+    id,
+    type: z.enum(["WIRED", "WIRELESS"]),
+    macAddress: mac,
+    ipAddress: ip.nullish(),
+    uplinkDeviceId: id,
+    access: z.object({ type: z.enum(["DEFAULT", "GUEST"]) }),
+  }),
+  z.object({ id, type: z.enum(["VPN", "TELEPORT"]), ipAddress: ip }),
+]);
+type Client = z.output<typeof clients>;
 
-async function readJson(
-  saved: Record<string, string>,
-  path: string,
-): Promise<unknown> {
-  const apiKey = saved.apiKey;
-  if (!apiKey) {
-    throw new ToolError(
-      "missing_key",
-      "No unifi API key yet. Add it on the Connectors page.",
-    );
-  }
-  const answer = await sendApiAtHome(
-    {
-      label: "UniFi",
-      address: saved.address ?? "",
-      acceptSelfSigned: saved.acceptSelfSigned,
-    },
-    isNetwork,
-    { method: "GET", path, query: "offset=0&limit=200", effect: "read" },
-    `/proxy/network/integration${path}`,
-    { "x-api-key": apiKey },
+const device = z.object({
+  id,
+  ipAddress: ip,
+  macAddress: mac,
+  uplink: z.object({ deviceId: id }).nullish(),
+});
+const network = z.object({
+  id: id.optional(),
+  management: z.enum(["GATEWAY", "SWITCH", "UNMANAGED"]),
+  ipv4Configuration: z
+    .object({
+      hostIpAddress: z.ipv4(),
+      prefixLength: z.number().int().min(8).max(30),
+      additionalHostIpSubnets: z.array(z.cidrv4()).nullish(),
+    })
+    .optional(),
+});
+const zone = z.object({ id, name: id, networkIds: z.array(id) });
+const patch = z.strictObject({
+  loggingEnabled: z.boolean().optional(),
+  reportFlowEnabled: z.boolean().optional(),
+});
+
+const unreadable = () =>
+  new ToolError(
+    "not_allowed",
+    "UniFi did not give enough information to check whether this change could cut off the machine at home.",
   );
-  const text = Buffer.from(answer.body, "base64").toString();
+const json = (text: string | undefined): unknown => {
   try {
-    return JSON.parse(text);
+    return JSON.parse(text ?? "");
   } catch {
-    return undefined;
+    throw unreadable();
   }
+};
+function checked<T extends z.ZodType>(schema: T, raw: unknown): z.output<T> {
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw unreadable();
+  return parsed.data;
 }
 
-const rowsOf = (body: unknown): Record<string, unknown>[] => {
-  if (Array.isArray(body)) return body as Record<string, unknown>[];
-  const data = (body as { data?: unknown })?.data;
-  return Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
-};
+function reader(saved: Record<string, string>, site: string) {
+  const { apiKey, address = "", acceptSelfSigned } = saved;
+  const deadline = AbortSignal.timeout(10_000);
+  async function get<T extends z.ZodType>(
+    route: string,
+    schema: T,
+    query = "",
+  ) {
+    if (!apiKey) throw unreadable();
+    const path = `/v1/sites/${pathPart(site)}/${route}`;
+    const answer = await sendApiAtHome(
+      { label: "UniFi", address, acceptSelfSigned },
+      isNetwork,
+      { method: "GET", path, query, effect: "read" },
+      `/proxy/network/integration${path}`,
+      { "x-api-key": apiKey },
+      deadline,
+    );
+    if (answer.status !== 200 || answer.cut) throw unreadable();
+    return checked(schema, json(Buffer.from(answer.body, "base64").toString()));
+  }
+  return {
+    get,
+    async list<T extends z.ZodType>(route: string, item: T) {
+      const page = await get(
+        route,
+        z.object({
+          offset: z.literal(0),
+          count: z.number().int().nonnegative(),
+          limit: z.number().int().positive(),
+          totalCount: z.number().int().nonnegative(),
+          data: z.array(item),
+        }),
+        "offset=0&limit=200",
+      );
+      if (
+        page.data.length !== page.count ||
+        page.count !== page.totalCount ||
+        page.count > page.limit
+      ) {
+        throw unreadable();
+      }
+      return page.data;
+    },
+  };
+}
+type Reader = ReturnType<typeof reader>;
+const networks = z.object({ id, name: id });
 
-const text = (row: Record<string, unknown> | undefined, key: string) =>
-  typeof row?.[key] === "string" ? (row[key] as string) : undefined;
+async function networkDetails(read: Reader, id: string) {
+  const found = await read.get(`networks/${pathPart(id)}`, network);
+  if (found.id !== id) throw unreadable();
+  return found;
+}
 
-/**
- * Refuses a write that could cut off the machine at home: its client, its
- * network, its port, its device, or a firewall rule about it.
- */
+function ownClient(ownAddresses: readonly string[], client: Client) {
+  const own = (value: string) => isOwn({ ownAddresses }, value);
+  return (
+    (client.ipAddress != null && own(client.ipAddress)) ||
+    ("macAddress" in client && own(client.macAddress))
+  );
+}
+
+/** An unmanaged network has no documented address range. */
+function ranges(config: z.output<typeof network>) {
+  const ipv4 = config.ipv4Configuration;
+  if (!ipv4 || config.management === "UNMANAGED") throw unreadable();
+  return [
+    `${ipv4.hostIpAddress}/${ipv4.prefixLength}`,
+    ...(ipv4.additionalHostIpSubnets ?? []),
+  ];
+}
+
+function localIps(own: readonly Client[]) {
+  return own.map(({ ipAddress }) => {
+    if (!ipAddress || ipToNumber(ipAddress) === null) throw unreadable();
+    return ipAddress;
+  });
+}
+
+async function onUplink(
+  read: Reader,
+  own: readonly Client[],
+  target: string,
+  ownAddresses: readonly string[],
+  consoleHost: string | undefined,
+) {
+  const nodes = new Map<string, Promise<z.output<typeof device>>>();
+  const get = (id: string) => {
+    const pending =
+      nodes.get(id) ?? read.get(`devices/${pathPart(id)}`, device);
+    nodes.set(id, pending);
+    return pending;
+  };
+  const selected = await get(target);
+  if (selected.id !== target) throw unreadable();
+  if (
+    isOwn({ ownAddresses }, selected.macAddress) ||
+    isOwn({ ownAddresses }, selected.ipAddress) ||
+    selected.ipAddress === consoleHost
+  )
+    return true;
+  for (const connection of own) {
+    if (!("uplinkDeviceId" in connection)) throw unreadable();
+    const seen = new Set<string>();
+    let upstream: string | undefined = connection.uplinkDeviceId;
+    while (upstream) {
+      if (upstream === target) return true;
+      if (seen.has(upstream)) throw unreadable();
+      seen.add(upstream);
+      const node = await get(upstream);
+      if (node.id !== upstream) throw unreadable();
+      upstream = node.uplink?.deviceId;
+      if (!upstream && node.ipAddress !== consoleHost) {
+        // The Network app and the gateway can run on different devices.
+        const [clientIp] = localIps([connection]);
+        const managed = await read.list(
+          "networks",
+          networks.extend({
+            management: network.shape.management,
+          }),
+        );
+        const gateways = await Promise.all(
+          managed
+            .filter(({ management }) => management === "GATEWAY")
+            .map(({ id }) => networkDetails(read, id)),
+        );
+        if (
+          !gateways.some(
+            (gateway) =>
+              gateway.ipv4Configuration?.hostIpAddress === node.ipAddress &&
+              ranges(gateway).some((range) =>
+                isInSubnet(clientIp ?? "", range),
+              ),
+          )
+        )
+          throw unreadable();
+      }
+    }
+  }
+  return false;
+}
+
+async function policyTouchesHome(
+  read: Reader,
+  own: readonly Client[],
+  policy: z.output<typeof policySchema>,
+  becomes: "on" | "off",
+) {
+  const ips = localIps(own);
+  const [zones, listed] = await Promise.all([
+    read.list("firewall/zones", zone),
+    read.list("networks", networks),
+  ]);
+  if (
+    ![policy.source, policy.destination].every((side) =>
+      zones.some(({ id }) => id === side.zoneId),
+    )
+  )
+    throw unreadable();
+  const subnets = await Promise.all(
+    listed.map(async ({ id, name }) => {
+      const found = await networkDetails(read, id);
+      return ranges(found).map((subnet) => ({ id, name, subnet }));
+    }),
+  );
+  const site: Site = { zones, networks: subnets.flat() };
+  return own.some((client, index) => {
+    const ip = ips[index] ?? "";
+    const ids = new Set(
+      site.networks
+        .filter(({ subnet }) => isInSubnet(ip, subnet))
+        .map(({ id }) => id),
+    );
+    if (ids.size !== 1) throw unreadable();
+    return (
+      touchesOwnTraffic(
+        { ip, mac: "macAddress" in client ? client.macAddress : "" },
+        policy,
+        site,
+        becomes,
+      ) !== false
+    );
+  });
+}
+
+/** Checks the official service at the site named by the finished request. */
 export async function cutsOffHome(
   request: Ask,
   saved: Record<string, string>,
   ownAddresses: readonly string[],
 ): Promise<boolean> {
-  if (request.method === "GET" || request.method === "HEAD") return false;
-  const site = /^\/v1\/sites\/([^/]+)\//.exec(request.path)?.[1];
-  if (!site) {
-    return /\/(devices|networks|wifi|firewall|acl-rules)\b/.test(request.path);
-  }
-  if (ownAddresses.length === 0) return true;
-
-  const prefix = `/v1/sites/${site}`;
-  const clients = rowsOf(await readJson(saved, `${prefix}/clients`));
-  const ownClients = clients.filter(
-    (client) =>
-      isOwn(ownAddresses, text(client, "macAddress")) ||
-      isOwn(ownAddresses, text(client, "ipAddress")),
-  );
-
-  const clientId = /\/clients\/([^/]+)/.exec(request.path)?.[1];
-  if (clientId) {
-    const client =
-      clients.find((each) => each.id === clientId) ??
-      ((await readJson(saved, `${prefix}/clients/${clientId}`)) as Record<
-        string,
-        unknown
-      >);
-    if (
-      isOwn(ownAddresses, text(client, "macAddress")) ||
-      isOwn(ownAddresses, text(client, "ipAddress"))
-    )
-      return true;
-    if (ownClients.length === 0) return true;
+  if (
+    (request.method === "GET" || request.method === "HEAD") &&
+    request.effect === "read"
+  )
+    return false;
+  const [, version, sites, site, collection, target, item] = decodeURIComponent(
+    request.path,
+  ).split("/");
+  if (version !== "v1" || sites !== "sites" || !site) return true;
+  if (collection === "hotspot" && target === "vouchers") return false;
+  // These can change shared paths or references, including traffic to the tunnel.
+  if (
+    collection === "acl-rules" ||
+    collection === "traffic-matching-lists" ||
+    collection === "dns" ||
+    collection === "switching" ||
+    (collection === "firewall" && (target === "zones" || item === "ordering"))
+  )
+    return true;
+  // In 11.1.65 this PATCH changes only logging and reporting.
+  if (
+    collection === "firewall" &&
+    target === "policies" &&
+    item &&
+    request.method === "PATCH"
+  ) {
+    return !patch.safeParse(json(request.body)).success;
   }
 
-  const networkId = /\/networks\/([^/]+)/.exec(request.path)?.[1];
-  if (networkId && request.method !== "POST") {
-    if (ownClients.length === 0) return true;
-    const network = (await readJson(
-      saved,
-      `${prefix}/networks/${networkId}`,
-    )) as Record<string, unknown>;
-    const name = text(network, "name");
-    if (
-      ownClients.some(
-        (client) =>
-          text(client, "networkId") === networkId ||
-          (name && text(client, "network") === name),
-      )
-    )
-      return true;
-  }
+  const read = reader(saved, site);
+  const all = await read.list("clients", clients);
+  const own = all.filter((client) => ownClient(ownAddresses, client));
+  if (own.length === 0) throw unreadable();
 
-  const wifiId = /\/wifi\/broadcasts\/([^/]+)/.exec(request.path)?.[1];
-  if (wifiId) {
-    if (ownClients.length === 0) return true;
-    const wifi = (await readJson(
-      saved,
-      `${prefix}/wifi/broadcasts/${wifiId}`,
-    )) as Record<string, unknown>;
-    const name = text(wifi, "name");
-    if (name && ownClients.some((client) => text(client, "ssid") === name))
-      return true;
-  }
-
-  const deviceId = /\/devices\/([^/]+)/.exec(request.path)?.[1];
-  if (deviceId) {
-    const devices = rowsOf(await readJson(saved, `${prefix}/devices`));
-    const device = devices.find((each) => each.id === deviceId);
-    if (
-      isOwn(ownAddresses, text(device, "macAddress")) ||
-      isOwn(ownAddresses, text(device, "ipAddress"))
-    )
-      return true;
-    if (
-      ownClients.some((client) => text(client, "uplinkDeviceId") === deviceId)
-    )
-      return true;
-    if (ownClients.length === 0) return true;
-    const port = /\/ports\/([^/]+)/.exec(request.path)?.[1];
-    if (port && ownClients.length === 0) return true;
-  }
-
-  if (/\/firewall\/policies/.test(request.path) && request.method !== "GET") {
-    if (ownClients.length === 0) return true;
-    const body = request.body ? safeJson(request.body) : undefined;
-    const policyId = /\/firewall\/policies\/([^/]+)/.exec(request.path)?.[1];
-    const policy =
-      body ??
-      (policyId
-        ? ((await readJson(
-            saved,
-            `${prefix}/firewall/policies/${policyId}`,
-          )) as Record<string, unknown>)
-        : undefined);
-    if (policy && policyTouchesOwn(policy, ownClients, ownAddresses))
+  switch (collection) {
+    case "clients":
+      if (!target || !all.some(({ id }) => id === target)) throw unreadable();
+      return own.some(({ id }) => id === target);
+    case "devices":
+      return (
+        !target ||
+        onUplink(
+          read,
+          own,
+          target,
+          ownAddresses,
+          URL.parse(saved.address ?? "")?.hostname,
+        )
+      );
+    case "networks": {
+      const ips = localIps(own);
+      const configs = [];
+      if (target) {
+        configs.push(await networkDetails(read, target));
+      }
+      if (request.method !== "DELETE")
+        configs.push(checked(network, json(request.body)));
+      return configs
+        .flatMap(ranges)
+        .some((range) => ips.some((ip) => isInSubnet(ip, range)));
+    }
+    case "wifi":
+      // The official client records don't identify the Wi-Fi broadcast.
+      return own.some(({ type }) => type !== "WIRED");
+    case "firewall": {
+      if (target !== "policies") return true;
+      if (item) {
+        const current = await read.get(
+          `firewall/policies/${pathPart(item)}`,
+          policySchema,
+        );
+        if (current.id !== item) throw unreadable();
+        if (
+          current.enabled &&
+          (await policyTouchesHome(read, own, current, "off"))
+        )
+          return true;
+      }
+      if (request.method === "DELETE") return !item;
+      const next = checked(policySchema, json(request.body));
+      return next.enabled && policyTouchesHome(read, own, next, "on");
+    }
+    case "hotspot":
+      return (
+        target !== "guests" ||
+        own.some(
+          (client) => !("access" in client) || client.access.type === "GUEST",
+        )
+      );
+    default:
       return true;
   }
-
-  return false;
-}
-
-function safeJson(text: string): Record<string, unknown> | undefined {
-  try {
-    const value = JSON.parse(text);
-    return value && typeof value === "object"
-      ? (value as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function policyTouchesOwn(
-  policy: Record<string, unknown>,
-  ownClients: Record<string, unknown>[],
-  ownAddresses: readonly string[],
-): boolean {
-  const blob = JSON.stringify(policy).toLowerCase();
-  if (ownAddresses.some((own) => blob.includes(own.toLowerCase()))) return true;
-  return ownClients.some((client) => {
-    const mac = text(client, "macAddress")?.toLowerCase();
-    const ip = text(client, "ipAddress");
-    return (mac && blob.includes(mac)) || (ip && blob.includes(ip));
-  });
 }

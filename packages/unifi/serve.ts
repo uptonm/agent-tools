@@ -29,8 +29,7 @@ export const served: ServedConnector = {
       }
       return { "x-api-key": saved.apiKey };
     },
-    own: (request, saved, ownAddresses) =>
-      cutsOffHome(request, saved, ownAddresses),
+    own: cutsOffHome,
   },
   tools,
   status: async (context) => checkStatus(await connect(context)),

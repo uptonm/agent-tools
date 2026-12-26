@@ -3,12 +3,13 @@ import { randomUUID } from "node:crypto";
 import { openRequest, sealReply } from "@agent-tools/internal";
 import { answer } from "../apps/cli/serve/answer";
 import { loadApi } from "../apps/mcp/access/api-catalog";
-import { change } from "../apps/mcp/access/permissions";
+import { change, settingOf } from "../apps/mcp/access/permissions";
 import { standard } from "../apps/mcp/access/presets";
+import { toolContext } from "../apps/mcp/calls/tool-context";
 import { unifi } from "../packages/unifi";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
-import { startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
+import { OWN_IP, startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
 import { callAs } from "./mcp-caller";
 
 const generated = await loadApi(unifi);
@@ -119,50 +120,149 @@ test("UniFi API tools stay off, then run through the machine at home", async () 
     (call) => call.name === "unifi_api_get_wifi_broadcast_details",
   );
   if (!wifi) throw new Error("No Wi-Fi details call.");
-  const shown = await callAs(await caller(), wifi.name, {
-    siteId: "9a1b",
-    wifiBroadcastId: "wifi-home",
-  });
-  expect(shown.isError).not.toBe(true);
-  expect(shown.text).toContain("Home");
-  expect(shown.text).not.toContain("never-show-this");
-});
-
-test("a write that would cut off the machine at home is refused there", async () => {
-  const allowed = change(
-    standard(),
-    ...generated.api.config.groups.map(
-      ({ name }) =>
-        ({
-          group: name,
-          setting: {
-            reads: "allow",
-            writes: "allow",
-            upTo: generated.api.update,
-          },
-        }) as const,
+  const tool = generated.byName.get(wifi.name);
+  if (!tool) throw new Error("No Wi-Fi details tool.");
+  const shown = JSON.stringify(
+    await tool.run(
+      {
+        siteId: "9a1b",
+        wifiBroadcastId: "wifi-home",
+      },
+      toolContext(OWNER, unifi),
     ),
   );
-  await app.resetPermissions(OWNER, agentId, allowed);
-  const guest = generated.api.calls.find(
-    (call) =>
-      call.method === "POST" &&
-      call.path === "/v1/sites/{siteId}/clients/{clientId}/actions",
+  expect(shown).toContain("Home");
+  expect(shown).not.toContain("never-show-this");
+});
+
+const request = async (
+  path: string,
+  method: "DELETE" | "PATCH" | "PUT" = "DELETE",
+  effect: "read" | "write" = "write",
+  body?: object,
+) => {
+  const reply = await answer(
+    {
+      kind: "api",
+      userId: OWNER,
+      service: "unifi",
+      saved: { apiKey: UNIFI_KEY, address: fake.address },
+      path: `/v1/sites/9a1b/${path}`,
+      method,
+      query: "",
+      effect,
+      ...(body && { body: JSON.stringify(body) }),
+    },
+    async () => [],
+    [PHONE, OWN_IP],
   );
-  // That call is already made by hand, so use ending guest access only if it exists.
-  const cut = generated.api.calls.find(
-    (call) =>
-      call.method === "DELETE" &&
-      call.path === "/v1/sites/{siteId}/devices/{deviceId}",
-  );
-  if (!cut) throw new Error("No UniFi device delete call.");
-  const result = await callAs(await caller(), cut.name, {
-    siteId: "9a1b",
-    deviceId: "dev-switch",
-    confirm: true,
+  return reply.result;
+};
+
+test("the official network range protects the home address, while another network can be changed", async () => {
+  expect(await request("networks/net-iot")).toMatchObject({
+    error: { code: "not_allowed" },
   });
-  expect(result.isError).toBe(true);
-  expect(result.text).toContain("Agent Tools itself uses");
+  expect(await request("networks/net-default")).toMatchObject({ ok: true });
+  expect(fake.changes.splice(0)).toMatchObject([
+    { path: expect.stringContaining("/networks/net-default") },
+  ]);
+});
+
+test("serve follows every device uplink and checks mutations even when marked as reads", async () => {
+  for (const id of ["dev-ap", "dev-switch", "dev-gateway"]) {
+    expect(await request(`devices/${id}`, "DELETE", "read")).toMatchObject({
+      error: {
+        code: "not_allowed",
+        message: expect.stringContaining("Agent Tools itself uses"),
+      },
+    });
+  }
   expect(fake.changes).toEqual([]);
-  expect(guest).toBeUndefined();
+});
+
+test("Wi-Fi and shared rule, zone, order and traffic-list changes can cut off Home Connection", async () => {
+  for (const path of [
+    "wifi/broadcasts/wifi-home",
+    "acl-rules/rule",
+    "acl-rules/ordering",
+    "firewall/zones/zone-devices",
+    "firewall/policies/ordering",
+    "traffic-matching-lists/list",
+  ]) {
+    expect(await request(path, "PUT")).toMatchObject({
+      error: { code: "not_allowed" },
+    });
+  }
+  expect(
+    await request("firewall/policies/rule", "PATCH", "write", {
+      enabled: false,
+    }),
+  ).toMatchObject({ error: { code: "not_allowed" } });
+  expect(fake.changes).toEqual([]);
+});
+
+test("a truncated client page, absent uplink, malformed JSON or non-200 fails closed", async () => {
+  const phone = {
+    id: "client-phone",
+    type: "WIRELESS",
+    macAddress: PHONE,
+    ipAddress: OWN_IP,
+    access: { type: "DEFAULT" },
+  };
+  for (const get of [
+    () =>
+      Response.json({
+        data: [{ ...phone, uplinkDeviceId: "dev-ap" }],
+        offset: 0,
+        limit: 1,
+        count: 1,
+        totalCount: 2,
+      }),
+    () =>
+      Response.json({
+        data: [phone],
+        offset: 0,
+        limit: 200,
+        count: 1,
+        totalCount: 1,
+      }),
+    () => new Response("invalid JSON"),
+    () => Response.json({}, { status: 404 }),
+  ]) {
+    fake.controls.officialAnswer = (path) =>
+      path === "clients" ? get() : undefined;
+    try {
+      expect(await request("devices/dev-switch")).toMatchObject({
+        error: {
+          code: "not_allowed",
+          message: expect.stringContaining("enough information"),
+        },
+      });
+    } finally {
+      fake.controls.officialAnswer = undefined;
+    }
+  }
+  expect(fake.changes).toEqual([]);
+});
+
+test("every sensitive UniFi group stays at Ask even if Allow was saved", () => {
+  const names = ["firewall", "acl", "networks", "wifi", "devices", "traffic"];
+  for (const name of names) {
+    const group = `unifi/${name}`;
+    const call = generated.api.calls.find(
+      (call) => call.group === group && call.effect !== "read",
+    );
+    if (!call) throw new Error(`Expected a write in ${group}.`);
+    const tool = generated.byName.get(call.name);
+    if (!tool) throw new Error(`Expected ${call.name}.`);
+    const allowed = change(standard(), {
+      group,
+      setting: { reads: "allow", writes: "allow", upTo: generated.api.update },
+    });
+    expect(settingOf(allowed, undefined, "writes", tool)).toBe("ask");
+    expect(
+      generated.api.config.groups.find(({ name }) => name === group)?.note,
+    ).toContain("take your network offline");
+  }
 });
