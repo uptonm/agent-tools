@@ -6,6 +6,7 @@ import type {
   ApiRequest,
 } from "@agent-tools/internal/api";
 import { hideApiAnswer, hideApiText, type Redactions } from "./answer";
+import { bodySecretValues, structuredInput } from "./body-secrets";
 import { requestOf } from "./request";
 
 const MOST_BYTES = 2_000_000;
@@ -24,10 +25,18 @@ export function redactionsFor(
 ): Redactions {
   return {
     marks: new Set(call.leavesOut),
-    values: call.inputs
-      .filter(({ secret }) => secret)
-      .map(({ name }) => String(values[name] ?? "")),
-    secretField: (name) => api.secretField?.(call.path, name) === true,
+    values: call.inputs.flatMap(({ name, secret, at, type }) => {
+      const value = values[name];
+      if (secret) return [String(value ?? "")];
+      return at === "body" && (type === "object" || type === "array")
+        ? bodySecretValues(api.config, call, structuredInput(value))
+        : [];
+    }),
+    secretField: (name) => api.secretField?.(call.path, name, call) === true,
+    ...(api.answerField && {
+      answerField: (name, value, object) =>
+        api.answerField?.(call, name, value, object),
+    }),
   };
 }
 

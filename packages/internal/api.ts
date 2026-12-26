@@ -95,6 +95,10 @@ export interface ApiConfig {
   readonly writeGets?: readonly (ApiNamedRoute & {
     readonly method: "GET" | "HEAD";
   })[];
+  /** Connector knowledge about inputs and the effect of an API call. */
+  input?(route: ApiRoute, input: ApiInput): ApiInput | undefined;
+  careful?(route: ApiRoute): string | undefined;
+  bodySecret?(route: ApiRoute, name: string): boolean;
   /** Header names from the description that this connector may send. */
   readonly headers?: readonly string[];
 }
@@ -108,5 +112,11 @@ export interface ApiConnector {
   readonly scopes?: readonly string[];
   send(request: ApiRequest, context: ToolContext): Promise<ApiReply>;
   own?(request: ApiRequest, context: ToolContext): Promise<boolean>;
-  secretField?(path: string, name: string): boolean;
+  secretField?(path: string, name: string, call?: ApiCall): boolean;
+  answerField?(
+    call: ApiCall,
+    name: string,
+    value: unknown,
+    object: Readonly<Record<string, unknown>>,
+  ): unknown;
 }
