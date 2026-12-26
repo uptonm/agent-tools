@@ -318,6 +318,17 @@ test("Cloudflare keeps the fixed account and zone SQL routes", () => {
   );
 });
 
+test("Cloudflare leaves out dotted templates and keeps fixed Radar dimensions", () => {
+  for (const path of [
+    "/accounts/{account_id}/magic/connectors/{connector_id}/telemetry/events/{event_t}.{event_n}",
+    "/accounts/{account_id}/urlscanner/v2/screenshots/{scan_id}.png",
+    "/radar/ai/inference/summary/{dimension}",
+  ]) {
+    expect(generated.api.leftOut).toContainEqual({ method: "GET", path });
+  }
+  expect(callFor("/radar/ai/inference/summary/model").effect).toBe("read");
+});
+
 test("Cloudflare sends a changing GET only once when the service fails", async () => {
   const sql = callFor("/accounts/{account_id}/analytics_engine/sql");
   const tool = generated.tools.find(({ name }) => name === sql.name);

@@ -12,6 +12,13 @@ const hasDistinctZoneCall = new Set([
   "POST custom_ns",
 ]);
 
+const repeatedRadarDimensions = new Set([
+  "ai/inference",
+  "attacks/layer3",
+  "email/routing",
+  "email/security",
+]);
+
 export const never: ApiConfig["never"] = ({ method, path }) => {
   const parts = partsOf(path);
   if (parts[0] === "user" && parts[1] === "tokens")
@@ -65,5 +72,15 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
     !hasDistinctZoneCall.has(`${method} ${parts.slice(2).join("/")}`)
   )
     return "Already described as separate account and zone calls";
+  if (method === "GET") {
+    const radar =
+      /^\/radar\/(.+)\/(?:summary|timeseries_groups)\/\{dimension\}$/.exec(
+        path,
+      );
+    if (radar?.[1] && repeatedRadarDimensions.has(radar[1]))
+      return "Already described as a fixed route for each dimension";
+    if (parts.some((part) => /\}\./.test(part)))
+      return "The shared runner cannot fill this dotted path template";
+  }
   return undefined;
 };
