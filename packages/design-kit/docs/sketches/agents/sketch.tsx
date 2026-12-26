@@ -14,6 +14,7 @@ import {
   PageHeader,
   Sidebar,
   SkeletonRows,
+  TextLink,
 } from "@agent-tools/design-kit";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
@@ -24,41 +25,48 @@ type Agent = {
   name: string;
   returnsTo: string;
   state: string;
+  access: string;
 };
 
 const waiting: Agent = {
   name: "Claude",
   returnsTo: "https://claude.ai/api/mcp/auth_callback",
   state: "Signed in 8m ago",
+  access: "No tool access yet",
 };
 const allowed: Agent[] = [
   {
     name: "ChatGPT",
     returnsTo: "https://chatgpt.com/connector/oauth/callback",
     state: "Used 12m ago",
+    access: "Reads 12 Allow · Writes 2 Allow, 10 Ask",
   },
   {
     name: "Muse",
     returnsTo: "https://muse.example.com/oauth/agent-tools/callback",
     state: "Used 2h ago",
+    access: "Reads 8 Allow · Writes 5 Ask",
   },
   {
     name: "Calendar assistant",
     returnsTo:
       "https://calendar.example.com/integrations/agent-tools/oauth/callback",
     state: "Never used",
+    access: "Reads 4 Allow · Writes Off",
   },
 ];
 const disconnected: Agent = {
   name: "Workspace helper",
   returnsTo: "https://workspace.example.com/oauth/callback",
   state: "Disconnected Dec 18",
+  access: "Access removed",
 };
 const refusal = {
   name: "Research notebook",
   returnsTo: "https://notebook.example.com/connectors/oauth/callback",
   clientId: "notebook-client-024",
   state: "Tried 22m ago",
+  access: "Sign-in could not be verified",
 };
 const presets = [
   {
@@ -139,11 +147,29 @@ function Kind({
   );
 }
 
-function Identity({ agent }: { agent: Pick<Agent, "name" | "returnsTo"> }) {
+function Identity({
+  agent,
+  details,
+  onOpen,
+}: {
+  agent: Agent;
+  details?: boolean;
+  onOpen?: () => void;
+}) {
   return (
     <div className="identity">
-      <span className="own-name whole">{agent.name}</span>
-      <span className="own-address whole">Returns to {agent.returnsTo}</span>
+      <span className="own-name whole">
+        {onOpen ? (
+          <TextLink inline onClick={onOpen}>
+            {agent.name}
+          </TextLink>
+        ) : (
+          agent.name
+        )}
+      </span>
+      <span className={details ? "own-address whole" : "agent-access"}>
+        {details ? `Returns to ${agent.returnsTo}` : agent.access}
+      </span>
     </div>
   );
 }
@@ -152,26 +178,50 @@ function AgentRow({
   agent,
   action,
   primary,
+  pauseControl,
 }: {
   agent: Agent;
   action: () => void;
   primary?: boolean;
+  pauseControl?: {
+    paused: boolean;
+    blocked: boolean;
+    toggle: () => void;
+  };
 }) {
   return (
     <li className="agent-row">
       <div className="agent-kind">
         <Kind icon="bot">Agent</Kind>
       </div>
-      <Identity agent={agent} />
+      <Identity agent={agent} onOpen={pauseControl ? action : undefined} />
       <div className="row-end">
-        <span className="state">{agent.state}</span>
-        <Button
-          size="sm"
-          variant={primary ? "primary" : "ghost"}
-          onClick={action}
-        >
-          {primary ? "Choose settings" : "View settings"}
-        </Button>
+        <span className="state" aria-live="polite">
+          {pauseControl?.blocked
+            ? "Paused for all"
+            : pauseControl?.paused
+              ? "Paused"
+              : agent.state}
+        </span>
+        {pauseControl ? (
+          <Button
+            size="sm"
+            icon={pauseControl.paused ? "play" : "pause"}
+            onClick={pauseControl.toggle}
+            disabled={pauseControl.blocked}
+            aria-label={`${pauseControl.paused ? "Resume" : "Pause"} ${agent.name}`}
+          >
+            {pauseControl.paused ? "Resume" : "Pause"}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant={primary ? "primary" : "ghost"}
+            onClick={action}
+          >
+            {primary ? "Choose settings" : "View settings"}
+          </Button>
+        )}
       </div>
     </li>
   );
@@ -271,6 +321,14 @@ function Refusal() {
             <DescriptionList
               items={[
                 {
+                  label: "Returns to",
+                  value: (
+                    <span className="own-address whole">
+                      {refusal.returnsTo}
+                    </span>
+                  ),
+                },
+                {
                   label: "Client ID",
                   value: (
                     <span className="own-address whole">
@@ -305,6 +363,15 @@ export function Sketch() {
   const empty = view === "empty";
   const loading = view === "loading";
   const [paused, setPaused] = useState(view === "paused");
+  const [pausedAgents, setPausedAgents] = useState(() => new Set(["Muse"]));
+  const toggleAgent = (name: string) => {
+    setPausedAgents((current) => {
+      const next = new Set(current);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
   const [waitingVisible, setWaitingVisible] = useState(true);
   const close = () => select(null);
   const openSetup = () => (wide ? setShowUnder(!showUnder) : select("setup"));
@@ -345,8 +412,15 @@ export function Sketch() {
       )}
       {selectedAgent && (
         <>
-          <Identity agent={selectedAgent} />
-          <p className="state">{selectedAgent.state}</p>
+          <Identity agent={selectedAgent} details />
+          <p>{selectedAgent.access}</p>
+          <p className="state">
+            {allowed.includes(selectedAgent) && paused
+              ? "Paused for all"
+              : pausedAgents.has(selectedAgent.name)
+                ? "Paused"
+                : selectedAgent.state}
+          </p>
           {selectedAgent === waiting && (
             <>
               <InlineAlert tone="warning">
@@ -446,8 +520,8 @@ export function Sketch() {
             <>
               {paused && (
                 <InlineAlert tone="warning" title="All agents are paused">
-                  Agents can't read or change anything until you resume.
-                  Signed-in machines can still use the CLI, and changes already
+                  Agents can't start tool calls until you resume all agents.
+                  Each agent keeps its own pause setting. Changes already
                   running continue.
                 </InlineAlert>
               )}
@@ -482,12 +556,21 @@ export function Sketch() {
                       : "3 of 3 current sign-ins allowed"}
                   </span>
                 </div>
+                <p className="pause-scope">
+                  T3 workers use machine access through the queue. Pausing agents
+                  leaves those workers running.
+                </p>
                 <Card flush>
                   <ul className="agent-list">
                     {allowed.map((agent) => (
                       <AgentRow
                         key={agent.name}
-                        agent={paused ? { ...agent, state: "Paused" } : agent}
+                        agent={agent}
+                        pauseControl={{
+                          paused: pausedAgents.has(agent.name),
+                          blocked: paused,
+                          toggle: () => toggleAgent(agent.name),
+                        }}
                         action={() => chooseAgent(agent)}
                       />
                     ))}

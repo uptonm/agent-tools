@@ -137,7 +137,11 @@ body {
 }
 
 .allowed-head {
-  margin-bottom: var(--space-8);
+  margin-bottom: var(--space-4);
+}
+
+.pause-scope {
+  margin: 0 0 var(--space-8);
 }
 
 .section-count {
@@ -239,6 +243,8 @@ body {
 }
 
 .identity .own-address,
+.agent-access,
+.pause-scope,
 .state,
 .preset-description,
 .preset-access {
@@ -373,14 +379,19 @@ body {
   }
 
   .sketch .ls-pagehead {
-    flex-wrap: wrap;
-    gap: 0 var(--space-8);
-    padding: var(--space-4) var(--space-12);
+    display: grid;
+    gap: var(--space-8);
+    padding: var(--space-12);
+  }
+
+  .sketch .ls-pagehead .t {
+    font: var(--text-title);
   }
 
   .sketch .ls-pagehead .a {
     flex-wrap: wrap;
-    gap: 0 var(--space-8);
+    gap: var(--space-8);
+    margin-left: 0;
   }
 
   .sketch .ls-btn {
@@ -416,12 +427,19 @@ body {
   }
 
   .agent-row .own-address,
+  .agent-row .agent-access,
   .row-end {
     grid-column: 1 / -1;
   }
 
   .row-end {
     justify-content: space-between;
+    min-height: var(--touch);
+  }
+
+  .agent-row .own-name > * {
+    display: inline-flex;
+    align-items: center;
     min-height: var(--touch);
   }
 
