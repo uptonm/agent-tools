@@ -854,6 +854,7 @@ test.each(["jwt", "opaque"] as const)(
       "api/connectors": [["/api/connectors", get]],
       "api/home-box/token": [["/api/home-box/token", post({})]],
       "api/home-box/status": [["/api/home-box/status", get]],
+      "api/worker-power": [["/api/worker-power", post({ available: true })]],
       // Where an agent on a machine asks, and what tells it whose its sign-in is. A token of Clerk's is neither.
       "api/sign-ins": [["/api/sign-ins", get]],
       "api/who": [["/api/who", get]],
