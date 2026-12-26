@@ -7,7 +7,7 @@ const setCordon = definePlannedTool(
     name: "machines_set_cordon",
     title: "Set machine cordon",
     description:
-      "Cordon the machine with this exact name or let it start work again.",
+      "Cordon a T3 Code worker destination or let it start work again.",
     startsOff: true,
     effect: "destructive",
     careful: "Changes dispatch availability",

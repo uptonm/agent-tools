@@ -9,7 +9,7 @@ type Database = Pick<ReturnType<typeof db>, "select">;
 type Destination = { readonly id: string; readonly name: string };
 export type CordonTarget = {
   readonly name: string;
-  readonly environment: string | null;
+  readonly environment: string;
 };
 
 export function listCordons(userId: string, database: Database = db()) {
@@ -51,23 +51,22 @@ export function saveCordon(
 ) {
   return db().transaction(async (tx) => {
     await lock(tx, userId);
-    const target = environment === null ? `name:${name}` : `t3:${environment}`;
     if (!cordoned) {
       await tx
         .delete(machineCordons)
         .where(
           and(
             eq(machineCordons.userId, userId),
-            eq(machineCordons.target, target),
+            eq(machineCordons.environment, environment),
           ),
         );
       return;
     }
     await tx
       .insert(machineCordons)
-      .values({ userId, target, name, environment })
+      .values({ userId, name, environment })
       .onConflictDoUpdate({
-        target: [machineCordons.userId, machineCordons.target],
+        target: [machineCordons.userId, machineCordons.environment],
         set: { name },
       });
   });

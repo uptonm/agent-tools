@@ -1,8 +1,6 @@
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
-import { type CordonTarget, listCordons, saveCordon } from "../db/cordons";
-import { listMachines } from "../db/machines";
-import { listSignIns } from "../db/sign-ins";
+import { listCordons, saveCordon } from "../db/cordons";
 import { lookSoon } from "../queue/look";
 import { knownDestinations, workerMachines } from "./worker-machines";
 
@@ -14,51 +12,39 @@ export async function cordonPlan(
   userId: string,
   name: string,
   cordoned: boolean,
-  /** Undefined selects by name. Null explicitly selects the CLI sign-in group. */
-  environment?: string | null,
+  environment?: string,
 ) {
-  const [signIns, agents, workers, cordons] = await Promise.all([
-    listMachines(userId),
-    listSignIns(userId),
+  const [workers, cordons] = await Promise.all([
     workerMachines(userId),
     listCordons(userId),
   ]);
-  const matches: CordonTarget[] = knownDestinations(workers, cordons)
-    .filter(
-      (worker) =>
-        worker.name === name &&
-        (environment === undefined || worker.id === environment),
-    )
-    .map(({ id }) => ({ name, environment: id }));
-  if (
-    typeof environment !== "string" &&
-    (signIns.some((row) => row.name === name && !row.revokedAt) ||
-      agents.some((row) => row.machineName === name) ||
-      cordons.some((row) => row.name === name && row.environment === null))
-  )
-    matches.push({ name, environment: null });
+  const matches = knownDestinations(workers, cordons).filter(
+    (worker) =>
+      worker.name === name &&
+      (environment === undefined || worker.id === environment),
+  );
   if (matches.length > 1)
     throw new ToolError(
       "ambiguous",
       "More than one machine has that name. Choose the machine on Machines or give its T3 Code environment ID.",
     );
   const [target] = matches;
-  if (!target) {
+  if (
+    !target ||
+    (environment === undefined && !workers.some(({ id }) => id === target.id))
+  ) {
     throw new ToolError(
       "not_found",
-      "No machine has that exact name on your Machines page.",
+      "No T3 Code destination could be resolved. Choose its environment on Machines.",
     );
   }
   const changes = cordoned
     ? "New work will wait or go to another machine. Work already running can finish."
     : "This machine will be eligible to start new work again.";
   return {
-    description:
-      target.environment === null
-        ? changes
-        : `T3 Code environment ${JSON.stringify(target.environment)}. ${changes}`,
+    description: `T3 Code environment ${JSON.stringify(target.id)}. ${changes}`,
     async apply() {
-      await saveCordon(userId, target, cordoned);
+      await saveCordon(userId, { name, environment: target.id }, cordoned);
       if (!cordoned) lookSoon(userId);
       return { cordoned };
     },

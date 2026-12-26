@@ -378,6 +378,10 @@ async function letGo(
   }
 }
 
+/** Repo and model both decide which machine can take a job. */
+const dispatchKey = (repo: string, model: string) =>
+  JSON.stringify([repo.toLowerCase(), model]);
+
 /** Starts what's ready where a place is free, in Linear's order, and nothing in a repo that's off. Then notes whether anything more can start by itself. */
 async function fill(userId: string, now: Date): Promise<void> {
   const paused = await pausedPlans(userId);
@@ -388,13 +392,11 @@ async function fill(userId: string, now: Date): Promise<void> {
   const day = new Date(now.getTime() - 24 * HOUR_MS);
   const runs = await listRuns(userId, day);
   const open = runs.filter(({ endedAt }) => endedAt === null);
-  const repoByPlan = new Map(
-    projects.map(({ id, repo }) => [id, repo.toLowerCase()]),
-  );
-  const cordonedRepos = new Set(
-    open.filter(waitsForMachine).flatMap(({ plan }) => {
+  const repoByPlan = new Map(projects.map(({ id, repo }) => [id, repo]));
+  const cordonedJobs = new Set(
+    open.filter(waitsForMachine).flatMap(({ plan, model }) => {
       const repo = repoByPlan.get(plan);
-      return repo ? [repo] : [];
+      return repo ? [dispatchKey(repo, model)] : [];
     }),
   );
   const busy = new Set(open.map(({ issueId }) => issueId));
@@ -433,22 +435,22 @@ async function fill(userId: string, now: Date): Promise<void> {
       const yes = yeses.get(issue.id);
       const picked = projects.find(({ id }) => id === issue.plan);
       if (!yes || !picked) continue;
-      const repo = picked.repo.toLowerCase();
-      // A task here already tried this repo. Give the free place to another
-      // repo, and leave this repo's other issues in Linear for their turn.
-      if (cordonedRepos.has(repo)) continue;
+      const job = dispatchKey(picked.repo, model);
+      // A run already waits for this repo and model. Jobs that can use another
+      // destination still get a turn.
+      if (cordonedJobs.has(job)) continue;
       // Whatever comes of it, it's in line no more: it has a place, or it's the owner's.
       line = line.filter(({ id }) => id !== issue.id);
       const pickup = await begin(userId, issue, yes, picked, model, now);
       if (pickup === "taken") free--;
-      if (pickup === "cordoned") cordonedRepos.add(repo);
+      if (pickup === "cordoned") cordonedJobs.add(job);
     }
   }
   // "The queue runs low": a place is free and nothing can start. Said once,
   // until it has been filled again, and only if something ran. A queue that's
   // low or has no model rests, whether anything ran or not: the net has
   // nothing to look for then.
-  const isLow = free > 0 && cordonedRepos.size === 0 && line.every(isBlocked);
+  const isLow = free > 0 && cordonedJobs.size === 0 && line.every(isBlocked);
   const rests = isLow || models.length === 0;
   // They know why nothing starts where they switched all of the repos off.
   const isAllOff = projects.length === 0 && settings.projects.length > 0;

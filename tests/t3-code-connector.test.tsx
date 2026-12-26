@@ -18,6 +18,7 @@ import { addAgent } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
 import { FAKE_BOT_TOKEN, FAKE_GUILD } from "./fake-discord";
 import { startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
+import { ENVIRONMENT } from "./fake-t3-code-data";
 import { connectAs } from "./mcp-caller";
 
 // The pages run in this process, on a real Postgres.
@@ -111,7 +112,9 @@ afterAll(() => stop?.());
 beforeEach(async () => {
   fake = startFakeT3Code();
   cookies.clear();
-  await database.query("delete from connections; delete from connector_fields");
+  await database.query(
+    "delete from connections; delete from connector_fields; delete from machine_cordons; delete from runs",
+  );
 });
 afterEach(() => fake.stop());
 
@@ -126,6 +129,73 @@ async function render(page: Promise<React.ReactNode>) {
     .replace(/<[^>]*>/g, "|")
     .replace(/(\s*\|\s*)+/g, "|");
 }
+
+test("a cordon needs a worker destination and blocks dispatch when discovery recovers", async () => {
+  const { cordonPlan } = await import("../apps/mcp/machines/cordon");
+  const { addRun } = await import("../apps/mcp/db/queue");
+  await app.connectT3Code(fake.signIn());
+  await database.query(
+    "insert into machines (user_id, name, system, token_hash) values ($1, 'workshop', 'linux', $2)",
+    [OWNER, crypto.randomUUID()],
+  );
+  const noDiscovery = (_path: string, request: Request) =>
+    request.headers.get("mcp-name") === "t3_environment_read"
+      ? Response.json({
+          jsonrpc: "2.0",
+          id: 1,
+          error: { code: -32602, message: "Unavailable." },
+        })
+      : undefined;
+  fake.state.instead = noDiscovery;
+  await expect(cordonPlan(OWNER, "workshop", true)).rejects.toMatchObject({
+    code: "not_found",
+  });
+  expect(
+    (await database.query("select environment from machine_cordons")).rows,
+  ).toEqual([]);
+
+  fake.state.instead = undefined;
+  expect(await (await cordonPlan(OWNER, "workshop", true)).apply()).toEqual({
+    cordoned: true,
+  });
+  fake.state.instead = noDiscovery;
+  await expect(cordonPlan(OWNER, "workshop", false)).rejects.toMatchObject({
+    code: "not_found",
+  });
+  expect(
+    await (await cordonPlan(OWNER, "workshop", true, ENVIRONMENT)).apply(),
+  ).toEqual({ cordoned: true });
+
+  fake.state.instead = undefined;
+  const id = crypto.randomUUID();
+  const text = "Start after discovery recovers";
+  const model = "claudeAgent/claude-haiku-5-5";
+  await addRun(OWNER, {
+    id,
+    text,
+    model,
+    issueId: "issue",
+    task: "ENG-1",
+    plan: "plan",
+    attempt: 1,
+    version: "yes",
+    startedAt: new Date(),
+  });
+  const workers = app.workersOf(OWNER);
+  const job = { requestId: id, text, model };
+  await expect(workers.start(job)).rejects.toMatchObject({
+    code: "not_allowed",
+    machines: ["workshop"],
+  });
+  expect(fake.state.used.some(({ tool }) => tool === "t3_thread_launch")).toBe(
+    false,
+  );
+  await (await cordonPlan(OWNER, "workshop", false, ENVIRONMENT)).apply();
+  expect(await workers.start(job)).toStartWith(`${ENVIRONMENT}/`);
+  expect(
+    fake.state.used.filter(({ tool }) => tool === "t3_thread_launch"),
+  ).toHaveLength(1);
+});
 
 const searchParams = Promise.resolve({});
 const showOne = (service: string) =>

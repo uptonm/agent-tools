@@ -93,7 +93,6 @@ export async function addTasks(place: Place) {
     {
       user_id: OWNER,
       name: "workshop",
-      target: `t3:${ENVIRONMENT}`,
       environment: ENVIRONMENT,
     },
   ]);

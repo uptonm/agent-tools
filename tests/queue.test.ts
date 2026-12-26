@@ -1080,6 +1080,7 @@ test("the queue leaves tasks in line while all worker machines are cordoned", as
 
 test("only an explicitly granted agent can cordon or uncordon a named machine", async () => {
   const callFromMachine = await machine();
+  destinations = [{ id: "worker-laptop", name: "laptop", canStart: true }];
   const tool = "machines_set_cordon";
   const input = { machine: "laptop", cordoned: true };
   expect((await asMuse(tool, input)).ok).toBe(false);
@@ -1134,7 +1135,8 @@ test("one worker place stays free for a second repo when the first can only run 
       new Date(),
     );
   }
-  pretend.state.cordonedRepos.set(PICKED.repo, ["Boris"]);
+  pretend.state.cordonedFor = ({ repo }) =>
+    repo === PICKED.repo ? ["Boris"] : undefined;
   await look();
   expect(jobs()).toEqual([second.identifier]);
   expect(await firstOf(next)).toBeUndefined();
@@ -1155,7 +1157,7 @@ test("one worker place stays free for a second repo when the first can only run 
   expect(JSON.stringify(await app.plansForAgents(OWNER))).not.toContain(
     "Boris",
   );
-  pretend.state.cordonedRepos.clear();
+  pretend.state.cordonedFor = () => undefined;
   await look();
   expect(jobs()).toEqual([second.identifier]);
   const report = await machine();
@@ -1186,7 +1188,8 @@ test("one worker place stays free for a second repo when the first can only run 
 
 test("the queue is not low while its only task waits for a cordoned machine", async () => {
   const gate = issue("Fix the gate");
-  pretend.state.cordonedRepos.set(PICKED.repo, ["Boris"]);
+  pretend.state.cordonedFor = ({ repo }) =>
+    repo === PICKED.repo ? ["Boris"] : undefined;
   expect(await startPlan()).toBe("done");
   expect((await runOf(gate)).cordonedMachines).toEqual(["Boris"]);
   await look();
@@ -2745,6 +2748,96 @@ async function reported(number = 3, title = "Fix the gate") {
   const sent = await submitted(number, title);
   return { ...sent, reader: await readerOf(sent.task) };
 }
+
+test("a reader waiting for a cordoned model leaves the repo available to a different model", async () => {
+  await app.saveSettings(OWNER, { workers: 1 });
+  pretend.state.cordonedFor = ({ repo, model }) =>
+    repo === PICKED.repo && model === "small" ? ["Boris"] : undefined;
+  const { task } = await submitted();
+  expect(await readerOf(task)).toMatchObject({
+    state: "waits",
+    model: "small",
+    cordonedMachines: ["Boris"],
+    startEnvironment: null,
+  });
+
+  const next = issue("Fix the latch");
+  expect(await startPlan()).toBe("done");
+  expect(await runOf(next)).toMatchObject({ state: "works", model: "big" });
+  expect((await readerOf(task)).state).toBe("waits");
+});
+
+test("a reserved launch recovers before a new reader takes the only place", async () => {
+  await app.saveSettings(OWNER, { workers: 1 });
+  const author = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: authorRun } = await runOf(author);
+  const report = await machine();
+  ok(
+    await report(REPORT, {
+      run: authorRun,
+      is: "question",
+      words: "Paint it blue?",
+    }),
+  );
+  const waiting = issue("Fix the latch");
+  const { admitStart } = await import("../apps/mcp/db/cordons");
+  const start = pretend.workers.start;
+  const arrivals: (string | undefined)[] = [];
+  spyOn(pretend.workers, "start").mockImplementation(async (job) => {
+    if (job.text.startsWith(`${waiting.identifier} `)) {
+      arrivals.push(job.environment);
+      if (!job.environment) {
+        expect(
+          await admitStart(OWNER, job.requestId, {
+            id: "laptop",
+            name: "Laptop",
+          }),
+        ).toBe(true);
+        pretend.state.losesAnswers = true;
+      }
+    }
+    return start(job);
+  });
+  expect(await startPlan()).toBe("done");
+  expect(await runOf(waiting)).toMatchObject({
+    state: "waits",
+    startEnvironment: "laptop",
+  });
+  expect(arrivals).toEqual([undefined]);
+
+  pretend.state.losesAnswers = false;
+  ok(
+    await report(REPORT, {
+      run: authorRun,
+      is: "done",
+      words: "Done.",
+      pullRequest: pull(3),
+    }),
+  );
+  expect(await runOf(waiting)).toMatchObject({
+    state: "works",
+    workerRun: expect.any(String),
+  });
+  expect(await readerOf(author)).toMatchObject({
+    state: "waits",
+    workerRun: null,
+  });
+  expect(arrivals).toEqual([undefined, "laptop"]);
+  expect(jobs()).toEqual([author.identifier, waiting.identifier]);
+
+  ok(
+    await report(REPORT, {
+      run: (await runOf(waiting)).id,
+      is: "done",
+      words: "Done.",
+    }),
+  );
+  expect(await readerOf(author)).toMatchObject({
+    state: "works",
+    model: "small",
+  });
+});
 
 test("a run's agent can report as the worker and as its reader", async () => {
   const task = issue("Fix the gate");

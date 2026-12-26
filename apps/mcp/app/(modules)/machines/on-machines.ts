@@ -152,9 +152,6 @@ export async function listOnMachines(userId: string): Promise<{
     ...working.map(({ name }) => name),
     ...agentsOn.map(({ on }) => on),
     ...unnamedOn.map(({ on }) => on),
-    ...cordons.flatMap(({ name, environment }) =>
-      environment === null ? [name] : [],
-    ),
   ]);
   const machines = [...names].map((name): OnMachine => {
     const all = working.filter((machine) => machine.name === name);
@@ -175,9 +172,7 @@ export async function listOnMachines(userId: string): Promise<{
         : null;
     return {
       name,
-      cordoned: cordons.some(
-        (row) => row.name === name && row.environment === null,
-      ),
+      cordoned: false,
       system,
       yours,
       homeConnection: all.filter(({ isHomeConnection }) => isHomeConnection),

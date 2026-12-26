@@ -13,9 +13,7 @@ export function knownDestinations(
   cordons: readonly CordonTarget[],
 ) {
   const byId = new Map(
-    cordons.flatMap(({ environment, name }) =>
-      environment === null ? [] : [[environment, name] as const],
-    ),
+    cordons.map(({ environment, name }) => [environment, name] as const),
   );
   for (const { id, name } of workers) byId.set(id, name);
   return [...byId].map(([id, name]) => ({ id, name }));

@@ -19,9 +19,7 @@ export const workersOf = (
 } => ({
   ...runner(userId),
   async blockedMachines() {
-    const cordons = (await listCordons(userId)).filter(
-      ({ environment }) => environment !== null,
-    );
+    const cordons = await listCordons(userId);
     if (cordons.length === 0) return [];
     const machines = (await workerMachines(userId)).filter(
       ({ canStart }) => canStart,

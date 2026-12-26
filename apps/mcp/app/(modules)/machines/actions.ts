@@ -54,7 +54,7 @@ export async function setCordon(form: FormData) {
   const userId = await requireOwner();
   const name = machineName.parse(form.get("name"));
   const cordoned = z.enum(["yes", "no"]).parse(form.get("cordoned")) === "yes";
-  const environment = environmentId.nullable().parse(form.get("environment"));
+  const environment = environmentId.parse(form.get("environment"));
   await (await cordonPlan(userId, name, cordoned, environment)).apply();
   show();
 }

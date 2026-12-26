@@ -1,9 +1,8 @@
 CREATE TABLE "machine_cordons" (
 	"user_id" text NOT NULL,
-	"target" text NOT NULL,
 	"name" text NOT NULL,
-	"environment" text,
-	CONSTRAINT "machine_cordons_user_id_target_pk" PRIMARY KEY("user_id","target")
+	"environment" text NOT NULL,
+	CONSTRAINT "machine_cordons_user_id_environment_pk" PRIMARY KEY("user_id","environment")
 );
 --> statement-breakpoint
 ALTER TABLE "runs" ADD COLUMN "start_environment" text;

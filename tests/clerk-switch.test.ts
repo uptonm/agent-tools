@@ -10,6 +10,8 @@ import { APP_HOST, CLERK_OWNER, OWNER, startFakeClerk } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { startFakeHomeAssistant } from "./fake-home-assistant";
 import { LINEAR_APP } from "./fake-linear-sign-in";
+import { T3_CODE_ADDRESS } from "./fake-t3-code";
+import { ENVIRONMENT } from "./fake-t3-code-data";
 import { FAKE_VERCEL_TEAM, FAKE_VERCEL_TOKEN } from "./fake-vercel";
 import { type LocalStack, startLocalStack } from "./local-stack";
 import { freePort } from "./postgres";
@@ -41,6 +43,7 @@ const see = async (path: string, browser = owner()) =>
   visible(await (await browser.open(path)).text());
 const whereTo = async (browser: ReturnType<typeof owner>) =>
   (await browser.open("/machines")).headers.get("location");
+const workerPage = `${machinePage("workshop")}&${new URLSearchParams({ environment: ENVIRONMENT })}`;
 
 const REGISTERED = { name: "Registers itself" };
 /** Its ID is the address of a document, so it's the same at every instance. */
@@ -88,7 +91,9 @@ beforeAll(async () => {
   const box = await clients.createSignedInMachine();
   serve = await startServe(clients.cli, { home: box.home, port });
   const browser = owner();
-  await browser.submit(machinePage(), ">Cordon machine<");
+  await clients.saveSettings(browser, "t3-code", { address: T3_CODE_ADDRESS });
+  await clients.connect(browser, "T3 Code", stack.t3Code.approve);
+  await browser.submit(workerPage, ">Cordon machine<");
   await clients.connectLinear(browser);
   await clients.saveSettings(browser, "vercel", {
     token: FAKE_VERCEL_TOKEN,
@@ -178,7 +183,8 @@ async function checkEverythingWorks() {
   }
   const machine = await see(machinePage());
   expect(machine).toContain(">Revoke<");
-  expect(machine).toContain(">Uncordon machine<");
+  expect(machine).not.toContain(">Cordon machine<");
+  expect(await see(workerPage)).toContain(">Uncordon machine<");
   expect(stateOn(await see("/home-connection"))).toStartWith("Online");
   expect(await see("/agents")).toContain("Muse");
 
@@ -198,9 +204,9 @@ async function checkEverythingWorks() {
   expect(names).toContain("machine_cordons");
   expect(tables).toHaveLength(29);
   const { rows: cordons } = await database.query(
-    "select user_id from machine_cordons",
+    "select user_id, environment from machine_cordons",
   );
-  expect(cordons).toEqual([{ user_id: OWNER }]);
+  expect(cordons).toEqual([{ user_id: OWNER, environment: ENVIRONMENT }]);
   for (const { table_name } of tables) {
     const { rows } = await database.query(
       `select distinct user_id from ${table_name}`,

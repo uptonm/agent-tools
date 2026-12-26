@@ -1,5 +1,5 @@
 {
-  "id": "6580151b-f2ac-4a86-b477-cef418d02573",
+  "id": "7fe3cd54-625c-4baf-9cd4-800087ae0d97",
   "prevId": "ed8508ac-e978-4031-853e-0d3143ee32a0",
   "version": "7",
   "dialect": "postgresql",
@@ -1330,12 +1330,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "target": {
-          "name": "target",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "name": {
           "name": "name",
           "type": "text",
@@ -1346,15 +1340,15 @@
           "name": "environment",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         }
       },
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {
-        "machine_cordons_user_id_target_pk": {
-          "name": "machine_cordons_user_id_target_pk",
-          "columns": ["user_id", "target"]
+        "machine_cordons_user_id_environment_pk": {
+          "name": "machine_cordons_user_id_environment_pk",
+          "columns": ["user_id", "environment"]
         }
       },
       "uniqueConstraints": {},

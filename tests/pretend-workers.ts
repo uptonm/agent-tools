@@ -26,7 +26,7 @@ export function pretendWorkers() {
     runs,
     losesAnswers: false,
     blockedMachines: [] as string[],
-    cordonedRepos: new Map<string, string[]>(),
+    cordonedFor: (_job: Job): readonly string[] | undefined => undefined,
   };
   const runOf = (id: string) => {
     const run = runs.get(id);
@@ -40,7 +40,7 @@ export function pretendWorkers() {
   const workers: Workers & { blockedMachines(): Promise<readonly string[]> } = {
     async start(job) {
       const id = `run-${job.requestId}`;
-      const cordoned = job.repo && state.cordonedRepos.get(job.repo);
+      const cordoned = state.cordonedFor(job);
       if (cordoned) throw new MachineCordoned(cordoned);
       const { models } = workers;
       if (!(await models()).some((model) => model.id === job.model)) {

@@ -108,8 +108,6 @@
   "machines": [
     "calls/tool-context",
     "db/cordons",
-    "db/machines",
-    "db/sign-ins",
     "packages/t3-code",
     "queue/look"
   ],

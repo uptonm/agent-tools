@@ -445,9 +445,8 @@ export async function endPauses(userId: string, plan: string, now: Date) {
 
 /**
  * Which place a run that waits for a worker has, from 1: after all that have
- * one, and in line with those that wait. A reader goes before a task there,
- * because what it reads is finished otherwise. Asked right before each start:
- * with more workers than the owner set, it waits.
+ * one, then starts that may already have been sent, then unadmitted waits.
+ * Readers go first among waits of the same kind. Checked right before start.
  */
 export async function placeOf(
   { userId, id }: Pick<Run, "userId" | "id">,
@@ -465,11 +464,11 @@ export async function placeOf(
             eq(runs.state, "waits"),
             or(
               isNotNull(runs.startEnvironment),
-              and(
-                or(isNull(runs.cordonedMachines), eq(runs.id, id)),
-                sql`(${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <= (select reads is null, created_at, id from runs where id = ${id})`,
-              ),
+              isNull(runs.cordonedMachines),
+              eq(runs.id, id),
             ),
+            sql`(${runs.startEnvironment} is null, ${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <=
+                (select start_environment is null, reads is null, created_at, id from runs where id = ${id})`,
           ),
         ),
       ),

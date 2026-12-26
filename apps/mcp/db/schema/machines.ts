@@ -25,16 +25,15 @@ export const machines = pgTable("machines", {
   isHomeConnection: boolean("is_home_connection").notNull().default(false),
 });
 
-/** Worker destinations are keyed by stable T3 Code ID. CLI sign-ins are grouped by name. */
+/** Dispatch checks the same stable environment ID that the owner selected. */
 export const machineCordons = pgTable(
   "machine_cordons",
   {
     userId: text("user_id").notNull(),
-    target: text("target").notNull(),
     name: text("name").notNull(),
-    environment: text("environment"),
+    environment: text("environment").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.target] })],
+  (table) => [primaryKey({ columns: [table.userId, table.environment] })],
 );
 
 /**
