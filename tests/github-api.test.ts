@@ -40,6 +40,7 @@ test("a Pages health check gets only its Pages right and temporary addresses sta
     "/repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}",
     "/repos/{owner}/{repo}/contents/{path}",
     "/repos/{owner}/{repo}/dependency-graph/sbom/fetch-report/{sbom_uuid}",
+    "/repos/{owner}/{repo}/hooks/{hook_id}/config",
     "/user/emails",
   ]) {
     expect(generated.api.leftOut).toContainEqual({ method: "GET", path });
@@ -53,6 +54,18 @@ test("a Pages health check gets only its Pages right and temporary addresses sta
   expect(
     callFor("/repos/{owner}/{repo}/contents/{path}", "DELETE").before,
   ).toBeUndefined();
+  expect(generated.api.leftOut).toContainEqual({
+    method: "POST",
+    path: "/repos/{owner}/{repo}/keys",
+  });
+  expect(generated.api.leftOut).toContainEqual({
+    method: "PATCH",
+    path: "/orgs/{org}",
+  });
+  const variable = callFor("/repos/{owner}/{repo}/actions/variables", "POST");
+  expect(variable.inputs).toContainEqual(
+    expect.objectContaining({ name: "value", secret: true }),
+  );
   expect(generated.api.calls.some(({ path }) => path === "/graphql")).toBe(
     false,
   );
@@ -141,6 +154,22 @@ test("GitHub API access, one right on the key, secrets and a missing group throu
     await app.resetPermissions(OWNER, id, allowed);
 
     const before = fake.given.length;
+    const foreign = await callAs(await caller(), "call_tool", {
+      name: languages.name,
+      input: { ...input, owner: "other-owner" },
+    });
+    expect(foreign.isError).toBe(true);
+    expect(foreign.text).toContain("different account");
+    expect(fake.given).toHaveLength(before);
+    expect(sends).toBe(0);
+    const members = callFor("/orgs/{org}/members");
+    const otherOrg = await callAs(await caller(), "call_tool", {
+      name: members.name,
+      input: { org: "other-owner" },
+    });
+    expect(otherOrg.isError).toBe(true);
+    expect(otherOrg.text).toContain("different account");
+    expect(fake.given).toHaveLength(before);
     const success = await callAs(await caller(), "call_tool", {
       name: languages.name,
       input,

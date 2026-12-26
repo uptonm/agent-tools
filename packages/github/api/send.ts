@@ -3,7 +3,9 @@ import type { ApiCall, ApiConnector } from "@agent-tools/internal/api";
 import { createAppClient } from "../client";
 import { appFields, fields } from "../connect";
 import saved from "./calls.json";
+import { never } from "./never";
 import rights from "./rights.json";
+import { scopeOf } from "./scope";
 
 const connectionFields = {
   installationId: {
@@ -45,11 +47,6 @@ const templateOf = (method: string, path: string) => {
   });
 };
 
-const repoOf = (path: string) => {
-  const match = path.match(/^\/repos\/([^/]+)\/([^/]+)(?:\/|$)/);
-  return match?.[2];
-};
-
 /** Only this call's right, from the list behind GitHub's docs, through createToken. */
 export function limitsOf(method: string, path: string) {
   const call = templateOf(method, path);
@@ -66,7 +63,7 @@ export function limitsOf(method: string, path: string) {
       read ? "read" : access,
     ]),
   );
-  const repo = repoOf(path);
+  const repo = scopeOf(path)?.repository;
   return {
     permissions,
     ...(repo && { repositories: [repo] }),
@@ -77,15 +74,35 @@ export const send: ApiConnector["send"] = async (request, context) => {
   if (!request.path.startsWith("/") || request.path.startsWith("//")) {
     throw new ToolError("invalid_input", "Invalid GitHub API path.");
   }
+  const scope = scopeOf(request.path);
+  if (!scope || never(request)) {
+    throw new ToolError(
+      "not_allowed",
+      "This GitHub target is not available to API tools.",
+    );
+  }
   const { installationId, ...credential } = await readFields(
     "github",
     { ...fields, ...appFields, ...connectionFields },
     context,
   );
-  const limits = limitsOf(request.method, request.path);
-  const { token } = await createAppClient(credential).createToken(
+  const app = createAppClient(credential);
+  const { account } = await app.getInstallation(installationId);
+  const login = account?.login.toLowerCase();
+  if (
+    !login ||
+    [scope.account, scope.repoOwner].some(
+      (owner) => owner && owner.toLowerCase() !== login,
+    )
+  ) {
+    throw new ToolError(
+      "not_allowed",
+      "The GitHub target belongs to a different account.",
+    );
+  }
+  const { token } = await app.createToken(
     installationId,
-    limits,
+    limitsOf(request.method, request.path),
   );
   const address = new URL(request.path, "https://api.github.com");
   address.search = request.query.toString();

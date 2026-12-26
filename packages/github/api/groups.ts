@@ -47,6 +47,11 @@ export const groups: readonly ApiGroup[] = [
     label: "Who gets into a repo",
     careful: "Changes who gets in",
   },
+  {
+    name: "github/org-access",
+    label: "Who gets into an organization",
+    careful: "Changes who gets in",
+  },
   { name: "github/new-repo", label: "Make a new repo" },
   { name: "github/repos", label: "Find and read repos" },
   {
@@ -73,9 +78,10 @@ export const groups: readonly ApiGroup[] = [
     careful: "Can cost money",
   },
   { name: "github/packages", label: "Packages" },
-  { name: "github/projects", label: "Projects" },
+  { name: "github/projects", label: "Projects and their issues" },
   { name: "github/gists", label: "Gists" },
   { name: "github/activity", label: "Stars, thumbs, notifications" },
+  { name: "github/repo-activity", label: "Repository commit activity" },
   { name: "github/account", label: "His own account" },
   { name: "github/billing", label: "Costs" },
   {
@@ -87,7 +93,24 @@ export const groups: readonly ApiGroup[] = [
   { name: "github/meta", label: "Small helpers" },
 ];
 
-export const group: ApiConfig["group"] = ({ path }) => {
+export const group: ApiConfig["group"] = ({ method, path }) => {
+  if (/^\/orgs\/[^/]+\/repos$/.test(path))
+    return method === "GET" ? "github/repos" : "github/new-repo";
+  if (
+    method !== "GET" &&
+    /^\/orgs\/[^/]+\/(?:actions|agents|codespaces|dependabot)\/(?:secrets|variables)(?:\/|$)/.test(
+      path,
+    )
+  )
+    return "github/org-access";
+  if (/\/teams\/[^/]+\/repos$/.test(path)) return "github/repos";
+  if (/\/repos\/[^/]+\/[^/]+\/(?:notifications|subscription)$/.test(path))
+    return "github/activity";
+  if (/\/repos\/[^/]+\/[^/]+\/activity$/.test(path))
+    return "github/repo-activity";
+  if (/\/stacks(?:\/|$)/.test(path)) return "github/pulls";
+  if (/\/issue-types(?:\/|$)/.test(path)) return "github/issues";
+  if (/\/planning-statuses(?:\/|$)/.test(path)) return "github/planning";
   if (
     path.startsWith("/app") ||
     path.startsWith("/applications") ||
@@ -97,6 +120,13 @@ export const group: ApiConfig["group"] = ({ path }) => {
   )
     return "github/app";
   if (
+    /\/actions\/permissions(?:\/|$)|\/code-security(?:\/|-)|\/immutable-releases(?:\/|$)|\/push-protection-bypasses(?:\/|$)/.test(
+      path,
+    ) ||
+    (method !== "GET" &&
+      /\/environments\/[^/]+(?:$|\/deployment[_-](?:branch[_-]policies|protection[_-]rules)(?:\/|$))/.test(
+        path,
+      )) ||
     path
       .split("/")
       .some((part) =>
@@ -104,6 +134,24 @@ export const group: ApiConfig["group"] = ({ path }) => {
       )
   )
     return "github/repo-rules";
+  if (
+    /^\/orgs\/[^/]+\/(?:blocks|members(?:hips)?|outside_collaborators|public_members|invitations|failed_invitations|organization-roles|private-registries|security-managers|teams)(?:\/|$)/.test(
+      path,
+    )
+  )
+    return "github/org-access";
+  if (
+    /\/repos\/[^/]+\/[^/]+(?:\/(?:collaborators|invitations|keys|teams)(?:\/|$)|\/actions\/runners\/[^/]+\/(?:labels|groups)(?:\/|$))/.test(
+      path,
+    ) ||
+    (method === "PATCH" && /^\/repos\/[^/]+\/[^/]+$/.test(path))
+  )
+    return "github/repo-access";
+  if (
+    (method === "POST" || method === "PUT") &&
+    /^\/repos\/[^/]+\/[^/]+\/pages$/.test(path)
+  )
+    return "github/repo-access";
   if (/\/(?:actions\/)?(?:secrets|variables)(?:\/|$)/.test(path))
     return "github/build-values";
   if (

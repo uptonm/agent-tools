@@ -1,4 +1,5 @@
 import type { ApiConfig, ApiRoute } from "@agent-tools/internal/api";
+import { scopeOf } from "./scope";
 
 const NEVER: readonly (ApiRoute & { readonly why: string })[] = [
   {
@@ -182,11 +183,44 @@ const temporaryDownloads = [
 ];
 
 export const never: ApiConfig["never"] = ({ method, path }) => {
+  const listed = found.get(`${method} ${path}`);
+  if (listed) return listed;
   if (method === "GET") {
     if (/^\/user(?:\/(?:emails|public_emails))?$/.test(path))
       return "mail addresses of the signed-in account";
     if (temporaryDownloads.some((pattern) => pattern.test(path)))
       return "can return a temporary download address";
+    if (/\/(?:events|received_events)(?:\/|$)/.test(path))
+      return "a feed mixes issue, pull request and repository content in one answer";
+    if (/^\/orgs\/[^/]+\/insights\/api\/[^/]+\/[^/]+\/[^/]+$/.test(path))
+      return "the request selects an actor that the installation does not identify";
   }
-  return found.get(`${method} ${path}`);
+  if (/\/(?:hooks|deploy-hooks)(?:\/|$)/.test(path))
+    return "webhook addresses, signing secrets and delivered payloads";
+  if (
+    /\/(?:installation|installations)(?:\/|$)/.test(path) &&
+    path !== "/installation/repositories"
+  )
+    return "an installation or the App Agent Tools uses to sign in";
+  if (
+    /\/(?:registration-token|remove-token|generate-jitconfig|exports?)(?:\/|$)/.test(
+      path,
+    )
+  )
+    return "issues an enrollment credential or exports data outside the tool";
+  if (method === "POST" && /\/repos\/[^/]+\/[^/]+\/keys$/.test(path))
+    return "registers a deploy key with independent repository access";
+  if (
+    /\/(?:saml|scim|sso|personal-access-tokens|personal-access-token-requests|transfer)(?:\/|$)/.test(
+      path,
+    ) ||
+    (method !== "GET" && /\/actions\/oidc(?:\/|$)/.test(path)) ||
+    (method === "PATCH" && /^\/(?:orgs\/[^/]+|repos\/[^/]+\/[^/]+)$/.test(path))
+  )
+    return "can change sign-in or credentials for an account";
+  if (method === "POST" && /\/(?:forks|generate)$/.test(path))
+    return "can create a repository in another account that the connection does not prove";
+  if (!scopeOf(path))
+    return "the connected installation does not prove who owns this target";
+  return undefined;
 };
