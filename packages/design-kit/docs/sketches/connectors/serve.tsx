@@ -242,13 +242,20 @@ const calls = [
   { name: "Reviewer", tool: "Get pull request", time: "4 min ago" },
   { name: "Claude", tool: "Get repository file", time: "11 min ago" },
 ];
-const markOf: Record<string, string> = {
-  Claude: "Cl",
-  Codex: "Cx",
-  Reviewer: "Rv",
-  Release: "Rl",
-  Docs: "Do",
-  Home: "Ho",
+const roleIcons: Record<string, string> = {
+  Reviewer: "shield",
+  Release: "package",
+  Docs: "file",
+  Home: "home",
+};
+const callsToday: Record<string, number> = {
+  linear: 48,
+  google: 19,
+  vercel: 12,
+  "t3-code": 36,
+  spotify: 0,
+  cloudflare: 8,
+  discord: 3,
 };
 const verifiedGrants: Record<string, number> = {
   linear: 2,
@@ -266,7 +273,16 @@ function AgentMarks({ names }: { names: readonly string[] }) {
     <span className="marks" role="img" aria-label={names.join(", ")}>
       {names.map((name) => (
         <span key={name} title={name} data-agent={name}>
-          {markOf[name]}
+          {name === "Claude" || name === "Codex" ? (
+            <img
+              src={`/harnesses/${name.toLowerCase()}.svg`}
+              alt=""
+              width="13"
+              height="13"
+            />
+          ) : (
+            <Icon name={roleIcons[name] ?? "bot"} size={12} />
+          )}
         </span>
       ))}
     </span>
@@ -281,11 +297,12 @@ function Coverage({ total, missing = 0 }: { total: number; missing?: number }) {
       role="img"
       aria-label={`${granted} of ${total} required grants verified`}
     >
-      <span className="ticks" aria-hidden="true">
-        {Array.from({ length: total }, (_, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: fixed, positional grant marks
-          <i key={index} data-missing={index >= granted} />
-        ))}
+      <span
+        className="grant-meter"
+        aria-hidden="true"
+        data-missing={missing > 0}
+      >
+        <i style={{ width: `${(granted / total) * 100}%` }} />
       </span>
       <span aria-hidden="true">
         {granted}/{total}
@@ -307,10 +324,10 @@ function Row({ entry }: { entry: Connection }) {
         <a className="row-link" href={`/connectors/${entry.service}`}>
           {entry.label}
         </a>
+        <span className="account">
+          {entry.account === "—" ? "" : entry.account}
+        </span>
       </div>
-      <span className="account">
-        {entry.account === "—" ? "" : entry.account}
-      </span>
       <span className="agent-access">
         {entry.queueOnly ? (
           "Queue only"
@@ -329,6 +346,7 @@ function Row({ entry }: { entry: Connection }) {
           "Unchecked"
         )}
       </span>
+      <span className="call-count">{callsToday[entry.service] ?? "—"}</span>
       <span className="last-used">{entry.lastUsed ?? "—"}</span>
       <span className="row-arrow">
         <Icon name="chevron-right" size={13} />
@@ -354,16 +372,33 @@ function HealthStrip() {
           <i className="health-key home-key" />
           {local.length} waiting on Home Connection
         </span>
+        <span className="checked">Checked just now</span>
       </div>
-      <div className="health-track" aria-hidden="true">
+      <nav className="health-track" aria-label="Connector status by service">
         {[
           ...working,
           ...hosted.filter((entry) => entry.state === "reauthorize"),
           ...local,
-        ].map((entry) => (
-          <span key={entry.service} data-state={entry.state} />
-        ))}
-      </div>
+        ].map((entry) => {
+          const state =
+            entry.state === "working"
+              ? "Working"
+              : entry.state === "waiting"
+                ? "Waiting on Home Connection"
+                : "Needs reauthorization";
+          const label = `${entry.label} · ${state}`;
+          return (
+            <a
+              key={entry.service}
+              data-state={entry.state}
+              href={`/connectors/${entry.service}`}
+              title={label}
+            >
+              <span className="sr-only">{label}</span>
+            </a>
+          );
+        })}
+      </nav>
     </section>
   );
 }
@@ -371,10 +406,6 @@ function HealthStrip() {
 function ConnectorList() {
   return (
     <main className="content" aria-label="Connected services">
-      <div className="connector-search">
-        <SearchField placeholder="Search connectors" kbd="/" />
-        <span className="sr-only" role="status" id="search-status" />
-      </div>
       <section
         className="attention"
         data-search-group
@@ -418,42 +449,53 @@ function ConnectorList() {
               </footer>
             </article>
           )}
-          <article className="incident home" data-search-group>
+          <article
+            className="incident home"
+            data-search={`Home Connection ${local.map(searchable).join(" ")}`}
+          >
             <header>
               <span className="home-mark">
                 <Icon name="home" size={18} />
               </span>
               <div>
-                <h2>Home Connection</h2>
+                <h2>
+                  <a className="incident-link" href="/home-connection">
+                    Home Connection
+                  </a>
+                </h2>
                 <p>Offline · last seen 25 min ago</p>
               </div>
             </header>
-            <details>
-              <summary>
-                <strong>6 connectors waiting</strong>
-                <span className="home-logos">
-                  {local.slice(0, 3).map((entry) => (
-                    <Logo key={entry.service} entry={entry} size={18} />
-                  ))}
-                  <span>+3</span>
-                </span>
-                <Icon name="chevron-down" size={14} />
-              </summary>
-              <ul className="rows local-rows">
+            <div className="home-waiting">
+              <strong>6 connectors waiting</strong>
+              <span
+                className="home-logos"
+                role="img"
+                aria-label={local.map(({ label }) => label).join(", ")}
+              >
                 {local.map((entry) => (
-                  <Row key={entry.service} entry={entry} />
+                  <span key={entry.service} title={entry.label}>
+                    <Logo entry={entry} size={19} />
+                  </span>
                 ))}
-              </ul>
-            </details>
+              </span>
+            </div>
             <footer>
               <Button href="/home-connection" size="sm">
-                Fix connection
+                View connection
+                <Icon name="chevron-right" size={12} />
               </Button>
             </footer>
           </article>
         </div>
       </section>
-      <HealthStrip />
+      <div className="overview">
+        <HealthStrip />
+        <div className="connector-search">
+          <SearchField placeholder="Search connectors" kbd="/" />
+          <span className="sr-only" role="status" id="search-status" />
+        </div>
+      </div>
       <p className="no-results" hidden>
         No connectors match your search.
       </p>
@@ -468,13 +510,106 @@ function ConnectorList() {
         </header>
         <div className="column-head desktop-only" aria-hidden="true">
           <span>Connector</span>
-          <span>Account</span>
           <span>Who can use it</span>
           <span>Required grants</span>
-          <span>Last used</span>
+          <span>Calls today</span>
+          <span>Last success</span>
         </div>
         <ul className="rows">
           {working.map((entry) => (
+            <Row key={entry.service} entry={entry} />
+          ))}
+        </ul>
+      </section>
+      <RecentActivity />
+    </main>
+  );
+}
+
+const activity = [
+  {
+    service: "github",
+    label: "GitHub",
+    event: "Run a workflow",
+    actor: "Release",
+    state: "Actions grant missing",
+    time: "1 min ago",
+    tone: "reauthorize",
+  },
+  {
+    service: "linear",
+    label: "Linear",
+    event: "List issues",
+    actor: "Claude",
+    state: "Succeeded",
+    time: "2 min ago",
+    tone: "normal",
+  },
+  {
+    service: "github",
+    label: "GitHub",
+    event: "List deployments",
+    actor: "Codex",
+    state: "Deployments grant missing",
+    time: "3 min ago",
+    tone: "reauthorize",
+  },
+  {
+    service: "assistant",
+    label: "Home Assistant",
+    event: "Get device state",
+    actor: "Home",
+    state: "Home Connection offline",
+    time: "5 min ago",
+    tone: "waiting",
+  },
+];
+
+function RecentActivity() {
+  return (
+    <section className="detail-card recent" aria-labelledby="recent-title">
+      <header className="section-heading">
+        <h2 id="recent-title">Recent connector activity</h2>
+        <a href="/activity">
+          View activity <Icon name="chevron-right" size={12} />
+        </a>
+      </header>
+      <ol className="activity-rows">
+        {activity.map((item) => (
+          <li key={item.event} data-tone={item.tone}>
+            <span className="activity-source">
+              <AgentMarks names={[item.actor]} />
+              <a href={`/connectors/${item.service}`}>{item.label}</a>
+            </span>
+            <span>{item.event}</span>
+            <span className="activity-state">{item.state}</span>
+            <time>{item.time}</time>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function HomeDetail() {
+  return (
+    <main className="content detail">
+      <header className="detail-title">
+        <span className="home-mark">
+          <Icon name="home" size={18} />
+        </span>
+        <div>
+          <h1>Home Connection</h1>
+          <p>Offline · last seen 25 min ago</p>
+        </div>
+      </header>
+      <section className="detail-card">
+        <header className="section-heading">
+          <h2>Waiting on this connection</h2>
+          <span>{local.length} local connectors</span>
+        </header>
+        <ul className="rows local-rows">
+          {local.map((entry) => (
             <Row key={entry.service} entry={entry} />
           ))}
         </ul>
@@ -589,18 +724,22 @@ function ConnectorDetail({
           <div className="agent-impact">
             {hasImpact && (
               <div className="affected">
+                <h3>Blocked by missing grants</h3>
                 {affected.map((agent) => (
                   <div key={agent.name}>
-                    <AgentMarks names={[agent.name]} />
+                    <span className="blocked-mark">
+                      <AgentMarks names={[agent.name]} />
+                    </span>
                     <span>
                       <strong>{agent.name}</strong>
-                      <small>Blocked · {agent.blocked}</small>
+                      <small>{agent.blocked}</small>
                     </span>
                   </div>
                 ))}
               </div>
             )}
             <div className="other-agents">
+              {hasImpact && <h3>Unaffected</h3>}
               {(hasImpact ? unaffected : entry.agents).map((name) => (
                 <span key={name}>
                   <AgentMarks names={[name]} />
@@ -634,6 +773,12 @@ function ConnectorDetail({
                 <dd>GitHub App</dd>
               </div>
             )}
+            {hasImpact && (
+              <div>
+                <dt>Connected</dt>
+                <dd>Dec 4, 2026</dd>
+              </div>
+            )}
             {entry.lastUsed && !disconnected && (
               <div>
                 <dt>Last success</dt>
@@ -662,9 +807,11 @@ function ConnectorDetail({
 function Sketch({
   entry,
   disconnected,
+  home,
 }: {
   entry?: Connection;
   disconnected: boolean;
+  home: boolean;
 }) {
   return (
     <div className="sketch">
@@ -697,13 +844,15 @@ function Sketch({
           />
         }
         header={
-          entry ? (
+          entry || home ? (
             <PageHeader
               breadcrumb={
                 <nav className="crumbs" aria-label="Breadcrumb">
                   <a href="/connectors">Connectors</a>
                   <Icon name="chevron-right" size={12} />
-                  <span aria-current="page">{entry.label}</span>
+                  <span aria-current="page">
+                    {entry?.label ?? "Home Connection"}
+                  </span>
                 </nav>
               }
             />
@@ -719,7 +868,9 @@ function Sketch({
           )
         }
       >
-        {entry ? (
+        {home ? (
+          <HomeDetail />
+        ) : entry ? (
           <ConnectorDetail entry={entry} disconnected={disconnected} />
         ) : (
           <ConnectorList />
@@ -749,7 +900,11 @@ const { renderToStaticMarkup } = fromApp("react-dom/server") as {
   renderToStaticMarkup: (element: ReactNode) => string;
 };
 
-const page = (entry?: Connection, disconnected = false) => `<!doctype html>
+const page = (
+  entry?: Connection,
+  disconnected = false,
+  home = false,
+) => `<!doctype html>
 <html lang="en" data-theme="dark">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -757,8 +912,8 @@ const page = (entry?: Connection, disconnected = false) => `<!doctype html>
 <link rel="stylesheet" href="/kit.css">
 <link rel="stylesheet" href="/base.css">
 <link rel="stylesheet" href="/sketch.css">
-${renderToStaticMarkup(<Sketch entry={entry} disconnected={disconnected} />)}
-${entry ? "" : '<script src="/search.js" defer></script>'}
+${renderToStaticMarkup(<Sketch entry={entry} disconnected={disconnected} home={home} />)}
+${entry || home ? "" : '<script src="/search.js" defer></script>'}
 </html>`;
 
 const kit = new URL("../../../built/", import.meta.url);
@@ -768,6 +923,8 @@ const assets = new Map([
   ["/sketch.css", new URL("sketch.css", import.meta.url)],
   ["/search.js", new URL("search.js", import.meta.url)],
   ["/agent-tools.svg", new URL("app/icon.svg", app)],
+  ["/harnesses/claude.svg", new URL("harnesses/claude.svg", import.meta.url)],
+  ["/harnesses/codex.svg", new URL("harnesses/codex.svg", import.meta.url)],
   ...[...hosted, ...local].map(({ service }): [string, URL] => [
     `/logos/${service}.svg`,
     new URL(`public/logos/${service}.svg`, app),
@@ -782,8 +939,9 @@ const server = Bun.serve({
     const entry = [...hosted, ...local].find(
       (one) => pathname === `/connectors/${one.service}`,
     );
-    if (pathname === "/" || pathname === "/connectors" || entry)
-      return new Response(page(entry, searchParams.has("disconnected")), {
+    const home = pathname === "/home-connection";
+    if (pathname === "/" || pathname === "/connectors" || entry || home)
+      return new Response(page(entry, searchParams.has("disconnected"), home), {
         headers: { "content-type": "text/html; charset=utf-8" },
       });
     const asset =

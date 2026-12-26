@@ -162,33 +162,35 @@ body {
   color: var(--signal);
   background: var(--bg-base);
 }
-.home details {
-  border-block: var(--hairline) solid var(--border-panel);
+.home {
+  position: relative;
 }
-.home summary {
+.incident-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.home footer .ls-btn {
+  position: relative;
+}
+.home-waiting {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
-  padding-block: var(--space-8);
-  cursor: pointer;
+  min-height: 36px;
+  padding-block: var(--space-4);
+  border-block: var(--hairline) solid var(--border-panel);
   font: var(--text-caption);
 }
-.home summary::-webkit-details-marker {
-  display: none;
-}
-.home details[open] summary > .ls-icon {
-  transform: rotate(180deg);
-}
 .home-logos {
-  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-  margin-left: auto;
-  color: var(--text-muted);
 }
-.local-rows {
-  border-top: var(--hairline) solid var(--border-panel);
+.home-logos > span {
+  position: relative;
+  display: inline-flex;
 }
 .missing {
   display: flex;
@@ -224,12 +226,17 @@ body {
   font: var(--text-caption);
 }
 
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 238px);
+  align-items: center;
+  gap: var(--space-12);
+  padding-block: var(--space-8);
+  border-block: var(--hairline) solid var(--border-panel);
+}
 .health {
   display: grid;
   gap: var(--space-8);
-  padding: var(--space-8) var(--space-12);
-  border-block: var(--hairline) solid var(--border-panel);
-  background: var(--bg-base);
 }
 .health-numbers {
   display: flex;
@@ -257,11 +264,18 @@ body {
   grid-template-columns: repeat(14, minmax(0, 1fr));
   gap: 3px;
 }
-.health-track > span {
+.health-track > a {
   display: block;
-  height: 5px;
+  height: 6px;
   background: var(--success);
   border-radius: 1px;
+}
+.health-track > a:where(:hover) {
+  outline: 1px solid var(--text);
+  outline-offset: 2px;
+}
+.checked {
+  margin-left: auto;
 }
 .health-track > [data-state="reauthorize"] {
   background: var(--danger);
@@ -336,61 +350,122 @@ body {
   outline: 1px solid var(--focus);
   outline-offset: -2px;
 }
-.local-rows .connection {
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.6fr) 14px;
-  padding-inline: 0;
-}
-.local-rows .account,
-.local-rows .row-coverage {
+.local-rows .call-count {
   display: none;
+}
+.local-rows .connection {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(
+      0,
+      0.7fr
+    ) 14px;
+}
+.row-name {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: var(--space-8);
+  row-gap: 0;
+}
+.row-name > .logo {
+  grid-row: span 2;
+}
+.row-name > .account {
+  grid-column: 2;
+  font: var(--text-micro);
 }
 .coverage {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-6);
   color: var(--text-muted);
-  font: var(--text-micro);
+  font: var(--text-caption);
   white-space: nowrap;
 }
-.ticks,
+.grant-meter {
+  width: 56px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.grant-meter[data-missing="true"] {
+  background: color-mix(in srgb, var(--danger) 34%, var(--bg-panel));
+}
+.grant-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--success) 72%, var(--bg-panel));
+}
 .marks {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 3px;
-}
-.ticks > i {
-  width: 7px;
-  height: 10px;
-  border-radius: 1px;
-  background: color-mix(in srgb, var(--success) 66%, var(--bg-panel));
-}
-.ticks > i[data-missing="true"] {
-  background: transparent;
-  border: 1px solid var(--danger);
+  padding-right: 2px;
 }
 .marks > span {
-  --mark: var(--info);
-  width: 21px;
-  height: 19px;
+  position: relative;
   display: inline-grid;
   place-items: center;
-  border-radius: var(--radius-4);
-  border: var(--hairline) solid color-mix(in srgb, var(--mark) 28%, transparent);
-  background: color-mix(in srgb, var(--mark) 10%, var(--bg-panel));
-  color: var(--mark);
-  font: var(--text-micro);
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--bg-overlay);
+  color: var(--text-muted);
 }
-.marks > span[data-agent="Codex"],
-.marks > span[data-agent="Home"] {
-  --mark: var(--teal);
+.marks > :where(span) + span {
+  margin-left: -4px;
 }
-.marks > span[data-agent="Reviewer"],
-.marks > span[data-agent="Docs"] {
-  --mark: var(--violet);
+.marks > span:where(:hover) {
+  z-index: 1;
 }
-.marks > span[data-agent="Release"] {
-  --mark: var(--warning);
+.marks img {
+  filter: grayscale(1) brightness(1.65);
+}
+:where(.incident-impact) .marks > span,
+:where(.blocked-mark) .marks > span {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.activity-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.activity-rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(
+      70px,
+      0.5fr
+    );
+  align-items: center;
+  gap: var(--space-8);
+  padding: 3px var(--space-12);
+  border-top: var(--hairline) solid var(--border-panel);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+.activity-source,
+.recent :where(header) a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.activity-rows time {
+  text-align: right;
+}
+.activity-rows a,
+.recent :where(header) a {
+  color: var(--text-strong);
+  text-decoration: none;
+}
+.activity-rows a:where(:hover),
+.recent :where(header) a:where(:hover) {
+  text-decoration: underline;
+}
+.activity-rows [data-tone="reauthorize"] .activity-state {
+  color: var(--danger);
+}
+.activity-rows [data-tone="waiting"] .activity-state {
+  color: var(--warning);
 }
 
 .crumbs {
@@ -504,9 +579,15 @@ body {
 }
 .affected,
 .other-agents {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8) var(--space-16);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+  align-content: start;
+  font: var(--text-caption);
+}
+.affected h3,
+.other-agents h3 {
+  grid-column: 1 / -1;
   color: var(--text-muted);
   font: var(--text-caption);
 }
@@ -518,7 +599,7 @@ body {
 }
 .affected small {
   display: block;
-  color: var(--danger);
+  color: var(--text-muted);
   font: var(--text-micro);
 }
 .account-facts,
@@ -596,21 +677,28 @@ body {
   }
   .connection,
   .local-rows .connection {
-    grid-template-areas: "name account account arrow" "agents coverage time arrow";
+    grid-template-areas: "name name name arrow" "agents coverage time arrow";
     grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 0.7fr) 12px;
     gap: 3px var(--space-4);
-    min-height: 54px;
+    min-height: 46px;
   }
   .row-name {
     grid-area: name;
+    grid-template-columns: 24px auto minmax(0, 1fr);
   }
-  .account {
-    grid-area: account;
+  .row-name > .logo {
+    grid-row: auto;
+  }
+  .row-name > .account {
+    grid-column: 3;
     text-align: right;
+  }
+  .call-count {
+    display: none;
   }
   .agent-access {
     grid-area: agents;
-    padding-left: 32px;
+    padding-left: 30px;
   }
   .row-coverage {
     grid-area: coverage;
@@ -623,13 +711,37 @@ body {
   .row-arrow {
     grid-area: arrow;
   }
-  .local-rows .connection {
-    grid-template-areas: "name name name arrow" "agents agents time arrow";
-  }
+
   .marks > span {
-    width: 18px;
-    height: 17px;
+    width: 19px;
+    height: 19px;
   }
+  .grant-meter {
+    width: 38px;
+  }
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+  .checked {
+    margin-left: 0;
+  }
+  .activity-rows > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "source time" "event state";
+    gap: 2px var(--space-8);
+  }
+  .activity-source {
+    grid-area: source;
+  }
+  .activity-state {
+    grid-area: state;
+    text-align: right;
+  }
+  .activity-rows time {
+    grid-area: time;
+  }
+
   .detail-title {
     column-gap: var(--space-8);
   }
