@@ -104,11 +104,25 @@ test("signs around an address say where it ends", () => {
     `<${address}>`,
     `See \`${address}\`.`,
     `[Get it](<${address}>)`,
+    `[Get it](${address}).`,
+    `[Get it](${address} "Title")`,
+    `<${address}>now`,
+    `(${address})`,
+    `[${address}]`,
+    `"${address}"`,
+    `'${address}', and more`,
+    `“${address}”`,
+    `«${address}»`,
+    `**${address}**`,
   ]) {
     expect(written(text)).toEqual([address]);
     expect(goesTo(text)).toEqual([address]);
   }
   expect(ask(address)).toContain(`<p>${address}</p>`);
+  expect(written(`'${address}','https://example.org/it's'`)).toEqual([
+    address,
+    "https://example.org/it's",
+  ]);
   // Without them, it's the end of a sentence.
   expect(written(`Get ${address}`)).toEqual([address.slice(0, -1)]);
 });
@@ -134,6 +148,9 @@ test("everything else stays text", () => {
     "git-https://example.com/a git.https://example.com/a",
     "a1+b-c.https://example.com",
     "ftp://example.com/mirror/https://example.org/manual",
+    "<ftp://example.com/https://example.org> (ftp://example.com/https://example.org)",
+    'ftp://example.com/"https://example.org" ftp://example.com/<https://example.org>',
+    "ftp://exa)mple.com/https://example.org FTP://example.com/'https://example.org'",
     "javascript:open('https://example.com') data:text/html,https://example.com",
     'javascript:open("https://example.com") data:text/html,<a>https://example.com',
     "view-source:https://example.com blob:https://example.com/a",
