@@ -1,41 +1,102 @@
+import { Icon } from "@agent-tools/design-kit";
 import {
   type Provider,
   ProviderMark,
-  providerOf,
   providers,
 } from "../../../design/worker-provider";
-import type { Plan } from "./limits";
 import styles from "./page.module.css";
+import { type UsageSelection, usageHref } from "./selection";
+import {
+  dollars,
+  processed,
+  providerTotals,
+  type Snapshot,
+  share,
+  sum,
+  tokens,
+} from "./totals";
 
-export function Providers({ plans }: { plans: Plan[] }) {
+export function Providers({
+  snapshot,
+  selection,
+}: {
+  snapshot?: Snapshot;
+  selection: UsageSelection;
+}) {
+  const reported = snapshot ? providerTotals(snapshot) : [];
+  const totalCost = snapshot ? sum(snapshot.rows).costUsd : 0;
   const all = new Map<string, Provider>(
-    providers.map((brand) => [brand.id, brand]),
+    [...reported.map(({ provider }) => provider), ...providers].map((brand) => [
+      brand.id,
+      brand,
+    ]),
   );
-  const withWindows = new Set<string>();
-  for (const { provider, windows } of plans) {
-    const brand = providerOf(provider);
-    all.set(brand.id, brand);
-    if (windows.length > 0) withWindows.add(brand.id);
-  }
+  const totals = new Map<string, (typeof reported)[number]>(
+    reported.map((entry) => [entry.provider.id, entry]),
+  );
   return (
     <section className={styles.providers} aria-labelledby="usage-providers">
       <header className={styles.railHeader}>
         <h2 id="usage-providers">Providers</h2>
+        {snapshot && (
+          <span className={styles.muted}>{reported.length} reporting</span>
+        )}
       </header>
       <ul className={styles.rows}>
-        {[...all.values()].map((provider) => (
-          <li className={styles.providerRow} key={provider.id}>
-            <ProviderMark provider={provider} />
-            <div>
-              <strong>{provider.name}</strong>
-              <span className={styles.muted}>
-                {withWindows.has(provider.id)
-                  ? "Plan limits reported"
-                  : "No plan limits reported"}
+        {[...all.values()].map((provider) => {
+          const entry = totals.get(provider.id);
+          const cost = entry?.total;
+          const priced =
+            cost && (cost.costUsd > 0 || cost.records > cost.unpricedRecords);
+          const info = (
+            <>
+              <span
+                className={styles.dot}
+                style={
+                  entry ? { background: `var(--${provider.color})` } : undefined
+                }
+              />
+              <ProviderMark provider={provider} />
+              <span className={styles.providerInfo}>
+                <strong>{provider.name}</strong>
+                <span className={styles.muted}>
+                  {entry?.sessions === undefined
+                    ? snapshot
+                      ? "No session count reported"
+                      : "Usage history unavailable"
+                    : `${entry.sessions.toLocaleString("en-US")} sessions`}
+                </span>
               </span>
-            </div>
-          </li>
-        ))}
+            </>
+          );
+          return (
+            <li key={provider.id}>
+              {entry ? (
+                <a
+                  className={styles.providerRow}
+                  href={usageHref({
+                    days: selection.days,
+                    provider: provider.id,
+                  })}
+                >
+                  {info}
+                  <span className={styles.providerValues}>
+                    <strong>{priced ? dollars(cost.costUsd) : "—"}</strong>
+                    <span className={styles.muted}>
+                      {priced && `${share(cost.costUsd, totalCost)} · `}
+                      {cost?.records
+                        ? `${tokens(processed(cost))} tokens`
+                        : "No records reported"}
+                    </span>
+                  </span>
+                  <Icon name="chevron-right" size={12} />
+                </a>
+              ) : (
+                <div className={styles.providerRow}>{info}</div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
