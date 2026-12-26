@@ -710,6 +710,28 @@ export async function stopUnsentReader(
   return reader !== undefined;
 }
 
+/** Ends only the reservation that the obsolete reader's thread lookup checked. */
+export async function stopReservedReader(saved: Run, now: Date) {
+  const [reader] = await db()
+    .update(runs)
+    .set({ state: "stopped", endedAt: now, pendingLaunches: 0 })
+    .where(
+      and(
+        eq(runs.userId, saved.userId),
+        eq(runs.id, saved.id),
+        eq(runs.state, "waits"),
+        isNull(runs.endedAt),
+        saved.startAdmittedAt === null
+          ? isNull(runs.startAdmittedAt)
+          : eq(runs.startAdmittedAt, saved.startAdmittedAt),
+        sql`${runs.startEnvironment} is not distinct from ${saved.startEnvironment}::text`,
+        sql`${runs.pendingLaunches} is not distinct from ${saved.pendingLaunches}::integer`,
+      ),
+    )
+    .returning({ id: runs.id });
+  return reader !== undefined;
+}
+
 /**
  * The owners with a run that has a worker, or waits for one, for a reader,
  * for its merge, for the main branch or for a revert. And those with a run

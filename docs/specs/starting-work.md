@@ -31,9 +31,9 @@ A linked machine that can start workers keeps its cordon while it's offline. The
 
 A cordon waits for launches and messages already being sent to that destination. Other destinations can still start work. A start already sent can be found on its original machine while it is cordoned.
 
-A worker's thread identifies its destination, so a reply to that worker waits for the cordon even if the machine is offline. A pull request conflict retires any unsent reader and frees its place while the author waits. A temporary refusal from an eligible destination keeps the same try available for retry.
+A worker's thread identifies its destination, so the reply waits until the cordon is lifted and the linked machine is reachable. A pull request conflict retires any unsent reader and frees its place while the author waits. A temporary refusal from an eligible destination keeps the same try available for retry.
 
-An unreachable linked worker or a temporarily unavailable model can leave a try waiting after a cordon is lifted. When nothing may have been sent, the try gives its place to other work, and Tasks shows that it waits to retry. If a conflict or a new head makes a reader obsolete after its launch reply was lost, the queue looks for its original thread and stops it if it is still running. If the lookup finds no thread once the reader is more than five minutes old, its place is free.
+An unreachable linked worker or a temporarily unavailable model can leave a try waiting after a cordon is lifted. When nothing may have been sent, the try gives its place to other work, and Tasks shows that it waits to retry. If a conflict or a new head makes a reader obsolete after its launch reply was lost, the queue looks for its original thread and stops it if it is still running. An empty lookup can free the place more than five minutes after the latest launch admission, if that reservation is still current. For an older record without an admission time, the queue uses the reader's creation time.
 
 Build now, Spike now and Research now are planned controls. They must check the same cordon when they dispatch. Agent Tools scheduled and event dispatch is pending in [UPT-403](https://linear.app/uptonm/issue/UPT-403), and T3 Code's own scheduler is pending in [UPT-404](https://linear.app/uptonm/issue/UPT-404).
 

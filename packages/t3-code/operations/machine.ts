@@ -26,6 +26,7 @@ export interface WorkerMachine {
 }
 
 export interface LinkedMachine extends WorkerMachine {
+  readonly reachable: boolean;
   readonly launchLevel: Level | undefined;
   readonly canLaunchWhenReachable: boolean;
 }
@@ -40,6 +41,7 @@ export async function linkedMachines(
     return {
       id: environmentId,
       name: label,
+      reachable: status === "reachable",
       launchLevel: status === "reachable" ? level : undefined,
       canLaunchWhenReachable: level !== undefined,
     };

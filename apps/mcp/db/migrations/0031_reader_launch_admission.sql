@@ -1,0 +1,1 @@
+ALTER TABLE "runs" ADD COLUMN "start_admitted_at" timestamp with time zone;

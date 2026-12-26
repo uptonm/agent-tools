@@ -110,6 +110,8 @@ export const runs = pgTable(
     startEnvironment: text("start_environment"),
     /** Admitted launches without a definite refusal. Null for runs from before reservations. */
     pendingLaunches: integer("pending_launches"),
+    /** The latest admission time, also used to recognize a reservation after a thread lookup. */
+    startAdmittedAt: time("start_admitted_at"),
     /** Destinations that blocked the last launch. An unsent start gives up its worker place. */
     cordonedMachines: text("cordoned_machines").array(),
     /** A temporary refusal left the run unsent and its worker place free. */

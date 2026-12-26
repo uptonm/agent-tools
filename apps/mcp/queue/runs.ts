@@ -9,6 +9,7 @@ import {
   type RunChange,
   type RunState,
   stopping,
+  stopReservedReader,
   stopUnsentReader,
   type Transaction,
   takeBack,
@@ -199,15 +200,14 @@ export async function retireWaitingReader(
   if (found) {
     const { state } = await workers.look(found);
     if (state === "works" || state === "asks") await workers.stop(found);
-  } else if (now.getTime() - saved.createdAt.getTime() <= LOOK_MS) {
+  } else if (
+    now.getTime() - (saved.startAdmittedAt ?? saved.createdAt).getTime() <=
+    LOOK_MS
+  ) {
     // A launch can still be arriving. Give its thread time to appear.
     return false;
   }
-  return changeRun(run, ["waits"], {
-    state: "stopped",
-    endedAt: now,
-    pendingLaunches: 0,
-  });
+  return stopReservedReader(saved, now);
 }
 
 /**

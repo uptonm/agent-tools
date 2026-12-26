@@ -76,7 +76,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
     const client = await connect(context);
     // Run IDs that predate routing already contain the primary environment ID.
     const target = routing && machine ? atEnvironment(client, machine) : client;
-    return { machine, thread, target };
+    return { client, machine, thread, target };
   }
 
   return {
@@ -154,7 +154,6 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       const cordoned = new Set<string>();
       let primaryRefusal: CannotStartHere | MachineCordoned;
       let unavailable: ToolError | undefined;
-      let discoveryError: ToolError | undefined;
       try {
         if (await routing.isCordoned(primary))
           throw new MachineCordoned([primary.name]);
@@ -168,6 +167,8 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
           throw error;
         primaryRefusal = error;
         if (error instanceof MachineCordoned) cordoned.add(primary.name);
+        else if (error.code === "upstream" || error instanceof ConstrainedModel)
+          unavailable = error;
       }
       const peers = await peersOf(client, primary).catch((error) => {
         if (
@@ -175,7 +176,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
           (error instanceof Refused && error.code === "not_allowed")
         )
           return [];
-        discoveryError = new ToolError(
+        unavailable ??= new ToolError(
           "upstream",
           "T3 Code couldn't list its linked machines. The queue will check again.",
         );
@@ -225,9 +226,6 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       }
       if (cordoned.size > 0) throw new MachineCordoned([...cordoned]);
       if (unavailable) throw new StartDeferred(unavailable.message);
-      if (discoveryError) throw discoveryError;
-      if (primaryRefusal.code === "upstream")
-        throw new StartDeferred(primaryRefusal.message);
       throw primaryRefusal;
     },
     async findStart({
@@ -249,8 +247,18 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       return { ...now, link: threadLink(machine, thread) };
     },
     async write(run: string, text: string) {
-      const { machine, thread, target } = await forRun(run);
-      const send = () => sendMessage(target, thread, text);
+      const { client, machine, thread, target } = await forRun(run);
+      const send = async () => {
+        if (routing && machine) {
+          const links = await linkedMachines(client).catch(() => []);
+          if (links.some(({ id, reachable }) => id === machine && !reachable))
+            throw new ToolError(
+              "upstream",
+              "The worker's machine is unreachable.",
+            );
+        }
+        return sendMessage(target, thread, text);
+      };
       if (context.dispatchOnMachine) {
         // A saved destination can be cordoned while it is unreachable.
         const destination =

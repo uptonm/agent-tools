@@ -137,6 +137,7 @@ export function admitStart(
       .set({
         startEnvironment: machine.id,
         pendingLaunches: sql`coalesce(${runs.pendingLaunches}, 1) + 1`,
+        startAdmittedAt: sql`greatest(date_trunc('milliseconds', clock_timestamp()), ${runs.startAdmittedAt} + interval '1 millisecond')`,
         cordonedMachines: null,
         startDeferred: false,
       })
