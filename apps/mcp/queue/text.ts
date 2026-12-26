@@ -193,7 +193,8 @@ function latestContext(original: string, available: number) {
         start >= part.length - back.length
       )
         continue;
-      const from = Math.max(0, mark - Math.floor(roomForQuestions / 2));
+      const left = Math.max(0, mark - Math.floor(roomForQuestions / 2));
+      const from = /^[\uDC00-\uDFFF]/u.test(line[left] ?? "") ? left + 1 : left;
       const excerpt = safePrefix(line.slice(from), roomForQuestions);
       questions.push(excerpt);
       roomForQuestions = Math.max(0, roomForQuestions - excerpt.length - 1);

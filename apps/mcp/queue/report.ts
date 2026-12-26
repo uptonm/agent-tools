@@ -18,6 +18,7 @@ import { ask } from "../decisions/ask";
 import type { NewDecision } from "../decisions/kind";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
+import { workersOf } from "../workers";
 import {
   hubOf,
   isIn,
@@ -79,6 +80,17 @@ export interface Report {
 const STOP =
   "The owner was asked. Stop now: their answer is written to you where you run.";
 
+/** A report accounts for the turn it came from, even if its last message arrives afterward. */
+async function reportedTurn(run: Run): Promise<Run["workerTurn"]> {
+  const worker = run.workerRun
+    ? await workersOf(run.userId)
+        .look(run.workerRun, { onlyCurrentTurn: true })
+        .catch(() => undefined)
+    : undefined;
+  const heard = worker?.turn ?? run.workerTurn?.heard;
+  return heard ? { kind: "reported", heard } : null;
+}
+
 /**
  * A worker waits for the owner's answer to a call of its own, and says which
  * request that is. Only the agent that asked can name it. The owner's CLI
@@ -114,8 +126,16 @@ async function waits(
     );
   }
   const told = answered(asked, request);
-  if (told) return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
-  const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
+  const workerTurn = await reportedTurn(run);
+  if (told) {
+    if (workerTurn) await changeRun(run, [run.state], { workerTurn }, run);
+    return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
+  }
+  const waiting = {
+    state: "asks",
+    lastWords: waitingFor(request),
+    workerTurn,
+  } as const;
   // What it asked the owner before is no question any more: it went on by itself.
   const isNoted = await changeRunWith(run, HEARD, waiting, (transaction) =>
     endQuestions(run, transaction),
@@ -137,7 +157,13 @@ async function verdict(reader: Run, said: Report & { words: string }) {
   if (said.pullRequest !== undefined) {
     throw new ToolError("invalid_input", "A reader names no pull request.");
   }
-  if (is === "question") return needsOwner(reader, words).then(() => STOP);
+  if (is === "question") {
+    await needsOwner(
+      { ...reader, workerTurn: await reportedTurn(reader) },
+      words,
+    );
+    return STOP;
+  }
   const found = { report: words, toldAt: null };
   await end(reader, is === "done" ? "done" : "failed", new Date(), found);
   lookSoon(reader.userId);
@@ -200,14 +226,13 @@ export async function report(
   }
   if (is === "question") {
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
-    await needsOwner(run, words);
+    await needsOwner({ ...run, workerTurn: await reportedTurn(run) }, words);
   } else if (is === "done" && merges) {
     // The worker reported. A later turn after a review can get its own reminder.
-    const heard = run.workerTurn?.heard;
     await changeRun(run, HEARD, {
       ...left,
       state: "read",
-      workerTurn: heard ? { kind: "reported", heard } : null,
+      workerTurn: await reportedTurn(run),
     });
   } else {
     await end(run, is === "done" ? "done" : "failed", new Date(), left);

@@ -202,7 +202,7 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
     // It ended by itself and reported nothing, or what it asked there ran out.
     if (!(await handleCompletedTurn(run, worker, now))) {
       await needsOwner(run, completedWords(worker), {
-        heard: worker.messageTruncated ? undefined : worker.messageTurn,
+        heard: worker.messageTurn,
         incomplete: worker.messageTruncated,
       });
     }

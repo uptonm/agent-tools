@@ -565,6 +565,11 @@ test("reads unanswered messages from every turn after the last handled turn", as
     lastMessage: "The checks passed.",
     link: linkTo(thread.id),
   });
+  expect(await signedIn().look(on(thread.id), { afterTurn: "run-4" })).toEqual({
+    state: "done",
+    turn: "run-4",
+    link: linkTo(thread.id),
+  });
 });
 
 test("reads legacy history from the last answer when no handled turn is saved", async () => {
@@ -612,6 +617,24 @@ test("bounds recovery reads and marks the visible part of an unfinished history"
   expect(now.lastMessage).toBe("Still working. 364");
   expect(now.earlierMessages?.at(-1)).toBe("Still working. 363");
   expect(usedFor("t3_thread_read")).toHaveLength(17);
+});
+
+test("a report can read the current turn without pulling history", async () => {
+  const workers = signedIn();
+  expect(await workers.look(on("long-1"), { onlyCurrentTurn: true })).toEqual({
+    state: "done",
+    turn: "run-1",
+    link: linkTo("long-1"),
+  });
+  expect(await workers.look(on("asks-1"), { onlyCurrentTurn: true })).toEqual({
+    state: "asks",
+    turn: "run-1",
+    link: linkTo("asks-1"),
+  });
+  expect(usedFor("t3_thread_read").map(({ input }) => input)).toEqual([
+    expect.objectContaining({ limit: 1, maxCharsPerItem: 1 }),
+    expect.objectContaining({ limit: 1, maxCharsPerItem: 1 }),
+  ]);
 });
 
 test("a null pull request list means there is no watch", async () => {

@@ -50,7 +50,7 @@ import {
   states,
 } from "./fake-linear-data";
 import { startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
-import { ENVIRONMENT } from "./fake-t3-code-data";
+import { ENVIRONMENT, type FakeThread } from "./fake-t3-code-data";
 import { pretendWorkers } from "./pretend-workers";
 import { switchAllOn, switchReposOn } from "./switch-repos-on";
 
@@ -2687,6 +2687,61 @@ test.each([
   },
 );
 
+async function withT3History(
+  worker: string,
+  verify: (
+    thread: FakeThread,
+    fake: ReturnType<typeof startFakeT3Code>,
+  ) => Promise<void>,
+) {
+  const otherServices = globalThis.fetch;
+  const fake = startFakeT3Code();
+  const t3Fetch = globalThis.fetch;
+  const t3Origin = new URL(T3_CODE_ADDRESS).origin;
+  const route = (input: string | URL | Request, init?: RequestInit) =>
+    new URL(input instanceof Request ? input.url : input).origin === t3Origin
+      ? t3Fetch(input, init)
+      : otherServices(input, init);
+  globalThis.fetch = Object.assign(route, otherServices);
+  const { look: original } = pretend.workers;
+  try {
+    const thread = fake.state.threads.find(({ id }) => id === "done-1");
+    if (!thread) throw new Error("Missing fake completed thread.");
+    thread.runs = [];
+    thread.items = [];
+    const accessToken = fake.signIn();
+    const runner = t3CodeWorkers({
+      userId: OWNER,
+      keys: { read: async () => ({ address: T3_CODE_ADDRESS, accessToken }) },
+    });
+    pretend.workers.look = (id, history) =>
+      id === worker
+        ? runner.look(`${ENVIRONMENT}/done-1`, history)
+        : original(id, history);
+    await verify(thread, fake);
+  } finally {
+    pretend.workers.look = original;
+    await fake.stop();
+  }
+}
+
+function t3Turn(
+  thread: FakeThread,
+  run: string,
+  status: "running" | "completed",
+  ...messages: string[]
+) {
+  if (thread.runs.at(-1) !== run) thread.runs.push(run);
+  thread.status = status;
+  thread.items.push(
+    ...messages.map((text) => ({
+      type: "assistant_message" as const,
+      run,
+      text,
+    })),
+  );
+}
+
 test.each([
   ["fresh request", false, true, false, false, "page"],
   ["legacy request", true, true, false, false, "page"],
@@ -2724,19 +2779,7 @@ test.each([
       legacyId = old?.id;
       expect(legacyId).toBeDefined();
     }
-    const otherServices = globalThis.fetch;
-    const fake = startFakeT3Code();
-    const t3Fetch = globalThis.fetch;
-    const t3Origin = new URL(T3_CODE_ADDRESS).origin;
-    const route = (input: string | URL | Request, init?: RequestInit) =>
-      new URL(input instanceof Request ? input.url : input).origin === t3Origin
-        ? t3Fetch(input, init)
-        : otherServices(input, init);
-    globalThis.fetch = Object.assign(route, otherServices);
-    const { look: original } = pretend.workers;
-    try {
-      const thread = fake.state.threads.find(({ id }) => id === "done-1");
-      if (!thread) throw new Error("Missing fake completed thread.");
+    await withT3History(worker, async (thread, fake) => {
       thread.pullRequests = watching ? [{ watching: true }] : [];
       thread.runs = ["run-2"];
       thread.items = [
@@ -2782,19 +2825,6 @@ test.each([
           },
         );
       };
-      const runner = t3CodeWorkers({
-        userId: OWNER,
-        keys: {
-          read: async () => ({
-            address: T3_CODE_ADDRESS,
-            accessToken: fake.signIn(),
-          }),
-        },
-      });
-      pretend.workers.look = (id, history) =>
-        id === worker
-          ? runner.look(`${ENVIRONMENT}/done-1`, history)
-          : original(id, history);
       if (failure) {
         const before = await app.findRun(OWNER, run.id);
         const beforeTitles = [...titles];
@@ -2829,12 +2859,173 @@ test.each([
           shown: { details: { tries: [{ words: all }] } },
         });
       }
-    } finally {
-      pretend.workers.look = original;
-      await fake.stop();
-    }
+    });
   },
 );
+
+test.each([false, true])(
+  "a pull request report closes its turn and preserves a later request when present (%s)",
+  async (laterRequest) => {
+    const task = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const author = await runOf(task);
+    const report = await machine();
+    await withT3History(author.workerRun ?? "", async (thread) => {
+      t3Turn(
+        thread,
+        "authoring",
+        "running",
+        ...Array<string>(30).fill(
+          "A tree branch blocked the gate, so I removed it.",
+        ),
+      );
+      ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+      expect(await app.findRun(OWNER, author.id)).toMatchObject({
+        workerTurn: { heard: "authoring" },
+      });
+      t3Turn(thread, "authoring", "completed", "Reported PR #3.");
+      const question = "Should I also bump the version?";
+      if (laterRequest) t3Turn(thread, "watch-wake", "running", question);
+      const reader = await readerOf(task);
+      ok(await report(REPORT, wrong(reader.id)));
+      t3Turn(thread, "fixing", "completed", "Fixed, watching the checks.");
+      await look();
+      if (laterRequest) {
+        const [asked] = await waiting(RUN_ASKS);
+        expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+          tries: [{ words: `${question}\n\nFixed, watching the checks.` }],
+        });
+      } else {
+        expect(await app.countWaiting(OWNER)).toBe(0);
+        expect((await runOf(task)).report).toBe("Fixed, watching the checks.");
+      }
+    });
+  },
+);
+
+test("two explicit questions close their own turns before each acknowledgment", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  const report = await machine();
+  await withT3History(run.workerRun ?? "", async (thread) => {
+    for (const [index, words] of [
+      "Blue or green?",
+      "Paint the hinges too?",
+    ].entries()) {
+      const askedTurn = `question-${index}`;
+      t3Turn(
+        thread,
+        askedTurn,
+        "running",
+        "I inspected the old hardware.",
+        words,
+      );
+      ok(await report(REPORT, { run: run.id, is: "question", words }));
+      t3Turn(thread, askedTurn, "completed", "I asked through the queue.");
+      expect(await app.findRun(OWNER, run.id)).toMatchObject({
+        workerTurn: { heard: askedTurn },
+      });
+      const [asked] = await waiting(RUN_ASKS);
+      expect(await say(asked?.id, "no", "Yes.")).toBe("done");
+      t3Turn(thread, `ack-${index}`, "completed", "OK, thanks.");
+      await look();
+      expect(await app.countWaiting(OWNER)).toBe(0);
+      expect((await runOf(task)).report).toBe("OK, thanks.");
+    }
+  });
+});
+
+test("an acknowledgment of an approved call excludes the waiting report's turn", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  const request = await callThatWaits();
+  const report = await machine();
+  await withT3History(run.workerRun ?? "", async (thread) => {
+    t3Turn(
+      thread,
+      "asking-to-call",
+      "running",
+      "Connecting the new boards needs another task.",
+    );
+    ok(await report(REPORT, waitsFor(run.id, request)));
+    t3Turn(
+      thread,
+      "asking-to-call",
+      "completed",
+      "I reported that the call is waiting.",
+    );
+    expect(await approveIt(request)).toBe("done");
+    await look();
+    expect(written(run.id).at(-1)).toContain("The owner approved");
+    t3Turn(thread, "receipt", "completed", "OK, thanks.");
+    await look();
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect((await runOf(task)).report).toBe("OK, thanks.");
+  });
+});
+
+test("answering two readers does not reopen messages from the author's PR report", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const author = await runOf(task);
+  const report = await machine();
+  await withT3History(author.workerRun ?? "", async (thread) => {
+    for (const attempt of [1, 2]) {
+      t3Turn(
+        thread,
+        `attempt-${attempt}`,
+        "running",
+        "I adjusted the upper hinge.",
+      );
+      ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+      t3Turn(
+        thread,
+        `attempt-${attempt}`,
+        "completed",
+        "Reported the pull request.",
+      );
+      ok(await report(REPORT, wrong((await readerOf(task)).id)));
+    }
+    const [asked] = await waiting(READ_TWICE);
+    expect(await app.findRun(OWNER, author.id)).toMatchObject({
+      workerTurn: { heard: "attempt-2" },
+    });
+    expect(await say(asked?.id, "no", "Fix the hinge first.")).toBe("done");
+    t3Turn(thread, "receipt", "completed", "OK, thanks.");
+    await look();
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect((await runOf(task)).report).toBe("OK, thanks.");
+  });
+});
+
+test("a failed observation does not refuse a pull request report or lose its prior handled turn", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const author = await runOf(task);
+  const report = await machine();
+  await withT3History(author.workerRun ?? "", async (thread, fake) => {
+    t3Turn(thread, "known-update", "completed", "OK, thanks.");
+    await look();
+    const before = await runOf(task);
+    expect(before.workerTurn?.heard).toBe("known-update");
+    fake.state.instead = (_, request) =>
+      request.headers.get("mcp-name") === "t3_thread_read"
+        ? Response.json({
+            jsonrpc: "2.0",
+            id: 1,
+            error: { code: -32602, message: "No observation." },
+          })
+        : undefined;
+    ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
+    expect(await runOf(task)).toMatchObject({
+      state: "read",
+      workerTurn: { heard: "known-update" },
+    });
+    expect(await readerOf(task)).toMatchObject({ state: "works" });
+  });
+});
 
 test("a status waits for the owner when part of its turn is missing", async () => {
   const gate = issue("Fix the gate");
@@ -2851,6 +3042,9 @@ test("a status waits for the owner when part of its turn is missing", async () =
   expect(await app.countWaiting(OWNER)).toBe(1);
   expect(await waiting(RUN_ASKS)).toHaveLength(1);
   expect(written(run.id)).toEqual([]);
+  expect(await runOf(gate)).toMatchObject({
+    workerTurn: { heard: "complete" },
+  });
 });
 
 test.each(["The checks are running.", "Thanks, continuing.", "Thanks, noted."])(

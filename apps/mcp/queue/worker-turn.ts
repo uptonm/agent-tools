@@ -66,7 +66,7 @@ export async function deliverAnswer(
   const worker = workersOf(run.userId);
   const accounted = run.workerTurn?.heard;
   const before = await worker
-    .look(workerRun, { afterTurn: accounted })
+    .look(workerRun, accounted ? { afterTurn: accounted } : undefined)
     .catch(() => undefined);
   const heard =
     before?.state === "done" &&
@@ -246,6 +246,8 @@ export async function handleCompletedTurn(
     }
     return true;
   }
+  // A look can still see the completed, handled turn before the runner starts the next one.
+  if (empty && workerTurn?.heard === turn) return true;
   if (empty) {
     const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
     if (workerTurn?.kind === "reminded") {
@@ -343,7 +345,7 @@ export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
       lastWords: RUN_ASKS,
       workerTurn: {
         kind: "question",
-        ...(!worker.messageTruncated && messageTurn && { heard: messageTurn }),
+        ...(messageTurn && { heard: messageTurn }),
       },
     });
     return;

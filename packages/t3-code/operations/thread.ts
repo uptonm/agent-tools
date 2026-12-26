@@ -75,6 +75,7 @@ export interface Thread {
 export interface ThreadHistory {
   readonly afterTurn?: string | undefined;
   readonly since?: Date | undefined;
+  readonly onlyCurrentTurn?: true;
 }
 
 const isGone = (error: unknown) =>
@@ -119,8 +120,7 @@ function historySince(
   latest: string | null,
   history?: ThreadHistory,
 ) {
-  if (!history || history.afterTurn === latest)
-    return earlierInTurn(items, latest);
+  if (!history) return earlierInTurn(items, latest);
   const { afterTurn, since } = history;
   const boundary = items.findLastIndex(({ runId, updatedAt }) =>
     afterTurn
@@ -214,7 +214,8 @@ export async function readThread(
 ): Promise<Thread> {
   const input = {
     ...{ threadId, view: "messages" },
-    ...{ limit: MESSAGES, maxCharsPerItem: MAX_LETTERS },
+    limit: history?.onlyCurrentTurn ? 1 : MESSAGES,
+    maxCharsPerItem: history?.onlyCurrentTurn ? 1 : MAX_LETTERS,
   };
   const read = await client
     .look("t3_thread_read", input, threadSchema)
@@ -224,6 +225,10 @@ export async function readThread(
     });
   if (!read) return { state: "gone" };
   const { thread, items } = read;
+  const turn = thread.latestRunId;
+  const current = turn ? { turn } : {};
+  if (history?.onlyCurrentTurn && thread.pendingRequestCount > 0)
+    return { state: "asks", ...current };
   const last = items[lastAssistant(items)];
   const said = last && {
     lastMessage: wordsOf(last),
@@ -233,7 +238,7 @@ export async function readThread(
   if (thread.pendingRequestCount > 0) return { state: "asks", ...said };
   const state = Object.hasOwn(STATES, thread.status) && STATES[thread.status];
   if (!state) throw unexpected();
-  const turn = thread.latestRunId;
+  if (history?.onlyCurrentTurn) return { state, ...current };
   let reads = HISTORY_READS;
   const messages =
     state === "done"

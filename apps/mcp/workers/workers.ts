@@ -21,6 +21,7 @@ export interface Workers {
 export interface WorkerHistory {
   readonly afterTurn?: string | undefined;
   readonly since?: Date | undefined;
+  readonly onlyCurrentTurn?: true;
 }
 
 export interface Job {

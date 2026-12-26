@@ -72,7 +72,7 @@ type Asks = typeof RUN_ASKS | typeof READ_TWICE;
  * run first.
  */
 export async function putToOwner(
-  run: Pick<Run, "userId" | "id">,
+  run: Pick<Run, "userId" | "id" | "workerTurn">,
   from: readonly RunState[],
   kind: Asks,
   words: string,
@@ -80,12 +80,14 @@ export async function putToOwner(
   options: { workerTurn?: Run["workerTurn"]; asRead?: RunRead } = {},
 ): Promise<boolean> {
   const { userId, id } = run;
+  const workerTurn = options.workerTurn ?? ({ kind: "question" } as const);
+  const heard = workerTurn.heard ?? run.workerTurn?.heard;
   const asks = {
     state: "asks",
     question: words,
     answer: null,
     lastWords: kind,
-    workerTurn: options.workerTurn ?? { kind: "question" },
+    workerTurn: { ...workerTurn, ...(heard && { heard }) },
   } as const;
   let tell: (() => void) | undefined;
   const isChanged = await changeRunWith(
