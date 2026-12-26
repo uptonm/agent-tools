@@ -136,6 +136,8 @@ export interface Tool {
   readonly readsOnHomeConnection?: true | undefined;
   /** Execution belongs to the calling CLI. The hosted app only checks access. */
   readonly onCallingMachine?: true;
+  /** On Ask, the owner approves the captured output before the CLI can show it. */
+  readonly approvesLocalOutput?: true;
   readonly name: string;
   readonly title: string | undefined;
   readonly description: string;

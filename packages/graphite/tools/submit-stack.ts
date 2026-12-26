@@ -1,6 +1,7 @@
 import { defineTool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act } from "../client";
+import { branchToRead } from "./inputs";
 
 const input = z.strictObject({
   draft: z
@@ -34,3 +35,85 @@ export const previewSubmitTool = defineTool({
   input,
   run: ({ draft }) => submit(draft, "--dry-run"),
 });
+
+const existing = z.strictObject({ branch: branchToRead });
+
+function updateExisting(branch: string | undefined, option: string) {
+  return act(
+    [
+      "submit",
+      "--no-stack",
+      "--update-only",
+      "--no-edit",
+      "--no-ai",
+      ...(branch ? [`--branch=${branch}`] : []),
+      option,
+    ],
+    120,
+  );
+}
+
+export const pullRequestTools = [
+  defineTool({
+    name: "graphite_comment_on_pr",
+    description:
+      "Submit updates to existing downstack pull requests and post a comment through Graphite.",
+    effect: "destructive",
+    careful: "Sends to other people",
+    privateInputs: ["message"],
+    input: existing.extend({ message: z.string().trim().min(1).max(4000) }),
+    action: () =>
+      "push updates to existing downstack pull requests and post the comment",
+    run: ({ branch, message }) =>
+      updateExisting(branch, `--comment=${message}`),
+  }),
+  defineTool({
+    name: "graphite_request_reviewers",
+    description:
+      "Submit updates to existing downstack pull requests and request review from GitHub users.",
+    effect: "destructive",
+    careful: "Notifies GitHub reviewers",
+    input: existing.extend({
+      reviewers: z
+        .string()
+        .trim()
+        .max(1000)
+        .regex(/^[a-z\d]+(?:-[a-z\d]+)*(?:,[a-z\d]+(?:-[a-z\d]+)*)*$/i)
+        .describe("Comma-separated GitHub usernames."),
+    }),
+    action: () =>
+      "push updates to existing downstack pull requests and request review from these users",
+    run: ({ branch, reviewers }) =>
+      updateExisting(branch, `--reviewers=${reviewers}`),
+  }),
+  defineTool({
+    name: "graphite_request_team_reviewers",
+    description:
+      "Submit updates to existing downstack pull requests and request review from GitHub teams.",
+    effect: "destructive",
+    careful: "Notifies GitHub reviewers",
+    input: existing.extend({
+      teams: z
+        .string()
+        .trim()
+        .max(1000)
+        .regex(/^[\w-]+(?:\/[\w.-]+)?(?:,[\w-]+(?:\/[\w.-]+)?)*$/)
+        .describe("Comma-separated team slugs or organization/team names."),
+    }),
+    action: () =>
+      "push updates to existing downstack pull requests and request review from these teams",
+    run: ({ branch, teams }) =>
+      updateExisting(branch, `--team-reviewers=${teams}`),
+  }),
+  defineTool({
+    name: "graphite_rerequest_review",
+    description:
+      "Submit updates to existing downstack pull requests and request review again from their current reviewers.",
+    effect: "destructive",
+    careful: "Notifies GitHub reviewers",
+    input: existing,
+    action: () =>
+      "push updates to existing downstack pull requests and request review again",
+    run: ({ branch }) => updateExisting(branch, "--rerequest-review"),
+  }),
+];

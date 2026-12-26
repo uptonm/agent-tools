@@ -1,23 +1,43 @@
 import { agentMachineTools } from "@agent-tools/catalog/machine";
-import { type Tool, ToolError } from "@agent-tools/internal";
+import {
+  localSnapshotSchema,
+  type Tool,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import type { OwnToolbox } from "./toolboxes";
 
 const location = z.strictObject({
   invocation: z.uuid(),
   directory: z.string().min(1).max(4096),
+  snapshot: localSnapshotSchema.optional(),
 });
 
 function split(raw: unknown) {
-  const { invocation, directory, ...input } = Object(raw);
-  const place = location.safeParse({ invocation, directory });
+  const { invocation, directory, snapshot, ...input } = Object(raw);
+  const place = location.safeParse({ invocation, directory, snapshot });
   if (!place.success) {
     throw new ToolError(
       "invalid_input",
       "This call needs its CLI invocation and working directory.",
     );
   }
-  return { place: place.data, input };
+  const { snapshot: captured, ...where } = place.data;
+  return {
+    place: { ...where, ...(captured !== undefined && { snapshot: captured }) },
+    input,
+  };
+}
+
+async function graphiteOutput(_name: string, raw: unknown) {
+  const { snapshot } = split(raw).place;
+  if (typeof snapshot !== "string") {
+    throw new ToolError(
+      "invalid_input",
+      "The CLI couldn't capture Graphite output that can be shown in full.",
+    );
+  }
+  return snapshot;
 }
 
 /** Use the same definition for validation and approvals. Execution stays in the CLI. */
@@ -28,7 +48,14 @@ function permissionFor(tool: Tool): Tool {
     ...tool,
     actionOf,
     check(raw) {
-      tool.check(split(raw).input);
+      const { place, input } = split(raw);
+      if (!tool.approvesLocalOutput && place.snapshot !== undefined) {
+        throw new ToolError(
+          "invalid_input",
+          "This tool doesn't take captured output.",
+        );
+      }
+      tool.check(input);
     },
     clean(raw) {
       const { place, input } = split(raw);
@@ -68,6 +95,7 @@ export const machineToolboxes: readonly OwnToolbox[] = [
     about: "Graphite stacks and pull requests in the calling CLI's repository",
     icon: "branch",
     readsShow: "branches, changes and pull requests on the calling machine",
+    answerToShow: graphiteOutput,
     writesChange:
       "local repositories, pull requests and the Graphite installation",
     access: "off",

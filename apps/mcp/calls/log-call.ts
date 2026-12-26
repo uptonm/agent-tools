@@ -33,7 +33,10 @@ function forLog(tool: Tool | undefined, input: unknown): unknown {
   if (isPlain(input) || Array.isArray(input)) return hide(input);
   const known = Object.keys(tool?.inputSchema.properties ?? {});
   const entries = Object.entries(input)
-    .filter(([key]) => !tool?.fromApi || known.includes(key))
+    .filter(
+      ([key]) =>
+        !(tool?.fromApi || tool?.onCallingMachine) || known.includes(key),
+    )
     .map(([key, value]) => {
       const isPrivate =
         tool?.privateInputs?.includes(key) || tool?.secretInputs?.includes(key);

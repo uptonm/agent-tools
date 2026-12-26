@@ -55,7 +55,7 @@ export function heardBy(
     throw new ToolError("not_allowed", refusalFor(caller, tool.name));
   }
   if (tool.onCallingMachine) {
-    // This answer grants the CLI permission. Its program output never comes here.
+    // The CLI gets permission for this invocation or the exact text approved for it.
     if (!result.ok) return result;
     const grant = localRunSchema.safeParse(result.output);
     return grant.success
@@ -63,8 +63,11 @@ export function heardBy(
           ok: true,
           output: {
             ...grant.data,
-            details: mayHear(caller, toolbox, tool),
-            message: "The CLI can now run this call on the machine that asked.",
+            details: !grant.data.capture && mayHear(caller, toolbox, tool),
+            message:
+              grant.data.approvedOutput === undefined
+                ? "The CLI can continue this call on the machine that asked."
+                : "The owner approved this captured output.",
           },
         }
       : result;

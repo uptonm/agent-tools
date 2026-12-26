@@ -9,7 +9,11 @@ import { ttsExtraTools, ttsTools } from "@agent-tools/tts";
 export const standaloneTools: readonly Tool[] = [...graphiteTools, ...ttsTools];
 
 export const agentMachineTools: readonly Tool[] = [
-  ...graphiteExtraTools,
+  ...graphiteExtraTools.map((tool) =>
+    tool.effect === "read"
+      ? { ...tool, approvesLocalOutput: true as const }
+      : tool,
+  ),
   ...ttsExtraTools,
 ].map((tool) => ({ ...tool, startsOff: true, onCallingMachine: true }));
 

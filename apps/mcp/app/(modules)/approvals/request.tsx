@@ -147,8 +147,9 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
       )}
       {tried.ok && found.tool.onCallingMachine ? (
         <InlineAlert tone="neutral">
-          Approval lets the waiting CLI run this call once, on the machine where
-          it was started.
+          {found.tool.approvesLocalOutput
+            ? "Approve shares the exact Graphite output shown here."
+            : "Approval lets the waiting CLI run this call once, on the machine where it was started."}
         </InlineAlert>
       ) : tried.ok ? (
         <InlineAlert tone="neutral">
@@ -314,7 +315,7 @@ function Setting({
 }
 
 const previewTitle = ({ tool }: FoundTool) =>
-  tool.onCallingMachine
+  tool.onCallingMachine && !tool.approvesLocalOutput
     ? "Where it runs"
     : tool.effect === "read"
       ? "What the agent gets"
@@ -364,7 +365,13 @@ function Details({
         </TitledCard>
       ))}
       {preview !== undefined && (
-        <TitledCard title={`${previewTitle(found)}, as things are now`}>
+        <TitledCard
+          title={
+            found.tool.approvesLocalOutput
+              ? previewTitle(found)
+              : `${previewTitle(found)}, as things are now`
+          }
+        >
           <div className={styles.text}>
             <Untrusted text={preview} />
           </div>
@@ -435,7 +442,9 @@ async function Ended({
       ) : (
         <InlineAlert tone={tone}>
           {status === "done" && found?.tool.onCallingMachine
-            ? "Approved for the waiting CLI. See its terminal for the result."
+            ? found.tool.approvesLocalOutput
+              ? "Approved the displayed Graphite output."
+              : "Approved for the waiting CLI. See its terminal for the result."
             : text}
           {status === "running" &&
             ` It started ${lengthOf(Date.now() - changedAt.getTime())} ago. If the server stopped, this page will say so in a few minutes.`}

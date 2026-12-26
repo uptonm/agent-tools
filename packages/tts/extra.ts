@@ -358,6 +358,33 @@ export const ttsExtraTools: readonly Tool[] = [
     },
   }),
   defineTool({
+    name: "tts_get_mbrola_phonemes",
+    description:
+      "Get MBROLA phoneme data for text using an installed eSpeak NG MBROLA voice on Linux.",
+    effect: "read",
+    privateInputs: ["text"],
+    input: speech.extend({
+      voice: z
+        .string()
+        .regex(/^mb-[a-z0-9][a-z0-9-]*$/i)
+        .max(38)
+        .describe("An installed MBROLA voice, such as mb-us1."),
+    }),
+    async run(values) {
+      onLinux();
+      const phonemes = (
+        await spokenText(values.text, [...linuxArgs(values), "-q", "--pho"])
+      ).trim();
+      if (!phonemes) {
+        throw new ToolError(
+          "upstream",
+          "eSpeak NG returned no MBROLA phoneme data. Check that this voice and the MBROLA backend are installed.",
+        );
+      }
+      return { phonemes };
+    },
+  }),
+  defineTool({
     name: "tts_play_speech",
     description:
       "Play speech through an audio output on the machine running the CLI.",

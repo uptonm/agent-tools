@@ -33,7 +33,8 @@ export function readInputs(
   const { confirm: _, ...given } = Object(input) as Record<string, unknown>;
   const inputs: Inputs = { short: [], long: [], outOfSight: [], leftOut: [] };
   for (const [key, value] of Object.entries(given)) {
-    if (onCallingMachine && key === "invocation") continue;
+    if (onCallingMachine && (key === "invocation" || key === "snapshot"))
+      continue;
     const name = wordsOf(key);
     const secret = secretInputs?.includes(key);
     const text = textOf(

@@ -55,12 +55,19 @@ const FAKES: Record<string, string> = {
   gt: `
     if (args[0] === "state") console.log(${JSON.stringify(STATE)});
     else if (args.includes("--branch=loose")) fail(${JSON.stringify(UNTRACKED)});
+    else if (args[0] === "info" && (args.includes("--body") || args.includes("--diff"))) {
+      console.log(await Bun.file("graphite-output").text());
+    }
     else if (args[0] === "info") console.log(${JSON.stringify(INFO)});
     else if (args[0] === "restack") { console.log(${JSON.stringify(CONFLICT)}); process.exit(1); }
     else console.log("done");`,
   [speaker]: `
     if (args.includes("--voices") || args.includes("?")) {
       console.log("Fixture Voice");
+      process.exit(0);
+    }
+    if (args.includes("--pho") && args.includes("-q") && await Bun.stdin.text() === "Hello there") {
+      console.log("_ 100");
       process.exit(0);
     }
     if (args.includes("nope")) fail("Error: no such voice.");
@@ -284,6 +291,24 @@ test("new machine tools require an agent grant, including for CLI search, and As
   const { machineToolboxes } = await import("../apps/mcp/toolboxes");
   const voices = "tts_list_voices";
   const checkout = "graphite_checkout_branch";
+  const feedback = "graphite_send_feedback";
+  const body = "graphite_show_pr_body";
+  const diff = "graphite_show_changes";
+  const mbrola = "tts_get_mbrola_phonemes";
+  const prCommands = [
+    ["comment-on-pr", ["--message=--draft"], "--comment=--draft"],
+    [
+      "request-reviewers",
+      ["--reviewers=octo,hub-ot"],
+      "--reviewers=octo,hub-ot",
+    ],
+    [
+      "request-team-reviewers",
+      ["--teams=org/team,other"],
+      "--team-reviewers=org/team,other",
+    ],
+    ["rerequest-review", [], "--rerequest-review"],
+  ] as const;
   const ownerToken = "atm_local_tools_fixture";
   const machine = await database.query<{ id: string }>(
     "insert into machines (user_id, name, system, token_hash) values ($1, 'laptop', 'linux', $2) returning id",
@@ -307,6 +332,16 @@ test("new machine tools require an agent grant, including for CLI search, and As
   const as = (setting: Setting, ...args: string[]) =>
     signedIn(["--as", `with-${setting}`, ...args]);
   const search = (...args: string[]) => ["call-tool", ...args, "--input", "{}"];
+  const waitFor = async (name: string) => {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const waiting = (await listWaiting(OWNER)).find(
+        ({ tool }) => tool === name,
+      );
+      if (waiting) return waiting;
+      await Bun.sleep(25);
+    }
+    throw new Error(`No waiting request for ${name}.`);
+  };
 
   try {
     await Bun.write(
@@ -374,6 +409,13 @@ test("new machine tools require an agent grant, including for CLI search, and As
           NOTHING,
           { tool: voices, setting },
           { tool: checkout, setting },
+          { tool: body, setting },
+          { tool: diff, setting },
+          { tool: mbrola, setting },
+          ...prCommands.map(([command]) => ({
+            tool: `graphite_${command.replaceAll("-", "_")}`,
+            setting,
+          })),
           { part: "graphite", column: "reads", setting: "allow" },
         ),
       );
@@ -394,6 +436,29 @@ test("new machine tools require an agent grant, including for CLI search, and As
     const refused = await as("off", ...search(voices));
     expect(refused.stderr).toContain("not_allowed:");
     expect(refused.calls).toEqual([]);
+
+    const privateMessage = "A private feedback message";
+    const rejectedFeedback = await as(
+      "off",
+      "call-tool",
+      feedback,
+      "--input",
+      JSON.stringify({ message: privateMessage, confirm: true }),
+    );
+    expect(rejectedFeedback.stderr).toContain("not_allowed:");
+    expect(rejectedFeedback.calls).toEqual([]);
+    const activity = await database.query(
+      "select input, error_code from activity where tool = $1",
+      [feedback],
+    );
+    expect(
+      activity.rows.some(
+        ({ input, error_code }) =>
+          input?.message === `(${privateMessage.length} characters)` &&
+          error_code === "not_allowed",
+      ),
+    ).toBe(true);
+    expect(JSON.stringify(activity.rows)).not.toContain(privateMessage);
 
     const allowedToken = await add("allow");
     const allowed = await as("allow", "tts", "list-voices");
@@ -442,6 +507,44 @@ test("new machine tools require an agent grant, including for CLI search, and As
       message: "It worked. The owner has restricted this tool's output.",
     });
 
+    for (const [command, flags, option] of prCommands) {
+      const result = await as(
+        "allow",
+        "graphite",
+        command,
+        "--branch=feat/a",
+        ...flags,
+        "--confirm",
+      );
+      expect(result.stderr).toBe("");
+      expect(result.calls).toEqual([
+        [
+          "gt",
+          "submit",
+          "--no-stack",
+          "--update-only",
+          "--no-edit",
+          "--no-ai",
+          "--branch=feat/a",
+          option,
+          "--no-interactive",
+        ],
+      ]);
+    }
+    if (process.platform === "linux") {
+      const result = await as(
+        "allow",
+        "tts",
+        "get-mbrola-phonemes",
+        "--text=Hello there",
+        "--voice=mb-us1",
+      );
+      expect(JSON.parse(result.stdout)).toMatchObject({ phonemes: "_ 100" });
+      expect(result.calls).toEqual([
+        ["espeak-ng", "-vmb-us1", "-s175", "--stdin", "-q", "--pho"],
+      ]);
+    }
+
     const caller = await signedInAt(
       "GET /api/tools",
       new Request(site.url, {
@@ -470,12 +573,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
 
     await add("ask");
     const action = as("ask", ...search(voices));
-    let waiting: Awaited<ReturnType<typeof listWaiting>>[number] | undefined;
-    for (let attempt = 0; attempt < 50 && !waiting; attempt++) {
-      waiting = (await listWaiting(OWNER)).find(({ tool }) => tool === voices);
-      if (!waiting) await Bun.sleep(25);
-    }
-    if (!waiting) throw new Error("No pending speech request.");
+    const waiting = await waitFor(voices);
     expect(await readFile(join(folder, "calls"), "utf8")).toBe("");
     const shown = await describeRequest(waiting);
     if (!shown) throw new Error("The request can't be approved.");
@@ -484,6 +582,36 @@ test("new machine tools require an agent grant, including for CLI search, and As
     expect(JSON.parse((await action).stdout)).toMatchObject({
       voices: "Fixture Voice",
     });
+    for (const [tool, flag] of [
+      [body, "--body"],
+      [diff, "--diff"],
+    ]) {
+      const captured = `Words shown to the owner for ${tool}`;
+      const later = `New words added after capture for ${tool}`;
+      await writeFile(join(repo, "graphite-output"), captured);
+      const command = as("ask", ...search(tool));
+      const request = await waitFor(tool);
+      const review = await describeRequest(request);
+      expect(review?.preview).toBe(captured);
+      if (!review)
+        throw new Error("The captured Graphite output can't be approved.");
+
+      // Even after the owner has seen the result, the local repository can change.
+      await writeFile(join(repo, "graphite-output"), later);
+      expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+        "done",
+      );
+      const result = await command;
+      expect(JSON.parse(result.stdout)).toMatchObject({ output: captured });
+      expect(result.stdout).not.toContain(later);
+      expect(result.calls).toEqual([["gt", "info", flag, "--no-interactive"]]);
+
+      const audit = await database.query(
+        "select input from activity where tool = $1",
+        [tool],
+      );
+      expect(JSON.stringify(audit.rows)).not.toContain(captured);
+    }
   } finally {
     site.stop(true);
     await stop();

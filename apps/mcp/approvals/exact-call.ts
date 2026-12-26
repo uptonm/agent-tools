@@ -28,15 +28,17 @@ const isRun = ({ name }: Tool, key: string) =>
 function givenIn(input: unknown, tool: Tool): [string, unknown][] {
   const { inputSchema, secretInputs } = tool;
   const { confirm: _, ...given } = Object(input) as Record<string, unknown>;
-  return Object.entries(given).map(([key, value]) => {
-    if (secretInputs?.includes(key)) return [key, secretOf(textOf(value))];
-    if (isRun(tool, key)) return [key, hidden("Only the owner sees it.")];
-    if (isFileInput(inputSchema, key)) {
-      return [key, fileOf(textOf(value))];
-    }
-    // A secret can be deep inside the body of an API's call.
-    return [key, tool.inputForApproval?.(key, value, given) ?? value];
-  });
+  return Object.entries(given)
+    .filter(([key]) => !(tool.approvesLocalOutput && key === "snapshot"))
+    .map(([key, value]) => {
+      if (secretInputs?.includes(key)) return [key, secretOf(textOf(value))];
+      if (isRun(tool, key)) return [key, hidden("Only the owner sees it.")];
+      if (isFileInput(inputSchema, key)) {
+        return [key, fileOf(textOf(value))];
+      }
+      // A secret can be deep inside the body of an API's call.
+      return [key, tool.inputForApproval?.(key, value, given) ?? value];
+    });
 }
 
 /** As many characters of one input as a line has room for. With many inputs, each gets less, so that none is missing. */

@@ -884,8 +884,8 @@ Unnamed agent on a Guarded machine. In **Agents**, open **Graphite** or **Text t
 speech** and choose a setting for the tool. Each new command starts Off, even
 when its column is on. Run `agent-tools graphite` or `agent-tools tts` with
 that sign-in to see the commands the agent can use. On Ask, keep the CLI open
-while you approve the call. The program runs there and the terminal gets the
-result.
+while you approve the call. For a Graphite read, Approvals shows the captured
+output. The agent gets that exact text after you approve it.
 
 Graphite's extra commands cover repository and stack work, pull requests, and
 local CLI preferences. They use Graphite 1.8.7's command reference. Authenticate
@@ -895,7 +895,8 @@ wizard, such as reorder and split by hunk, are still run directly in Graphite.
 The speech commands use macOS `say` or Linux `espeak-ng`. Native audio output
 and playback work on both. Audio device and format listing and AUNetSend use
 macOS. Phoneme transcription, SSML controls, and voice data compilation use
-eSpeak NG.
+eSpeak NG. MBROLA phoneme output also needs the MBROLA backend and an installed
+MBROLA voice.
 
 ## Agents
 

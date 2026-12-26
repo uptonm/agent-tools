@@ -372,13 +372,16 @@ export const graphiteExtraTools: readonly Tool[] = [
     empty,
     () => ["submit", "--stack", "--merge-when-ready", "--no-edit", "--no-ai"],
   ),
-  change(
-    "graphite_send_feedback",
-    "Send a message to the Graphite team.",
-    "Sends to other people",
-    z.strictObject({ message: message.regex(/^[^-]/).max(4000) }),
-    ({ message }) => ["feedback", message],
-  ),
+  defineTool({
+    name: "graphite_send_feedback",
+    description: "Send a message to the Graphite team.",
+    effect: "destructive",
+    careful: "Sends to other people",
+    privateInputs: ["message"],
+    input: z.strictObject({ message: message.regex(/^[^-]/).max(4000) }),
+    action: () => "send feedback to the Graphite team",
+    run: ({ message }) => act(["feedback", message], 120),
+  }),
   read(
     "graphite_show_changelog",
     "Show the installed Graphite CLI's changelog.",

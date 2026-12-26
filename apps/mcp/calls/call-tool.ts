@@ -88,9 +88,20 @@ export async function callTool(
           throw new ToolError("invalid_input", "No such tool.");
         }
         hear = (result) => heardBy(agent, found, result);
-        return mayCall(agent, toolbox, tool) === "ask"
-          ? waitFor(await requestApproval(agent, found, input))
-          : runTool(agent, found, input);
+        if (mayCall(agent, toolbox, tool) !== "ask")
+          return runTool(agent, found, input);
+        if (
+          tool.approvesLocalOutput &&
+          !Object.hasOwn(Object(input), "snapshot")
+        ) {
+          tool.check(input);
+          return {
+            invocation: Object(input).invocation,
+            details: false,
+            capture: true,
+          };
+        }
+        return waitFor(await requestApproval(agent, found, input));
       }
       if (!mayHear(agent, toolbox, tool)) {
         // Its own refusal only knows the input. Everything after it may have looked something up.

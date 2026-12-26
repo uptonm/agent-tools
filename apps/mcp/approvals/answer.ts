@@ -1,5 +1,6 @@
 import {
   type ApprovalAnswer,
+  localRunSchema,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
@@ -62,6 +63,15 @@ async function readAnswer(caller: Caller, input: unknown) {
   // What it may read can have changed since it asked.
   const result =
     found && answer.result ? heardBy(caller, found, answer.result) : undefined;
+  if (found?.tool.approvesLocalOutput && result?.ok) {
+    const grant = localRunSchema.safeParse(result.output);
+    if (!grant.success || grant.data.approvedOutput === undefined) {
+      throw new ToolError(
+        "not_allowed",
+        "This request needs approval of the Graphite output. Ask again.",
+      );
+    }
+  }
   return { status, tool, result, found };
 }
 

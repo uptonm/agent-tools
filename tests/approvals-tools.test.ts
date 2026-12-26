@@ -548,15 +548,6 @@ test("page by page the last of 501 can be found and opened", async () => {
       all.push(saved?.id ?? "none");
     }
   }
-  // The cursor compares milliseconds. Give these fixtures distinct times so
-  // the oldest one is independent of the ID order used to break ties.
-  await database.query(
-    `update approvals
-       set created_at = now() - interval '1 minute' + fixture.position * interval '1 millisecond'
-       from unnest($1::uuid[]) with ordinality as fixture(id, position)
-       where approvals.id = fixture.id`,
-    [all],
-  );
   const first = await list({ limit: 500 });
   expect(first).toMatchObject({ total: 501, hasMore: true });
   // Something new on top moves nothing on the next page.
