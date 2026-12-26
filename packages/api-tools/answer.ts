@@ -8,6 +8,11 @@ const SERVICE_TOKEN =
   /\b(?:gh[pousr]_[\w]+|github_pat_[\w]+|(?:sk|pk)_(?:test|live)_[\w]+|xox[a-z]-[\w-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+|lin_api_[\w]+|ya29\.[\w.-]+|AIza[\w-]{20,}|[\w-]{24}\.[\w-]{6}\.[\w-]{27,})\b/g;
 const DISCORD_WEBHOOK =
   /(?:https?:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com)?(?:\/api(?:\/v\d+)?)?\/webhooks\/\d+\/[\w-]+/gi;
+const AUTH_HEADER =
+  /((?:\bproxy-)?\bauthorization["']?[ \t]*[:=][ \t]*["']?)(?:Bearer|Basic)[ \t]+[\w.~+/-]+=*/gi;
+// A word after "Bearer" can be a title. A token is long and has digits.
+const BEARER = /\b(Bearer)[ \t]+(?=[\w.~+/-]*\d)[\w.~+/-]{20,}=*/gi;
+const BASIC = /\b(Basic)[ \t]+([\da-z+/]+={0,2})(?![\da-z+/=])/gi;
 const QUERY_SECRET = /^(?:sig|signature|x-amz-signature)$/i;
 const ASSIGNMENT =
   /(["']?)(?<![\w-])([\w-]+)\1(\s*[:=]\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;}&<>"']+)/g;
@@ -54,7 +59,16 @@ function filterText(text: string, redactions: Redactions) {
     .replace(KEY, HIDDEN)
     .replace(SERVICE_TOKEN, HIDDEN)
     .replace(DISCORD_WEBHOOK, HIDDEN)
-    .replace(/\b(Bearer|Basic)\s+[\w.+/=-]+/gi, `$1 ${HIDDEN}`)
+    .replace(AUTH_HEADER, `$1${HIDDEN}`)
+    .replace(BEARER, `$1 ${HIDDEN}`)
+    .replace(BASIC, (all, scheme, value: string) => {
+      const bytes = Buffer.from(value, "base64");
+      const canonical = bytes.toString("base64");
+      return (value === canonical || value === canonical.replace(/=+$/, "")) &&
+        bytes.includes(58)
+        ? `${scheme} ${HIDDEN}`
+        : all;
+    })
     .replace(
       /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi,
       `$1${HIDDEN}@`,
