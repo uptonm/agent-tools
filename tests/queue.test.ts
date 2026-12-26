@@ -2120,7 +2120,7 @@ test("a blocker after the first 25 relations keeps a task out of Next and pickup
   expect(html).toContain(blocker.identifier);
   during.PlanIssueRelations = () => new Response("", { status: 502 });
   expect((await app.overview(OWNER)).plans).toBeUndefined();
-  await expect(look()).rejects.toThrow("Linear");
+  await expect(look()).rejects.toThrow("api.linear.app returned 502");
   expect(jobs()).not.toContain(ready.identifier);
 });
 

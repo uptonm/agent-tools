@@ -129,6 +129,7 @@ async function see(
     | "press"
     | "searchShortened"
     | "cursorInvalid"
+    | "listUnavailable"
   >,
 ) {
   const stream = await renderToReadableStream(
@@ -174,7 +175,7 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   expect(attention).toContain(">Answer</a>");
   expect(attention).toContain(">Read it</a>");
   expect(text).toContain(
-    "1 of 2 workers busy, 0 in line, 2 in review and checks",
+    "1 of 2 workers busy, 0 in line, 2 in review and checks, 1 waiting for your merge",
   );
   expect(text).toContain("|Failed twice|");
   // It can wait for good, with a wrong number for one. So it has a Stop too.
@@ -738,9 +739,10 @@ test("unavailable plans and list keep known attention and don't report an empty 
       finishedUnavailable: true,
     },
     false,
-    { filter: "all" },
+    { filter: "all", listUnavailable: true },
   );
   expect(text).toContain("Plan tasks unavailable");
+  expect(text).toContain("Tasks unavailable");
   expect(text).toContain("Next unavailable");
   expect(text).toContain("Finished plans could not be checked in Linear");
   expect(text).toContain("2 known");
@@ -783,7 +785,7 @@ test("Now reconciles distinct waiting issues, worker roles, checks and Next when
   });
   expect(text).toContain("5 waiting");
   expect(text).toContain(
-    "2 of 2 workers busy, 1 in line, 2 in review and checks",
+    "2 of 2 workers busy, 1 in line, 2 in review and checks, 1 waiting for your merge",
   );
   expect(section(html, "Builders")).toContain(
     'value="00000000-0000-4000-8000-000000000001"',

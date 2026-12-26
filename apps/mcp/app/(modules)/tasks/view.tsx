@@ -185,6 +185,7 @@ function FirstLine({
   busy,
   next,
   checks,
+  merges,
   children,
 }: {
   overview: Overview;
@@ -192,6 +193,7 @@ function FirstLine({
   busy: number;
   next: number;
   checks: number;
+  merges: number;
   children?: ReactNode;
 }) {
   const { settings, isPaused, plans } = overview;
@@ -221,7 +223,7 @@ function FirstLine({
         <p>
           {busy} of {count(settings.workers, "worker")} busy,{" "}
           {unavailable ? "Next unavailable" : `${next} in line`}, {checks} in
-          review and checks
+          review and checks, {merges} waiting for your merge
         </p>
       </div>
       {yours > 0 && <div className={styles.attention}>{children}</div>}
@@ -469,6 +471,7 @@ function Now({
         busy={workers.length}
         next={next.length}
         checks={checks.length}
+        merges={waiting.filter(({ state }) => state === "your merge").length}
       >
         {waiting.map((run) => (
           <RunRow
