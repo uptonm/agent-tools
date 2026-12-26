@@ -141,11 +141,13 @@ function Balance({
                 <i style={{ width: `${left(provider)}%` }} />
               </span>
               <small>
-                {takes > 0
-                  ? `Takes ${takes} of ${TIERS.length}`
-                  : isWaiting
-                    ? "Waits, ahead of pace"
-                    : "Nothing next"}
+                {isWaiting
+                  ? takes > 0
+                    ? `Waits, but next in ${takes}`
+                    : "Waits"
+                  : takes > 0
+                    ? `Next in ${takes} ${takes === 1 ? "tier" : "tiers"}`
+                    : "Next in none"}
               </small>
             </li>
           );
@@ -327,7 +329,6 @@ export function QueueSettings() {
   const isBuild = GROUPS[0]?.names.includes(shown);
   return (
     <div className="q-queue">
-      <section className="q-spread">
         <div className="atonce">
           <div>
             <h3>At once</h3>
@@ -363,10 +364,12 @@ export function QueueSettings() {
             </button>
           </fieldset>
         </div>
+      <section className="q-spread">
         <h3>Where the next task goes</h3>
         <Balance pools={pools} shown={shown} onShow={setShown} />
         <p className="ls-help usage">
-          Percent is room left. <a href="/usage">See Usage</a>
+          Percent is room left. Waits means ahead of pace.{" "}
+          <a href="/usage">See Usage</a>
         </p>
       </section>
       <section className="q-pool-list">
@@ -374,11 +377,10 @@ export function QueueSettings() {
           {shown} {isBuild ? "builders" : "reviewers"}
         </h3>
         <p className="ls-help">
-          The first in your order that isn't ahead of pace. If all are, the one
-          with the most room
-          {isBuild
-            ? "."
-            : ", and another provider than the builder's if it can."}
+          {pool.length > 0 && pool.every(isAhead)
+            ? "All of these wait, so the one with the most room is next."
+            : "Next is the first in your order that doesn't wait."}
+          {isBuild ? "" : " A reviewer is from another provider if it can be."}
         </p>
         <Ranked
           key={shown}

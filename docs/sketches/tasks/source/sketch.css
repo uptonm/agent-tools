@@ -2628,9 +2628,13 @@ html:has(.sk-shell[class*="is-"]) body {
  * row grows for them.
  */
 .q-b .q-group {
-  --project: color-mix(in srgb, var(--accent) 34%, var(--bg-panel));
-  --epic: color-mix(in srgb, var(--accent) 78%, var(--bg-panel));
-  --line: 2px;
+  --project: color-mix(in srgb, var(--text-muted) 34%, var(--bg-panel));
+  --epic: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--accent) 35%, var(--text-muted)) 66%,
+    var(--bg-panel)
+  );
+  --line: 1.5px;
   --turn: 9px;
   --p: 18px;
   --e: 46px;
@@ -2896,13 +2900,13 @@ html:has(.sk-shell[class*="is-"]) body {
 
 .q-queue h3 span,
 .q-queue .ls-help,
-.q-spread .atonce p {
+.q-queue .atonce p {
   margin: 0;
   color: var(--text-muted);
   font: var(--text-caption);
 }
 
-.q-spread .stepper {
+.q-queue .stepper {
   display: flex;
   align-items: center;
   margin: 0;
@@ -2911,7 +2915,7 @@ html:has(.sk-shell[class*="is-"]) body {
   border-radius: var(--radius-full);
 }
 
-.q-spread .stepper button {
+.q-queue .stepper button {
   width: 28px;
   height: 28px;
   border: 0;
@@ -2922,15 +2926,15 @@ html:has(.sk-shell[class*="is-"]) body {
   line-height: 1;
 }
 
-.q-spread .stepper button:hover {
+.q-queue .stepper button:hover {
   background: var(--bg-hover);
 }
 
-.q-spread .stepper button:disabled {
+.q-queue .stepper button:disabled {
   opacity: 0.35;
 }
 
-.q-spread .stepper output {
+.q-queue .stepper output {
   min-width: 28px;
   color: var(--text-strong);
   font: var(--text-heading);
@@ -3069,7 +3073,7 @@ html:has(.sk-shell[class*="is-"]) body {
   }
 }
 
-.is-phone .q-spread .stepper button {
+.is-phone .q-queue .stepper button {
   width: 44px;
   height: 36px;
 }
@@ -3099,7 +3103,7 @@ html:has(.sk-shell[class*="is-"]) body {
   min-width: 0;
 }
 
-.q-spread .atonce {
+.q-queue .atonce {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -3110,43 +3114,43 @@ html:has(.sk-shell[class*="is-"]) body {
   background: var(--bg-base);
 }
 
-.q-spread .slots {
+.q-queue .slots {
   display: flex;
   gap: 4px;
   margin-block: var(--space-8) var(--space-4);
 }
 
-.q-spread .atonce > div:first-child {
+.q-queue .atonce > div:first-child {
   flex: 1;
   min-width: 0;
 }
 
-.q-spread .stepper {
+.q-queue .stepper {
   flex: none;
 }
 
-.q-spread .slots i {
+.q-queue .slots i {
   flex: 0 1 22px;
   height: 8px;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--text-strong) 10%, transparent);
 }
 
-.q-spread .slots i.busy {
+.q-queue .slots i.busy {
   background: var(--accent);
 }
 
-.q-spread .slots i.free {
+.q-queue .slots i.free {
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
-.q-spread .stepper output {
+.q-queue .stepper output {
   min-width: 48px;
   font-size: 34px;
   line-height: 40px;
 }
 
-.q-spread .stepper button {
+.q-queue .stepper button {
   width: 36px;
   height: 36px;
 }
@@ -3261,7 +3265,7 @@ html:has(.sk-shell[class*="is-"]) body {
 
 .q-balance .providers li.idle {
   border-left-color: var(--border-strong);
-  opacity: 0.6;
+  opacity: 0.75;
 }
 
 .q-balance .providers div {
@@ -3384,4 +3388,14 @@ html:has(.sk-shell[class*="is-"]) body {
 .q-ranked .editor .selects > :nth-child(2) {
   order: -1;
   grid-column: 1 / -1;
+}
+
+/* How many at once heads both columns, so they end about level. */
+.q-queue {
+  row-gap: var(--space-16);
+}
+
+.q-queue > .atonce {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
 }

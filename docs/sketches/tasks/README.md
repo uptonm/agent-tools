@@ -19,14 +19,14 @@ A press on a task or an epic opens a page of its own, at `/b/task/UPT-344`. Noth
 
 ## Project, epic, task
 
-A project's header is raised, and on a phone it stays in sight while its tasks scroll by, as an epic's row does under it. A line drops from under each parent's caret and turns into each child with a round corner, ending at the last one. It's the accent color, faint for a project and strong for an epic. Under an epic on a phone, only what isn't a plain task shows its type. `b-phone-nest.png` shows where one project ends and the next begins.
+A project's header is raised, and on a phone it stays in sight while its tasks scroll by, as an epic's row does under it. A line drops from under each parent's caret and turns into each child with a round corner, ending at the last one. It's thin and gray under a project, and a slate blue under an epic. Under an epic on a phone, only what isn't a plain task shows its type. `b-phone-nest.png` shows where one project ends and the next begins.
 
 ## Queue settings
 
 On a desktop they're a dialog over Tasks, so the list keeps its whole width. On a phone they're a page of their own at `/b/settings`, left with its back button or the browser's. They hold three things:
 
-1. How many work at once, with a mark for each place.
-2. Where the next task goes: the five tiers on the left, the providers on the right with the room each has left, and a flat line from each tier to who takes its next task. A provider that's ahead of even spending gets none, and says so.
+1. How many work at once, with a mark for each place, across the top.
+2. Where the next task goes: the five tiers on the left, the providers on the right with the room each has left, and a flat line from each tier to who takes its next task. A provider that's ahead of even spending says "Waits", and takes a tier only when all of that tier's models wait.
 3. The ranked pool of the tier that's picked in the picture. Drag the handle or use the arrow keys to reorder. A press on an entry changes it in place. A changed pool can go back to its default.
 
 Usage itself is not here. It gets its own item in the sidebar, drawn separately: this sketch only adds the item and a link to it.
