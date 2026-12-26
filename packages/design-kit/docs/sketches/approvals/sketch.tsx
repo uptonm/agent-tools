@@ -40,10 +40,11 @@ const kinds = {
   "Tool call": { icon: "grid", color: "teal" },
   Question: { icon: "message", color: "info" },
   Plan: { icon: "checklist", color: "warning" },
+  Task: { icon: "checklist", color: "info" },
   Update: { icon: "check", color: "info" },
 };
 
-function Chip({ kind }: { kind: Request["kind"] }) {
+function Chip({ kind }: { kind: keyof typeof kinds }) {
   const { icon, color } = kinds[kind];
   return (
     <span className={`chip ${color}`}>
@@ -75,6 +76,9 @@ function Ring({ done, total }: { done: number; total: number }) {
     </svg>
   );
 }
+
+const approvalPath = (id: string) => `/approvals/${id}`;
+const taskPath = (id: string) => `/tasks/${id}`;
 
 function Inbox({
   waiting,
@@ -108,8 +112,20 @@ function Inbox({
         selected={selected === request.id}
         onClick={() => pick(request.id)}
         title={request.title}
-        subtitle={<Chip kind={request.kind} />}
-        trail={<span className="row-state">{state}</span>}
+        subtitle={
+          request.update ? undefined : (
+            <>
+              <span className="row-meta">
+                <Chip kind={request.kind} />
+                <span className="row-state">
+                  {state}
+                  {reply && ` · ${reply.answeredBy}`}
+                </span>
+              </span>
+              {reply && <span className="row-answer">{reply.answer}</span>}
+            </>
+          )
+        }
       />
     );
   }
@@ -153,10 +169,12 @@ function Inbox({
               </section>
             )}
             {updates.length > 0 && (
-              <section className="inbox-group" aria-labelledby="updates">
-                <h3 id="updates">
-                  Updates <span>{updates.length}</span>
-                </h3>
+              <section
+                className="inbox-group updates"
+                aria-labelledby="updates"
+              >
+                <h3 id="updates">Updates</h3>
+                <p className="update-note">No decision needed</p>
                 {updates.map(row)}
               </section>
             )}
@@ -167,38 +185,41 @@ function Inbox({
   );
 }
 
-function Evidence({ showContext }: { showContext: () => void }) {
+function Evidence() {
   return (
     <section aria-labelledby="evidence">
-      <h2 id="evidence">Evidence from the worker</h2>
-      <figure className="evidence">
-        <img
-          src="/evidence.png"
-          width="760"
-          height="102"
-          alt="Test output. Before: Could not reach kitchen-hub.local. Proposed: Connection failed."
-        />
-        <figcaption>
-          <Icon name="file" size={14} />
-          Connection error test ·
-          <Button variant="ghost" size="sm" onClick={showContext}>
-            Original question and task
-          </Button>
-        </figcaption>
-      </figure>
+      <h2 id="evidence">Evidence · connection error test</h2>
+      <Code
+        diff
+        text={"− Could not reach kitchen-hub.local\n+ Connection failed."}
+      />
     </section>
   );
 }
 
-function Code({ text }: { text: string }) {
+function Code({ text, diff }: { text: string; diff?: boolean }) {
   const [wrap, setWrap] = useState(true);
   return (
     <div className="code">
-      <Button size="sm" onClick={() => setWrap(!wrap)}>
-        {wrap ? "Turn wrapping off" : "Wrap lines"}
-      </Button>
+      <div className="code-toolbar">
+        <span>{diff ? "Proposed change" : "Call inputs"}</span>
+        <Button size="sm" variant="ghost" onClick={() => setWrap(!wrap)}>
+          {wrap ? "Turn wrap off" : "Wrap lines"}
+        </Button>
+      </div>
       <pre className={wrap ? "wrap" : undefined} tabIndex={wrap ? -1 : 0}>
-        <code>{text}</code>
+        <code>
+          {diff
+            ? text.split("\n").map((line) => (
+                <span
+                  key={line}
+                  className={line.startsWith("+") ? "added" : "removed"}
+                >
+                  {line}
+                </span>
+              ))
+            : text}
+        </code>
       </pre>
     </div>
   );
@@ -209,56 +230,18 @@ function Decision({
   reply,
   answer,
   titleRef,
+  navigate,
 }: {
   request: Request;
   reply?: Reply;
   answer: (answer: string, receipt: Receipt) => void;
   titleRef: RefObject<HTMLHeadingElement | null>;
+  navigate: (path: string) => void;
 }) {
   const [writing, setWriting] = useState(false);
   const [own, setOwn] = useState("");
-  const contextRef = useRef<HTMLDetailsElement>(null);
   const original = reply ? reply.original : request.original;
   const task = reply ? reply.task : request.task;
-  const hasContext = request.task || request.original || request.tool || reply;
-  const contextDetails = hasContext && (
-    <details
-      className="context"
-      ref={contextRef}
-      open={reply ? true : undefined}
-    >
-      <summary>
-        {reply
-          ? "Original context sent with the answer"
-          : request.tool
-            ? "Request details"
-            : task
-              ? `Original question and task · ${task.id}`
-              : "Original request"}
-      </summary>
-      {task && (
-        <p>
-          <strong>
-            {task.id} · {task.title}
-          </strong>{" "}
-          {task.scope}
-        </p>
-      )}
-      {original && (
-        <p>
-          <strong>
-            {request.kind === "Plan" ? "Tasks" : "Original question"}
-          </strong>{" "}
-          {original}
-        </p>
-      )}
-      {request.tool && (
-        <p>
-          <code>{request.tool.name}</code> · {request.tool.via}
-        </p>
-      )}
-    </details>
-  );
   return (
     <article className="decision" aria-labelledby="decision-title">
       <header className="decision-head">
@@ -277,7 +260,7 @@ function Decision({
           {request.title}
         </h2>
         <div className="source">
-          <Avatar name={request.from} bot size={24} />
+          <Avatar name={request.from} bot size={18} />
           <span>
             <strong>{request.from}</strong>{" "}
             <span className="address">{request.address}</span>
@@ -291,7 +274,30 @@ function Decision({
           <blockquote>{reply.answer}</blockquote>
         </section>
       )}
-      {reply && contextDetails}
+      {task && (
+        <div className="task-context-link">
+          <a
+            href={taskPath(task.id)}
+            onClick={(event) => {
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.altKey ||
+                event.shiftKey
+              )
+                return;
+              event.preventDefault();
+              navigate(taskPath(task.id));
+            }}
+          >
+            {task.id} · Original question and task{" "}
+            <Icon name="arrow-right" size={13} />
+          </a>
+          <span>
+            {reply ? "Sent with the answer" : "Goes with your answer"}
+          </span>
+        </div>
+      )}
       {request.update ? (
         <InlineAlert tone="neutral" title="Status update">
           {request.update}
@@ -321,39 +327,39 @@ function Decision({
         </section>
       )}
 
-      {request.id === "review-address" && (
-        <Evidence
-          showContext={() => {
-            const context = contextRef.current;
-            if (!context) return;
-            context.open = true;
-            context.querySelector("summary")?.focus();
-          }}
-        />
+      {request.id === "review-address" && <Evidence />}
+      {!task && original && (
+        <section className="original" aria-label="Original request">
+          <h2>
+            {request.kind === "Plan"
+              ? "Tasks in this plan"
+              : "Original question"}
+          </h2>
+          <p>{original}</p>
+        </section>
       )}
       {request.tool && (
         <section aria-labelledby="inputs">
-          <h2 id="inputs">Inputs</h2>
+          <h2 id="inputs">
+            <code>{request.tool.name}</code> · {request.tool.via}
+          </h2>
           <Code text={request.tool.input} />
         </section>
       )}
 
       {request.choices && !reply && (
         <section className="answer" aria-labelledby="answer">
-          <h2 id="answer">Your answer</h2>
-          <p className="answer-next">
-            {task
-              ? "Your answer travels with the original question and task. "
-              : ""}
-            The next request opens automatically.
-          </p>
+          <div className="answer-heading">
+            <h2 id="answer">Your answer</h2>
+            <p className="answer-next">Next request opens automatically.</p>
+          </div>
           <div className="answer-options">
             {request.choices.map((choice, index) => (
               <div className="answer-option" key={choice.label}>
                 <p>{choice.effect}</p>
                 <Button
                   variant={index === 0 ? "primary" : "secondary"}
-                  size="lg"
+                  size="sm"
                   onClick={() =>
                     answer(
                       choice.answer,
@@ -397,14 +403,12 @@ function Decision({
           )}
         </section>
       )}
-
-      {!reply && contextDetails}
     </article>
   );
 }
 
 const scene = location.pathname;
-const examples = scene === "/" ? requests : [];
+const examples = scene === "/empty" || scene === "/loading" ? [] : requests;
 const initialWaiting = examples.filter((request) => isWaiting(request, {}));
 const initialReplies: Record<string, Reply> = Object.fromEntries(
   examples.flatMap(({ id, previousAnswer, original, task }) =>
@@ -413,9 +417,11 @@ const initialReplies: Record<string, Reply> = Object.fromEntries(
 );
 
 export function Approvals() {
-  const [selected, setSelected] = useState<string | undefined>(
-    initialWaiting[0]?.id,
-  );
+  const [path, setPath] = useState(scene);
+  const taskRequest = path.startsWith("/tasks/")
+    ? examples.find(({ task }) => task && taskPath(task.id) === path)
+    : undefined;
+  const selected = path === "/" ? initialWaiting[0]?.id : path.split("/")[2];
   const [list, setList] = useState(false);
   const [replies, setReplies] = useState(initialReplies);
   const [notice, setNotice] = useState<{
@@ -435,13 +441,28 @@ export function Approvals() {
   const request = examples.find(({ id }) => id === selected);
 
   useEffect(() => {
+    function onBack() {
+      setPath(location.pathname);
+      setList(false);
+      setNotice(undefined);
+    }
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, []);
+
+  useEffect(() => {
     if (selected && !list) titleRef.current?.focus();
   }, [selected, list]);
 
-  function pick(id: string) {
-    setSelected(id);
+  function navigate(path: string) {
+    if (location.pathname !== path) window.history.pushState(null, "", path);
+    setPath(path);
     setList(false);
     setNotice(undefined);
+  }
+
+  function pick(id: string) {
+    navigate(approvalPath(id));
   }
 
   function answer(text: string, receipt: Receipt) {
@@ -459,6 +480,7 @@ export function Approvals() {
         task: request.task,
       },
     });
+    navigate(next ? approvalPath(next.id) : "/approvals");
     setNotice({
       id: request.id,
       next: Boolean(next),
@@ -468,8 +490,6 @@ export function Approvals() {
           ? "Approved for one run."
           : `${receipt}.`,
     });
-    setSelected(next?.id);
-    setList(false);
   }
 
   const sidebar = (
@@ -502,26 +522,31 @@ export function Approvals() {
         sidebar={sidebar}
         header={
           <PageHeader
-            title="Approvals"
+            title={taskRequest ? "Task detail" : "Approvals"}
             actions={
               <span className="inbox-toggle">
                 <Button
-                  size="touch"
+                  size="sm"
                   icon={list ? "chevron-left" : "inbox"}
                   onClick={() => setList(!list)}
                 >
-                  {list
-                    ? "Back to decision"
-                    : waiting.length
-                      ? `Requests · ${waiting.length}`
-                      : "Requests"}
+                  {list ? (
+                    "Back to decision"
+                  ) : waiting.length ? (
+                    <>
+                      Requests{" "}
+                      <CountBadge count={waiting.length} label="waiting" />
+                    </>
+                  ) : (
+                    "Requests"
+                  )}
                 </Button>
               </span>
             }
           />
         }
       >
-        <div className="decision-scroll" key={selected ?? "empty"}>
+        <div className="decision-scroll" key={path}>
           {notice && (
             <div className="receipt" role="status">
               <InlineAlert
@@ -549,12 +574,54 @@ export function Approvals() {
             >
               <SkeletonRows rows={5} />
             </div>
+          ) : taskRequest?.task ? (
+            <article className="decision task-detail">
+              <header className="decision-head">
+                <a
+                  href={approvalPath(taskRequest.id)}
+                  onClick={(event) => {
+                    if (
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.altKey ||
+                      event.shiftKey
+                    )
+                      return;
+                    event.preventDefault();
+                    pick(taskRequest.id);
+                  }}
+                >
+                  <Icon name="chevron-left" size={13} /> Back to approval
+                </a>
+                <div className="decision-meta">
+                  <Chip kind="Task" /> {taskRequest.task.id}
+                </div>
+                <h2 id="decision-title" ref={titleRef} tabIndex={-1}>
+                  {taskRequest.task.title}
+                </h2>
+              </header>
+              <section className="original">
+                <h2>Task brief</h2>
+                <p>{taskRequest.task.scope}</p>
+              </section>
+              <section className="original">
+                <h2>Original question</h2>
+                <p>{taskRequest.original}</p>
+              </section>
+              {replies[taskRequest.id] && (
+                <section className="answer-record">
+                  <h2>Answered by {replies[taskRequest.id]?.answeredBy}</h2>
+                  <blockquote>{replies[taskRequest.id]?.answer}</blockquote>
+                </section>
+              )}
+            </article>
           ) : request ? (
             <Decision
               request={request}
               reply={replies[request.id]}
               answer={answer}
               titleRef={titleRef}
+              navigate={navigate}
             />
           ) : (
             <EmptyState icon="inbox" title="Nothing is waiting for you">

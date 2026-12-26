@@ -1,7 +1,7 @@
 type Choice = { label: string; effect: string; answer: string };
 
 export type Receipt = "Answered" | "Approved" | "Declined";
-export type AnsweredBy = "Mike" | "Akira";
+export type AnsweredBy = "Mike" | "Akira for Mike";
 
 export type Request = {
   id: string;
@@ -216,7 +216,7 @@ export const requests: readonly Request[] = [
     risk: "Invitees could see the project once they joined.",
     previousAnswer: {
       receipt: "Declined",
-      answeredBy: "Akira",
+      answeredBy: "Akira for Mike",
       answer: "Keep the project private until the release is announced.",
     },
     original:

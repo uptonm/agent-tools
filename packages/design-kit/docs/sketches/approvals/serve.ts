@@ -47,11 +47,14 @@ const server = Bun.serve({
       return new Response(Bun.file(join(app, "design/base.css")));
     if (pathname === "/sketch.css")
       return new Response(Bun.file(join(here, "sketch.css")));
-    if (pathname === "/evidence.png")
-      return new Response(Bun.file(join(here, "evidence.png")));
     if (/^\/fonts\/[\w.-]+$/.test(pathname))
       return new Response(Bun.file(join(kit, pathname)));
-    if (pathname === "/" || pathname === "/empty" || pathname === "/loading") {
+    if (
+      pathname === "/" ||
+      pathname === "/empty" ||
+      pathname === "/loading" ||
+      /^\/(approvals|tasks)(?:\/[\w-]+)?$/.test(pathname)
+    ) {
       return new Response(page, { headers: { "content-type": "text/html" } });
     }
     return new Response("Not found", { status: 404 });
