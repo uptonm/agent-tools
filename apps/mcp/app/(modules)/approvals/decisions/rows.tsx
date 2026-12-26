@@ -7,6 +7,7 @@ import {
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import type { DelegatedAnswer } from "../../../../db/approval-answers";
+import type { Shown } from "../../../../decisions/kind";
 import {
   type Decision,
   type LookedUp,
@@ -18,7 +19,8 @@ import { FromAgent } from "../../../agent-place";
 import { UntrustedLine } from "../../../untrusted";
 import { DelegatedSummary } from "../delegation";
 import styles from "../inbox.module.css";
-import { outcomeOf } from "./outcome";
+import { outcomeOf, recordedAnswer } from "./outcome";
+import { UpdateRead } from "./update-read";
 import { viewOf } from "./views";
 
 /** The icon of its kind. What it is stands next to it, so screen readers skip it. */
@@ -160,7 +162,7 @@ export const AnsweredRow = ({
 );
 
 /** One that's over. What it was about may be gone, so it has the title from when it was asked. */
-export const OverRow = ({
+export function OverRow({
   decision,
   isChosen,
   delegated,
@@ -168,16 +170,52 @@ export const OverRow = ({
   decision: Decision;
   delegated?: DelegatedAnswer | undefined;
   isChosen: boolean;
-}) => (
-  <Row
-    decision={decision}
-    subtitle={
-      delegated && decision.status === "done" ? (
-        <DelegatedSummary answer={delegated} />
-      ) : (
-        `${outcomeOf(decision).short}, ${agoAfter(decision.changedAt)}`
-      )
-    }
-    isChosen={isChosen}
-  />
-);
+}) {
+  const answer = decision.status === "done" && recordedAnswer(decision);
+  return (
+    <Row
+      decision={decision}
+      subtitle={
+        delegated && decision.status === "done" ? (
+          <DelegatedSummary answer={delegated} />
+        ) : (
+          <>
+            {outcomeOf(decision).short}, {agoAfter(decision.changedAt)}
+            {answer && (
+              <>
+                {" "}
+                · <UntrustedLine text={answer} />
+              </>
+            )}
+          </>
+        )
+      }
+      isChosen={isChosen}
+    />
+  );
+}
+
+export function UpdateRow({
+  decision,
+  isChosen,
+}: {
+  decision: Decision;
+  isChosen: boolean;
+}) {
+  const shown = decision.context as Shown | undefined;
+  return (
+    <Row
+      decision={decision}
+      subtitle={
+        shown?.words ? (
+          <UntrustedLine text={shown.words} />
+        ) : (
+          agoAfter(decision.createdAt)
+        )
+      }
+      from={shown?.from}
+      trail={<UpdateRead id={decision.id} row />}
+      isChosen={isChosen}
+    />
+  );
+}

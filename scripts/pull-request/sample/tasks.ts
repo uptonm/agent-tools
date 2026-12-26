@@ -57,6 +57,7 @@ const STARTED = [
   { title: "Test pull requests on two versions of Node", state: "In Progress" },
   { title: "Recheck the build in a fresh browser", state: "In Progress" },
   { title: "Check links in the help pages", state: "In Progress" },
+  { title: "Move help links to the new guide", state: "In Progress" },
 ];
 
 /**

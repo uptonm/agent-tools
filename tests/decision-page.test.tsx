@@ -516,7 +516,7 @@ test("a plan that isn't in the queue yet says that the press adds it, with which
   // The repo and the names of the project and the models are plain text that can't fool a reader.
   expect(html).toMatch(/class="own-name whole"[^>]*>Launch</);
   expect(html).toMatch(/class="own-name"[^>]*>Claude Opus 5\.6</);
-  expect(html).toMatch(/<span class="ls-brandmark"[^>]*grok\.svg/);
+  expect(html).toMatch(/<span class="ls-brandmark"[^>]*grok-build\.svg/);
   expect(text).toMatch(/\|Approve and queue\|.*\|Decline plan\|/);
   // He decides by the name and the repo, so both are there to their end, however long.
   const long = `Launch ${"and more ".repeat(60)}the end`;
@@ -591,9 +591,11 @@ test("a run that needs the owner shows what each worker said, in boxes", async (
     { task: "ENG-12", tries: [{ model: "big", words: "Blue or green?" }] },
     "no",
   );
-  expect(asks.words).toContain("ENG-12: what its worker said, on big");
+  expect(asks.words).toContain("Original question from big");
   expect(asks.html).toMatch(/class="untrusted"[^>]*>Blue or green\?/);
-  expect(asks.text).toContain("|Answer|");
+  expect(asks.html).toContain('href="/tasks/ENG-12?');
+  expect(asks.html).toContain('name="why"');
+  expect(asks.text).toContain("|Send answer|");
   expect(asks.text).not.toContain("|Approve|");
 });
 
