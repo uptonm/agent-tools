@@ -8,5 +8,7 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
     return "a key to the whole account";
   if (method === "DELETE" && path === "/v1/user")
     return "the account that you sign in with";
+  if (path === "/v2/" || path.endsWith("/"))
+    return "the runner refuses a path with an empty part";
   return undefined;
 };

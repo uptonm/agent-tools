@@ -87,6 +87,13 @@ export const groups: readonly ApiGroup[] = [
     careful: "Can cost money",
   },
   {
+    name: "vercel/ai-rules",
+    label: "Rules for AI through Vercel",
+    careful: "Changes protection",
+    mostIs: "ask",
+    note: "No Allow here. These calls can turn off what protects the AI gateway.",
+  },
+  {
     name: "vercel/marketplace",
     label: "Other services through Vercel",
     careful: "Makes a key",
@@ -154,6 +161,14 @@ const TAGS: Readonly<Record<string, string>> = {
 };
 
 export const group: ApiConfig["group"] = ({ path }, tags) => {
+  if (
+    path
+      .split("/")
+      .some((part) =>
+        ["rulesets", "rules", "protection"].includes(part.toLowerCase()),
+      )
+  )
+    return "vercel/ai-rules";
   if (path.includes("/env") || path.startsWith("/v1/env"))
     return path.startsWith("/v1/env")
       ? "vercel/shared-environment"

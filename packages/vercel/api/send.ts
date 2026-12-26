@@ -8,6 +8,7 @@ export const send: ApiConnector["send"] = async (request, context) => {
     {
       method: request.method,
       headers: {
+        ...request.headers,
         authorization: `Bearer ${access.token}`,
         ...(request.media &&
           request.body !== undefined && { "content-type": request.media }),

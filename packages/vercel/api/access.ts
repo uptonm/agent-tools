@@ -67,7 +67,10 @@ export function vercelUrl(
     throw new ToolError("invalid_input", "Invalid Vercel API path.");
   }
   const address = new URL(path, "https://api.vercel.com");
-  address.search = query.toString();
+  const asked = new URLSearchParams(query);
+  asked.delete("teamId");
+  asked.delete("slug");
+  address.search = asked.toString();
   for (const [name, value] of Object.entries(team)) {
     if (value !== undefined) address.searchParams.set(name, value);
   }
