@@ -21,6 +21,8 @@ type JsonRequest<Schema extends z.ZodType> = Effect & {
   response: Schema;
   /** Gives up on it earlier than its own time limit, such as when a whole series of requests has one. */
   signal?: AbortSignal | undefined;
+  /** Require the service to receive the request at its original address. */
+  redirect?: "error" | undefined;
   /** Turns the body of a refusal into an error, for services that say why. */
   explain?(body: unknown, status: number): ToolError | undefined;
 };
@@ -50,6 +52,7 @@ async function send(request: JsonRequest<z.ZodType>): Promise<Answer> {
         : { "content-type": "application/json", ...headers },
     body: isForm ? body : JSON.stringify(body),
     signal: AbortSignal.any(limits),
+    ...(request.redirect && { redirect: request.redirect }),
   });
   const text = await response.text();
   const { status, ok } = response;

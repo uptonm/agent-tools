@@ -98,6 +98,15 @@ test("the first result for each of the 25 phrases is made by hand, with every Cl
   }
 });
 
+test("generated Cloudflare tools cannot reach account or user API tokens", () => {
+  const paths = generated.api.calls.map(({ path }) => path);
+  expect(
+    paths.filter((path) =>
+      /^\/(?:accounts\/[^/]+|user)\/tokens(?:\/|$)/.test(path),
+    ),
+  ).toEqual([]);
+});
+
 test("own hosts are refused in one DNS record, a batch, a query and a tunnel address", async () => {
   const hosts = [OWN];
   const ctx = context(hosts);

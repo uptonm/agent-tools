@@ -104,7 +104,11 @@ export async function checkWorkerPull(
     toldAt: null,
   } as const;
   const change = ownerMerges ? { ...next, ...ownerWait } : next;
-  if (!(await changeApprovedRun(run, ["works"], change, { lastWords: run.lastWords })))
+  if (
+    !(await changeApprovedRun(run, ["works"], change, {
+      lastWords: run.lastWords,
+    }))
+  )
     return;
   if (ownerMerges) {
     await askToMerge({ ...run, ...next, ...ownerWait });

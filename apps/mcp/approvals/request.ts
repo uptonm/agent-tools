@@ -153,7 +153,7 @@ export async function runUnlessAsked(
   if (same) return { request: toAnswer(same) };
   try {
     return {
-      output: await runTool(agent, found, rawInput, undefined, execution),
+      output: await runTool(agent, found, rawInput, { execution }),
     };
   } catch (error) {
     if (!(error instanceof ServiceAsks) || !connection) throw error;

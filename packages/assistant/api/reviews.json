@@ -1,0 +1,9 @@
+{
+  "POST /api/config/core/check_config": {"since":1,"policy":"5d66514cc101af4e613edf69ddf8d1befe5d001fca6894a22b26ab098ee2a99c"},
+  "DELETE /api/states/{}": {"since":1,"policy":"6a6e5f44e78aca20f94c87d6441868601771b8a9a30b43efbe7c5d068afc1586"},
+  "GET /api": {"since":1,"policy":"609bfc0e7fb5cf8e0529c104f1d6b5d8c3751be37f8f71f1876befe3c545ba72"},
+  "GET /api/core/state": {"since":1,"policy":"609bfc0e7fb5cf8e0529c104f1d6b5d8c3751be37f8f71f1876befe3c545ba72"},
+  "GET /api/history/period": {"since":1,"policy":"d709ebbe5e58d97a3f58d66c5828239f9b449edfacf60987fa485b250bf88244"},
+  "GET /api/logbook": {"since":1,"policy":"cb2495dfc3dd7dad3142c88f8cc7a9f923c8b911db49b1a12b473eb3c5cd482d"},
+  "GET /api/components": {"since":1,"policy":"e533ce957adecd034044cfa0b7fcb7def2e3aa894e31aa72e11b9daa15aadd24"}
+}

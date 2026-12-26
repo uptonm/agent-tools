@@ -75,7 +75,7 @@ export async function callTool(
           ? await openAnswer(machine, found, input, answered)
           : undefined;
       try {
-        return await runTool(machine, found, input, answer);
+        return await runTool(machine, found, input, { answer });
       } catch (error) {
         if (error instanceof ServiceAsks && via === "cli") {
           question = await toTerminalQuestion(machine, found, input, error);

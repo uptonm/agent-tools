@@ -77,9 +77,8 @@ import {
   startFakeT3Code,
   T3_CODE_ADDRESS,
 } from "./fake-t3-code";
-import { ENVIRONMENT, type FakeThread } from "./fake-t3-code-data";
-import { callAs } from "./mcp-caller";
 import { ENVIRONMENT, type FakeThread, PROJECT } from "./fake-t3-code-data";
+import { callAs } from "./mcp-caller";
 import {
   ASTRA,
   HAIKU,
@@ -3564,7 +3563,6 @@ test.each([true, false])(
       worker.text.includes("“Akira” for the owner approved this task."),
     ).toBe(delegatedPlan);
     expect(worker.text).toContain(`${retryBy} approved two more tries.`);
-
   },
 );
 
@@ -9691,13 +9689,17 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
       .isError,
   ).toBeFalsy();
   const [delivered] = written(run.id);
-  expect(delivered).toContain("“Muse” for the owner answered:\n\nUse the longer bolts.");
+  expect(delivered).toContain(
+    "“Muse” for the owner answered:\n\nUse the longer bolts.",
+  );
   expect(delivered).toContain("Which bolts?");
   expect(delivered).toContain(taskOf(run));
   expect(delivered).toContain(WORKER_RULES);
   commits[HEAD] = PASSED;
   const ready = await worker(REPORT, { ...fine(run.id), pullRequest: pull(3) });
-  expect(ready).toMatchObject({ content: expect.stringContaining("You can merge your own pull request") });
+  expect(ok(ready)).toMatchObject({
+    content: expect.stringContaining("You can merge your own pull request"),
+  });
 });
 
 test("Activity identifies and links two different delegated plans with the same answer", async () => {
@@ -10213,11 +10215,18 @@ test.each([RUN_ASKS, READ_TWICE] as const)(
   async (kind) => {
     const { author, report } = await submitted();
     if (kind === RUN_ASKS) {
-      ok(await report(REPORT, { run: author.id, is: "question", words: "Blue?" }));
+      ok(
+        await report(REPORT, {
+          run: author.id,
+          is: "question",
+          words: "Blue?",
+        }),
+      );
     } else {
       await app.changeRun(author, ["works"], {
         state: "asks",
-        question: "Reader 1 found:\nIt squeaks.\n\nReader 2 found:\nStill squeaks.",
+        question:
+          "Reader 1 found:\nIt squeaks.\n\nReader 2 found:\nStill squeaks.",
         lastWords: READ_TWICE,
       });
       await app.askDecision(OWNER, {
@@ -10350,9 +10359,14 @@ test.each([true, false])(
     try {
       await sending.promise;
       commits[HEAD] = PASSED;
-      const reporting = await report(REPORT, { ...fine(run.id), pullRequest: pull(3) });
-      expect(reporting).toMatchObject({
-        content: expect.stringContaining("An approval reply is still being delivered"),
+      const reporting = await report(REPORT, {
+        ...fine(run.id),
+        pullRequest: pull(3),
+      });
+      expect(ok(reporting)).toMatchObject({
+        content: expect.stringContaining(
+          "An approval reply is still being delivered",
+        ),
       });
       expect(await merges()).toEqual([]);
       release.resolve();
@@ -10370,8 +10384,11 @@ test.each([true, false])(
       answerAgent: accepted ? "Muse" : undefined,
       answerDecisionId: accepted ? id : null,
     });
-    const ready = await report(REPORT, { ...fine(run.id), pullRequest: pull(3) });
-    expect(ready).toMatchObject({
+    const ready = await report(REPORT, {
+      ...fine(run.id),
+      pullRequest: pull(3),
+    });
+    expect(ok(ready)).toMatchObject({
       content: expect.stringContaining("You can merge your own pull request"),
     });
     const { runDue } = await import("../apps/mcp/decisions/carry-out");
@@ -10383,7 +10400,9 @@ test.each([true, false])(
     expect(await readers()).toEqual([]);
     if (accepted) {
       expect(written(run.id)).toEqual([
-        expect.stringContaining(`“Muse” for the owner answered:\n\n${reply}\n\n`),
+        expect.stringContaining(
+          `“Muse” for the owner answered:\n\n${reply}\n\n`,
+        ),
       ]);
       expect(written(run.id)[0]).toContain("Which paint?");
     } else {

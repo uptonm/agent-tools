@@ -11,6 +11,11 @@ import { mayCall } from "../../../access/may-call";
 import { offersAlwaysAllow } from "../../../access/permissions";
 import { describeRequest } from "../../../approvals/decide";
 import { actionOf, pausesRequest } from "../../../approvals/look";
+import {
+  artifactAudit,
+  artifactSummary,
+  PROVISION_R2,
+} from "../../../artifacts/metadata";
 import { type FoundTool, findTool } from "../../../calls/run-tool";
 import { findAgent } from "../../../db/agents";
 import {
@@ -18,6 +23,7 @@ import {
   delegatedAnswer,
 } from "../../../db/approval-answers";
 import type { SavedRequest } from "../../../db/approvals";
+import { hasArtifactCleanup } from "../../../db/artifact-provisioning";
 import { Fold } from "../../../design/fold";
 import { OneOf } from "../../../design/one-of";
 import { Stack } from "../../../design/page";
@@ -435,14 +441,14 @@ async function Ended({
 }: Pick<Props, "request" | "isAlone" | "delegated"> & {
   found: FoundTool | undefined;
 }) {
-  const { service, tool, input, status, ending, createdAt, changedAt } =
+  const { service, tool, userId, input, status, ending, createdAt, changedAt } =
     request;
   const { text, tone } = outcomeOf(request);
   const label = found?.toolbox.label ?? service;
-  const setting = settingFor(
-    await findAgent(request.userId, request.agentId),
-    found,
-  );
+  const setting = settingFor(await findAgent(userId, request.agentId), found);
+  const provisioned = tool === PROVISION_R2 && status === "done" && ending?.ok;
+  const canRemoveGrant =
+    provisioned && !(await hasArtifactCleanup(userId).catch(() => true));
   return (
     <Frame
       request={request}
@@ -476,6 +482,22 @@ async function Ended({
                 ? "Approved the displayed Graphite output."
                 : "Approved for the waiting CLI. See its terminal for the result."
               : text}
+          {provisioned && (
+            <>
+              <p>{`Saved ${artifactSummary} for ${artifactAudit.environments}. Bucket ${artifactAudit.bucket}. The values take effect with the next Vercel deployment.`}</p>
+              {canRemoveGrant && (
+                <p>
+                  On the{" "}
+                  <TextLink href="/connectors/cloudflare">
+                    Cloudflare connector page
+                  </TextLink>
+                  , turn off <strong>Artifact token provisioning</strong> and
+                  save. Disconnect Cloudflare to revoke the sign-in that can
+                  create tokens, then connect again.
+                </p>
+              )}
+            </>
+          )}
           {status === "running" &&
             ` It started ${lengthOf(Date.now() - changedAt.getTime())} ago. If the server stopped, this page will say so in a few minutes.`}
           {status === "unknown" &&

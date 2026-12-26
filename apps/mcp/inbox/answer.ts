@@ -66,6 +66,12 @@ async function checkAsker(item: Item, agentId: string) {
   if (item.source === "call") {
     if (item.request.agentId === agentId) throw self();
     // An agent cannot approve this tool itself, including upgrading its grants.
+    if (item.allowed.tool.mostIs === "ask") {
+      throw new ToolError(
+        "not_allowed",
+        "Only the owner can decide this request.",
+      );
+    }
     if (item.request.tool === DELEGATED_ANSWER_TOOL) {
       throw new ToolError(
         "not_allowed",

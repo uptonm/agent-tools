@@ -1,6 +1,7 @@
 import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
 import { type CloudflareClient, createCloudflareClient } from "./client";
 import { type Account, findAccount } from "./operations/accounts";
+import { ARTIFACT_SCOPES } from "./scopes";
 
 export const fields = {
   account: {
@@ -8,6 +9,12 @@ export const fields = {
     kind: "setting",
     required: false,
     help: "Its name or ID. Only needed when the sign-in reaches more than one account.",
+  },
+  provisionArtifacts: {
+    label: "Artifact token provisioning",
+    kind: "switch",
+    required: false,
+    help: `Add ${Object.values(ARTIFACT_SCOPES).join(", ")} to the OAuth client in Cloudflare, then turn this on and reconnect to grant them.`,
   },
 } as const;
 
@@ -23,6 +30,7 @@ const connectionFields = {
 
 export interface CloudflareContext {
   readonly client: CloudflareClient;
+  readonly mayProvisionArtifacts: boolean;
   /** The account that tunnels and Access are looked up in. */
   account(): Promise<Account>;
   /** The host names that Agent Tools itself needs. Throws when they aren't known. */
@@ -32,7 +40,7 @@ export interface CloudflareContext {
 export async function connect(
   context: ToolContext,
 ): Promise<CloudflareContext> {
-  const { accessToken, account } = await readFields(
+  const { accessToken, account, provisionArtifacts } = await readFields(
     "cloudflare",
     { ...fields, ...connectionFields },
     context,
@@ -40,6 +48,7 @@ export async function connect(
   const client = createCloudflareClient(accessToken);
   return {
     client,
+    mayProvisionArtifacts: provisionArtifacts === "yes",
     account: () => findAccount(client, account),
     async ownHosts() {
       if (context.ownHosts) return context.ownHosts();

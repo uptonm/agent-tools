@@ -105,9 +105,13 @@ async function run(
         try {
           return workerRunId && WORKER_SPEC_TOOLS.includes(tool)
             ? await runWorkerSpec(allowed.caller, allowed, input, workerRunId)
-            : await runTool(allowed.caller, allowed, input, answer, {
-                activityId,
-                approvedRequest: id,
+            : await runTool(allowed.caller, allowed, input, {
+                answer,
+                approvedConnection: request.connection,
+                execution: {
+                  activityId,
+                  approvedRequest: id,
+                },
               });
         } catch (error) {
           if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {

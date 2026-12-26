@@ -146,6 +146,7 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
   );
   // A machine gets the parts that offer it tools, which need no app.
   for (const part of MACHINE_OWN_PARTS) expect(offered).toContain(part);
+  expect(offered).not.toContain("artifacts");
   expect(offered.size).toBe(
     forAgents.length - onlyWithApp.length + MACHINE_OWN_PARTS.length,
   );
@@ -181,6 +182,9 @@ test("with their apps set, every service is offered, and no page asks for one", 
   const machine = await clients.createSignedInMachine();
   const { tools } = await clients.callMcp(await machine.token(), "x", {});
   expect(tools).toHaveLength(EVERY_MACHINE_TOOL.length);
+  expect(tools.some(({ name }) => name === "artifacts_provision_r2")).toBe(
+    false,
+  );
 });
 
 test("Vercel is connected by hand until its app is set, and that token works until Connect", async () => {

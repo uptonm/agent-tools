@@ -56,8 +56,8 @@ import {
   retrySpecWithRun,
   taskContext,
   versionOf,
-  withApprovalContext,
   WORKER_RULES,
+  withApprovalContext,
 } from "./text";
 import { WORKER_SPEC_TOOLS } from "./tool-names";
 
@@ -300,9 +300,14 @@ export async function report(
     if (isSending(run, new Date())) return waitForReply;
     if (!hub || !pull || pull.state === "OPEN") {
       if (
-        !(await changeApprovedRun(run, HEARD, { ...left, state: "works" }, {
-          lastWords: run.lastWords,
-        }))
+        !(await changeApprovedRun(
+          run,
+          HEARD,
+          { ...left, state: "works" },
+          {
+            lastWords: run.lastWords,
+          },
+        ))
       ) {
         if (!(await runIsApproved(run))) return stopWithPull(url);
         const current = await findRun(userId, run.id);

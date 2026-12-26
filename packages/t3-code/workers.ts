@@ -29,8 +29,8 @@ import {
 } from "./refusals";
 import { threadLink } from "./shown";
 
-export { MOST_LETTERS } from "./operations/start";
 export type { WorkerMachine } from "./operations/machine";
+export { MOST_LETTERS } from "./operations/start";
 
 interface Routing {
   isCordoned(machine: WorkerMachine): Promise<boolean>;

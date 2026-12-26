@@ -103,8 +103,8 @@ import {
   textFor,
   undeliveredApproval,
   versionOf,
-  withApprovalContext,
   WORKER_RULES,
+  withApprovalContext,
   withWords,
 } from "./text";
 import {

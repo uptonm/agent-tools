@@ -33,6 +33,8 @@ export interface ToolContext {
   readonly ownAddresses?: readonly string[];
   /** What the owner answered to a `ServiceAsks`. Only set after an authorized approval. */
   readonly answer?: { readonly choice: string; readonly state: string };
+  /** The connection version bound to the owner's approval, for a tool that must check it again before a write. */
+  readonly approvedConnection?: string;
   /**
    * Which agent or machine makes the call. Only a part of Agent Tools itself
    * gets it, such as its tasks, and that one gets no keys. A connector never
@@ -75,6 +77,8 @@ interface ReadTool<Input extends z.ZodObject, Context>
 interface ChangingTool<Input extends z.ZodObject, Context>
   extends ToolBasics<Input, Context> {
   readonly effect: "write" | "destructive";
+  /** A new approval is required for each call. */
+  readonly mostIs?: "ask";
   /**
    * Why to be careful with it, in two to four words that stand next to its
    * name: "Sends to other people", "Deletes", "Opens a lock". For what other
@@ -130,6 +134,7 @@ export interface ApiToolAccess {
 /** What the apps see: input arrives unchecked and `run` validates it. */
 export interface Tool {
   readonly fromApi?: ApiToolAccess | undefined;
+  readonly mostIs?: "ask" | undefined;
   readonly apiDetails?: {
     readonly inputs: readonly ApiInput[];
     readonly missing: readonly string[];
@@ -288,6 +293,8 @@ export function defineTool<Input extends z.ZodObject>(
   return {
     name,
     ...(definition.startsOff && { startsOff: definition.startsOff }),
+    ...(definition.effect !== "read" &&
+      definition.mostIs && { mostIs: definition.mostIs }),
     ...("readsOnHomeConnection" in definition && {
       readsOnHomeConnection: definition.readsOnHomeConnection,
     }),

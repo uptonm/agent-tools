@@ -11,7 +11,7 @@
       "!packages/design-kit/export",
       "!packages/design-kit/built",
       "!docs/specs",
-      "!packages/*/api/calls.json"
+      "!packages/*/api/reviews.json"
     ]
   },
   "formatter": {
