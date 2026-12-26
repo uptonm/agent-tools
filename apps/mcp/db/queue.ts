@@ -231,12 +231,8 @@ export async function failedTries(
 }
 
 /** Takes a yes back: the task is done, or it starts only with the next yes. */
-export async function takeBack(
-  userId: string,
-  issueId: string,
-  within: Pick<Transaction, "delete"> = db(),
-): Promise<void> {
-  await within
+export async function takeBack(userId: string, issueId: string): Promise<void> {
+  await db()
     .delete(tasks)
     .where(and(eq(tasks.userId, userId), eq(tasks.issueId, issueId)));
 }

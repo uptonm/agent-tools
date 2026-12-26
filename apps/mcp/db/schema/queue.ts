@@ -93,7 +93,12 @@ export type Stops =
 export type WorkerTurn =
   | { readonly kind: "question" | "unreported" }
   | {
-      readonly kind: "sending" | "watching" | "acknowledged" | "reminded";
+      readonly kind:
+        | "sending"
+        | "watching"
+        | "watching-empty"
+        | "acknowledged"
+        | "reminded";
       readonly id: string;
       readonly approvalId?: string;
     }

@@ -187,32 +187,6 @@ export async function end(
   }
 }
 
-/** A worker that still has no words after its one reminder returns its place. */
-export async function endEmptyRun(run: Run, now: Date): Promise<void> {
-  const author = run.reads ? await findRun(run.userId, run.reads) : run;
-  if (author && (!run.reads || author.state === "read"))
-    await putBack(run.userId, run.issueId);
-  const stopped = { state: "stopped", endedAt: now } as const;
-  await changeRunWith(
-    run,
-    [run.state],
-    {
-      ...stopped,
-      report: "Its worker ended without a message after the reminder.",
-    },
-    async (transaction) => {
-      if (
-        !run.reads ||
-        (author?.state === "read" &&
-          (await changeRun(author, ["read"], stopped, author, transaction)))
-      ) {
-        await takeBack(run.userId, run.issueId, transaction);
-      }
-    },
-    run,
-  );
-}
-
 /**
  * A worker waits for the owner: it asked, or it ended without a report. Its
  * place is free, and the task is no failed try. The words are the worker's.

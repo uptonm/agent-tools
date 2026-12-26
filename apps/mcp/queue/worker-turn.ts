@@ -8,7 +8,7 @@ import { workersOf } from "../workers";
 import type { WorkerNow } from "../workers/workers";
 import {
   CLEAR_NO,
-  endEmptyRun,
+  end,
   HOUR_MS,
   LOOK_MS,
   QUIET_WORKER,
@@ -28,7 +28,7 @@ export const sendingAnswer = () =>
 function updateTurn(
   { workerTurn }: Run,
   id: string,
-  kind: "watching" | "acknowledged" | "reminded",
+  kind: "watching" | "watching-empty" | "acknowledged" | "reminded",
 ) {
   const approvalId =
     workerTurn &&
@@ -160,7 +160,8 @@ export async function handleCompletedTurn(
   const queueWrote =
     workerTurn?.kind === "answer" ||
     workerTurn?.kind === "sending" ||
-    workerTurn?.kind === "reminded";
+    workerTurn?.kind === "reminded" ||
+    (workerTurn?.kind === "watching-empty" && workerTurn.id === turn);
   const empty =
     !worker.messageTruncated &&
     (!completedWords(worker).trim() ||
@@ -168,12 +169,26 @@ export async function handleCompletedTurn(
         worker.messageTurn !== undefined &&
         worker.messageTurn !== turn));
   if (empty) {
-    if (workerTurn?.kind !== "reminded") await remind(run, turn, now);
-    else if (
-      workerTurn.id !== turn ||
-      now.getTime() - (run.heardAt ?? now).getTime() >= LOOK_MS
+    const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
+    if (workerTurn?.kind === "reminded") {
+      if (workerTurn.id !== turn || quietFor >= LOOK_MS) {
+        await end(run, run.reads ? "stopped" : "failed", now, {
+          report: "Its worker ended without a message after the reminder.",
+        });
+      }
+    } else if (!isWatching) {
+      await remind(run, turn, now);
+    } else if (
+      workerTurn?.kind !== "watching-empty" ||
+      workerTurn.id !== turn
     ) {
-      await endEmptyRun(run, now);
+      await changeObservedRun(run, {
+        workerTurn: updateTurn(run, turn, "watching-empty"),
+        heardAt: now,
+        toldAt: null,
+      });
+    } else if (quietFor >= WAIT_MS) {
+      await remind(run, turn, now);
     }
     return true;
   }

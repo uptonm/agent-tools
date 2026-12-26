@@ -2798,7 +2798,7 @@ test.each([true, false])(
 );
 
 test.each([false, true])(
-  "an empty turn ends after one reminder without asking or retrying (after answer: %s)",
+  "an empty builder gets one reminder per try and keeps its approval (after answer: %s)",
   async (afterAnswer) => {
     const gate = issue("Fix the gate");
     expect(await startPlan()).toBe("done");
@@ -2834,19 +2834,44 @@ test.each([false, true])(
       }),
     });
     await look();
-    await look(181 * MINUTE);
     expect(await app.countWaiting(OWNER)).toBe(0);
     expect(titles.filter((title) => title.startsWith("Question:"))).toEqual(
       before,
     );
     expect(written(run.id)).toHaveLength(afterAnswer ? 2 : 1);
-    expect(await runOf(gate)).toMatchObject({ id: run.id, state: "stopped" });
-    expect(pretend.state.runs.size).toBe(1);
-    expect((await app.approvals(OWNER)).has(gate.id)).toBe(false);
+    const words = "Its worker ended without a message after the reminder.";
+    expect(await app.findRun(OWNER, run.id)).toMatchObject({
+      state: "failed",
+      report: words,
+    });
+    const second = await runOf(gate);
+    expect(second).toMatchObject({ attempt: 2, state: "works" });
+    expect((await app.approvals(OWNER)).has(gate.id)).toBe(true);
+    const other = second.workerRun ?? "";
+    pretend.set(other, { state: "done", turn: "another-empty" });
+    await look();
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(written(second.id)).toHaveLength(1);
+    pretend.set(other, {
+      state: "done",
+      turn: pretend.state.runs.get(other)?.turn,
+    });
+    await look();
+    await look(181 * MINUTE);
+    expect(await app.countWaiting(OWNER)).toBe(1);
+    expect(await waiting(RUN_ASKS)).toEqual([]);
+    const [asked] = await waiting(FAILED_TWICE);
+    expect(await waiting(FAILED_TWICE)).toHaveLength(1);
+    expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+      tries: [{ words }, { words }],
+    });
+    expect(written(second.id)).toHaveLength(1);
+    expect(pretend.state.runs.size).toBe(2);
+    expect((await app.approvals(OWNER)).has(gate.id)).toBe(true);
   },
 );
 
-test("an empty reader ends the run without starting another reader", async () => {
+test("an empty reader gets one reminder and the next reader waits an hour", async () => {
   const { task, author, reader } = await reported();
   const worker = reader.workerRun ?? "";
   pretend.set(worker, { state: "done", turn: "empty-read" });
@@ -2855,15 +2880,61 @@ test("an empty reader ends the run without starting another reader", async () =>
   expect(retry).not.toBe("empty-read");
   pretend.set(worker, { state: "done", turn: retry });
   await look();
-  await look(181 * MINUTE);
+  await look(59 * MINUTE);
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(written(reader.id)).toHaveLength(1);
-  expect(await runOf(task)).toMatchObject({ id: author.id, state: "stopped" });
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "read" });
   expect(await readerOf(task)).toMatchObject({
     id: reader.id,
     state: "stopped",
   });
   expect(pretend.state.runs.size).toBe(2);
+  await look(61 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(await runOf(task)).toMatchObject({ id: author.id, state: "read" });
+  expect(await readerOf(task)).toMatchObject({ attempt: 2, state: "works" });
+  expect(pretend.state.runs.size).toBe(3);
+});
+
+test("an empty turn with a watch gets no reminder before half an hour", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  const words = "Blue or green?";
+  ok(await report(REPORT, { run: run.id, is: "question", words }));
+  const [asked] = await waiting(RUN_ASKS);
+  expect(await say(asked?.id, "no", "Blue.")).toBe("done");
+  const worker = run.workerRun ?? "";
+  const turn = pretend.state.runs.get(worker)?.turn ?? "";
+  pretend.set(worker, {
+    state: "done",
+    isWatching: true,
+    turn,
+    lastMessage: words,
+    messageTurn: "prior-question",
+  });
+  const before = [...titles];
+  await look();
+  await look(29 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(titles).toEqual(before);
+  expect(written(run.id)).toHaveLength(1);
+  await Promise.all([look(31 * MINUTE), look(31 * MINUTE)]);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(written(run.id)).toHaveLength(2);
+  expect(written(run.id).at(-1)).toContain(
+    "This reminder comes from the queue.",
+  );
+  pretend.set(worker, {
+    state: "done",
+    isWatching: true,
+    turn: pretend.state.runs.get(worker)?.turn,
+  });
+  await look(32 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(await app.findRun(OWNER, run.id)).toMatchObject({ state: "failed" });
+  expect(await runOf(gate)).toMatchObject({ attempt: 2, state: "works" });
 });
 
 test("a new turn the queue did not start cannot hide an earlier question", async () => {
