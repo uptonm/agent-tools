@@ -11,4 +11,4 @@ One file for each connector, named after its service. It's a black shape, which 
 
 The logos are trademarks of their owners. They're here to say which service is meant.
 
-The provider marks under `providers/` are from [Lobe Icons](https://github.com/lobehub/lobe-icons), static SVG package version 1.107.0, under the [MIT license](providers/LICENSE.txt).
+The six provider marks in `providers/` are from [Lobe Icons](https://github.com/lobehub/lobe-icons), version 1.107.0 of its static SVG package. The MIT license is in `providers/LICENSE`.

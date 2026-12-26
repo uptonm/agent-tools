@@ -1040,6 +1040,7 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     expect((await call()).text).toStartWith(
       "missing_key: No T3 Code usage socket address",
     );
+    expect(await readPage("/usage")).toContain("Plan limits need");
     expect(reports).toEqual([]);
     await clients.saveSettings(owner, "t3-code", {
       usageAddress: "203.0.113.42:12345",
@@ -1169,8 +1170,29 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     expect(refusedAtHome.text).toStartWith("upstream:");
     expect(refusedAtHome.text).not.toContain(WORKSPACE_LABEL);
     expect(reports[5]).toContain(WORKSPACE_LABEL);
+    const unavailable = await readPage("/usage");
+    expect(unavailable).toContain("The cached plan limits are unavailable");
+    expect(unavailable).not.toContain(WORKSPACE_LABEL);
     await owner.submit(open, `name="tool:${name}"`, { [`tool:${name}`]: "" });
     expect((await call()).text).toStartWith("not_allowed:");
+
+    // The owner can see the same projected limits without enabling the agent's tool.
+    unfilteredReply = undefined;
+    await Bun.write(fixture, JSON.stringify(USAGE_REPORT));
+    const usage = await readPage("/usage");
+    expect(usage).toContain("Usage history unavailable");
+    expect(usage).toContain("Instance 1");
+    expect(usage).toContain("72.75% left");
+    expect(usage).toContain("27.25% used");
+    expect(usage).toContain("at even pace");
+    expect(usage).toContain("Stale snapshot");
+    expect(usage).toContain("Reset time unavailable");
+    expect(usage).toContain("0 banked resets");
+    expect(usage).toContain("/logos/providers/claudecode-color.svg");
+    expect(usage).toContain("/logos/providers/codex-color.svg");
+    for (const text of ACCOUNT_TEXT) expect(usage).not.toContain(text);
+    expect(usage).not.toContain(usageAddress);
+
     await owner.submit(open, `name="tool:${name}"`, {
       [`tool:${name}`]: "allow",
     });
@@ -1178,7 +1200,7 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     expect((await call()).text).toStartWith(
       "missing_key: T3 Code isn't connected",
     );
-    expect(reports).toHaveLength(6);
+    expect(reports).toHaveLength(8);
     expect(reports[3]).toBe("");
   } finally {
     socket.close();
