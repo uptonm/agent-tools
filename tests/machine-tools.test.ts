@@ -1038,14 +1038,14 @@ test("new machine tools require an agent grant, including for CLI search, and As
       [
         "sync-all-trunks",
         ["--skip-restack"],
-        ["sync", "--all", "--no-restack"],
+        ["sync", "--all", "--no-restack", "--no-delete-all"],
       ],
-      ["sync-without-restack", [], ["sync", "--no-restack"]],
+      ["sync-without-restack", [], ["sync", "--no-restack", "--no-delete-all"]],
       ["sync-and-clean-up", [], ["sync", "--delete-all"]],
       [
         "get-stack",
         ["--ref=71", "--downstack"],
-        ["get", "71", "--no-checkout", "--downstack"],
+        ["get", "71", "--no-checkout", "--downstack", "--no-delete-all"],
       ],
       [
         "get-stack-and-clean-up",
@@ -1097,6 +1097,33 @@ test("new machine tools require an agent grant, including for CLI search, and As
       expect(result.stderr, command).toBe("");
       expect(result.exitCode).toBe(0);
       expect(result.calls).toEqual([["gt", ...expected, "--no-interactive"]]);
+    }
+    const userConfig = join(home, ".config", "graphite", "user_config");
+    await Bun.write(
+      userConfig,
+      JSON.stringify({ deleteMergedOrClosedBranchesInSync: true }),
+    );
+    try {
+      for (const [command, flags] of [
+        ["sync-all-trunks", []],
+        ["sync-without-restack", []],
+        ["get-stack", ["--ref=71"]],
+      ] as const) {
+        const result = await as(
+          "allow",
+          "graphite",
+          command,
+          ...flags,
+          "--confirm",
+        );
+        expect(result.exitCode, command).toBe(1);
+        expect(result.calls, command).toEqual([]);
+      }
+      expect(
+        (await signedIn(["graphite", "sync-stack", "--confirm"])).calls,
+      ).toEqual([["gt", "sync", "--no-interactive"]]);
+    } finally {
+      await rm(userConfig);
     }
     for (const [command, flags] of [
       ["sync-and-clean-up", []],
@@ -1625,6 +1652,39 @@ test("new machine tools require an agent grant, including for CLI search, and As
       "--delete-all",
       "--no-interactive",
     ]);
+    const getCleanup = as(
+      "ask",
+      "graphite",
+      "get-stack-and-clean-up",
+      "--ref=71",
+      "--confirm",
+    );
+    const getCleanupRequest = await waitFor("graphite_get_stack_and_clean_up");
+    const getCleanupReview = await describeRequest(getCleanupRequest);
+    if (!getCleanupReview) throw new Error("Missing get cleanup preview.");
+    expect(getCleanupReview.preview).not.toContain("unreviewed-cleanup");
+    try {
+      await Bun.$`git -C ${repo} branch unreviewed-cleanup`;
+      await writeFile(
+        graphFile,
+        JSON.stringify({
+          ...JSON.parse(STATE),
+          "unreviewed-cleanup": { trunk: false, parents: [{ ref: "main" }] },
+        }),
+      );
+      expect(
+        (await approve(OWNER, getCleanupRequest.id, getCleanupReview.seen))
+          .status,
+      ).toBe("done");
+      const stopped = await getCleanup;
+      expect(stopped.stderr).toContain(
+        "state changed while waiting for approval",
+      );
+      expect(stopped.calls.some((args) => args[1] === "get")).toBe(false);
+    } finally {
+      await Bun.$`git -C ${repo} branch -D unreviewed-cleanup`;
+      await rm(graphFile, { force: true });
+    }
 
     await Bun.$`git -C ${repo} switch -q main`;
     const childOfTrunk = { trunk: false, parents: [{ ref: "main" }] };
@@ -1700,6 +1760,29 @@ test("new machine tools require an agent grant, including for CLI search, and As
           destination,
           "--no-interactive",
         ]);
+      }
+      for (const [command, start] of [
+        ["go-up", "b"],
+        ["go-down", "main"],
+      ] as const) {
+        await Bun.$`git -C ${repo} switch -q ${start}`;
+        const call = as("ask", "graphite", command, "--confirm");
+        const request = await waitFor(
+          `graphite_${command.replaceAll("-", "_")}`,
+        );
+        const review = await describeRequest(request);
+        if (!review) throw new Error("Missing navigation boundary preview.");
+        expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+          "done",
+        );
+        const stopped = await call;
+        expect(stopped.exitCode).toBe(1);
+        expect(stopped.stderr).toContain("It didn't work.");
+        expect(
+          stopped.calls.some((args) =>
+            ["up", "down", "checkout"].includes(args[1] ?? ""),
+          ),
+        ).toBe(false);
       }
     } finally {
       await rm(graphFile, { force: true });
@@ -1798,6 +1881,26 @@ test("new machine tools require an agent grant, including for CLI search, and As
         "--message=Insert it",
         "--confirm",
       );
+    await Bun.$`git -C ${repo} switch -q main`;
+    try {
+      const insertion = insert("ask");
+      const request = await waitFor("graphite_insert_branch");
+      const review = await describeRequest(request);
+      if (!review) throw new Error("Missing insertion from trunk preview.");
+      expect(review.preview).toContain(`Insert before: feat/a @ ${aRevision}`);
+      expect(review.preview).toContain(`b @ ${bRevision} (parent: feat/a)`);
+      await Bun.$`git -C ${repo} update-ref refs/heads/b ${nextRevision}`;
+      expect((await approve(OWNER, request.id, review.seen)).status).toBe(
+        "done",
+      );
+      const refused = await insertion;
+      expect(refused.stderr).toContain(
+        "state changed while waiting for approval",
+      );
+      expect(refused.calls.some((args) => args[1] === "create")).toBe(false);
+    } finally {
+      await Bun.$`git -C ${repo} update-ref refs/heads/b ${bRevision}`;
+    }
     await Bun.$`git -C ${repo} switch -q b`;
     const noChild = await insert("allow");
     expect(noChild.exitCode).toBe(1);
@@ -1859,6 +1962,32 @@ test("new machine tools require an agent grant, including for CLI search, and As
       await Bun.$`git -C ${repo} switch -q c`;
     }
 
+    const noPr = join(folder, "no-pr-info");
+    for (const [command, operation] of [
+      ["fold-branch-and-close-pr", "fold"],
+      ["submit-downstack", "submit"],
+      ["sync-and-clean-up", "sync"],
+    ] as const) {
+      await writeFile(noPr, "");
+      try {
+        const call = as("ask", "graphite", command, "--confirm");
+        const request = await waitFor(
+          `graphite_${command.replaceAll("-", "_")}`,
+        );
+        const review = await describeRequest(request);
+        if (!review) throw new Error("Missing pull request preview.");
+        expect(review.preview).toContain("No associated pull request");
+        await duringRecheck(request.id, review.seen, () => rm(noPr), "state");
+        const stopped = await call;
+        expect(stopped.stderr).toContain(
+          "state changed while waiting for approval",
+        );
+        expect(stopped.calls.some((args) => args[1] === operation)).toBe(false);
+      } finally {
+        await rm(noPr, { force: true });
+      }
+    }
+
     const target = (name: string, overrides: Record<string, string> = {}) =>
       writeFile(
         join(repo, ".git/.graphite_repo_config"),
@@ -1893,7 +2022,6 @@ test("new machine tools require an agent grant, including for CLI search, and As
     );
     expect(refusedTrunk.calls.some((args) => args[1] === "submit")).toBe(false);
 
-    const noPr = join(folder, "no-pr-info");
     const credentialUrl =
       "https://fixture-user:fixture-token@github.com/acme/fixture.git?query-secret=fixture-value";
     const originalUrl = "https://github.com/acme/fixture.git";
@@ -2065,4 +2193,4 @@ test("new machine tools require an agent grant, including for CLI search, and As
     site.stop(true);
     await stop();
   }
-}, 300_000);
+}, 360_000);

@@ -144,6 +144,7 @@ async function readBranchPlan(input: Record<string, unknown>, change: Change) {
       )
     : undefined;
   const names = new Set(path ?? targets);
+  if (insert) names.add(insert.child);
   // Upstack restack may explicitly start at trunk, affecting every stack based on it.
   const upstackRoot =
     change.restack && input.scope === "upstack"
@@ -193,6 +194,15 @@ async function branchPreview(input: Record<string, unknown>, change: Change) {
   const { plan, preview } = await checkedPreview(
     () => readBranchPlan(input, change),
     async ({ current, identity, insert, path, affected }) => {
+      const withPullRequests = [];
+      for (const entry of affected) {
+        withPullRequests.push({
+          ...entry,
+          pullRequest: entry.showPr
+            ? await pullRequestLine(entry.name)
+            : undefined,
+        });
+      }
       const files = change.worktree ? await workingCopy(file) : [];
       const destination = identity
         ? await repositoryDestination(identity, await repositoryConfig())
@@ -214,14 +224,14 @@ async function branchPreview(input: Record<string, unknown>, change: Change) {
         insert: insert && { ...insert, revision: branchAt(refs, insert.child) },
         target: path && branchInput.parse(path.at(-1)),
         route: path?.map((name) => branchAt(refs, name)),
-        affected: affected.map((entry) => ({
+        affected: withPullRequests.map((entry) => ({
           ...entry,
           revision: branchAt(refs, entry.name),
         })),
         untracked,
       };
     },
-    async ({
+    ({
       current,
       head,
       insert,
@@ -243,14 +253,21 @@ async function branchPreview(input: Record<string, unknown>, change: Change) {
         );
       if (route) {
         lines.push(`Checkout destination: ${route.at(-1)}`);
+        if (route.length === 1 && !change.toEnd) {
+          lines.push(
+            change.navigation === "up"
+              ? "There is no child branch to switch to."
+              : "There is no parent branch to switch to.",
+          );
+        }
         lines.push(
           "Checkout path:",
           ...route.map((revision) => `  ${revision}`),
         );
       }
-      for (const { name, revision, parent, showPr } of affected) {
+      for (const { revision, parent, pullRequest } of affected) {
         lines.push(`${revision}${parent ? ` (parent: ${parent})` : ""}`);
-        if (showPr) lines.push(`  ${await pullRequestLine(name)}`);
+        if (pullRequest) lines.push(`  ${pullRequest}`);
       }
       lines.push(...untracked, ...files);
       return lines.join("\n");
@@ -271,15 +288,21 @@ export function withBranchApproval(
       tool.check(raw);
       const input = tool.clean(raw);
       const { preview, target, current } = await branchPreview(input, change);
+      if (!target)
+        return { input, preview, execute: execute && (() => execute(input)) };
       return {
         input,
         preview,
-        execute: target
-          ? async () =>
-              target === current
-                ? { output: `Already checked out ${target}.` }
-                : act(["checkout", target])
-          : execute && (() => execute(input)),
+        async execute() {
+          if (target !== current) return act(["checkout", target]);
+          if (change.toEnd) return { output: `Already checked out ${target}.` };
+          throw new ToolError(
+            "upstream",
+            change.navigation === "up"
+              ? "Graphite has no child branch to switch to."
+              : "Graphite has no parent branch to switch to.",
+          );
+        },
       };
     },
   };

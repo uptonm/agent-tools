@@ -1,6 +1,7 @@
 import { defineTool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act } from "../client";
+import { syncWithoutCleanup } from "../operations/sync-without-cleanup";
 import { branch } from "./inputs";
 
 const input = z.strictObject({
@@ -12,30 +13,23 @@ const input = z.strictObject({
   skipRestack: z.boolean().default(false),
 });
 
-function getStack(
-  {
+function getStackArgs({
+  ref,
+  remoteUpstack,
+  checkout,
+  downstack,
+  unfrozen,
+  skipRestack,
+}: z.output<typeof input>) {
+  return [
+    "get",
     ref,
-    remoteUpstack,
-    checkout,
-    downstack,
-    unfrozen,
-    skipRestack,
-  }: z.output<typeof input>,
-  ...options: string[]
-) {
-  return act(
-    [
-      "get",
-      ref,
-      checkout ? "--checkout" : "--no-checkout",
-      ...(remoteUpstack ? ["--remote-upstack"] : []),
-      ...(downstack ? ["--downstack"] : []),
-      ...(unfrozen ? ["--unfrozen"] : []),
-      ...(skipRestack ? ["--no-restack"] : []),
-      ...options,
-    ],
-    120,
-  );
+    checkout ? "--checkout" : "--no-checkout",
+    ...(remoteUpstack ? ["--remote-upstack"] : []),
+    ...(downstack ? ["--downstack"] : []),
+    ...(unfrozen ? ["--unfrozen"] : []),
+    ...(skipRestack ? ["--no-restack"] : []),
+  ];
 }
 
 export const getStackTool = defineTool({
@@ -47,7 +41,7 @@ export const getStackTool = defineTool({
   input,
   action: () =>
     "fetch the stack for a branch or pull request and update local branches",
-  run: (values) => getStack(values),
+  run: (values) => syncWithoutCleanup(getStackArgs(values)),
 });
 
 export const getStackAndCleanUpTool = defineTool({
@@ -59,5 +53,5 @@ export const getStackAndCleanUpTool = defineTool({
   input,
   action: ({ ref }) =>
     `fetch the stack for ${ref} and delete local branches for merged or closed pull requests`,
-  run: (values) => getStack(values, "--delete-all"),
+  run: (values) => act([...getStackArgs(values), "--delete-all"], 120),
 });

@@ -49,11 +49,11 @@ export async function checkoutRevision(
 export async function checkedPreview<Graph, Snapshot>(
   readGraph: () => Promise<Graph>,
   readSnapshot: (graph: Graph) => Promise<Snapshot>,
-  show: (snapshot: Snapshot) => Promise<string>,
+  show: (snapshot: Snapshot) => string,
 ) {
   const graph = await readGraph();
   const plan = await readSnapshot(graph);
-  const preview = await show(plan);
+  const preview = show(plan);
   const latest = await readGraph();
   if (
     !isDeepStrictEqual(graph, latest) ||

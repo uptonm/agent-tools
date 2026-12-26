@@ -1,6 +1,7 @@
 import { defineTool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act } from "../client";
+import { syncWithoutCleanup } from "../operations/sync-without-cleanup";
 
 export const syncStackTool = defineTool({
   name: "graphite_sync_stack",
@@ -22,7 +23,11 @@ export const syncAllTrunksTool = defineTool({
   input: z.strictObject({ skipRestack: z.boolean().default(false) }),
   action: () => "sync all configured trunks and their branches with the remote",
   run: ({ skipRestack }) =>
-    act(["sync", "--all", ...(skipRestack ? ["--no-restack"] : [])], 120),
+    syncWithoutCleanup([
+      "sync",
+      "--all",
+      ...(skipRestack ? ["--no-restack"] : []),
+    ]),
 });
 
 export const syncWithoutRestackTool = defineTool({
@@ -33,7 +38,7 @@ export const syncWithoutRestackTool = defineTool({
   careful: false,
   input: z.strictObject({}),
   action: () => "sync the current trunk without restacking its branches",
-  run: () => act(["sync", "--no-restack"], 120),
+  run: () => syncWithoutCleanup(["sync", "--no-restack"]),
 });
 
 export const syncAndCleanUpTool = defineTool({

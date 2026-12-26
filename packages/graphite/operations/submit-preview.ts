@@ -120,6 +120,13 @@ export async function submitPreview(
   const { plan, preview } = await checkedPreview(
     () => readSubmitPlan(asked, scope),
     async ({ current, branch, trunk, identity, affected }) => {
+      const withPullRequests = [];
+      for (const entry of affected) {
+        withPullRequests.push({
+          ...entry,
+          pullRequest: await pullRequestLine(entry.name),
+        });
+      }
       const files = await workingCopy();
       const config = await repositoryConfig();
       const remoteTarget = await remoteTrunk(trunk, targetTrunk, config);
@@ -133,14 +140,14 @@ export async function submitPreview(
         trunk: branchAt(revisions, trunk),
         remoteTarget,
         destination,
-        affected: affected.map((entry) => ({
+        affected: withPullRequests.map((entry) => ({
           ...entry,
           revision: branchAt(revisions, entry.name),
         })),
         files,
       };
     },
-    async ({
+    ({
       current,
       head,
       branch,
@@ -158,11 +165,8 @@ export async function submitPreview(
         ...destinationLines(destination),
         "Branches to submit:",
       ];
-      for (const { name, revision, parent } of affected) {
-        lines.push(
-          `  ${revision} (parent: ${parent})`,
-          `    ${await pullRequestLine(name)}`,
-        );
+      for (const { revision, parent, pullRequest } of affected) {
+        lines.push(`  ${revision} (parent: ${parent})`, `    ${pullRequest}`);
       }
       lines.push(...files);
       return lines.join("\n");

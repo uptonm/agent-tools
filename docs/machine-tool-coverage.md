@@ -6,6 +6,8 @@ The [Graphite reference fixture](../tests/fixtures/graphite-command-reference.js
 
 Graphite writes on Ask check the preview again on the calling machine after approval. The final Git and working-copy reads follow the Graphite lookups. There is still an interval between the final check and the start of the write.
 
+The ordinary agent sync and get tools refuse to run when automatic branch cleanup is enabled in Graphite. The dedicated cleanup tools preview tracked branches and their pull request associations on Ask. Graphite checks which of those branches are eligible for deletion when it runs.
+
 ## Graphite
 
 | Command or option                                                                                           | Tool or equivalent                                                                                                                                                                                                                                                                     | Native workflow                                                                                                                                                 |
