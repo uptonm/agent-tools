@@ -4,7 +4,6 @@
  */
 
 import {
-  DEFAULT_MODEL,
   findTask,
   MODELS,
   type Moment,
@@ -15,6 +14,7 @@ import {
   type Task,
   tasksOf,
 } from "./data";
+import { BUILDERS, type Difficulty } from "./models";
 
 export type Kind = "Idea" | "Spike" | "Task" | "Epic";
 
@@ -76,6 +76,16 @@ export function board(moment: Moment): Project[] {
     const task = findTask(all, id);
     if (task) task.priority = priority;
   }
+  // Who builds comes from the pool that the task's difficulty picks.
+  const builders = {
+    "UPT-367": "Claude Haiku 5.5, low",
+    "UPT-305": "GPT-6.2 Sol, medium",
+    "UPT-322": "Claude Sonnet 5.6, medium",
+  };
+  for (const [id, model] of Object.entries(builders)) {
+    const task = findTask(all, id);
+    if (task?.standing.is === "works") task.standing.model = model;
+  }
   return all;
 }
 
@@ -122,6 +132,12 @@ export function nowOf(all: Project[], task: Task): string | undefined {
   return kindOf(task) === "Spike" ? "Research now" : "Build now";
 }
 
+/** The first of the pool that a task's difficulty picks. */
+const firstOf = (id: string) => {
+  const [first] = BUILDERS[labelsOf(id).difficulty];
+  return first ? `${first.model}, ${first.effort}` : "";
+};
+
 /** "Now": the next free place. It stops nobody who's at work. */
 export function jump(before: Project[], id: string): Project[] {
   const all = structuredClone(before);
@@ -130,7 +146,7 @@ export function jump(before: Project[], id: string): Project[] {
   if (task.standing.is === "idea") SPIKES.add(id);
   task.standing =
     placed(all).length < PLACES
-      ? { is: "works", step: 0, model: DEFAULT_MODEL, since: "just now" }
+      ? { is: "works", step: 0, model: firstOf(id), since: "just now" }
       : { is: "line", place: 0 };
   return all;
 }
@@ -198,4 +214,25 @@ export function startAll(before: Project[], ids: string[]): Project[] {
     if (same) same.standing = { is: "waits" };
     return next;
   }, before);
+}
+
+const LABELS: Record<string, [Difficulty, boolean]> = {
+  "UPT-306": ["Hard", true],
+  "UPT-308": ["Standard", true],
+  "UPT-312": ["Light", false],
+  "UPT-313": ["Light", false],
+  "UPT-344": ["Hard", true],
+  "UPT-345": ["Light", false],
+  "UPT-367": ["Light", false],
+  "UPT-368": ["Hard", true],
+  "UPT-369": ["Light", false],
+  "UPT-380": ["Hard", false],
+  "UPT-383": ["Light", false],
+  "UPT-385": ["Standard", true],
+};
+
+/** A task's difficulty and risk. Without a label it's Standard and Routine. */
+export function labelsOf(id: string) {
+  const [difficulty, isSensitive] = LABELS[id] ?? ["Standard", false];
+  return { difficulty, isSensitive };
 }

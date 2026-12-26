@@ -12,13 +12,15 @@ import {
   Switch,
 } from "@agent-tools/design-kit";
 import { type CSSProperties, type ReactNode, useState } from "react";
-import { DEFAULT_MODEL, MODELS, needsYou, type Project, type Task, TEXTS } from "./data";
+import { needsYou, type Project, type Task, TEXTS } from "./data";
+import { BUILDERS } from "./models";
 import { Name, TaskText } from "./parts";
 import {
   afterBuild,
   blockedBy,
   type Kind,
   kindOf,
+  labelsOf,
   next,
   nowOf,
   placed,
@@ -101,6 +103,25 @@ export function Mark({ task }: { task: Task }) {
   );
 }
 
+/** New: why a model was picked, as two small chips. */
+export function Labels({ id }: { id: string }) {
+  const { difficulty, isSensitive } = labelsOf(id);
+  return (
+    <span className="q-labels">
+      <span className="q-label" title="Difficulty">
+        {difficulty}
+      </span>
+      <span
+        className={isSensitive ? "q-label sensitive" : "q-label"}
+        title="Risk"
+      >
+        {isSensitive && <Icon name="lock" size={10} />}
+        {isSensitive ? "Sensitive" : "Routine"}
+      </span>
+    </span>
+  );
+}
+
 export const IdLink = ({ id }: { id: string }) => (
   <a
     className="q-id"
@@ -156,14 +177,20 @@ export function Now({
             {
               heading:
                 task.standing.is === "open"
-                  ? "Approves this text. This once, on"
-                  : "This one time, on",
+                  ? "Approves this text. Builds on"
+                  : "This one time, builds on",
             },
-            ...MODELS.map(({ name, by }) => ({
-              label: name,
-              description: name === DEFAULT_MODEL ? `${by}. Your default` : by,
-              checked: name === DEFAULT_MODEL,
-            })),
+            {
+              label: `The ${labelsOf(task.id).difficulty} pool`,
+              description: "Who has usage left",
+              checked: true,
+            },
+            ...BUILDERS[labelsOf(task.id).difficulty].map(
+              ({ model, provider, effort }) => ({
+                label: model,
+                description: `${provider} · ${effort}`,
+              }),
+            ),
           ]}
         />
       </ButtonGroup>
@@ -244,6 +271,7 @@ export function Line({
         <IdLink id={task.id} />
         <span className="q-title">
           <Name text={task.title} />
+          {isTree && <Labels id={task.id} />}
           {blocked && <span className="q-sub">{blocked}</span>}
         </span>
         {crumb && <span className="q-crumb">{crumb}</span>}
@@ -364,6 +392,7 @@ export function Places({ all }: { all: Project[] }) {
                 <Name text={task.title} />
               </div>
               <div className="who">
+                <Labels id={task.id} />
                 <span className="model">{task.standing.model}</span>
                 <span>
                   {task.standing.since}

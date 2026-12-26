@@ -1713,3 +1713,130 @@
 .q-line:not(.tree) {
   padding-left: var(--space-12);
 }
+
+/* Difficulty and risk, small beside a title. Sensitive stands out. */
+.q-labels {
+  display: inline-flex;
+  gap: var(--space-4);
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.q-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font: var(--text-micro);
+  line-height: 15px;
+}
+
+.q-label.sensitive {
+  border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+  background: var(--danger-tint);
+  color: var(--danger-text);
+}
+
+.q-label.sensitive .ls-icon {
+  color: inherit;
+}
+
+/* A and C stay as they were. */
+.q-places .who .q-labels {
+  display: none;
+}
+
+.q-b .q-places .who {
+  flex-wrap: wrap;
+}
+
+.q-b .q-places .who .q-labels {
+  display: inline-flex;
+  flex-basis: 100%;
+}
+
+/* The pools, one entry in two short lines. */
+.q-usage > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: var(--space-8);
+  font: var(--text-caption);
+}
+
+.q-usage .ls-num {
+  text-align: right;
+}
+
+.q-pool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-12);
+  background: var(--bg-panel);
+}
+
+.q-pool.wrong {
+  border-color: color-mix(in srgb, var(--warning) 60%, transparent);
+}
+
+.q-pool h4 {
+  margin: 0;
+  font: var(--text-ui-strong);
+}
+
+.q-pool p.wrong {
+  margin: 0;
+  color: var(--warning-text);
+  font: var(--text-caption);
+}
+
+.q-pool > .ls-btn {
+  align-self: flex-start;
+}
+
+.q-entry .row {
+  display: flex;
+  align-items: center;
+}
+
+.q-entry .row > button:first-child {
+  display: flex;
+  flex: 1;
+  gap: var(--space-8);
+  min-width: 0;
+  padding: var(--space-4) 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: var(--text-ui);
+  text-align: left;
+}
+
+.q-entry .nth {
+  width: 12px;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-entry .model,
+.q-entry small {
+  display: block;
+}
+
+.q-entry small {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-entry .selects {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) 0 var(--space-8) 20px;
+}
