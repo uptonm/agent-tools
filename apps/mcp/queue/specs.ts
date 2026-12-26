@@ -21,7 +21,7 @@ export function specsNote(
   const others = changed.length - named.length;
   const notes = [
     changed.length > 0 &&
-      "Some specs were changed or deleted in the repo, and those changes haven't been approved. Build by the approved text. For each spec the task names, read its approved version with this command:",
+      "Some specs were changed or deleted in the repo, and those changes haven't been approved. Build by the approved text, and not by what the repo has, on any branch. Where the task is about one of them, read its approved text with its command:",
     named
       .map((place) => `agent-tools specs get-spec --spec ${place}`)
       .join("\n"),

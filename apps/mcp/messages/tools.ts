@@ -62,7 +62,7 @@ const listTool = defineTool({
   name: "messages_list_sent",
   title: "See what came of its own messages",
   description:
-    "List what you asked the owner with messages_ask_owner, and what came of it: waiting, done, declined, answered, or ended without any of these. A declined task can include a reason. A question has what the owner, or an agent answering for them, picked or wrote. With neither, none of the answers fit. If an agent answered, answeredForOwner gives their name, the time and the exact answer. Done records the answer to a task, and none of these answers approves anything. You see your own messages alone, up to 30 days after they ended.",
+    "List what you asked the owner with messages_ask_owner, and what came of it: waiting, done, declined, answered, or ended without any of these. A declined task is one that won't be done: don't go on as if it were done. It can include a reason. A question has what the owner, or an agent answering for them, picked or wrote. With neither, none of the answers fit. If an agent answered, answeredForOwner gives their name, the time and the exact answer. Done records the answer to a task, and an answer to a question only says what's preferred. None of it approves anything. You see your own messages alone, up to 30 days after they ended.",
   effect: "read",
   input: z.strictObject({}),
   run: async (_, context) => ({ messages: await sentBy(senderOf(context)) }),

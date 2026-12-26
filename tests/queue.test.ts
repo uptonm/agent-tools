@@ -1702,7 +1702,7 @@ test("a worker and a reader hear which specs aren't as the owner approved them, 
   expect(await startPlan()).toBe("done");
   const author = await runOf(task);
   const told = textOf(author);
-  expect(told).toContain("Build by the approved text.");
+  expect(told).toContain("and not by what the repo has, on any branch.");
   expect(told).toContain(command(lamp));
   // It's ours, so it's no part of the task that the owner approved, and no reader gets it as that.
   expect(taskOf(author)).toBe(
