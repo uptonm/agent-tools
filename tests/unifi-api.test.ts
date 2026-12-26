@@ -16,6 +16,28 @@ import { callAs } from "./mcp-caller";
 const generated = await loadApi(unifi);
 if (!generated) throw new Error("UniFi API tools are missing.");
 
+test("UniFi treats hotspot codes and bare VPN keys as body credentials", () => {
+  const { bodySecret } = generated.api.config;
+  expect(
+    bodySecret?.(
+      { method: "POST", path: "/v1/sites/{siteId}/hotspot/vouchers" },
+      "code",
+    ),
+  ).toBe(true);
+  expect(
+    bodySecret?.(
+      { method: "POST", path: "/v1/sites/{siteId}/vpn/servers" },
+      "key",
+    ),
+  ).toBe(true);
+  expect(
+    bodySecret?.(
+      { method: "POST", path: "/v1/sites/{siteId}/networks" },
+      "code",
+    ),
+  ).toBe(false);
+});
+
 const fake = startFakeUnifi();
 let stop: () => Promise<void>;
 let app: {
@@ -117,6 +139,28 @@ test("UniFi API tools stay off, then run through the machine at home", async () 
   expect(success.text).toContain("10.4.57");
   expect(success.text).not.toContain(UNIFI_KEY);
 
+  const network = generated.api.calls.find(
+    ({ method, path }) =>
+      method === "PUT" && path === "/v1/sites/{siteId}/networks/{networkId}",
+  );
+  const update = network && generated.byName.get(network.name);
+  if (!update) throw new Error("Expected the generated network update.");
+  const { describeCall } = await import("../apps/mcp/approvals/describe-call");
+  const preview = await describeCall(
+    await caller(),
+    { toolbox: unifi, tool: update },
+    {
+      siteId: "9a1b",
+      networkId: "net-default",
+      enabled: true,
+      management: "GATEWAY",
+      name: "Default",
+      vlanId: 1,
+      confirm: true,
+    },
+  );
+  expect(preview.preview).toContain("10.0.1.1");
+
   const wifi = generated.api.calls.find(
     (call) => call.name === "unifi_api_get_wifi_broadcast_details",
   );
@@ -138,7 +182,7 @@ test("UniFi API tools stay off, then run through the machine at home", async () 
 
 test("UniFi omits nested Wi-Fi credentials and keeps guest credential changes on Ask", () => {
   for (const [method, path, reason] of [
-    ["POST", "/wifi/broadcasts", "nested passphrase"],
+    ["POST", "/wifi/broadcasts", "reconfigure existing access points"],
     ["DELETE", "/hotspot/vouchers", "guest access code"],
     [
       "POST",

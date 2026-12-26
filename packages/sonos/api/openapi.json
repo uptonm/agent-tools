@@ -616,7 +616,8 @@
                     "type": "string"
                   },
                   "TransportSettings": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentURI": {
                     "type": "string",
@@ -627,20 +628,24 @@
                     "writeOnly": true
                   },
                   "SleepTimerState": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "AlarmState": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "StreamRestartState": {
                     "type": "string",
                     "writeOnly": true
                   },
                   "CurrentQueueTrackList": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentVLIState": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   }
                 },
                 "required": [
@@ -748,23 +753,28 @@
                     "writeOnly": true
                   },
                   "SleepTimerState": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "AlarmState": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "StreamRestartState": {
                     "type": "string",
                     "writeOnly": true
                   },
                   "CurrentAVTTrackList": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentQueueTrackList": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "CurrentSourceState": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "ResumePlayback": {
                     "type": "boolean"
@@ -2952,7 +2962,8 @@
                     "maximum": 4294967295
                   },
                   "TrackList": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "NewPositionList": {
                     "type": "string"
@@ -7982,7 +7993,8 @@
                       "type": "string"
                     },
                     "CurrentConfiguration": {
-                      "type": "string"
+                      "type": "string",
+                      "x-sensitive": true
                     },
                     "CurrentTargetRoomName": {
                       "type": "string"
@@ -8995,7 +9007,8 @@
                     "type": "string"
                   },
                   "DesiredConfiguration": {
-                    "type": "string"
+                    "type": "string",
+                    "writeOnly": true
                   },
                   "DesiredTargetRoomName": {
                     "type": "string"

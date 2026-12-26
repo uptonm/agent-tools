@@ -64,6 +64,12 @@ test("an outbound test can fail without returning its destination", async () => 
 });
 
 test("Beszel hides notification settings and single monitor destinations", () => {
+  expect(
+    api.config.bodySecret?.(
+      { method: "PATCH", path: "/api/collections/user_settings/records/{id}" },
+      "webhooks",
+    ),
+  ).toBe(true);
   for (const [collection, name] of [
     ["user_settings", "settings"],
     ["network_monitors", "target"],

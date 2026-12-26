@@ -13,6 +13,13 @@ bounds = {
     "i2": (-32768, 32767), "ui2": (0, 65535),
     "i4": (-2147483648, 2147483647), "ui4": (0, 4294967295),
 }
+opaque_fields = re.compile(
+    r'(?:URI|URIs|URL|Metadata)$|^(?:CurrentTagValue|NewTagValue|Elements|QueueOwnerContext|'
+    r'(?:Current|New)?TransportSettings|StreamRestartState|CurrentSourceState|CurrentVLIState|'
+    r'SleepTimerState|AlarmState|(?:Current(?:AVT|Queue))?TrackList|'
+    r'(?:Desired|Current)Configuration|UpdateItem|Result)$',
+    re.I,
+)
 
 
 def schema(variable):
@@ -54,7 +61,8 @@ def fields(examples, direction):
             if all_fields.get(name) != kind:
                 raise ValueError(f"Review the variants of {name}.")
     for name, kind in all_fields.items():
-        if re.search(r'(?:URI|URIs|URL|Metadata)$|^(?:CurrentTagValue|NewTagValue|Elements|QueueOwnerContext|NewTransportSettings|CurrentTransportSettings|StreamRestartState|UpdateItem|Result)$', name, re.I):
+        # An opaque SOAP string can contain URLs or embedded XML with credentials.
+        if opaque_fields.search(name):
             kind["writeOnly" if direction == "inputs" else "x-sensitive"] = True
     return all_fields, [name for name in all_fields if name in required]
 

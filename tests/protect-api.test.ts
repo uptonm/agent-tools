@@ -23,6 +23,31 @@ function callFor(method: ApiMethod, path: string) {
   return call;
 }
 
+test("Protect masks nonstandard PIN and address names inside an approval", () => {
+  const { name } = callFor("PATCH", "/v1/arm-profiles/{id}");
+  const tool = generated.byName.get(name);
+  if (!tool) throw new Error("Expected the generated Protect tool.");
+  const input = {
+    id: "example",
+    schedules: JSON.stringify([
+      {
+        start: "0 9 * * *",
+        pin_code: HIDE_ME,
+        nested: { webhookUrl: HIDE_ME, streamUri: HIDE_ME },
+      },
+    ]),
+    confirm: true,
+  };
+  for (const shown of [
+    tool.apiDetails?.requestOf(input),
+    tool.inputForApproval?.("schedules", input.schedules, input),
+  ]) {
+    expect(shown).toContain("0 9 * * *");
+    expect(shown).toContain("[hidden,");
+    expect(shown).not.toContain(HIDE_ME);
+  }
+});
+
 test("Protect leaves stream-key reads and WebSocket subscriptions out", () => {
   const stream = "/v1/cameras/{id}/rtsps-stream";
   expect(generated.api.config.never({ method: "GET", path: stream })).toContain(

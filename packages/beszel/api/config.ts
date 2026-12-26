@@ -8,6 +8,9 @@ export const config: ApiConfig = {
   groups,
   group,
   never,
+  bodySecret: ({ path }, name) =>
+    path.startsWith("/api/collections/user_settings/records") &&
+    /^(?:settings|notify|webhooks)$/i.test(name),
   ours: ours as ApiConfig["ours"],
   safe: [
     {

@@ -139,7 +139,12 @@ test("every generated call sends the declared method and inputs, and filters its
         call,
       );
       const values = Object.fromEntries(
-        call.inputs.map((input) => [input.name, example(input)]),
+        call.inputs.map((input) => [
+          input.name,
+          call.media === "image/jpeg" && input.whole
+            ? Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64")
+            : example(input),
+        ]),
       );
       const box = {
         service: "spotify",

@@ -14,7 +14,7 @@ export const never: ApiConfig["never"] = ({ method, path }) => {
     method === "POST" &&
     /^\/v1\/sites\/[^/]+\/wifi\/broadcasts$/i.test(path)
   ) {
-    return "Creating a Wi-Fi network can supply a nested passphrase that this version cannot hide from approvals.";
+    return "Creating a Wi-Fi broadcast can reconfigure existing access points that Home Connection may need.";
   }
   if (
     method === "DELETE" &&

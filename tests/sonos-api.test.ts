@@ -1,11 +1,35 @@
 import { expect, test } from "bun:test";
+import { apiTool } from "@agent-tools/api-tools";
 import { setHomeApiTransport } from "@agent-tools/internal/home-api-sender";
 import { answer } from "../apps/cli/serve/answer";
 import { sonos } from "../packages/sonos";
 import { api } from "../packages/sonos/api";
 import { soapRequest } from "../packages/sonos/soap";
 import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
+import { HIDE_ME } from "./hide-me";
 import { checkLocalApi } from "./local-api-case";
+
+test("Sonos hides opaque speaker configuration in the approval", () => {
+  const call = api.calls.find(
+    ({ path }) => path === "/soap/DeviceProperties/SetZoneAttributes",
+  );
+  if (!call) throw new Error("Expected the generated Sonos tool.");
+  const tool = apiTool(api, sonos.label, call);
+  const input = {
+    speaker: "Kitchen",
+    DesiredZoneName: "New name",
+    DesiredIcon: "living",
+    DesiredConfiguration: HIDE_ME,
+    confirm: true,
+  };
+  expect(
+    call.inputs.find(({ name }) => name === "DesiredConfiguration")?.secret,
+  ).toBe(true);
+  const details = tool.apiDetails?.requestOf(input);
+  expect(details).toContain("New name");
+  expect(details).toContain("[hidden,");
+  expect(details).not.toContain(HIDE_ME);
+});
 
 test("Sonos keeps open-ended setup out and treats supplied media links as private inputs", () => {
   for (const path of [

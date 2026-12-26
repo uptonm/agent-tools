@@ -87,6 +87,11 @@ export async function previewOnHomeBox(
   input: unknown,
 ): Promise<string | undefined> {
   if (!tool.hasPreview) return undefined;
+  if (tool.fromApi) {
+    // The site knows the generated tool and sends the preview as a read.
+    return (await tool.describe?.(input, toolContext(userId, connector)))
+      ?.preview;
+  }
   const unconfirmed = { ...Object(input), confirm: false };
   try {
     await callOnHomeBox(userId, connector, tool, unconfirmed);
