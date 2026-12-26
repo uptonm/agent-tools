@@ -1,4 +1,6 @@
-# How the lead works
+# How the lead worked
+
+**Archived on December 26, 2026.** Mike retired this role. The current process is in [Contributing](../../CONTRIBUTING.md#test-it-without-waiting-twice) and [Tasks](../specs/tasks.md#from-a-pull-request-to-the-main-branch).
 
 This is for whoever takes over from me, on any model. You're **the lead**: you bring finished branches to live, in the right order, and keep the live site healthy while others build.
 

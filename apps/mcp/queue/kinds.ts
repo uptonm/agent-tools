@@ -47,11 +47,11 @@ import {
   foundByEach,
   hasCurrentYes,
   NEVER,
-  NEVER_MAIN,
   readersWords,
   stamp,
   taskOf,
   versionOf,
+  WORKER_RULES,
 } from "./text";
 import { deliverAnswer, sendingAnswer } from "./worker-turn";
 
@@ -81,7 +81,7 @@ export interface PlanModel {
 export interface PlanToStart {
   /** The project's name: as the owner picked it, or as their Linear has it now when it isn't in the queue yet. */
   readonly plan: string;
-  /** Where its workers write and the queue merges, such as `github.com/acme/web`. */
+  /** Where its workers open and merge pull requests, such as `github.com/acme/web`. */
   readonly repo: string;
   /**
    * Whether the yes also puts the project into the queue, with this repo. An
@@ -378,7 +378,7 @@ async function sendAnswer(
     ? `The owner answered:\n\n${answer}`
     : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
   try {
-    const never = run.reads ? NEVER : NEVER_MAIN;
+    const rules = run.reads ? NEVER : WORKER_RULES;
     // Approvals showed what both found, so the answer can be about each.
     const firstLine = run.question?.split("\n")[0]?.slice(0, 500);
     const question = firstLine
@@ -389,8 +389,8 @@ async function sendAnswer(
     const wrongs = kind === READ_TWICE ? await lastWrongs(run) : [];
     const text =
       kind === READ_TWICE
-        ? `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${said}\n\n${never} ${readersWords(wrongs.length ? foundByEach(wrongs) : (run.question ?? ""))}`
-        : `${said}\n\n${question}${unseen}\n\n${never}`;
+        ? `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${said}\n\n${rules} ${readersWords(wrongs.length ? foundByEach(wrongs) : (run.question ?? ""))}`
+        : `${said}\n\n${question}${unseen}\n\n${rules}`;
     await deliverAnswer({ ...run, ...answered }, id, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
@@ -535,7 +535,7 @@ export type PausedPlan = { readonly why: Stops } & Readonly<
 >;
 
 /**
- * The main branch's checks failed after the queue's merge. Nothing of that
+ * The main branch's checks failed after a merge. Nothing of that
  * plan starts or is merged until the owner says to go on, whether the merge
  * was taken back or not.
  */
@@ -579,8 +579,7 @@ export type ToMerge = Readonly<Record<"task" | "pullRequest", string>> & {
 
 /**
  * A pull request that changes what decides over the repo's checks and its
- * deploy, or one for a task that a worker added. A reader found it fine and
- * its checks passed, and the queue never merges it. The owner's yes is their
+ * deploy, or one for a task that a worker added. The owner's yes is their
  * own merge on GitHub, which the next look finds. No ends the run: the task
  * only starts again with a new yes.
  */

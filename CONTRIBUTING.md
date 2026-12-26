@@ -6,7 +6,7 @@
 
 Mike wants all work on this project to be in Linear, always. So **no work starts without an issue.** That goes for a fix, a test on a real account, a page of documentation and something for Mike to do, as much as for a new part.
 
-Whoever does one of these says so to the thread that keeps Linear, in the same message as to the lead:
+Whoever does one of these says so to the thread that keeps Linear:
 
 - **Starts something:** which issue it's for. If there's none, that thread makes one first.
 - **Finishes something:** the commit or the pull request, and what's still missing until it's live.
@@ -31,7 +31,7 @@ For a team that needs the labels, list its labels first. Create a missing group 
 
 He gets a notification from Agent Tools itself, for four things and nothing else: a question for him, his approval, something to test, or a change that needs more access than we have. Never that something is done.
 
-- **It comes from one place, Claude,** so that he doesn't hear the same from several threads. A thread that needs him tells the lead, and the lead passes it on in one block that starts with "**Needs Mike:**".
+- **It comes from one place, Claude,** so that he doesn't hear the same from several threads. A thread that needs him sends Claude one block that starts with "**Needs Mike:**".
 - **What we need from him is one press, wherever that's possible.** Fill in what an agent can fill in, and give him the link to the page with the button. No form, and no steps on another page. If it takes more than a press, say why, and make an issue for it.
 - **The block says** what he should do, why only he can do it, and what waits for it. Everything else goes on meanwhile.
 - **It gets an issue in Todo,** with him as the assignee, until he has answered.
@@ -41,17 +41,17 @@ He gets a notification from Agent Tools itself, for four things and nothing else
 A spec says how something is, and the code does it. When they differ, one of them is wrong.
 
 - **The spec changes together with the code,** in the same pull request. The part "What changes" says in one line "The spec says the same", or what's different and which issue closes that gap.
-- **Before each go-live,** somebody who didn't write that part reads its spec next to the code and lists what differs. Only for the parts in it, and it's no long round. Each difference is fixed in the code or in the spec, or it gets an issue.
+- **Before each go-live,** the implementer checks the affected parts of the spec against the code. Each difference is fixed in the code or in the spec, or it gets an issue.
 - **A spec for something that isn't built says so at the top.** Then nobody takes a plan for what's live.
 
 ## Test it without waiting twice
 
-GitHub runs the full suite on the pull request's merge checkout and again on `main` before deployment. Its parallel parts use the test file durations in `tests/timings.json`. Refresh those timings from successful GitHub runs when the parts drift apart. The shared hosted test build belongs to one part of one run. A small task should take under 40 minutes from its start to the merge:
+GitHub runs the full suite on the pull request's merge checkout and again on `main` before deployment. Its parallel parts use the test file durations in `tests/timings.json`. Refresh those timings from successful GitHub runs when the parts drift apart. The shared hosted test build belongs to one part of one run. A small task should take under 40 minutes from its start to the merge.
 
 1. **Before the pull request,** run `bun run check:quick`: types, lint, and the test files that your change can reach, without those that take over half a minute. That's a few minutes. When one of the long ones is about what you changed, run it too: `bun test --isolate tests/install.test.ts`.
 2. **Run all of them first,** with `bun run check`, only when half the tests depend on what you changed: the database's tables, signing in, or the local stack in `tests`.
 3. **Open the pull request with its pictures,** and leave the coverage for later: `--skip coverage="It follows"`.
-4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn so it can wake you. Workers report once the checks pass, or say the checks are still running if they take more than half an hour. Look at why a check failed before running it again.
+4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn so it can wake you. Merge your own pull request with a merge commit when its required checks are green. Merge `origin/main` into your branch if it is behind, resolve conflicts, push normally and check the updated commit. A queue worker reports its green pull request before merging so the queue can identify owner-only merges, then reports the merge and verifies the deploy. See [the merge rules](AGENTS.md#working-on-agent-tools) for what waits for Mike. Look at why a check failed before running it again.
 5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
 ## What every pull request has

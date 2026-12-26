@@ -20,7 +20,7 @@ Agents still find a tool made by hand first. A sign-in that counts as you can't 
 - **You never see a list of thousands.** An open connector on the Agents page says "From the API: 1,261 more in 36 groups".
 - **A group has Reads and Writes,** like a connector. You can set several at once, set a single tool, or search.
 - **Groups are cut by what you'd trust somebody with,** such as "DNS" or "A repo's rules". So a narrow worker can get just one.
-- **"A repo's rules" on GitHub only has Off and Ask.** That group can turn off what protects `main`, where the queue merges. Its row says that there's no Allow, and why, so nothing is hidden. Neither a single tool of it nor **Always allow** in Approvals gets around that. Claude's pick.
+- **"A repo's rules" on GitHub only has Off and Ask.** That group can turn off what protects `main`, where pull requests merge. Its row says that there's no Allow, and why, so nothing is hidden. Neither a single tool of it nor **Always allow** in Approvals gets around that. Claude's pick.
 
 ## Reads or Writes
 
