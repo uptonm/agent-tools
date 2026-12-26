@@ -248,7 +248,9 @@ export function generate(
       never,
     }): ApiCall[] => {
       const careful =
-        effect === "read" ? false : (config.careful?.(op) ?? defaultCareful);
+        effect === "read"
+          ? false
+          : (config.careful?.(op, op.tags) ?? defaultCareful);
       const key = routeKey(op);
       const shape = routeShape(op);
       const covered = ours.get(shape);
