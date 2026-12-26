@@ -89,6 +89,7 @@ export async function requestApproval(
   agent: AgentCaller,
   { toolbox, tool }: FoundTool,
   rawInput: unknown,
+  workerRunId?: string,
 ): Promise<SavedAnswer> {
   const { userId, agentId } = agent;
   const input = cleanInput(tool, rawInput);
@@ -105,6 +106,7 @@ export async function requestApproval(
     agentId,
     service,
     tool: tool.name,
+    workerRunId,
     input,
     connection,
   };
@@ -131,6 +133,7 @@ export async function runUnlessAsked(
   agent: AgentCaller,
   found: FoundTool,
   rawInput: unknown,
+  workerRunId?: string,
 ): Promise<{ output: unknown } | { request: SavedAnswer }> {
   const { userId, agentId } = agent;
   const { toolbox, tool } = found;
@@ -138,7 +141,7 @@ export async function runUnlessAsked(
   const isAtHome = !isOwn(toolbox) && toolbox.runsOn === "home-box";
   const input = cleanInput(tool, rawInput);
   const [same, connection] = await Promise.all([
-    findRequestFor({ agentId, tool: tool.name, input }),
+    findRequestFor({ userId, agentId, tool: tool.name, input, workerRunId }),
     // Before it runs, so that a question about one account is never answered for another.
     // None comes from a device at home, and a light shouldn't wait for this.
     isAtHome
@@ -159,6 +162,7 @@ export async function runUnlessAsked(
       agentId,
       service,
       tool: tool.name,
+      workerRunId,
       input,
       connection,
     };

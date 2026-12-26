@@ -289,7 +289,7 @@ async function newReader(
   const { model } = choice;
   const routing = { ...routingOfRun(run), choice };
   const id = randomUUID();
-  const specs = await noteOnSpecs(userId, repo);
+  const specs = await noteOnSpecs(userId, repo, id);
   const reader = {
     ...{ id, issueId: run.issueId, task: run.task, plan: run.plan, model },
     ...{ attempt, version: run.version, startedAt: now },
