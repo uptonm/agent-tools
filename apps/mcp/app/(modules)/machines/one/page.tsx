@@ -86,15 +86,28 @@ const isAfter = (after: string | undefined): after is keyof typeof AFTER =>
 export default async function Machine({
   searchParams,
 }: {
-  searchParams: Promise<{ name?: string | string[]; after?: string }>;
+  searchParams: Promise<{
+    name?: string | string[];
+    environment?: string | string[];
+    after?: string;
+  }>;
 }) {
   const userId = await requireOwner();
-  const { name, after } = await searchParams;
+  const { name, environment, after } = await searchParams;
   // Any name that a machine could have has a page. One that only agents named is unknown again once the last of them is out, and the owner lands here then.
   if (typeof name !== "string" || name === "") notFound();
   if (name.length > LONGEST_MACHINE_NAME) notFound();
+  if (
+    environment !== undefined &&
+    (typeof environment !== "string" || environment === "")
+  )
+    notFound();
   const { machines } = await listOnMachines(userId);
-  const machine = machines.find((each) => each.name === name);
+  const machine = machines.find((each) =>
+    environment === undefined
+      ? each.name === name && each.environment === undefined
+      : each.environment === environment,
+  );
   // A longer label belongs only to a known T3 Code destination.
   if (!machine && name.length > LONGEST_NAME) notFound();
   const parents = [{ label: "Machines", href: "/machines", icon: "laptop" }];
@@ -128,7 +141,8 @@ function On({
   machine: OnMachine;
   after: keyof typeof AFTER | undefined;
 }) {
-  const { name, system, yours, homeConnection, agents, unnamed } = machine;
+  const { name, environment, system, yours, homeConnection, agents, unnamed } =
+    machine;
   const count =
     yours.length + homeConnection.length + agents.length + unnamed.length;
   // Anybody can write a link that says "guarded". It's only said while no sign-in here counts as the owner.
@@ -140,7 +154,15 @@ function On({
         <h1 className="ls-h1">
           <Name text={name} />
         </h1>
-        <p className="ls-muted">{systemName(system)}</p>
+        <p className="ls-muted">
+          {systemName(system)}
+          {environment && (
+            <>
+              {" "}
+              · <InlineCode>{environment}</InlineCode>
+            </>
+          )}
+        </p>
       </header>
       {said && (
         <InlineAlert tone={AFTER[said].tone} title={AFTER[said].title}>
@@ -157,6 +179,9 @@ function On({
           </p>
           <form action={setCordon}>
             <input type="hidden" name="name" value={name} />
+            {environment && (
+              <input type="hidden" name="environment" value={environment} />
+            )}
             <input
               type="hidden"
               name="cordoned"

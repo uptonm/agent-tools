@@ -19,17 +19,16 @@ export const workersOf = (
 } => ({
   ...runner(userId),
   async blockedMachines() {
-    const cordons = await listCordons(userId);
+    const cordons = (await listCordons(userId)).filter(
+      ({ environment }) => environment !== null,
+    );
     if (cordons.length === 0) return [];
     const machines = (await workerMachines(userId)).filter(
       ({ canStart }) => canStart,
     );
     // When the T3 Code host is down for maintenance, its saved cordon still
     // explains why no known worker machine is available.
-    if (machines.length === 0)
-      return cordons
-        .filter(({ environments }) => environments.length > 0)
-        .map(({ name }) => name);
+    if (machines.length === 0) return cordons.map(({ name }) => name);
     const blocked = machines.every((machine) => blockedBy(cordons, machine));
     return blocked ? [...new Set(machines.map(({ name }) => name))] : [];
   },

@@ -1,5 +1,6 @@
 import { versionOf } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
+import { ENVIRONMENT } from "../../../tests/fake-t3-code-data";
 import {
   ASSISTANT,
   COLUMNS,
@@ -89,7 +90,12 @@ export async function addTasks(place: Place) {
     return;
   }
   await insert(place, "machine_cordons", [
-    { user_id: OWNER, name: "workshop", environments: [] },
+    {
+      user_id: OWNER,
+      name: "workshop",
+      target: `t3:${ENVIRONMENT}`,
+      environment: ENVIRONMENT,
+    },
   ]);
   const { rows: before } = await database.query("select id from activity");
   const own = { agent_id: ASSISTANT, part: "tasks", level: "allow" };

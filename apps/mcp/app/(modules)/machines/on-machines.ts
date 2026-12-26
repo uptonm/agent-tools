@@ -1,9 +1,12 @@
 import { listAgents } from "../../../db/agents";
-import { blockedBy, listCordons } from "../../../db/cordons";
+import { listCordons } from "../../../db/cordons";
 import { listMachines } from "../../../db/machines";
 import { listSaidSeparate } from "../../../db/separate";
 import { listSignIns } from "../../../db/sign-ins";
-import { workerMachines } from "../../../machines/worker-machines";
+import {
+  knownDestinations,
+  workerMachines,
+} from "../../../machines/worker-machines";
 import {
   kindOf,
   type Looked,
@@ -53,6 +56,7 @@ export interface UnnamedSignIn {
  */
 export interface OnMachine {
   readonly name: string;
+  readonly environment?: string;
   readonly cordoned: boolean;
   readonly system: string;
   /** Those that work, newest first. Everything that uses one counts as the owner. */
@@ -148,19 +152,11 @@ export async function listOnMachines(userId: string): Promise<{
     ...working.map(({ name }) => name),
     ...agentsOn.map(({ on }) => on),
     ...unnamedOn.map(({ on }) => on),
-    ...workers.map(({ name }) => name),
-    ...cordons
-      .filter(
-        ({ environments, name }) =>
-          !workers.some(
-            (worker) =>
-              worker.name !== name && environments.includes(worker.id),
-          ),
-      )
-      .map(({ name }) => name),
+    ...cordons.flatMap(({ name, environment }) =>
+      environment === null ? [name] : [],
+    ),
   ]);
   const machines = [...names].map((name): OnMachine => {
-    const worker = workers.find((row) => row.name === name);
     const all = working.filter((machine) => machine.name === name);
     const yours = all.filter(({ isHomeConnection }) => !isHomeConnection);
     const there = agentsOn.filter(({ on }) => on === name);
@@ -179,10 +175,10 @@ export async function listOnMachines(userId: string): Promise<{
         : null;
     return {
       name,
-      cordoned:
-        cordons.some((row) => row.name === name) ||
-        (worker !== undefined && blockedBy(cordons, worker) !== undefined),
-      system: system || (worker ? "T3 Code" : ""),
+      cordoned: cordons.some(
+        (row) => row.name === name && row.environment === null,
+      ),
+      system,
       yours,
       homeConnection: all.filter(({ isHomeConnection }) => isHomeConnection),
       unnamed,
@@ -200,6 +196,22 @@ export async function listOnMachines(userId: string): Promise<{
       ),
     };
   });
+  for (const { id, name } of knownDestinations(workers, cordons)) {
+    machines.push({
+      name,
+      environment: id,
+      system: "T3 Code",
+      cordoned: cordons.some(({ environment }) => environment === id),
+      yours: [],
+      homeConnection: [],
+      unnamed: [],
+      agents: [],
+      kind: "guarded",
+      speaksAgainstSeparate: false,
+      saidSeparateAt: null,
+      lastSeenAt: null,
+    });
+  }
   return {
     machines,
     revoked: own.filter(

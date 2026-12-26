@@ -79,12 +79,13 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         const started = await startThread(target, thread, {
           maxLevel,
           async beforePrepare() {
-            if (await routing.isCordoned(machine)) throw new MachineCordoned();
+            if (await routing.isCordoned(machine))
+              throw new MachineCordoned([machine.name]);
           },
           async beforeLaunch() {
             admitted();
             if (!(await routing.admit(thread.requestId, machine)))
-              throw new MachineCordoned();
+              throw new MachineCordoned([machine.name]);
           },
         });
         return `${machine.id}/${started}`;
@@ -105,10 +106,12 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
               );
         return startOn(machine, () => {}, link?.launchLevel);
       }
+      const cordoned = new Set<string>();
       try {
         return await startOn(primary, () => {});
       } catch (error) {
         if (!(error instanceof MachineCordoned)) throw error;
+        for (const name of error.machines) cordoned.add(name);
       }
       for (const peer of await peersOf(client, primary)) {
         if (!peer.launchLevel) continue;
@@ -124,11 +127,14 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
             peer.launchLevel,
           );
         } catch (error) {
-          if (error instanceof MachineCordoned) continue;
+          if (error instanceof MachineCordoned) {
+            for (const name of error.machines) cordoned.add(name);
+            continue;
+          }
           if (admitted || !(error instanceof ToolError)) throw error;
         }
       }
-      throw new MachineCordoned();
+      throw new MachineCordoned([...cordoned]);
     },
     async look(run: string) {
       const { machine, thread, target } = await forRun(run);

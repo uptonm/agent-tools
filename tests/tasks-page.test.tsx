@@ -121,6 +121,25 @@ test("Tasks names the cordoned worker machines when work has to wait", async () 
   expect(html).toContain('href="/machines"');
 });
 
+test("a cordon that only blocks one task appears on that task", async () => {
+  const { text } = await see({
+    ...EMPTY,
+    plans: [
+      {
+        ...LAUNCH,
+        isRepoOff,
+        tasks: [
+          { ...line(1, "Fix repo A", "cordoned"), cordonedMachines: ["Boris"] },
+          line(2, "Fix repo B", "works"),
+        ],
+      },
+    ],
+  });
+  expect(text).toContain("Waits for an eligible machine. Cordoned");
+  expect(text).toContain("Boris");
+  expect(text).toContain("A worker is on it");
+});
+
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
   const { text, html } = await see(IN_USE);
   // A task that failed twice is the owner's too, and so is a merge that only they can make.

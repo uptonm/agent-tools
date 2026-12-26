@@ -73,7 +73,7 @@ export class NotSure extends ToolError {
 
 /** The destination is closed to new work. The caller can leave it waiting. */
 export class MachineCordoned extends ToolError {
-  constructor() {
+  constructor(readonly machines: readonly string[] = []) {
     super(
       "not_allowed",
       "The machine is cordoned. New work waits until it is uncordoned.",

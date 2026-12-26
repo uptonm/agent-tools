@@ -37,7 +37,14 @@ export default async function Machines() {
               />
               <Card flush>
                 {machines.map((machine) => (
-                  <SignedIn key={machine.name} machine={machine} />
+                  <SignedIn
+                    key={
+                      machine.environment
+                        ? `t3:${machine.environment}`
+                        : `name:${machine.name}`
+                    }
+                    machine={machine}
+                  />
                 ))}
               </Card>
             </section>
@@ -118,15 +125,24 @@ function whoIsOn({
 
 /** A machine, by the name that its sign-ins have. Its page has each of them, with a button of its own. */
 function SignedIn({ machine }: { machine: OnMachine }) {
-  const { name, system, kind, lastSeenAt, agents, cordoned } = machine;
+  const { name, environment, system, kind, lastSeenAt, agents, cordoned } =
+    machine;
   const { label, tone } = badgeOf(kind, agents.length);
   const who = whoIsOn(machine);
   return (
     <ListRow
-      href={pageOf(name)}
+      href={pageOf(name, environment ? { environment } : undefined)}
       lead={<AppIconTile name={name} icon="laptop" size={28} />}
       title={<Name text={name} />}
-      subtitle={[who, systemName(system)].filter(Boolean).join(". ")}
+      subtitle={
+        environment ? (
+          <>
+            T3 Code · <InlineCode>{environment}</InlineCode>
+          </>
+        ) : (
+          [who, systemName(system)].filter(Boolean).join(". ")
+        )
+      }
       trail={
         <>
           {who && (

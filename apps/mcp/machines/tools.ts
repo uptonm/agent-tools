@@ -1,6 +1,6 @@
 import { definePlannedTool } from "@agent-tools/internal";
 import { z } from "zod";
-import { cordonPlan, machineName } from "./cordon";
+import { cordonPlan, environmentId, machineName } from "./cordon";
 
 const setCordon = definePlannedTool(
   {
@@ -13,12 +13,17 @@ const setCordon = definePlannedTool(
     careful: "Changes dispatch availability",
     input: z.object({
       machine: machineName.describe("Exact machine name from Machines."),
+      environment: environmentId
+        .optional()
+        .describe(
+          "T3 Code environment ID from Machines. Use this when names are shared.",
+        ),
       cordoned: z.boolean().describe("True to cordon, false to uncordon."),
     }),
     action: ({ machine, cordoned }) =>
       `${cordoned ? "cordon" : "uncordon"} the machine named ${JSON.stringify(machine)}`,
-    plan: ({ machine, cordoned }, userId: string) =>
-      cordonPlan(userId, machine, cordoned),
+    plan: ({ machine, cordoned, environment }, userId: string) =>
+      cordonPlan(userId, machine, cordoned, environment),
   },
   async ({ userId }) => userId,
 );

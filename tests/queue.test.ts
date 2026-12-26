@@ -20,7 +20,13 @@ import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
-import { MOST_TEXT, NEVER, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
+import {
+  MOST_TEXT,
+  NEVER,
+  NEVER_MAIN,
+  taskOf,
+  versionOf,
+} from "../apps/mcp/queue/text";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
@@ -32,6 +38,7 @@ import {
   changed,
   commits,
   main,
+  OWN_PUBLIC_REPO,
   prs,
   REPO,
   revert,
@@ -94,6 +101,7 @@ let putBack: () => void;
 let app: Awaited<ReturnType<typeof loadApp>>;
 let muse: string;
 let pretend = pretendWorkers();
+let destinations: { id: string; name: string; canStart: boolean }[] = [];
 /** What the fakes have before any test. */
 const steady = new Set(issues);
 const prStates = prs.map(({ state }) => state);
@@ -160,6 +168,11 @@ async function watchedFetch(input: string | URL | Request, init?: RequestInit) {
 async function loadApp() {
   await mock.module("../apps/mcp/workers", () => ({
     workersOf: () => pretend.workers,
+  }));
+  const machines = await import("../apps/mcp/machines/worker-machines");
+  await mock.module("../apps/mcp/machines/worker-machines", () => ({
+    ...machines,
+    workerMachines: async () => destinations,
   }));
   // The site's own copy: the tests have none.
   const site = join(import.meta.dir, "../apps/mcp");
@@ -290,6 +303,7 @@ beforeEach(async () => {
   during = {};
   isGithubDown = false;
   pretend = pretendWorkers();
+  destinations = [];
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
     ...["activity", "approvals", "machine_cordons"],
@@ -1090,6 +1104,91 @@ test("only an explicitly granted agent can cordon or uncordon a named machine", 
   );
   expect((await asMuse(tool, { ...input, cordoned: false })).ok).toBe(true);
   expect(await cordons()).toEqual([]);
+});
+
+test("one worker place stays free for a second repo when the first can only run on a cordoned machine", async () => {
+  const first = issue("Fix repo A");
+  const second = issue("Fix repo B", { project: twin });
+  const other = {
+    id: twin.id,
+    name: "Twin",
+    repo: `github.com/${OWN_PUBLIC_REPO}`,
+  };
+  await app.saveSettings(OWNER, { workers: 1, projects: [PICKED, other] });
+  const { listIssues } = await import("../apps/mcp/queue/linear");
+  for (const [created, plan] of [
+    [first, PICKED],
+    [second, other],
+  ] as const) {
+    const found = (await listIssues(OWNER, [plan.id])).find(
+      ({ id }) => id === created.id,
+    );
+    if (!found) throw new Error("The issue was not found.");
+    await app.approve(
+      OWNER,
+      [{ issueId: found.id, plan: plan.id, version: versionOf(found) }],
+      new Date(),
+    );
+  }
+  pretend.state.cordonedRepos.set(PICKED.repo, ["Boris"]);
+  await look();
+  expect(jobs()).toEqual([second.identifier]);
+  await look();
+  expect(jobs()).toEqual([second.identifier]);
+  expect(
+    (await app.plansOf(OWNER)).flatMap(({ tasks }) => tasks),
+  ).toContainEqual(
+    expect.objectContaining({
+      task: first.identifier,
+      is: "cordoned",
+      cordonedMachines: ["Boris"],
+    }),
+  );
+  expect(JSON.stringify(await app.plansForAgents(OWNER))).not.toContain(
+    "Boris",
+  );
+  pretend.state.cordonedRepos.clear();
+  await look();
+  expect(jobs()).toEqual([second.identifier]);
+  const report = await machine();
+  ok(
+    await report(REPORT, {
+      run: (await runOf(second)).id,
+      is: "done",
+      words: "Done.",
+    }),
+  );
+  expect(jobs()).toEqual([second.identifier, first.identifier]);
+});
+
+test("a renamed destination keeps its cordon when another machine reuses its label", async () => {
+  const two = { id: "two", name: "Laptop", canStart: true };
+  const one = { id: "one", name: "Boris", canStart: true };
+  destinations = [one, two];
+  const tool = "machines_set_cordon";
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  ok(await asMuse(tool, { machine: "Boris", cordoned: true }));
+  const renamed = { ...one, name: "Workshop" };
+  const reused = { ...two, name: "Boris" };
+  destinations = [renamed, reused];
+  const { isCordoned } = await import("../apps/mcp/db/cordons");
+  expect(await isCordoned(OWNER, reused)).toBe(false);
+  ok(await asMuse(tool, { machine: "Boris", cordoned: true }));
+  ok(await asMuse(tool, { machine: "Boris", cordoned: false }));
+  expect(await isCordoned(OWNER, renamed)).toBe(true);
+  expect(await isCordoned(OWNER, reused)).toBe(false);
+  destinations = [one, { ...two, name: "Boris" }];
+  expect(
+    errorOf(await asMuse(tool, { machine: "Boris", cordoned: false })),
+  ).toBe("ambiguous");
+  ok(
+    await asMuse(tool, {
+      machine: "Boris",
+      environment: one.id,
+      cordoned: false,
+    }),
+  );
+  expect(await isCordoned(OWNER, one)).toBe(false);
 });
 
 test("pause and the number of workers are checked right before each start", async () => {

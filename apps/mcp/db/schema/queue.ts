@@ -107,6 +107,8 @@ export const runs = pgTable(
     workerRun: text("worker_run"),
     /** The destination of a launch that might already have been sent. */
     startEnvironment: text("start_environment"),
+    /** Destinations that blocked the last launch. An unsent start gives up its worker place. */
+    cordonedMachines: text("cordoned_machines").array(),
     state: text("state").$type<RunState>().notNull(),
     /** The text that the owner said yes to, as the worker got it. */
     encryptedText: text("encrypted_text").notNull(),

@@ -46,6 +46,7 @@ import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
  */
 export type Standing =
   | "starts"
+  | "cordoned"
   | "works"
   | "asks"
   | ("read" | "merging" | "merged" | "your merge")
@@ -67,6 +68,7 @@ export interface TaskLine {
   readonly is: Standing;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
+  readonly cordonedMachines?: readonly string[];
 }
 
 export interface PlanLine extends Picked {
@@ -88,9 +90,10 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
   ]);
   // A task stands where its own run does, and never where that run's reader does.
   const own = runs.filter(({ reads }) => !reads);
-  const running = new Map(own.map((run) => [run.issueId, standOf(run)]));
+  const running = new Map(own.map((run) => [run.issueId, run]));
   const standingOf = (issue: (typeof issues)[number]): Standing => {
-    const stands = running.get(issue.id);
+    const run = running.get(issue.id);
+    const stands = run && standOf(run);
     if (stands) return stands;
     if (isTooLong(issue)) return "too long";
     if (!couldStart(issue)) return "not ready";
@@ -106,9 +109,12 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
         const yes = yeses.get(issue.id);
         const isApproved =
           yes?.addedByRunId === null && yes.version === versionOf(issue);
+        const is = standingOf(issue);
+        const cordonedMachines = running.get(issue.id)?.cordonedMachines;
         return {
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
-          ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
+          ...{ isApproved, is, after: issue.waitsFor },
+          ...(is === "cordoned" && cordonedMachines && { cordonedMachines }),
         };
       }),
   }));
@@ -122,8 +128,9 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
 export const plansForAgents = async (userId: string) =>
   (await plansOf(userId)).map((plan) => ({
     ...plan,
-    tasks: plan.tasks.map(({ isApproved, title, url, ...rest }) =>
-      isApproved ? { ...rest, title, url } : rest,
+    tasks: plan.tasks.map(
+      ({ isApproved, title, url, cordonedMachines: _, ...rest }) =>
+        isApproved ? { ...rest, title, url } : rest,
     ),
   }));
 
@@ -132,18 +139,21 @@ export interface RunLine {
   readonly id: string;
   readonly task: string;
   readonly state:
-    | ("starts" | "works" | "asks")
+    | ("starts" | "cordoned" | "works" | "asks")
     | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
   readonly isReader: boolean;
   readonly model: string;
   readonly since: Date;
+  readonly cordonedMachines?: readonly string[];
+  readonly holdsPlace?: boolean;
 }
 
 /** Where a run stands that isn't over, as the page says it. */
 function standOf(run: Run): RunLine["state"] | undefined {
   const { state, lastWords } = run;
-  if (state === "waits") return "starts";
+  if (state === "waits")
+    return run.cordonedMachines === null ? "starts" : "cordoned";
   // It's on the main branch, or about to be, until the revert is.
   if (state === "landing" || state === "reverting") return "merged";
   const isTheirs = state === "merging" && lastWords === ownersMerge(run);
@@ -238,7 +248,21 @@ export async function overview(userId: string) {
     const state = standOf(run);
     return state === undefined
       ? []
-      : [{ id, task, state, isReader: run.reads !== null, model, since }];
+      : [
+          {
+            id,
+            task,
+            state,
+            isReader: run.reads !== null,
+            model,
+            since,
+            ...(state === "cordoned" &&
+              run.cordonedMachines && {
+                cordonedMachines: run.cordonedMachines,
+                holdsPlace: run.startEnvironment !== null,
+              }),
+          },
+        ];
   });
   return {
     ...{ settings, isPaused, plans, models, projects, runs: stoppable },

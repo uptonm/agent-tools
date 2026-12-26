@@ -1,17 +1,22 @@
 import { ToolError } from "@agent-tools/internal";
-import { and, arrayOverlaps, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { db } from "./client";
+import { placeOf, readSettings } from "./queue";
 import { machineCordons } from "./schema/machines";
 import { runs } from "./schema/queue";
 
 type Database = Pick<ReturnType<typeof db>, "select">;
 type Destination = { readonly id: string; readonly name: string };
+export type CordonTarget = {
+  readonly name: string;
+  readonly environment: string | null;
+};
 
 export function listCordons(userId: string, database: Database = db()) {
   return database
     .select({
       name: machineCordons.name,
-      environments: machineCordons.environments,
+      environment: machineCordons.environment,
     })
     .from(machineCordons)
     .where(eq(machineCordons.userId, userId))
@@ -26,10 +31,7 @@ export function blockedBy(
   cordons: Awaited<ReturnType<typeof listCordons>>,
   machine: Destination,
 ) {
-  return cordons.find(
-    ({ name, environments }) =>
-      name === machine.name || environments.includes(machine.id),
-  );
+  return cordons.find(({ environment }) => environment === machine.id);
 }
 
 /** Orders a cordon change and a dispatch admission for the same owner. */
@@ -44,32 +46,30 @@ function lock(
 
 export function saveCordon(
   userId: string,
-  name: string,
-  environments: string[],
+  { name, environment }: CordonTarget,
   cordoned: boolean,
 ) {
   return db().transaction(async (tx) => {
     await lock(tx, userId);
-    const where = and(
-      eq(machineCordons.userId, userId),
-      or(
-        eq(machineCordons.name, name),
-        environments.length
-          ? arrayOverlaps(machineCordons.environments, environments)
-          : undefined,
-      ),
-    );
+    const target = environment === null ? `name:${name}` : `t3:${environment}`;
     if (!cordoned) {
-      await tx.delete(machineCordons).where(where);
+      await tx
+        .delete(machineCordons)
+        .where(
+          and(
+            eq(machineCordons.userId, userId),
+            eq(machineCordons.target, target),
+          ),
+        );
       return;
     }
-    const old = await tx.delete(machineCordons).where(where).returning({
-      environments: machineCordons.environments,
-    });
-    const ids = [
-      ...new Set([...old.flatMap((row) => row.environments), ...environments]),
-    ];
-    await tx.insert(machineCordons).values({ userId, name, environments: ids });
+    await tx
+      .insert(machineCordons)
+      .values({ userId, target, name, environment })
+      .onConflictDoUpdate({
+        target: [machineCordons.userId, machineCordons.target],
+        set: { name },
+      });
   });
 }
 
@@ -82,9 +82,15 @@ export function admitStart(
   return db().transaction(async (tx) => {
     await lock(tx, userId);
     if (blockedBy(await listCordons(userId, tx), machine)) return false;
+    const place = await placeOf({ userId, id: request }, tx);
+    if (place > (await readSettings(userId, tx)).workers)
+      throw new ToolError(
+        "upstream",
+        "The queue's worker places are full. It will check again.",
+      );
     const [run] = await tx
       .update(runs)
-      .set({ startEnvironment: machine.id })
+      .set({ startEnvironment: machine.id, cordonedMachines: null })
       .where(
         and(
           eq(runs.id, request),

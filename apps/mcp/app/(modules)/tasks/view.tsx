@@ -49,6 +49,7 @@ const count = (number: number, one: string, many = `${one}s`) =>
 
 const STANDS: Record<Standing, string> = {
   starts: "Its worker starts",
+  cordoned: "Waits for an eligible machine",
   works: "A worker is on it",
   asks: "Its worker waits for your answer",
   read: "A second reader reads its pull request",
@@ -65,6 +66,7 @@ const STANDS: Record<Standing, string> = {
 
 const ICONS: Record<Standing, ReactNode> = {
   starts: <StatusIcon status="progress" label="Starts" />,
+  cordoned: <StatusIcon status="todo" label="Waits" />,
   works: <StatusIcon status="progress" label="Works" />,
   asks: <Icon name="user" size={16} color="var(--accent)" />,
   read: <StatusIcon status="review" label="In review" />,
@@ -80,17 +82,52 @@ const ICONS: Record<Standing, ReactNode> = {
 };
 
 function TaskRow({ line }: { line: TaskLine }) {
-  const { task, title, url, is, after } = line;
+  const { task, title, url, is, after, cordonedMachines } = line;
+  const subtitle =
+    is === "blocked" ? (
+      `${STANDS[is]} ${after.join(" and ")}`
+    ) : is === "cordoned" ? (
+      <>
+        {STANDS.cordoned}. <CordonedDestinations machines={cordonedMachines} />
+      </>
+    ) : (
+      STANDS[is]
+    );
   return (
     <ListRow
       href={linkToLinear(url)}
       lead={ICONS[is]}
       id={task}
       title={<Name text={title} />}
-      subtitle={
-        is === "blocked" ? `${STANDS[is]} ${after.join(" and ")}` : STANDS[is]
-      }
+      subtitle={subtitle}
     />
+  );
+}
+
+function MachineNames({ machines }: { machines: readonly string[] }) {
+  return machines.map((name, i) => (
+    <Fragment key={name}>
+      {i > 0 && ", "}
+      <Name text={name} />
+    </Fragment>
+  ));
+}
+
+function CordonedDestinations({
+  machines = [],
+}: {
+  machines?: readonly string[] | undefined;
+}) {
+  return (
+    <>
+      Cordoned
+      {machines.length > 0 && (
+        <>
+          {" "}
+          · <MachineNames machines={machines} />
+        </>
+      )}
+    </>
   );
 }
 
@@ -110,9 +147,13 @@ function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
       id={task}
       title={isReader ? `Second reader. ${STANDS[state]}` : STANDS[state]}
       subtitle={
-        <>
-          On <Name text={model} />, since {ago(since).toLowerCase()}
-        </>
+        state === "cordoned" ? (
+          <CordonedDestinations machines={run.cordonedMachines} />
+        ) : (
+          <>
+            On <Name text={model} />, since {ago(since).toLowerCase()}
+          </>
+        )
       }
       actions={
         press &&
@@ -135,7 +176,8 @@ function FirstLine({ overview }: { overview: Overview }) {
   const tasks = plans.flatMap(({ tasks }) => tasks);
   const of = (is: Standing) => tasks.filter((task) => task.is === is).length;
   const working = runs.filter(
-    ({ state }) => state === "starts" || state === "works",
+    ({ state, holdsPlace }) =>
+      state === "starts" || state === "works" || holdsPlace,
   ).length;
   const answers = of("asks") + of("failed twice") + of("your merge");
   const yours = answers + of("no yes");
@@ -161,7 +203,7 @@ function FirstLine({ overview }: { overview: Overview }) {
         <h2>{title}</h2>
         <p>
           {working} of {count(settings.workers, "worker")} busy,{" "}
-          {of("in line") + of("blocked")} in line,{" "}
+          {of("in line") + of("blocked") + of("cordoned")} in line,{" "}
           {of("read") + of("merging") + of("merged")} waiting for a merge
         </p>
       </div>
@@ -349,12 +391,7 @@ export function TasksView({ overview, repos, press, notSaved }: Props) {
               </Button>
             }
           >
-            {overview.cordonedMachines.map((name, i) => (
-              <Fragment key={name}>
-                {i > 0 && ", "}
-                <Name text={name} />
-              </Fragment>
-            ))}
+            <MachineNames machines={overview.cordonedMachines} />
           </InlineAlert>
         </div>
       )}

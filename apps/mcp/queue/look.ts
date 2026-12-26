@@ -94,6 +94,7 @@ async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
  * Starts the worker of a run that has none yet. After an answer that got
  * lost, the next look sends the same again: it's the same request, so never a
  * second worker. The text is the one in our own row, and nobody else's.
+ * Returns false when no launch went out and the cordon freed this worker place.
  */
 async function send(
   run: Pick<Run, "userId" | "id" | "issueId" | "task" | "text" | "model"> &
@@ -101,8 +102,8 @@ async function send(
     Partial<Pick<Run, "reads" | "startEnvironment">>,
   repo: string | undefined,
   now: Date,
-): Promise<void> {
-  if (repo === undefined || !(await mayStart(run))) return;
+): Promise<boolean> {
+  if (repo === undefined || !(await mayStart(run))) return true;
   const { userId, id: requestId, text, model } = run;
   const workers = workersOf(userId);
   const effort = effortOf(await readSettings(userId), model);
@@ -115,7 +116,12 @@ async function send(
     ...(run.startEnvironment && { environment: run.startEnvironment }),
   };
   const workerRun = await workers.start(job).catch(async (error) => {
-    if (error instanceof MachineCordoned) return undefined;
+    if (error instanceof MachineCordoned) {
+      await changeRun(run, ["waits"], {
+        cordonedMachines: [...error.machines],
+      });
+      return undefined;
+    }
     // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
     // A reader has no tries: it waits, and the owner hears of it.
     const isClear = error instanceof ToolError && CLEAR_NO.includes(error.code);
@@ -134,14 +140,28 @@ async function send(
     }
     throw error;
   });
-  if (workerRun === undefined) return;
-  const works = { state: "works", workerRun, heardAt: now, toldAt: null };
-  if (await changeRun(run, ["waits"], works as RunChange)) return;
+  if (workerRun === undefined) {
+    const latest = await findRun(userId, requestId);
+    return !(
+      latest?.state === "waits" &&
+      latest.cordonedMachines !== null &&
+      latest.startEnvironment === null
+    );
+  }
+  const works = {
+    state: "works",
+    workerRun,
+    heardAt: now,
+    toldAt: null,
+    cordonedMachines: null,
+  };
+  if (await changeRun(run, ["waits"], works as RunChange)) return true;
   // The owner stopped it while it started: then this worker is nobody's. After
   // another look that was faster, it's that look's worker too, and it stays.
   if ((await findRun(userId, requestId))?.endedAt !== null) {
     await workers.stop(workerRun);
   }
+  return true;
 }
 
 /**
@@ -312,10 +332,10 @@ async function begin(
   }
   // It has its place, and the next look sends it again.
   const saved = { ...run, startedAt: now, toldAt: null };
-  await send({ ...saved, state: "waits" }, picked.repo, now).catch((error) =>
-    console.error(`The queue couldn't start a worker: ${codeOf(error)}`),
-  );
-  return true;
+  return send({ ...saved, state: "waits" }, picked.repo, now).catch((error) => {
+    console.error(`The queue couldn't start a worker: ${codeOf(error)}`);
+    return true;
+  });
 }
 
 /**
@@ -378,7 +398,12 @@ async function fill(userId: string, now: Date): Promise<void> {
   const model = models.find((id) => !out.has(id));
   let free =
     workers -
-    open.filter(({ state }) => state === "waits" || state === "works").length;
+    open.filter(
+      ({ state, startEnvironment, cordonedMachines }) =>
+        state === "works" ||
+        (state === "waits" &&
+          (startEnvironment !== null || cordonedMachines === null)),
+    ).length;
   if (
     model !== undefined &&
     free > 0 &&

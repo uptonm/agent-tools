@@ -1,3 +1,4 @@
+import { MachineCordoned } from "@agent-tools/internal";
 import {
   type Job,
   NotSure,
@@ -21,7 +22,12 @@ interface Run extends Now {
  */
 export function pretendWorkers() {
   const runs = new Map<string, Run>();
-  const state = { runs, losesAnswers: false, blockedMachines: [] as string[] };
+  const state = {
+    runs,
+    losesAnswers: false,
+    blockedMachines: [] as string[],
+    cordonedRepos: new Map<string, string[]>(),
+  };
   const runOf = (id: string) => {
     const run = runs.get(id);
     if (!run) throw new Error(`Nobody runs ${id} any more.`);
@@ -34,6 +40,8 @@ export function pretendWorkers() {
   const workers: Workers & { blockedMachines(): Promise<readonly string[]> } = {
     async start(job) {
       const id = `run-${job.requestId}`;
+      const cordoned = job.repo && state.cordonedRepos.get(job.repo);
+      if (cordoned) throw new MachineCordoned(cordoned);
       const { models } = workers;
       if (!(await models()).some((model) => model.id === job.model)) {
         throw new Error("There's no such model.");

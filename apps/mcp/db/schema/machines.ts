@@ -25,16 +25,16 @@ export const machines = pgTable("machines", {
   isHomeConnection: boolean("is_home_connection").notNull().default(false),
 });
 
-/** A machine is grouped by its exact name, independently of its sign-ins. */
+/** Worker destinations are keyed by stable T3 Code ID. CLI sign-ins are grouped by name. */
 export const machineCordons = pgTable(
   "machine_cordons",
   {
     userId: text("user_id").notNull(),
+    target: text("target").notNull(),
     name: text("name").notNull(),
-    /** Keeps a cordon in force if T3 Code renames a known environment. */
-    environments: text("environments").array().notNull(),
+    environment: text("environment"),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.name] })],
+  (table) => [primaryKey({ columns: [table.userId, table.target] })],
 );
 
 /**

@@ -23,9 +23,11 @@ A worker is an agent that does one task on a machine of yours. Today T3 Code run
 
 Open a machine on Machines and press **Cordon machine** to stop new work there. Work that already started can finish. Its sign-ins still work and the machine stays cordoned until you press **Uncordon machine**. You can give a proxy agent the same control with `machines_set_cordon`. The tool starts Off for every agent and uses the usual Off, Ask and Allow settings.
 
-The queue checks the cordon just before sending a worker. It can use a reachable linked T3 Code machine with write access and the project's repo and model. If a launch may already have reached a machine, the queue looks for that worker there before retrying. When all destinations are cordoned, Tasks names them and work waits. Uncordoning makes the queue look for work again.
+T3 Code destinations keep their cordons by environment ID, even if they change names. Use the environment ID from Machines with the MCP tool when names are shared.
 
-Build now, Spike now and Research now are planned controls. They must check the same cordon when they dispatch. The scheduled and event dispatch rules are in [Events](events.md#what-holds-for-every-run).
+The queue and Agent Tools' T3 Code launch and send tools check the cordon at dispatch. The queue can use a reachable linked T3 Code machine with write access and the project's repo and model. If a launch may already have reached a machine, the queue looks for that worker there before retrying. An unsent launch that waits for a cordoned machine gives its worker place to other work. Tasks names the cordoned destinations, and uncordoning makes the queue look again.
+
+Build now, Spike now and Research now are planned controls. They must check the same cordon when they dispatch. Agent Tools scheduled and event dispatch is pending in [UPT-403](https://linear.app/uptonm/issue/UPT-403), and T3 Code's own scheduler is pending in [UPT-404](https://linear.app/uptonm/issue/UPT-404).
 
 ## What can take T3 Code's place
 

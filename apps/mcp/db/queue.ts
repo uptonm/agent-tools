@@ -41,8 +41,11 @@ const START: Settings = {
   ...{ projects: [], toldLowAt: null, restsSince: null },
 };
 
-export async function readSettings(userId: string): Promise<Settings> {
-  const [row] = await db()
+export async function readSettings(
+  userId: string,
+  database: Pick<ReturnType<typeof db>, "select"> = db(),
+): Promise<Settings> {
+  const [row] = await database
     .select()
     .from(queueSettings)
     .where(eq(queueSettings.userId, userId));
@@ -446,11 +449,11 @@ export async function endPauses(userId: string, plan: string, now: Date) {
  * because what it reads is finished otherwise. Asked right before each start:
  * with more workers than the owner set, it waits.
  */
-export async function placeOf({
-  userId,
-  id,
-}: Pick<Run, "userId" | "id">): Promise<number> {
-  const [row] = await db()
+export async function placeOf(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  database: Pick<ReturnType<typeof db>, "select"> = db(),
+): Promise<number> {
+  const [row] = await database
     .select({ count: sql<number>`count(*)::int` })
     .from(runs)
     .where(
@@ -460,7 +463,13 @@ export async function placeOf({
           eq(runs.state, "works"),
           and(
             eq(runs.state, "waits"),
-            sql`(${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <= (select reads is null, created_at, id from runs where id = ${id})`,
+            or(
+              isNotNull(runs.startEnvironment),
+              and(
+                or(isNull(runs.cordonedMachines), eq(runs.id, id)),
+                sql`(${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <= (select reads is null, created_at, id from runs where id = ${id})`,
+              ),
+            ),
           ),
         ),
       ),

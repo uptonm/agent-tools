@@ -131,6 +131,25 @@ test("checks the cordon at launch, routes around it, and recovers a lost launch 
   ]);
 });
 
+test("a reachable linked machine needs the requested repo before it can take the launch", async () => {
+  fake.state.links = [
+    {
+      environmentId: "laptop",
+      label: "Laptop",
+      status: "reachable",
+      access: "auto",
+    },
+  ];
+  const workers = signedIn("auto", {
+    isCordoned: async ({ id }) => id === ENVIRONMENT,
+    admit: async () => true,
+  });
+  await expect(
+    workers.start({ ...JOB, repo: "github.com/octo/missing" }),
+  ).rejects.toMatchObject({ machines: ["workshop"] });
+  expect(usedFor("t3_thread_launch")).toEqual([]);
+});
+
 // Starting one.
 
 test("starts a thread with exactly the text, the model and what the sign-in allows", async () => {

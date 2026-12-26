@@ -6,7 +6,11 @@ import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
 import { revokeMachine } from "../../../db/machines";
 import { saySeparate, takeBackSeparate } from "../../../db/separate";
-import { cordonPlan, machineName } from "../../../machines/cordon";
+import {
+  cordonPlan,
+  environmentId,
+  machineName,
+} from "../../../machines/cordon";
 import { disconnect as disconnectFor, endUnnamed } from "../agents/disconnect";
 import { LONGEST_NAME, listOnMachines, pageOf } from "./on-machines";
 
@@ -50,7 +54,8 @@ export async function setCordon(form: FormData) {
   const userId = await requireOwner();
   const name = machineName.parse(form.get("name"));
   const cordoned = z.enum(["yes", "no"]).parse(form.get("cordoned")) === "yes";
-  await (await cordonPlan(userId, name, cordoned)).apply();
+  const environment = environmentId.nullable().parse(form.get("environment"));
+  await (await cordonPlan(userId, name, cordoned, environment)).apply();
   show();
 }
 
