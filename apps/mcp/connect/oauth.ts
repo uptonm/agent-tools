@@ -50,7 +50,7 @@ export const oauth: Way = {
     const state = sent.get("state") ?? "";
     const pending = await takePending(userId, service, state);
     const { verifier, redirectUri, tied = {}, requestedScope } = pending;
-    const code = takeCode(sent, label);
+    const code = takeCode(sent, label, requestedScope);
     const { steps, clientFor } = await stepsOf(userId, connector);
     const origin = { redirectUri, tied };
     const tokens = await steps.exchange(clientFor(origin), {
