@@ -102,7 +102,10 @@ function children(schema: Node): [string | null | undefined, unknown][] {
     [null, schema.items],
     [null, schema.additionalProperties],
     ...BRANCHES.flatMap((branch) =>
-      list(schema[branch]).map((each): [undefined, unknown] => [undefined, each]),
+      list(schema[branch]).map((each): [undefined, unknown] => [
+        undefined,
+        each,
+      ]),
     ),
   ];
 }
@@ -114,8 +117,11 @@ function secretPathsOf(resolve: Resolve, raw: unknown): SecretPath[] {
     if (ref && seen.has(ref)) return false;
     if (ref) seen.add(ref);
     const schema = resolve(value);
-    return marked(schema) || children(schema).some(([, child]) =>
-      child !== undefined && hasMark(child, seen),
+    return (
+      marked(schema) ||
+      children(schema).some(
+        ([, child]) => child !== undefined && hasMark(child, seen),
+      )
     );
   }
   function visit(value: unknown, path: SecretPath, refs: ReadonlySet<string>) {
@@ -198,8 +204,12 @@ function inputOf(
   const minimum = number(schema.minimum);
   const maximum = number(schema.maximum);
   const maximumLength = number(schema.maxLength);
-  const paths = type === "object" || type === "array" ? secretPathsOf(resolve, raw) : [];
-  const secret = isSecretName(name) || marked(schema) || paths.some((path) => path.length === 0);
+  const paths =
+    type === "object" || type === "array" ? secretPathsOf(resolve, raw) : [];
+  const secret =
+    isSecretName(name) ||
+    marked(schema) ||
+    paths.some((path) => path.length === 0);
   return {
     name,
     at,
@@ -229,7 +239,9 @@ function bodyOf(resolve: Resolve, op: Node) {
   const schema = resolve(object(content[media]).schema);
   const props = Object.entries(object(schema.properties));
   const inputs =
-    props.length && !marked(schema) && !BRANCHES.some((branch) => schema[branch])
+    props.length &&
+    !marked(schema) &&
+    !BRANCHES.some((branch) => schema[branch])
       ? props.map(([name, raw]) =>
           inputOf(
             resolve,

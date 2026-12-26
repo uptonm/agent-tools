@@ -10,14 +10,18 @@ function visit(
 ): unknown {
   if (paths.some((path) => path.length === 0)) return mask(value);
   const under = (name: string | null) =>
-    paths.flatMap(([part, ...rest]) => part === name || part === null ? [rest] : []);
+    paths.flatMap(([part, ...rest]) =>
+      part === name || part === null ? [rest] : [],
+    );
   if (Array.isArray(value))
     return value.map((item) => visit(item, isSecret, mask, clean, under(null)));
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value).map(([name, inner]) => [
         clean(name),
-        isSecret(name) ? mask(inner) : visit(inner, isSecret, mask, clean, under(name)),
+        isSecret(name)
+          ? mask(inner)
+          : visit(inner, isSecret, mask, clean, under(name)),
       ]),
     );
   }
@@ -57,10 +61,16 @@ export function bodySecretValues(
   paths?: ApiInput["secretPaths"],
 ): string[] {
   const secrets: string[] = [];
-  visit(value, secretName(config, call), (value) => {
-    secrets.push(...secretValues(value));
-    return undefined;
-  }, undefined, paths);
+  visit(
+    value,
+    secretName(config, call),
+    (value) => {
+      secrets.push(...secretValues(value));
+      return undefined;
+    },
+    undefined,
+    paths,
+  );
   return secrets;
 }
 

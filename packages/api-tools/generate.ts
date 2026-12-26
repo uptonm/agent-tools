@@ -80,11 +80,17 @@ function matters(next: ApiCall, old: ApiCall): boolean {
       const now = next.inputs.find(
         ({ name, at }) => name === input.name && at === input.at,
       );
-      return Boolean(now && !now.secret && (
-        input.secret || input.secretPaths?.some((path) =>
-          !now.secretPaths?.some((other) => JSON.stringify(path) === JSON.stringify(other)),
-        )
-      ));
+      return Boolean(
+        now &&
+          !now.secret &&
+          (input.secret ||
+            input.secretPaths?.some(
+              (path) =>
+                !now.secretPaths?.some(
+                  (other) => JSON.stringify(path) === JSON.stringify(other),
+                ),
+            )),
+      );
     })
   );
 }

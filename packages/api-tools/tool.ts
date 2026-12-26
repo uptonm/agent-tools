@@ -74,10 +74,16 @@ export function apiTool(api: ApiConnector, label: string, call: ApiCall): Tool {
 
   function shownInput(field: ApiInput, value: unknown, redactions: Redactions) {
     if (field.secret) return secretLength(value);
-    return withBodySecretLengths(api.config, call, value, (inner) => {
-      if (typeof inner === "string") return hideApiText(inner, redactions);
-      return redactions.values.includes(String(inner)) ? "[hidden]" : inner;
-    }, field.secretPaths);
+    return withBodySecretLengths(
+      api.config,
+      call,
+      value,
+      (inner) => {
+        if (typeof inner === "string") return hideApiText(inner, redactions);
+        return redactions.values.includes(String(inner)) ? "[hidden]" : inner;
+      },
+      field.secretPaths,
+    );
   }
 
   return {

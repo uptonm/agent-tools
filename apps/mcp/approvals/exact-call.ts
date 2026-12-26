@@ -83,7 +83,11 @@ export function inputsOf(
  * What's there now isn't in it: that would be a look into the service.
  */
 export function exactCall(
-  { service, input, question }: SavedRequest,
+  {
+    service,
+    input,
+    question,
+  }: Pick<SavedRequest, "service" | "input" | "question">,
   tool: Tool,
 ) {
   const { name, inputSchema } = tool;

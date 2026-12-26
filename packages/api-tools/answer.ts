@@ -34,8 +34,19 @@ const encoded = (value: string) =>
   new URLSearchParams({ value }).toString().slice("value=".length);
 
 function secretQueryName(name: string, redactions: Redactions) {
-  return isSecretName(name) || QUERY_SECRET.test(name) ||
-    redactions.marks.has(name) || redactions.secretField?.(name) === true;
+  return (
+    isSecretName(name) ||
+    QUERY_SECRET.test(name) ||
+    redactions.marks.has(name) ||
+    redactions.secretField?.(name) === true
+  );
+}
+
+function hasSecretQuery(text: string, redactions: Redactions) {
+  for (const [, name] of text.matchAll(QUERY_NAME)) {
+    if (name && secretQueryName(decoded(name), redactions)) return true;
+  }
+  return false;
 }
 
 function filterText(text: string, redactions: Redactions) {
@@ -56,7 +67,8 @@ function filterText(text: string, redactions: Redactions) {
         : all,
     )
     .replace(QUERY, (all, sep, name, value) =>
-      secretQueryName(decoded(name), redactions)
+      secretQueryName(decoded(name), redactions) ||
+      hasSecretQuery(value, redactions)
         ? `${sep}${name}=${HIDDEN}`
         : all,
     );
@@ -69,10 +81,8 @@ export function hideApiText(text: string, redactions: Redactions): string {
         const expanded = decoded(decoded(part));
         if (expanded === part) return part;
         // An encoded URL can itself be a query value. Look at its inner names too.
-        const hasSecretQuery = [...expanded.matchAll(QUERY_NAME)].some(([, name]) =>
-          name !== undefined && secretQueryName(name, redactions),
-        );
-        return hasSecretQuery || filterText(expanded, redactions) !== expanded ||
+        return hasSecretQuery(expanded, redactions) ||
+          filterText(expanded, redactions) !== expanded ||
           redactions.values.some((value) => value && expanded.includes(value))
           ? HIDDEN
           : part;
