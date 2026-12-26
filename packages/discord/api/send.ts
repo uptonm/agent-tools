@@ -14,32 +14,13 @@ const connectionFields = {
   },
 } as const;
 
-const channelSchema = z.object({
-  guild_id: z.string().optional(),
-});
-
 const missing = () =>
   new ToolError(
     "not_found",
     "The connected Discord server has no such channel, or the bot can't see it.",
   );
 
-async function discordGet(path: string, botToken: string) {
-  const response = await fetch(`${API}${path}`, {
-    headers: { authorization: `Bot ${botToken}` },
-    redirect: "manual",
-    signal: AbortSignal.timeout(15_000),
-  });
-  return response;
-}
-
-/** Same rule as check-channel.ts: the bot is in other people's servers too. */
-async function checkChannel(
-  channelId: string,
-  guildId: string,
-  botToken: string,
-) {
-  const response = await discordGet(`/channels/${channelId}`, botToken);
+async function requireResource<T>(response: Response, schema: z.ZodType<T>) {
   if (response.status === 404 || response.status === 403) {
     await response.body?.cancel();
     throw missing();
@@ -48,45 +29,27 @@ async function checkChannel(
     await response.body?.cancel();
     throw new ToolError("upstream", "Discord did not answer.");
   }
-  const parsed = channelSchema.safeParse(await response.json());
-  if (!parsed.success || parsed.data.guild_id !== guildId) throw missing();
+  const parsed = schema.safeParse(await response.json());
+  if (!parsed.success) throw missing();
+  return parsed.data;
 }
 
-function idsIn(path: string) {
-  const parts = path.split("/").filter(Boolean);
-  const guilds: string[] = [];
-  const channels: string[] = [];
-  for (let i = 0; i < parts.length - 1; i++) {
-    const here = parts[i];
-    const next = parts[i + 1];
-    if (!here || !next || next.startsWith("@")) continue;
-    if (here === "guilds" && next !== "templates") guilds.push(next);
-    if (here === "channels" || here === "stage-instances") channels.push(next);
-  }
-  return { guilds, channels };
-}
+const snowflake = z.string().regex(/^\d+$/);
+const guildResource = z.object({ guild_id: snowflake });
+const inviteResource = z.object({ guild: z.object({ id: snowflake }) });
+const guildTemplate = z.object({ source_guild_id: snowflake });
+const lobbyResource = z.object({
+  linked_channel: z.object({ id: snowflake }).nullish(),
+});
 
-function valuesNamed(
-  request: { query: URLSearchParams; body?: string },
-  names: readonly string[],
-) {
-  const found: string[] = [];
-  for (const name of names) {
-    const fromQuery = request.query.get(name);
-    if (fromQuery) found.push(fromQuery);
+function addIds(ids: Set<string>, value: unknown) {
+  for (const id of Array.isArray(value) ? value : [value]) {
+    if (id === null || id === undefined) continue;
+    if (typeof id === "number" && !Number.isSafeInteger(id)) throw missing();
+    const parsed = snowflake.safeParse(String(id));
+    if (!parsed.success) throw missing();
+    ids.add(parsed.data);
   }
-  if (request.body) {
-    try {
-      const body = JSON.parse(request.body) as Record<string, unknown>;
-      for (const name of names) {
-        const value = body[name];
-        if (typeof value === "string" && value) found.push(value);
-      }
-    } catch {
-      /* The runner already encoded JSON. A non-object body has no IDs. */
-    }
-  }
-  return found;
 }
 
 export const send: ApiConnector["send"] = async (request, context) => {
@@ -98,24 +61,85 @@ export const send: ApiConnector["send"] = async (request, context) => {
     { botToken: appFields.botToken, ...connectionFields },
     context,
   );
-  const inPath = idsIn(request.path);
-  const guilds = [
-    ...inPath.guilds,
-    ...valuesNamed(request, ["guild_id", "guildId"]),
-  ];
-  const channels = [
-    ...inPath.channels,
-    ...valuesNamed(request, ["channel_id", "channelId"]),
-  ];
-  for (const id of guilds) {
-    if (id !== guildId) {
-      throw new ToolError(
-        "not_found",
-        "The connected Discord server has no such channel, or the bot can't see it.",
-      );
-    }
+  const lookup = (path: string) =>
+    fetch(`${API}${path}`, {
+      headers: { authorization: `Bot ${botToken}` },
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    });
+  const sameGuild = (id: string) => {
+    if (id !== guildId) throw missing();
+  };
+  const parts = request.path.split("/");
+  const [, resource, id, ...rest] = parts;
+  const guilds = new Set<string>();
+  const channels = new Set<string>();
+  const guildIndex = parts.indexOf("guilds");
+  const guildInPath = parts[guildIndex + 1];
+  if (guildIndex > 0 && guildInPath !== "templates")
+    addIds(guilds, guildInPath);
+  if (resource === "channels" || resource === "stage-instances") {
+    addIds(channels, id);
   }
-  for (const id of channels) await checkChannel(id, guildId, botToken);
+
+  const checkIds = (name: string, value: unknown) => {
+    if (/(?:^|_)guild_ids?$/i.test(name)) addIds(guilds, value);
+    if (/(?:^|_)(?:channel|thread|parent)_ids?$/i.test(name)) {
+      addIds(channels, value);
+    }
+  };
+  for (const [name, value] of request.query) checkIds(name, value);
+  const visitBody = (value: unknown) => {
+    if (value && typeof value === "object") {
+      for (const [key, entry] of Object.entries(value)) {
+        checkIds(key, entry);
+        visitBody(entry);
+      }
+    }
+  };
+  const body: unknown = request.body ? JSON.parse(request.body) : undefined;
+  visitBody(body);
+  if (resource === "guilds" && rest[0] === "channels" && Array.isArray(body)) {
+    for (const channel of body) addIds(channels, channel?.id);
+  }
+  for (const guild of guilds) sameGuild(guild);
+
+  // Resolve resources whose server is not named in their path.
+  if (resource === "invites" && id) {
+    const invite = await requireResource(
+      await lookup(`/invites/${id}`),
+      inviteResource,
+    );
+    sameGuild(invite.guild.id);
+  }
+  if (resource === "webhooks" && id) {
+    const webhook = await requireResource(
+      await lookup(`/webhooks/${id}`),
+      guildResource,
+    );
+    sameGuild(webhook.guild_id);
+  }
+  if (resource === "lobbies" && id) {
+    const lobby = await requireResource(
+      await lookup(`/lobbies/${id}`),
+      lobbyResource,
+    );
+    addIds(channels, lobby.linked_channel?.id);
+  }
+  if (resource === "guilds" && id === "templates" && rest[0]) {
+    const template = await requireResource(
+      await lookup(request.path),
+      guildTemplate,
+    );
+    sameGuild(template.source_guild_id);
+  }
+  for (const channel of channels) {
+    const found = await requireResource(
+      await lookup(`/channels/${channel}`),
+      guildResource,
+    );
+    sameGuild(found.guild_id);
+  }
 
   const address = new URL(`${API}${request.path}`);
   address.search = request.query.toString();

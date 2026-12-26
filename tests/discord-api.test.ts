@@ -43,6 +43,12 @@ test("Discord API tools stay Off, then run, hide secrets, and refuse another ser
       );
       expect(init?.redirect).toBe("manual");
       sends++;
+      if (url.pathname === "/api/v10/invites/fixture-local") {
+        return Response.json({ guild: { id: FAKE_GUILD } });
+      }
+      if (url.pathname === "/api/v10/invites/fixture-other") {
+        return Response.json({ guild: { id: OTHER_GUILD } });
+      }
       const response = await original(input, init);
       if (url.pathname === "/api/v10/users/@me" && response.ok) {
         const body = (await response.json()) as Record<string, unknown>;
@@ -130,6 +136,17 @@ test("Discord API tools stay Off, then run, hide secrets, and refuse another ser
       guild_id: OTHER_GUILD,
     });
     expect(otherGuild.isError).toBe(true);
+
+    const invite = callFor("/invites/{code}");
+    const localInvite = await callAs(await caller(), invite.name, {
+      code: "fixture-local",
+    });
+    expect(localInvite.isError).not.toBe(true);
+    const otherInvite = await callAs(await caller(), invite.name, {
+      code: "fixture-other",
+    });
+    expect(otherInvite.isError).toBe(true);
+    expect(otherInvite.text).toContain("no such channel");
   } finally {
     globalThis.fetch = original;
     delete process.env.DISCORD_CLIENT_ID;
