@@ -72,22 +72,20 @@ type Asks = typeof RUN_ASKS | typeof READ_TWICE;
  * run first.
  */
 export async function putToOwner(
-  run: Pick<Run, "userId" | "id" | "workerTurn">,
+  run: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
   kind: Asks,
   words: string,
   notice: { readonly title: string; readonly text: string },
-  options: { workerTurn?: Run["workerTurn"]; asRead?: RunRead } = {},
+  asRead?: RunRead,
 ): Promise<boolean> {
   const { userId, id } = run;
-  const workerTurn = options.workerTurn ?? ({ kind: "question" } as const);
-  const heard = workerTurn.heard ?? run.workerTurn?.heard;
   const asks = {
     state: "asks",
     question: words,
     answer: null,
     lastWords: kind,
-    workerTurn: { ...workerTurn, ...(heard && { heard }) },
+    workerTurn: { kind: "question" },
   } as const;
   let tell: (() => void) | undefined;
   const isChanged = await changeRunWith(
@@ -98,7 +96,7 @@ export async function putToOwner(
       await endQuestions(run, transaction);
       tell = await askIn(transaction, userId, { kind, about: id, notice });
     },
-    options.asRead,
+    asRead,
   );
   tell?.();
   return isChanged;
@@ -197,23 +195,19 @@ export async function end(
 export async function needsOwner(
   run: Run,
   words: string,
-  observation?: {
-    heard?: string | undefined;
-    incomplete?: boolean | undefined;
-  },
+  observed = false,
 ): Promise<void> {
   const notice = {
     title: `Question: ${run.task}`,
     text: "Its worker waits for you.",
   };
-  const from = observation ? [run.state] : (["works", "asks"] as const);
-  const heard = observation?.heard ?? run.workerTurn?.heard;
-  const kind =
-    observation && !observation.heard && !observation.incomplete
-      ? "unreported"
-      : "question";
-  await putToOwner(run, from, RUN_ASKS, words, notice, {
-    workerTurn: { kind, ...(heard && { heard }) },
-    ...(observation && { asRead: run }),
-  });
+  const from = observed ? [run.state] : (["works", "asks"] as const);
+  await putToOwner(
+    run,
+    from,
+    RUN_ASKS,
+    words,
+    notice,
+    observed ? run : undefined,
+  );
 }

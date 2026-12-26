@@ -2,15 +2,16 @@ import { randomUUID } from "node:crypto";
 import { NotSure, ToolError } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
 import { changeObservedRun, type Run, reportedQuestion } from "../db/queue";
-import { lastAnswerAt, record } from "../decisions/ask";
+import { isUnfinished, lastAnswerAt, record } from "../decisions/ask";
 import { isOwnerUpdate } from "../texts/owner-update";
 import { workersOf } from "../workers";
-import type { WorkerHistory, WorkerNow } from "../workers/workers";
+import type { WorkerNow } from "../workers/workers";
 import {
   CLEAR_NO,
   end,
   HOUR_MS,
   LOOK_MS,
+  needsOwner,
   QUIET_WORKER,
   READ_TWICE,
   RUN_ASKS,
@@ -22,67 +23,24 @@ import { NEVER, NEVER_MAIN, stamp } from "./text";
 /** After half an hour without progress, nudge the worker once. */
 export const WAIT_MS = 1_800_000;
 
-export const sendingAnswer = (heard?: string) =>
-  ({ kind: "sending", id: randomUUID(), ...(heard && { heard }) }) as const;
+const MOST_QUESTION = 40_000;
+const MORE_IN_THREAD =
+  "Earlier or incomplete words are in the worker's thread.";
 
-export async function workerHistory(run: Run): Promise<WorkerHistory> {
-  const afterTurn = run.workerTurn?.heard;
-  if (afterTurn) return { afterTurn };
-  return {
-    since:
-      run.answer === undefined
-        ? undefined
-        : await lastAnswerAt(run.userId, run.id, [RUN_ASKS, READ_TWICE]),
-  };
-}
+export const sendingAnswer = () =>
+  ({ kind: "sending", id: randomUUID() }) as const;
 
-function updateTurn(
-  { workerTurn }: Run,
-  id: string,
-  kind: "watching" | "watching-empty" | "acknowledged" | "reminded",
-  heard?: string,
-) {
-  const approvalId =
-    workerTurn &&
-    "approvalId" in workerTurn &&
-    (workerTurn.kind !== "answer" || workerTurn.id === id)
-      ? workerTurn.approvalId
-      : undefined;
-  return {
-    kind,
-    id,
-    ...(approvalId && { approvalId }),
-    ...(heard && { heard }),
-  };
-}
-
-/** The runner identifies the turn that receives the answer. Another turn may need the owner. */
+/** An answer never accounts for any text the worker wrote while it waited. */
 export async function deliverAnswer(
   run: Run,
   workerRun: string,
   approvalId: string,
   text: string,
 ): Promise<void> {
-  const worker = workersOf(run.userId);
-  const accounted = run.workerTurn?.heard;
-  const before = await worker
-    .look(workerRun, accounted ? { afterTurn: accounted } : undefined)
-    .catch(() => undefined);
-  const heard =
-    before?.state === "done" &&
-    !before.messageTruncated &&
-    (!accounted || isOwnerUpdate(completedWords(before)))
-      ? (before.messageTurn ?? accounted)
-      : accounted;
-  const turn = await worker.write(workerRun, text);
+  const turn = await workersOf(run.userId).write(workerRun, text);
   try {
     await changeObservedRun(run, {
-      workerTurn: {
-        kind: "answer",
-        id: turn,
-        approvalId,
-        ...(heard && heard !== turn && { heard }),
-      },
+      workerTurn: { kind: "answer", id: turn, approvalId },
     });
   } catch {
     // The message already reached the worker. Do not write it twice.
@@ -90,16 +48,29 @@ export async function deliverAnswer(
   }
 }
 
+type Reminder = Extract<NonNullable<Run["workerTurn"]>, { before?: string }>;
+
+/** The previous turn's last message is not a response to this turn. */
+function wordsOf({ messages, lastMessage }: WorkerNow): readonly string[] {
+  return messages ?? (lastMessage ? [lastMessage] : []);
+}
+
 function recordUpdate(
   run: Run,
-  id: string,
-  heard: string,
   words: string,
-  kind: "watching" | "acknowledged" | "reminded",
+  workerTurn: Reminder,
   now: Date,
   replaces?: string,
 ) {
-  const workerTurn = updateTurn(run, id, kind, heard);
+  const change = {
+    state: "works",
+    workerTurn,
+    report: words || null,
+    heardAt: now,
+    toldAt: null,
+    ...(replaces && { lastWords: null }),
+  } as const;
+  if (!words && !replaces) return changeObservedRun(run, change);
   return record(
     run.userId,
     {
@@ -113,172 +84,141 @@ function recordUpdate(
           tries: [{ model: run.model, words }],
           approvalId: workerTurn.approvalId,
         },
-        version: stamp(run.id, id),
+        version: stamp(run.id, workerTurn.id, workerTurn.kind, words),
       },
     },
-    (transaction) =>
-      changeObservedRun(
-        run,
-        {
-          state: "works",
-          report: words,
-          workerTurn,
-          heardAt: now,
-          toldAt: null,
-          ...(replaces && { lastWords: null }),
-        },
-        transaction,
-      ),
+    (transaction) => changeObservedRun(run, change, transaction),
   );
 }
 
-/** Wakes an idle worker once after an answer or a completed watch turn. */
+const updateOnly = (words: readonly string[], incomplete?: boolean) =>
+  !incomplete && words.length > 0 && words.every(isOwnerUpdate);
+
+function observation(worker: WorkerNow) {
+  return stamp(worker.turn, wordsOf(worker), worker.incomplete);
+}
+
+async function finishReminder(
+  run: Run,
+  marker: Reminder,
+  worker: WorkerNow,
+  now: Date,
+  refused = false,
+) {
+  const words = wordsOf(worker);
+  const unchanged = refused || marker.before === observation(worker);
+  const initial = run.report ?? "";
+  if (unchanged && marker.firstIsUpdate) {
+    await changeObservedRun(run, {
+      workerTurn: {
+        ...marker,
+        id: worker.turn ?? "",
+        kind: "quiet",
+        before: observation(worker),
+      },
+    });
+    return;
+  }
+  if (!unchanged && updateOnly(words, worker.incomplete)) {
+    await recordUpdate(
+      run,
+      words.join("\n\n"),
+      {
+        ...marker,
+        id: worker.turn ?? "",
+        kind: "quiet",
+        before: observation(worker),
+      },
+      now,
+    );
+    return;
+  }
+  if (
+    !worker.incomplete &&
+    !words.length &&
+    (!initial || marker.firstIsUpdate)
+  ) {
+    await end(run, run.reads ? "stopped" : "failed", now, {
+      report: "Its worker ended without a message after the reminder.",
+    });
+    return;
+  }
+  const displayed = (unchanged && words.length ? words : [initial, ...words])
+    .filter(Boolean)
+    .join("\n\n");
+  const cut = worker.incomplete || displayed.length > MOST_QUESTION;
+  const question = cut
+    ? `${MORE_IN_THREAD}\n\n${displayed
+        .slice(-(MOST_QUESTION - MORE_IN_THREAD.length - 2))
+        .replace(/^[\uDC00-\uDFFF]/u, "")}`.trimEnd()
+    : displayed;
+  await needsOwner(run, question, true);
+}
+
+/** Claim the write before sending, so concurrent looks cannot send twice. */
 async function remind(
   run: Run,
-  id: string,
-  heard: string | undefined,
+  marker: Reminder,
   now: Date,
+  worker?: WorkerNow,
 ) {
   if (!run.workerRun || (await readPause(run.userId))) return;
-  const previous = heard ?? run.workerTurn?.heard;
-  const workerTurn = updateTurn(run, id, "reminded", previous);
-  if (!(await changeObservedRun(run, { workerTurn, heardAt: now }))) return;
+  const claim = { ...marker, kind: "reminding" } as const;
+  if (!(await changeObservedRun(run, { workerTurn: claim, heardAt: now })))
+    return;
+  const claimed = { ...run, workerTurn: claim, heardAt: now };
   const never = run.reads ? NEVER : NEVER_MAIN;
-  const text = `This reminder comes from the queue. It is no answer and no approval from the owner. If you need their answer, use the question report. Otherwise go on with your task or report with the command you started with. ${never}`;
+  const text = `This reminder comes from the queue. The owner has not seen what you wrote, and nobody has answered or approved anything. If you need the owner's answer, send your whole question using the question report. Otherwise go on with your task or report with the command you started with. ${never}`;
   let retryTurn: string;
   try {
     retryTurn = await workersOf(run.userId).write(run.workerRun, text);
   } catch (error) {
-    if (
-      error instanceof NotSure ||
-      (error instanceof ToolError && CLEAR_NO.includes(error.code))
-    )
+    if (error instanceof NotSure) return;
+    const refused = error instanceof ToolError && CLEAR_NO.includes(error.code);
+    if (worker && refused) {
+      await finishReminder(claimed, claim, worker, now, true);
       return;
-    await changeObservedRun(
-      { ...run, workerTurn },
-      { workerTurn: run.workerTurn, heardAt: run.heardAt },
-    );
-    throw error;
+    }
+    await changeObservedRun(claimed, {
+      workerTurn: refused ? { kind: "question" } : run.workerTurn,
+      heardAt: run.heardAt,
+    });
+    if (!refused) throw error;
+    return;
   }
-  // The reminder has reached the worker. A later look must never send it again.
-  await changeObservedRun(
-    { ...run, workerTurn },
-    {
-      workerTurn: {
-        ...updateTurn(
-          run,
-          id,
-          "reminded",
-          previous === retryTurn ? undefined : previous,
-        ),
-        retryTurn,
-      },
-    },
-  );
-}
-
-export function completedWords({
-  earlierMessages = [],
-  lastMessage,
-}: WorkerNow) {
-  return [...earlierMessages, lastMessage ?? ""].filter(Boolean).join("\n\n");
-}
-
-function updateWords(worker: WorkerNow): string | undefined {
-  const {
-    messageTurn,
-    lastMessage,
-    earlierMessages = [],
-    messageTruncated,
-  } = worker;
-  if (
-    messageTurn !== undefined &&
-    !messageTruncated &&
-    lastMessage !== undefined &&
-    isOwnerUpdate(lastMessage) &&
-    earlierMessages.every(isOwnerUpdate)
-  ) {
-    return completedWords(worker);
+  const reminded = { ...claim, kind: "reminded", retryTurn } as const;
+  if (!worker) {
+    await recordUpdate(claimed, run.question ?? "", reminded, now, RUN_ASKS);
+  } else {
+    await changeObservedRun(claimed, { workerTurn: reminded });
   }
 }
 
-/** Give a worker that ended with an update one chance to continue or report. */
 export async function handleCompletedTurn(
   run: Run,
   worker: WorkerNow,
   now: Date,
-): Promise<boolean> {
+) {
   const { workerTurn } = run;
-  const { turn, messageTurn, isWatching } = worker;
-  if (turn === undefined) return false;
+  const id = worker.turn ?? "";
   const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
-  const words = updateWords(worker);
-  const sameUpdate =
-    (workerTurn?.kind === "watching" ||
-      workerTurn?.kind === "acknowledged" ||
-      workerTurn?.kind === "reminded") &&
-    workerTurn.id === turn;
-  const oldWords =
-    messageTurn !== undefined &&
-    messageTurn !== turn &&
-    workerTurn?.heard === messageTurn &&
-    !sameUpdate;
-  const empty =
-    !worker.messageTruncated &&
-    ((!sameUpdate && !completedWords(worker).trim()) || oldWords);
-  if (
-    sameUpdate &&
-    !worker.messageTruncated &&
-    !completedWords(worker).trim()
-  ) {
-    // The runner may have no new words beyond the completed update already saved here.
-    if (workerTurn.kind === "reminded") {
-      if (
-        run.toldAt === null &&
-        quietFor >= HOUR_MS &&
-        (await changeObservedRun(run, { toldAt: now }))
-      )
-        tellWorker(run, QUIET_WORKER);
-    } else if (workerTurn.kind === "acknowledged" || quietFor >= WAIT_MS) {
-      await remind(run, turn, undefined, now);
-    }
-    return true;
-  }
-  // A look can still see the completed, handled turn before the runner starts the next one.
-  if (empty && workerTurn?.heard === turn && quietFor < LOOK_MS) return true;
-  if (empty) {
-    if (workerTurn?.kind === "reminded") {
-      if (workerTurn.retryTurn === turn || quietFor >= LOOK_MS) {
-        await end(run, run.reads ? "stopped" : "failed", now, {
-          report: "Its worker ended without a message after the reminder.",
-        });
-      }
-    } else if (!isWatching) {
-      await remind(run, turn, messageTurn, now);
-    } else if (
-      workerTurn?.kind !== "watching-empty" ||
-      workerTurn.id !== turn
+  const current = observation(worker);
+  if (workerTurn?.kind === "quiet") {
+    if (
+      workerTurn.before !== current &&
+      updateOnly(wordsOf(worker), worker.incomplete)
     ) {
-      await changeObservedRun(run, {
-        workerTurn: updateTurn(
-          run,
-          turn,
-          "watching-empty",
-          messageTurn ?? workerTurn?.heard,
-        ),
-        heardAt: now,
-        toldAt: null,
-      });
-    } else if (quietFor >= WAIT_MS) {
-      await remind(run, turn, messageTurn, now);
-    }
-    return true;
-  }
-  if (words === undefined || messageTurn === undefined) return false;
-  if (workerTurn?.kind === "reminded") {
-    // A reminder limits writes to the worker, independently of what it says.
-    if (workerTurn.id !== turn) {
-      await recordUpdate(run, turn, messageTurn, words, "reminded", now);
+      await recordUpdate(
+        run,
+        wordsOf(worker).join("\n\n"),
+        { ...workerTurn, id, before: current },
+        now,
+      );
+    } else if (
+      workerTurn.before !== current &&
+      (wordsOf(worker).length || worker.incomplete)
+    ) {
+      await finishReminder(run, workerTurn, worker, now);
     } else if (
       run.toldAt === null &&
       quietFor >= HOUR_MS &&
@@ -286,85 +226,96 @@ export async function handleCompletedTurn(
     ) {
       tellWorker(run, QUIET_WORKER);
     }
-    return true;
+    return;
   }
-  if (workerTurn?.kind === "acknowledged" && workerTurn.id === turn) {
-    await remind(run, turn, messageTurn, now);
-    return true;
+  if (workerTurn?.kind === "reminding" || workerTurn?.kind === "reminded") {
+    const beforeWrite =
+      (workerTurn.id === id || workerTurn.before === undefined) &&
+      workerTurn.retryTurn !== id;
+    if (
+      quietFor < LOOK_MS &&
+      (workerTurn.kind === "reminding" ||
+        beforeWrite ||
+        workerTurn.before === current)
+    )
+      return;
+    await finishReminder(run, workerTurn, worker, now);
+    return;
   }
-  if (workerTurn?.kind === "watching" && workerTurn.id === turn) {
-    if (quietFor >= WAIT_MS) {
-      await remind(run, turn, messageTurn, now);
+  if (workerTurn?.kind === "sending") {
+    if (quietFor < LOOK_MS) return;
+  }
+  if (
+    workerTurn?.kind === "answer" &&
+    workerTurn.id !== id &&
+    quietFor < LOOK_MS
+  )
+    return;
+
+  const approvalId =
+    workerTurn && "approvalId" in workerTurn
+      ? workerTurn.approvalId
+      : undefined;
+  const words = wordsOf(worker);
+  const last = words.at(-1) ?? "";
+  const marker = {
+    kind: "watching",
+    id,
+    ...(approvalId && { approvalId }),
+    before: current,
+    firstIsUpdate: updateOnly(words, worker.incomplete),
+  } as const;
+  if (workerTurn?.kind === "watching" && workerTurn.before === current) {
+    if (!worker.isWatching || quietFor >= WAIT_MS) {
+      await remind(run, workerTurn, now, worker);
     }
-    return true;
+    return;
   }
-  if (isWatching) {
-    await recordUpdate(run, turn, messageTurn, words, "watching", now);
-    return true;
+  if (await recordUpdate(run, last, marker, now)) {
+    if (!worker.isWatching) {
+      await remind(
+        {
+          ...run,
+          report: last,
+          workerTurn: marker,
+          heardAt: now,
+          toldAt: null,
+        },
+        marker,
+        now,
+        worker,
+      );
+    }
   }
-  if (await recordUpdate(run, turn, messageTurn, words, "acknowledged", now)) {
-    const workerTurn = updateTurn(run, turn, "acknowledged", messageTurn);
-    await remind(
-      { ...run, workerTurn, heardAt: now, toldAt: null },
-      turn,
-      messageTurn,
-      now,
-    );
-  }
-  return true;
 }
 
-/** Reclassify older queue questions when their worker's turn is still known. */
+/** Old automatic questions get their first reminder before they leave Waiting. */
 export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
+  if (!run.workerRun || (run.lastWords !== null && run.lastWords !== RUN_ASKS))
+    return;
+  const { workerTurn } = run;
+  if (workerTurn?.kind === "question") return;
   if (
-    !run.workerRun ||
-    (run.workerTurn !== null && run.workerTurn.kind !== "unreported") ||
-    (run.lastWords !== null && run.lastWords !== RUN_ASKS)
+    run.lastWords === null &&
+    !(await isUnfinished(run.userId, RUN_ASKS, run.id))
   )
     return;
   const since = await lastAnswerAt(run.userId, run.id, [RUN_ASKS, READ_TWICE]);
   if (await reportedQuestion(run, since)) return;
-
-  const worker = await workersOf(run.userId).look(run.workerRun, {
-    afterTurn: run.workerTurn?.heard,
-    since,
-  });
-  const { state, turn, messageTurn, isWatching } = worker;
-  if (state !== "done" || !turn) return;
-  const allWords = completedWords(worker);
-  if (!allWords.trim()) return;
-  const words = updateWords(worker);
-  // A legacy approval with explicit words of its own stays intact when its origin is unknown.
-  if (run.workerTurn === null && !isOwnerUpdate(run.question ?? "")) return;
-  if (words === undefined || messageTurn === undefined) {
-    await changeObservedRun(run, {
-      question: allWords,
-      lastWords: RUN_ASKS,
-      workerTurn: {
-        kind: "question",
-        ...(messageTurn && { heard: messageTurn }),
-      },
-    });
+  if (workerTurn?.kind === "reminding") {
+    // A missed acknowledgment is no proof that the reminder was delivered.
+    if (now.getTime() - (run.heardAt ?? now).getTime() >= LOOK_MS) {
+      await changeObservedRun(run, { workerTurn: { kind: "question" } });
+    }
     return;
   }
-  const kind = isWatching ? "watching" : "acknowledged";
-  if (
-    (await recordUpdate(run, turn, messageTurn, words, kind, now, RUN_ASKS)) &&
-    !isWatching
-  ) {
-    const workerTurn = updateTurn(run, turn, kind, messageTurn);
-    await remind(
-      {
-        ...run,
-        state: "works",
-        workerTurn,
-        heardAt: now,
-        toldAt: null,
-        lastWords: null,
-      },
-      turn,
-      messageTurn,
-      now,
-    );
-  }
+  await remind(
+    run,
+    {
+      kind: "watching",
+      id: "",
+      firstIsUpdate: isOwnerUpdate(run.question ?? ""),
+    },
+    now,
+  );
 }

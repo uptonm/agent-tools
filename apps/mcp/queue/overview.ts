@@ -232,7 +232,7 @@ export async function overview(userId: string) {
     if (state === undefined) return [];
     const isUpdate =
       run.workerTurn?.kind === "watching" ||
-      run.workerTurn?.kind === "acknowledged" ||
+      run.workerTurn?.kind === "quiet" ||
       run.workerTurn?.kind === "reminded";
     return [
       {
@@ -246,7 +246,7 @@ export async function overview(userId: string) {
           isUpdate &&
           run.report && { update: run.report }),
         ...(state === "works" &&
-          run.workerTurn?.kind === "reminded" &&
+          run.workerTurn?.kind === "quiet" &&
           run.toldAt !== null && { isQuiet: true }),
       },
     ];

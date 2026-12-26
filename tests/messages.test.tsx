@@ -243,6 +243,8 @@ const UPDATES = [
   "I’m working on it.",
   "Thanks for the approval. I’ll continue.",
   "Thanks, I’ll keep working on it.",
+  "Thanks, I’ll proceed.",
+  "Thanks for approving.",
 ];
 
 test.each(UPDATES)(

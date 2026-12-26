@@ -4,10 +4,8 @@ import { readMachine } from "./operations/machine";
 import { readModels } from "./operations/models";
 import { sendMessage, stopThread } from "./operations/send";
 import { type NewThread, startThread } from "./operations/start";
-import { readThread, type ThreadHistory } from "./operations/thread";
+import { readThread } from "./operations/thread";
 import { threadLink } from "./shown";
-
-export { MOST_LETTERS } from "./operations/start";
 
 /**
  * T3 Code behind the site's line to whatever runs workers, which is `Workers`
@@ -24,9 +22,9 @@ export const t3CodeWorkers = (context: ToolContext) => ({
     const { id } = await readMachine(client);
     return `${id}/${await startThread(client, thread)}`;
   },
-  async look(run: string, history?: ThreadHistory) {
+  async look(run: string) {
     const [machine, thread] = partsOf(run);
-    const now = await readThread(await connect(context), thread, history);
+    const now = await readThread(await connect(context), thread);
     return { ...now, link: threadLink(machine, thread) };
   },
   async write(run: string, text: string) {

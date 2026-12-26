@@ -8,7 +8,7 @@ import { readModels } from "./models";
 import { findProject } from "./projects";
 
 /** The most letters that T3 Code takes in one message. */
-export const MOST_LETTERS = 120_000;
+const MOST_LETTERS = 120_000;
 
 export interface NewThread {
   /** The same one again gives the same thread. */

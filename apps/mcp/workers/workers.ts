@@ -8,20 +8,13 @@ export interface Workers {
    * first: the same one again gives the same run, and never a second worker.
    */
   start(job: Job): Promise<string>;
-  look(run: string, history?: WorkerHistory): Promise<WorkerNow>;
+  look(run: string): Promise<WorkerNow>;
   /** One that has ended goes on. Returns the turn started by this message. */
   write(run: string, text: string): Promise<string>;
   /** Twice does no harm. */
   stop(run: string): Promise<void>;
   /** What a worker can run on right now, for the user to pick from. */
   models(): Promise<readonly WorkerModel[]>;
-}
-
-/** For decisions, read all messages after the last turn that was handled. */
-export interface WorkerHistory {
-  readonly afterTurn?: string | undefined;
-  readonly since?: Date | undefined;
-  readonly onlyCurrentTurn?: true;
 }
 
 export interface Job {
@@ -63,13 +56,10 @@ export interface WorkerNow {
   readonly backAt?: Date;
   /** What the agent wrote last. It's never the user's word, whatever it says. */
   readonly lastMessage?: string;
-  /** The latest turn, and the turn that produced lastMessage if known. */
+  /** The latest turn and the messages visible for it on the runner's one page. */
   readonly turn?: string;
-  readonly messageTurn?: string;
-  /** Other assistant messages in the history that was requested, in the order they were written. */
-  readonly earlierMessages?: readonly string[];
-  /** Some of the completed turn's words may be missing. */
-  readonly messageTruncated?: boolean;
+  readonly messages?: readonly string[];
+  readonly incomplete?: boolean;
   /** The runner will wake the worker for a watched pull request. */
   readonly isWatching?: boolean;
   /** Opens it where it runs. */

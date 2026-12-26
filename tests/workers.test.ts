@@ -206,11 +206,10 @@ both("%s: says how a worker is doing", async (runner, of) => {
     kind.set(run, expected);
     const metadata = turn
       ? {
-          messageTurn: turn,
           ...(expected.state !== "asks" &&
             expected.state !== "out-of-usage" && { turn }),
           ...(expected.state === "done" && {
-            earlierMessages: [said.lastMessage],
+            messages: [said.lastMessage, said.lastMessage],
           }),
         }
       : {};

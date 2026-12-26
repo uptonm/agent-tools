@@ -432,10 +432,9 @@ test("reads a thread's state and the agent's last message", async () => {
   const workers = signedIn();
   expect(await workers.look(on("done-1"))).toEqual({
     state: "done",
-    earlierMessages: ["I'm looking for it."],
+    messages: ["I'm looking for it.", "Fixed. The pull request is open."],
     lastMessage: "Fixed. The pull request is open.",
     turn: "run-1",
-    messageTurn: "run-1",
     link: linkTo("done-1"),
   });
   const states = {
@@ -449,11 +448,9 @@ test("reads a thread's state and the agent's last message", async () => {
   expect(await errorOf(workers.look(on("newer-1")))).toBe(
     "upstream: T3 Code sent an answer that Agent Tools doesn't understand.",
   );
-  const { lastMessage = "", messageTruncated } = await workers.look(
-    on("long-1"),
-  );
-  expect(messageTruncated).toBeUndefined();
-  expect(lastMessage).toBe(LONG);
+  const { lastMessage = "", incomplete } = await workers.look(on("long-1"));
+  expect(incomplete).toBe(true);
+  expect(lastMessage).toBe(`${LONG.slice(0, 20_000)} […]`);
 });
 
 test("reads the active pull request watch and the turn that wrote the worker's update", async () => {
@@ -473,9 +470,11 @@ test("reads the active pull request watch and the turn that wrote the worker's u
     state: "done",
     isWatching: true,
     lastMessage: "The checks passed.",
-    earlierMessages: ["Please choose blue or green before I proceed."],
+    messages: [
+      "Please choose blue or green before I proceed.",
+      "The checks passed.",
+    ],
     turn: "run-2",
-    messageTurn: "run-2",
     link: linkTo(thread.id),
   });
   const waiting = threadOf("waits-1");
@@ -486,155 +485,34 @@ test("reads the active pull request watch and the turn that wrote the worker's u
   });
 });
 
-test("recovers earlier pages and cut-off text for the last turn with words", async () => {
+test("one page flags a turn that starts before the page and keeps its visible messages", async () => {
   const thread = threadOf("done-1");
-  thread.runs.push("run-2", "run-3");
-  const request = `${LONG}Which region should I deploy to?`;
-  thread.items.push({ type: "assistant_message", run: "run-2", text: request });
-  for (let i = 0; i < 20; i++) {
+  thread.runs.push("run-2");
+  thread.items.push({
+    type: "assistant_message",
+    run: "run-2",
+    text: "Which region should I deploy to?",
+  });
+  for (let i = 0; i < 340; i++) {
     thread.items.push({
       type: "assistant_message",
       run: "run-2",
       text: "Still working.",
     });
   }
-  thread.items.push({
-    type: "assistant_message",
-    run: "run-2",
-    text: "The checks passed.",
-  });
-  thread.items.push({
-    type: "user_message",
-    run: "run-3",
-    text: "The watch woke you.",
-  });
-  expect(await signedIn().look(on(thread.id))).toEqual({
-    state: "done",
-    turn: "run-3",
-    messageTurn: "run-2",
-    earlierMessages: [request, ...Array(20).fill("Still working.")],
-    lastMessage: "The checks passed.",
-    link: linkTo(thread.id),
-  });
-  expect(usedFor("t3_thread_read").map(({ input }) => input)).toEqual([
-    expect.not.objectContaining({ beforePosition: expect.anything() }),
-    expect.objectContaining({ beforePosition: expect.any(Number) }),
-    expect.objectContaining({ itemId: expect.any(String), textOffset: 20_000 }),
-  ]);
+  const worker = await signedIn().look(on(thread.id));
+  expect(worker.incomplete).toBe(true);
+  expect(worker.messages).toEqual(Array(20).fill("Still working."));
+  expect(usedFor("t3_thread_read")).toHaveLength(1);
 });
 
-test("keeps earlier messages when the last item has no run ID", async () => {
+test("a wake without a reply does not repeat an earlier message as a current one", async () => {
   const thread = threadOf("done-1");
-  thread.runs.push("run-2");
-  thread.items.push(
-    {
-      type: "assistant_message",
-      run: "run-2",
-      text: "Which region should I deploy to?",
-    },
-    { type: "assistant_message", run: null, text: "The checks passed." },
-  );
-  expect(await signedIn().look(on(thread.id))).toEqual({
-    state: "done",
-    turn: "run-2",
-    earlierMessages: ["Which region should I deploy to?"],
-    lastMessage: "The checks passed.",
-    messageTruncated: true,
-    link: linkTo(thread.id),
-  });
-});
-
-test("reads unanswered messages from every turn after the last handled turn", async () => {
-  const thread = threadOf("done-1");
-  thread.runs.push("run-2", "run-3", "run-4");
-  thread.items = [
-    { type: "assistant_message", run: "run-2", text: "Already answered." },
-    {
-      type: "assistant_message",
-      run: "run-3",
-      text: "Which region should I deploy to?",
-    },
-    { type: "assistant_message", run: "run-3", text: "The checks passed." },
-    { type: "assistant_message", run: "run-4", text: "The checks passed." },
-  ];
-  expect(await signedIn().look(on(thread.id), { afterTurn: "run-2" })).toEqual({
-    state: "done",
-    turn: "run-4",
-    messageTurn: "run-4",
-    earlierMessages: ["Which region should I deploy to?", "The checks passed."],
-    lastMessage: "The checks passed.",
-    link: linkTo(thread.id),
-  });
-  expect(await signedIn().look(on(thread.id), { afterTurn: "run-4" })).toEqual({
-    state: "done",
-    turn: "run-4",
-    link: linkTo(thread.id),
-  });
-});
-
-test("reads legacy history from the last answer when no handled turn is saved", async () => {
-  const thread = threadOf("done-1");
-  thread.runs.push("run-2");
-  thread.items = [
-    {
-      type: "assistant_message",
-      run: "run-1",
-      text: "Already answered.",
-      at: "2026-12-24T20:00:00Z",
-    },
-    {
-      type: "assistant_message",
-      run: "run-2",
-      text: "The checks passed.",
-      at: "2026-12-24T20:02:00Z",
-    },
-  ];
-  expect(
-    await signedIn().look(on(thread.id), {
-      since: new Date("2026-12-24T20:01:00Z"),
-    }),
-  ).toEqual({
-    state: "done",
-    turn: "run-2",
-    messageTurn: "run-2",
-    lastMessage: "The checks passed.",
-    link: linkTo(thread.id),
-  });
-});
-
-test("bounds recovery reads and marks the visible part of an unfinished history", async () => {
-  const thread = threadOf("done-1");
-  thread.runs.push("run-2");
-  for (let i = 0; i < 365; i++) {
-    thread.items.push({
-      type: "assistant_message",
-      run: "run-2",
-      text: `Still working. ${i}`,
-    });
-  }
-  const now = await signedIn().look(on(thread.id));
-  expect(now.messageTruncated).toBe(true);
-  expect(now.lastMessage).toBe("Still working. 364");
-  expect(now.earlierMessages?.at(-1)).toBe("Still working. 363");
-  expect(usedFor("t3_thread_read")).toHaveLength(17);
-});
-
-test("a report can read the current turn without pulling history", async () => {
-  const workers = signedIn();
-  expect(await workers.look(on("long-1"), { onlyCurrentTurn: true })).toEqual({
-    state: "done",
-    turn: "run-1",
-    link: linkTo("long-1"),
-  });
-  expect(await workers.look(on("asks-1"), { onlyCurrentTurn: true })).toEqual({
-    state: "asks",
-    turn: "run-1",
-    link: linkTo("asks-1"),
-  });
-  expect(usedFor("t3_thread_read").map(({ input }) => input)).toEqual([
-    expect.objectContaining({ limit: 1, maxCharsPerItem: 1 }),
-    expect.objectContaining({ limit: 1, maxCharsPerItem: 1 }),
-  ]);
+  thread.runs.push("watch");
+  const worker = await signedIn().look(on(thread.id));
+  expect(worker.lastMessage).toBe("Fixed. The pull request is open.");
+  expect(worker.messages).toEqual([]);
+  expect(worker.incomplete).toBeUndefined();
 });
 
 test("a null pull request list means there is no watch", async () => {

@@ -315,7 +315,7 @@ async function sendAnswer(
     state: "works",
     heardAt: now,
     toldAt: null,
-    workerTurn: sendingAnswer(run.workerTurn?.heard),
+    workerTurn: sendingAnswer(),
     lastWords: null,
     answer,
   } as const;
@@ -329,10 +329,16 @@ async function sendAnswer(
   try {
     const never = run.reads ? NEVER : NEVER_MAIN;
     // Approvals showed what both found, so the answer can be about each.
+    const firstLine = run.question?.split("\n")[0]?.slice(0, 500);
+    const question = firstLine
+      ? `This answer is for the question beginning ${JSON.stringify(firstLine)}. `
+      : "";
+    const unseen =
+      "The owner has seen nothing you wrote after that question. If anything is still open, send the whole question using the question report.";
     const text =
       kind === READ_TWICE
         ? `A second reader found something wrong with your pull request again. What both readers found is at the end.\n\n${said}\n\n${never} ${readersWords(foundByEach(await lastWrongs(run)))}`
-        : `${said}\n\n${never}`;
+        : `${said}\n\n${question}${unseen}\n\n${never}`;
     await deliverAnswer({ ...run, ...answered }, run.workerRun, id, text);
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
