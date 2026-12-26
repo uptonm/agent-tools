@@ -1,6 +1,6 @@
 # Agents, sketched
 
-[UPT-355](https://linear.app/uptonm/issue/UPT-355/agents-page-looks-as-good-as-tasks) shows Muse and Claude in an access roster with sample permissions and history. The extra Claude sessions show what waiting, disconnected, and failed sign-ins look like. The Claude mark comes from the Tasks sketch. Muse uses a monogram.
+[UPT-355](https://linear.app/uptonm/issue/UPT-355/agents-page-looks-as-good-as-tasks) shows Muse and Claude in an access roster with sample permissions and history. The extra Claude sessions show what waiting, disconnected, and failed sign-ins look like. The Claude mark comes from the Tasks sketch and uses the [T3 Code MIT license](../../../../../apps/mcp/public/logos/t3-code-LICENSE.txt). Muse uses a monogram.
 
 Pause all keeps individual pause settings. Running queue workers continue, and new queue work waits until Resume all. The signed-in CLI keeps the owner’s machine access. Individual Pause and Resume are sketched for [UPT-367](https://linear.app/uptonm/issue/UPT-367).
 
