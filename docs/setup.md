@@ -614,6 +614,8 @@ It ends after 30 days, and T3 Code has no way to renew it. Then you connect agai
 
 On the machine with T3 Code, install `jq` and copy [the usage script](../scripts/t3-usage-on-vm.sh) to `/usr/local/libexec/agent-tools-t3-usage.sh`, owned by root. The script runs `t3 usage limits` as T3 Code's Unix user using the command's temporary one-minute read session. It sends only the quota rows, with their original checked times. T3 Code may group several instances that use one subscription under a single label.
 
+To identify individual instances in the report, set each instance's display name in T3 Code to a distinct label such as `Instance 1` or `Instance 2`. The report can show these labels from `Instance 1` through `Instance 99`. It describes quota windows by their kind and duration where reported.
+
 Save this as `/etc/systemd/system/agent-tools-t3-usage.socket` on the machine with T3 Code. Use its private IPv4 address for `<SERVER_IP>`, an available TCP port for `<PORT>`, and the IPv4 address that the machine at home connects from for `<CLIENT_IP>`.
 
 ```ini
