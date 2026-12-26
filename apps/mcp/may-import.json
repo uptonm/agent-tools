@@ -87,13 +87,7 @@
   ],
   "design": ["packages/design-kit"],
   "drizzle.config": [],
-  "frame": [
-    "auth/clerk",
-    "db/pause",
-    "design",
-    "inbox/count",
-    "packages/design-kit"
-  ],
+  "frame": ["db/pause", "design", "inbox/count", "packages/design-kit"],
   "home-box": [
     "calls/check-connector",
     "calls/own-hosts",
