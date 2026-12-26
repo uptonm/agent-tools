@@ -127,7 +127,7 @@ export async function provisionArtifacts(
     } catch (error) {
       const { cleaned, ambiguity } = await cleanUpArtifactAttempt(
         attempt,
-        createdId,
+        createdId ? { id: createdId, revoke: cloudflare.revoke } : undefined,
       );
       // After a lost write response, give the providers time to settle and check again.
       if (cleaned && createdId && !storing) await finishProvisioning(attempt);

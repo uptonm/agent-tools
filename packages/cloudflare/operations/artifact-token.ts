@@ -204,6 +204,7 @@ export async function artifactAccount(context: Parameters<typeof connect>[0]) {
       }
       return {
         create: (attempt: string) => tokens.create(attempt, permission),
+        revoke: tokens.revoke,
       };
     },
   };

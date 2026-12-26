@@ -901,6 +901,84 @@ test("a rediscovered and revoked token does not block cleanup after a reconnect"
   expect(await app.artifactCleanup.due()).toBeNull();
 });
 
+for (const fault of [
+  "first ID write",
+  "all journal updates",
+  "journal reads and ID writes",
+] as const) {
+  test(`a nameless token returned by creation is revoked despite failed ${fault}`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state.omitName = true;
+    fake.state.wrongName = true;
+    const { db } = await import("../apps/mcp/db/client");
+    const pool = db().$client;
+    const original = pool.query.bind(pool);
+    const query = spyOn(pool, "query");
+    let idWrites = 0;
+    query.mockImplementation(((...args: unknown[]) => {
+      const [statement] = args as [string | { text: string }];
+      const text = typeof statement === "string" ? statement : statement.text;
+      if (
+        text.startsWith(
+          'update "artifact_provisioning" set "encrypted_token_id"',
+        )
+      ) {
+        idWrites++;
+        if (idWrites === 1 || fault !== "first ID write")
+          return Promise.reject(new Error(LEAK));
+      }
+      if (
+        fault === "all journal updates" &&
+        text.startsWith('update "artifact_provisioning"')
+      )
+        return Promise.reject(new Error(LEAK));
+      if (
+        fault === "journal reads and ID writes" &&
+        idWrites &&
+        text.startsWith("select") &&
+        text.includes('from "artifact_provisioning"')
+      )
+        return Promise.reject(new Error(LEAK));
+      return Reflect.apply(original, pool, args);
+    }) as typeof pool.query);
+    try {
+      const decision = await app.approve(OWNER, id, seen);
+      expect(decision).toMatchObject({
+        result: {
+          ok: false,
+          error: {
+            message: expect.stringContaining(
+              fault === "all journal updates"
+                ? "Cleanup is pending"
+                : "The new token was revoked",
+            ),
+          },
+        },
+      });
+      noCredentials(decision);
+    } finally {
+      query.mockRestore();
+    }
+    expect(idWrites).toBe(2);
+    expect(fake.state.writes).toEqual([]);
+    expect(fake.state.deletes).toEqual([`${tokenPath}/${ACCESS_KEY}`]);
+    expect(fake.token()).toBeUndefined();
+    if (fault === "all journal updates") {
+      const journal = await local.database.query(
+        "select revoked, encrypted_token_id from artifact_provisioning where project_id = $1",
+        [PROJECT_ID],
+      );
+      expect(journal.rows).toEqual([
+        { revoked: false, encrypted_token_id: null },
+      ]);
+      expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+    } else {
+      expect(await app.artifactCleanup.due()).toBeNull();
+    }
+  });
+}
+
 test("another member of the account can recover the exact token from the second page", async () => {
   await grant();
   const { id, seen } = await ask();

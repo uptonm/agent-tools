@@ -17,11 +17,28 @@ import { artifactConnectorContext } from "./connector-context";
 
 export async function cleanUpArtifactAttempt(
   attempt: ProvisioningAttempt,
-  createdId?: string,
+  created?: {
+    id: string;
+    revoke(
+      id: string,
+      mayConfirmAbsence: () => Promise<boolean>,
+    ): Promise<void>;
+  },
 ) {
   const { userId, projectId, accountId, attemptId } = attempt;
+  const mayConfirmAbsence = async () => {
+    const current = (await listConnections(userId)).get("cloudflare");
+    return current?.getTime() === attempt.cloudflareConnectedAt.getTime();
+  };
   const [token, variables] = await Promise.allSettled([
     (async () => {
+      if (created) {
+        // Only this run has the ID from creation. Revoke it even if the journal is unavailable.
+        await rememberArtifactToken(attempt, created.id).catch(() => undefined);
+        await created.revoke(created.id, mayConfirmAbsence);
+        await rememberArtifactRevocation(attempt);
+        return;
+      }
       const pending = await readProvisioning(projectId);
       if (pending?.attemptId !== attemptId || pending.verified)
         throw new ToolError(
@@ -34,14 +51,8 @@ export async function cleanUpArtifactAttempt(
         artifactConnectorContext(userId, "cloudflare"),
         accountId,
       );
-      const mayConfirmAbsence = async () => {
-        const current = (await listConnections(userId)).get("cloudflare");
-        return current?.getTime() === pending.cloudflareConnectedAt.getTime();
-      };
       const tokenId =
-        savedId ??
-        createdId ??
-        (await recovery.find(attemptId, mayConfirmAbsence));
+        savedId ?? (await recovery.find(attemptId, mayConfirmAbsence));
       // Without a token ID the job still has to check for a late creation.
       if (!tokenId) return;
       if (!savedId) await rememberArtifactToken(pending, tokenId);
