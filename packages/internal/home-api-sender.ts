@@ -1,6 +1,20 @@
 import type { ApiCall, ApiRequest } from "./api";
 import { ToolError } from "./errors";
-import { sendHomeApiRequest } from "./home-api";
+import type { HomeApiAnswer, HomeApiRequest } from "./home-api";
+
+type HomeApiTransport = (
+  userId: string,
+  service: string,
+  request: HomeApiRequest,
+  saved: Record<string, string>,
+) => Promise<HomeApiAnswer>;
+
+let transport: HomeApiTransport | undefined;
+
+/** The hosted app sets this, so a connector's sender never imports the site. */
+export function setHomeApiTransport(next: HomeApiTransport): void {
+  transport = next;
+}
 
 function matchesPath(template: string, path: string) {
   const parts = path.split("/");
@@ -18,7 +32,10 @@ function matchesPath(template: string, path: string) {
 
 function effectOf(calls: readonly ApiCall[], request: ApiRequest) {
   const matches = calls.filter(({ path }) => matchesPath(path, request.path));
-  const direct = matches.find(({ method }) => method === request.method);
+  const direct =
+    matches.find(
+      ({ method, path }) => method === request.method && path === request.path,
+    ) ?? matches.find(({ method }) => method === request.method);
   if (direct) return direct.effect === "read" ? "read" : "write";
   // A preview can use a GET already covered by a handmade tool.
   if (request.method === "GET" && matches.some((call) => call.before)) {
@@ -36,14 +53,29 @@ export async function sendLocalApi(
   service: string,
   calls: readonly ApiCall[],
   request: ApiRequest,
-  apiKey: string,
+  {
+    address,
+    apiKey,
+    acceptSelfSigned,
+  }: { address: string; apiKey: string; acceptSelfSigned?: string | undefined },
 ) {
+  if (!transport) {
+    throw new ToolError(
+      "internal",
+      "Home Connection isn't ready to send this API request.",
+    );
+  }
   const effect = effectOf(calls, request);
-  const reply = await sendHomeApiRequest(userId, service, {
-    ...request,
-    query: request.query.toString(),
-    effect,
-  });
+  const reply = await transport(
+    userId,
+    service,
+    { ...request, query: request.query.toString(), effect },
+    {
+      address,
+      apiKey,
+      ...(acceptSelfSigned !== undefined && { acceptSelfSigned }),
+    },
+  );
   // The hosted runner can retry a GET on 5xx, even when its effect is a write.
   if (effect === "write" && reply.status >= 500) {
     throw new ToolError(

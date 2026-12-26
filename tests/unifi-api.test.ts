@@ -202,6 +202,23 @@ test("Wi-Fi and shared rule, zone, order and traffic-list changes can cut off Ho
   expect(fake.changes).toEqual([]);
 });
 
+test("a firewall rule that permits the machine's DNS can't be deleted, but its logging can change", async () => {
+  expect(await request("firewall/policies/fp-dns")).toMatchObject({
+    error: {
+      code: "not_allowed",
+      message: expect.stringContaining("Agent Tools itself uses"),
+    },
+  });
+  expect(
+    await request("firewall/policies/fp-dns", "PATCH", "write", {
+      loggingEnabled: true,
+    }),
+  ).toMatchObject({ ok: true });
+  expect(fake.changes.splice(0)).toMatchObject([
+    { method: "PATCH", body: { loggingEnabled: true } },
+  ]);
+});
+
 test("a truncated client page, absent uplink, malformed JSON or non-200 fails closed", async () => {
   const phone = {
     id: "client-phone",

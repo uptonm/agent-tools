@@ -1,13 +1,15 @@
 import { homeBoxConnectors } from "@agent-tools/catalog/home-box";
 import {
   type Connector,
+  type HomeApiAnswer,
+  type HomeApiRequest,
   type HomeBoxAsk,
   readFields,
-  setHomeApiTransport,
   type Tool,
   ToolError,
   type Values,
 } from "@agent-tools/internal";
+import { setHomeApiTransport } from "@agent-tools/internal/home-api-sender";
 import { ownHosts } from "../calls/own-hosts";
 import { toolContext } from "../calls/tool-context";
 import { markHomeBoxSeen } from "../db/home-box";
@@ -98,26 +100,12 @@ export async function previewOnHomeBox(
 }
 
 /** Sends one finished API request through the machine at home. The answer is still unfiltered. */
-export async function sendApiOnHomeBox(
+async function sendApiOnHomeBox(
   userId: string,
   connector: Connector,
-  request: {
-    method: string;
-    path: string;
-    query: string;
-    body?: string;
-    media?: string;
-    headers?: Readonly<Record<string, string>>;
-    effect: "read" | "write";
-  },
-): Promise<{
-  status: number;
-  contentType: string | null;
-  body: string;
-  cut: boolean;
-  bytes: number;
-}> {
-  const saved = await readSaved(connector, userId);
+  request: HomeApiRequest,
+  saved: Record<string, string>,
+): Promise<HomeApiAnswer> {
   return (await runOnHomeBox(
     userId,
     {
@@ -140,21 +128,15 @@ export async function sendApiOnHomeBox(
       effect: request.effect,
     },
     { name: connector.label, isRead: request.effect === "read" },
-  )) as {
-    status: number;
-    contentType: string | null;
-    body: string;
-    cut: boolean;
-    bytes: number;
-  };
+  )) as HomeApiAnswer;
 }
 
-setHomeApiTransport(async (userId, service, request) => {
+setHomeApiTransport(async (userId, service, request, saved) => {
   const connector = homeBoxConnectors.find((each) => each.service === service);
   if (!connector) {
     throw new ToolError("internal", `No local connector ${service}.`);
   }
-  return sendApiOnHomeBox(userId, connector, request);
+  return sendApiOnHomeBox(userId, connector, request, saved);
 });
 
 /** Runs a home lab connector's status check on the home box, with `values` in place of what is saved. */

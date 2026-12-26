@@ -4,10 +4,12 @@ import {
   checkApiTarget,
   homeBoxPathOf,
   sendApiAtHome,
-  sendLocalApi,
-  setHomeApiTransport,
 } from "@agent-tools/internal";
 import type { ApiCall } from "@agent-tools/internal/api";
+import {
+  sendLocalApi,
+  setHomeApiTransport,
+} from "@agent-tools/internal/home-api-sender";
 import { answer } from "../apps/cli/serve/answer";
 import { isNetwork } from "../packages/unifi/client";
 import { PROTECT_KEY, startFakeProtect } from "./fake-protect";
@@ -70,7 +72,7 @@ test("a changing GET carries the generated effect and a 5xx cannot be retried", 
         path: "/v1/test/change",
         query: new URLSearchParams(),
       },
-      UNIFI_KEY,
+      savedUnifi,
     ),
   ).rejects.toThrow("Check whether the change happened");
   expect(forward).toHaveBeenCalledTimes(1);
@@ -78,6 +80,7 @@ test("a changing GET carries the generated effect and a 5xx cannot be retried", 
     "owner",
     "unifi",
     expect.objectContaining({ effect: "write" }),
+    savedUnifi,
   );
 });
 

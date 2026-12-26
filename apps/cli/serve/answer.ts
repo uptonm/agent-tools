@@ -97,6 +97,8 @@ export async function answer(
     if (!api) return { known: false, result: UNKNOWN };
     const run = async () => {
       checkApiTarget(ask.path, ask.query);
+      // Leave time to send the result before the hosted app stops waiting.
+      const deadline = AbortSignal.timeout(37_000);
       const isChange = ask.method !== "GET" || ask.effect === "write";
       if (isChange && (await api.own?.(ask, ask.saved, ownAddresses))) {
         throw new ToolError(
@@ -110,6 +112,7 @@ export async function answer(
         ask,
         api.pathOf(ask.path),
         api.headers(ask.saved),
+        deadline,
       );
     };
     return {
