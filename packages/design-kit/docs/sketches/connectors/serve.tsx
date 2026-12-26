@@ -2,7 +2,6 @@ import { createRequire } from "node:module";
 import {
   AppIconTile,
   AppShell,
-  Avatar,
   BottomTabBar,
   Button,
   CountBadge,
@@ -147,31 +146,6 @@ const local: Connection[] = [
   },
 ];
 
-function Ring({ working, total }: { working: number; total: number }) {
-  return (
-    <svg
-      className="ring"
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-    >
-      <circle className="track" cx="8" cy="8" r="6" />
-      {working > 0 && (
-        <circle
-          className="arc"
-          cx="8"
-          cy="8"
-          r="6"
-          pathLength="100"
-          strokeDasharray={`${(working / total) * 100} 100`}
-          transform="rotate(-90 8 8)"
-        />
-      )}
-    </svg>
-  );
-}
-
 function Logo({ entry, size = 24 }: { entry: Connection; size?: number }) {
   return (
     <span className="logo" aria-hidden="true">
@@ -221,90 +195,175 @@ function Missing({ permissions }: { permissions: string[] }) {
   );
 }
 
-function Row({ entry }: { entry: Connection }) {
-  const path = `/connectors/${entry.service}`;
-  const agents = entry.queueOnly
-    ? "Queue only"
-    : `${entry.agents.length} ${entry.agents.length === 1 ? "agent" : "agents"}`;
+const grants = [
+  {
+    name: "Actions",
+    level: "Read and write",
+    tools: ["Run a workflow", "Rerun a workflow"],
+    missing: true,
+  },
+  {
+    name: "Deployments",
+    level: "Read",
+    tools: ["List deployments"],
+    missing: true,
+  },
+  {
+    name: "Repository contents",
+    level: "Read",
+    tools: ["List repositories", "Get repository file"],
+    missing: false,
+  },
+  {
+    name: "Pull requests",
+    level: "Read and write",
+    tools: ["Get pull request", "Comment on pull request"],
+    missing: false,
+  },
+] as const;
+
+const affected = [
+  { name: "Release", blocked: "Run and rerun workflows" },
+  { name: "Codex", blocked: "List deployments" },
+];
+const calls = [
+  {
+    name: "Release",
+    tool: "Run a workflow",
+    time: "1 min ago",
+    error: "Actions grant missing",
+  },
+  {
+    name: "Codex",
+    tool: "List deployments",
+    time: "3 min ago",
+    error: "Deployments grant missing",
+  },
+  { name: "Reviewer", tool: "Get pull request", time: "4 min ago" },
+  { name: "Claude", tool: "Get repository file", time: "11 min ago" },
+];
+const markOf: Record<string, string> = {
+  Claude: "Cl",
+  Codex: "Cx",
+  Reviewer: "Rv",
+  Release: "Rl",
+  Docs: "Do",
+  Home: "Ho",
+};
+const verifiedGrants: Record<string, number> = {
+  linear: 2,
+  google: 4,
+  vercel: 3,
+  spotify: 4,
+  cloudflare: 4,
+  discord: 2,
+};
+const working = hosted.filter((entry) => entry.state === "working");
+const github = hosted.find((entry) => entry.state === "reauthorize");
+
+function AgentMarks({ names }: { names: readonly string[] }) {
   return (
-    <li
-      className="connection"
-      data-state={entry.state}
-      aria-describedby={entry.state === "waiting" ? "home-offline" : undefined}
-      data-search={`${entry.label} ${entry.account} ${entry.agents.join(" ")} ${agents}`}
+    <span className="marks" role="img" aria-label={names.join(", ")}>
+      {names.map((name) => (
+        <span key={name} title={name} data-agent={name}>
+          {markOf[name]}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Coverage({ total, missing = 0 }: { total: number; missing?: number }) {
+  const granted = total - missing;
+  return (
+    <span
+      className="coverage"
+      role="img"
+      aria-label={`${granted} of ${total} required grants verified`}
     >
-      <Logo entry={entry} />
-      <a className="row-link" href={path}>
-        {entry.label}
-      </a>
-      <span className="account">
-        {entry.account === "—" ? (
-          <span className="desktop-only">—</span>
-        ) : (
-          entry.account
-        )}
+      <span className="ticks" aria-hidden="true">
+        {Array.from({ length: total }, (_, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed, positional grant marks
+          <i key={index} data-missing={index >= granted} />
+        ))}
       </span>
-      <span className="agents">{agents}</span>
-      <span className="last-used">
-        {entry.lastUsed ?? <span className="desktop-only">—</span>}
+      <span aria-hidden="true">
+        {granted}/{total}
       </span>
-      <div className="row-state">
-        <State entry={entry} />
-        {entry.state !== "reauthorize" && (
-          <Icon name="chevron-right" size={13} />
-        )}
+    </span>
+  );
+}
+
+function searchable(entry: Connection) {
+  return `${entry.label} ${entry.account} ${entry.agents.join(" ")} ${entry.queueOnly ? "queue" : ""}`;
+}
+
+function Row({ entry }: { entry: Connection }) {
+  const count = verifiedGrants[entry.service];
+  return (
+    <li className="connection" data-search={searchable(entry)}>
+      <div className="row-name">
+        <Logo entry={entry} />
+        <a className="row-link" href={`/connectors/${entry.service}`}>
+          {entry.label}
+        </a>
       </div>
-      {entry.state === "reauthorize" && (
-        <div className="row-repair">
-          <Missing permissions={entry.missing} />
-          <Button href={`${path}#permissions`} size="sm" variant="primary">
-            Reauthorize
-          </Button>
-        </div>
-      )}
+      <span className="account">
+        {entry.account === "—" ? "" : entry.account}
+      </span>
+      <span className="agent-access">
+        {entry.queueOnly ? (
+          "Queue only"
+        ) : entry.agents.length ? (
+          <AgentMarks names={entry.agents} />
+        ) : (
+          "No agents"
+        )}
+      </span>
+      <span className="row-coverage">
+        {count ? (
+          <Coverage total={count} />
+        ) : entry.queueOnly ? (
+          "Managed"
+        ) : (
+          "Unchecked"
+        )}
+      </span>
+      <span className="last-used">{entry.lastUsed ?? "—"}</span>
+      <span className="row-arrow">
+        <Icon name="chevron-right" size={13} />
+      </span>
     </li>
   );
 }
 
-function Group({
-  id,
-  name,
-  icon,
-  entries,
-  children,
-}: {
-  id: string;
-  name: string;
-  icon: string;
-  entries: Connection[];
-  children?: ReactNode;
-}) {
-  const working = entries.filter(({ state }) => state === "working").length;
+function HealthStrip() {
   return (
-    <section className="group" aria-labelledby={id}>
-      <div className="group-heading">
-        <Ring working={working} total={entries.length} />
-        <h2 className="chip" data-tone={id} id={id}>
-          <Icon name={icon} size={12} />
-          {name}
-        </h2>
+    <section className="health" aria-label="Connection health">
+      <div className="health-numbers">
         <span>
-          {working} of {entries.length} working
+          <strong>
+            {working.length} of {hosted.length}
+          </strong>{" "}
+          hosted working
+        </span>
+        <span>
+          <i className="health-key repair-key" />1 needs reauthorization
+        </span>
+        <span>
+          <i className="health-key home-key" />
+          {local.length} waiting on Home Connection
         </span>
       </div>
-      {children}
-      <div className="column-head desktop-only" aria-hidden="true">
-        <span>Connector</span>
-        <span>Account</span>
-        <span>Agent access</span>
-        <span>Last used</span>
-        <span>Status</span>
-      </div>
-      <ul className="rows">
-        {entries.map((entry) => (
-          <Row key={entry.service} entry={entry} />
+      <div className="health-track" aria-hidden="true">
+        {[
+          ...working,
+          ...hosted.filter((entry) => entry.state === "reauthorize"),
+          ...local,
+        ].map((entry) => (
+          <span key={entry.service} data-state={entry.state} />
         ))}
-      </ul>
+      </div>
     </section>
   );
 }
@@ -316,39 +375,113 @@ function ConnectorList() {
         <SearchField placeholder="Search connectors" kbd="/" />
         <span className="sr-only" role="status" id="search-status" />
       </div>
+      <section
+        className="attention"
+        data-search-group
+        aria-labelledby="attention-title"
+      >
+        <header className="section-heading">
+          <h1 id="attention-title">Needs you</h1>
+          <span>2 issues</span>
+        </header>
+        <div className="incidents">
+          {github?.state === "reauthorize" && (
+            <article
+              className="incident repair"
+              data-search={searchable(github)}
+            >
+              <header>
+                <Logo entry={github} size={32} />
+                <div>
+                  <h2>
+                    <a href="/connectors/github">GitHub</a>
+                  </h2>
+                  <p>Needs reauthorization</p>
+                </div>
+                <Coverage total={grants.length} missing={2} />
+              </header>
+              <Missing permissions={github.missing} />
+              <p className="incident-impact">
+                <strong>3 tools blocked</strong>
+                <span>2 agents affected</span>
+                <AgentMarks names={affected.map(({ name }) => name)} />
+              </p>
+              <footer>
+                <Button
+                  href="/connectors/github#permissions"
+                  size="sm"
+                  variant="primary"
+                >
+                  Reauthorize
+                </Button>
+                <span>Last blocked call · 1 min ago</span>
+              </footer>
+            </article>
+          )}
+          <article className="incident home" data-search-group>
+            <header>
+              <span className="home-mark">
+                <Icon name="home" size={18} />
+              </span>
+              <div>
+                <h2>Home Connection</h2>
+                <p>Offline · last seen 25 min ago</p>
+              </div>
+            </header>
+            <details>
+              <summary>
+                <strong>6 connectors waiting</strong>
+                <span className="home-logos">
+                  {local.slice(0, 3).map((entry) => (
+                    <Logo key={entry.service} entry={entry} size={18} />
+                  ))}
+                  <span>+3</span>
+                </span>
+                <Icon name="chevron-down" size={14} />
+              </summary>
+              <ul className="rows local-rows">
+                {local.map((entry) => (
+                  <Row key={entry.service} entry={entry} />
+                ))}
+              </ul>
+            </details>
+            <footer>
+              <Button href="/home-connection" size="sm">
+                Fix connection
+              </Button>
+            </footer>
+          </article>
+        </div>
+      </section>
+      <HealthStrip />
       <p className="no-results" hidden>
         No connectors match your search.
       </p>
-      <Group id="hosted" name="Hosted" icon="globe" entries={hosted} />
-      <Group id="local" name="Local" icon="home" entries={local}>
-        <div className="home-connection">
-          <Icon name="home" size={14} />
-          <span>
-            <strong id="home-offline">Home Connection is offline</strong>
-          </span>
-          <Button size="sm" href="/home-connection">
-            Fix connection
-          </Button>
+      <section
+        className="working"
+        data-search-group
+        aria-labelledby="working-title"
+      >
+        <header className="section-heading">
+          <h2 id="working-title">Working</h2>
+          <span>{working.length} hosted connectors</span>
+        </header>
+        <div className="column-head desktop-only" aria-hidden="true">
+          <span>Connector</span>
+          <span>Account</span>
+          <span>Who can use it</span>
+          <span>Required grants</span>
+          <span>Last used</span>
         </div>
-      </Group>
+        <ul className="rows">
+          {working.map((entry) => (
+            <Row key={entry.service} entry={entry} />
+          ))}
+        </ul>
+      </section>
     </main>
   );
 }
-
-const githubAccess = [
-  ["Repository contents", "Read and write", "Granted"],
-  ["Issues and pull requests", "Read and write", "Granted"],
-  ["Actions", "Read and write", "Missing"],
-  ["Deployments", "Read", "Missing"],
-];
-
-const githubTools = [
-  ["List repositories", "Read"],
-  ["Get pull request", "Read"],
-  ["Comment on pull request", "Write"],
-  ["Run a workflow", "Needs Actions"],
-  ["List deployments", "Needs Deployments"],
-] as const;
 
 function ConnectorDetail({
   entry,
@@ -357,142 +490,171 @@ function ConnectorDetail({
   entry: Connection;
   disconnected: boolean;
 }) {
+  const hasImpact = entry.state === "reauthorize" && !disconnected;
+  const unaffected = entry.agents.filter(
+    (name) => !affected.some((agent) => agent.name === name),
+  );
   return (
     <main className="content detail">
       <header className="detail-title">
-        <Logo entry={entry} size={36} />
+        <Logo entry={entry} size={40} />
         <div>
           <h1>{entry.label}</h1>
           <p>
-            {entry.service === "github"
-              ? "Repositories, pull requests and builds"
-              : entry.account}
+            {entry.state === "waiting" ? "Local connector" : "Hosted connector"}
           </p>
         </div>
         <State entry={entry} disconnected={disconnected} />
       </header>
-      {!disconnected && entry.state === "reauthorize" && (
-        <section
-          id="permissions"
-          className="detail-repair"
-          aria-label="Reauthorization required"
-        >
-          <Icon name="alert" size={16} />
-          <Missing permissions={entry.missing} />
-          <Button size="sm" variant="primary">
-            Reauthorize
-          </Button>
-        </section>
-      )}
-      <div className="detail-grid">
-        <div className="detail-stack">
-          <section className="detail-card">
-            <div className="detail-account-heading">
-              <h2>Account</h2>
-              {disconnected ? (
-                <Button size="sm" variant="primary">
-                  Connect {entry.label}
-                </Button>
-              ) : (
-                <Button size="sm" variant="danger">
-                  Disconnect
-                </Button>
-              )}
+      {hasImpact && (
+        <>
+          <section
+            className="detail-repair"
+            id="permissions"
+            aria-labelledby="impact-title"
+          >
+            <div>
+              <h2 id="impact-title">Restore access to 3 tools</h2>
+              <p>
+                Approve Actions and Deployments in GitHub. Existing agent access
+                settings still apply.
+              </p>
             </div>
-            <dl className="facts">
-              <div>
-                <dt>
-                  {entry.service === "github" ? "GitHub account" : "Account"}
-                </dt>
-                <dd>{disconnected ? "—" : entry.account}</dd>
-              </div>
-              {entry.service === "github" && (
-                <div>
-                  <dt>Connection</dt>
-                  <dd>GitHub App</dd>
-                </div>
-              )}
-              {entry.lastUsed && !disconnected && (
-                <div>
-                  <dt>Last used</dt>
-                  <dd>{entry.lastUsed}</dd>
-                </div>
-              )}
-            </dl>
+            <Button size="sm" variant="primary">
+              Reauthorize
+            </Button>
           </section>
-          {entry.service === "github" && !disconnected && (
-            <>
-              <section className="detail-card">
-                <h2>GitHub App permissions</h2>
-                <ul className="detail-rows">
-                  {githubAccess.map(([name, access, state]) => (
-                    <li key={name}>
-                      <span>
-                        {name}
-                        <small> · {access}</small>
-                      </span>
+          <div className="detail-grid">
+            <section className="detail-card">
+              <header className="section-heading">
+                <h2>Permission changes</h2>
+                <Coverage total={grants.length} missing={2} />
+              </header>
+              <ul className="grant-list">
+                {grants.map((grant) => (
+                  <li key={grant.name} data-missing={grant.missing}>
+                    <span className="grant-line">
+                      <strong>{grant.name}</strong>
+                      <span>{grant.level}</span>
                       <span
                         className="chip status-chip"
-                        data-tone={
-                          state === "Missing" ? "reauthorize" : "working"
-                        }
+                        data-tone={grant.missing ? "reauthorize" : "neutral"}
                       >
-                        {state}
+                        {grant.missing ? "Missing" : "Granted"}
                       </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-              <section className="detail-card">
-                <h2>
-                  Tools <span className="subtle">Examples</span>
-                </h2>
-                <ul className="detail-rows">
-                  {githubTools.map(([name, access]) => (
-                    <li key={name}>
-                      <span>{name}</span>
-                      <span
-                        className="chip"
-                        data-tone={
-                          access.startsWith("Needs") ? "reauthorize" : "neutral"
-                        }
-                      >
-                        {access}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            </>
+                    </span>
+                    <span className="grant-tools">
+                      <strong>{grant.missing ? "Unlocks" : "Available"}</strong>
+                      <span>{grant.tools.join(" · ")}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section className="detail-card">
+              <header className="section-heading">
+                <h2>Recent calls</h2>
+                <span>Latest 4</span>
+              </header>
+              <ol className="call-list">
+                {calls.map((call) => (
+                  <li key={call.tool} data-error={!!call.error}>
+                    <span className="call-line">
+                      <strong>{call.tool}</strong>
+                      <span>{call.time}</span>
+                    </span>
+                    <span className="call-result">
+                      <span>{call.name}</span>
+                      <span>{call.error ?? "Succeeded"}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </div>
+        </>
+      )}
+      <section className="detail-card">
+        <header className="section-heading">
+          <h2>Agent access</h2>
+          <span>
+            {entry.queueOnly
+              ? "Queue only"
+              : disconnected
+                ? "No access"
+                : `${entry.agents.length} agents`}
+          </span>
+        </header>
+        {!disconnected && (
+          <div className="agent-impact">
+            {hasImpact && (
+              <div className="affected">
+                {affected.map((agent) => (
+                  <div key={agent.name}>
+                    <AgentMarks names={[agent.name]} />
+                    <span>
+                      <strong>{agent.name}</strong>
+                      <small>Blocked · {agent.blocked}</small>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="other-agents">
+              {(hasImpact ? unaffected : entry.agents).map((name) => (
+                <span key={name}>
+                  <AgentMarks names={[name]} />
+                  {name}
+                </span>
+              ))}
+              {!entry.agents.length && (
+                <span>
+                  {entry.queueOnly
+                    ? "Only the queue may use this connector."
+                    : "No agents may use this connector."}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+      <section className="detail-card account-card">
+        <header className="section-heading">
+          <h2>Account</h2>
+        </header>
+        <div className="account-facts">
+          <dl>
+            <div>
+              <dt>Account</dt>
+              <dd>{disconnected ? "—" : entry.account}</dd>
+            </div>
+            {hasImpact && (
+              <div>
+                <dt>Connection</dt>
+                <dd>GitHub App</dd>
+              </div>
+            )}
+            {entry.lastUsed && !disconnected && (
+              <div>
+                <dt>Last success</dt>
+                <dd>{entry.lastUsed}</dd>
+              </div>
+            )}
+          </dl>
+          {disconnected ? (
+            <Button size="sm" variant="primary">
+              Connect {entry.label}
+            </Button>
+          ) : (
+            <div className="disconnect">
+              <span>Stops all {entry.label} calls from Agent Tools.</span>
+              <Button size="sm" variant="danger">
+                Disconnect
+              </Button>
+            </div>
           )}
         </div>
-        <section className="detail-card">
-          <h2>
-            Who may use it{" "}
-            <span className="subtle">
-              {!entry.queueOnly && !disconnected ? entry.agents.length : ""}
-            </span>
-          </h2>
-          {disconnected || entry.agents.length === 0 ? (
-            <p className="detail-note">
-              {entry.queueOnly && !disconnected
-                ? "Only the queue"
-                : "No agents"}
-            </p>
-          ) : (
-            <ul className="detail-rows roster">
-              {entry.agents.map((name) => (
-                <li key={name}>
-                  <span className="agent-name">
-                    <Avatar name={name} bot size={20} />
-                    {name}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+      </section>
     </main>
   );
 }
