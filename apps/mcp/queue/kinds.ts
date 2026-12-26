@@ -326,13 +326,16 @@ export const runAsks: DecisionKind<RunWords> = {
   async show({ userId, about }) {
     const run = await asking(userId, about);
     if (!run) return undefined;
+    const stalled = run.workerTurn?.kind === "stalled";
     return {
-      title: `${run.task} waits for your answer`,
+      title: stalled
+        ? `${run.task} worker stopped without reporting`
+        : `${run.task} waits for your answer`,
       line: "Task",
       version: stamp(run.id, run.question ?? ""),
       details: {
         task: run.task,
-        tries: [{ model: run.model, words: run.question ?? "" }],
+        tries: stalled ? [] : [{ model: run.model, words: run.question ?? "" }],
       },
     };
   },

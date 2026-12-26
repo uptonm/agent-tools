@@ -143,7 +143,7 @@ function openRow(row: Row): Decision {
   };
 }
 
-/** Saves a worker update in history and, when identified, closes its old waiting row. */
+/** Saves an update in history and, when identified, closes its old waiting row. */
 export async function recordDecision(
   userId: string,
   {
@@ -159,8 +159,8 @@ export async function recordDecision(
     context: unknown;
     replaces?: string | undefined;
   },
-  save: (transaction: Transaction) => Promise<boolean>,
-): Promise<boolean> {
+  save: (transaction: Transaction, id: string) => Promise<boolean>,
+): Promise<string | undefined> {
   return db().transaction(async (transaction) => {
     const waiting =
       replaces === undefined
@@ -179,9 +179,9 @@ export async function recordDecision(
               )
               .for("update")
           )[0];
-    if (replaces !== undefined && !waiting) return false;
-    if (!(await save(transaction))) return false;
+    if (replaces !== undefined && !waiting) return undefined;
     const row = { id: waiting?.id ?? randomUUID(), userId, kind, about };
+    if (!(await save(transaction, row.id))) return undefined;
     const update = {
       kind,
       status: "recorded" as const,
@@ -200,7 +200,7 @@ export async function recordDecision(
     } else {
       await transaction.insert(decisions).values({ ...row, ...update });
     }
-    return true;
+    return row.id;
   });
 }
 

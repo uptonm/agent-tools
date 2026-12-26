@@ -10,6 +10,7 @@ import {
 /** Their entries in `decision-kinds.ts`. */
 export const TASK = "message-task";
 export const QUESTION = "message-question";
+export const MESSAGE_UPDATE = "message-update";
 
 /** In our own words, on the lock screen and on the page. */
 export const TITLES = { [TASK]: "Task", [QUESTION]: "Question" } as const;

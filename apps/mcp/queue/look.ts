@@ -193,7 +193,7 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
   } else if (state === "done") {
     // It ended by itself and reported nothing, or what it asked there ran out.
     if (!(await handleCompletedTurn(run, worker, now))) {
-      await needsOwner(run, lastMessage ?? "", true);
+      await needsOwner(run, lastMessage ?? "", "turn");
     }
   } else if (state === "failed") {
     // Only a reader's own report says what it found. One that broke off found nothing, and the next one reads.

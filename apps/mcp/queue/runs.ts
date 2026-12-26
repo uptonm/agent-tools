@@ -147,19 +147,26 @@ export async function end(
 export async function needsOwner(
   run: Run,
   words: string,
-  unreported = false,
+  source: "report" | "turn" | "stalled" = "report",
 ): Promise<void> {
   const { userId, id, task } = run;
   const question = asksOwner(words);
-  const saved = unreported
-    ? await changeObservedRun(run, {
-        ...question,
-        workerTurn: { kind: "unreported" },
-      })
-    : await changeRun(run, ["works", "asks"], question);
+  const saved =
+    source === "report"
+      ? await changeRun(run, ["works", "asks"], question)
+      : await changeObservedRun(run, {
+          ...question,
+          workerTurn: { kind: source === "stalled" ? "stalled" : "unreported" },
+        });
   if (!saved) return;
   await ask(userId, {
     ...{ kind: RUN_ASKS, about: id },
-    notice: { title: `Question: ${task}`, text: "Its worker waits for you." },
+    notice:
+      source === "stalled"
+        ? {
+            title: `Task: ${task}`,
+            text: "Its worker stopped without reporting.",
+          }
+        : { title: `Question: ${task}`, text: "Its worker waits for you." },
   });
 }

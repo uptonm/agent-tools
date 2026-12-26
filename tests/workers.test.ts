@@ -183,12 +183,14 @@ both(
   },
 );
 
-both("%s: says how a worker is doing", async (_, of) => {
+both("%s: says how a worker is doing", async (runner, of) => {
   kind = of();
   const { workers } = kind;
   const run = await workers.start(await jobFor(workers));
   const { link, ...now } = await workers.look(run);
-  expect(now.state).toBe("works");
+  const turn = runner === "T3 Code" ? now.turn : undefined;
+  if (runner === "T3 Code") expect(turn).toEqual(expect.any(String));
+  expect(now).toEqual({ state: "works", ...(turn && { turn }) });
   expect(link).toStartWith("https://");
 
   const said = { lastMessage: "Fixed. The pull request is open." };
@@ -202,7 +204,14 @@ both("%s: says how a worker is doing", async (_, of) => {
   ];
   for (const expected of states) {
     kind.set(run, expected);
-    expect(await workers.look(run)).toMatchObject({ ...expected, link });
+    const metadata = turn
+      ? {
+          messageTurn: turn,
+          ...(expected.state !== "asks" &&
+            expected.state !== "out-of-usage" && { turn }),
+        }
+      : {};
+    expect(await workers.look(run)).toEqual({ ...expected, ...metadata, link });
   }
 });
 

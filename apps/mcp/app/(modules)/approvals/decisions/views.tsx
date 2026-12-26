@@ -149,6 +149,13 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
       "Both buttons only tell this agent what you pressed. They approve nothing.",
     canTap: true,
   },
+  "message-update": {
+    group: "Message updates",
+    name: "Message update",
+    icon: "message",
+    words: { heading: "What it says" },
+    canTap: true,
+  },
   [START_PLAN]: view<PlanToStart>({
     group: "Plans",
     name: "Plan",

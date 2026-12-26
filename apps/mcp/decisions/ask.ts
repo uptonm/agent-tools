@@ -73,8 +73,8 @@ export function record(
     shown: Shown;
     replaces?: string | undefined;
   },
-  save: (transaction: Transaction) => Promise<boolean>,
-): Promise<boolean> {
+  save: (transaction: Transaction, id: string) => Promise<boolean>,
+): Promise<string | undefined> {
   return recordDecision(
     userId,
     { kind, about, title: shown.title, context: shown, replaces },

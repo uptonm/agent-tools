@@ -565,7 +565,7 @@ async function askForChanges(place: Place, hasMachines: boolean) {
   }
 }
 
-/** What only the owner can do or answer. */
+/** Two requests for the owner and an acknowledgment for the record. */
 const MESSAGES = [
   {
     text: "Plug the backup disk back in",
@@ -578,6 +578,7 @@ const MESSAGES = [
     answers: "Now\nTonight after 10\nOn Sunday",
     asked: "12 minutes 20 seconds",
   },
+  { text: "Thanks, received.", asked: "52 minutes" },
 ];
 
 /** The coding agent sends them, once this version has messages. */

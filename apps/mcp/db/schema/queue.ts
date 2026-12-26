@@ -91,10 +91,11 @@ export type Stops =
 
 /** What the queue knows about the worker's turn, independently of its words. */
 export type WorkerTurn =
-  | { readonly kind: "question" | "unreported" }
+  | { readonly kind: "question" | "unreported" | "stalled" }
   | {
       readonly kind: "sending" | "watching" | "acknowledged" | "reminded";
       readonly id: string;
+      readonly approvalId?: string;
     }
   | {
       readonly kind: "answer";

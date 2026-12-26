@@ -2202,7 +2202,9 @@ test("an approval answer followed by a worker acknowledgment sends no new approv
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(await waiting(RUN_ASKS)).toEqual([]);
   expect(written(run.id)).toHaveLength(2);
-  expect(written(run.id).at(-1)).toStartWith("Go on with your task");
+  expect(written(run.id).at(-1)).toStartWith(
+    "This reminder comes from the queue. It is no answer and no approval from the owner.",
+  );
   const {
     rows: [update],
   } = await database.query<{ id: string }>(
@@ -2289,7 +2291,9 @@ test("a completed watched turn records an update and gets one reminder before as
   expect(recorded.rows).toHaveLength(1);
   await Promise.all([look(31 * MINUTE), look(31 * MINUTE)]);
   expect(written(run.id)).toHaveLength(1);
-  expect(written(run.id)[0]).toStartWith("Go on with your task");
+  expect(written(run.id)[0]).toStartWith(
+    "This reminder comes from the queue. It is no answer and no approval from the owner.",
+  );
   expect(titles).toEqual(before);
   expect(await app.countWaiting(OWNER)).toBe(0);
 
@@ -2439,11 +2443,28 @@ test("an old unwatched acknowledgment clears after an earlier question on the sa
 });
 
 test.each([
-  ["after an answer", false, true],
-  ["while a pull request is watched", true, false],
+  ["after an answer", false, true, "Blue is out of stock. What should I buy?"],
+  [
+    "while a pull request is watched",
+    true,
+    false,
+    "Blue is out of stock. What should I buy?",
+  ],
+  [
+    "when phrased as a request",
+    true,
+    false,
+    "Please choose blue or green before I proceed.",
+  ],
+  [
+    "when an acknowledgment also asks for approval",
+    false,
+    true,
+    "Thanks. I need your approval to deploy.",
+  ],
 ] as const)(
   "a worker question waits immediately %s",
-  async (_, isWatching, afterAnswer) => {
+  async (_, isWatching, afterAnswer, words) => {
     const gate = issue("Fix the gate");
     await app.saveSettings(OWNER, { workers: 1 });
     expect(await startPlan()).toBe("done");
@@ -2465,7 +2486,6 @@ test.each([
       (title) => title === `Question: ${gate.identifier}`,
     ).length;
     const turn = pretend.state.runs.get(worker)?.turn ?? "watched-turn";
-    const words = "Blue is out of stock. What should I buy?";
     pretend.set(worker, {
       state: "done",
       turn,
@@ -2483,6 +2503,42 @@ test.each([
       titles.filter((title) => title === `Question: ${gate.identifier}`),
     ).toHaveLength(before + 1);
     expect(written(run.id)).toHaveLength(afterAnswer ? 1 : 0);
+  },
+);
+
+test.each([
+  "Please choose blue or green before I proceed.",
+  "Thanks. I need your approval to deploy.",
+])(
+  "an old pending request stays in Waiting when its worker wrote %s",
+  async (words) => {
+    const gate = issue("Fix the gate");
+    await app.saveSettings(OWNER, { workers: 1 });
+    expect(await startPlan()).toBe("done");
+    const run = await runOf(gate);
+    const worker = run.workerRun ?? "";
+    pretend.set(worker, { state: "done", lastMessage: words });
+    await look();
+    const [asked] = await waiting(RUN_ASKS);
+    await database.query("update runs set worker_turn = null where id = $1", [
+      run.id,
+    ]);
+    pretend.set(worker, {
+      state: "done",
+      turn: "old",
+      messageTurn: "old",
+      lastMessage: words,
+      isWatching: true,
+    });
+    const before = [...titles];
+    await look();
+    expect(await app.countWaiting(OWNER)).toBe(1);
+    expect(await waiting(RUN_ASKS)).toMatchObject([{ id: asked?.id }]);
+    expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+      tries: [{ words }],
+    });
+    expect(titles).toEqual(before);
+    expect(written(run.id)).toEqual([]);
   },
 );
 
@@ -2507,8 +2563,9 @@ test("an unwatched status is recorded silently and gets one reminder to report",
   expect((await app.overview(OWNER)).runs).toMatchObject([{ update: words }]);
 });
 
-test("two acknowledgments surface a worker that stops again after its reminder", async () => {
+test("two acknowledgments go to Decided and the queue only asks if the worker then stalls", async () => {
   const gate = issue("Fix the gate");
+  await app.saveSettings(OWNER, { workers: 1 });
   expect(await startPlan()).toBe("done");
   const run = await runOf(gate);
   const worker = run.workerRun ?? "";
@@ -2533,16 +2590,72 @@ test("two acknowledgments surface a worker that stops again after its reminder",
     });
     await look();
   };
-  const title = `Question: ${gate.identifier}`;
-  const before = titles.filter((each) => each === title).length;
   const beforeAck = [...titles];
   await endTurn("Noted.");
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(titles).toEqual(beforeAck);
   await endTurn("Thanks, continuing.", true);
-  expect(await app.countWaiting(OWNER)).toBe(1);
-  expect(titles.filter((each) => each === title)).toHaveLength(before + 1);
+  await look(10 * MINUTE);
+  await look(29 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(await waiting(RUN_ASKS)).toEqual([]);
+  expect(titles).toEqual(beforeAck);
   expect(written(run.id)).toHaveLength(2);
+  expect(written(run.id)[1]).toStartWith(
+    "This reminder comes from the queue. It is no answer and no approval from the owner.",
+  );
+  const { rows } = await database.query<{ id: string }>(
+    "select id from decisions where status = 'recorded' and kind = 'worker-update' order by created_at",
+  );
+  expect(rows).toHaveLength(2);
+  await app.changePermissions(
+    OWNER,
+    muse,
+    { tool: "approvals_list_pending", setting: "allow" },
+    { tool: "approvals_get_approval", setting: "allow" },
+  );
+  try {
+    const { pending } = ok(await asMuse("approvals_list_pending")) as {
+      pending: { id: string }[];
+    };
+    for (const [index, { id }] of rows.entries()) {
+      expect(pending.map((each) => each.id)).not.toContain(id);
+      expect(errorOf(await asMuse("approvals_get_approval", { id }))).toBe(
+        "not_found",
+      );
+      expect(await app.findDecision(OWNER, id)).toMatchObject({
+        status: "recorded",
+        shown: {
+          details: {
+            approvalId: question?.id,
+            tries: [{ words: index === 0 ? "Noted." : "Thanks, continuing." }],
+          },
+        },
+        can: { yes: false, no: false, choose: false },
+      });
+      expect(await app.answer(OWNER, id, "", { answer: "no" })).toBe(
+        "recorded",
+      );
+    }
+  } finally {
+    await database.query("delete from repo_looks; delete from repo_folders");
+  }
+  await look(31 * MINUTE);
+  await look(35 * MINUTE);
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(written(run.id)).toHaveLength(2);
+  const [stopped] = await waiting(RUN_ASKS);
+  expect((await decisionOf(stopped?.id)).shown.title).toBe(
+    `${gate.identifier} worker stopped without reporting`,
+  );
+  expect(
+    notices.filter((text) => text === "Its worker stopped without reporting."),
+  ).toHaveLength(1);
+  expect(
+    titles.filter((title) => title === `Question: ${gate.identifier}`),
+  ).toEqual(
+    beforeAck.filter((title) => title === `Question: ${gate.identifier}`),
+  );
 });
 
 test("a no and a request that ran out are answers too, a reader hears them as well, and one that's answered already is said to the worker right away", async () => {
@@ -2963,7 +3076,9 @@ test("a worker gets a new reminder after it reports and a reader sends it back",
   });
   await look();
   expect(written(author.id)).toHaveLength(1);
-  expect(written(author.id)[0]).toStartWith("Go on with your task");
+  expect(written(author.id)[0]).toStartWith(
+    "This reminder comes from the queue. It is no answer and no approval from the owner.",
+  );
 
   const report = await machine();
   ok(await report(REPORT, { ...fine(author.id), pullRequest: pull(3) }));
@@ -2994,7 +3109,9 @@ test("a worker gets a new reminder after it reports and a reader sends it back",
   await look(31 * MINUTE);
   await look(32 * MINUTE);
   expect(written(author.id)).toHaveLength(3);
-  expect(written(author.id)[2]).toStartWith("Go on with your task");
+  expect(written(author.id)[2]).toStartWith(
+    "This reminder comes from the queue. It is no answer and no approval from the owner.",
+  );
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(titles).toEqual(before);
 });

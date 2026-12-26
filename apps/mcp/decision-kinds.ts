@@ -1,5 +1,11 @@
 import type { DecisionKind } from "./decisions/kind";
-import { QUESTION, questionKind, TASK, taskKind } from "./messages/kinds";
+import {
+  MESSAGE_UPDATE,
+  QUESTION,
+  questionKind,
+  TASK,
+  taskKind,
+} from "./messages/kinds";
 import {
   failedTwice,
   mergeYourself,
@@ -37,4 +43,5 @@ export const decisionKinds: Readonly<Record<string, DecisionKind>> = {
   [PLAN_PAUSED]: planPaused as DecisionKind,
   [MERGE_YOURSELF]: mergeYourself as DecisionKind,
   [WORKER_UPDATE]: { show: async () => undefined },
+  [MESSAGE_UPDATE]: { show: async () => undefined },
 };
