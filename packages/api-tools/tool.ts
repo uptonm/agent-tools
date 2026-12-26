@@ -10,9 +10,10 @@ import { schemaOf } from "./input";
 import { requestOf } from "./request";
 import { missingScopes, redactionsFor, runApi } from "./run";
 
+/** For what counts as a Write. Some services change something with a GET, and the owner must not read "Read" there. */
 const LABELS = {
-  GET: "Read",
-  HEAD: "Read",
+  GET: "Run",
+  HEAD: "Run",
   PUT: "Change",
   PATCH: "Change",
   DELETE: "Delete",

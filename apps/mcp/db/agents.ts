@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { type PartId, partsOf } from "@agent-tools/internal";
 import {
   and,
@@ -6,8 +7,10 @@ import {
   inArray,
   isNotNull,
   isNull,
+  not,
   or,
   sql,
+  TransactionRollbackError,
 } from "drizzle-orm";
 import { apiNamed } from "../access/api-catalog";
 import { apiServiceOf } from "../access/machine-tools";
@@ -34,6 +37,12 @@ import { toolboxes } from "../toolboxes";
 import { apiPermissionsOf, savedApiGroups } from "./api-permissions";
 import { cancelRequests } from "./approvals";
 import { db } from "./client";
+import {
+  type AskedMachine,
+  addMachine,
+  findWorking,
+  signOutToCount,
+} from "./machines";
 import { ASK_TOOL, cancelMessages } from "./messages";
 import { activity } from "./schema/activity";
 import {
@@ -46,6 +55,24 @@ import {
   refusedAgents,
 } from "./schema/agents";
 import { approvals } from "./schema/approvals";
+import { forgetSeparateOn } from "./separate";
+import {
+  type AskedSignIn,
+  findSignIn,
+  findSignInOf,
+  findUnnamedWith,
+  forgetAskedWith,
+  forgetIfOut,
+  forgetSignIn,
+  forgetUnnamed,
+  holdNamed,
+  holdUnnamedOn,
+  placeOf,
+  saveSignIn,
+  UNNAMED,
+  unnamedPlaceOf,
+  type Was,
+} from "./sign-ins";
 import { cancelSuggestions, type OneRequest } from "./suggestions";
 
 /** For each user. Only one that was approved at Clerk gets this far, so they're rarely more than one. */
@@ -59,6 +86,19 @@ const connected = (userId: string, agentId: string) =>
 
 const allowed = (userId: string, agentId: string) =>
   and(connected(userId, agentId), isNotNull(agents.allowedAt));
+
+/**
+ * How `client_id` begins for an agent that signed in with the CLI on a machine.
+ * Clerk knows none of these. It isn't an address and Clerk makes up its own
+ * IDs, so no client of Clerk's has one, and `auth/caller.ts` refuses a token
+ * that says so anyway.
+ */
+const CLI_CLIENT = "cli/";
+
+export const isCliClient = (clientId: string) =>
+  clientId.startsWith(CLI_CLIENT);
+
+const isFromCli = sql<boolean>`starts_with(${agents.clientId}, ${CLI_CLIENT})`;
 
 export type Transaction = Parameters<
   Parameters<ReturnType<typeof db>["transaction"]>[0]
@@ -246,6 +286,47 @@ export async function findAgent(
   };
 }
 
+/**
+ * The same, with its machine when the database has a CLI sign-in for it.
+ * Nothing that a request claims goes in: only what was saved when it signed in.
+ */
+export async function findAgentToCarryOut(
+  userId: string,
+  agentId: string,
+): Promise<AgentCaller | undefined> {
+  const caller = await findAgent(userId, agentId);
+  if (!caller) return undefined;
+  const signIn = await findSignInOf(userId, agentId);
+  if (!signIn) return caller;
+  const { machineName: name, runsAs, name: agentName } = signIn;
+  return {
+    ...caller,
+    machine: {
+      name,
+      runsAs,
+      agentName,
+      isUnnamed: signIn.fromMachineId !== null,
+    },
+  };
+}
+
+/**
+ * The same by its own ID, for one that signed in with the CLI: marks it as
+ * seen, and says what it may do now. Undefined once it's disconnected, and for
+ * any agent that didn't sign in that way.
+ */
+async function seeAgentHere(
+  userId: string,
+  agentId: string,
+): Promise<AgentCaller | undefined> {
+  const [agent] = await db()
+    .update(agents)
+    .set({ lastSeenAt: new Date() })
+    .where(and(connected(userId, agentId), isFromCli))
+    .returning({ id: agents.id });
+  return agent && findAgent(userId, agentId);
+}
+
 /** Marks the agent as seen, and says what it may do now. Undefined when it was never here. */
 export async function seeAgent(
   userId: string,
@@ -324,6 +405,9 @@ export async function allowAgent(
         and(
           one(userId, agentId),
           or(isNull(agents.allowedAt), isNotNull(agents.disconnectedAt)),
+          // One that signed in with the CLI comes back by asking again, with a
+          // new sign-in. Its old token may be anybody's by now.
+          not(isFromCli),
         ),
       )
       .returning({ id: agents.id });
@@ -333,6 +417,230 @@ export async function allowAgent(
     await replacePermissions(transaction, agentId, permissions);
     return ended;
   });
+}
+
+/**
+ * Lets in an agent that asked with the CLI on a machine, at the owner's Allow.
+ * There's no row before that, so such an agent never waits here. Returns its ID.
+ */
+async function letInFromCli(
+  transaction: Transaction,
+  userId: string,
+  identity: Pick<AgentIdentity, "name" | "returnsTo">,
+  permissions: Permissions,
+): Promise<string> {
+  const id = randomUUID();
+  await transaction.insert(agents).values({
+    id,
+    userId,
+    clientId: `${CLI_CLIENT}${id}`,
+    ...identity,
+    allowedAt: new Date(),
+  });
+  await replacePermissions(transaction, id, permissions);
+  return id;
+}
+
+/**
+ * The owner's Allow for an agent on a machine, with what they picked. Nothing
+ * but this makes a sign-in, and it always makes a new agent.
+ *
+ * `replaces` is the agent that the owner saw under this name on this machine,
+ * or null when they saw none. "changed" when that isn't what's there now: then
+ * nothing happens, and they look again. Otherwise the one that's there is
+ * disconnected like any agent, and its sign-in is deleted. So the old token
+ * leads to nothing, and what the old one asked for, was answered and did stays
+ * with the old one. `emptied` is for `withdrawEmpty`.
+ */
+export async function allowSignIn(
+  transaction: Transaction,
+  userId: string,
+  asked: AskedSignIn,
+  replaces: string | null,
+  permissions: Permissions,
+): Promise<{ agentId: string; emptied: OneRequest[] } | "changed"> {
+  const { readsTokenHashes, ...claims } = asked;
+  const there = await holdNamed(transaction, userId, asked);
+  if ((there ?? null) !== replaces) return "changed";
+  // Also when the version before this one disconnected it already, and left its sign-in.
+  const emptied = there ? await disconnectIn(transaction, userId, there) : [];
+  // Only a sign-in of this owner's that still works, as theirs or as Unnamed. Anything else that it names is nobody's.
+  const reads = await findWorking(transaction, userId, readsTokenHashes);
+  const readsUnnamed = await findUnnamedWith(
+    transaction,
+    userId,
+    readsTokenHashes,
+  );
+  const agentId = await letInFromCli(
+    transaction,
+    userId,
+    { name: asked.name, returnsTo: placeOf(asked) },
+    permissions,
+  );
+  await saveSignIn(transaction, {
+    agentId,
+    userId,
+    ...claims,
+    readMachineIds: [...reads.map(({ id }) => id), ...readsUnnamed],
+  });
+  // The owner's word "separate" was about the agents that were there. In this step, so it never outlasts a new one.
+  await forgetSeparateOn(transaction, userId, asked.machineName);
+  return { agentId, emptied };
+}
+
+/**
+ * The sign-ins that were the owner's own on a machine, saved as the sign-ins
+ * of that machine's "Unnamed". Each keeps its token, so whatever uses it there
+ * goes on, as an agent with what the owner picked. `joins` is the Unnamed that
+ * is there already: then its permissions stay as they are. Returns its ID.
+ */
+async function saveAsUnnamed(
+  transaction: Transaction,
+  userId: string,
+  machineName: string,
+  were: readonly (AskedMachine & { id: string })[],
+  joins: string | undefined,
+  permissions: Permissions,
+): Promise<string> {
+  const agentId =
+    joins ??
+    (await letInFromCli(
+      transaction,
+      userId,
+      { name: UNNAMED, returnsTo: unnamedPlaceOf(machineName) },
+      permissions,
+    ));
+  // What an agent may have asked for with the hash of the owner's token never let anybody in.
+  await forgetAskedWith(
+    transaction,
+    were.map(({ tokenHash }) => tokenHash),
+  );
+  for (const { id, system, tokenHash } of were) {
+    await saveSignIn(transaction, {
+      agentId,
+      userId,
+      tokenHash,
+      name: UNNAMED,
+      machineName,
+      system,
+      fromMachineId: id,
+    });
+  }
+  return agentId;
+}
+
+/**
+ * The owner's word that sign-ins of their own on a machine no longer count as
+ * them, but as that machine's "Unnamed". In one step, each is signed out as a
+ * machine's and saved as an agent's, with the same token. So there's no moment
+ * when it's neither or both, and a version from before this one sees a machine
+ * that's signed out.
+ *
+ * A sign-in only ever loses rights this way. Nothing here or anywhere else
+ * makes one count as the owner again: for that, they sign in anew, which makes
+ * a new token.
+ *
+ * `machineIds` are the sign-ins that the page listed, and `joins` the Unnamed
+ * that it showed there, or null. "changed" when one of those isn't so any
+ * more: then nothing happens, and they look again.
+ */
+export async function countAsUnnamed(
+  userId: string,
+  machineName: string,
+  machineIds: readonly string[],
+  joins: string | null,
+  permissions: Permissions,
+): Promise<{ agentId: string } | "changed"> {
+  return db()
+    .transaction(async (transaction) => {
+      const there = await holdUnnamedOn(transaction, userId, machineName);
+      if ((there ?? null) !== joins) return "changed" as const;
+      const were = await signOutToCount(
+        transaction,
+        userId,
+        machineName,
+        machineIds,
+      );
+      // Takes back the ones that it did sign out.
+      if (!were) return transaction.rollback();
+      const agentId = await saveAsUnnamed(
+        transaction,
+        userId,
+        machineName,
+        were,
+        there,
+        permissions,
+      );
+      return { agentId };
+    })
+    .catch((error) => {
+      if (error instanceof TransactionRollbackError) return "changed" as const;
+      throw error;
+    });
+}
+
+/**
+ * A machine that the owner connected as "Unnamed": its sign-in never counts
+ * as them. It joins the Unnamed that's on a machine of that name. If there's
+ * none, it starts one that may do nothing, until the owner turns something on.
+ *
+ * `joins` is the Unnamed that the page showed there, or null. "changed" when
+ * that isn't so any more, and then nothing is saved: what the new sign-in may
+ * do is what the page said, or the owner looks again. An Unnamed is an agent
+ * that gets in there, so the owner's word "Separate" ends with it.
+ */
+export async function connectAsUnnamed(
+  transaction: Transaction,
+  userId: string,
+  asked: AskedMachine,
+  joins: string | null,
+): Promise<"changed" | undefined> {
+  const there = await holdUnnamedOn(transaction, userId, asked.name);
+  if ((there ?? null) !== joins) return "changed";
+  await forgetSeparateOn(transaction, userId, asked.name);
+  const id = await addMachine(transaction, userId, asked, "unnamed");
+  await saveAsUnnamed(
+    transaction,
+    userId,
+    asked.name,
+    [{ ...asked, id }],
+    there,
+    NOTHING,
+  );
+  return undefined;
+}
+
+/**
+ * The agent that a sign-in belongs to, as it is now, with its machine next to
+ * it. Marks it as seen. Undefined for a token that nobody has, and once the
+ * agent is disconnected: that's the one thing that ends it, as for every agent.
+ *
+ * `which` is the kind of sign-in that the token says it is, and it's looked up
+ * as that alone: an agent's own, or one that was the owner's and counts as
+ * "Unnamed". A sign-in is never given to another agent, so whatever happens
+ * between the two steps here, a token only ever gets its own agent or nothing.
+ */
+export async function seeSignIn(
+  token: string,
+  which: Was,
+): Promise<AgentCaller | undefined> {
+  const signIn = await findSignIn(token, which);
+  if (!signIn) return undefined;
+  const agent = await seeAgentHere(signIn.userId, signIn.agentId);
+  if (!agent) {
+    await forgetIfOut(token);
+    return undefined;
+  }
+  const { machineName: name, runsAs, name: agentName } = signIn;
+  return {
+    ...agent,
+    machine: {
+      name,
+      runsAs,
+      agentName,
+      isUnnamed: signIn.fromMachineId !== null,
+    },
+  };
 }
 
 /** Changes what an agent that's in may do, one after the other. Returns its messages that ended with it. */
@@ -410,23 +718,55 @@ export async function setToolList(
   await db().update(agents).set({ toolList }).where(connected(userId, agentId));
 }
 
-/** Also keeps out one that still waits. Returns what only this agent asked the owner about, for `withdrawEmpty`. */
-export async function disconnectAgent(
+/**
+ * Also keeps out one that still waits. Returns what only this agent asked the
+ * owner about, for `withdrawEmpty`.
+ *
+ * The sign-in of one that came with the CLI is deleted with it, also when the
+ * version before this one disconnected it and left that. So its token never
+ * works again: nothing that lets an agent back in can bring it back.
+ */
+async function disconnectIn(
+  transaction: Transaction,
   userId: string,
   agentId: string,
 ): Promise<OneRequest[]> {
-  return db().transaction(async (transaction) => {
-    const now = new Date();
-    const disconnected = await transaction
-      .update(agents)
-      .set({ disconnectedAt: now })
-      .where(connected(userId, agentId))
-      .returning({ id: agents.id });
-    if (disconnected.length === 0) return [];
-    await cancelRequests(transaction, agentId);
-    return [
-      ...(await cancelSuggestions(transaction, agentId)),
-      ...(await cancelMessages(transaction, agentId)),
-    ];
-  });
+  const [theirs] = await transaction
+    .select({ id: agents.id })
+    .from(agents)
+    .where(one(userId, agentId));
+  if (!theirs) return [];
+  await forgetSignIn(transaction, agentId);
+  const disconnected = await transaction
+    .update(agents)
+    .set({ disconnectedAt: new Date() })
+    .where(connected(userId, agentId))
+    .returning({ id: agents.id });
+  if (disconnected.length === 0) return [];
+  await cancelRequests(transaction, agentId);
+  return [
+    ...(await cancelSuggestions(transaction, agentId)),
+    ...(await cancelMessages(transaction, agentId)),
+  ];
 }
+
+/**
+ * Ends one sign-in that counts as "Unnamed", alone. When it was the last one
+ * of its machine's Unnamed, that agent is disconnected with it, like any
+ * agent. Returns what only that agent asked the owner about, for `withdrawEmpty`.
+ */
+export const signOutUnnamed = (
+  userId: string,
+  machineId: string,
+): Promise<OneRequest[]> =>
+  db().transaction(async (transaction) => {
+    const ended = await forgetUnnamed(transaction, userId, machineId);
+    if (!ended || ended.hasMore) return [];
+    return disconnectIn(transaction, userId, ended.agentId);
+  });
+
+export const disconnectAgent = (
+  userId: string,
+  agentId: string,
+): Promise<OneRequest[]> =>
+  db().transaction((transaction) => disconnectIn(transaction, userId, agentId));

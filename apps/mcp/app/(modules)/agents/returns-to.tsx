@@ -1,7 +1,10 @@
-import { Address } from "../../untrusted";
+import { AgentPlace } from "../../agent-place";
 import styles from "./returns-to.module.css";
 
-/** Where the approval of an agent went. Tells more about who it is than its name. */
+/**
+ * Where an agent is, on a line of its own under its name. Tells more about who
+ * it is than its name.
+ */
 export const ReturnsTo = ({
   address,
   isWhole,
@@ -11,6 +14,6 @@ export const ReturnsTo = ({
   isWhole?: boolean;
 }) => (
   <span className={`${styles.address} ${isWhole ? styles.whole : ""}`}>
-    <span>Returns to</span> <Address text={address} isWhole={isWhole} />
+    <AgentPlace text={address} isWhole={isWhole} isLabelled />
   </span>
 );

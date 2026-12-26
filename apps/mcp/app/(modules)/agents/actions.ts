@@ -3,13 +3,12 @@
 import { partsOf } from "@agent-tools/internal";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { change, NOTHING, onlyFor } from "../../../access/permissions";
+import { onlyFor } from "../../../access/permissions";
 import { requireOwner } from "../../../auth/clerk";
 import { offeredToolboxes } from "../../../calls/run-tool";
 import {
   allowAgent,
   changePermissions,
-  disconnectAgent,
   findAgent,
   resetPermissions,
   setToolList,
@@ -19,9 +18,10 @@ import { addPreset, findPreset } from "../../../db/presets";
 import { lookSoon } from "../../../queue/look";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
 import { isOwn } from "../../../toolboxes";
-import { apiPresetSnapshot } from "./api-preset";
+import { disconnect as disconnectFor } from "./disconnect";
 import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
+import { startWith } from "./start-with";
 
 const idIn = (form: FormData) => z.uuid().parse(form.get("id"));
 
@@ -41,29 +41,11 @@ export async function choose(form: FormData) {
   show();
 }
 
-/**
- * Gives what the form shows, as it is there: a preset that changed since
- * doesn't count. What the form doesn't name is off.
- */
+/** Gives what the form shows: see `startWith`. */
 export async function allow(form: FormData) {
   const userId = await requireOwner();
   const agentId = idIn(form);
-  const changes = readChanges(form);
-  if (changes.length === 0) throw new Error("The form has no settings.");
-  const presetId = form.get("presetId");
-  const preset =
-    presetId && (await findPreset(userId, z.uuid().parse(presetId)));
-  if (
-    presetId &&
-    (!preset || apiPresetSnapshot(preset.permissions) !== form.get("presetApi"))
-  ) {
-    throw new Error("The preset changed. Open the page again.");
-  }
-  const services = (await offeredToolboxes(userId))
-    .filter((box) => !isOwn(box))
-    .map(({ service }) => service);
-  const api = preset ? onlyFor([], preset.permissions, services) : NOTHING;
-  const permissions = change(api, ...changes);
+  const permissions = await startWith(userId, form);
   await withdrawEmpty(await allowAgent(userId, agentId, permissions));
   show();
 }
@@ -117,6 +99,6 @@ export async function resume() {
 }
 
 export async function disconnect(form: FormData) {
-  await withdrawEmpty(await disconnectAgent(await requireOwner(), idIn(form)));
+  await disconnectFor(await requireOwner(), idIn(form));
   show();
 }

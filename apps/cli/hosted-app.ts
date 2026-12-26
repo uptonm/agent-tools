@@ -1,5 +1,9 @@
 import {
+  type AgentAnswer,
   type AnsweredCall,
+  type ApprovalAnswer,
+  agentAnswerSchema,
+  approvalAnswerSchema,
   type CatalogTool,
   type CliPlatform,
   type ConnectorStatus,
@@ -12,17 +16,23 @@ import {
   type MachineAnswer,
   machineAnswerSchema,
   machineCodeSchema,
+  type NewAgent,
   type NewMachine,
   type TerminalQuestion,
   ToolError,
   type ToolResult,
   toolResultSchema,
+  type Who,
+  whoSchema,
 } from "@agent-tools/internal";
 import type { z } from "zod";
-import { type SavedLogin, SIGNED_OUT } from "./saved-login";
+import { type SavedLogin, signedOut } from "./saved-login";
 
 // Longer than a tool that makes several calls should take, so its error arrives first.
 const TIMEOUT_MS = 60_000;
+
+/** From before /device. After a rollback, the app can be older than the CLI. */
+const TOO_NEW = "This agent-tools is newer than the app. Try again later.";
 
 /** The only file that talks to the hosted app. */
 async function send<Schema extends z.ZodType>(
@@ -31,12 +41,16 @@ async function send<Schema extends z.ZodType>(
   schema: Schema,
   options: {
     token?: string;
+    /** Whose the token is, when it's an agent's: for what to say when it doesn't work. */
+    agent?: string | undefined;
     body?: unknown;
     refusal?: string;
+    /** For an address that an app from before agents signed in this way doesn't have. */
+    isNew?: boolean;
     timeoutMs?: number;
   } = {},
 ): Promise<z.output<Schema>> {
-  const { token, body, refusal = SIGNED_OUT, timeoutMs = TIMEOUT_MS } = options;
+  const { token, agent, body, refusal, timeoutMs = TIMEOUT_MS } = options;
   let response: Response;
   try {
     response = await fetch(new URL(path, app), {
@@ -52,7 +66,10 @@ async function send<Schema extends z.ZodType>(
     throw new ToolError("upstream", `${app} did not answer.`, { cause });
   }
   if (response.status === 401) {
-    throw new ToolError("signed_out", refusal);
+    throw new ToolError("signed_out", refusal ?? signedOut(agent));
+  }
+  if (response.status === 404 && options.isNew) {
+    throw new ToolError("upstream", TOO_NEW);
   }
   const isText = response.headers.get("content-type")?.startsWith("text/plain");
   if (response.status === 403 && isText) {
@@ -67,9 +84,6 @@ async function send<Schema extends z.ZodType>(
   }
   return parsed.data;
 }
-
-/** From before /device. After a rollback, the app can be older than the CLI. */
-const TOO_NEW = "This agent-tools is newer than the app. Try again later.";
 
 /** Asks the owner to connect this machine. Returns the code that they compare. */
 export async function askToConnect(
@@ -99,6 +113,7 @@ export async function getMachineAnswer({
 export async function getCatalog(login: SavedLogin): Promise<CatalogTool[]> {
   const { tools } = await send(login.app, "/api/tools", catalogSchema, {
     token: login.token,
+    agent: login.agent,
   });
   return tools;
 }
@@ -110,7 +125,7 @@ export async function getConnectorStatuses(
     login.app,
     "/api/connectors",
     connectorStatusesSchema,
-    { token: login.token },
+    { token: login.token, agent: login.agent },
   );
   return connectors;
 }
@@ -123,7 +138,7 @@ export async function getHomeBoxTokens(
     login.app,
     "/api/home-box/token",
     homeBoxTokenSchema,
-    { token: login.token, body: {} },
+    { token: login.token, agent: login.agent, body: {} },
   );
   return { token, tunnelToken: token === null ? null : tunnelToken };
 }
@@ -132,6 +147,7 @@ export async function getHomeBoxTokens(
 export function getHomeConnection(login: SavedLogin) {
   return send(login.app, "/api/home-box/status", homeBoxStatusSchema, {
     token: login.token,
+    agent: login.agent,
   });
 }
 
@@ -157,29 +173,89 @@ function outputOf(result: ToolResult): unknown {
   throw new ToolError(code, message, { preview });
 }
 
-async function ask({ app, token }: SavedLogin, path: string, body?: unknown) {
-  return outputOf(await send(app, path, toolResultSchema, { token, body }));
+async function ask(
+  { app, token, agent }: SavedLogin,
+  path: string,
+  body?: unknown,
+) {
+  return outputOf(
+    await send(app, path, toolResultSchema, { token, agent, body }),
+  );
 }
 
-/** Uses a tool. When its service has a question for the owner first, `answer` returns their yes, or throws. */
+/**
+ * Uses a tool. When its service has a question for the owner first, `answer`
+ * returns their yes, or throws. When the owner has to approve an agent's call
+ * first, `wait` gets the request and returns what came of it, or throws.
+ */
 export async function callTool(
-  { app, token }: SavedLogin,
+  { app, token, agent }: SavedLogin,
   name: string,
   input: Record<string, unknown>,
   answer: (question: TerminalQuestion) => Promise<string>,
+  wait?: (request: string) => Promise<unknown>,
 ): Promise<unknown> {
   const path = `/api/tools/${encodeURIComponent(name)}`;
-  let result = await send(app, path, toolResultSchema, { token, body: input });
+  const as = { token, agent };
+  let result = await send(app, path, toolResultSchema, { ...as, body: input });
   while (!result.ok && result.error.question) {
     const { question } = result.error;
     const choice = await answer(question);
     const { ticket } = question;
     const body: AnsweredCall = { input, ticket, choice };
     const again = `${path}/answer`;
-    result = await send(app, again, toolResultSchema, { token, body });
+    result = await send(app, again, toolResultSchema, { ...as, body });
+  }
+  if (!result.ok && result.error.request && wait) {
+    return wait(result.error.request);
   }
   return outputOf(result);
 }
+
+/** What became of a call that the owner had to approve first. Asking changes nothing, and can be done as often as it takes. */
+export async function getApprovalAnswer(
+  login: SavedLogin,
+  request: string,
+): Promise<ApprovalAnswer> {
+  const answer = await ask(login, "/api/tools/get_approval_result", {
+    request,
+  });
+  return approvalAnswerSchema.parse(answer);
+}
+
+/** The tool's own answer, or its error as ours. */
+export const resultOf = outputOf;
+
+/** Asks the owner to let in an agent on this machine. Returns the code that they compare. */
+export async function askToLetIn(
+  app: string,
+  agent: NewAgent,
+): Promise<string> {
+  const { code } = await send(app, "/api/sign-ins", machineCodeSchema, {
+    body: agent,
+    refusal: TOO_NEW,
+    isNew: true,
+  });
+  return code;
+}
+
+/** What the owner answered. */
+export async function getAgentAnswer({
+  app,
+  token,
+}: SavedLogin): Promise<AgentAnswer> {
+  const { answer } = await send(app, "/api/sign-ins", agentAnswerSchema, {
+    token,
+    refusal: TOO_NEW,
+    isNew: true,
+    timeoutMs: 10_000,
+  });
+  return answer;
+}
+
+/** Whose the sign-in is, as the hosted app sees it. */
+export const getWho = ({ app, token, agent }: SavedLogin): Promise<Who> =>
+  send(app, "/api/who", whoSchema, { token, agent, isNew: true });
 
 /** The number of the newest release. */
 export async function getNewestRelease(login: SavedLogin): Promise<number> {

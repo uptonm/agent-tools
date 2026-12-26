@@ -1,6 +1,6 @@
 import { ToolError, type Values } from "@agent-tools/internal";
 import { z } from "zod";
-import { createAppClient, createGithubClient } from "../client";
+import { createReleaseClient } from "../client";
 import { credentialOf } from "../connection";
 import { nameOf, parseRepo, pathOf } from "../refs";
 
@@ -22,15 +22,11 @@ const releaseSchema = z.object({
 /**
  * The newest release of a repo, and a way to hand out its files. It works as
  * the server's own App, with a token for that repo alone that can only read.
+ * It goes on when the owner switches that repo off for the tools.
  */
 export async function readRelease(app: Values, repoName: string) {
   const repo = parseRepo(repoName);
-  const credential = credentialOf(app);
-  const { id } = await createAppClient(credential).findInstallation(repo);
-  const client = createGithubClient(credential, String(id), {
-    repositories: [repo.name],
-    permissions: { contents: "read" },
-  });
+  const client = await createReleaseClient(credentialOf(app), repo);
   const { tag_name, assets } = await client.get({
     path: `${pathOf(repo)}/releases/latest`,
     what: `release of ${nameOf(repo)}`,

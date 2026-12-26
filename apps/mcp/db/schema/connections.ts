@@ -1,5 +1,5 @@
 import type { Service } from "@agent-tools/internal";
-import { pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import { foreignKey, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 import { time } from "./time";
 
 /** What the user saved for each connector, one row per field. */
@@ -27,6 +27,31 @@ export const connections = pgTable(
     connectedAt: time("connected_at").notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.service] })],
+);
+
+/**
+ * What the owner switched on at a service where they pick what the tools get
+ * to, such as repos on GitHub. Without a row here, nothing is on. It goes with
+ * the connection.
+ */
+export const connectionPicks = pgTable(
+  "connection_picks",
+  {
+    userId: text("user_id").notNull(),
+    service: text("service").$type<Service>().notNull(),
+    /** The service's own, which stays the same when it gets another name. */
+    itemId: text("item_id").notNull(),
+    /** What it was called then. Only for showing one that the service doesn't list any more. */
+    name: text("name").notNull(),
+    pickedAt: time("picked_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.service, table.itemId] }),
+    foreignKey({
+      columns: [table.userId, table.service],
+      foreignColumns: [connections.userId, connections.service],
+    }).onDelete("cascade"),
+  ],
 );
 
 /** Replaced by connector_fields. Unused, and kept only so that a rollback finds its keys. */

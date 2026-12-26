@@ -7,6 +7,9 @@ export const mcpAddress = () => `${ownAddress()}/api/mcp`;
 /** Where the owner says what each agent may do. */
 export const agentsPage = () => `${ownAddress()}/agents`;
 
+/** The same for one agent. */
+export const agentPage = (agentId: string) => `${agentsPage()}/${agentId}`;
+
 /** Where an agent reads how to sign in. */
 export const signInGuideAddress = () =>
   getOAuthProtectedResourceMetadataUrl(new URL(mcpAddress()));

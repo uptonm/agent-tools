@@ -4,13 +4,21 @@ export const REPO = "octo/widgets";
 export const HIDDEN_REPO = "octo/secret";
 /** Somebody else's, which everybody can read. The App isn't installed there. */
 export const PUBLIC_REPO = "mona/open";
+/** One of the owner's that everybody can read. */
+export const OWN_PUBLIC_REPO = "octo/repo-0";
+/** One of the owner's that nobody pushed anything to yet. */
+export const EMPTY_REPO = "octo/repo-33";
 
-/** More than one page of them. */
+export const OWNER = { id: 1, login: "octo" };
+
+/** All that the App can see: more than one page of them. */
 export const installedRepos = [
   REPO,
   ...Array.from({ length: 34 }, (_, index) => `octo/repo-${index}`),
 ].map((full_name, index) => ({
+  id: 100 + index,
   name: full_name.split("/")[1],
+  owner: OWNER,
   full_name,
   description: index === 1 ? "The first one" : null,
   default_branch: "main",
@@ -18,7 +26,6 @@ export const installedRepos = [
   archived: false,
   fork: false,
   html_url: `https://github.com/${full_name}`,
-  // Nobody ever pushed to the last one.
   pushed_at: index === 34 ? null : `2026-01-01T00:${10 + index}:00Z`,
 }));
 
@@ -258,7 +265,9 @@ export const draftRelease = {
 };
 
 export const repo = {
+  id: 100,
   name: "widgets",
+  owner: OWNER,
   full_name: REPO,
   description: null,
   default_branch: "main",
@@ -267,4 +276,11 @@ export const repo = {
   fork: false,
   html_url: `https://github.com/${REPO}`,
   pushed_at: time(1),
+};
+
+export const publicRepo = {
+  ...repo,
+  ...{ id: 700, name: "open", full_name: PUBLIC_REPO, visibility: "public" },
+  owner: { id: 2, login: "mona" },
+  html_url: `https://github.com/${PUBLIC_REPO}`,
 };

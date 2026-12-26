@@ -84,6 +84,21 @@ const response = (call: ApiCall) => ({
   text: `ghp_${sensitive[3]?.replaceAll("-", "_")} https://example.invalid/?token=${sensitive[3]} ${sensitive[4]}`,
 });
 
+test("a Write that's a GET never tells the owner that it reads", async () => {
+  const read = fixture.calls.find(({ method }) => method === "GET");
+  if (!read) throw new Error("The fixture has no GET.");
+  const values = Object.fromEntries(
+    read.inputs.map((input) => [input.name, example(input)]),
+  );
+  const { before: _, ...call } = read;
+  const write = { ...call, effect: "write", careful: "sends once" } as const;
+  const said = await apiTool(fixture, "Service", write).describe?.(
+    { ...values, confirm: true },
+    ctx,
+  );
+  expect(said?.action).toStartWith("Run · Service · ");
+});
+
 test("every generated call sends the declared method and inputs, and filters its answer and error", async () => {
   const catalogs = [
     fixture,

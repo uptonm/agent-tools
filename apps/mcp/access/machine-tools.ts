@@ -1,7 +1,7 @@
 import type { Tool } from "@agent-tools/internal";
 
 export const AGENTS_ONLY =
-  "This tool is only for agents that sign in through MCP, until the CLI can tell an agent from the owner.";
+  "This tool is only for agents, and this sign-in counts as the owner. An agent with a sign-in of its own can use it, once the owner turns it on: agent-tools agent add <name>";
 
 /** Reserve these names so a machine can be refused without looking up a connector. */
 export const apiServiceOf = (name: string): string | undefined =>

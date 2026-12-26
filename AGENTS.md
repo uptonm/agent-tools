@@ -6,8 +6,6 @@ Every pull request shows what it changes and that it works. `bun run pull-reques
 
 **Never push to `main`.** Open a pull request. The lead merges it on GitHub. A worker that the queue started never merges one.
 
-API tools: [docs/all-api-tools.md](docs/all-api-tools.md#add-api-tools-to-a-connector).
-
 ## What it's for
 
 Mike's agents read and change things in every service that Mike uses. Agent Tools is the layer in between: it decides for each agent what that one may do. Every tool is on Off, Ask or Allow for it, by the tool's column, Reads or Writes, or by itself.
@@ -47,7 +45,7 @@ The work is in Linear: workspace `uptonm`, team Uptonm, in the projects whose na
    - `startOnAsk` names the tools that are custom in a preset, on Ask, when it has Writes on Allow, such as one that opens a lock. It decides nothing after that: the owner can change it like any other.
    - `readsShow` says the most private thing that its Reads show, such as "the cameras". It stands on the row where the owner sets them.
    - **There are no exceptions for a repo or a project:** [the spec](docs/specs/agent-identities.md) says why. Google alone has three rows, Gmail, Calendar and Drive, in `packages/google/parts.ts`.
-   - **A new tool of a connector follows its column,** also for agents that are already in. With Writes on Allow, it runs without asking from its first day, whatever it does. So name every new tool that has careful words in the pull request. A test has the list of what a new agent changes without asking. An API tool never follows a column: it stays Off until the owner turns it on.
+   - **A new tool of a connector follows its column,** also for agents that are already in. With Writes on Allow, it runs without asking from its first day, whatever it does. So name every new tool that has careful words in the pull request. A test has the list of what a new agent changes without asking.
    - `apps/mcp/access/presets.ts` has the presets that an owner starts with. Standard follows `access`. Name the connector in one of the others only if that one is for it. In presets that are saved already, it's off.
    - A new connector is off for every agent that's already in. If you rename a service, it's off for them too, and that's the safe way around.
 7. **List it** in `packages/catalog/index.ts`. The CLI and MCP pick the tools up from there.
@@ -102,7 +100,7 @@ A connector that asks for keys today has values saved. A key can't become an OAu
 
 ## Add API tools to a connector
 
-A connector can also offer one tool for each call of its API that none of its hand-made tools makes yet. Those tools live in `packages/<service>/api/`, made by `bun run api-tools <service>`. An API tool never follows a column: it is Off for every agent, every new one and every preset, until the owner turns on its group or the tool itself. An update never turns one on. Agents find it with `find_tools`, not in their list. The CLI and a machine's sign-in refuse it. No secret comes back in its answer or its error.
+One tool for each call of the service's API that no handmade tool makes yet. `bun run api-tools <service>` makes them, in `packages/<service>/api/`: [how](docs/all-api-tools.md#add-api-tools-to-a-connector). Each is Off for every agent and preset until the owner turns on the tool or its group, and no update turns one on. Agents find it with `find_tools`. The owner's own sign-in on a machine can't call it.
 
 ## Add a local connector
 
@@ -192,6 +190,7 @@ A whole text in Markdown, such as a spec or a skill, is `Markdown` from `texts/m
 ## Change the hosted app
 
 - **A folder of `apps/mcp` has one job, and is named after it.** `apps/mcp/may-import.json` says what each one may import: a whole folder, or one file of it. `tests/may-import.test.ts` fails at anything else, and at an entry that nothing uses. `db` doesn't include `db/decisions`, because that can save an answer that only the owner may give: only `decisions` and `jobs` name it, and pages use `decisions/look`. When you need a new entry, first ask whether the code belongs somewhere else. Pages and routes, in `app`, put the folders together and may import all of them.
+- **A route below `app/api` that takes a sign-in asks the table.** `apps/mcp/sign-ins/reach.ts` says what each address gives to the owner's machine, to Home Connection and to an agent on a machine. A route calls `signedInAt` with its own address, and only gets a caller that its row lets in. A new address is a new row there, with a test for each cell in `tests/sign-ins.test.ts`. One that takes no sign-in goes on the short list in that test, with why.
 - **What gets Reads and Writes** is in `toolboxes.ts`, and what runs by itself in `jobs.ts`. `clock` looks every 15 minutes and runs what's due there, once. A folder that many use must not know who uses it, so add to these lists instead of naming one part in another.
 - **A tool that changes something shows first what it changes.** `definePlannedTool`, from `@agent-tools/internal`, takes a `plan` that only reads and returns a `description` and `apply`. `refuse`, `lines`, `count`, `describeChanges` and `ALREADY` are next to it. A connector gives it its own `connect` once, as `defineVercelChange` does.
 

@@ -13,6 +13,7 @@ import {
   StatusIcon,
   type StatusIconProps,
   TextField,
+  TextLink,
 } from "@agent-tools/design-kit";
 import {
   type ReactNode,
@@ -87,7 +88,7 @@ interface Props {
   readonly projects: readonly ProjectRow[];
   /** Undefined while Linear can't be read. */
   readonly moreProjects: readonly { id: string; name: string }[] | undefined;
-  /** The repos that our App sees, as owner/name. Undefined when nobody knows. */
+  /** The repos that are on, as owner/name. Undefined when nobody knows. */
   readonly repos: readonly string[] | undefined;
   readonly press: QueuePresses;
 }
@@ -511,7 +512,7 @@ function NewProject({
   onClose,
 }: {
   projects: readonly { id: string; name: string }[];
-  repos: readonly string[];
+  repos: readonly string[] | undefined;
   press: Press;
   onClose: () => void;
 }) {
@@ -524,7 +525,25 @@ function NewProject({
     choices.current?.querySelector<HTMLElement>("button, input")?.focus();
   }, []);
   const name = projects.find(({ id }) => id === project)?.name ?? "";
-  const repo = own ?? likelyRepo(name, repos) ?? "";
+  const isList = repos !== undefined && repos.length > 0;
+  const repo = own ?? (isList ? likelyRepo(name, repos) : undefined) ?? "";
+  if (repos?.length === 0) {
+    return (
+      <div className={styles.new}>
+        <p className="ls-help">
+          No repo is on, so a project can't get one.{" "}
+          <TextLink href="/connectors/github">
+            Turn one on on GitHub's page
+          </TextLink>
+        </p>
+        <div className={styles.buttons}>
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <form action={press} className={styles.new} aria-label="Add a project">
       <input type="hidden" name="project" value={project} />
@@ -539,7 +558,7 @@ function NewProject({
             onChange={setProject}
           />
         </Field>
-        {repos.length > 0 ? (
+        {isList ? (
           <Field label="Its repo" help="Its workers start there.">
             <PickOne
               options={repos.map((repo) => ({ value: repo, label: repo }))}
@@ -557,7 +576,7 @@ function NewProject({
           </Field>
         )}
       </div>
-      {repos.length > 0 && <input type="hidden" name="repo" value={repo} />}
+      {isList && <input type="hidden" name="repo" value={repo} />}
       <div className={styles.buttons}>
         <Button size="sm" variant="ghost" onClick={onClose}>
           Cancel
@@ -565,7 +584,7 @@ function NewProject({
         <SubmitButton
           size="sm"
           working="Adding"
-          disabled={!project || (repos.length > 0 && !repo)}
+          disabled={!project || (isList && !repo)}
         >
           Add project
         </SubmitButton>
@@ -588,7 +607,7 @@ function Projects({
 }: {
   projects: readonly ProjectRow[];
   more: readonly { id: string; name: string }[] | undefined;
-  repos: readonly string[];
+  repos: readonly string[] | undefined;
   press: QueuePresses;
 }) {
   const [isAdding, setIsAdding] = useState(false);
@@ -690,7 +709,7 @@ export function QueueCard({
         <Projects
           projects={projects}
           more={moreProjects}
-          repos={repos ?? []}
+          repos={repos}
           press={press}
         />
       </div>
