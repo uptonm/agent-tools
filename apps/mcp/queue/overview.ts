@@ -107,7 +107,7 @@ export interface TaskLine {
 }
 
 export interface PlanLine extends Picked {
-  /** Whether the owner switched its repo off. Then the queue starts and merges nothing of it. */
+  /** Whether the owner switched its repo off. Then the queue starts no work there. */
   readonly isRepoOff: boolean;
   readonly tasks: readonly TaskLine[];
 }
@@ -442,8 +442,7 @@ export const set = {
 
   /**
    * Picked again, nothing of it starts without a new yes. Its runs that have
-   * no worker end here, also those that wait for a reader or a merge: the
-   * queue merges nothing for a plan that's gone. Those that work go on, and
+   * no worker end here, including ones waiting for an owner merge. Those that work go on, and
    * after a merge the main branch is still watched. What waits in Approvals
    * about starting it ends, also a request with a repo, which would otherwise
    * offer to put it back. A yes that's being carried out still goes on.

@@ -19,7 +19,7 @@ UPT-374 still needs its own approval. The design briefs and UPT-348 mention word
 
 1. Use `agent-tools linear list-labels --team UPT` to verify the Difficulty group contains Light, Standard and Hard, and that Sensitive is a standalone label. The batch waits for those labels or the CLI that can create the group. With a Difficulty label and no Sensitive label, Linear records Routine by absence.
 2. Refresh the live queue and the affected issues. Check for changes to the reviewed text or existing routing labels before applying that issue's row. Use `agent-tools linear update-issue --issue <id> --add-labels <label-ids> --confirm` for the approved batch, then read the issues back. Keep other labels and the issue text intact.
-3. In Tasks, check the difficulty and risk chips, including the visible reason on any row that stays unlabeled or whose risk was raised by the pickup scan. Existing builders keep their models. The labels apply when a reviewer or retry starts.
+3. In Tasks, check the difficulty and risk chips, including the visible reason on any row that stays unlabeled or whose risk was raised by the pickup scan. Existing builders keep their models. The labels apply when the queue picks a new builder or retries a task. The reader pool is saved for later.
 
 ## Verify Queue settings before the first routed pickup
 

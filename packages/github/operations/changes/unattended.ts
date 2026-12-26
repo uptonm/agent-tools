@@ -229,7 +229,7 @@ export async function changedPaths(
 }
 
 /**
- * Merges exactly this commit, and only into the default branch, as one commit
+ * Merges exactly this head into the default branch with a merge commit
  * with this title and no text: the pull request's own are its author's words.
  * Returns the commit that it made there.
  */
@@ -239,7 +239,7 @@ export async function mergeCommit(
   commit: string,
   title: string,
 ): Promise<string> {
-  const { apply } = await planMerge(client, ref, "squash", { commit, title });
+  const { apply } = await planMerge(client, ref, "merge", { commit, title });
   return z.object({ sha: z.string() }).parse(await apply()).sha;
 }
 

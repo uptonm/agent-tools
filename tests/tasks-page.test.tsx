@@ -407,7 +407,7 @@ test("a plan whose repo is off says what that means, and where to turn it on", a
   const off = await see({ ...IN_USE, plans: [{ ...plan, isRepoOff: true }] });
   expect(off.text).toContain("|Its repo is off|");
   expect(off.text.replaceAll("|", " ")).toContain(
-    "The queue starts and merges nothing in github.com/acme/web until you turn that repo on. A worker that's on a task goes on, and its pull request waits.",
+    "The queue starts no work in github.com/acme/web until you turn that repo on. A worker that's on a task goes on, and its pull request waits.",
   );
   expect(off.html).toContain('href="/connectors/github"');
   // The tasks are still there, and there's nothing to start.

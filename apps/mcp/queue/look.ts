@@ -35,7 +35,6 @@ import {
   placeOf,
   type Run,
   type RunChange,
-  type RunState,
   readSettings,
   rememberPickupLabels,
   removeRun,
@@ -57,8 +56,7 @@ import {
   askToGoOn,
   lookAtLanding,
   lookAtMain,
-  lookAtMerge,
-  lookAtRead,
+  lookAtPull,
   lookAtRevert,
 } from "./merge";
 import { patience } from "./patience";
@@ -92,11 +90,11 @@ import {
   hasCurrentYes,
   isBlocked,
   NEVER,
-  NEVER_MAIN,
   retrySpecWithRun,
   stamp,
   textFor,
   versionOf,
+  WORKER_RULES,
   withWords,
 } from "./text";
 import {
@@ -338,7 +336,7 @@ async function send(
 async function urge(run: Run, lastWords: string): Promise<boolean> {
   if (!run.workerRun || (await readPause(run.userId))) return false;
   if (!(await changeObservedRun(run, { lastWords }))) return false;
-  const text = `You've said nothing for half an hour. If you're waiting for GitHub's checks on your pull request, stop waiting and report it now, and say that they weren't over: the queue only merges it once they passed. If you're working on something else, go on. ${NEVER_MAIN}`;
+  const text = `You've been quiet for half an hour. If you're waiting for GitHub's checks, check their status and fix any failures. Keep going with your task. ${WORKER_RULES}`;
   try {
     await writeWorker(run, text);
     return true;
@@ -447,8 +445,8 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
     return;
   }
   try {
-    const never = run.reads ? NEVER : NEVER_MAIN;
-    await deliverAnswer({ ...run, ...going }, request, `${text}\n\n${never}`);
+    const rules = run.reads ? NEVER : WORKER_RULES;
+    await deliverAnswer({ ...run, ...going }, request, `${text}\n\n${rules}`);
   } catch (error) {
     const works = { ...run, ...going };
     if (
@@ -748,9 +746,6 @@ async function fill(userId: string, now: Date): Promise<void> {
   }));
 }
 
-/** What a reader can be while it isn't over. */
-const WITH_A_READER: readonly RunState[] = ["waits", "works", "asks"];
-
 /** One look for one owner. What goes wrong with one run doesn't stop the others. */
 export async function look(userId: string, now: Date): Promise<void> {
   const { projects } = await readSettings(userId);
@@ -775,11 +770,8 @@ export async function look(userId: string, now: Date): Promise<void> {
         await end(listed, unreviewed, now);
         continue;
       }
-      const author = listed.reads && (await findRun(userId, listed.reads));
-      const isReading = WITH_A_READER.includes(listed.state);
-      if (author && (author.state !== "read" || !isReading)) {
-        // Its author doesn't wait for it any more, so it has nothing to say.
-        // Or the version before this one took its "fine" for a task's own, and nothing of a reader's is ever merged.
+      if (listed.reads) {
+        // Retire any active reader from before workers took over merges.
         if (listed.state === "waits") {
           await retireWaitingReader(listed, now);
         } else {
@@ -794,14 +786,7 @@ export async function look(userId: string, now: Date): Promise<void> {
         if (listed.state === "asks") await clearOldUpdate(listed, now);
         continue;
       }
-      const reader = listed.state === "read" && (await lookAtRead(listed, now));
-      if (reader) {
-        await send({ ...reader, state: "waits", userId }, repo, now);
-      }
-      // What a reader found is carried out by now, so a merge doesn't wait for the next look.
-      const read =
-        listed.state === "read" && (await findRun(userId, listed.id));
-      const run = read || listed;
+      const run = listed;
       if (run.state === "works") await lookAtWorker(run, now);
       if (run.state === "asks") await clearOldUpdate(run, now);
       const request = requestOf(run);
@@ -809,11 +794,10 @@ export async function look(userId: string, now: Date): Promise<void> {
       if (run.state === "landing") await lookAtLanding(run, now);
       if (run.state === "merged") await lookAtMain(run, now);
       if (run.state === "reverting") await lookAtRevert(run, now);
-      if (run.state === "merging" && !(await isHeld(userId, run.plan))) {
-        await lookAtMerge(run, now);
+      if (run.state === "read" || run.state === "merging") {
+        await lookAtPull(run, now);
       }
-      // A reader only starts once its author's pull request has been checked.
-      if (run.state !== "waits" || run.reads) continue;
+      if (run.state !== "waits") continue;
       if (run.startedAt) {
         if (!run.routing) {
           // An older reservation may have launched before its reply was lost.
