@@ -270,14 +270,16 @@ type Asks = typeof RUN_ASKS | typeof READ_TWICE;
 const isOfKind = ({ lastWords }: Run, kind: Asks) =>
   lastWords === null || lastWords === kind;
 
-/** Another one each time that something is asked, also when it's the same words again. */
-const versionOfQuestion = ({ id, sealedQuestion }: Run) =>
-  stamp(id, sealedQuestion);
-
-/** Whether an answer is to what the run asks now. One from before it was noted whose words wait was for the words themselves. */
-const isTo = (version: string | undefined, run: Run) =>
-  version === versionOfQuestion(run) ||
-  (run.lastWords === null && version === stamp(run.id, run.question ?? ""));
+/**
+ * Another one each time that something is asked, also when it's the same words
+ * again. A run that waited before it was noted whose words wait keeps the one
+ * that it had, or an answer from then would be to another question.
+ */
+const versionOfQuestion = (run: Run) =>
+  stamp(
+    run.id,
+    run.lastWords === null ? (run.question ?? "") : run.sealedQuestion,
+  );
 
 /** What the last two readers found, the one that's furthest back first. */
 const lastWrongs = async (run: Run) => (await wrongsOf(run)).slice(-MOST_TRIES);
@@ -296,7 +298,7 @@ async function sendAnswer(
   const run = await asking(userId, about);
   // Answered before, or over.
   if (!run?.workerRun) return undefined;
-  if (!isTo(version, run) || !isOfKind(run, kind))
+  if (version !== versionOfQuestion(run) || !isOfKind(run, kind))
     throw changedSince("What it asks");
   if (await readPause(userId)) {
     throw new NotNow(
@@ -325,9 +327,10 @@ async function sendAnswer(
   } catch (error) {
     // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
     if (!(error instanceof NotSure)) {
-      // As it was, and the owner's page still has the same question.
-      const { lastWords } = run;
-      await changeRun(run, ["works"], { state: "asks", lastWords });
+      // As it was, and the owner's page still has the same question. Unless it asked something else meanwhile: then that counts.
+      const { lastWords, sealedQuestion } = run;
+      const before = { state: "asks", lastWords } as const;
+      await changeRun(run, ["works"], before, { sealedQuestion });
       throw error;
     }
   }

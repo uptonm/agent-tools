@@ -3195,10 +3195,47 @@ test("a run that waited before it was noted whose words wait can still be answer
   await expect(app.runAsks.no?.(old, "Yes.")).rejects.toThrow("has changed");
   expect(await app.changeRun(author, ["asks"], before)).toBe(true);
   const [asked] = await waiting(RUN_ASKS);
-  expect((await decisionOf(asked?.id)).shown.title).toContain("waits for your");
+  const { shown } = await decisionOf(asked?.id);
+  expect(shown.title).toContain("waits for your");
+  // One that got stuck can be tried again only while the page shows what was answered.
+  expect(shown.version).toBe(old.version);
   // The owner had answered, and the worker couldn't be written to until now.
   await app.runAsks.no?.(old, "Yes, all of it.");
   expect(written(author.id).at(-1)).toContain("answered:\n\nYes, all of it.");
+});
+
+test("an answer that couldn't be written doesn't undo a later one", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const { id: run } = await runOf(task);
+  const asks = async (words: string) => {
+    ok(await report(REPORT, { run, is: "question", words }));
+    const [asked] = await waiting(RUN_ASKS);
+    return asked?.id;
+  };
+  const first = await asks("Blue or green?");
+  const { write } = pretend.workers;
+  const isWriting = Promise.withResolvers<void>();
+  const breaks = Promise.withResolvers<void>();
+  pretend.workers.write = async () => {
+    pretend.workers.write = write;
+    isWriting.resolve();
+    await breaks.promise;
+    throw new Error("It broke off.");
+  };
+  try {
+    const answered = say(first, "no", "Blue.");
+    await isWriting.promise;
+    // Meanwhile the worker asks something else, and hears the answer to that.
+    expect(await say(await asks("And the fence?"), "no", "Yes.")).toBe("done");
+    breaks.resolve();
+    await answered;
+  } finally {
+    pretend.workers.write = write;
+  }
+  expect(await runOf(task)).toMatchObject({ state: "works", answer: "Yes." });
+  expect(written(run)).toHaveLength(1);
 });
 
 test("what a run waits for and its entry in Approvals change in one step", async () => {

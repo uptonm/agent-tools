@@ -529,6 +529,15 @@ export const requestOf = ({
     ? lastWords.slice(REQUEST.length)
     : undefined;
 
+/** Nothing is asked of a column whose words aren't given. Null is a value here. */
+const isStill = (
+  column: typeof runs.lastWords | typeof runs.encryptedQuestion,
+  words: string | null | undefined,
+) =>
+  words === undefined
+    ? undefined
+    : sql`${column} is not distinct from ${words}::text`;
+
 /** What changes in a run. Its words are sealed here, and null empties them. */
 export type RunChange = Partial<
   Omit<Row, "id" | "userId" | "agentId" | (typeof WORDS)[Words]>
@@ -537,14 +546,14 @@ export type RunChange = Partial<
 /**
  * Changes a run that's still in one of these states, in one step. False, and
  * nothing changed, when it isn't: then somebody else was faster. With
- * `asRead`, it also has to wait for the same thing still: the question and the
- * request that it had when it was read.
+ * `asRead`, it also still has to have what it had when it was read: the
+ * question, the request that it waits for, or both.
  */
 export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
-  asRead?: Pick<Run, "lastWords" | "sealedQuestion">,
+  asRead: Partial<Pick<Run, "lastWords" | "sealedQuestion">> = {},
   within: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
@@ -568,11 +577,8 @@ export async function changeRun(
         eq(runs.userId, userId),
         eq(runs.id, id),
         inArray(runs.state, [...from]),
-        asRead &&
-          and(
-            sql`${runs.lastWords} is not distinct from ${asRead.lastWords}::text`,
-            sql`${runs.encryptedQuestion} is not distinct from ${asRead.sealedQuestion}::text`,
-          ),
+        isStill(runs.lastWords, asRead.lastWords),
+        isStill(runs.encryptedQuestion, asRead.sealedQuestion),
       ),
     )
     .returning({ id: runs.id });
