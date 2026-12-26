@@ -1495,6 +1495,9 @@ test("one more try by itself, then the task is the owner's", async () => {
     second.text.indexOf(LINE),
   );
   expect(second.text.endsWith(forged)).toBe(true);
+  expect(second.text).not.toContain(
+    "Apply the answer only to a request you can see here.",
+  );
   expect(second.text.split(LINE)).toHaveLength(2);
   // A first try gets none of that.
   expect(first.text).not.toContain("An earlier try");
@@ -4175,6 +4178,9 @@ test("a reader hears the owner's answer to the author's own question, and not on
   expect(text).toContain("The owner answered:\nOnly the gate.\n\n");
   expect(text).toEndWith("\n\nOnly the gate, or the fence too?");
   expect(text).not.toContain("Blue");
+  expect(text).not.toContain(
+    "Apply the answer only to a request you can see here.",
+  );
 });
 
 test.each(["reader", "worker"])(
@@ -4229,9 +4235,12 @@ test.each(["reader", "worker"])(
     expect(next.text).toContain(request);
     expect(next.text).toContain(lastMessage);
     expect(next.text).toContain("original context was left out");
-    expect(next.text).toContain(
+    const guidance = next.text.indexOf(
       "Apply the answer only to a request you can see here.",
     );
+    const untrusted = next.text.indexOf("Everything below this line is ");
+    expect(guidance).toBeGreaterThanOrEqual(0);
+    expect(untrusted).toBeGreaterThan(guidance);
   },
 );
 

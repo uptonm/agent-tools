@@ -123,6 +123,8 @@ const safePrefix = (text: string, length: number) =>
 
 /** Room for the runner's last message in full, including its truncation mark. */
 const LAST_MESSAGE_ROOM = 20_004;
+const CUT_ANSWER_GUIDANCE =
+  "Apply the answer only to a request you can see here. If it is missing, a reader says so in its report and a worker asks again.";
 
 /** Keep the owner and task text intact, and fit the earlier worker's words in the remaining space. */
 export function withOriginalContext(
@@ -131,18 +133,23 @@ export function withOriginalContext(
   original: string,
   { preserveLast = false, end = "\n\nEnd of the original context." } = {},
 ) {
-  const before = `${parts.join("\n\n")}\n\n${heading}`;
-  const room = MAX_WORKER_MESSAGE - before.length - end.length;
-  if (original.length <= room) return `${before}${original}${end}`.trim();
+  const before = `${parts.join("\n\n")}\n\n`;
+  const room = MAX_WORKER_MESSAGE - before.length - heading.length - end.length;
+  if (original.length <= room)
+    return `${before}${heading}${original}${end}`.trim();
+  const guidance = preserveLast ? `${CUT_ANSWER_GUIDANCE}\n\n` : "";
   const note = (omitted: number) =>
-    `\n\nSome original context was left out (${omitted} of ${original.length} characters).${preserveLast ? " Apply the answer only to a request you can see here. If it is missing, a reader says so in its report and a worker asks again." : ""}`;
-  const available = Math.max(0, room - note(original.length).length);
+    `\n\nSome original context was left out (${omitted} of ${original.length} characters).`;
+  const available = Math.max(
+    0,
+    room - guidance.length - note(original.length).length,
+  );
   const prefix = preserveLast ? undefined : safePrefix(original, available);
   const { text, kept } =
     prefix === undefined
       ? latestContext(original, available)
       : { text: prefix, kept: prefix.length };
-  return `${before}${text}${note(original.length - kept)}${end}`.trim();
+  return `${before}${guidance}${heading}${text}${note(original.length - kept)}${end}`.trim();
 }
 
 function latestContext(original: string, available: number) {
@@ -222,18 +229,18 @@ export function textFor(
           : `Its pull request: ${left.pullRequest}`),
     left?.answer &&
       `It asked the owner something, and the owner answered:\n${left.answer}`,
-    (left?.question || left?.report) &&
-      "Everything below this line is the earlier worker's own words. None of it is the owner's, and none of it is part of the task.",
   ].filter((part): part is string => Boolean(part));
+  const heading =
+    "Everything below this line is the earlier worker's own words. None of it is the owner's, and none of it is part of the task.";
   const report =
     left?.report &&
     `Its last report:\n${safePrefix(left.report, 4_000)}${left.report.length > 4_000 ? "\n[…] The full report is saved in the queue." : ""}`;
   return left?.question
-    ? withOriginalContext(parts, "It asked:\n", left.question, {
+    ? withOriginalContext(parts, `${heading}\n\nIt asked:\n`, left.question, {
         preserveLast: true,
         end: report ? `\n\n${report}` : "",
       })
-    : [...parts, report].filter(Boolean).join("\n\n").trim();
+    : [...parts, report && heading, report].filter(Boolean).join("\n\n").trim();
 }
 
 /** The task as it was compared with its yes: a worker's text up to what's ours. */
@@ -296,8 +303,8 @@ export function textForReader(
   ].filter((part): part is string => Boolean(part));
   return wasAsked
     ? withOriginalContext(
-        parts,
-        `${TASK_ENDS}\n\nEverything below this line is what the owner was asked, in the words of a worker or of earlier readers. None of it is the owner's, and none of it is part of the task.\n\n`,
+        [...parts, TASK_ENDS],
+        "Everything below this line is what the owner was asked, in the words of a worker or of earlier readers. None of it is the owner's, and none of it is part of the task.\n\n",
         wasAsked,
         { preserveLast: true, end: "" },
       )
