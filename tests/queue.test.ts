@@ -6788,6 +6788,10 @@ test("one drain call follows more live threads than the connection pool to verif
     { length: 12 },
     (_, index): FakeThread => ({
       id: `busy-${index}`,
+      // A worker that woke to fix a failed check is still watching its PR.
+      pullRequests: [
+        { repository: PICKED.repo, number: index + 1, watching: true },
+      ],
       title: `Work ${index}`,
       environment: input.environment,
       project: PROJECT,
@@ -6830,6 +6834,7 @@ test("one drain call follows more live threads than the connection pool to verif
     await settle();
     const [done] = await drainActivity(OWNER);
     expect(done && progressOf(done).zero).toBe(true);
+    expect(done?.report?.monitors).toHaveLength(12);
     expect(done?.report?.threads.map((thread) => thread.branch).sort()).toEqual(
       live.map((thread) => thread.id).sort(),
     );

@@ -121,7 +121,6 @@ export async function lookAtCheckpoint(
   } else if (
     current.state === "works" &&
     !current.waitsInBackground &&
-    !current.isWatching &&
     !checkpointAskedAt &&
     workers.steer
   ) {

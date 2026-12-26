@@ -89,12 +89,9 @@ export async function inventory(client: T3CodeClient, environment: string) {
       ? "Waiting for you"
       : thread.blockedOnThreadWait
         ? "Waiting for another thread"
-        : watches.length
-          ? "Waiting for a pull request"
-          : thread.status === "waiting" ||
-              background.some((task) => task.awaited)
-            ? "Waiting for background work"
-            : undefined;
+        : thread.status === "waiting" || background.some((task) => task.awaited)
+          ? "Waiting for background work"
+          : undefined;
     return {
       id: thread.threadId,
       name: thread.title,
@@ -104,6 +101,7 @@ export async function inventory(client: T3CodeClient, environment: string) {
         thread.status,
       ),
       waiting,
+      watching: watches.length > 0,
       monitors,
       readOnly: !!thread.readOnly,
     };

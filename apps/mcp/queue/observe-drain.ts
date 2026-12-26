@@ -74,6 +74,11 @@ async function observeThread(
   if (run && !["works", "checkpoint"].includes(run.state))
     return wait("Waiting for review or merge");
   if (thread.waiting && !run?.checkpointedAt) return wait(thread.waiting);
+  // A PR watch survives waking up to fix a check. It doesn't make a live
+  // turn idle, or stand in for a checkpoint once we've asked for one.
+  const awaitingReceipt = run?.checkpointAskedAt || previous?.turn;
+  if (thread.watching && !thread.running && !awaitingReceipt)
+    return wait("Waiting for a pull request");
   if (
     previous?.state === "checkpoint" &&
     !thread.running &&
@@ -86,7 +91,8 @@ async function observeThread(
     const current = await workers.look(workerRun);
     if (current.state === "asks") return wait("Waiting for you");
     if (!run?.checkpointedAt) {
-      if (current.isWatching) return wait("Waiting for a pull request");
+      if (current.isWatching && current.state !== "works" && !awaitingReceipt)
+        return wait("Waiting for a pull request");
       if (current.waitsInBackground) return wait("Waiting for background work");
     }
     const stopped = current.state === "done" || current.state === "stopped";
@@ -195,6 +201,7 @@ export async function observeDrain(drain: Drain, drains: Drains) {
     return (
       run ||
       thread.running ||
+      thread.watching ||
       thread.waiting ||
       (before && (before.state !== "waiting" || before.turn))
     );
