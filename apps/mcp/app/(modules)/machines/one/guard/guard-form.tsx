@@ -2,10 +2,11 @@
 
 import { Button, InlineAlert } from "@agent-tools/design-kit";
 import { type ReactNode, useState } from "react";
-import type { Preset } from "../../../../../db/presets";
 import { ActionBar } from "../../../../../design/action-bar";
 import { Page } from "../../../../../design/page";
 import { SubmitButton } from "../../../../../design/submit-button";
+import type { ShownPreset } from "../../../agents/api-preset";
+import { ApiPresetRows } from "../../../agents/api-preset-rows";
 import {
   ChoosePermissions,
   PermissionInputs,
@@ -13,6 +14,7 @@ import {
 } from "../../../agents/choose-permissions";
 import { Legend, type PermissionItem } from "../../../agents/permission-rows";
 import { PresetCards } from "../../../agents/preset-cards";
+import { PresetInputs } from "../../../agents/preset-inputs";
 import { Section, Sections } from "../../../agents/sections";
 import { guard } from "./actions";
 
@@ -38,7 +40,7 @@ export function GuardForm({
   /** The machine's page. */
   back: string;
   items: readonly PermissionItem[];
-  presets: readonly Preset[];
+  presets: readonly ShownPreset[];
   about: ReactNode;
 }) {
   const [presetId, setPresetId] = useState<string>();
@@ -82,6 +84,7 @@ export function GuardForm({
                 whyNew={`Newer than ${preset?.name}, so it's off`}
               />
             </Section>
+            {preset && <ApiPresetRows lines={preset.api.lines} />}
           </Sections>
         )}
       </Page>
@@ -110,7 +113,12 @@ export function GuardForm({
             <input key={id} type="hidden" name="machine" value={id} />
           ))}
           <input type="hidden" name="joins" value={joins ?? ""} />
-          {!joins && <PermissionInputs chosen={chosen} />}
+          {!joins && (
+            <>
+              <PresetInputs preset={preset} />
+              <PermissionInputs chosen={chosen} />
+            </>
+          )}
           <SubmitButton size="lg" variant="primary" working="Saving…">
             Count as Unnamed
           </SubmitButton>

@@ -7,6 +7,7 @@ import {
   type Tool,
 } from "@agent-tools/internal";
 import { type Toolbox, toolboxes } from "../toolboxes";
+import { apiServiceOf } from "./machine-tools";
 import { type Columns, OFF, type Permissions, settingOf } from "./permissions";
 
 /**
@@ -71,8 +72,8 @@ export const levelOfPart = (
   permissions: Permissions,
 ): Level =>
   highest(
-    tools,
-    (tool) => settingOf(permissions, id, columnOf(tool), tool.name),
+    tools.filter((tool) => !tool.startsOff && !tool.fromApi),
+    (tool) => settingOf(permissions, id, columnOf(tool), tool),
     (level, tool) => {
       const gave = GAVE[level][columnOf(tool)];
       const asked = tool.careful && !RAN_ON_ALLOW.includes(tool.name);
@@ -88,8 +89,8 @@ export const levelWithoutParts = (
   lowest(
     ...partsOf(toolbox).map(({ id, tools }) =>
       highest(
-        tools,
-        (tool) => settingOf(permissions, id, columnOf(tool), tool.name),
+        tools.filter((tool) => !tool.startsOff && !tool.fromApi),
+        (tool) => settingOf(permissions, id, columnOf(tool), tool),
         (level, tool) => GAVE[level][columnOf(tool)],
       ),
     ),
@@ -101,9 +102,10 @@ export const levelWithoutParts = (
  */
 export function lowerTo(
   levels: ReadonlyMap<PartId, Level>,
-  { columns, tools }: Permissions,
+  permissions: Permissions,
 ): Permissions {
-  if (levels.size === 0) return { columns, tools };
+  if (levels.size === 0) return permissions;
+  const { columns, tools } = permissions;
   const most = (part: PartId) => GAVE[levels.get(part) ?? "allow"];
   const places = new Map(
     toolboxes
@@ -113,6 +115,7 @@ export function lowerTo(
       ),
   );
   return {
+    ...permissions,
     columns: new Map(
       [...columns].map(([part, { reads, writes }]) => [
         part,
@@ -125,7 +128,9 @@ export function lowerTo(
     tools: new Map(
       [...tools].map(([name, setting]) => [
         name,
-        lower(setting, places.get(name) ?? "off"),
+        apiServiceOf(name)
+          ? setting
+          : lower(setting, places.get(name) ?? "off"),
       ]),
     ),
   };

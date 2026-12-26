@@ -151,6 +151,7 @@ export {
 export { seal, unseal } from "./seal";
 export { soundTypeOf } from "./sound-type";
 export {
+  type ApiToolAccess,
   defineTool,
   type PreviewedTool,
   type Tool,

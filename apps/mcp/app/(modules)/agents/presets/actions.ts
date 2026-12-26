@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { change, NOTHING } from "../../../../access/permissions";
 import { requireOwner } from "../../../../auth/clerk";
+import { offeredConnectors } from "../../../../calls/offered";
 import {
   addFirstPresets,
   addPreset,
@@ -12,6 +13,7 @@ import {
   deletePreset,
   findPreset,
 } from "../../../../db/presets";
+import { apiPresetOf, PRESET_CHANGED } from "../api-preset";
 import { readChanges } from "../permissions";
 import { NAME_TAKEN, readAbout } from "./words";
 
@@ -34,8 +36,22 @@ export async function savePreset(
   if (typeof about === "string") return about;
   const before = id ? await findPreset(userId, id) : undefined;
   if (id && !before) return "This preset is gone. Somebody deleted it.";
-  // What this server doesn't offer isn't on the page, and stays as it was.
-  const permissions = change(before?.permissions ?? NOTHING, ...changes);
+  // On an edit the form leaves existing API settings as they were.
+  let base = before?.permissions ?? NOTHING;
+  if (!id && form.has("presetId")) {
+    const start = await findPreset(
+      userId,
+      z.uuid().parse(form.get("presetId")),
+    );
+    if (!start) return PRESET_CHANGED;
+    const api = await apiPresetOf(
+      await offeredConnectors(userId),
+      start.permissions,
+    );
+    if (api.snapshot !== form.get("presetApi")) return PRESET_CHANGED;
+    base = api.permissions;
+  }
+  const permissions = change(base, ...changes);
   const preset = { ...about, permissions };
   const saved = await (id
     ? changePreset(userId, id, preset)

@@ -1,6 +1,12 @@
 "use client";
 
-import { Badge, Card, Icon, SearchField } from "@agent-tools/design-kit";
+import {
+  Badge,
+  Card,
+  Icon,
+  SearchField,
+  TextLink,
+} from "@agent-tools/design-kit";
 import type {
   Column,
   Connector,
@@ -25,6 +31,7 @@ import { COLUMNS, columnsWith, SETTINGS, turnOff } from "./permission-words";
 
 export interface ToolItem {
   readonly name: string;
+  readonly startsOff?: true | undefined;
   /** Its name as a person says it. */
   readonly title: string;
   readonly column: Column;
@@ -44,6 +51,13 @@ export interface PermissionItem extends Pick<Part, "id" | "label"> {
   /** What to know about it before choosing. */
   readonly notes: readonly string[];
   readonly tools: readonly ToolItem[];
+  readonly api?: {
+    readonly href: string;
+    readonly tools: number;
+    readonly groups: number;
+    readonly on: number;
+    readonly pending: number;
+  };
 }
 
 /** How a page sets something: at once, or together with the rest of a form. */
@@ -54,6 +68,9 @@ export interface Controls {
     label: string;
     chosen: Setting;
   }) => ReactNode;
+  readonly enableNew: (
+    tools: readonly { tool: string; setting: Setting }[],
+  ) => ReactNode;
   /** A button that sets all of these tools. Without a setting, they follow their column again. */
   readonly buttonFor: (what: {
     tools: readonly string[];
@@ -162,13 +179,16 @@ export function PermissionRow({
   /** Where the row is open from the start, for a browser without scripts. */
   hrefToOpen?: string;
 }) {
-  const { id, service, icon, label, notes, tools } = item;
+  const { id, service, icon, label, notes, tools, api } = item;
   const listId = useId();
   const [isOpen, setIsOpen] = useState(startsOpen);
   const columns = permissions.columns.get(id) ?? OFF;
   const { custom, stillOn } = customIn(item, permissions);
   const others = custom.length - stillOn.length;
   const shown = columnsWith(tools);
+  const newTools = tools.filter(
+    ({ name, startsOff }) => startsOff && !permissions.tools.has(name),
+  );
   const about = [...(whyNew ? [whyNew] : []), ...notes].join(". ");
   const arrow = {
     className: `ls-reset ${styles.arrow}`,
@@ -188,6 +208,20 @@ export function PermissionRow({
             {title ?? label}
             {whyNew && <Badge tone="info">New</Badge>}
           </div>
+          {api && api.on > 0 && (
+            <Badge tone="info">
+              API: {api.on} {api.on === 1 ? "group" : "groups"}{" "}
+              {columns.reads === "off" && columns.writes === "off"
+                ? "still on"
+                : "on"}
+            </Badge>
+          )}
+          {api && api.pending > 0 && (
+            <Badge tone="warning">{api.pending} new, off</Badge>
+          )}
+          {newTools.length > 0 && (
+            <Badge tone="warning">{newTools.length} new, off</Badge>
+          )}
           {stillOn.length > 0 && (
             <Badge tone="warning">{`${stillOn.length} still on`}</Badge>
           )}
@@ -232,7 +266,23 @@ export function PermissionRow({
       </div>
       {isOpen && (
         <div id={listId}>
+          {newTools.length > 0 &&
+            controls.enableNew(
+              newTools.map(({ name, column }) => ({
+                tool: name,
+                setting: columns[column],
+              })),
+            )}
           <Tools {...{ item, permissions, controls, chosen }} />
+          {api && (
+            <div className={styles.tools}>
+              <TextLink href={api.href}>
+                From the API: {api.tools} more in {api.groups}{" "}
+                {api.groups === 1 ? "group" : "groups"}.
+                {api.on === 0 ? " All off." : ""}
+              </TextLink>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -264,10 +314,16 @@ function Tools({
     tools.some(
       (tool) =>
         tool.column === column &&
-        settings.includes(settingOf(permissions, id, column, tool.name)),
+        settings.includes(settingOf(permissions, id, column, tool)),
     );
   const isKeptOut =
-    isSet("writes", "ask", "allow") && isSet("reads", "off", "ask");
+    isSet("writes", "ask", "allow") &&
+    tools.some(
+      (tool) =>
+        tool.column === "reads" &&
+        (!tool.startsOff || permissions.tools.has(tool.name)) &&
+        settingOf(permissions, id, "reads", tool) !== "allow",
+    );
   return (
     <div className={styles.tools}>
       {isKeptOut && (
@@ -320,7 +376,7 @@ function Tools({
                 <ToolRow
                   key={tool.name}
                   {...{ tool, controls }}
-                  setting={settingOf(permissions, id, column, tool.name)}
+                  setting={settingOf(permissions, id, column, tool)}
                   isCustom={permissions.tools.has(tool.name)}
                   isChosen={tool.name === chosen}
                 />

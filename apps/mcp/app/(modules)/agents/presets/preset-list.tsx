@@ -9,6 +9,7 @@ import {
 import { OFF } from "../../../../access/permissions";
 import type { Preset } from "../../../../db/presets";
 import { SubmitButton } from "../../../../design/submit-button";
+import { hasApiSettings } from "../api-preset";
 import { customIn } from "../differences";
 import type { PermissionItem } from "../permission-rows";
 import { COLUMNS, columnsWith, SETTINGS } from "../permission-words";
@@ -38,7 +39,11 @@ function describe(
     return `${name} ${counts.join(", ") || "Off"}`;
   });
   const custom = items.flatMap((item) => customIn(item, permissions).custom);
-  return custom.length > 0 ? [...columns, `${custom.length} custom`] : columns;
+  return [
+    ...columns,
+    ...(custom.length > 0 ? [`${custom.length} custom`] : []),
+    ...(hasApiSettings(permissions) ? ["API settings"] : []),
+  ];
 }
 
 const NewPreset = ({ size }: { size?: "sm" }) => (

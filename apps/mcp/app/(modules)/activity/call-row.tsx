@@ -4,14 +4,13 @@ import {
   ListRow,
   StatusIndicator,
 } from "@agent-tools/design-kit";
-import { findToolIn } from "../../../calls/run-tool";
+import { findShownTool } from "../../../calls/run-tool";
 import { type listCalls, NO_END } from "../../../db/activity";
 import type { Via } from "../../../db/schema/activity";
 import type { ApprovalStatus } from "../../../db/schema/approvals";
 import { ago, durationOf } from "../../../server/time";
 import { ToolboxTile } from "../../../services/toolbox-tile";
 import { deedOf, wordsOf } from "../../../services/words";
-import { toolboxes } from "../../../toolboxes";
 import { AgentPlace } from "../../agent-place";
 import { Name, Untrusted } from "../../untrusted";
 import styles from "./call-row.module.css";
@@ -56,17 +55,19 @@ const describeInput = (input: unknown): string =>
     .join(", ");
 
 /** Who did what, which way it came in, and how it went. */
-export function CallRow({ call }: { call: Call }) {
+export async function CallRow({ call }: { call: Call }) {
   const { via, approvalId, approval, createdAt, errorCode, errorMessage } =
     call;
   const asked = errorCode === "approval_required" ? approval : null;
   const failure = asked ? null : errorMessage;
   const isUnfinished = errorCode === "unfinished";
-  const { toolbox, tool } = findToolIn(toolboxes, call.tool) ?? {};
+  const { toolbox, tool } = (await findShownTool(call.tool)) ?? {};
   // Which one was read says little, and which one was changed says it all.
   const given = tool && tool.effect !== "read" ? describeInput(call.input) : "";
   const deed = toolbox
-    ? deedOf(toolbox.service, call.tool)
+    ? tool?.fromApi
+      ? { verb: "call", past: "called", what: tool.title }
+      : deedOf(toolbox.service, call.tool)
     : { verb: "call", past: "called", what: "an unknown tool" };
   return (
     <ListRow

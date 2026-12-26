@@ -1,5 +1,5 @@
 {
-  "id": "a8ddcda8-c925-4cf5-85b5-0dca68f775c8",
+  "id": "6352be43-8b17-4321-92bf-9dcd915ed25f",
   "prevId": "ce9bba6d-b158-4359-af7b-4ea5b02145ce",
   "version": "7",
   "dialect": "postgresql",
@@ -323,6 +323,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "since": {
+          "name": "since",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -1895,12 +1901,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "routing": {
-          "name": "routing",
-          "type": "json",
-          "primaryKey": false,
-          "notNull": false
-        },
         "worker_run": {
           "name": "worker_run",
           "type": "text",
@@ -2109,12 +2109,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "labels": {
-          "name": "labels",
-          "type": "json",
-          "primaryKey": false,
-          "notNull": false
         },
         "plan": {
           "name": "plan",

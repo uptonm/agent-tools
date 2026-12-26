@@ -10,7 +10,7 @@ import { appFields } from "./connect";
 const ISSUER = "https://accounts.spotify.com";
 
 /** What the tools need, and nothing more. The catalog itself is public. */
-const SCOPES = [
+export const SCOPES = [
   "playlist-read-private",
   "playlist-read-collaborative",
   "playlist-modify-private",

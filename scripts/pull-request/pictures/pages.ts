@@ -180,6 +180,16 @@ export const PAGES: readonly PagePlan[] = [
   { name: "Agents", path: "/agents", state: "in use" },
   { name: "One agent", path: `/agents/${ASSISTANT}`, state: "in use" },
   {
+    name: "Spotify API tools",
+    path: `/agents/${ASSISTANT}/api/spotify`,
+    state: "in use",
+  },
+  {
+    name: "A Spotify API group",
+    path: `/agents/${ASSISTANT}/api/spotify?group=spotify/playlists`,
+    state: "in use",
+  },
+  {
     name: "One agent, for code",
     path: `/agents/${CODER}`,
     state: "in use",
@@ -187,6 +197,11 @@ export const PAGES: readonly PagePlan[] = [
   {
     name: "Letting an agent in",
     path: `/agents/${NEWCOMER}`,
+    state: "in use",
+  },
+  {
+    name: "A preset changed before Allow",
+    path: `/agents/${NEWCOMER}?problem=preset`,
     state: "in use",
   },
   {
@@ -213,6 +228,16 @@ export const PAGES: readonly PagePlan[] = [
   { name: "A new preset", path: "/agents/presets/new", state: "in use" },
   { name: "Approvals", path: "/approvals", state: "in use" },
   { name: "A request that waits", path: request("waiting"), state: "in use" },
+  {
+    name: "A Spotify API request that waits",
+    path: async (database) => {
+      const { rows } = await database.query(
+        "select id from approvals where status = 'waiting' and tool like 'spotify_api_%' order by created_at desc limit 1",
+      );
+      return rows[0] && `/approvals/${rows[0].id}`;
+    },
+    state: "in use",
+  },
   { name: "A request that's done", path: request("done"), state: "in use" },
   { name: "Tasks", path: "/tasks", state: "in use" },
   {

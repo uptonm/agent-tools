@@ -1,0 +1,14 @@
+{
+  "name": "@agent-tools/api-tools",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./tool.ts",
+    "./generate": "./generate.ts",
+    "./answer": "./answer.ts"
+  },
+  "dependencies": {
+    "@agent-tools/internal": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

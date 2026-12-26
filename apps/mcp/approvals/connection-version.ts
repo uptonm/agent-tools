@@ -10,6 +10,7 @@ import { listSavedFields } from "../db/key-store";
 export async function connectionVersion(
   userId: string,
   service: Service | OwnPart,
+  apiVersion?: number,
 ): Promise<string> {
   const [connected, saved] = await Promise.all([
     listConnections(userId),
@@ -20,5 +21,9 @@ export async function connectionVersion(
     .map(({ field, updatedAt }) => `${field} ${updatedAt.toISOString()}`)
     .sort();
   const connections = new Map<string, unknown>(connected);
-  return JSON.stringify([connections.get(service) ?? null, ...settings]);
+  return JSON.stringify([
+    connections.get(service) ?? null,
+    ...settings,
+    ...(apiVersion === undefined ? [] : [apiVersion]),
+  ]);
 }

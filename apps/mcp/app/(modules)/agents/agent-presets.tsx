@@ -1,19 +1,27 @@
 "use client";
 
-import { AppIconTile, Button, Icon, ListRow } from "@agent-tools/design-kit";
+import {
+  AppIconTile,
+  Button,
+  Icon,
+  InlineAlert,
+  ListRow,
+} from "@agent-tools/design-kit";
 import { useState } from "react";
 import type { Permissions } from "../../../access/permissions";
-import type { Preset } from "../../../db/presets";
 import { TextField } from "../../../design/field";
 import { Over } from "../../../design/over";
 import { SubmitButton } from "../../../design/submit-button";
 import { ServiceTile } from "../../../services/service-tile";
 import { saveAsPreset, startOver } from "./actions";
 import styles from "./agent-presets.module.css";
+import type { ApiPreset, ShownPreset } from "./api-preset";
+import { ApiPresetRows } from "./api-preset-rows";
 import { differencesIn } from "./differences";
 import type { PermissionItem } from "./permission-rows";
 import { changedTitle, labelOf } from "./permission-words";
 import { PresetCards } from "./preset-cards";
+import { PresetInputs } from "./preset-inputs";
 import { MOST_IN_ABOUT, MOST_IN_NAME } from "./presets/words";
 
 /** Keeps what an agent may do now, for the next one. */
@@ -101,14 +109,17 @@ export function StartOver({
   permissions,
   items,
   presets,
+  apiBefore,
 }: {
   agentId: string;
   permissions: Permissions;
   items: readonly PermissionItem[];
-  presets: readonly Preset[];
+  presets: readonly ShownPreset[];
+  apiBefore: ApiPreset;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [presetId, setPresetId] = useState<string>();
+  const [problem, setProblem] = useState<string>();
   const preset = presets.find(({ id }) => id === presetId) ?? presets[0];
   if (!preset) return null;
   const changes = items
@@ -117,10 +128,16 @@ export function StartOver({
       ...differencesIn(item, permissions, preset.permissions),
     }))
     .filter(({ columns, tools }) => columns.length > 0 || tools > 0);
-  const close = () => setIsOpen(false);
+  const apiChanged = apiBefore.snapshot !== preset.api.snapshot;
+  const close = () => {
+    setIsOpen(false);
+    setProblem(undefined);
+  };
   async function start(form: FormData) {
     // One that's gone isn't among the cards any more. The owner picks another.
-    if (await startOver(form)) close();
+    const result = await startOver(form);
+    if (result === true) close();
+    setProblem(typeof result === "string" ? result : undefined);
   }
   return (
     <>
@@ -137,7 +154,7 @@ export function StartOver({
       {isOpen && (
         <form action={start}>
           <input type="hidden" name="id" value={agentId} />
-          <input type="hidden" name="presetId" value={preset.id} />
+          <PresetInputs preset={preset} />
           <Over
             title="Start over from a preset"
             description="It replaces all the settings that this agent has now."
@@ -157,14 +174,21 @@ export function StartOver({
               label="Preset"
               presets={presets}
               chosen={preset.id}
-              onChoose={setPresetId}
+              onChoose={(id) => {
+                setPresetId(id);
+                setProblem(undefined);
+              }}
             />
             <div className={styles.changes}>
-              <p className={styles.title}>
-                {changes.length === 0
-                  ? "Nothing changes: it has these settings already"
-                  : changedTitle(changes)}
-              </p>
+              {problem && <InlineAlert tone="danger">{problem}</InlineAlert>}
+              {changes.length > 0 && (
+                <p className={styles.title}>{changedTitle(changes)}</p>
+              )}
+              {changes.length === 0 && !apiChanged && (
+                <p className={styles.title}>
+                  Nothing changes: it has these settings already
+                </p>
+              )}
               <ul>
                 {changes.map(({ id, service, icon, label, columns, tools }) => (
                   <li key={id}>
@@ -189,7 +213,14 @@ export function StartOver({
                   </li>
                 ))}
               </ul>
-              {changes.length > 0 && (
+              {apiChanged && (
+                <p className={styles.title}>API settings change</p>
+              )}
+              <ApiPresetRows
+                lines={preset.api.lines}
+                before={apiBefore.lines}
+              />
+              {(changes.length > 0 || apiChanged) && (
                 <p className="ls-help">
                   Requests it may no longer make are cancelled.
                 </p>

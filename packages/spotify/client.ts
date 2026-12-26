@@ -4,6 +4,7 @@ import {
   type Tokens,
   type ToolError,
 } from "@agent-tools/internal";
+import type { ApiReply, ApiRequest } from "@agent-tools/internal/api";
 import { z } from "zod";
 import { explain, Forbidden, signInEnded } from "./refusals";
 
@@ -11,6 +12,30 @@ const API = "https://api.spotify.com/v1";
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
 /** From https://accounts.spotify.com/.well-known/oauth-authorization-server */
 const REVOKE_URL = "https://accounts.spotify.com/oauth2/revoke/v1";
+
+/** A finished request from the hosted API runner. Never follows a redirect. */
+export async function sendApiRequest(
+  request: ApiRequest,
+  token: string,
+): Promise<ApiReply> {
+  const address = new URL(`${API}${request.path}`);
+  address.search = request.query.toString();
+  const response = await fetch(address, {
+    method: request.method,
+    headers: {
+      ...request.headers,
+      authorization: `Bearer ${token}`,
+      ...(request.media &&
+        request.body !== undefined && { "content-type": request.media }),
+    },
+    ...(request.body !== undefined && { body: request.body }),
+    redirect: "manual",
+    signal: AbortSignal.timeout(
+      request.method === "GET" || request.method === "HEAD" ? 15_000 : 30_000,
+    ),
+  });
+  return { response, secrets: [token] };
+}
 
 const tokenRefusalSchema = z.object({ error: z.string() });
 
