@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
-import { registerOverflow } from "../../../db/cordons";
+import { pairPowerHelper, registerOverflow } from "../../../db/cordons";
 import { revokeMachine } from "../../../db/machines";
 import { saySeparate, takeBackSeparate } from "../../../db/separate";
 import {
@@ -13,7 +13,10 @@ import {
   environmentId,
   machineName,
 } from "../../../machines/cordon";
-import { workerMachines } from "../../../machines/worker-machines";
+import {
+  verifyWorkerMachine,
+  workerMachines,
+} from "../../../machines/worker-machines";
 import { lookSoon } from "../../../queue/look";
 import { disconnect as disconnectFor, endUnnamed } from "../agents/disconnect";
 import { LONGEST_NAME, listOnMachines, pageOf } from "./on-machines";
@@ -87,7 +90,19 @@ export async function registerWorkerMachine(form: FormData) {
       !machine.primary && machine.id === environment && machine.canStart,
   );
   if (!primary || !linked) redirect("/machines");
-  await registerOverflow(userId, primary, linked, capacity);
+  const verified = await verifyWorkerMachine(userId, linked.id);
+  await registerOverflow(userId, primary, verified, capacity);
+  lookSoon(userId);
+  show();
+}
+
+export async function savePowerHelper(form: FormData) {
+  const userId = await requireOwner();
+  const environment = environmentId.parse(form.get("environment"));
+  const tokenHash = z
+    .union([z.string().regex(/^[0-9a-f]{64}$/), z.literal("")])
+    .parse(form.get("pairing"));
+  await pairPowerHelper(userId, environment, tokenHash || null);
   lookSoon(userId);
   show();
 }

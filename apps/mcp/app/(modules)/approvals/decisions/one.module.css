@@ -56,3 +56,15 @@
   font: inherit;
   cursor: pointer;
 }
+
+.model {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.model > :last-child {
+  min-width: 0;
+}

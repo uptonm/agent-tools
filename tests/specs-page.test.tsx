@@ -1088,8 +1088,9 @@ test("a suggested change shows only what goes and what comes", async () => {
     nightly.replace("7", "30"),
   );
   const text = read(html);
-  expect(text).toContain("|Suggestions|");
+  expect(text).toContain("|Waiting for you|1|");
   expect(text).toContain("|Change Backups in octo/basement|");
+  expect(text).toContain("|Suggestion|");
   expect(text).toContain("|Why it asks|Reason Muse.|");
   expect(text).toContain("|How long copies are kept|−|Goes:|The nightly copy");
   expect(text).toContain("|Comes:|The nightly copy is kept for **|30|days**.|");

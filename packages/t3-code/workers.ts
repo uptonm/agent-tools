@@ -63,6 +63,18 @@ export async function t3CodeMachines(context: ToolContext) {
   ];
 }
 
+/** Verify a linked destination's own platform before registering it. */
+export async function t3CodeWorkerMachine(
+  context: ToolContext,
+  environment: string,
+) {
+  const client = await connect(context);
+  const machine = await readMachine(atEnvironment(client, environment));
+  if (machine.id !== environment)
+    throw new ToolError("upstream", "T3 Code could not verify this machine.");
+  return machine;
+}
+
 /**
  * T3 Code behind the site's line to whatever runs workers, which is `Workers`
  * in apps/mcp/workers. A worker is a thread here. What only T3 Code has, such

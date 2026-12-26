@@ -60,7 +60,23 @@ Before undocking, closing the lid or taking a worker laptop away, open **Machine
 
 Wait for **Drained** before disconnecting. After five minutes, a drain with active work shows **Drain timed out** and the tasks still filling its places. The machine remains cordoned and the drain never force-stops a worker. When the machine is back online, press **Uncordon machine**. Checkpointed work resumes in its own thread when the machine has a free place. A proxy can use `machines_drain_machine` if the owner enables it. It starts Off.
 
-If the machine goes offline before a checkpoint, the queue stops sending new work there and keeps unresolved work on its original machine. It cannot save changes from a sleeping laptop. Automatic power and sleep detection requires a separate owner-approved integration. Drain covers queue workers. A machine's other T3 Code threads and PR watches still need to be checked before taking it offline.
+If the machine goes offline before a checkpoint, the queue stops sending new work there and keeps unresolved work on its original machine. It cannot save changes from a sleeping laptop. Drain covers queue workers. A machine's other T3 Code threads and PR watches still need to be checked before taking it offline.
+
+### MacBook power helper
+
+A registered MacBook takes new work while its helper reports that it is awake, plugged in, open and below serious thermal pressure. Unplugging, closing the lid, sleep and thermal pressure ask active queue workers to save a checkpoint when the report reaches Agent Tools. A closed or sleeping MacBook can lose its connection before it reports. The signal expires after 45 seconds, which blocks new starts and leaves running work alone. For a planned departure, use **Drain machine** and wait for **Drained** before disconnecting.
+
+When the MacBook is ready and reports again, the queue fills free places at its usual rate. It keeps any manual cordon until you clear it. The helper sends one boolean and uses a sign-in that can only report for its paired machine. The server keeps the current signal or expiring lease in an unlogged table, with no history of power changes, sleep times or usage.
+
+After the worker access check and registration, run this on the MacBook from the Agent Tools checkout, as your normal macOS user with Apple's command line tools installed.
+
+```sh
+bash scripts/worker-power/install.sh https://tools.uptonm.dev
+```
+
+The helper prints a pairing code. In **Machines**, open the MacBook, enter that code under **Power helper**, and press **Pair power helper**. If you registered the MacBook before the helper was available, save its capacity again to show the pairing form. The code identifies the helper without showing its sign-in. Only the owner pairs it.
+
+To remove the helper, run `bash scripts/worker-power/uninstall.sh` on the MacBook. Select **Sign out helper** on Machines to end its sign-in. The MacBook then waits for a new helper before it can take queue work.
 
 ## What can take T3 Code's place
 

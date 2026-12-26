@@ -22,6 +22,8 @@ export const SIGN_INS = [
   "allowed",
   /** An agent that the owner removed, or a machine that they signed out. It's the same as no sign-in, so this column can only say "out". */
   "removed",
+  /** A helper that reports whether one registered queue machine is available. */
+  "workerPower",
 ] as const;
 export type SignIn = (typeof SIGN_INS)[number];
 
@@ -51,9 +53,17 @@ const row = <
   paused: Paused,
   allowed: Allowed,
   removed: "out",
-) => ({ owner, homeConnection, waiting, paused, allowed, removed });
+) => ({
+  owner,
+  homeConnection,
+  waiting,
+  paused,
+  allowed,
+  removed,
+  workerPower: "out" as const,
+});
 
-// The columns: owner, Home Connection, waiting, paused, allowed, removed.
+// The columns: owner, Home Connection, waiting, paused, allowed, removed, helper.
 export const REACH = {
   /** The tools that the CLI makes its commands of. An agent gets the ones that it may call. */
   "GET /api/tools": row("all", "no", "own", "own", "own", "out"),
@@ -75,6 +85,11 @@ export const REACH = {
   /** MCP with a token of ours instead of Clerk's. An agent is the same agent there. */
   "GET /api/mcp": row("all", "no", "own", "own", "own", "out"),
   "POST /api/mcp": row("all", "no", "own", "own", "own", "out"),
+  /** A scoped helper reports for the machine that the owner paired it with. */
+  "POST /api/worker-power": {
+    ...row("out", "out", "out", "out", "out", "out"),
+    workerPower: "same",
+  },
 } as const satisfies Record<string, Record<SignIn, Gets>>;
 
 export type Address = keyof typeof REACH;

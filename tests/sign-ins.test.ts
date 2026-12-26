@@ -51,17 +51,18 @@ const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
  * tested by what it means at its address.
  */
 const CELLS = `
-  GET /api/tools                 all   no    own   own   own   out
-  POST /api/tools/[name]         all   no    own   own   own   out
-  POST /api/tools/[name]/answer  all   no    no    no    no    out
-  GET /api/connectors            all   no    no    no    no    out
-  GET /api/cli/release           same  same  no    same  same  out
-  POST /api/cli/release          same  same  no    same  same  out
-  POST /api/home-box/token       same  same  no    no    no    out
-  GET /api/home-box/status       same  same  no    no    no    out
-  GET /api/mcp                   all   no    own   own   own   out
-  POST /api/mcp                  all   no    own   own   own   out
-  GET /api/who                   same  same  same  same  same  out
+  GET /api/tools                 all   no    own   own   own   out   out
+  POST /api/tools/[name]         all   no    own   own   own   out   out
+  POST /api/tools/[name]/answer  all   no    no    no    no    out   out
+  GET /api/connectors            all   no    no    no    no    out   out
+  GET /api/cli/release           same  same  no    same  same  out   out
+  POST /api/cli/release          same  same  no    same  same  out   out
+  POST /api/home-box/token       same  same  no    no    no    out   out
+  GET /api/home-box/status       same  same  no    no    no    out   out
+  GET /api/mcp                   all   no    own   own   own   out   out
+  POST /api/mcp                  all   no    own   own   own   out   out
+  GET /api/who                   same  same  same  same  same  out   out
+  POST /api/worker-power         out   out   out   out   out   out   same
 `;
 
 const written = Object.fromEntries(
@@ -132,6 +133,7 @@ async function loadApp() {
   const status = await import("../apps/mcp/app/api/home-box/status/route");
   const mcp = await import("../apps/mcp/app/api/mcp/route");
   const who = await import("../apps/mcp/app/api/who/route");
+  const power = await import("../apps/mcp/app/api/worker-power/route");
   const ask = await import("../apps/mcp/app/api/sign-ins/route");
   const asMachine = await import("../apps/mcp/app/api/machines/route");
   const handlers: Record<Address, Handler> = {
@@ -146,6 +148,7 @@ async function loadApp() {
     "GET /api/mcp": mcp.GET,
     "POST /api/mcp": mcp.POST,
     "GET /api/who": who.GET,
+    "POST /api/worker-power": power.POST,
   };
   const { db } = await import("../apps/mcp/db/client");
   const agents = await import("../apps/mcp/db/agents");
@@ -182,7 +185,7 @@ beforeEach(async () => {
   clerkSays = undefined;
   await app.resumeAgents(OWNER);
   await database.query(
-    "truncate activity, approvals, suggestions, decisions, agents, machines, machine_requests cascade",
+    "truncate activity, approvals, suggestions, decisions, agents, machines, machine_requests, queue_machines, queue_power_signals cascade",
   );
   notebookState.reset("Buy bread", "Call the plumber");
 });
@@ -290,6 +293,14 @@ const signInAs: Record<SignIn, () => Promise<string>> = {
   async removed() {
     const { token, agentId } = await agent();
     await app.disconnectAgent(OWNER, agentId);
+    return token;
+  },
+  async workerPower() {
+    const token = `atp_${randomBytes(32).toString("hex")}`;
+    await database.query(
+      "insert into queue_machines (user_id, environment, name, is_primary, capacity, power_required, power_token_hash) values ($1, 'paired-laptop', 'Paired laptop', false, 3, true, $2)",
+      [OWNER, hashOf(token)],
+    );
     return token;
   },
 };
@@ -453,6 +464,21 @@ const LET_IN: Record<
   async "GET /api/mcp"(_, token) {
     const response = await send("GET /api/mcp", token);
     expect(response.status).toBe(405);
+  },
+
+  async "POST /api/worker-power"(_, token) {
+    const rejected = await send("POST /api/worker-power", token, {
+      available: false,
+      environment: "another-computer",
+    });
+    expect(rejected.status).toBe(400);
+    expect(await count("queue_power_signals")).toBe(0);
+    const response = await send("POST /api/worker-power", token, {
+      available: true,
+    });
+    expect(response.status).toBe(204);
+    expect(await count("queue_power_signals")).toBe(1);
+    expect(await count("activity")).toBe(0);
   },
 
   async "GET /api/who"(signIn, token) {
@@ -1825,6 +1851,8 @@ test("nothing outside auth/caller.ts looks up whose a token is", async () => {
     if (/\.tokenHash\b/.test(code)) byHash.push(file);
   }
   expect(byHash.sort()).toEqual([
+    "db/cordons.ts",
+    "db/fleet.ts",
     "db/machine-requests.ts",
     "db/machines.ts",
     "db/sign-ins.ts",
