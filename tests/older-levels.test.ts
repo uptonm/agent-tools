@@ -76,7 +76,7 @@ const parts = forAgents
   .flatMap((connector) =>
     partsOf(connector).map((part) => ({ connector, part })),
   );
-const NEWER_PARTS = ["t3-code", ...OWN_PARTS];
+const NEWER_PARTS: readonly PartId[] = ["t3-code", ...OWN_PARTS];
 const everyTool = parts.flatMap(({ connector, part }) =>
   part.tools.map((tool) => ({ connector, part, tool })),
 );
