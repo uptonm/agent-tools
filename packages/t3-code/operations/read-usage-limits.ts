@@ -3,42 +3,35 @@ import { z } from "zod";
 import { readUsageSocket } from "../usage-client";
 
 const timestamp = z.iso.datetime({ offset: true });
-const label = z
-  .string()
-  .trim()
-  .transform((name) =>
-    name &&
-    !name.includes("@") &&
-    !/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/i.test(name)
-      ? name
-      : undefined,
-  )
-  .optional();
 
 // The VM exports only this projection. Check it again before it leaves Home Connection.
 const report = z.object({
   cached: z.literal(true),
   providers: z.array(
-    z.object({
-      provider: z.string().regex(/^[a-z][a-zA-Z0-9._-]*$/),
-      instanceLabel: label,
-      checkedAt: timestamp,
-      resetCredits: z.int().nonnegative().optional(),
-      windows: z.array(
-        z
-          .object({
-            kind: z.enum(["session", "weekly", "monthly", "other"]),
-            label,
-            usedPercent: z.number().min(0).max(100),
-            resetsAt: timestamp.optional(),
-            windowDurationMins: z.int().nonnegative().optional(),
-          })
-          .transform(({ usedPercent, ...window }) => ({
-            ...window,
-            remainingPercent: Number((100 - usedPercent).toFixed(2)),
-          })),
-      ),
-    }),
+    z
+      .object({
+        provider: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
+        instanceNumber: z.int().positive(),
+        checkedAt: timestamp,
+        resetCredits: z.int().nonnegative().optional(),
+        windows: z.array(
+          z
+            .object({
+              kind: z.enum(["session", "weekly", "monthly", "other"]),
+              usedPercent: z.number().min(0).max(100),
+              resetsAt: timestamp.optional(),
+              windowDurationMins: z.int().nonnegative().optional(),
+            })
+            .transform(({ usedPercent, ...window }) => ({
+              ...window,
+              remainingPercent: Number((100 - usedPercent).toFixed(2)),
+            })),
+        ),
+      })
+      .transform(({ instanceNumber, ...snapshot }) => ({
+        ...snapshot,
+        instanceLabel: `Instance ${instanceNumber}`,
+      })),
   ),
 });
 
