@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AskToOpen } from "../apps/mcp/app/tap-address";
+import { AskToOpen, openAddress } from "../apps/mcp/app/tap-address";
 import { Untrusted } from "../apps/mcp/app/untrusted";
 import { tappableIn } from "../apps/mcp/texts/tappable";
 
@@ -77,7 +77,6 @@ test("a bracket in the middle of an address stays in it, also where it opens", (
     expect(links(show(address))).toEqual([address]);
     const asked = ask(address);
     expect(asked).toContain(`<p>${address}</p>`);
-    expect(asked).toContain(`href="${address}"`);
   }
 });
 
@@ -87,10 +86,42 @@ test("asks with the host and all of the address, and the page can't reach back",
   expect(asked.replace(/<[^>]*>/g, "|")).toMatch(
     /\|xn--pple-43d\.com\|+https:\/\/xn--pple-43d\.com\/a\|.*\|Cancel\|+Open\|/,
   );
-  expect(asked.match(/<a [^>]*>/g)).toEqual([
-    expect.stringMatching(
-      /target="_blank"[^>]*rel="noreferrer"|rel="noreferrer"[^>]*target="_blank"/,
-    ),
+  // Nothing that a phone could load by itself, also when somebody holds it.
+  expect(asked).not.toMatch(/<a |href=|src=/);
+  const opened: unknown[] = [];
+  const before = globalThis.window;
+  Object.assign(globalThis, {
+    window: { open: (...all: unknown[]) => opened.push(all) },
+  });
+  openAddress(address);
+  Object.assign(globalThis, { window: before });
+  expect(opened).toEqual([[address, "_blank", "noopener,noreferrer"]]);
+});
+
+test("signs around an address say where it ends", () => {
+  const address = "https://example.com/download?name=final!";
+  for (const text of [
+    `<${address}>`,
+    `See \`${address}\`.`,
+    `[Get it](<${address}>)`,
+  ]) {
+    expect(written(text)).toEqual([address]);
+    expect(goesTo(text)).toEqual([address]);
+  }
+  expect(ask(address)).toContain(`<p>${address}</p>`);
+  // Without them, it's the end of a sentence.
+  expect(written(`Get ${address}`)).toEqual([address.slice(0, -1)]);
+});
+
+test("an address in another kind of address belongs to that", () => {
+  expect(written("[a](ftp://a.example/b),[b](https://b.example/c)")).toEqual([
+    "https://b.example/c",
+  ]);
+  expect(written("ftp://a.example https://b.example")).toEqual([
+    "https://b.example",
+  ]);
+  expect(written("https://a.example/ftp://b.example")).toEqual([
+    "https://a.example/ftp://b.example",
   ]);
 });
 
@@ -102,6 +133,11 @@ test("everything else stays text", () => {
     "git+https://example.com/a xhttps://example.com",
     "git-https://example.com/a git.https://example.com/a",
     "a1+b-c.https://example.com",
+    "ftp://example.com/mirror/https://example.org/manual",
+    "javascript:open('https://example.com') data:text/html,https://example.com",
+    'javascript:open("https://example.com") data:text/html,<a>https://example.com',
+    "view-source:https://example.com blob:https://example.com/a",
+    "mailto:a@example.com?body=https://example.com",
     "https:example.com https:/example.com https:// https:///example.com",
     // Another place than it looks like.
     "https://google.com@example.com",

@@ -10,17 +10,24 @@ export interface Tappable {
 }
 
 /**
- * Up to the next gap, or to a sign that no address has. "git+https://" and
- * "git-https://" are other kinds of addresses. In "1.https://" and
- * "-https://" nothing is, because a kind starts with a letter.
+ * An address of any kind, up to the next gap or to a sign that no address has.
+ * What's in another kind belongs to it, as in "ftp://a.example/https://b.example",
+ * and "git-https://" is one too. A kind starts with a letter, so "1.https://"
+ * isn't. Those without "//" are the ones that can have an address in them, also
+ * in quotes. Any others, such as "Here:", are only words.
  */
-const START = /(?<![a-z][a-z\d+.-]*)https?:\/\/(?!\/)[^\s<>"`]+/giu;
+const START =
+  /[a-z][a-z\d+.-]*:\/\/[^\s<>"`]+|(?:blob|data|feed|filesystem|javascript|mailto|view-source):\S+/giu;
+const WEB = /^https?:\/\//i;
 /**
  * "https://google.com@example.com" goes to example.com. Some programs read
- * "https://google.com\@example.com" like that too.
+ * "https://google.com\@example.com" like that too, and a browser takes
+ * "https:///example.com" for one with two of them.
  */
-const LOOKS_LIKE_ANOTHER = /^https?:\/\/[^/?#]*[@\\]/i;
-const HOST = /^https?:\/\/[^/?#]*/i;
+const LOOKS_LIKE_ANOTHER = /^https?:\/\/(?:\/|[^/?#]*[@\\])/i;
+const HOST = /^[^:]*:\/\/[^/?#]*/;
+/** Signs around an address that say exactly where it ends. */
+const AROUND = ["<>", "``"];
 /** What ends a sentence, a quote or a bold word, and not the address before it. */
 const AFTER = /[[\p{Po}\p{Ps}\p{Pi}\p{Pf}]--[\/#%&@]]+$/v;
 const BRACKETS = ["()", "[]"] as const;
@@ -78,11 +85,14 @@ export function tappableIn(text: string): Tappable[] {
     const { 0: run, index: start } = match;
     if (LOOKS_LIKE_ANOTHER.test(run)) continue;
     const line = text.lastIndexOf("\n", start) + 1;
-    const written = trimmed(run, text.slice(line, start));
+    const around = `${text[start - 1]}${text[start + run.length]}`;
+    const written = AROUND.includes(around)
+      ? run
+      : trimmed(run, text.slice(line, start));
     const end = start + written.length;
     // Another one can follow without a gap, as in "[https://…](https://…)".
     START.lastIndex = end;
-    const address = addressOf(written);
+    const address = WEB.test(written) ? addressOf(written) : undefined;
     if (address) found.push({ start, end, address });
   }
   return found;

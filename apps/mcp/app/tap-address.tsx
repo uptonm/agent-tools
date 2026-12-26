@@ -1,11 +1,19 @@
 "use client";
 
-import { Button, ExternalLinkButton, TextLink } from "@agent-tools/design-kit";
+import { Button, TextLink } from "@agent-tools/design-kit";
 import { type MouseEvent, useState } from "react";
 import { Over } from "../design/over";
 import styles from "./tap-address.module.css";
 
-/** Where an address goes, all of it, before anything does. */
+/** In a new tab that can't reach back, and isn't told where the owner came from. */
+export const openAddress = (address: string) => {
+  window.open(address, "_blank", "noopener,noreferrer");
+};
+
+/**
+ * Where an address goes, all of it, before anything does. Open is a button and
+ * no link: an iPhone loads a preview of a link when somebody holds it.
+ */
 export function AskToOpen({
   address,
   onClose,
@@ -23,9 +31,16 @@ export function AskToOpen({
           <Button size="lg" onClick={onClose}>
             Cancel
           </Button>
-          <ExternalLinkButton size="lg" href={address} onClick={onClose}>
-            Open
-          </ExternalLinkButton>
+          <Button
+            size="lg"
+            iconEnd="external"
+            onClick={() => {
+              openAddress(address);
+              onClose();
+            }}
+          >
+            Open<span className="ls-sr"> (opens in a new tab)</span>
+          </Button>
         </>
       }
     >
