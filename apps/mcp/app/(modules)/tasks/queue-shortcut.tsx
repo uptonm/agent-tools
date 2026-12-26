@@ -4,6 +4,7 @@ import { Button, Dialog } from "@agent-tools/design-kit";
 import { type ReactNode, useState } from "react";
 import { useIsPhone } from "../../../design/use-is-phone";
 import styles from "./settings/settings.module.css";
+import controls from "./task-controls.module.css";
 
 export function QueueShortcut({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -15,7 +16,8 @@ export function QueueShortcut({ children }: { children: ReactNode }) {
       <Button
         size="sm"
         icon="settings"
-        className={styles.phoneShortcut}
+        variant="ghost"
+        className={`${styles.phoneShortcut} ${controls.shortcut}`}
         href="/tasks/settings"
       >
         Queue settings
@@ -23,7 +25,8 @@ export function QueueShortcut({ children }: { children: ReactNode }) {
       <Button
         size="sm"
         icon="settings"
-        className={styles.desktopShortcut}
+        variant="ghost"
+        className={`${styles.desktopShortcut} ${controls.shortcut}`}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >

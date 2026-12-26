@@ -105,7 +105,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-12) var(--space-16);
+  padding: var(--space-4) var(--space-12);
 }
 
 /* Plans that are finished: quiet, below the ones that still have work. */
@@ -143,9 +143,7 @@
 }
 
 .switch {
-  display: flex;
-  gap: var(--space-4);
-  margin-bottom: var(--space-12);
+  margin-bottom: var(--space-6);
 }
 
 :where(.layout[data-now="false"]) .now,
@@ -203,10 +201,6 @@
   padding: var(--space-12);
 }
 
-.switch :global(.ls-btn)[aria-current="page"] {
-  background: var(--bg-control-active);
-}
-
 @media (min-width: 1200px) {
   .layout {
     grid-template-columns: minmax(0, 1fr) 300px;
@@ -236,7 +230,6 @@
     padding: var(--space-8);
   }
 
-  .switch :global(.ls-btn),
   .now :global(.ls-btn),
   .start :global(.ls-btn) {
     min-height: var(--touch);
