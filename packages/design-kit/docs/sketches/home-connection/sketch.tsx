@@ -7,6 +7,7 @@ import {
   Card,
   Checkbox,
   CodeBlock,
+  ConfirmDialog,
   CountBadge,
   DescriptionList,
   Dialog,
@@ -209,7 +210,68 @@ function ConnectorRows({
   );
 }
 
-function Details({ show }: { show: (title: string, message: string) => void }) {
+const changes = {
+  cloudflare: {
+    title: "Replace the Cloudflare key?",
+    label: "Replace key",
+    text: "The current key stays in use until the new one works. To switch back, enter the old key again while it’s still valid.",
+  },
+  agentTools: {
+    title: "Replace the Agent Tools key?",
+    label: "Replace key",
+    text: "The old key stops working once the machine at home gets the new one. You can’t restore the old key. If the machine doesn’t pick up the new one, run Home Connection setup there again.",
+  },
+  remove: {
+    title: "Remove Home Connection?",
+    label: "Remove Home Connection",
+    text: "Local connectors stop working immediately. The tunnel and its settings stay on Cloudflare. To reconnect, set up Home Connection again on the machine at home.",
+  },
+};
+
+type Change = keyof typeof changes;
+
+function WaitingWork() {
+  const work = [
+    {
+      title: "Check server health",
+      subtitle: "Scheduled for 8:00 AM",
+      icon: "clock",
+    },
+    {
+      title: "Read living room temperature",
+      subtitle: "Requested just now",
+      icon: "home",
+    },
+  ];
+
+  return (
+    <Card
+      title={<h2>Work waiting for Home Connection</h2>}
+      actions={
+        <span className="connection-tally">
+          <Ring done={0} total={work.length} />
+          {work.length} waiting
+        </span>
+      }
+      flush
+    >
+      <div className="connection-rows">
+        {work.map(({ title, subtitle, icon }) => (
+          <div key={title}>
+            <ListRow
+              lead={<AppIconTile name={title} icon={icon} size={32} />}
+              title={title}
+              subtitle={subtitle}
+              trail={<span className="row-state">Waiting</span>}
+            />
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function Details({ confirm }: { confirm: (change: Change) => void }) {
   return (
     <div className="connection-stack">
       <Card title={<h2>Connection</h2>}>
@@ -234,7 +296,7 @@ function Details({ show }: { show: (title: string, message: string) => void }) {
           ]}
         />
       </Card>
-      <Card title={<h2>Locks</h2>} flush>
+      <Card title={<h2>Connection keys</h2>} flush>
         <div className="connection-rows">
           <div>
             <ListRow
@@ -242,16 +304,8 @@ function Details({ show }: { show: (title: string, message: string) => void }) {
               subtitle={<InlineCode>••••a7f2</InlineCode>}
               trail={<span className="row-state">Expires in 24 days</span>}
               actions={
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    show(
-                      "Replace Cloudflare’s key",
-                      "The new key is checked before the current one is replaced.",
-                    )
-                  }
-                >
-                  Replace<span className="ls-sr"> Cloudflare’s key</span>
+                <Button size="sm" onClick={() => confirm("cloudflare")}>
+                  Replace…<span className="ls-sr"> Cloudflare key</span>
                 </Button>
               }
             />
@@ -261,16 +315,8 @@ function Details({ show }: { show: (title: string, message: string) => void }) {
               title="Agent Tools"
               subtitle={<InlineCode>••••9c4e</InlineCode>}
               actions={
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    show(
-                      "Replace Agent Tools’ key",
-                      "The machine at home needs the new key to answer calls.",
-                    )
-                  }
-                >
-                  Replace<span className="ls-sr"> Agent Tools’ key</span>
+                <Button size="sm" onClick={() => confirm("agentTools")}>
+                  Replace…<span className="ls-sr"> Agent Tools key</span>
                 </Button>
               }
             />
@@ -278,16 +324,7 @@ function Details({ show }: { show: (title: string, message: string) => void }) {
         </div>
       </Card>
       <div>
-        <Button
-          variant="ghost"
-          icon="trash"
-          onClick={() =>
-            show(
-              "Remove Home Connection",
-              "Local connectors stop working right away. The tunnel, DNS record, application and service token stay on Cloudflare.",
-            )
-          }
-        >
+        <Button variant="ghost" icon="trash" onClick={() => confirm("remove")}>
           Remove Home Connection…
         </Button>
       </div>
@@ -301,7 +338,10 @@ export function Sketch() {
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<{ title: string; text: string }>();
   const show = (title: string, text: string) => setMessage({ title, text });
-  const details = <Details show={show} />;
+  const [change, setChange] = useState<Change>();
+  const details = <Details confirm={setChange} />;
+  const confirmation = change ? changes[change] : undefined;
+  const closeConfirmation = () => setChange(undefined);
 
   function check() {
     setChecking(true);
@@ -318,8 +358,17 @@ export function Sketch() {
   ) : (
     <>
       {offline && (
-        <InlineAlert tone="danger" title="Local connectors are unavailable">
-          Check that {machine} is on and that the Cloudflare Tunnel is running.
+        <InlineAlert tone="danger" title="Home Connection is offline">
+          <div className="connection-stack">
+            <p>
+              {machine} hasn’t answered for 18 minutes. Local connectors wait
+              until it’s back. Cloud connectors still work.
+            </p>
+            <p>
+              Check that the machine is on and the Cloudflare Tunnel is running,
+              then use Check now.
+            </p>
+          </div>
         </InlineAlert>
       )}
       {outdated && (
@@ -334,7 +383,7 @@ export function Sketch() {
         </InlineAlert>
       )}
       <Path />
-      {!offline && <ConnectorRows show={show} />}
+      {offline ? <WaitingWork /> : <ConnectorRows show={show} />}
     </>
   );
 
@@ -470,6 +519,16 @@ export function Sketch() {
           ]}
         />
       </div>
+      {confirmation && (
+        <ConfirmDialog
+          title={confirmation.title}
+          description={confirmation.text}
+          confirmLabel={confirmation.label}
+          destructive={change === "remove"}
+          onConfirm={closeConfirmation}
+          onCancel={closeConfirmation}
+        />
+      )}
       {message && (
         <Dialog
           title={message.title}
