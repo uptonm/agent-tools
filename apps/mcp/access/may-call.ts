@@ -39,7 +39,10 @@ const partWith = (toolbox: Toolbox, name: string) =>
 export function mayCall(
   caller: MachineCaller | AgentAccess,
   toolbox: Toolbox,
-  tool: Pick<Tool, "name" | "effect" | "fromApi" | "startsOff" | "mostIs">,
+  tool: Pick<
+    Tool,
+    "name" | "effect" | "fromApi" | "startsOff" | "mostIs" | "onCallingMachine"
+  >,
 ): (typeof VERDICTS)[Setting] {
   if (caller.kind === "machine") return mayMachineCall(tool) ? "run" : "refuse";
   if (
@@ -62,7 +65,12 @@ export function mayCall(
 export function mayHear(
   caller: MachineCaller | AgentAccess,
   toolbox: Toolbox,
-  { name, effect, fromApi }: Pick<Tool, "name" | "effect" | "fromApi">,
+  {
+    name,
+    effect,
+    fromApi,
+    onCallingMachine,
+  }: Pick<Tool, "name" | "effect" | "fromApi" | "onCallingMachine">,
 ): boolean {
   if (effect === "read") return true;
   const reads = (
@@ -79,6 +87,7 @@ export function mayHear(
     reads.every((read) => {
       const part = partWith(toolbox, read.name);
       const newWithColumnOn =
+        !onCallingMachine &&
         caller.kind === "agent" &&
         read.startsOff &&
         !caller.permissions.tools.has(read.name) &&

@@ -15,8 +15,15 @@ export const mayMachineCall = ({
   fromApi,
   startsOff,
   mostIs,
+  onCallingMachine,
 }: Pick<Tool, "name"> &
-  Partial<Pick<Tool, "effect" | "fromApi" | "startsOff" | "mostIs">>) =>
+  Partial<
+    Pick<
+      Tool,
+      "effect" | "fromApi" | "startsOff" | "mostIs" | "onCallingMachine"
+    >
+  >) =>
+  !onCallingMachine &&
   !apiServiceOf(name) &&
   !fromApi &&
   !mostIs &&

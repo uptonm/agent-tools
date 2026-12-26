@@ -151,7 +151,13 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
           setting={<Setting {...{ request, setting }} />}
         />
       )}
-      {tried.ok ? (
+      {tried.ok && found.tool.onCallingMachine ? (
+        <InlineAlert tone="neutral">
+          {found.tool.approvesLocalOutput
+            ? "Approve shares the exact Graphite output shown here."
+            : "Approval lets the waiting CLI run this call once, on the machine where it was started."}
+        </InlineAlert>
+      ) : tried.ok ? (
         <InlineAlert tone="neutral">
           {!isOwn(found.toolbox) &&
             found.toolbox.runsOn === "home-box" &&
@@ -315,7 +321,11 @@ function Setting({
 }
 
 const previewTitle = ({ tool }: FoundTool) =>
-  tool.effect === "read" ? "What the agent gets" : "What it would change";
+  tool.onCallingMachine && !tool.approvesLocalOutput && !tool.localChangePreview
+    ? "Where it runs"
+    : tool.effect === "read"
+      ? "What the agent gets"
+      : "What it would change";
 
 function Details({
   title = "What will happen",
@@ -361,7 +371,13 @@ function Details({
         </TitledCard>
       ))}
       {preview !== undefined && (
-        <TitledCard title={`${previewTitle(found)}, as things are now`}>
+        <TitledCard
+          title={
+            found.tool.approvesLocalOutput
+              ? previewTitle(found)
+              : `${previewTitle(found)}, as things are now`
+          }
+        >
           <div className={styles.text}>
             <Untrusted text={preview} />
           </div>
@@ -434,7 +450,11 @@ async function Ended({
         </InlineAlert>
       ) : (
         <InlineAlert tone={tone}>
-          {text}
+          {status === "done" && found?.tool.onCallingMachine
+            ? found.tool.approvesLocalOutput
+              ? "Approved the displayed Graphite output."
+              : "Approved for the waiting CLI. See its terminal for the result."
+            : text}
           {provisioned && (
             <>
               <p>{`Saved ${artifactSummary} for ${artifactAudit.environments}. Bucket ${artifactAudit.bucket}. The values take effect with the next Vercel deployment.`}</p>

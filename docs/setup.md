@@ -899,6 +899,49 @@ These run on the machine you call them from, not in the hosted app, so there's n
 
 For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth`. Run `gt init` once in each repository.
 
+The extra commands for both programs require a named agent's CLI sign-in or the
+Unnamed agent on a Guarded machine. In **Agents**, open **Graphite** or **Text to
+speech** and choose a setting for the tool. Each new command starts Off, even
+when its column is on. Run `agent-tools graphite` or `agent-tools tts` with
+that sign-in to see the commands the agent can use. On Ask, keep the CLI open
+while you approve the call. For a Graphite read, Approvals shows the captured
+output. The agent gets that exact text after you approve it.
+
+Graphite's extra commands cover repository and stack work, pull requests, and
+local CLI preferences. See the [command coverage inventory](machine-tool-coverage.md)
+for Graphite and eSpeak NG. Authenticate
+in Graphite itself. Commands that require a person to use an editor or terminal
+wizard, such as reorder and split by hunk, are still run directly in Graphite.
+Publishing or queuing a stack takes a tracked branch name. On Ask, Approvals
+shows the relevant branches and commits for publishing, queueing, downstack
+submissions, and updates to pull requests. The CLI checks them again after
+approval and uses the same remote target trunk it showed you. File changes
+include a hash of the working-copy contents and index. Editing an approved
+path while the request waits requires a new approval. `graphite show-log
+--format default` includes worktree paths when Graphite has them. The long log
+requires `--scope all-branches`. Use `graphite restack-branches --scope only`,
+`--scope upstack`, or `--scope downstack` to limit a restack.
+Use `graphite create-branch-on` to name the base, `graphite sync-all-trunks` to
+sync every configured trunk, and `graphite submit-to-trunk` to name the remote
+base for a downstack submission.
+
+The speech commands use macOS `say` or Linux `espeak-ng`. Native audio output
+and playback work on both. Audio device and format listing and AUNetSend use
+macOS. Phoneme transcription, SSML controls, and voice data compilation use
+eSpeak NG. MBROLA phoneme output also needs the MBROLA backend and an installed
+MBROLA voice.
+On Linux, `tts render-with-espeak --punctuation-characters '?!'` speaks just
+those marks. `--split-minutes` returns a ZIP of numbered WAVs, split at sentence
+boundaries. `tts transcribe-phonemes --tie default` joins multi-letter phonemes
+with eSpeak NG's default tie character.
+`tts render-with-local-voice` uses a voice file from the working directory, and
+`tts compile-phonemes-from-directory` builds from a named source directory.
+Pitch range, deterministic synthesis, and custom SSML break timing require an
+eSpeak NG build that advertises those options.
+On macOS, use `tts list-audio-formats --format m4a --list bit-rates` to look up
+bit rates before setting the encoding, bit rate or quality with
+`tts render-audio`.
+
 ## Agents
 
 An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you let it in there: select **Choose settings**, pick a preset, change what you like, and select **Allow**. It works from its next call.

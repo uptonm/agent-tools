@@ -332,7 +332,11 @@ test("the site's own parts keep the rules, and its list is the connectors and th
     "tasks",
     "specs",
   ]);
-  expect(real.all).toEqual([...forAgents, ...real.own]);
+  const local = real.all.filter(({ tools }) =>
+    tools.some((tool) => tool.onCallingMachine),
+  );
+  expect(local.map(({ service }) => service)).toEqual(["graphite", "tts"]);
+  expect(real.all).toEqual([...forAgents, ...real.own, ...local]);
   expect(problemsIn(real.own)).toEqual([]);
 });
 

@@ -12,6 +12,8 @@ export const EVERY_TOOL = toolboxes.flatMap(({ tools }) => tools);
 
 /** Tools the owner's machine can call. */
 export const EVERY_MACHINE_TOOL = EVERY_TOOL.filter(
-  ({ name }) =>
-    name !== "artifacts_provision_r2" && name !== "tasks_raise_labels",
+  ({ name, onCallingMachine }) =>
+    !onCallingMachine &&
+    name !== "artifacts_provision_r2" &&
+    name !== "tasks_raise_labels",
 );
