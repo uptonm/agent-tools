@@ -1,21 +1,7 @@
-/** Every connector. Each tool's name starts with one of these. */
-export type Service =
-  | "linear"
-  | "assistant"
-  | "vercel"
-  | "discord"
-  | "spotify"
-  | "uptime-kuma"
-  | "graphite"
-  | "tts"
-  | "google"
-  | "github"
-  | "cloudflare"
-  | "beszel"
-  | "unifi"
-  | "sonos"
-  | "protect"
-  | "t3-code";
+import type { ConnectorService } from "../../catalog/services.generated";
+
+/** Each tool's name starts with its connector or calling-machine service. */
+export type Service = ConnectorService | "graphite" | "tts";
 
 export interface KeyStore {
   /**

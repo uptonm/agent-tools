@@ -66,6 +66,10 @@ bun run check:quick    # types, lint, and the tests that your change can reach
 bun run local          # builds the CLI, starts the hosted app, prints how to sign in
 ```
 
+Install, check, dev and build prepare the tool catalogs from the inputs in the
+checkout. Run `bun run generate` to refresh them directly after editing a
+connector's registration or API rules.
+
 All of them use the production build and a real Postgres. Clerk and the services behind the tools are fakes. They need `node` and `openssl`.
 
 ## Set up the real thing
