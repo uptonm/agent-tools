@@ -131,7 +131,7 @@ async function Allowed({
   const isPaused = pausedSince !== undefined;
   const apiItems = await Promise.all(
     entries.map(async ({ connector }) => {
-      const loaded = await loadApi(connector);
+      const loaded = await loadApi(connector)?.catch(() => undefined);
       if (!loaded) return undefined;
       const groups = groupsFor(loaded, permissions);
       return {

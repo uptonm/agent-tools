@@ -8,10 +8,9 @@ const SERVICE_TOKEN =
   /\b(?:gh[pousr]_[\w]+|github_pat_[\w]+|(?:sk|pk)_(?:test|live)_[\w]+|xox[a-z]-[\w-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+|lin_api_[\w]+|ya29\.[\w.-]+|AIza[\w-]{20,}|[\w-]{24}\.[\w-]{6}\.[\w-]{27,})\b/g;
 const DISCORD_WEBHOOK =
   /https?:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+/gi;
-const ADDRESS_PASSWORD = /([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+:[^\s/@]+@/gi;
 const QUERY_SECRET = /^(?:sig|signature|x-amz-signature)$/i;
 const ASSIGNMENT =
-  /(["']?)([\w-]+)\1(\s*[:=]\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;}&<>"']+)/g;
+  /(["']?)(?<![\w-])([\w-]+)\1(\s*[:=]\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;}&<>"']+)/g;
 const QUERY = /([?&])([\w%.-]+)=([^&\s"'<>]+)/g;
 
 export interface Redactions {
@@ -37,8 +36,10 @@ export function hideApiText(text: string, redactions: Redactions): string {
     .replace(SERVICE_TOKEN, HIDDEN)
     .replace(DISCORD_WEBHOOK, HIDDEN)
     .replace(/\b(Bearer|Basic)\s+[\w.+/=-]+/gi, `$1 ${HIDDEN}`)
-    .replace(ADDRESS_PASSWORD, `$1${HIDDEN}@`)
-    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, `$1${HIDDEN}@`)
+    .replace(
+      /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi,
+      `$1${HIDDEN}@`,
+    )
     .replace(ASSIGNMENT, (all, quote, name, delimiter) =>
       isSecretName(name) ||
       redactions.marks.has(name) ||

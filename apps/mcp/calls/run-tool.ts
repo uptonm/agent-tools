@@ -1,6 +1,7 @@
 import type { Tool, ToolContext } from "@agent-tools/internal";
 import { apiNamed } from "../access/api-catalog";
 import { callOnHomeBox } from "../home-box/call";
+import { titleOf } from "../services/words";
 import { type AnyToolbox, isOwn, ownToolboxes, toolboxes } from "../toolboxes";
 import { offeredConnectors } from "./offered";
 import { markOutside } from "./outside-text";
@@ -36,6 +37,13 @@ export async function findShownTool(
   const api = await apiNamed(toolboxes, name);
   const tool = api?.byName.get(name);
   return tool && api ? { toolbox: api.toolbox, tool } : undefined;
+}
+
+/** The tool's own title, also for an API tool. */
+export async function titleShown(service: string, name: string) {
+  const found = await findShownTool(name);
+  if (found) return found.tool.title;
+  return titleOf(service as Parameters<typeof titleOf>[0], name);
 }
 
 /** What this user can have tools of: the connectors that this server offers them, and every part of Agent Tools itself. */

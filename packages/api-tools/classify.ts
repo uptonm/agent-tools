@@ -152,10 +152,11 @@ export function classify(
   const verb = firstWord(title);
   const looks = safeRead(op);
   const mayChange = looks && (knownWord(changes, verb) || namedWrite);
+  const free = op.method === "POST" && runsFreeText(op.inputs);
   const read =
     (looks && !mayChange) ||
-    postRead(op, title) ||
-    (namedRead && op.method === "POST");
+    (!free && postRead(op, title)) ||
+    (namedRead && op.method === "POST" && !free);
   const effect: ToolEffect = read
     ? "read"
     : ["DELETE", "PUT", "PATCH"].includes(op.method) || destructive.has(verb)

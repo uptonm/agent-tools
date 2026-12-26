@@ -41,3 +41,15 @@ test("the filter keeps a page token and hides secrets by name, address and shape
   expect(text).not.toContain("ya29.");
   expect(text).not.toContain("AIza");
 });
+
+test("the filter finishes a megabyte of one long word, and still hides a quoted token", () => {
+  for (const piece of ["a", "9f", "a.", "a:", "http://:", '"']) {
+    const text = piece
+      .repeat(Math.ceil(1_000_000 / piece.length))
+      .slice(0, 1_000_000);
+    const started = performance.now();
+    hideApiText(text, redactions);
+    expect(performance.now() - started).toBeLessThan(1000);
+  }
+  expect(hideApiText('x"token":"v"', redactions)).toBe('x"token":[hidden]');
+});

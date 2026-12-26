@@ -11,8 +11,7 @@ export const SETTINGS: (Option & { value: Setting })[] = [
 
 export const ASK_MOST = SETTINGS.filter(({ value }) => value !== "allow");
 
-export const NO_ALLOW =
-  "No Allow here. These calls can turn off what protects `main`.";
+export const NO_ALLOW = "No Allow here.";
 
 export const COLUMNS: { column: Column; label: string }[] = [
   { column: "reads", label: "Reads" },

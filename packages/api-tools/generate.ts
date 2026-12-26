@@ -155,6 +155,10 @@ export function generate(
   );
   const names = { ...previous?.names };
   const taken = new Set(Object.values(names));
+  for (const group of config.groups) {
+    if (group.mostIs === "ask" && !group.note?.trim())
+      throw new Error(`A group without Allow needs a note: ${group.name}.`);
+  }
   const groups = new Map(config.groups.map((group) => [group.name, group]));
   const ours = new Map(
     config.ours.map((entry) => [routeShape(entry), entry.tools]),

@@ -538,3 +538,39 @@ test("an encoded or differently cased value cannot reach another call", async ()
     });
   }
 });
+
+test("a POST read whose input runs free text is refused", async () => {
+  const call = fixture.calls.find(
+    ({ method, path }) => method === "POST" && path === "/search/run",
+  );
+  if (!call) throw new Error("Missing search call.");
+  let sent = false;
+  const tool = apiTool(
+    {
+      ...fixture,
+      async send() {
+        sent = true;
+        return { response: Response.json({ ok: true }) };
+      },
+    },
+    "Test",
+    {
+      ...call,
+      inputs: [
+        ...call.inputs,
+        {
+          name: "sql",
+          at: "body",
+          type: "string",
+          required: true,
+          description: "SQL",
+          secret: false,
+        },
+      ],
+    },
+  );
+  await expect(tool.run({ sql: "select 1" }, ctx)).rejects.toMatchObject({
+    code: "invalid_input",
+  });
+  expect(sent).toBe(false);
+});

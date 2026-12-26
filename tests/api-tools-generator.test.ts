@@ -119,6 +119,24 @@ paths:
       "test",
       {
         ...config,
+        groups: [
+          {
+            name: "test/things",
+            label: "Things",
+            careful: "Changes test data",
+            mostIs: "ask",
+          },
+        ],
+      },
+      source,
+      date,
+    ),
+  ).toThrow("needs a note");
+  expect(() =>
+    generate(
+      "test",
+      {
+        ...config,
         groups: [{ name: "test/Things", label: "Things" }],
         group: () => "test/Things",
       },
@@ -706,11 +724,39 @@ paths:
       summary: Search metrics
       responses:
         "200": { description: Found }
+  /sql/validate:
+    post:
+      operationId: validateSql
+      summary: Validate SQL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sql: { type: string }
+              required: [sql]
+      responses:
+        "200": { description: Fine }
+  /docs/link:
+    get:
+      operationId: getLinkedDoc
+      summary: Get a linked doc
+      description: "See [Spotify ID](/documentation/ids) and<br/>_range_start_."
+      responses:
+        "200": { description: A doc }
 `;
   const made = generate("test", config, yaml, date);
   expect(
     made.calls.find(({ path }) => path === "/d1/database/{id}/query")?.effect,
   ).not.toBe("read");
+  expect(
+    made.calls.find(({ path }) => path === "/sql/validate")?.effect,
+  ).not.toBe("read");
+  expect(
+    made.calls.find(({ path }) => path === "/docs/link")?.description,
+  ).toBe("See Spotify ID and range_start.");
   expect(
     made.calls.find(({ path }) => path === "/metrics/search")?.effect,
   ).toBe("read");

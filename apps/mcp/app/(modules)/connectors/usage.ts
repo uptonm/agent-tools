@@ -31,7 +31,12 @@ export async function readUsage(
         connectors.flatMap((connector) => {
           const pending = loadApi(connector);
           return pending
-            ? [pending.then((api) => [connector.service, api] as const)]
+            ? [
+                pending.then(
+                  (api) => [connector.service, api] as const,
+                  () => [connector.service, undefined] as const,
+                ),
+              ]
             : [];
         }),
       )

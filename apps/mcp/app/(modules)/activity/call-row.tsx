@@ -64,7 +64,9 @@ export async function CallRow({ call }: { call: Call }) {
   // Which one was read says little, and which one was changed says it all.
   const given = tool && tool.effect !== "read" ? describeInput(call.input) : "";
   const deed = toolbox
-    ? deedOf(toolbox.service, call.tool)
+    ? tool?.fromApi
+      ? { verb: "call", past: "called", what: tool.title }
+      : deedOf(toolbox.service, call.tool)
     : { verb: "call", past: "called", what: "an unknown tool" };
   return (
     <ListRow
