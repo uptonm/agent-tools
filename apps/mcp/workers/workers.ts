@@ -13,8 +13,18 @@ export interface Workers {
   write(run: string, text: string): Promise<void>;
   /** Twice does no harm. */
   stop(run: string): Promise<void>;
-  /** What a worker can run on right now, for the user to pick from. */
-  models(): Promise<readonly WorkerModel[]>;
+  /** What a worker can run on now, including requested IDs left out of the default list. */
+  models(requested?: readonly string[]): Promise<readonly WorkerModel[]>;
+  /** Cached usage from the runner, when available. */
+  usage?(): Promise<readonly ProviderUsage[]>;
+}
+
+export interface ProviderUsage {
+  readonly provider: string;
+  readonly windows: readonly {
+    readonly remainingPercent: number;
+    readonly resetsAt?: string | undefined;
+  }[];
 }
 
 export interface Job {

@@ -17,7 +17,11 @@ import { settings } from "../server/settings";
 import { db } from "./client";
 import {
   type Difficulty,
+  type ModelChoice,
+  type ModelPools,
   type Picked,
+  type PoolMember,
+  type PoolName,
   queueSettings,
   type RunState,
   runs,
@@ -29,7 +33,11 @@ import {
 
 export type {
   Difficulty,
+  ModelChoice,
+  ModelPools,
   Picked,
+  PoolMember,
+  PoolName,
   RunState,
   Stops,
   TaskLabelState,
@@ -40,6 +48,7 @@ export interface Settings {
   readonly workers: number;
   readonly models: readonly string[];
   readonly efforts: Readonly<Record<string, string>>;
+  readonly pools?: ModelPools | null;
   readonly projects: readonly Picked[];
   readonly toldLowAt: Date | null;
   readonly restsSince: Date | null;
@@ -355,7 +364,11 @@ export async function addTaskRun(
       .returning({ id: tasks.id });
     return (
       saved.length > 0 &&
-      (await addRun(userId, { ...run, routing: labels.routing }, transaction))
+      (await addRun(
+        userId,
+        { ...run, routing: { ...run.routing, ...labels.routing } },
+        transaction,
+      ))
     );
   });
 }
@@ -392,7 +405,10 @@ export async function raiseRunLabels(
       .for("update");
     if (!run?.routing) return undefined;
     const routing = update(run.routing, saved);
-    await transaction.update(runs).set({ routing }).where(ofRun);
+    await transaction
+      .update(runs)
+      .set({ routing: { ...run.routing, ...routing } })
+      .where(ofRun);
     const labels = {
       version,
       state: { ...saved, routing: update(saved.routing, saved) },

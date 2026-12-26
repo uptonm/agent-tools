@@ -72,6 +72,34 @@ function answerWith(
 const START = ["t3_thread_launch"];
 const CHANGES = [...START, "t3_thread_send", "t3_thread_interrupt"];
 
+test("a configured model can be found when the default list omits it", async () => {
+  let looks = 0;
+  answerWith(["orchestrator_capabilities"], () =>
+    Response.json({
+      result: {
+        structuredContent: {
+          runtimeMode: "auto",
+          providers: [
+            {
+              providerInstanceId: "claudeAgent-workers",
+              models: [{ id: (++looks === 1 ? OPUS : HAIKU).split("/")[1] }],
+              constraints: [],
+            },
+          ],
+        },
+      },
+    }),
+  );
+  const offered = await signedIn().models([
+    OPUS,
+    HAIKU,
+    HAIKU,
+    "missing/model",
+  ]);
+  expect(offered.map(({ id }) => id)).toEqual([OPUS, HAIKU]);
+  expect(looks).toBe(2);
+});
+
 // Starting one.
 
 test("starts a thread with exactly the text, the model and what the sign-in allows", async () => {
