@@ -614,7 +614,7 @@ It ends after 30 days, and T3 Code has no way to renew it. Then you connect agai
 
 Home Connection uses its own Unix user. Set up a Unix socket on Boris so it can run just the official `t3 usage limits` command as T3 Code's user. This command reads the cache with a temporary one-minute read session. Each result has the quota's checked time. T3 Code may report one snapshot for several instances that use the same account, and it may omit an instance label.
 
-Save `/etc/systemd/system/agent-tools-t3-usage.socket` with these contents:
+Save the socket unit as `/etc/systemd/system/agent-tools-t3-usage.socket`.
 
 ```ini
 [Socket]
