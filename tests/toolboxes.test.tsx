@@ -326,6 +326,7 @@ function problemsIn(list: readonly OwnToolbox[]): string[] {
 
 test("the site's own parts keep the rules, and its list is the connectors and then them", () => {
   expect(real.own.map(({ service }) => service)).toEqual([
+    "artifacts",
     "approvals",
     "machines",
     "messages",

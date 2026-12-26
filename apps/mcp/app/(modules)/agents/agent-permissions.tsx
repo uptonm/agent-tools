@@ -14,17 +14,17 @@ import {
   PermissionRow,
   PermissionRows,
 } from "./permission-rows";
-import { fieldOf, SETTINGS } from "./permission-words";
+import { ASK_MOST, fieldOf, SETTINGS } from "./permission-words";
 
 /** Every press is sent by itself, and counts from the agent's next call. */
 const controlsOf = (agentId: string): Controls => ({
-  switchFor: ({ place, label, chosen }) => (
+  switchFor: ({ place, label, chosen, mostIs }) => (
     <form action={choose}>
       <input type="hidden" name="id" value={agentId} />
       <Choice
         name={fieldOf(place)}
         label={label}
-        options={SETTINGS}
+        options={mostIs === "ask" ? ASK_MOST : SETTINGS}
         chosen={chosen}
       />
     </form>

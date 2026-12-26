@@ -1,4 +1,4 @@
-import { requestJson, ToolError } from "@agent-tools/internal";
+import { pathPart, requestJson, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { OPTIONAL_SCOPES, type OptionalScope } from "./scopes";
 
@@ -14,6 +14,8 @@ const refusalSchema = z.object({
 const NO_SUCH_ADDRESS = [7000, 7003];
 /** Its code for a token that ended or was revoked. */
 const TOKEN_ENDED = 9109;
+/** The account token verification endpoint's code for an invalid API token. */
+const INVALID_ACCOUNT_TOKEN = 1000;
 
 /** Where somebody sets up Zero Trust, which Access is a part of. */
 export const ZERO_TRUST = "https://one.dash.cloudflare.com";
@@ -24,6 +26,14 @@ export type Query = Record<string, string | undefined>;
 const pageInfoSchema = z.object({
   total_pages: z.number().optional(),
   total_count: z.number().optional(),
+});
+
+const count = z.number().int().nonnegative();
+const strictPageInfoSchema = z.object({
+  total_pages: count.optional(),
+  total_count: count.optional(),
+  page: z.number().int().positive().optional(),
+  per_page: z.number().int().positive().optional(),
 });
 
 /** Not every list says how many pages there are. */
@@ -60,6 +70,7 @@ export interface CloudflareClient {
     query: Query,
     item: Schema,
     perPage?: number,
+    options?: { strict?: boolean },
   ): AsyncGenerator<z.output<Schema>>;
   /** The same for a list whose pages have no numbers, only a pointer to the next one. */
   eachByCursor<Schema extends z.ZodType>(
@@ -83,7 +94,7 @@ export interface CloudflareClient {
 /** Every answer has what was asked for in `result`. */
 const envelopeOf = <Schema extends z.ZodType>(result: Schema) =>
   z
-    .object({ result: z.unknown() })
+    .object({ result: z.unknown(), success: z.literal(true).optional() })
     .transform((envelope) => envelope.result)
     .pipe(result);
 
@@ -94,6 +105,39 @@ interface Options {
   signal?: AbortSignal;
   /** The permission that its calls take. */
   needed?: OptionalScope;
+}
+
+/** Check the original value without turning a permissions or transport failure into proof of revocation. */
+export async function verifyAccountToken(
+  accountId: string,
+  tokenId: string,
+  value: string,
+): Promise<"active" | "rejected" | "unknown"> {
+  const rejected = new ToolError(
+    "unauthorized",
+    "Cloudflare rejected the original token.",
+  );
+  try {
+    await requestJson({
+      url: `${API}/accounts/${pathPart(accountId)}/tokens/verify`,
+      headers: { authorization: `Bearer ${value}` },
+      response: envelopeOf(
+        z.object({ id: z.literal(tokenId), status: z.literal("active") }),
+      ),
+      effect: "read",
+      redirect: "error",
+      explain: (body, status) =>
+        status === 401 &&
+        refusalSchema
+          .safeParse(body)
+          .data?.errors.some(({ code }) => code === INVALID_ACCOUNT_TOKEN)
+          ? rejected
+          : undefined,
+    });
+    return "active";
+  } catch (error) {
+    return error === rejected ? "rejected" : "unknown";
+  }
 }
 
 /** Such as a time that the plan doesn't keep. */
@@ -164,7 +208,11 @@ export function createCloudflareClient(
 
   return {
     needing: (scope) =>
-      createCloudflareClient(token, { startAgain, signal, needed: scope }),
+      createCloudflareClient(token, {
+        startAgain,
+        signal,
+        needed: scope,
+      }),
 
     get: (path, result) =>
       requestJson({
@@ -176,11 +224,23 @@ export function createCloudflareClient(
         explain: explainAt(path),
       }),
 
-    async *each(path, query, item, perPage = 50) {
-      const pageSchema = z.object({
-        result: z.array(item).nullish(),
-        result_info: pageInfoSchema.nullish(),
-      });
+    async *each(path, query, item, perPage = 50, { strict = false } = {}) {
+      const itemsSchema = z.array(item);
+      const pageSchema = strict
+        ? z.object({
+            success: z.literal(true),
+            result: itemsSchema,
+            result_info: strictPageInfoSchema.optional(),
+          })
+        : z.object({
+            result: itemsSchema.nullish(),
+            result_info: pageInfoSchema.nullish(),
+          });
+      const incomplete = () =>
+        new ToolError("upstream", "Cloudflare didn't return a complete list.");
+      let expectedItems = 0;
+      let expectedPages = 0;
+      let seen = 0;
       for (let page = 1; page <= MAX_PAGES; page++) {
         const url = new URL(`${API}${path}`);
         for (const [name, value] of Object.entries({
@@ -199,8 +259,21 @@ export function createCloudflareClient(
           explain: explainAt(path),
         });
         const items = result ?? [];
+        let size = perPage;
+        if (strict) {
+          const info = strictPageInfoSchema.parse(result_info ?? {});
+          if (info.page !== undefined && info.page !== page) throw incomplete();
+          size = info.per_page ?? perPage;
+          expectedItems = Math.max(expectedItems, info.total_count ?? 0);
+          expectedPages = Math.max(expectedPages, info.total_pages ?? 0);
+          seen += items.length;
+        }
         yield* items;
-        if (isLastPage(result_info ?? {}, page, perPage, items.length)) return;
+        if (isLastPage(result_info ?? {}, page, size, items.length)) {
+          if (strict && (seen < expectedItems || page < expectedPages))
+            throw incomplete();
+          return;
+        }
       }
       throw tooManyPages();
     },

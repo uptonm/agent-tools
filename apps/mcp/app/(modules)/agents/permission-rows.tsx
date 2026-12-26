@@ -32,6 +32,7 @@ import { COLUMNS, columnsWith, SETTINGS, turnOff } from "./permission-words";
 export interface ToolItem {
   readonly name: string;
   readonly startsOff?: true | undefined;
+  readonly mostIs?: "ask" | undefined;
   /** Its name as a person says it. */
   readonly title: string;
   readonly column: Column;
@@ -67,6 +68,7 @@ export interface Controls {
     place: Place;
     label: string;
     chosen: Setting;
+    mostIs?: "ask" | undefined;
   }) => ReactNode;
   readonly enableNew: (
     tools: readonly { tool: string; setting: Setting }[],
@@ -430,7 +432,7 @@ function ToolsOfColumn({
 }
 
 const ToolRow = ({
-  tool: { name, title, careful },
+  tool: { name, title, careful, mostIs },
   setting,
   isCustom,
   isChosen,
@@ -456,6 +458,11 @@ const ToolRow = ({
         </span>
       )}
     </div>
-    {switchFor({ place: { tool: name }, label: title, chosen: setting })}
+    {switchFor({
+      place: { tool: name },
+      label: title,
+      chosen: setting,
+      mostIs,
+    })}
   </div>
 );

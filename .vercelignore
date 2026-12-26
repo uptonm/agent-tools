@@ -1,3 +1,7 @@
 # The Vercel CLI doesn't read .gitignore. This matters when deploying by hand.
 dist
 .env*
+packages/catalog/*.generated.*
+packages/internal/key-store/services.generated.*
+packages/*/api/calls.json
+packages/*/api/odd-reads.json

@@ -25,6 +25,7 @@ export async function buildEditedCli(
     await cp(join(REPO, path), join(repo, path), {
       recursive: true,
       verbatimSymlinks: true,
+      filter: (source) => !source.endsWith(".generated.ts"),
     });
   }
   // What the packages' own links point to.

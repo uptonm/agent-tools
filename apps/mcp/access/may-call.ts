@@ -41,7 +41,7 @@ export function mayCall(
   toolbox: Toolbox,
   tool: Pick<
     Tool,
-    "name" | "effect" | "fromApi" | "startsOff" | "onCallingMachine"
+    "name" | "effect" | "fromApi" | "startsOff" | "mostIs" | "onCallingMachine"
   >,
 ): (typeof VERDICTS)[Setting] {
   if (caller.kind === "machine") return mayMachineCall(tool) ? "run" : "refuse";

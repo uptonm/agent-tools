@@ -32,7 +32,7 @@ The work is in Linear: workspace `uptonm`, team Uptonm, in the projects whose na
 
 `packages/linear` is the one to copy. Say you're adding `acme`:
 
-1. **Name it.** Add `"acme"` to `Service` in `packages/internal/key-store/key-store.ts`, and its logo as `apps/mcp/public/logos/acme.svg`: one black shape, with the empty space around it that the others have, its name as `<title>`, and a line in `LICENSES.md` there.
+1. **Name it.** Add `packages/acme/registration.json` with the named `export` from its `index.ts`, `runsOn` and the display `order`. The directory names its `Service`. Add its logo as `apps/mcp/public/logos/acme.svg`: one black shape, with the empty space around it that the others have, its name as `<title>`, and a line in `LICENSES.md` there.
 2. **Declare what it needs** in `packages/acme/connect.ts`: one entry in `fields` for each value the user has to give.
    - `kind: "secret"` is never shown again once saved. `kind: "setting"` is. `kind: "switch"` is a checkbox, and `"yes"` when it's on.
    - `required: true` makes it a `string` in the code, and tools fail with `missing_key` without it.
@@ -50,7 +50,7 @@ The work is in Linear: workspace `uptonm`, team Uptonm, in the projects whose na
    - **A new tool of a connector follows its column,** also for agents that are already in. With Writes on Allow, it runs without asking from its first day, whatever it does. So name every new tool that has careful words in the pull request. A test has the list of what a new agent changes without asking.
    - `apps/mcp/access/presets.ts` has the presets that an owner starts with. Standard follows `access`. Name the connector in one of the others only if that one is for it. In presets that are saved already, it's off.
    - A new connector is off for every agent that's already in. If you rename a service, it's off for them too, and that's the safe way around.
-7. **List it** in `packages/catalog/index.ts`. The CLI and MCP pick the tools up from there.
+7. **Generate the catalogs** with `bun run generate`. The CLI and MCP discover the connector through its own registration.
 8. **Test it** against a fake of the service, as `tests/linear.test.ts` does. Copy the fake's refusals from what the real service sends. Add the fake to `FAKES` in `tests/local-stack.ts` and one call for each tool to `tests/connector-cases.ts`: those run through the compiled CLI and MCP.
 9. **Record it.** If it replaces commands from `home`, add them to `scripts/parity-map.ts` and run `bun run parity <path to home>`. Give a reason for each one that won't get a tool.
 10. **Say how to set it up** in `docs/setup.md`: the exact clicks, and which values `home` already has. Add it to the list at the top too.
@@ -70,8 +70,8 @@ In everything a person reads, this way home is called Home Connection, its conne
 For a device at home, which the hosted app can't reach. The hosted app sends the call and the saved values through a Cloudflare Tunnel to `agent-tools serve`, which runs the same tool there. `packages/assistant` is the one to copy. Follow the steps above, except:
 
 1. **Split the connector in two.**
-   - `serve.ts` exports `served`, a `ServedConnector`: the tools, `status` and `find`. List it in `packages/catalog/serve.ts`. `serve` is built from that list alone.
-   - `index.ts` exports a `HomeBoxConnector`: `...served`, `runsOn: "home-box"`, and everything that only the site shows or decides, such as `cardText`, `abilities` and `access`. List it in `packages/catalog/home-box.ts`, instead of `packages/catalog/index.ts`.
+   - `serve.ts` exports `served`, a `ServedConnector`: the tools, `status` and `find`. A registration with `runsOn: "home-box"` adds this export to the CLI. A hosted connector that also serves tools at home sets `serves: true`.
+   - `index.ts` exports a `HomeBoxConnector`: `...served`, `runsOn: "home-box"`, and everything that only the site shows or decides, such as `cardText`, `abilities` and `access`. Its registration supplies the site's named export.
    - The CLI has the first in it and never the second: see "When the CLI gets a new release".
 2. **Ask for an `address`**, as a setting with `isAddress: true`. When the user changes it, Save refuses to take a saved password along to the new one. If the device can have a self-signed certificate, add `acceptSelfSigned: selfSignedField`.
 3. **Send requests with `askDevice`** in `client.ts`, and pass it both fields. It never follows a redirect, and only it and `deviceSocket` may skip a certificate check. It returns the device's answer as it is: check the status and the body yourself. For a device that needs a socket, `deviceSocket` gives the address and the certificate rule to connect with.

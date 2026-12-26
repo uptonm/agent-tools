@@ -31,7 +31,7 @@ export const NOTHING: Permissions = { columns: new Map(), tools: new Map() };
 
 export const OFF: Columns = { reads: "off", writes: "off" };
 
-type ToolPlace = Pick<Tool, "name" | "startsOff"> & {
+type ToolPlace = Pick<Tool, "name" | "startsOff" | "mostIs"> & {
   readonly fromApi?: ApiToolAccess | undefined;
 };
 
@@ -41,12 +41,12 @@ export const withinMost = (
   mostIs: ApiToolAccess["mostIs"],
 ): Setting => (mostIs === "ask" && setting === "allow" ? "ask" : setting);
 
-export const mayAlwaysAllow = (tool: Pick<Tool, "fromApi">) =>
-  tool.fromApi?.mostIs !== "ask";
+export const mayAlwaysAllow = (tool: Pick<Tool, "fromApi" | "mostIs">) =>
+  tool.mostIs !== "ask" && tool.fromApi?.mostIs !== "ask";
 
 export const offersAlwaysAllow = (
   setting: Setting | undefined,
-  tool: Pick<Tool, "fromApi">,
+  tool: Pick<Tool, "fromApi" | "mostIs">,
 ) => setting === "ask" && mayAlwaysAllow(tool);
 
 /** The tool's own setting, otherwise its group or column, otherwise Off. */
@@ -70,9 +70,12 @@ export function settingOf(
       ? withinMost(saved[column], tool.fromApi.mostIs)
       : "off";
   }
-  return (
+  return withinMost(
     own ??
-    (tool.startsOff || !part ? "off" : (columns.get(part)?.[column] ?? "off"))
+      (tool.startsOff || !part
+        ? "off"
+        : (columns.get(part)?.[column] ?? "off")),
+    tool.mostIs,
   );
 }
 

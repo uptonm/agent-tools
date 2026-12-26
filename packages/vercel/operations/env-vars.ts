@@ -16,6 +16,8 @@ const variableSchema = z
     customEnvironmentIds: z.array(z.string()).default([]),
     gitBranch: z.string().nullish().default(null),
     type: z.string(),
+    visibility: z.string().nullish(),
+    comment: z.string().nullish(),
     /** The integration that made it, such as a database's. */
     configurationId: z.string().nullish().default(null),
     createdAt: timestampSchema,
@@ -47,7 +49,12 @@ function addOwner(
   variable: z.output<typeof variableSchema>,
   onlyOwner: string | undefined,
 ) {
-  const { configurationId: _, ...rest } = variable;
+  const {
+    configurationId: _,
+    comment: _comment,
+    visibility: _visibility,
+    ...rest
+  } = variable;
   const madeBy = whoMade(variable, onlyOwner);
   const isOpen = onlyOwner === undefined && madeBy !== "vercel";
   return { ...rest, madeBy, canChange: isOpen || madeBy === "agent-tools" };
@@ -58,7 +65,7 @@ export const ONLY_OWN =
   "Vercel lets Agent Tools change only the environment variables that it made itself.";
 
 /** Vercel's docs show all three forms. */
-const answerSchema = z.union([
+export const envVarsSchema = z.union([
   z.array(variableSchema).transform((envs) => ({
     ...{ envs, pagination: undefined },
     hiddenProductionEnvCount: 0,
@@ -77,7 +84,7 @@ export async function listEnvVars(
 ) {
   const path = `/v10/projects/${pathPart(project)}/env`;
   const [answer, onlyOwner] = await Promise.all([
-    client.get(path, {}, answerSchema),
+    client.get(path, {}, envVarsSchema),
     findOnlyOwner(),
   ]);
   return {

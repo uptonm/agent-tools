@@ -115,7 +115,7 @@ export interface Connector {
 
 /**
  * What `agent-tools serve` runs of a connector for the home network, in the
- * connector's serve.ts. List it in packages/catalog/serve.ts. All of it is built
+ * connector's serve.ts, discovered through its registration. All of it is built
  * into the CLI, so a change here needs a new release.
  */
 /** How `serve` sends one finished API request to a local connector. */
@@ -153,7 +153,7 @@ export interface ServedConnector
 }
 
 /**
- * Its calls go through the home box. List it in packages/catalog/home-box.ts.
+ * Its calls go through the home box. Register it with runsOn: "home-box".
  * What the site shows or decides is only here, and never in the CLI.
  */
 export interface HomeBoxConnector extends Connector, ServedConnector {
