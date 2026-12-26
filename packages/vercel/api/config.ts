@@ -4,12 +4,29 @@ import { never } from "./never";
 import ours from "./ours.json";
 import { bodySecret } from "./secrets";
 
+/** Every change in these groups has the group's word, also when it deletes. */
+const oneWord = new Set([
+  "vercel/access",
+  "vercel/ai-rules",
+  "vercel/firewall",
+]);
+
 export const config: ApiConfig = {
   url: "https://openapi.vercel.sh/",
   groups,
   group,
   never,
   bodySecret,
+  input: (route, input) =>
+    input.at === "body" && bodySecret(route, input.wireName ?? input.name)
+      ? { ...input, secret: true }
+      : input,
+  careful: (route, tags) => {
+    const name = group(route, tags);
+    return oneWord.has(name)
+      ? groups.find((each) => each.name === name)?.careful
+      : undefined;
+  },
   ours: ours as ApiConfig["ours"],
   safe: [
     {

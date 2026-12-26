@@ -12,6 +12,7 @@ import type {
 import { mayCall } from "../apps/mcp/access/may-call";
 import { NOTHING } from "../apps/mcp/access/permissions";
 import { postRead } from "../packages/api-tools/classify";
+import { isSecretName } from "../packages/api-tools/secret-names";
 import { config, source } from "./api-tools/fixture";
 
 const fixture: ApiConnector = {
@@ -261,6 +262,38 @@ test("every generated call sends the declared method and inputs, and filters its
     }
   }
 }, 10_000);
+
+test("a saved list has no secret and no careful word that the next update would drop", async () => {
+  const oneWord = new Map([
+    ["github/org-access", "Changes who gets in"],
+    ["github/repo-access", "Changes who gets in"],
+    ["vercel/access", "Changes who gets in"],
+    ["github/repo-rules", "Changes protection"],
+    ["vercel/ai-rules", "Changes protection"],
+    ["vercel/firewall", "Changes protection"],
+  ]);
+  const lost: string[] = [];
+  const found = new Set<string>();
+  for (const connector of connectors) {
+    if (!connector.api) continue;
+    const { api } = await connector.api();
+    for (const call of api.calls) {
+      for (const input of call.inputs) {
+        if (!input.secret || isSecretName(input.wireName ?? input.name))
+          continue;
+        const plain = { ...input, secret: false };
+        if (!api.config.input?.(call, plain)?.secret)
+          lost.push(`${call.name} ${input.name}`);
+      }
+      const word = oneWord.get(call.group);
+      if (!word || call.effect === "read") continue;
+      found.add(call.group);
+      if (call.careful !== word) lost.push(`${call.name} ${call.careful}`);
+    }
+  }
+  expect(lost).toEqual([]);
+  expect([...found].sort()).toEqual([...oneWord.keys()].sort());
+});
 
 test("a path input cannot move the request to another operation", async () => {
   const call = fixture.calls.find(
