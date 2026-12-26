@@ -131,7 +131,11 @@ async function waits(
   }
   const told = answered(asked, request);
   if (told) return `${told}\n\n${run.reads ? NEVER : NEVER_MAIN}`;
-  const waiting = { state: "asks", lastWords: waitingFor(request) } as const;
+  const waiting = {
+    state: "asks",
+    lastWords: waitingFor(request),
+    workerTurn: null,
+  } as const;
   // What it asked the owner before is no question any more: it went on by itself.
   const isNoted = await changeRunWith(run, HEARD, waiting, (transaction) =>
     endQuestions(run, transaction),
@@ -248,6 +252,7 @@ export async function report(
     const reported = {
       ...left,
       state,
+      workerTurn: null,
       ...(is === "failed" && { lastWords: REPORTED_FAILED }),
     } as const;
     const saved =

@@ -69,13 +69,18 @@ function t3Code(): Kind {
         ),
     set(run, { state, lastMessage, backAt }) {
       const thread = threadOf(run);
+      const turn = thread.runs.at(-1) ?? "run-1";
       thread.status = STATUS[state];
       thread.pendingRequests = state === "asks" ? 1 : 0;
       thread.items = thread.items.filter(
         ({ type }) => type !== "system_notice",
       );
       if (lastMessage) {
-        thread.items.push({ type: "assistant_message", text: lastMessage });
+        thread.items.push({
+          type: "assistant_message",
+          text: lastMessage,
+          run: turn,
+        });
       }
       if (state === "out-of-usage") {
         const at = new Date((backAt?.getTime() ?? 0) - 2 * 60 * 60_000);
@@ -83,6 +88,7 @@ function t3Code(): Kind {
         const text = `Claude usage limit reached. This turn is paused until the 5-hour limit resets${rest}.`;
         thread.items.push({
           ...{ type: "system_notice", text, at: at.toISOString() },
+          run: turn,
         });
       }
     },
@@ -177,12 +183,14 @@ both(
   },
 );
 
-both("%s: says how a worker is doing, and nothing else", async (_, of) => {
+both("%s: says how a worker is doing", async (runner, of) => {
   kind = of();
   const { workers } = kind;
   const run = await workers.start(await jobFor(workers));
   const { link, ...now } = await workers.look(run);
-  expect(now).toEqual({ state: "works" });
+  const turn = runner === "T3 Code" ? now.turn : undefined;
+  if (runner === "T3 Code") expect(turn).toEqual(expect.any(String));
+  expect(now).toEqual({ state: "works", ...(turn && { turn }) });
   expect(link).toStartWith("https://");
 
   const said = { lastMessage: "Fixed. The pull request is open." };
@@ -196,7 +204,16 @@ both("%s: says how a worker is doing, and nothing else", async (_, of) => {
   ];
   for (const expected of states) {
     kind.set(run, expected);
-    expect(await workers.look(run)).toEqual({ ...expected, link });
+    const metadata = turn
+      ? {
+          ...(expected.state !== "asks" &&
+            expected.state !== "out-of-usage" && { turn }),
+          ...(expected.state === "done" && {
+            messages: [said.lastMessage, said.lastMessage],
+          }),
+        }
+      : {};
+    expect(await workers.look(run)).toEqual({ ...expected, ...metadata, link });
   }
 });
 
@@ -208,8 +225,8 @@ both(
     const run = await workers.start(await jobFor(workers));
     for (const state of ["done", "out-of-usage", "stopped"] as const) {
       kind.set(run, { state });
-      await workers.write(run, `After ${state}.`);
-      expect(await workers.look(run)).toHaveProperty("state", "works");
+      const turn = await workers.write(run, `After ${state}.`);
+      expect(await workers.look(run)).toMatchObject({ state: "works", turn });
     }
     expect(kind.texts()).toEqual([
       [TEXT, "After done.", "After out-of-usage.", "After stopped."],
