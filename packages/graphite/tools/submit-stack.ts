@@ -1,7 +1,6 @@
 import { defineTool } from "@agent-tools/internal";
 import { z } from "zod";
 import { act } from "../client";
-import { currentSubmitTarget } from "../operations/submit-preview";
 import { branch, branchToRead } from "./inputs";
 import { submitTargetArgs, withSubmitPreview } from "./submit-preview";
 
@@ -26,14 +25,7 @@ export const submitStackTool = defineTool({
   careful: "Others see it",
   input,
   action: () => "push the stack and open or update its pull requests",
-  async run({ draft }) {
-    const { branch, targetTrunk } = await currentSubmitTarget();
-    return submit(
-      draft,
-      `--branch=${branch}`,
-      ...submitTargetArgs(targetTrunk),
-    );
-  },
+  run: ({ draft }) => submit(draft),
 });
 
 export const previewSubmitTool = defineTool({

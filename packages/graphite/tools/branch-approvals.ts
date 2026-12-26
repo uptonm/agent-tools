@@ -60,6 +60,7 @@ const changes: Readonly<Record<string, Change>> = {
   graphite_reset_tracking: repository,
   graphite_create_branch_on: { targets: ["onto"], ...worktree },
   graphite_sync_all_trunks: repository,
+  // Standalone tools bypass the Ask flow, so their previews are never run.
   graphite_create_branch: worktree,
   graphite_track_branch: { targets: ["branch", "parent"] },
   graphite_restack_stack: { ...worktree, ...branch },

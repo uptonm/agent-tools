@@ -318,25 +318,21 @@ test("graphite changes nothing without --confirm, and never forces", async () =>
   try {
     await writeFile(
       configFile,
-      JSON.stringify({ trunks: [{ name: "main", targetTrunk: "release" }] }),
+      JSON.stringify({ trunks: [{ name: "main", targetTrunk: null }] }),
     );
     const refused = await graphite("submit-stack --draft");
     expect(refused.stderr).toStartWith("confirmation_required: ");
     expect(refused.calls).toEqual([]);
-    const submitted = await graphite("submit-stack --draft --confirm");
-    expect(submitted.calls).toEqual([
-      ["gt", "state", "--no-interactive"],
-      [
-        "gt",
-        "submit",
-        "--stack",
-        "--no-edit",
-        "--draft",
-        "--branch=b",
-        "--target-trunk=release",
-        "--no-interactive",
-      ],
-    ]);
+    for (const [flags, args] of [
+      ["", []],
+      [" --draft", ["--draft"]],
+    ] as const) {
+      const submitted = await graphite(`submit-stack${flags} --confirm`);
+      expect(submitted.exitCode).toBe(0);
+      expect(submitted.calls).toEqual([
+        ["gt", "submit", "--stack", "--no-edit", ...args, "--no-interactive"],
+      ]);
+    }
   } finally {
     await writeFile(configFile, oldConfig);
   }
@@ -417,7 +413,7 @@ test("new machine tools require an agent grant, including for CLI search, and As
   const { GET } = await import("../apps/mcp/app/api/tools/route");
   const { POST } = await import("../apps/mcp/app/api/tools/[name]/route");
   const { signedInAt } = await import("../apps/mcp/auth/caller");
-  const { approve, describeRequest } = await import(
+  const { approve, deny, describeRequest } = await import(
     "../apps/mcp/approvals/decide"
   );
   const { listWaiting } = await import("../apps/mcp/approvals/look");
@@ -1354,6 +1350,23 @@ test("new machine tools require an agent grant, including for CLI search, and As
       "state changed while waiting for approval",
     );
     expect(refusedTrunk.calls.some((args) => args[1] === "submit")).toBe(false);
+
+    await writeFile(
+      join(repo, ".git/.graphite_repo_config"),
+      JSON.stringify({ trunks: [{ name: "main", targetTrunk: null }] }),
+    );
+    const unresolved = as("ask", "graphite", "submit-downstack", "--confirm");
+    const unresolvedRequest = await waitFor(downstack);
+    await expect(describeRequest(unresolvedRequest)).rejects.toThrow(
+      "explicit remote target trunk",
+    );
+    await expect(
+      approve(OWNER, unresolvedRequest.id, "unseen"),
+    ).rejects.toThrow("explicit remote target trunk");
+    expect((await deny(OWNER, unresolvedRequest.id)).status).toBe("denied");
+    expect((await unresolved).calls.some((args) => args[1] === "submit")).toBe(
+      false,
+    );
 
     await target("release");
     const submitting = [

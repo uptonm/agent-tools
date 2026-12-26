@@ -36,7 +36,12 @@ async function remoteTrunk(localTrunk: string, asked: string | undefined) {
   return target;
 }
 
-async function stackToSubmit(asked?: string) {
+/** Which refs gt submit can change, including the trunk its first PR targets. */
+export async function submitPreview(
+  asked: string | undefined,
+  scope: "stack" | "downstack",
+  targetTrunk: string | undefined,
+) {
   const { current, branches } = await listBranches();
   const branch = pickBranch(asked, current);
   const byName = new Map(branches.map((each) => [each.name, each]));
@@ -61,23 +66,7 @@ async function stackToSubmit(asked?: string) {
     ancestors.add(ancestor.name);
     ancestor = parent;
   }
-  return { current, branches, branch, byName, ancestors, trunk: ancestor.name };
-}
-
-/** Freeze the same defaults for a standalone submit, which has no approval wait. */
-export async function currentSubmitTarget() {
-  const { branch, trunk } = await stackToSubmit();
-  return { branch, targetTrunk: await remoteTrunk(trunk, undefined) };
-}
-
-/** Which refs gt submit can change, including the trunk its first PR targets. */
-export async function submitPreview(
-  asked: string | undefined,
-  scope: "stack" | "downstack",
-  targetTrunk: string | undefined,
-) {
-  const { current, branches, branch, byName, ancestors, trunk } =
-    await stackToSubmit(asked);
+  const trunk = ancestor.name;
   const children = new Map<string, string[]>();
   for (const { name, parent } of branches) {
     if (scope === "downstack" || !parent) continue;
