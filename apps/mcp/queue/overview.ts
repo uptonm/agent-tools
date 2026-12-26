@@ -28,6 +28,7 @@ import {
   MOST_TRIES,
   OPEN,
   ownersMerge,
+  pausedPlans,
   SETTLING,
 } from "./runs";
 import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
@@ -57,6 +58,8 @@ export type Standing =
   | "not ready";
 
 export interface TaskLine {
+  /** Linear's stable issue ID, used only on the owner's page. */
+  readonly issueId: string;
   /** Linear's name for it, such as ENG-12. */
   readonly task: string;
   /** Its title in Linear, which anybody there may have written. */
@@ -110,6 +113,7 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
         const isApproved =
           yes?.addedByRunId === null && yes.version === versionOf(issue);
         return {
+          issueId: issue.id,
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
           ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
           queueOrder,
@@ -127,8 +131,14 @@ export const plansForAgents = async (userId: string) =>
   (await plansOf(userId)).map((plan) => ({
     ...plan,
     tasks: plan.tasks.map(
-      ({ isApproved, title, url, queueOrder: _order, ...rest }) =>
-        isApproved ? { ...rest, title, url } : rest,
+      ({
+        isApproved,
+        title,
+        url,
+        issueId: _id,
+        queueOrder: _order,
+        ...rest
+      }) => (isApproved ? { ...rest, title, url } : rest),
     ),
   }));
 
@@ -219,7 +229,7 @@ export async function overview(userId: string) {
   const orNothing = <Value>(read: Promise<Value>) =>
     read.catch(() => undefined);
   const done = await doneByPlan(userId);
-  const [isPaused, plans, models, projects, runs, out, finished] =
+  const [isPaused, plans, models, projects, runs, out, finished, heldPlans] =
     await Promise.all([
       readPause(userId).then((since) => since !== undefined),
       orNothing(plansOf(userId)),
@@ -228,6 +238,7 @@ export async function overview(userId: string) {
       listRuns(userId, now),
       modelsOut(userId, now),
       orNothing(finishedPlans(userId, settings.projects, done, now)),
+      pausedPlans(userId),
     ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
@@ -238,6 +249,7 @@ export async function overview(userId: string) {
   });
   return {
     ...{ settings, isPaused, plans, models, projects, runs: stoppable },
+    heldPlans,
     /** The models that are out of usage, each with when it has some again. */
     out: out as ReadonlyMap<string, Date>,
     /** How many tasks of each picked project are done. */

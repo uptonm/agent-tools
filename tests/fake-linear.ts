@@ -204,6 +204,15 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
       variables,
     ),
   }),
+  TaskListSearch: ({ term, ...variables }) => ({
+    searchIssues: page(
+      issues.filter(({ title }) =>
+        title.toLowerCase().includes(term.toLowerCase()),
+      ),
+      variables,
+    ),
+  }),
+  TaskListIssue: ({ id }) => ({ issue: find("Issue", issues, id) }),
   TaskProjects: (variables) => ({ projects: page(projects, variables) }),
   TaskState: ({ id }) => ({ issue: find("Issue", issues, id) }),
   // In the order of the board, which is the order of the list here.

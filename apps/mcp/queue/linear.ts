@@ -7,6 +7,7 @@ import {
   planIssues,
   projectsById,
   type StateType,
+  type TaskListQuery,
   taskIssues,
 } from "@agent-tools/linear/tasks";
 import { toolContext } from "../calls/tool-context";
@@ -20,7 +21,8 @@ export type { PlanIssue };
 
 const connection = (userId: string) => toolContext(userId, linear);
 
-export const readTaskList = (userId: string) => taskIssues(connection(userId));
+export const readTaskList = (userId: string, query: TaskListQuery) =>
+  taskIssues(connection(userId), query);
 
 /**
  * The issues of these projects that aren't closed, the most urgent first and

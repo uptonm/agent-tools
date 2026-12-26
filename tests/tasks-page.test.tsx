@@ -11,6 +11,7 @@ import { visible } from "./clients";
 // overview finds in Linear and the database is in `queue.test.ts`.
 
 const line = (number: number, title: string, is: TaskLine["is"]): TaskLine => ({
+  issueId: `linear-id-${number}`,
   ...{ task: `ENG-${number}`, title, is, after: [], isApproved: true },
   url: `https://linear.app/example/issue/ENG-${number}`,
   queueOrder: number,
@@ -26,6 +27,7 @@ const EMPTY: Overview = {
     ...{ toldLowAt: null, restsSince: null },
   },
   isPaused: false,
+  heldPlans: new Set(),
   plans: [],
   models: [
     {
@@ -128,7 +130,7 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   // The merge and failed task have links to Approvals, as does the panel.
   expect(text).toContain("|Read it|");
   expect(text).toContain("|Failed twice. Try again or leave it.|");
-  expect(html.split('href="/approvals"')).toHaveLength(4);
+  expect(html.split('href="/approvals"')).toHaveLength(6);
   expect(text).toContain(
     "1 of 2 workers busy, 2 in line, 1 waiting for a merge",
   );
@@ -529,6 +531,12 @@ test("Now distinguishes a reviewer who works or asks from the task's builder", a
   const run = { task: "ENG-1", model: "big", since: new Date() };
   const overview: Overview = {
     ...IN_USE,
+    plans: IN_USE.plans?.map((plan) => ({
+      ...plan,
+      tasks: plan.tasks.map((task) =>
+        task.task === "ENG-2" ? { ...task, is: "read" } : task,
+      ),
+    })),
     runs: [
       { ...run, id: "author-one", state: "read", isReader: false },
       { ...run, id: "review-one", state: "works", isReader: true },
@@ -550,7 +558,8 @@ test("Now distinguishes a reviewer who works or asks from the task's builder", a
   };
   const { html } = await see(overview);
   const reviewers = section(html, "Reviewers");
-  expect(reviewers).toContain('aria-label="Stop review for ENG-1"');
+  expect(reviewers).toContain('aria-label="Stop task for ENG-1"');
+  expect(reviewers).toContain(">Stop task</button>");
   expect(reviewers).toContain('value="review-one"');
   expect(reviewers).not.toContain('value="author-one"');
   const checks = section(html, "Review and checks");
@@ -562,5 +571,43 @@ test("Now distinguishes a reviewer who works or asks from the task's builder", a
   const waiting = section(html, "Does anything need you");
   expect(waiting).toContain("Reviewer ·");
   expect(waiting).toMatch(/href="\/approvals"[^>]*>Answer/);
-  expect(waiting).toContain('aria-label="Stop review for ENG-2"');
+  expect(waiting).toContain('aria-label="Stop task for ENG-2"');
+  expect(waiting).toContain(">Stop task</button>");
+  expect(section(html, "Tasks list")).toContain(
+    'aria-label="Answer for ENG-2"',
+  );
+});
+
+test("Next skips an urgent task when a failed merge holds its plan", async () => {
+  const { html } = await see({
+    ...EMPTY,
+    heldPlans: new Set([LAUNCH.id]),
+    plans: [
+      { ...LAUNCH, isRepoOff, tasks: [line(1, "Held urgent task", "in line")] },
+      {
+        ...LAUNCH,
+        id: "p2",
+        isRepoOff,
+        tasks: [line(2, "Available lower-priority task", "in line")],
+      },
+    ],
+  });
+  const next = section(html, "Next");
+  expect(next).toContain("Available lower-priority task");
+  expect(next).not.toContain("Held urgent task");
+});
+
+test("the Tasks list itself offers approval links for questions and owner merges", async () => {
+  const { html } = await see(IN_USE);
+  const list = section(html, "Tasks list");
+  for (const [task, action] of [
+    ["ENG-2", "Answer"],
+    ["ENG-9", "Read it"],
+  ]) {
+    expect(list).toMatch(
+      new RegExp(
+        `<a(?=[^>]*href="/approvals")(?=[^>]*aria-label="${action} for ${task}")[^>]*>${action}</a>`,
+      ),
+    );
+  }
 });

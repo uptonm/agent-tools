@@ -3854,6 +3854,7 @@ test("when the main branch's checks fail twice after the merge, the queue takes 
   expect((await decisionOf(paused?.id)).shown.details).toEqual({
     ...{ task: task.identifier, pullRequest: pull(3), why: "taken back" },
   });
+  expect((await app.overview(OWNER)).heldPlans.has(launch.id)).toBe(true);
   commits[FOURTH] = PASSED;
   issue("Sweep the yard");
   expect(await startPlan()).toBe("done");
@@ -3864,6 +3865,7 @@ test("when the main branch's checks fail twice after the merge, the queue takes 
   // "Go on": the task is tried again, the other one starts, and the merge that waited is tried.
   expect(await say(paused?.id, "yes")).toBe("done");
   await look();
+  expect((await app.overview(OWNER)).heldPlans.has(launch.id)).toBe(false);
   expect(await statesOf()).toEqual(["failed", "failed", "works", "works"]);
   // What became of the merge stays in the row.
   expect(await firstOf(task)).toMatchObject({ stops: "taken back" });

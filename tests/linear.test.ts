@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { ToolContext } from "@agent-tools/internal";
 import { linear } from "@agent-tools/linear";
+import { taskIssues } from "@agent-tools/linear/tasks";
 import { FAKE_KEY } from "./fake-linear";
 import {
   ANSWER_ON_SPARE,
@@ -8,6 +9,8 @@ import {
   COMMENT_ON_SPARE,
   documents,
   issues,
+  labels,
+  makeIssue,
   projects,
 } from "./fake-linear-data";
 
@@ -25,6 +28,61 @@ function call(name: string, input: object = {}, fields = {}) {
 
 const identifiersIn = (output: { issues: { identifier: string }[] }) =>
   output.issues.map(({ identifier }) => identifier);
+
+test("the Tasks list finds older queued issues, parents and workspace search hits", async () => {
+  const [project] = projects;
+  const [label] = labels;
+  if (!project || !label) throw new Error("Missing Linear test data");
+  const parent = makeIssue({ number: 8001, project, title: "Older epic" });
+  const child = makeIssue({ number: 8002, project, title: "Recent child" });
+  const queued = makeIssue({
+    number: 8003,
+    project,
+    title: "Older queued child",
+  });
+  const unqueued = makeIssue({ number: 8004, title: "Fix an old sundial" });
+  child.parent = parent;
+  queued.parent = parent;
+  queued.labels.nodes = [
+    { ...label, name: "Sensitive" },
+    { ...label, name: "Hard", parent: { name: "Difficulty" } },
+  ];
+  const newer = Array.from({ length: 250 }, (_, index) =>
+    makeIssue({ number: 8100 + index, title: "Recent unrelated task" }),
+  );
+  issues.unshift(child, ...newer, parent, queued, unqueued);
+  try {
+    const browse = await taskIssues(context(), {
+      find: "",
+      queuedIds: [queued.id],
+    });
+    expect(browse).toMatchObject({ hasMore: true, incomplete: false });
+    expect(
+      browse.issues.filter(({ id }) =>
+        [parent.id, child.id, queued.id].includes(id),
+      ),
+    ).toMatchObject([
+      { id: parent.id, identifier: parent.identifier },
+      { id: child.id, parentId: parent.id },
+      {
+        id: queued.id,
+        parentId: parent.id,
+        labels: [
+          { name: "Sensitive", parent: null },
+          { name: "Hard", parent: { name: "Difficulty" } },
+        ],
+      },
+    ]);
+    expect(identifiersIn(browse)).not.toContain(unqueued.identifier);
+    for (const find of [unqueued.identifier.toLowerCase(), "old sundial"]) {
+      const result = await taskIssues(context(), { find, queuedIds: [] });
+      expect(identifiersIn(result)).toContain(unqueued.identifier);
+      expect(result.incomplete).toBe(false);
+    }
+  } finally {
+    issues.splice(0, newer.length + 4);
+  }
+});
 
 async function errorOf(running: Promise<unknown>) {
   const error = await running.then(

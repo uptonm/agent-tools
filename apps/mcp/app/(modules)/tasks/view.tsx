@@ -8,7 +8,7 @@ import {
   StatusIcon,
   TextLink,
 } from "@agent-tools/design-kit";
-import type { TaskListIssue } from "@agent-tools/linear/tasks";
+import type { TaskListIssue, TaskListResult } from "@agent-tools/linear/tasks";
 import type { ReactNode } from "react";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
@@ -44,7 +44,7 @@ interface Props {
   readonly press?: Presses;
   /** It's in the page's address, and anybody can send the owner a link with that. So it's true too when they pressed nothing. */
   readonly notSaved?: boolean;
-  readonly list?: { issues: TaskListIssue[]; hasMore: boolean };
+  readonly list?: TaskListResult;
   readonly filter?: Filter;
   readonly find?: string;
   readonly showNow?: boolean;
@@ -104,7 +104,6 @@ function RunRow({
 }) {
   const { id, state, isReader, model, since } = run;
   const role = isReader ? "Reviewer" : "Builder";
-  const stop = isReader ? "Stop review" : "Stop task";
   const words = isReader
     ? "Second reader"
     : state === "read"
@@ -158,9 +157,9 @@ function RunRow({
               size="sm"
               variant="ghost"
               working="Stopping"
-              aria-label={`${stop} for ${run.task}`}
+              aria-label={`Stop task for ${run.task}`}
             >
-              {stop}
+              Stop task
             </SubmitButton>
           </form>
         )
@@ -368,7 +367,7 @@ function Now({
   press: Presses | undefined;
   issues: readonly TaskListIssue[];
 }) {
-  const { plans = [], runs } = overview;
+  const { plans = [], runs, heldPlans } = overview;
   const tasks = new Map<string, TaskListIssue | TaskLine>(
     plans.flatMap((plan) =>
       plan.tasks.map((task) => [task.task, task] as const),
@@ -393,7 +392,7 @@ function Now({
   );
   const active = new Set(runs.map(({ task }) => task));
   const next = plans
-    .filter(({ isRepoOff }) => !isRepoOff)
+    .filter(({ id, isRepoOff }) => !isRepoOff && !heldPlans.has(id))
     .flatMap(({ tasks }) =>
       tasks.filter(({ is, task }) => is === "in line" && !active.has(task)),
     )
@@ -528,6 +527,7 @@ export function TasksView({
             <TaskList
               list={list}
               plans={plans ?? []}
+              runs={overview.runs}
               filter={filter}
               find={find}
               planNotice={(plan) => planNotice(plan, press)}

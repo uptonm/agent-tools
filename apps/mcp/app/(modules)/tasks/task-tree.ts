@@ -9,13 +9,15 @@ export const filters = {
 
 export type Filter = keyof typeof filters;
 
+export type ListedIssue = TaskListIssue & { detailsUnavailable?: true };
+
 export interface Progress {
   done: number;
   total: number;
 }
 
 export interface Branch {
-  issue: TaskListIssue;
+  issue: ListedIssue;
   kind: "Epic" | "Task" | "Idea" | "Spike";
   children: Branch[];
   progress: Progress;
@@ -33,10 +35,10 @@ export const shows = (issue: TaskListIssue, filter: Filter) =>
   (filter === "open" && !issue.closed);
 
 /** Retain the parent of a matching child, even when the parent is closed. */
-export function treeOf(issues: readonly TaskListIssue[]) {
+export function treeOf(issues: readonly ListedIssue[]) {
   const nodes = new Map(issues.map((issue) => [issue.id, issue]));
-  const children = new Map<string, TaskListIssue[]>();
-  const roots: TaskListIssue[] = [];
+  const children = new Map<string, ListedIssue[]>();
+  const roots: ListedIssue[] = [];
   for (const issue of issues) {
     const parent = issue.parentId && nodes.get(issue.parentId);
     if (parent && parent.id !== issue.id) {
@@ -49,7 +51,7 @@ export function treeOf(issues: readonly TaskListIssue[]) {
   }
 
   const visited = new Set<string>();
-  function branch(issue: TaskListIssue): Branch {
+  function branch(issue: ListedIssue): Branch {
     visited.add(issue.id);
     const below = (children.get(issue.id) ?? [])
       .filter(({ id }) => !visited.has(id))

@@ -9,9 +9,14 @@ import {
   TextField,
   TextLink,
 } from "@agent-tools/design-kit";
-import type { TaskListIssue } from "@agent-tools/linear/tasks";
+import type { TaskListIssue, TaskListResult } from "@agent-tools/linear/tasks";
 import type { CSSProperties, ReactNode } from "react";
-import type { PlanLine, Standing, TaskLine } from "../../../queue/overview";
+import type {
+  PlanLine,
+  RunLine,
+  Standing,
+  TaskLine,
+} from "../../../queue/overview";
 import { Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./task-list.module.css";
@@ -19,6 +24,7 @@ import {
   type Branch,
   type Filter,
   filters,
+  type ListedIssue,
   matching,
   type Progress,
   shows,
@@ -62,7 +68,7 @@ const types = {
   Project: { icon: "folder", color: "var(--warning)" },
   Epic: { icon: "layers", color: "var(--orange)" },
   Task: { icon: "checklist", color: "var(--info)" },
-  Idea: { icon: "lightbulb", color: "var(--violet)" },
+  Idea: { icon: "bulb", color: "var(--violet)" },
   Spike: { icon: "search", color: "var(--teal)" },
 } as const;
 
@@ -115,7 +121,9 @@ function difficultyOf(labels: TaskListIssue["labels"]) {
   );
 }
 
-function Row({ branch, line }: { branch: Branch; line?: TaskLine }) {
+type RowStatus = Pick<TaskLine, "is" | "after">;
+
+function Row({ branch, line }: { branch: Branch; line?: RowStatus }) {
   const { issue, kind, progress } = branch;
   const state = line?.is;
   const status = state
@@ -147,6 +155,12 @@ function Row({ branch, line }: { branch: Branch; line?: TaskLine }) {
   const sensitive = issue.labels.some(
     ({ name, parent }) => name === "Sensitive" && parent === null,
   );
+  const approval =
+    state === "asks"
+      ? "Answer"
+      : state === "your merge"
+        ? "Read it"
+        : undefined;
   return (
     <>
       <span className={styles.identity}>
@@ -170,14 +184,28 @@ function Row({ branch, line }: { branch: Branch; line?: TaskLine }) {
               </Badge>
             </>
           ) : (
-            <Badge>Unlabeled</Badge>
+            <Badge>
+              {issue.detailsUnavailable ? "Labels unavailable" : "Unlabeled"}
+            </Badge>
           )}
         </span>
       )}
-      <span className={styles.standing}>
+      <span
+        className={`${styles.standing}${approval ? ` ${styles.approval}` : ""}`}
+      >
         {kind === "Epic"
           ? `${progress.done} of ${progress.total} done`
           : standing}
+        {approval && (
+          <Button
+            href="/approvals"
+            size="sm"
+            variant="ghost"
+            aria-label={`${approval} for ${issue.identifier}`}
+          >
+            {approval}
+          </Button>
+        )}
       </span>
     </>
   );
@@ -189,7 +217,7 @@ function Branches({
   depth,
 }: {
   branches: readonly Branch[];
-  queued: ReadonlyMap<string, TaskLine>;
+  queued: ReadonlyMap<string, RowStatus>;
   depth: number;
 }) {
   return (
@@ -234,10 +262,10 @@ function Branches({
   );
 }
 
-const fallbackIssues = (plans: readonly PlanLine[]): TaskListIssue[] =>
+const fallbackIssues = (plans: readonly PlanLine[]): ListedIssue[] =>
   plans.flatMap(({ id, name, tasks }) =>
-    tasks.map(({ task, title, url }) => ({
-      id: task,
+    tasks.map(({ issueId, task, title, url }) => ({
+      id: issueId,
       identifier: task,
       title,
       url,
@@ -247,18 +275,21 @@ const fallbackIssues = (plans: readonly PlanLine[]): TaskListIssue[] =>
       state: "unstarted",
       closed: false,
       labels: [],
+      detailsUnavailable: true,
     })),
   );
 
 export function TaskList({
   list,
   plans,
+  runs,
   filter,
   find,
   planNotice,
 }: {
-  list?: { issues: TaskListIssue[]; hasMore: boolean };
+  list?: TaskListResult;
   plans: readonly PlanLine[];
+  runs: readonly RunLine[];
   filter: Filter;
   find: string;
   planNotice: (plan: PlanLine) => ReactNode;
@@ -274,12 +305,18 @@ export function TaskList({
   ];
   const groups = new Map<
     string | null,
-    { name: string; issues: TaskListIssue[]; plan?: PlanLine }
+    { name: string; issues: ListedIssue[]; plan?: PlanLine }
   >();
-  const queued = new Map<string, TaskLine>();
+  const queued = new Map<string, RowStatus>();
   for (const plan of plans) {
     groups.set(plan.id, { name: plan.name, issues: [], plan });
     for (const task of plan.tasks) queued.set(task.task, task);
+  }
+  // A reviewer can have a question while the builder's run is in review.
+  for (const { task, state } of runs) {
+    if (state === "asks" || state === "your merge") {
+      queued.set(task, { is: state, after: [] });
+    }
   }
   for (const issue of issues) {
     const key = issue.project?.id ?? null;
@@ -352,8 +389,14 @@ export function TaskList({
       </div>
       {list?.hasMore && (
         <InlineAlert tone="info">
-          Showing the 1,000 most recently updated issues and any older issues in
-          your queue.
+          Showing recent issues and tasks in your queue. Search by title or
+          exact issue number to find older tasks.
+        </InlineAlert>
+      )}
+      {list?.incomplete && (
+        <InlineAlert tone="warning">
+          Linear returned only part of the list. Some tasks, their parents or
+          their labels may be missing.
         </InlineAlert>
       )}
       {shown.length ? (

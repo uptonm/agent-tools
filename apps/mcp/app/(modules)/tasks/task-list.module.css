@@ -128,6 +128,14 @@ details[open] > summary > .caret {
   max-width: 100%;
 }
 
+.approval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
 .type {
   display: inline-flex;
   align-items: center;
@@ -230,7 +238,8 @@ details[open] > summary > .caret {
   }
 
   .filter,
-  .search :global(.ls-btn) {
+  .search :global(.ls-btn),
+  .approval :global(.ls-btn) {
     min-height: var(--touch);
   }
 
