@@ -98,7 +98,7 @@ test("generated history, logbook and the delete preview redact password states a
     expect(log).toContain("was locked");
     expect(log).toContain('"context_message":"[hidden]"');
     expect(log).not.toContain(HIDE_ME);
-    const preview = await tool("/api/states/{entity_id}").describe(
+    const preview = await tool("/api/states/{entity_id}").describe?.(
       { entity_id: "input_text.pin", confirm: true },
       context,
     );

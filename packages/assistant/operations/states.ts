@@ -61,7 +61,9 @@ export async function findPasswords(
   const states = await listStates(client);
   const others = states.filter((state) => !isPassword(state));
   const open = new Set<unknown>(others.map(({ entity_id }) => entity_id));
-  const passwords = new Set(texts.filter((entity) => !open.has(entity)));
+  const passwords = new Set<unknown>(
+    texts.filter((entity) => !open.has(entity)),
+  );
   return (entity) => passwords.has(entity);
 }
 

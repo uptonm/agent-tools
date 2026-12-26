@@ -36,10 +36,10 @@ export const needsStateFilter = ({
     historyPath.test(path) ||
     logbookPath.test(path));
 
-function readJson<T>(
-  schema: z.ZodType<T>,
+function readJson<Data extends z.ZodType>(
+  schema: Data,
   answer: Parameters<typeof jsonIn>[0],
-): T {
+): z.output<Data> {
   const data = schema.safeParse(jsonIn(answer));
   if (answer.bytes.byteLength <= API_MOST_BYTES && data.success)
     return data.data;
