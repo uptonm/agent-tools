@@ -9,7 +9,7 @@ import {
 import type { Pool } from "pg";
 import { z } from "zod";
 import { type Change, NOTHING } from "../apps/mcp/access/permissions";
-import { exactCall } from "../apps/mcp/approvals/exact-call";
+import { exactCall, inputsOf } from "../apps/mcp/approvals/exact-call";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import type { SavedRequest } from "../apps/mcp/db/approvals";
 import { acceptAll } from "./accept-all";
@@ -64,6 +64,9 @@ async function loadApp() {
     ...(await import("../apps/mcp/access/may-call")),
     ...(await import("../apps/mcp/calls/call-tool")),
     ...(await import("../apps/mcp/repo-texts/specs")),
+    ...(await import("../apps/mcp/repo-texts/leftovers")),
+    ...(await import("../apps/mcp/db/approvals")),
+    page: await import("../apps/mcp/inbox/list"),
     ...(await import("../apps/mcp/toolboxes")),
     inbox: await import("../apps/mcp/inbox/count"),
   };
@@ -139,6 +142,7 @@ const list = async (input: object = {}) =>
     pending: Told[];
     total: number;
     hasMore: boolean;
+    next?: string;
     note?: string;
   }>(await callOf(akira, LIST, input));
 const get = async (id = "") =>
@@ -155,14 +159,26 @@ const comment = async (body = COMMENT) =>
     }),
   );
 
+/** What a request keeps about Linear's connection as it is now. */
+async function requestConnection(): Promise<string> {
+  const id = await comment();
+  const { rows } = await database.query(
+    "delete from approvals where id = $1 returning connection",
+    [id],
+  );
+  return rows[0].connection;
+}
+
 const write = async (input: object) =>
   outputOf<{ id: string }>(
     await callOf(muse, "messages_ask_owner", { ...input, confirm: true }),
   ).id;
 
-/** All that's saved about what waits. Only the owner's answer may change it. */
+/** All that's saved about what waits. No look of an agent may change it. */
 async function saved() {
-  const tables = ["approvals", "decisions", "messages_to_owner"];
+  const tables = [
+    ...["approvals", "decisions", "messages_to_owner", "suggestions"],
+  ];
   return Promise.all(
     tables.map(async (table) => {
       const { rows } = await database.query(
@@ -463,6 +479,94 @@ test("one that can't be shown is still in the list, and a limit says that there'
   expect(await list({ limit: 1 })).toMatchObject({ total: 2, hasMore: true });
 });
 
+test("page by page the last of 501 can be found and opened", async () => {
+  const connection = await requestConnection();
+  // As many agents as it takes: each may only have a few that wait.
+  const all: string[] = [];
+  while (all.length < 501) {
+    const agentId = await addAgent(database, `Agent ${all.length}`);
+    await app.changePermissions(
+      OWNER,
+      agentId,
+      ...columnsOf("linear", "allow", "ask"),
+    );
+    for (let one = 0; one < 10 && all.length < 501; one++) {
+      const saved = await app.saveRequest({
+        ...{ userId: OWNER, agentId, service: "linear", connection },
+        tool: "linear_comment_on_issue",
+        input: { issue: "ENG-18", body: `Number ${all.length}`, confirm: true },
+      });
+      all.push(saved?.id ?? "none");
+    }
+  }
+  const first = await list({ limit: 500 });
+  expect(first).toMatchObject({ total: 501, hasMore: true });
+  expect(first.next).toBe(first.pending.at(-1)?.id ?? "");
+  // Something new on top moves nothing on the next page.
+  const newest = await write({ text: "Plug in the cable" });
+  const second = await list({ limit: 500, after: first.next });
+  expect(second).toMatchObject({ total: 502, hasMore: false });
+  expect(second.next).toBeUndefined();
+  const [last, ...rest] = second.pending;
+  expect(rest.map(({ id }) => id)).toEqual([newest]);
+  expect(last?.id).toBe(all[0] ?? "");
+  const found = [...first.pending, ...second.pending].map(({ id }) => id);
+  expect(found.toSorted()).toEqual([...all, newest].toSorted());
+  expect(await get(last?.id)).toMatchObject({
+    call: { input: { body: "Number 0" } },
+  });
+  // Once the owner answered that one, nobody knows what came after it.
+  await app.endRequest(OWNER, first.next ?? "", "denied");
+  expect(await callOf(akira, LIST, { after: first.next })).toMatchObject({
+    error: {
+      code: "not_found",
+      message: expect.stringContaining("Start again without after."),
+    },
+  });
+}, 60_000);
+
+test("two reads on Ask are told apart by what they ask for", async () => {
+  await app.changePermissions(
+    OWNER,
+    muse,
+    ...columnsOf("linear", "ask", "ask"),
+  );
+  const long = "x".repeat(500);
+  for (const [tool, input] of [
+    ["linear_get_issue", { issue: "ENG-18" }],
+    ["linear_get_issue", { issue: "ENG-19" }],
+    ["linear_search_issues", { query: `“A”\n${long}`, limit: 7 }],
+  ] as const) {
+    requestIn(await callOf(muse, tool, input));
+  }
+  const { pending } = await list();
+  expect(pending.map(({ summary }) => summary)).toEqual([
+    `Search issues: “query: 'A' ${"x".repeat(76)}…, limit: 7”`,
+    "Get issue: “issue: ENG-19”",
+    "Get issue: “issue: ENG-18”",
+  ]);
+  for (const { id, summary } of pending) {
+    expect((await get(id)).summary).toBe(summary);
+  }
+});
+
+test("in the line of a read, a secret and a private text are only there with their length", () => {
+  const tool = defineTool({
+    name: "discord_invented_find",
+    description: "",
+    effect: "read",
+    privateInputs: ["words"],
+    input: z.strictObject({ in: z.string(), words: z.string() }),
+    run: async () => "Found.",
+  });
+  const input = { in: "Dana", words: "correct horse", key: "battery staple" };
+  const line = inputsOf({ input }, { ...tool, secretInputs: ["key"] });
+  expect(line).toBe(
+    "in: Dana, words: 13 characters, key: A secret with 14 characters.",
+  );
+  expect(inputsOf({ input: {} }, tool)).toBeUndefined();
+});
+
 test("of a secret there's only its length, and of a file its size", () => {
   const tool = defineTool({
     name: "discord_invented_send",
@@ -518,6 +622,91 @@ test("reading changes nothing that waits, however often", async () => {
   }
   expect(await saved()).toEqual(before);
 });
+
+const statusIn = async (table: string, id = "") => {
+  const { rows } = await database.query(
+    `select status from ${table} where id = $1`,
+    [id],
+  );
+  return rows[0]?.status;
+};
+
+/** Neither the list nor the thing itself has them, and nothing saved is another by that. */
+async function expectLeftOut(ids: readonly string[]) {
+  const before = await saved();
+  // Twice, because the first look at GitHub is the one that finds something new.
+  for (const _ of ["first", "second"]) {
+    const { pending } = await list();
+    expect(pending.filter(({ id }) => ids.includes(id))).toEqual([]);
+    for (const id of ids) {
+      expect(await callOf(akira, GET, { id })).toMatchObject({
+        error: { code: "not_found" },
+      });
+    }
+    expect(await saved()).toEqual(before);
+    await later();
+  }
+}
+
+test("a call that can't run any more is left out, and only the owner's page ends it and deletes its input", async () => {
+  const id = await comment();
+  // Its connection is another one now.
+  await app.changeFields(OWNER, "linear", () => ({ apiKey: `${FAKE_KEY}2` }));
+  try {
+    await expectLeftOut([id]);
+    expect(await statusIn("approvals", id)).toBe("waiting");
+    expect(await app.page.listWaiting(OWNER)).toEqual([]);
+    expect(await statusIn("approvals", id)).toBe("cancelled");
+  } finally {
+    await app.changeFields(OWNER, "linear", () => ({ apiKey: FAKE_KEY }));
+  }
+});
+
+test("a decision with nothing left to decide is left out, and only the owner's page ends it", async () => {
+  const id = await write({ text: "Plug in the cable" });
+  // Its agent couldn't hear the answer any more.
+  await database.query("update messages_to_owner set status = 'ended'");
+  await expectLeftOut([id]);
+  expect(await statusIn("decisions", id)).toBe("waiting");
+  expect(await app.page.listWaiting(OWNER)).toEqual([]);
+  expect(await statusIn("decisions", id)).toBe("gone");
+});
+
+/** Muse's suggestion for the second paragraph, and the ID of its decision. */
+async function suggestion() {
+  const { id } = await app.specs.suggest(
+    { userId: OWNER, agentId: muse },
+    `${repo.id}/${BACKUPS}`,
+    {
+      ...{ before: "Nobody checks it.", after: "Dana checks it." },
+      why: "Somebody has to.",
+    },
+  );
+  const [one] = (await list()).pending;
+  return { id, decision: one?.id ?? "" };
+}
+
+for (const [who, look] of Object.entries({
+  "a background job": async () => app.settleSpecs.run(new Date()),
+  "the owner's Specs page": async () => app.lookAtSpecs(OWNER),
+})) {
+  test(`a suggestion that no longer fits is left out, and ${who} ends it later`, async () => {
+    const { id, decision } = await suggestion();
+    // What the very first look found.
+    await app.settleSpecs.run(new Date());
+    expect(await app.settleSpecs.due(new Date())).toBeNull();
+    repo.push({ [BACKUPS]: "# Backups\n\nAll new.\n" }, { by: "dana-dev" });
+    await later();
+    await expectLeftOut([decision]);
+    expect(await statusIn("suggestions", id)).toBe("waiting");
+    // The agent's look has read the new text, so no other would find it new.
+    expect(await app.settleSpecs.due(new Date())).not.toBeNull();
+    await look();
+    expect(await statusIn("suggestions", id)).toBe("outdated");
+    expect(await statusIn("decisions", decision)).toBe("gone");
+    expect(await app.settleSpecs.due(new Date())).toBeNull();
+  });
+}
 
 const ANSWERS = ["approvals/decide", "decisions/decide"];
 

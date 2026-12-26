@@ -96,7 +96,8 @@
     "db/decisions",
     "decisions/carry-out",
     "queue/look",
-    "repo-texts/daily"
+    "repo-texts/daily",
+    "repo-texts/leftovers"
   ],
   "messages": [
     "db/messages",
@@ -127,6 +128,8 @@
   ],
   "repo-texts": [
     "calls/tool-context",
+    "clock/job",
+    "clock/tell",
     "db/repo-texts",
     "packages/github",
     "server",

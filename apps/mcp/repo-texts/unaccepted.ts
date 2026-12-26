@@ -1,6 +1,9 @@
-import { lookForNew, noteOn } from "./for-agents";
+import { waitUntil } from "@vercel/functions";
+import { attempt } from "../server/attempt";
+import { noteOn } from "./for-agents";
+import { settleSoon } from "./leftovers";
 import { type Listed, list, listRepos, type Opened, open } from "./read";
-import { specsOf } from "./specs";
+import { lookOnly, specsOf } from "./specs";
 
 /**
  * The specs that wait for the owner to accept what's in their repo. This has
@@ -10,6 +13,12 @@ import { specsOf } from "./specs";
 
 const waits = ({ mark, repo }: Listed) =>
   mark !== undefined && repo.goneSince === null;
+
+/** Asks GitHub what's new, at most once a minute. It changes nothing of what waits in Approvals: `clock` does that later. */
+const lookForNew = (userId: string) =>
+  attempt(async () => {
+    if (await lookOnly(userId)) waitUntil(settleSoon());
+  }, "A look at GitHub");
 
 /** All of them, the latest change first. The note says why some may be missing. */
 export async function listUnaccepted(

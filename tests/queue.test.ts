@@ -68,6 +68,8 @@ const FIRST = "1".repeat(40);
 const MOVED = "e".repeat(40);
 const HOUR = 3_600_000;
 const YES = { confirm: true };
+/** Who asks for a plan with the button on the Tasks page. */
+const OWNERS = { isOwner: true } as const;
 const IN_REPO = `github.com/${REPO}`;
 const pull = (number: number) => `https://${IN_REPO}/pull/${number}`;
 
@@ -362,7 +364,7 @@ async function say(id: string | undefined, said: "yes" | "no", why?: string) {
 
 /** The owner's yes to the plan, as the page gives it. */
 async function startPlan() {
-  return say(await app.askToStart(OWNER, PICKED.id), "yes");
+  return say(await app.askToStart(OWNER, OWNERS, PICKED.id), "yes");
 }
 
 /** Every run of a task's own worker, the oldest first. Their readers are apart. */
@@ -883,7 +885,7 @@ test("one yes starts the plan: two at once, in Linear's order, each with the ver
 
 test("a text that changes while the plan waits: the press doesn't count, and the owner sees the new one", async () => {
   const gate = issue("Fix the gate");
-  const id = await app.askToStart(OWNER, launch.id);
+  const id = await app.askToStart(OWNER, OWNERS, launch.id);
   const before = await decisionOf(id);
   gate.description = "Take the gate away.";
   expect(
@@ -1169,6 +1171,7 @@ test("with Approvals on Allow, an agent reads the plan to start and what a worke
   const [plan] = await waiting(START_PLAN);
   expect(await toldOf(plan?.id)).toMatchObject({
     ...{ kind: START_PLAN, state: "waiting" },
+    askedBy: [{ name: "Muse", address: "https://agent.example" }],
     summary: `Start the plan “Launch” in ${IN_REPO}, with 1 task.`,
     details: { tasks: [{ title: "Fix the gate", text: gate.description }] },
   });
@@ -1187,6 +1190,36 @@ test("with Approvals on Allow, an agent reads the plan to start and what a worke
   });
   // With it, somebody could report for that run.
   expect(JSON.stringify(told)).not.toContain(run);
+});
+
+test("the list and the plan itself say who asked first: an agent, a machine or the owner", async () => {
+  issue("Fix the gate");
+  const askers = async (id = "") => (await toldOf(id)).askedBy;
+  const fresh = async () => {
+    await database.query("delete from decisions");
+    expect(await waiting(START_PLAN)).toEqual([]);
+  };
+  const MUSES = [{ name: "Muse", address: "https://agent.example" }];
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [first] = await waiting(START_PLAN);
+  // The owner's press finds the one that waits, and Muse is still who asked.
+  expect(await app.askToStart(OWNER, OWNERS, launch.id)).toBe(first?.id ?? "");
+  expect(await askers(first?.id)).toEqual(MUSES);
+  await fresh();
+  expect(await askers(await app.askToStart(OWNER, OWNERS, launch.id))).toEqual([
+    { name: "The owner, on their own page" },
+  ]);
+  await fresh();
+  ok(await (await machine())(ASK, { plan: "Launch" }));
+  const [byLaptop] = await waiting(START_PLAN);
+  expect(await askers(byLaptop?.id)).toEqual([
+    { name: "The machine “laptop”" },
+  ]);
+  // One from before that was kept.
+  await database.query("update decisions set asked_by = null");
+  expect(await askers(byLaptop?.id)).toEqual([
+    { name: "An agent or the owner. Nobody noted which." },
+  ]);
 });
 
 test("a worker adds a task to the plan of its own run, and it starts by itself", async () => {
@@ -1852,7 +1885,7 @@ test("a text that's longer than the owner's page shows can't get a yes", async (
     { task: long.identifier, is: "too long" },
   ]);
   // It isn't in what the owner is asked, so their yes isn't for it.
-  const id = await app.askToStart(OWNER, launch.id);
+  const id = await app.askToStart(OWNER, OWNERS, launch.id);
   const { shown } = await decisionOf(id);
   expect((shown.details as PlanToStart).tasks.map(({ task }) => task)).toEqual([
     fits.identifier,

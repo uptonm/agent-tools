@@ -389,13 +389,13 @@ export function suggestionsFor(home: Home) {
       ({ status }) => status === "waiting",
     );
 
-  /** What waits in a request and fits the text as it is now. What doesn't has ended with this. */
-  async function readRequest(asked: Asked) {
+  /** What waits in a request and fits the text as it is now. What doesn't has ended with this, unless it only looks. */
+  async function readRequest(asked: Asked, onlyLooks = false) {
     for (;;) {
       const waiting = await listWaitingIn(asked);
       const [first] = waiting;
       if (!first) {
-        await endUnreadable(requestOf(asked, kind));
+        if (!onlyLooks) await endUnreadable(requestOf(asked, kind));
         return undefined;
       }
       const current = await home.read(asked.userId, first.place);
@@ -403,6 +403,7 @@ export function suggestionsFor(home: Home) {
       const fits = fitting(reading, waiting).filter(({ after }) =>
         canBeShown(reading, after),
       );
+      if (onlyLooks) return fits.length > 0 ? { reading, fits } : undefined;
       const known = new Set(fits.map(({ suggestion }) => suggestion));
       await noteOutdated(
         waiting.filter((suggestion) => !known.has(suggestion)),
@@ -445,8 +446,8 @@ export function suggestionsFor(home: Home) {
   }
 
   /** The same before anybody has answered. */
-  async function readWaiting(asked: Asked) {
-    const waiting = await readRequest(asked);
+  async function readWaiting(asked: Asked, onlyLooks: boolean) {
+    const waiting = await readRequest(asked, onlyLooks);
     return (
       waiting && {
         ...{ before: waiting.reading.text, fits: waiting.fits },
@@ -457,11 +458,14 @@ export function suggestionsFor(home: Home) {
 
   async function show(
     asked: Asked,
+    { onlyLooks = false } = {},
   ): Promise<Shown<SuggestionDetails> | undefined> {
     const { said } = asked;
     // They dropped what they answered, so nothing is left to decide.
     if (asked.version !== undefined && !said) return undefined;
-    const found = await (said ? readAnswered(asked, said) : readWaiting(asked));
+    const found = await (said
+      ? readAnswered(asked, said)
+      : readWaiting(asked, onlyLooks));
     const { before = "", fits = [], version } = found ?? {};
     const [first, ...others] = fits;
     if (!first) return undefined;

@@ -1,4 +1,9 @@
-import { type Shelf, SPECS } from "../db/repo-texts";
+import {
+  leaveForLater,
+  type Shelf,
+  SPECS,
+  takeLeftovers,
+} from "../db/repo-texts";
 import { suggestionsFor } from "../suggestions/suggestions";
 import { repoHome } from "./home";
 import { type LookOptions, look } from "./look";
@@ -25,6 +30,7 @@ export const specsOf = (userId: string): Shelf => ({
  * Brings the copy up to date, and takes what no longer fits out of Approvals.
  * Says whether a page that was made before this shows something old. A thorough
  * one also finds a pull request that the owner closed, which changes no file.
+ * So does one after `lookOnly` left something, because nobody noted what that was.
  */
 export async function lookAtSpecs(
   userId: string,
@@ -32,17 +38,31 @@ export async function lookAtSpecs(
 ): Promise<boolean> {
   const { folder } = SPECS;
   const { isThorough = false } = options;
-  const looked = await look(specsOf(userId), options);
-  const { changed, closed, hasNews } = looked;
-  if (!isThorough && changed.length + closed.length === 0) return hasNews;
+  const { changed, closed, hasNews } = await look(specsOf(userId), options);
+  const hadLeftovers = await takeLeftovers(specsOf(userId));
+  const isAll = isThorough || hadLeftovers;
+  if (!isAll && changed.length + closed.length === 0) return hasNews;
   const places = new Set(changed.map(placeOf));
   const repos = new Set(closed);
   await specs.textsChanged(
     userId,
-    (place) => isThorough || places.has(place),
+    (place) => isAll || places.has(place),
     (place) => repos.has(readPlace(place, folder)?.repoId ?? 0),
   );
-  return hasNews;
+  return hasNews || hadLeftovers;
+}
+
+/**
+ * Brings only the copy up to date, for an agent that reads Approvals: nothing
+ * that waits there changes because an agent looked. Whoever looks next takes
+ * out what no longer fits, and `leftovers.ts` does it when nobody does. Says
+ * whether something is left to do.
+ */
+export async function lookOnly(userId: string): Promise<boolean> {
+  const { changed, hasNews } = await look(specsOf(userId));
+  const isLeft = hasNews || changed.length > 0;
+  if (isLeft) await leaveForLater(specsOf(userId));
+  return isLeft;
 }
 
 /**

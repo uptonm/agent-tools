@@ -41,13 +41,19 @@ export async function findAllowed(
   return isSame ? { ...found, caller } : undefined;
 }
 
-/** What waits for the owner, newest first. Ends the requests that can't run any more. */
-export async function listWaiting(userId: string): Promise<SavedRequest[]> {
+/**
+ * What waits for the owner, newest first. Requests that can't run any more are
+ * left out, and this ends them, unless it's for an agent that only looks.
+ */
+export async function listWaiting(
+  userId: string,
+  { onlyLooks = false } = {},
+): Promise<SavedRequest[]> {
   const requests = await listRequests(userId, ["waiting"]);
   const checked = await Promise.all(
     requests.map(async (request) => {
       if (await findAllowed(request)) return [request];
-      await endRequest(userId, request.id, "cancelled");
+      if (!onlyLooks) await endRequest(userId, request.id, "cancelled");
       return [];
     }),
   );

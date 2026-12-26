@@ -16,11 +16,14 @@ import { z } from "zod";
 import { settings } from "../server/settings";
 import { traceOf } from "../server/trace";
 import { db } from "./client";
+import { agents } from "./schema/agents";
 import {
   type AnswerKind,
+  type AskedBy,
   type DecisionStatus,
   decisions,
 } from "./schema/decisions";
+import { machines } from "./schema/machines";
 
 /** How long one that's over stays in the list. As long as a request, and the activity log. */
 const DAYS_LISTED = 30;
@@ -71,6 +74,8 @@ export interface Decision {
   /** Only once it's done. */
   readonly ending: SavedEnding | undefined;
   readonly endsAt: Date | undefined;
+  /** Undefined when nobody noted that. */
+  readonly askedBy: AskedBy | undefined;
   readonly createdAt: Date;
   readonly changedAt: Date;
   /** See `Unreadable`. */
@@ -127,6 +132,7 @@ function openRow(row: Row): Decision {
     problem: problem === undefined ? undefined : JSON.parse(problem),
     ending: ending === undefined ? undefined : JSON.parse(ending),
     endsAt: row.endsAt ?? undefined,
+    askedBy: row.askedBy ?? undefined,
   };
 }
 
@@ -180,7 +186,14 @@ export async function saveDecision(
     about,
     title,
     endsAt,
-  }: { kind: string; about: string; title: string; endsAt?: Date | undefined },
+    askedBy,
+  }: {
+    kind: string;
+    about: string;
+    title: string;
+    endsAt?: Date | undefined;
+    askedBy?: AskedBy | undefined;
+  },
   save?: (transaction: Transaction, id: string) => Promise<void>,
 ): Promise<{ id: string; isNew: boolean }> {
   const row = { id: randomUUID(), userId, kind, about };
@@ -201,7 +214,10 @@ export async function saveDecision(
     for (;;) {
       const [saved] = await transaction
         .insert(decisions)
-        .values({ ...row, encryptedTitle, endsAt: endsAt ?? null })
+        .values({
+          ...{ ...row, encryptedTitle, askedBy: askedBy ?? null },
+          endsAt: endsAt ?? null,
+        })
         .onConflictDoNothing()
         .returning({ id: decisions.id });
       if (saved) {
@@ -282,6 +298,25 @@ async function readRow(userId: string, id: string): Promise<Row | undefined> {
   if (!z.uuid().safeParse(id).success) return undefined;
   const [row] = await db().select().from(decisions).where(one(userId, id));
   return row;
+}
+
+/** What an agent or a machine of this user calls itself, also once it's disconnected. Only an agent has an address. */
+export async function readAsker(
+  userId: string,
+  by: Exclude<AskedBy, { isOwner: true }>,
+): Promise<{ name: string; returnsTo?: string } | undefined> {
+  if ("agentId" in by) {
+    const [agent] = await db()
+      .select({ name: agents.name, returnsTo: agents.returnsTo })
+      .from(agents)
+      .where(and(eq(agents.id, by.agentId), eq(agents.userId, userId)));
+    return agent;
+  }
+  const [machine] = await db()
+    .select({ name: machines.name })
+    .from(machines)
+    .where(and(eq(machines.id, by.machineId), eq(machines.userId, userId)));
+  return machine;
 }
 
 /** Throws when it can't be read. */

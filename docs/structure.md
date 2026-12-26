@@ -33,7 +33,7 @@ All in `apps/mcp`, except where it says `packages`.
 
 | Module       | Its one job                                                                              | Page              | May import                                                   |
 | ------------ | ---------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------ |
-| `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit      | Specs, Skills     | `packages/github`, `suggestions`, `texts`                    |
+| `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit      | Specs, Skills     | `packages/github`, `suggestions`, `texts`, `clock`           |
 | `queue`      | Gives out Linear's ready tasks, as many at once as Mike set, and knows how each run went | Tasks             | `packages/linear`, `workers`, `decisions`, `notify`, `clock` |
 | `schedules`  | Starts a run when a time or an event comes. The run can open tasks                       | Tasks, second tab | `queue`, the adapters it looks with                          |
 | `messages`   | Holds what an agent asks Mike to do or to answer, and what he said                       | Approvals         | `decisions`, `notify`                                        |

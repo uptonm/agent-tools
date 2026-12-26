@@ -1,9 +1,10 @@
 import { type Tool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
-import { exactCall } from "../approvals/exact-call";
+import { exactCall, inputsOf } from "../approvals/exact-call";
 import { actionOf, findWaiting, isLate } from "../approvals/look";
 import { findToolIn } from "../calls/run-tool";
 import {
+  askerOf,
   findDecision,
   type LookedUp,
   toldOf,
@@ -22,12 +23,15 @@ import { listWaiting, type Request } from "./list";
 /**
  * What an agent reads of Approvals, once the owner lets it. It has other
  * agents' words that nobody approved, and that's what the owner allows with it.
- * It only looks. Nothing here may import what answers something: a test and
+ * It only looks, and saves nothing about what waits: `LOOKS` is in every call
+ * that would. Nothing here may import what answers something: a test and
  * `may-import.json` hold that, because the owner alone answers.
  */
 
 /** As many characters of a call as a list has room for. */
 const MOST_ACTION = 300;
+
+const LOOKS = { onlyLooks: true } as const;
 
 /** Who asks. Only an agent or a place on GitHub has an address, and picked its own name. A name without one is in Agent Tools' own words. */
 interface Asker {
@@ -57,7 +61,7 @@ const pageOf = (id: string) => `${ownAddress()}/approvals/${id}`;
 function requestItem(request: Request, tool: Tool | undefined): Item {
   const { id, agentName, agentReturnsTo, createdAt, expiresAt } = request;
   const title = titleOf(request.service, request.tool);
-  const action = actionOf(request, tool);
+  const action = actionOf(request, tool) ?? (tool && inputsOf(request, tool));
   return {
     ...{ id, kind: "tool-call", state: "waiting" },
     askedBy: [{ name: agentName, address: agentReturnsTo }],
@@ -68,18 +72,20 @@ function requestItem(request: Request, tool: Tool | undefined): Item {
   };
 }
 
-function decisionItem(decision: LookedUp | Unreadable): Item {
+async function decisionItem(decision: LookedUp | Unreadable): Promise<Item> {
   const { id, kind, status, createdAt, endsAt } = decision;
   const { summary, by = "Agent Tools" } = toldOf(decision);
   const { from, choices = [] } =
     (decision.isUnreadable ? undefined : decision.shown) ?? {};
   // Several agents can want something else for the same paragraph, and one can offer all the answers of a question.
   const agents = from ? [from] : choices.flatMap(({ from = [] }) => from);
+  const asked = agents.length > 0 ? undefined : await askerOf(decision);
+  const askers = asked ? [asked] : agents;
   return {
     ...{ id, kind, state: status === "stuck" ? "stuck" : "waiting" },
     askedBy:
-      agents.length > 0
-        ? agents.map(({ name, returnsTo }) => ({ name, address: returnsTo }))
+      askers.length > 0
+        ? askers.map(({ name, returnsTo }) => ({ name, address: returnsTo }))
         : [{ name: by }],
     summary,
     ...waitingSince(createdAt),
@@ -110,26 +116,40 @@ function specItem(spec: Listed): Item {
   };
 }
 
-/** All that waits for the owner, in the order of their page, and then the specs that they haven't accepted. */
+/**
+ * All that waits for the owner, in the order of their page, and then the specs
+ * that they haven't accepted. `after` is the last one that the caller has: the
+ * place of a number would move as soon as something new comes in on top.
+ */
 export async function listPending(
   userId: string,
-  { limit }: { readonly limit: number },
+  { limit, after }: { readonly limit: number; readonly after?: string },
 ) {
-  const [inbox, { specs, note }] = await Promise.all([
-    listWaiting(userId),
-    listUnaccepted(userId),
-  ]);
-  const waiting = inbox.flatMap((each) => {
-    if ("decision" in each) return [decisionItem(each.decision)];
-    const { request } = each;
-    if (isLate(request)) return [];
-    return [requestItem(request, findToolIn(toolboxes, request.tool)?.tool)];
-  });
-  const all = [...waiting, ...specs.map(specItem)];
+  // First, because a suggestion is compared with the copy that this brings up to date.
+  const { specs, note } = await listUnaccepted(userId);
+  const inbox = await listWaiting(userId, LOOKS);
+  const waiting = await Promise.all(
+    inbox.map((each) => {
+      if ("decision" in each) return decisionItem(each.decision);
+      const { request } = each;
+      if (isLate(request)) return [];
+      return requestItem(request, findToolIn(toolboxes, request.tool)?.tool);
+    }),
+  );
+  const all = [...waiting.flat(), ...specs.map(specItem)];
+  const from =
+    after === undefined ? 0 : all.findIndex(({ id }) => id === after) + 1;
+  if (after !== undefined && from === 0) {
+    throw new ToolError(
+      "not_found",
+      "What after names doesn't wait any more, so nobody can say what comes next. Start again without after.",
+    );
+  }
+  const pending = all.slice(from, from + limit);
+  const hasMore = from + limit < all.length;
   return {
-    pending: all.slice(0, limit),
-    total: all.length,
-    hasMore: all.length > limit,
+    ...{ pending, total: all.length, hasMore },
+    ...(hasMore && { next: pending.at(-1)?.id }),
     ...(note && { note: `About the specs: ${note}` }),
   };
 }
@@ -179,9 +199,9 @@ async function inFull(userId: string, id: string) {
     const { request, tool } = found;
     return { ...requestItem(request, tool), call: exactCall(request, tool) };
   }
-  const decision = await findDecision(userId, id);
+  const decision = await findDecision(userId, id, LOOKS);
   return decision && ["waiting", "stuck"].includes(decision.status)
-    ? { ...decisionItem(decision), ...decisionInFull(decision) }
+    ? { ...(await decisionItem(decision)), ...decisionInFull(decision) }
     : undefined;
 }
 

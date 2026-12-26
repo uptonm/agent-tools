@@ -88,8 +88,10 @@ One of your agents can look after the others for you, such as Akira, which check
 - **They start on Off** for every agent and in every preset, like any new part. You turn them on for one agent on its page.
 - **It reads others' words that you haven't approved,** also where its own Reads are off: a mail that another agent wants to send, or a spec that somebody pushed. The row says so. They're marked as data, and that's no protection. So give it to an agent that may do little by itself.
 - **It gets no more than you see:** of a secret only its length, and of a file only its size. What's there now, which a request shows you next to the call, it doesn't get.
-- **No tool answers.** There's none to approve, deny, or answer with, on MCP or the CLI, and there won't be one: an agent could say yes to its own call. Reading changes nothing of what waits.
-- When a plan waits, nobody knows afterwards whether an agent asked for it or you pressed the button, so the list says that.
+- **No tool answers.** There's none to approve, deny, or answer with, on MCP or the CLI, and there won't be one: an agent could say yes to its own call.
+- **Reading changes nothing of what waits.** What's over by then, such as a call whose connection is another one now, is only left out of the answer. It ends when you open Approvals, or by itself in the background.
+- **When a plan waits, it says who asked first:** an agent, a machine, or you with the button on Tasks. For one that has waited since before that was kept, it says that nobody noted it.
+- **A long list comes in pages,** so the agent gets to the last thing too, however much waits.
 - A machine that you signed in can use them too, as it can use everything.
 
 ## Letting an agent in

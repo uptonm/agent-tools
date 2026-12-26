@@ -17,7 +17,7 @@ const missing = (looked: ToolResult, otherwise: ToolError): ToolError =>
     : new ToolError(looked.error.code, looked.error.message);
 
 /** A look at GitHub, at most once a minute for everybody together. */
-export const lookForNew = (userId: string) =>
+const lookForNew = (userId: string) =>
   attempt(() => lookAtSpecs(userId), "A look at GitHub");
 
 /**

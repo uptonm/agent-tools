@@ -11,6 +11,7 @@ import {
   readSettings,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
+import type { NewDecision } from "../decisions/kind";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
 import { hubOf, isIn, isSamePull, repoPath } from "./github";
@@ -260,9 +261,12 @@ function noticeOf(tasks: number, name: string, repo: string) {
  * The project is one of their Linear and the repo one that our App sees,
  * each matched exactly, or the owner isn't asked at all. No agent moves a
  * plan that's in the queue to another repo.
+ *
+ * Who asked first is kept with the request. Undefined when nobody can say.
  */
 export async function askToStart(
   userId: string,
+  askedBy: NewDecision["askedBy"],
   plan: string,
   repo?: string,
 ): Promise<string> {
@@ -295,7 +299,7 @@ export async function askToStart(
     throw refuse("No task of that plan waits for the owner's yes.");
   }
   return ask(userId, {
-    ...{ kind: START_PLAN, named: name },
+    ...{ kind: START_PLAN, named: name, askedBy },
     about: picked ? id : aboutPlan(id, inRepo),
     notice: {
       title: "Plan to start",

@@ -190,7 +190,8 @@ export const startPlan: DecisionKind<PlanToStart> = {
     const isNew = adds ? " The project isn't in the queue yet." : "";
     return {
       summary: `Start the plan ${quoted(plan, MOST_TOLD)} in ${repo}, with ${many}.${isNew}`,
-      by: "An agent or the owner. Agent Tools doesn't keep which.",
+      // Only for a request from before it was kept who asked.
+      by: "An agent or the owner. Nobody noted which.",
     };
   },
 

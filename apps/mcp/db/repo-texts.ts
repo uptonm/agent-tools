@@ -706,6 +706,33 @@ export async function listLookers(folder: string): Promise<string[]> {
   return rows.map(({ userId }) => userId);
 }
 
+/** Notes that a look only brought the copy up to date, and that somebody has to see what that means for Approvals. */
+export async function leaveForLater(shelf: Shelf): Promise<void> {
+  await db()
+    .update(repoLooks)
+    .set({ hasLeftovers: true })
+    .where(onShelf(repoLooks, shelf));
+}
+
+/** Whether there was something left to see to. Whoever gets a yes does it, and nobody else gets one. */
+export async function takeLeftovers(shelf: Shelf): Promise<boolean> {
+  const taken = await db()
+    .update(repoLooks)
+    .set({ hasLeftovers: false })
+    .where(and(onShelf(repoLooks, shelf), repoLooks.hasLeftovers))
+    .returning({ userId: repoLooks.userId });
+  return taken.length > 0;
+}
+
+/** Whose looks left something. */
+export async function listLeftovers(folder: string): Promise<string[]> {
+  const rows = await db()
+    .select({ userId: repoLooks.userId })
+    .from(repoLooks)
+    .where(and(eq(repoLooks.folder, folder), repoLooks.hasLeftovers));
+  return rows.map(({ userId }) => userId);
+}
+
 /**
  * Deletes the copy of these repos with all of its words. It keeps where each
  * file was that the owner approved, and the ID of what they approved. Without

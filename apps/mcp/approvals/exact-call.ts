@@ -20,6 +20,48 @@ function fileOf(base64: string) {
 const textOf = (value: unknown): string =>
   typeof value === "string" ? value : JSON.stringify(value);
 
+/** What the caller gave, without what nobody may see. */
+function givenIn(
+  input: unknown,
+  { inputSchema, secretInputs }: Tool,
+): [string, unknown][] {
+  const { confirm: _, ...given } = Object(input) as Record<string, unknown>;
+  return Object.entries(given).map(([key, value]) => {
+    if (secretInputs?.includes(key)) return [key, secretOf(textOf(value))];
+    if (isFileInput(inputSchema, key)) return [key, fileOf(textOf(value))];
+    return [key, value];
+  });
+}
+
+/** As many characters of one input as a line has room for, so that a long one leaves room for the others. */
+const MOST_OF_ONE = 80;
+
+const cut = (text: string) => {
+  const characters = Array.from(text);
+  return characters.length > MOST_OF_ONE
+    ? `${characters.slice(0, MOST_OF_ONE).join("")}…`
+    : text;
+};
+
+/**
+ * "issue: ENG-18, limit: 5", for a tool that has no `action`, such as every
+ * read. A private text is only there with its length, as in the activity log.
+ * Undefined without any input.
+ */
+export function inputsOf(
+  { input }: Pick<SavedRequest, "input">,
+  tool: Tool,
+): string | undefined {
+  const parts = givenIn(input, tool).map(([key, value]) => {
+    const { notShown } = Object(value) as { notShown?: string };
+    const isPrivate = tool.privateInputs?.includes(key);
+    const { length } = textOf(value);
+    const shown = isPrivate ? `${length} characters` : cut(textOf(value));
+    return `${key}: ${notShown ?? shown}`;
+  });
+  return parts.length > 0 ? parts.join(", ") : undefined;
+}
+
 /**
  * A call exactly as it would run, for an agent that the owner lets read
  * Approvals. Of a secret there's only its length, as on the owner's own page.
@@ -27,24 +69,20 @@ const textOf = (value: unknown): string =>
  */
 export function exactCall(
   { service, input, question }: SavedRequest,
-  { name, inputSchema, secretInputs }: Tool,
+  tool: Tool,
 ) {
-  const { confirm: _, ...given } = Object(input) as Record<string, unknown>;
-  const shown = Object.entries(given).map(([key, value]) => {
-    if (secretInputs?.includes(key)) return [key, secretOf(textOf(value))];
-    if (isFileInput(inputSchema, key)) return [key, fileOf(textOf(value))];
-    return [key, value];
-  });
+  const { name, inputSchema } = tool;
+  const shown = Object.fromEntries(givenIn(input, tool));
   const defaults = Object.entries(inputSchema.properties ?? {}).flatMap(
     ([key, property]) => {
       const { default: value } = Object(property);
-      return key in given || key === "confirm" || value === undefined
+      return key in shown || key === "confirm" || value === undefined
         ? []
         : [[key, value]];
     },
   );
   return {
-    ...{ service, tool: name, input: Object.fromEntries(shown) },
+    ...{ service, tool: name, input: shown },
     ...(defaults.length > 0 && { defaults: Object.fromEntries(defaults) }),
     ...(question && {
       serviceAsks: {

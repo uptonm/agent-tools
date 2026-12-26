@@ -24,6 +24,8 @@ export const repoLooks = pgTable(
     /** Another one for each look, so an older one that's still under way changes nothing any more. */
     turn: uuid("turn").notNull(),
     lookedAt: time("looked_at").notNull(),
+    /** Set when an agent that only reads made the look: what's new still has to be compared with what waits in Approvals. */
+    hasLeftovers: boolean("has_leftovers").notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.userId, table.folder] })],
 );

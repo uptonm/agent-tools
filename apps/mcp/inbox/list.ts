@@ -15,11 +15,15 @@ export type Waiting =
 /**
  * Everything that needs the owner, in one order. Requests come first, because
  * an agent waits for each and their time runs out. Then decisions, by kind.
+ * What's over is left out and ended, unless it's for an agent that only looks.
  */
-export async function listWaiting(userId: string): Promise<Waiting[]> {
+export async function listWaiting(
+  userId: string,
+  how: { readonly onlyLooks?: boolean } = {},
+): Promise<Waiting[]> {
   const [requests, decisions] = await Promise.all([
-    waitingRequests(userId),
-    waitingDecisions(userId),
+    waitingRequests(userId, how),
+    waitingDecisions(userId, how),
   ]);
   return [
     ...requests.map((request) => ({ id: request.id, request })),
