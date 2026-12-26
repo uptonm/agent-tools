@@ -23,7 +23,7 @@ import {
   tellWorker,
   WORKER_UPDATE,
 } from "./runs";
-import { NEVER, NEVER_MAIN, stamp } from "./text";
+import { NEVER, stamp, WORKER_RULES } from "./text";
 
 /** After half an hour without progress, nudge the worker once. */
 export const WAIT_MS = 1_800_000;
@@ -174,8 +174,8 @@ async function remind(
   if (!(await changeObservedRun(run, { workerTurn: claim, heardAt: now })))
     return;
   const claimed = { ...run, workerTurn: claim, heardAt: now };
-  const never = run.reads ? NEVER : NEVER_MAIN;
-  const text = `This reminder comes from the queue. The owner has not seen what you wrote, and nobody has answered or approved anything. If you need the owner's answer, send your whole question using the question report. Otherwise go on with your task or report with the command you started with. ${never}`;
+  const rules = run.reads ? NEVER : WORKER_RULES;
+  const text = `This reminder comes from the queue. The owner has not seen what you wrote, and nobody has answered or approved anything. If you need the owner's answer, send your whole question using the question report. Otherwise go on with your task or report with the command you started with. ${rules}`;
   let retryTurn: string | undefined;
   try {
     retryTurn = await withWorkingRun(

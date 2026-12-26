@@ -1,6 +1,6 @@
 # Starting work
 
-**It works with T3 Code 0.1.17, tried for real on December 25, 2026.** First by hand: signing in, starting a worker, sending the same start twice, looking, writing to it, stopping it in the middle, and a start in a repo, all on Supervised. Then [the queue](tasks.md) started two workers on Claude and two readers on Codex in an empty test repo, all on Auto. They reported back with our CLI, and nobody had to approve a step. Two things were only tested against a copy of T3 Code that we made: running out of usage, and a start that says how hard the model thinks. Since then, workers have done real tasks in a real repo, Agent Tools' own: UPT-238 was the first and UPT-265 the second, and the queue merged both.
+**It works with T3 Code 0.1.17, tried for real on December 25, 2026.** First by hand: signing in, starting a worker, sending the same start twice, looking, writing to it, stopping it in the middle, and a start in a repo, all on Supervised. Then [the queue](tasks.md) started two workers on Claude and two readers on Codex in an empty test repo, all on Auto. They reported back with our CLI, and nobody had to approve a step. Two things were only tested against a copy of T3 Code that we made: running out of usage, and a start that says how hard the model thinks. Since then, workers have done real tasks in a real repo, Agent Tools' own: UPT-238 was the first and UPT-265 the second, and the queue merged both under the workflow used that day. Now [builders merge their own approved pull requests](tasks.md#from-a-pull-request-to-the-main-branch) after the required checks pass.
 
 A worker is an agent that does one task on a machine of yours. Today T3 Code runs it there. This page says what Agent Tools can do with a worker. Which task comes next, how many work at once and what happens after a failed try is in [Tasks](tasks.md).
 
@@ -18,7 +18,7 @@ A worker is an agent that does one task on a machine of yours. Today T3 Code run
 - **"Done" only means that it stopped by itself.** Whether the task is done is for the queue to find out.
 - **"Asks" means that it waits for you where it runs.** Workers are told to ask through Agent Tools. If one doesn't, you get a notification that opens it.
 - **What a worker writes is never your word.**
-- **A worker gets its task's difficulty and risk.** The queue uses difficulty for the builder pool and risk for the reviewer pool. A builder can raise the labels for its own run through the CLI. If a Light builder adds Sensitive, the queue stops it and starts a builder in Standard or Hard when one is available. See [Difficulty and risk](tasks.md#difficulty-and-risk).
+- **A worker gets its task's difficulty and risk.** The queue uses difficulty and risk to select the builder pool. The review queue is paused. A builder can raise the labels for its own run through the CLI. If a Light builder adds Sensitive, the queue stops it and starts a builder in Standard or Hard when one is available. See [Difficulty and risk](tasks.md#difficulty-and-risk).
 
 ## What can take T3 Code's place
 

@@ -37,7 +37,7 @@ const askToStartTool = defineTool({
       .max(200)
       .optional()
       .describe(
-        "Only for a project that isn't in the queue yet: its repo as owner/name, one that the owner switched on for Agent Tools. Its workers write there, and the queue merges there.",
+        "Only for a project that isn't in the queue yet: its repo as owner/name, one that the owner switched on for Agent Tools. Its workers open and merge pull requests there.",
       ),
   }),
   action: ({ plan, repo }) =>
@@ -54,7 +54,7 @@ const reportTool = defineTool({
   name: REPORT_TOOL,
   title: "Report on your run",
   description:
-    "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, ask the owner a question, or say that you wait for their yes to a call of yours. A task with a pull request counts as done once somebody else merged it: never merge it yourself. After a question, and when you wait, stop: the answer is written to you where you run. Needs confirm: true.",
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, ask the owner a question, or say that you wait for their yes to a call of yours. Report a green pull request as done before merging to check whether you or the owner merges it. Merge your own pull request when the required checks are green and the answer says it is yours to merge. Report it again after merging. After a question, and when you wait, stop: the answer is written to you where you run. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
