@@ -137,6 +137,12 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   // Not once it's merged: it's on the main branch, and the queue watches it to its end.
   expect(text).toContain("|Main branch checks|");
   expect(html).not.toContain('value="00000000-0000-4000-8000-000000000003"');
+  const [checks] =
+    html.match(
+      /<section aria-label="Review and checks"[^>]*>[\s\S]*?<\/section>/,
+    ) ?? [];
+  expect(checks).toContain('href="https://linear.app/example/issue/ENG-7"');
+  expect(checks).toContain('href="https://linear.app/example/issue/ENG-3"');
   for (const words of [
     "Building",
     "Waits for your answer",
@@ -419,4 +425,54 @@ test("open and done keep the epic above the matching issues in a project outside
   const done = await see(EMPTY, false, { list, filter: "done" });
   expect(done.text).toContain("The finished child");
   expect(done.text).not.toContain("An open child");
+});
+
+test("Open keeps older plan issues and their start button when the workspace list is truncated", async () => {
+  const older = line(500, "An older task still waiting", "no yes");
+  const overview = {
+    ...EMPTY,
+    settings: { ...EMPTY.settings, projects: [LAUNCH] },
+    plans: [{ ...LAUNCH, isRepoOff, tasks: [older] }],
+  };
+  const recent = {
+    id: "closed",
+    identifier: "ENG-501",
+    title: "A completed sibling",
+    url: "https://linear.app/example/issue/ENG-501",
+    project: { id: LAUNCH.id, name: LAUNCH.name },
+    parentId: undefined,
+    priority: 0,
+    state: "completed",
+    closed: true,
+    labels: [],
+  };
+  const { text } = await see(overview, false, {
+    list: { hasMore: true, issues: [recent] },
+  });
+  expect(text).toContain("|Open|1|");
+  expect(text).toContain("|Launch|1 of 2 done|");
+  expect(text).toContain("|ENG-500|An older task still waiting|");
+  expect(text).toContain("|Look at 1 task and start|");
+  expect(text).not.toContain("A completed sibling");
+
+  const { text: overlap } = await see(overview, false, {
+    list: {
+      hasMore: true,
+      issues: [
+        recent,
+        {
+          ...recent,
+          id: "open",
+          identifier: older.task,
+          title: "The latest title from Linear",
+          url: older.url,
+          state: "unstarted",
+          closed: false,
+        },
+      ],
+    },
+  });
+  expect(overlap).toContain("|Open|1|");
+  expect(overlap).toContain("|ENG-500|The latest title from Linear|");
+  expect(overlap).not.toContain("An older task still waiting");
 });

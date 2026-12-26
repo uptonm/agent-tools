@@ -257,10 +257,6 @@ details[open] > summary > .caret {
     order: -1;
   }
 
-  .nestedType {
-    display: none;
-  }
-
   .identity {
     flex-wrap: nowrap;
   }

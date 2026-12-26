@@ -441,7 +441,13 @@ function Now({
         <section aria-label="Review and checks" className={styles.nowGroup}>
           <h2>Review and checks</h2>
           {checks.map((run) => (
-            <RunRow run={run} press={press} key={run.id} checks />
+            <RunRow
+              key={run.id}
+              run={run}
+              press={press}
+              task={tasks.get(run.task)}
+              checks
+            />
           ))}
         </section>
       )}

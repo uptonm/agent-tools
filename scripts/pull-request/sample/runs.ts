@@ -85,8 +85,9 @@ export async function addRuns(
     ]);
   };
 
-  const [pictures, search, checks] = issues;
-  if (!pictures || !search || !checks) throw new Error("Three issues, please.");
+  const [pictures, search, checks, browser] = issues;
+  if (!pictures || !search || !checks || !browser)
+    throw new Error("Four issues, please.");
   const about = ({ id: issueId, name: task, version }: Started) => ({
     ...{ id: randomUUID(), issueId, task, version },
   });
@@ -134,6 +135,14 @@ export async function addRuns(
     ...{ last_words: stamp(MERGE_YOURSELF, COMMIT), heard_at: ago("1 minute") },
   });
   await ask(MERGE_YOURSELF, theirs.id, `${theirs.task}: yours to merge`);
+
+  await add({
+    ...about(browser),
+    state: "merging",
+    asked: "20 minutes",
+    commit: COMMIT,
+    pull_request: pull(43),
+  });
 
   // What the card "Queue" says about a model and a plan: the first model ran
   // out of usage on a task, and the next one finished it. Linear has that

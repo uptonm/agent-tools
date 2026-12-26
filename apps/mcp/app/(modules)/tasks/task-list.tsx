@@ -115,15 +115,7 @@ function difficultyOf(labels: TaskListIssue["labels"]) {
   );
 }
 
-function Row({
-  branch,
-  line,
-  depth,
-}: {
-  branch: Branch;
-  line?: TaskLine;
-  depth: number;
-}) {
+function Row({ branch, line }: { branch: Branch; line?: TaskLine }) {
   const { issue, kind, progress } = branch;
   const state = line?.is;
   const status = state
@@ -159,13 +151,7 @@ function Row({
     <>
       <span className={styles.identity}>
         {kind === "Epic" && <Ring {...progress} />}
-        {!(kind === "Task" && depth > 1) ? (
-          <TypeChip kind={kind} />
-        ) : (
-          <span className={styles.nestedType}>
-            <TypeChip kind={kind} />
-          </span>
-        )}
+        <TypeChip kind={kind} />
         {kind !== "Epic" && (
           <StatusIcon size={14} status={status} label={standing} />
         )}
@@ -221,7 +207,7 @@ function Branches({
                   <span className={styles.caret}>
                     <Icon name="chevron-right" size={12} />
                   </span>
-                  <Row branch={branch} line={line} depth={depth} />
+                  <Row branch={branch} line={line} />
                 </summary>
                 <Branches
                   branches={children}
@@ -238,7 +224,7 @@ function Branches({
                   line?.is === "failed twice"
                 }
               >
-                <Row branch={branch} line={line} depth={depth} />
+                <Row branch={branch} line={line} />
               </div>
             )}
           </li>
@@ -277,7 +263,15 @@ export function TaskList({
   find: string;
   planNotice: (plan: PlanLine) => ReactNode;
 }) {
-  const issues = list?.issues ?? fallbackIssues(plans);
+  const recent = list?.issues ?? [];
+  const listed = new Set(recent.map(({ identifier }) => identifier));
+  // The workspace list can leave out older issues that still wait in the queue.
+  const issues = [
+    ...recent,
+    ...fallbackIssues(plans).filter(
+      ({ identifier }) => !listed.has(identifier),
+    ),
+  ];
   const groups = new Map<
     string | null,
     { name: string; issues: TaskListIssue[]; plan?: PlanLine }
@@ -358,7 +352,8 @@ export function TaskList({
       </div>
       {list?.hasMore && (
         <InlineAlert tone="info">
-          Showing the 1,000 most recently updated issues.
+          Showing the 1,000 most recently updated issues and any older issues in
+          your queue.
         </InlineAlert>
       )}
       {shown.length ? (
