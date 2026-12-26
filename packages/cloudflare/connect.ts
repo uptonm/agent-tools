@@ -32,11 +32,18 @@ const connectionFields = {
     required: false,
     help: "Given by Cloudflare when connecting.",
   },
+  authorizationId: {
+    label: "sign-in ID",
+    kind: "setting",
+    required: false,
+    help: "Recorded when you connect Cloudflare.",
+  },
 } as const;
 
 export interface CloudflareContext {
   readonly client: CloudflareClient;
   readonly mayProvisionArtifacts: boolean;
+  readonly authorizationId: string | undefined;
   /** The account that tunnels and Access are looked up in. */
   account(): Promise<Account>;
   /** The host names that Agent Tools itself needs. Throws when they aren't known. */
@@ -46,11 +53,21 @@ export interface CloudflareContext {
 export async function connect(
   context: ToolContext,
 ): Promise<CloudflareContext> {
-  const { accessToken, account, provisionArtifacts, grantedScopes } =
-    await readFields("cloudflare", { ...fields, ...connectionFields }, context);
+  const {
+    accessToken,
+    account,
+    provisionArtifacts,
+    grantedScopes,
+    authorizationId,
+  } = await readFields(
+    "cloudflare",
+    { ...fields, ...connectionFields },
+    context,
+  );
   const client = createCloudflareClient(accessToken);
   return {
     client,
+    authorizationId,
     mayProvisionArtifacts:
       provisionArtifacts === "yes" && hasArtifactGrant(grantedScopes),
     account: () => findAccount(client, account),

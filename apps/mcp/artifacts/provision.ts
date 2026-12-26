@@ -12,6 +12,7 @@ import {
 import { connectionVersion } from "../approvals/connection-version";
 import { jobIsDue } from "../clock/tell";
 import {
+  completeProvisioning,
   finishProvisioning,
   holdArtifactProject,
   type ProvisioningAttempt,
@@ -82,6 +83,7 @@ export async function provisionArtifacts(
       userId,
       projectId,
       accountId: account.accountId,
+      cloudflareAuthorizationId: account.authorizationId,
       attemptId: randomUUID(),
       checkAfter: new Date(Date.now() + RECOVERY_DELAY_MS),
     } satisfies ProvisioningAttempt;
@@ -89,6 +91,7 @@ export async function provisionArtifacts(
     // Wake the cleanup job even if the server stops immediately after minting.
     await jobIsDue(artifactCleanup.name, attempt.checkAfter);
     let createdId: string | undefined;
+    let safe: { name: (typeof ARTIFACT_VARIABLES)[number]; length: number }[];
     let storing = false;
     try {
       const { accessKeyId, secretAccessKey } = await cloudflare.create(
@@ -107,7 +110,7 @@ export async function provisionArtifacts(
         R2_SECRET_ACCESS_KEY: secretAccessKey,
         R2_BUCKET: ARTIFACT_BUCKET,
       };
-      const safe = ARTIFACT_VARIABLES.map((name) => ({
+      safe = ARTIFACT_VARIABLES.map((name) => ({
         name,
         length: values[name].length,
       }));
@@ -119,8 +122,6 @@ export async function provisionArtifacts(
       }
       storing = true;
       await variables.store(attempt.attemptId, values);
-      await finishProvisioning(attempt);
-      return { variables: safe, environments: ENVIRONMENTS };
     } catch (error) {
       const cleaned = await cleanUpArtifactAttempt(attempt, createdId);
       // After a lost write response, give the providers time to settle and check again.
@@ -134,5 +135,7 @@ export async function provisionArtifacts(
         `${failure} ${cleaned && createdId ? "The new token was revoked." : "Cleanup is pending. Agent Tools will check again before any new token can be created."}`,
       );
     }
+    await completeProvisioning(attempt);
+    return { variables: safe, environments: ENVIRONMENTS };
   });
 }

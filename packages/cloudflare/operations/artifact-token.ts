@@ -62,18 +62,23 @@ function accountTokens(client: CloudflareClient, accountId: string) {
     );
   return {
     list,
-    async revoke(id: string) {
+    async revoke(id: string, mayConfirmAbsence: boolean) {
       try {
-        const removed = await client.change(
+        await client.change(
           "DELETE",
           `${path}/${pathPart(id)}`,
           undefined,
           z.object({ id: z.literal(id) }),
         );
-        return removed.id === id;
-      } catch {
-        // The delete may have gone through even when its response was lost.
-        return !(await list()).some((each) => each.id === id);
+      } catch (error) {
+        if (error instanceof ToolError && error.code === "unauthorized")
+          throw missingPermission();
+        // A different sign-in may only list tokens it created.
+        if (!mayConfirmAbsence || (await list()).some((each) => each.id === id))
+          throw new ToolError(
+            "upstream",
+            "Cloudflare didn't confirm revocation of the artifact token.",
+          );
       }
     },
     async permission() {
@@ -142,6 +147,12 @@ export async function artifactAccount(context: Parameters<typeof connect>[0]) {
     "Connect Cloudflare on the Connectors page before provisioning artifact storage.",
   );
   if (!connected.mayProvisionArtifacts) throw missingPermission();
+  const { authorizationId } = connected;
+  if (!authorizationId)
+    throw new ToolError(
+      "unauthorized",
+      "Reconnect Cloudflare so Agent Tools can verify which sign-in provisions the artifact token.",
+    );
   const account = await cloudflare(
     () => connected.account(),
     "Choose the account with the artifact bucket on the Cloudflare connector page.",
@@ -153,6 +164,7 @@ export async function artifactAccount(context: Parameters<typeof connect>[0]) {
     );
   return {
     accountId: account.id,
+    authorizationId,
     async prepare() {
       const query = new URLSearchParams({
         name_contains: ARTIFACT_BUCKET,
@@ -201,27 +213,30 @@ export async function artifactAccount(context: Parameters<typeof connect>[0]) {
   };
 }
 
-/** Can only clean up the unique token named for a recorded provisioning attempt. */
+/** Only the creating sign-in can use an empty list as proof of absence. */
 export async function revokeArtifactToken(
   context: Parameters<typeof connect>[0],
   accountId: string,
   attempt: string,
+  creatingAuthorizationId: string,
   createdId?: string,
 ) {
-  const { client } = await cloudflare(
+  const { client, authorizationId } = await cloudflare(
     () => connect(context),
     "Connect Cloudflare to finish cleaning up the artifact token.",
   );
   const tokens = accountTokens(client, accountId);
+  const mayConfirmAbsence = authorizationId === creatingAuthorizationId;
   const ids = createdId
     ? [createdId]
     : (await tokens.list())
         .filter(({ name }) => name === TOKEN_PREFIX + attempt)
         .map(({ id }) => id);
-  if ((await Promise.all(ids.map(tokens.revoke))).some((removed) => !removed)) {
+  if (!mayConfirmAbsence && ids.length === 0) {
     throw new ToolError(
       "upstream",
-      "Cloudflare didn't confirm revocation of the artifact token.",
+      "Cloudflare's current sign-in couldn't confirm whether the earlier token exists.",
     );
   }
+  await Promise.all(ids.map((id) => tokens.revoke(id, mayConfirmAbsence)));
 }

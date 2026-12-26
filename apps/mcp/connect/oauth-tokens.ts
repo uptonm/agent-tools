@@ -99,21 +99,27 @@ export async function readSignIn(
     const origin = originOf(current);
     // The service may leave out a refresh token that stays the same.
     const tokens = await steps.refresh(clientFor(origin), refreshToken);
-    return withTokens(origin, {
-      ...tokens,
-      refreshToken: tokens.refreshToken ?? refreshToken,
-      grantedScopes: tokens.grantedScopes ?? current.grantedScopes,
-    });
+    return {
+      ...withTokens(origin, {
+        ...tokens,
+        refreshToken: tokens.refreshToken ?? refreshToken,
+        grantedScopes: tokens.grantedScopes ?? current.grantedScopes,
+      }),
+      ...(current.authorizationId && {
+        authorizationId: current.authorizationId,
+      }),
+    };
   };
   const renewed = await changeConnection(userId, service, renew, options);
   return renewed && forTools(renewed);
 }
 
 function forTools(saved: Values): Values {
-  const { accessToken = "", grantedScopes } = saved;
+  const { accessToken = "", grantedScopes, authorizationId } = saved;
   return {
     ...originOf(saved).tied,
     accessToken,
     ...(grantedScopes !== undefined && { grantedScopes }),
+    ...(authorizationId && { authorizationId }),
   };
 }

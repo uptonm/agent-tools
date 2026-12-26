@@ -584,7 +584,7 @@ For the first two, the server has to know its own address. In the Vercel project
 4. In Agent Tools, open Akira's permissions and set **Provision artifact storage** under **Artifacts** to **Ask**. Approve its request in **Approvals**. Check the four variable names, environments and lengths there or in **Activity**. The values take effect with the next Vercel deployment.
 5. After the call succeeds, return to the **Cloudflare** connector page. Turn off **Artifact token provisioning** and save. Select **Disconnect Cloudflare** to revoke the sign-in that can create tokens, then connect Cloudflare again with its regular permissions.
 
-If a run is interrupted, Agent Tools checks for its token and variables and retries cleanup. Keep both connectors and their provisioning permissions until cleanup finishes. If a variable already exists, the tool refuses to replace it. Vercel keeps existing Secret values write-only.
+If a run is interrupted, Agent Tools checks for its token and variables and retries cleanup. Keep the Cloudflare sign-in that started the run and keep both connectors' provisioning permissions until cleanup finishes. If a variable already exists, the tool refuses to replace it. Vercel keeps existing Secret values write-only.
 
 ## T3 Code
 

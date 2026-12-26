@@ -101,6 +101,27 @@ export async function finishProvisioning(attempt: ProvisioningAttempt) {
   await db().delete(artifactProvisioning).where(attemptRow(attempt));
 }
 
+/** Preserve verified credentials even if the journal deletion's reply is lost. */
+export async function completeProvisioning(attempt: ProvisioningAttempt) {
+  try {
+    await db()
+      .update(artifactProvisioning)
+      .set({ verified: true })
+      .where(attemptRow(attempt));
+    await finishProvisioning(attempt);
+  } catch {
+    const pending = await readProvisioning(attempt.projectId).then(
+      (row) => row !== undefined,
+      () => true,
+    );
+    if (pending)
+      throw new ToolError(
+        "upstream",
+        "Vercel verified the artifact variables. Agent Tools will check the unfinished provisioning journal again.",
+      );
+  }
+}
+
 export async function nextProvisioningCleanup() {
   const [next] = await db()
     .select({ at: min(artifactProvisioning.checkAfter) })

@@ -23,6 +23,7 @@ export async function cleanUpArtifactAttempt(
         artifactConnectorContext(userId, "cloudflare"),
         accountId,
         attemptId,
+        attempt.cloudflareAuthorizationId,
         createdId ?? artifactTokenId(attempt),
       ),
     ),
@@ -43,7 +44,7 @@ export const artifactCleanup = {
       await holdArtifactProject(projectId, async () => {
         const pending = await readProvisioning(projectId);
         if (!pending || pending.checkAfter > now) return;
-        if (!(await cleanUpArtifactAttempt(pending))) {
+        if (!pending.verified && !(await cleanUpArtifactAttempt(pending))) {
           throw new ToolError(
             "upstream",
             "Artifact provisioning cleanup still needs access to Cloudflare and Vercel.",

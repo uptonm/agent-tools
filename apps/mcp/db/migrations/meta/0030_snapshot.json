@@ -1,5 +1,5 @@
 {
-  "id": "f441da0d-8aef-4b50-aee0-88ffca10e7ef",
+  "id": "7684469d-73b1-4db0-a428-b2c9c153c530",
   "prevId": "ed8508ac-e978-4031-853e-0d3143ee32a0",
   "version": "7",
   "dialect": "postgresql",
@@ -676,11 +676,24 @@
           "primaryKey": false,
           "notNull": true
         },
+        "cloudflare_authorization_id": {
+          "name": "cloudflare_authorization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "encrypted_token_id": {
           "name": "encrypted_token_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "verified": {
+          "name": "verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "check_after": {
           "name": "check_after",

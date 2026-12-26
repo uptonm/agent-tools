@@ -33,6 +33,8 @@ const ARTIFACT_SCOPES = [
 ];
 const TARGETS = ["production", "preview", "development"];
 const CF_CONNECTOR = "fake-cloudflare-connector-token";
+const REAUTHORIZED_CF_CONNECTOR = "fake-cloudflare-other-member-token";
+const REFRESHED_CF_CONNECTOR = "fake-cloudflare-refreshed-access-token";
 const VERCEL_CONNECTOR = "fake-vercel-connector-token";
 const LEAK = [
   RAW_TOKEN,
@@ -40,6 +42,8 @@ const LEAK = [
   ACCESS_KEY,
   ACCOUNT_ID,
   CF_CONNECTOR,
+  REAUTHORIZED_CF_CONNECTOR,
+  REFRESHED_CF_CONNECTOR,
   VERCEL_CONNECTOR,
   Buffer.from(SECRET).toString("base64"),
 ].join(" ");
@@ -82,6 +86,8 @@ function fakeProviders() {
     failVercel: false,
     loseCloudflareAnswer: false,
     failCleanup: false,
+    denyDelete: false,
+    hideTokens: false,
     paginateTokens: false,
     tokenListFault: undefined as "refused" | "null" | "missing" | undefined,
   };
@@ -106,7 +112,37 @@ function fakeProviders() {
       const body: unknown =
         typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
       const auth = new Headers(init?.headers).get("authorization");
-      if (host === "api.cloudflare.com" && auth === `Bearer ${CF_CONNECTOR}`) {
+      if (
+        host === "dash.cloudflare.com" &&
+        pathname === "/oauth2/token" &&
+        method === "POST"
+      ) {
+        expect(
+          new URLSearchParams(init?.body as URLSearchParams).get("grant_type"),
+        ).toBe("refresh_token");
+        return Response.json({
+          access_token: REFRESHED_CF_CONNECTOR,
+          expires_in: 3600,
+        });
+      }
+      if (
+        host === "api.cloudflare.com" &&
+        auth === `Bearer ${REAUTHORIZED_CF_CONNECTOR}`
+      ) {
+        if (pathname === tokenPath && method === "GET") return envelope([]);
+        if (pathname === `${tokenPath}/${ACCESS_KEY}` && method === "DELETE") {
+          state.deletes.push(pathname);
+          return Response.json(
+            { errors: [{ code: 10000, message: LEAK }] },
+            { status: 403 },
+          );
+        }
+      }
+      if (
+        host === "api.cloudflare.com" &&
+        (auth === `Bearer ${CF_CONNECTOR}` ||
+          auth === `Bearer ${REFRESHED_CF_CONNECTOR}`)
+      ) {
         if (pathname === "/client/v4/zones" && method === "GET") {
           return envelope([
             {
@@ -133,6 +169,7 @@ function fakeProviders() {
           ]);
         }
         if (pathname === tokenPath && method === "GET") {
+          if (state.hideTokens) return envelope([]);
           const result = token ? [{ id: token.id, name: token.name }] : [];
           if (!state.paginateTokens || !token) return envelope(result);
           const page = Number(searchParams.get("page"));
@@ -183,6 +220,11 @@ function fakeProviders() {
         }
         if (pathname === `${tokenPath}/${ACCESS_KEY}` && method === "DELETE") {
           state.deletes.push(pathname);
+          if (state.denyDelete)
+            return Response.json(
+              { errors: [{ code: 10000, message: LEAK }] },
+              { status: 403 },
+            );
           if (state.failCleanup)
             return Response.json(
               { errors: [{ code: 9000, message: LEAK }] },
@@ -286,9 +328,12 @@ afterAll(async () => {
   await local?.stop();
 });
 
-const saveCloudflare = (grantedScopes = ARTIFACT_SCOPES.join(" ")) =>
+const saveCloudflare = (
+  grantedScopes = ARTIFACT_SCOPES.join(" "),
+  accessToken = CF_CONNECTOR,
+) =>
   app.saveConnection(OWNER, "cloudflare", {
-    accessToken: CF_CONNECTOR,
+    accessToken,
     grantedScopes,
   });
 
@@ -745,6 +790,118 @@ test("recovery revokes the encrypted token ID when Cloudflare returned an unexpe
   expect(fake.token()).toBeUndefined();
   expect(await app.artifactCleanup.due()).toBeNull();
 });
+
+for (const initialFailure of ["failVercel", "loseCloudflareAnswer"] as const) {
+  test(`a different Cloudflare sign-in cannot clear ${initialFailure} with an empty token list`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state[initialFailure] = true;
+    fake.state.failCleanup = true;
+    expect(await app.approve(OWNER, id, seen)).toMatchObject({
+      result: {
+        ok: false,
+        error: { message: expect.stringContaining("Cleanup is pending") },
+      },
+    });
+    expect(fake.token()).toBeDefined();
+    await saveCloudflare(ARTIFACT_SCOPES.join(" "), REAUTHORIZED_CF_CONNECTOR);
+    await expect(
+      app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
+    ).rejects.toThrow("cleanup still needs access");
+    expect(fake.token()).toBeDefined();
+    expect(fake.state.revoked).toBe(0);
+    expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+    await app.getAnswer(await agent(), { request: id });
+    expect(await viaCli()).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("still being checked") },
+    });
+    expect(fake.state.creates).toHaveLength(1);
+  });
+}
+
+test("a denied deletion cannot be confirmed by an empty token list even under the creating sign-in", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.failVercel = true;
+  fake.state.denyDelete = true;
+  fake.state.hideTokens = true;
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({
+    result: {
+      ok: false,
+      error: { message: expect.stringContaining("Cleanup is pending") },
+    },
+  });
+  await expect(
+    app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000)),
+  ).rejects.toThrow("cleanup still needs access");
+  expect(fake.token()).toBeDefined();
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+});
+
+test("refreshing Cloudflare preserves the creating sign-in's ability to confirm absence", async () => {
+  await grant();
+  const { id, seen } = await ask();
+  fake.state.loseCloudflareAnswer = true;
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({
+    result: { ok: false },
+  });
+  expect(fake.token()).toBeUndefined();
+  expect(await app.artifactCleanup.due()).toBeInstanceOf(Date);
+  await app.changeConnection(OWNER, "cloudflare", async (current) => ({
+    ...current,
+    refreshToken: "fake-cloudflare-refresh-token",
+    expiresAt: new Date(0).toISOString(),
+  }));
+  await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+  expect(await app.artifactCleanup.due()).toBeNull();
+  expect((await app.readConnection(OWNER, "cloudflare"))?.accessToken).toBe(
+    REFRESHED_CF_CONNECTOR,
+  );
+});
+
+for (const committed of [true, false]) {
+  test(`verified credentials survive when the journal delete ${committed ? "commits and loses its reply" : "fails before commit"}`, async () => {
+    await grant();
+    const { id, seen } = await ask();
+    fake.state.failCleanup = true;
+    const { db } = await import("../apps/mcp/db/client");
+    const pool = db().$client;
+    const original = pool.query.bind(pool);
+    const query = spyOn(pool, "query");
+    let failedDeletes = 0;
+    query.mockImplementation(((...args: unknown[]) => {
+      const [statement] = args as [string | { text: string }];
+      const text = typeof statement === "string" ? statement : statement.text;
+      if (!text.startsWith('delete from "artifact_provisioning"'))
+        return Reflect.apply(original, pool, args);
+      failedDeletes++;
+      if (!committed) return Promise.reject(new Error(LEAK));
+      return Promise.resolve(Reflect.apply(original, pool, args)).then(() => {
+        throw new Error(LEAK);
+      });
+    }) as typeof pool.query);
+    try {
+      const decision = await app.approve(OWNER, id, seen);
+      expect(decision).toMatchObject({ result: { ok: committed } });
+      noCredentials(decision);
+    } finally {
+      query.mockRestore();
+    }
+    expect(failedDeletes).toBe(1);
+    const journal = await local.database.query(
+      "select verified from artifact_provisioning where project_id = $1",
+      [PROJECT_ID],
+    );
+    expect(journal.rows).toEqual(committed ? [] : [{ verified: true }]);
+    await app.artifactCleanup.run(new Date(Date.now() + 10 * 60_000));
+    expect(await app.artifactCleanup.due()).toBeNull();
+    expect(fake.state.deletes).toEqual([]);
+    expect(fake.token()).toBeDefined();
+    expect(fake.variables()).toEqual(fake.state.writes[0] ?? []);
+    expect(fake.variables()).toHaveLength(4);
+  });
+}
 
 for (const [kind, value] of [
   ["truncated", "only-part-of-a-token"],
