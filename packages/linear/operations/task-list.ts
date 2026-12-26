@@ -3,10 +3,11 @@ import { z } from "zod";
 import type { LinearClient } from "../client";
 import { collect, EVERYTHING, pageOf } from "../pages";
 import { CLOSED } from "./actionable-order";
+import { hasTeamKey } from "./list-teams";
 
 const RECENT_PER_STATE = 1000;
 
-export const taskIdentifierPrefix = (text: string) =>
+const taskIdentifierPrefix = (text: string) =>
   /^([a-z][a-z0-9]*)-\d+$/i.exec(text)?.[1]?.toLowerCase();
 
 const FIELDS = `
@@ -82,6 +83,8 @@ export interface TaskListResult {
   hasMore: boolean;
   next?: TaskListCursors;
   incomplete?: boolean;
+  /** An exact lookup's stable issue ID, or null when that issue does not exist. */
+  exactIssueId?: string | null;
 }
 
 export type TaskListCursors = Partial<
@@ -112,7 +115,8 @@ const byFilter = (
   );
 
 async function search(client: LinearClient, term: string, after?: string) {
-  if (taskIdentifierPrefix(term)) {
+  const prefix = taskIdentifierPrefix(term);
+  if (prefix) {
     try {
       const { issue } = await client.query(
         EXACT,
@@ -120,11 +124,13 @@ async function search(client: LinearClient, term: string, after?: string) {
         exactSchema,
       );
       if (issue)
-        return { nodes: [issue], hasMore: false, nextPageToken: undefined };
+        return { nodes: [issue], hasMore: false, exactIssueId: issue.id };
     } catch (error) {
       if (!(error instanceof ToolError) || error.code !== "not_found")
         throw error;
     }
+    if (await hasTeamKey(client, prefix))
+      return { nodes: [], hasMore: false, exactIssueId: null };
   }
   return collect(
     EVERYTHING,
@@ -145,17 +151,20 @@ export async function listTaskIssues(
   const found = new Set<string>();
   let incomplete = false;
   let hasMore = false;
+  let exactIssueId: string | null | undefined;
   const next: TaskListCursors = {};
   async function add(
     read: Promise<{
       nodes: z.output<typeof issueSchema>[];
       hasMore: boolean;
       nextPageToken?: string;
+      exactIssueId?: string | null;
     }>,
     view?: keyof TaskListCursors,
   ) {
     try {
       const page = await read;
+      if (view === "search") exactIssueId = page.exactIssueId;
       if (view) {
         hasMore ||= page.hasMore;
         if (page.nextPageToken) next[view] = page.nextPageToken;
@@ -224,5 +233,6 @@ export async function listTaskIssues(
     hasMore,
     next,
     incomplete,
+    exactIssueId,
   };
 }

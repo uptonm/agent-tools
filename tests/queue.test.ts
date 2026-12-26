@@ -16,7 +16,10 @@ import {
   type ToolResult,
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
+import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
@@ -1988,11 +1991,76 @@ test("the Tasks overview keeps Linear priority positions across project groups",
   const older = issue("Older urgent", { priority: 1 });
   const other = { id: twin.id, name: "Twin", repo: IN_REPO };
   await app.saveSettings(OWNER, { projects: [other, PICKED] });
+  let reads = 0;
+  during.PlanIssues = () => {
+    reads++;
+  };
   const [first, second] = await app.plansOf(OWNER);
   const low = first?.tasks.find(({ task }) => task === recent.identifier);
   const urgent = second?.tasks.find(({ task }) => task === older.identifier);
   expect(low?.queueOrder).toBeDefined();
   expect(urgent?.queueOrder).toBeLessThan(low?.queueOrder ?? 0);
+  expect(reads).toBe(1);
+});
+
+test("the owner's Tasks page finds plan reviews beyond the combined 250-issue cutoff", async () => {
+  const unrelated = issues.filter(
+    ({ project }) => project?.id !== launch.id && project?.id !== twin.id,
+  );
+  issues.splice(0, issues.length, ...unrelated);
+  for (let i = 0; i < 250; i++) issue(`Backlog ${i}`, { state: backlog });
+  const ready = issue("Review the phone layout", { project: twin });
+  const other = { id: twin.id, name: "Phone layout", repo: IN_REPO };
+  await app.saveSettings(OWNER, { projects: [PICKED, other] });
+  const review = await app.waitingIn(OWNER, other);
+  expect(review.map(({ id }) => id)).toEqual([ready.id]);
+  const overview = await app.overview(OWNER);
+  expect(overview.plans?.[1]?.tasks).toMatchObject([
+    { task: ready.identifier, is: "no yes" },
+  ]);
+  expect((await app.plansForAgents(OWNER))[1]?.tasks).toEqual([]);
+
+  const stub = async () => {};
+  const press: Presses = {
+    lookAtPlan: stub,
+    stop: stub,
+    setWorkers: stub,
+    pickProject: stub,
+    unpickProject: stub,
+    addModel: stub,
+    moveModel: stub,
+    setEffort: stub,
+    removeModel: stub,
+  };
+  const html = renderToStaticMarkup(
+    createElement(TasksView, { overview, press }),
+  );
+  expect(html).toMatch(
+    /href="\/tasks\?view=now"[^>]*>Now .*?1 waiting<\/span><\/a>/s,
+  );
+  const [now] =
+    html.match(
+      /<section[^>]*aria-label="Does anything need you"[^>]*>.*?<\/section>/s,
+    ) ?? [];
+  expect(now).toContain("1 task waits for you");
+  expect(now).toContain(other.name);
+  expect(now).toContain(`name="plan" value="${other.id}"`);
+  expect(now).toContain("Look at 1 task and start");
+  expect(html).not.toContain("It has no open tasks");
+
+  const decision = await app.askToStart(OWNER, OWNERS, other.id);
+  expect(await say(decision, "yes")).toBe("done");
+  const approved = await app.overview(OWNER);
+  expect(approved.plans?.[1]?.tasks[0]).toMatchObject({
+    task: ready.identifier,
+    is: "in line",
+    queueOrder: undefined,
+  });
+  const after = renderToStaticMarkup(
+    createElement(TasksView, { overview: approved, press }),
+  );
+  expect(after).not.toContain('aria-label="Next"');
+  expect(jobs()).not.toContain(ready.identifier);
 });
 
 test("what a worker adds while it's on a task that a worker added waits for the owner's yes", async () => {

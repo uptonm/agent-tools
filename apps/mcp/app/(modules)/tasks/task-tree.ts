@@ -97,18 +97,13 @@ export function sumProgress(branches: readonly Branch[]): Progress {
 export function matching(
   branches: readonly Branch[],
   filter: Filter,
-  find: string,
-  exact: boolean,
+  matchesIssue: (issue: TaskListIssue) => boolean,
   projectMatches: boolean,
 ): Branch[] {
   return branches.flatMap((branch) => {
     const { issue } = branch;
-    const matches =
-      projectMatches ||
-      (exact
-        ? issue.identifier.toLowerCase() === find
-        : `${issue.identifier} ${issue.title}`.toLowerCase().includes(find));
-    const children = matching(branch.children, filter, find, exact, matches);
+    const matches = projectMatches || matchesIssue(issue);
+    const children = matching(branch.children, filter, matchesIssue, matches);
     return children.length > 0 || (matches && shows(issue, filter))
       ? [{ ...branch, children }]
       : [];

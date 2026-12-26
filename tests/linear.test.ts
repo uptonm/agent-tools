@@ -94,7 +94,13 @@ test("the Tasks list finds older queued issues, parents and workspace search hit
       expect(identifiersIn(result)).toContain(unqueued.identifier);
       expect(result.incomplete).toBe(false);
     }
+    const exact = await taskIssues(context(), {
+      find: unqueued.identifier.toLowerCase(),
+      queuedIds: [],
+    });
+    expect(exact.exactIssueId).toBe(unqueued.id);
     const model = await taskIssues(context(), { find: "gpt-6", queuedIds: [] });
+    expect(model.exactIssueId).toBeUndefined();
     expect(model.issues.map(({ title }) => title)).toEqual(
       expect.arrayContaining([unqueued.title, "Recent gpt-6 task"]),
     );

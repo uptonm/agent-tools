@@ -482,14 +482,17 @@ test("an exact issue search keeps hierarchy and skips similar numbers, titles an
     issue("UPT-22", "Switch to gpt-6"),
   ];
   const list = { hasMore: false, issues: [target, ...others] };
-  const match = await see(EMPTY, false, { list, find: "uPt-35" });
+  const match = await see(EMPTY, false, {
+    list: { ...list, exactIssueId: target.id },
+    find: "uPt-35",
+  });
   expect(match.text).toContain("|Parent epic|");
   expect(match.text).toContain("|Exact issue|");
   for (const unrelated of others.slice(1)) {
     expect(match.text).not.toContain(unrelated.title);
   }
   const missing = await see(EMPTY, false, {
-    list: { ...list, issues: others },
+    list: { ...list, issues: others, exactIssueId: null },
     find: "UPT-35",
   });
   expect(missing.text).toContain("No matching tasks");
@@ -500,6 +503,42 @@ test("an exact issue search keeps hierarchy and skips similar numbers, titles an
   expect(model.text).toContain("|Switch to gpt-6|");
   const fallback = await see(IN_USE, false, { find: "eng-5" });
   expect(fallback.text).toContain("|ENG-5|");
+  const moved = await see(EMPTY, false, {
+    list: {
+      ...list,
+      issues: [{ ...target, identifier: "OPS-88" }, ...others],
+      exactIssueId: target.id,
+    },
+    find: "UPT-35",
+  });
+  expect(moved.text).toContain("|Parent epic|");
+  expect(moved.text).toContain("|OPS-88|Exact issue|");
+});
+
+test("a missing issue number stays exact when the team has no issues on this page", async () => {
+  const other = makeIssue({ number: 8100, title: "A newer engineering task" });
+  const collision = makeIssue({
+    number: 8101,
+    title: "Check whether OPS-999 was closed",
+  });
+  const saved = issues.splice(0, issues.length, other, collision);
+  try {
+    for (const after of [undefined, { open: "1" }]) {
+      const list = await readTaskPage(after, "ops-999");
+      expect(list.issues.map(({ identifier }) => identifier)).toContain(
+        collision.identifier,
+      );
+      expect(
+        list.issues.every(({ identifier }) => identifier.startsWith("ENG-")),
+      ).toBe(true);
+      expect(list.exactIssueId).toBeNull();
+      const view = await see(EMPTY, false, { list, after, find: "ops-999" });
+      expect(view.text).toContain("No matching tasks");
+      expect(view.text).not.toContain(collision.title);
+    }
+  } finally {
+    issues.splice(0, issues.length, ...saved);
+  }
 });
 
 test("the list links to the next Linear pages with intact cursors", async () => {
@@ -622,13 +661,16 @@ test("Open keeps older plan issues and their start button when the workspace lis
   expect(overlap).not.toContain("An older task still waiting");
 });
 
-const readTaskPage = (after?: Parameters<typeof taskIssues>[1]["after"]) =>
+const readTaskPage = (
+  after?: Parameters<typeof taskIssues>[1]["after"],
+  find = "",
+) =>
   taskIssues(
     {
       userId: "user_owner",
       keys: { read: async () => ({ apiKey: FAKE_KEY }) },
     },
-    { find: "", queuedIds: [], after },
+    { find, queuedIds: [], after },
   );
 
 test("epic progress is marked as partial on both pages past the 1,000-issue cutoff", async () => {

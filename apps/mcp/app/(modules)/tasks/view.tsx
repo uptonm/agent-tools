@@ -436,7 +436,13 @@ function Now({
   const next = plans
     .filter(({ id, isRepoOff }) => !isRepoOff && !heldPlans.has(id))
     .flatMap(({ tasks }) =>
-      tasks.filter(({ is, task }) => is === "in line" && !active.has(task)),
+      tasks.flatMap((task) =>
+        task.queueOrder !== undefined &&
+        task.is === "in line" &&
+        !active.has(task.task)
+          ? [{ ...task, queueOrder: task.queueOrder }]
+          : [],
+      ),
     )
     .toSorted((one, other) => one.queueOrder - other.queueOrder);
   return (

@@ -70,8 +70,8 @@ export interface TaskLine {
   readonly is: Standing;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
-  /** Its place in the queue's Linear order, before grouping by project. */
-  readonly queueOrder: number;
+  /** Its place in the queue's combined Linear read. Missing for tasks found by the owner's per-plan reads. */
+  readonly queueOrder?: number;
 }
 
 export interface PlanLine extends Picked {
@@ -80,17 +80,43 @@ export interface PlanLine extends Picked {
   readonly tasks: readonly TaskLine[];
 }
 
-/** The picked projects with their open tasks, in the queue's order. Throws when Linear can't be read. */
-export async function plansOf(userId: string): Promise<PlanLine[]> {
+async function planIssuesOf(
+  userId: string,
+  ids: readonly string[],
+  forOwner: boolean,
+) {
+  const { issues, hasMore } = await readIssues(userId, ids);
+  const queueCount = issues.length;
+  if (!forOwner || !hasMore || ids.length < 2) return { issues, queueCount };
+
+  // The owner reviews each plan separately. Keep the pickup order from the
+  // combined read, and add any tasks those reviews can see beyond its cutoff.
+  const byPlan = await Promise.all(ids.map((id) => listIssues(userId, [id])));
+  const found = new Set(issues.map(({ id }) => id));
+  for (const plan of byPlan) {
+    for (const issue of plan) {
+      if (found.has(issue.id)) continue;
+      issues.push(issue);
+      found.add(issue.id);
+    }
+  }
+  return { issues, queueCount };
+}
+
+async function planLines(
+  userId: string,
+  forOwner: boolean,
+): Promise<PlanLine[]> {
   const { projects } = await readSettings(userId);
   const ids = projects.map(({ id }) => id);
-  const [isOff, issues, yeses, runs, failed] = await Promise.all([
-    reposOff(userId),
-    listIssues(userId, ids),
-    approvals(userId),
-    listRuns(userId, new Date()),
-    failedTries(userId),
-  ]);
+  const [isOff, { issues, queueCount }, yeses, runs, failed] =
+    await Promise.all([
+      reposOff(userId),
+      planIssuesOf(userId, ids, forOwner),
+      approvals(userId),
+      listRuns(userId, new Date()),
+      failedTries(userId),
+    ]);
   // A task stands where its own run does, and never where that run's reader does.
   const own = runs.filter(({ reads }) => !reads);
   const running = new Map(own.map((run) => [run.issueId, standOf(run)]));
@@ -116,11 +142,14 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
           issueId: issue.id,
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
           ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
-          queueOrder,
+          queueOrder: queueOrder < queueCount ? queueOrder : undefined,
         };
       }),
   }));
 }
+
+/** The picked projects as the owner can see them, including tasks beyond the pickup cutoff. */
+export const plansOf = (userId: string) => planLines(userId, true);
 
 /**
  * The same for an agent. It gets a title and its link, which has the title in
@@ -128,7 +157,7 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
  * somebody's words that nobody approved, also one that a worker added.
  */
 export const plansForAgents = async (userId: string) =>
-  (await plansOf(userId)).map((plan) => ({
+  (await planLines(userId, false)).map((plan) => ({
     ...plan,
     tasks: plan.tasks.map(
       ({

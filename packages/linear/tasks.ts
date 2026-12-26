@@ -25,7 +25,6 @@ export type {
   TaskListQuery,
   TaskListResult,
 } from "./operations/task-list";
-export { taskIdentifierPrefix } from "./operations/task-list";
 
 const clientOf = async (context: ToolContext) =>
   (await connect(context)).client;

@@ -9,11 +9,10 @@ import {
   TextField,
   TextLink,
 } from "@agent-tools/design-kit";
-import {
-  type TaskListCursors,
-  type TaskListIssue,
-  type TaskListResult,
-  taskIdentifierPrefix,
+import type {
+  TaskListCursors,
+  TaskListIssue,
+  TaskListResult,
 } from "@agent-tools/linear/tasks";
 import type { CSSProperties, ReactNode } from "react";
 import type {
@@ -352,12 +351,12 @@ export function TaskList({
   }
 
   const query = find.toLowerCase();
-  const prefix = taskIdentifierPrefix(query);
-  const exact =
-    prefix !== undefined &&
-    issues.some(
-      ({ identifier }) => taskIdentifierPrefix(identifier) === prefix,
-    );
+  const exact = list?.exactIssueId;
+  const matchesIssue =
+    exact === undefined
+      ? ({ identifier, title }: TaskListIssue) =>
+          `${identifier} ${title}`.toLowerCase().includes(query)
+      : ({ id }: TaskListIssue) => id === exact;
   const shown = [...groups]
     .toSorted(([a, first], [b, second]) =>
       a === null ? 1 : b === null ? -1 : first.name.localeCompare(second.name),
@@ -367,9 +366,8 @@ export function TaskList({
       const branches = matching(
         tree,
         filter,
-        query,
-        exact,
-        !exact && group.name.toLowerCase().includes(query),
+        matchesIssue,
+        exact === undefined && group.name.toLowerCase().includes(query),
       );
       const keepPlan =
         group.plan && filter === "open" && !query && group.issues.length === 0;
