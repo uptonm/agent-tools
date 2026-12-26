@@ -34,7 +34,6 @@ import {
   startingEffort,
 } from "../../../queue/pools";
 import { modelAllowed } from "../../../queue/selection";
-import type { WorkerModel } from "../../../workers/workers";
 import styles from "./queue-card.module.css";
 
 type Press = (form: FormData) => Promise<void>;
@@ -47,7 +46,11 @@ export interface QueuePresses {
   ) => Promise<string | null>;
 }
 
-export interface ModelRow extends WorkerModel {
+export interface ModelRow {
+  readonly id: string;
+  readonly name: string;
+  readonly provider: string;
+  readonly efforts: readonly string[];
   readonly shown: ReactNode;
   readonly subtitle: ReactNode;
   readonly available: boolean;

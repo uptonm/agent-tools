@@ -110,16 +110,13 @@ function usageFamily(provider: string): Family | undefined {
     return "gemini";
 }
 
-function* currentWindows(
-  family: Family,
-  { usage, now }: Pick<SelectionInputs, "usage" | "now">,
-) {
-  for (const provider of usage) {
-    if (usageFamily(provider.provider) !== family) continue;
-    for (const { remainingPercent, resetsAt } of provider.windows) {
-      const resetAt = resetsAt ? new Date(resetsAt) : undefined;
-      if (!resetAt || resetAt > now) yield { remainingPercent, resetAt };
-    }
+export const usageKey = (provider: string) =>
+  usageFamily(provider) ?? provider.toLowerCase();
+
+function* currentWindows(windows: ProviderUsage["windows"], now: Date) {
+  for (const { remainingPercent, resetsAt } of windows) {
+    const resetAt = resetsAt ? new Date(resetsAt) : undefined;
+    if (!resetAt || resetAt > now) yield { remainingPercent, resetAt };
   }
 }
 
@@ -128,10 +125,11 @@ export function remainingUsage({
   usage,
   now,
 }: Pick<SelectionInputs, "usage" | "now">) {
-  const remaining: Partial<Record<Family, number>> = {};
-  for (const family of ["claude", "codex", "xai", "gemini"] as const) {
-    for (const { remainingPercent } of currentWindows(family, { usage, now })) {
-      remaining[family] = Math.min(remaining[family] ?? 100, remainingPercent);
+  const remaining = new Map<string, number>();
+  for (const { provider, windows } of usage) {
+    const key = usageKey(provider);
+    for (const { remainingPercent } of currentWindows(windows, now)) {
+      remaining.set(key, Math.min(remaining.get(key) ?? 100, remainingPercent));
     }
   }
   return remaining;
@@ -155,10 +153,10 @@ function headroom(family: Family, pool: Pool, { usage, now }: SelectionInputs) {
   let score: number | undefined;
   let blocked = false;
   let resets: Date | undefined;
-  for (const { remainingPercent, resetAt } of currentWindows(family, {
-    usage,
-    now,
-  })) {
+  const windows = usage.flatMap(({ provider, windows }) =>
+    usageFamily(provider) === family ? windows : [],
+  );
+  for (const { remainingPercent, resetAt } of currentWindows(windows, now)) {
     if (remainingPercent === 0 || remainingPercent < reserve) {
       blocked = true;
       if (resetAt && (!resets || resetAt > resets)) resets = resetAt;

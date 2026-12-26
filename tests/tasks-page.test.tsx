@@ -37,7 +37,7 @@ const EMPTY: Overview = {
   models: [],
   runs: [],
   out: new Map(),
-  remaining: {},
+  remaining: new Map(),
   done: new Map(),
   finished: [],
 };
@@ -191,7 +191,10 @@ test("saved orders and efforts appear with live headroom and exhausted models", 
         efforts: ["medium", "xhigh"],
       },
     ],
-    remaining: { claude: 32, codex: 0 },
+    remaining: new Map([
+      ["claude", 32],
+      ["codex", 0],
+    ]),
     out: new Map([[SONNET, new Date(Date.now() + 1e7)]]),
   });
   expect(text).toContain("|1|Gemini Neon|Antigravity|Medium|");

@@ -21,7 +21,7 @@ import type {
   TaskLine,
 } from "../../../queue/overview";
 import { modelPools, SEED_MODELS } from "../../../queue/pools";
-import { familyOf, providerOf } from "../../../queue/selection";
+import { providerOf, usageKey } from "../../../queue/selection";
 import { ago, agoAfter, shortDayOf } from "../../../server/time";
 import { TaskLabels } from "../../task-labels";
 import { Address, Name } from "../../untrusted";
@@ -278,13 +278,12 @@ function Settings({ overview, press }: { overview: Overview; press: Presses }) {
     const seed = SEED_MODELS.find((model) => model.id === id);
     const name = offered?.name ?? seed?.name ?? id;
     const provider = offered?.provider ?? seed?.provider ?? providerOf(id);
-    const family = familyOf(id);
-    const left = family === undefined ? undefined : remaining[family];
+    const left = remaining.get(usageKey(providerOf(id)));
     return {
       id,
       name,
       provider,
-      shown: <Name text={name} />,
+      shown: <Name text={name} isWhole />,
       subtitle: (
         <>
           <Name text={provider} />
