@@ -1169,8 +1169,9 @@ test("no two jobs have the same name, because the database knows a job by it", (
   expect(names.every((name) => /^[a-z]+(-[a-z]+)*$/.test(name))).toBe(true);
 });
 
-test("the site's own jobs are the daily ones, the decisions and the queue's two", async () => {
+test("the site's jobs include artifact recovery, which only runs when due", async () => {
   expect(clock.jobs.map(({ name }) => name)).toEqual([
+    "clean-up-artifact-provisioning",
     "tidy-requests",
     "tidy-machine-requests",
     "renew-sign-ins",
@@ -1244,7 +1245,13 @@ test("both addresses answer nothing, to anybody, and do the same", async () => {
       const answer = await route.GET();
       expect([answer.status, await answer.text()]).toEqual([204, ""]);
       const others = clock.jobs.filter(
-        ({ name }) => !["decisions", "queue", "settle-specs"].includes(name),
+        ({ name }) =>
+          ![
+            "clean-up-artifact-provisioning",
+            "decisions",
+            "queue",
+            "settle-specs",
+          ].includes(name),
       );
       expect(await ran()).toBe(others.length);
       await database.query("delete from jobs");

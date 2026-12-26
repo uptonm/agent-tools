@@ -1,6 +1,10 @@
 import { columnOf, type Part, partsOf } from "@agent-tools/internal";
 import { z } from "zod";
-import type { Change, Place } from "../../../access/permissions";
+import {
+  type Change,
+  type Place,
+  withinMost,
+} from "../../../access/permissions";
 import { MANY_TOOLS, type ToolList } from "../../../access/tool-list";
 import type { listAgents } from "../../../db/agents";
 import type { Option } from "../../../design/choice";
@@ -58,7 +62,7 @@ export function readChanges(form: FormData): Change[] {
     }));
   });
   const tools = parts.flatMap(({ tools }) =>
-    tools.map(({ name }) => ({ tool: name })),
+    tools.map(({ name, mostIs }) => ({ place: { tool: name }, mostIs })),
   );
   const isSet = (place: Place) => form.has(fieldOf(place));
   return [
@@ -69,12 +73,14 @@ export function readChanges(form: FormData): Change[] {
         if (!isThere) throw new Error(`There's nothing to set for ${field}.`);
         return { ...place, setting: settingSchema.parse(form.get(field)) };
       }),
-    ...tools.filter(isSet).map((place) => ({
-      ...place,
-      setting: settingSchema
-        .optional()
-        .parse(form.get(fieldOf(place)) || undefined),
-    })),
+    ...tools
+      .filter(({ place }) => isSet(place))
+      .map(({ place, mostIs }) => {
+        const setting = settingSchema
+          .optional()
+          .parse(form.get(fieldOf(place)) || undefined);
+        return { ...place, setting: setting && withinMost(setting, mostIs) };
+      }),
   ];
 }
 
@@ -91,6 +97,7 @@ const toolItems = (
   tools.map((tool) => ({
     name: tool.name,
     startsOff: tool.startsOff,
+    mostIs: tool.mostIs,
     title: titleOf(service, tool.name),
     column: columnOf(tool),
     careful: tool.careful,

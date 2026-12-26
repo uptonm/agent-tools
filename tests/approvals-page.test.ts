@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createAgents } from "./agent";
@@ -19,6 +20,7 @@ let clients: Awaited<ReturnType<typeof createClients>>;
 let addAgent: Awaited<ReturnType<typeof createAgents>>;
 /** Of a signed-in machine. */
 let token: string;
+const PROJECT_ID = "prj_approval_test";
 
 beforeAll(async () => {
   const apps = {
@@ -160,6 +162,43 @@ test("the owner says no", async () => {
   expect(await agent.answer(id)).toMatchObject({
     output: { status: "denied" },
   });
+});
+
+test("a successful artifact approval links to Cloudflare to remove the extra grant once cleanup is clear", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const id = await agent.ask(COMMENT, { issue: "ENG-18", body: "Hello Ada" });
+  await press(owner, await see(owner), "Approve", id);
+  // A completed artifact approval can outlast its encrypted result. The successful Activity entry remains.
+  await database.query(
+    "update approvals set service = 'artifacts', tool = 'artifacts_provision_r2', encrypted_input = null, encrypted_result = null where id = $1",
+    [id],
+  );
+
+  const requestPage = () => see(owner, `/approvals/${id}`);
+  const done = await requestPage();
+  expect(done).toContain('href="/connectors/cloudflare"');
+  expect(visible(done)).toContain(
+    "Disconnect Cloudflare to revoke the sign-in that can create tokens, then connect again.",
+  );
+  expect(visible(done)).toContain(
+    "The values take effect with the next Vercel deployment.",
+  );
+
+  await database.query(
+    "insert into artifact_provisioning (project_id, user_id, account_id, attempt_id, cloudflare_connected_at, check_after) values ($1, $2, $3, $4, now(), now() + interval '10 minutes')",
+    [PROJECT_ID, OWNER, "fake-account", randomUUID()],
+  );
+  try {
+    expect(visible(await requestPage())).not.toContain(
+      "Disconnect Cloudflare to revoke",
+    );
+  } finally {
+    await database.query(
+      "delete from artifact_provisioning where project_id = $1",
+      [PROJECT_ID],
+    );
+  }
 });
 
 test("what was asked too long ago is gone from the page", async () => {

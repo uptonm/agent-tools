@@ -488,7 +488,7 @@ test("no more than twenty agents wait, and the oldest ones make room", async () 
   }
 });
 
-test("machines don't change: every tool runs, and none says it asks", async () => {
+test("machine tools run without asking", async () => {
   const { rows } = await database.query(
     "insert into machines (user_id, name, system, token_hash) values ($1, 'laptop', 'linux', 'hash') returning id",
     [OWNER],
