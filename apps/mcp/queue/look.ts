@@ -148,11 +148,12 @@ async function send(
  * from then on it's the queue that waits. Noted before it's written, so a
  * worker is rather not told than told at every look.
  */
-async function urge(run: Run, lastWords: string): Promise<void> {
-  if (!run.workerRun || (await readPause(run.userId))) return;
-  if (!(await changeRun(run, ["works"], { lastWords }))) return;
+async function urge(run: Run, lastWords: string): Promise<boolean> {
+  if (!run.workerRun || (await readPause(run.userId))) return false;
+  if (!(await changeObservedRun(run, { lastWords }))) return false;
   const text = `You've said nothing for half an hour. If you're waiting for GitHub's checks on your pull request, stop waiting and report it now, and say that they weren't over: the queue only merges it once they passed. If you're working on something else, go on. ${NEVER_MAIN}`;
   await workersOf(run.userId).write(run.workerRun, text);
+  return true;
 }
 
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
@@ -164,13 +165,15 @@ async function hear(run: Run, words: string, asks: boolean, now: Date) {
   const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
   const isQuiet = run.toldAt === null && quietFor >= HOUR_MS;
   const waits = !asks && !run.reads && !isNew && run.lastWords !== urged;
-  if (waits && quietFor >= WAIT_MS) await urge(run, urged);
+  const didUrge = waits && quietFor >= WAIT_MS && (await urge(run, urged));
   const tells = asks ? isNew : !isNew && isQuiet;
   if (isNew) {
     const toldAt = tells ? now : null;
-    await changeRun(run, ["works"], { lastWords, heardAt: now, toldAt });
+    if (!(await changeObservedRun(run, { lastWords, heardAt: now, toldAt })))
+      return;
   } else if (tells) {
-    await changeRun(run, ["works"], { toldAt: now });
+    const observed = didUrge ? { ...run, lastWords: urged } : run;
+    if (!(await changeObservedRun(observed, { toldAt: now }))) return;
   }
   if (!tells) return;
   notify(run.userId, async () => ({
@@ -185,6 +188,8 @@ async function hear(run: Run, words: string, asks: boolean, now: Date) {
 /** The run's ID there is the one in our row. What the worker wrote last is never the owner's word. */
 async function lookAtWorker(run: Run, now: Date): Promise<void> {
   if (!run.workerRun) return;
+  const recent = now.getTime() - (run.heardAt ?? now).getTime() < LOOK_MS;
+  if (run.workerTurn?.kind === "sending" && recent) return;
   const { userId, issueId } = run;
   const worker = await workersOf(userId).look(run.workerRun);
   const { state, lastMessage, backAt } = worker;
@@ -234,8 +239,9 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
     heardAt: now,
     toldAt: null,
     workerTurn: sendingAnswer(),
+    lastWords: null,
   } as const;
-  if (!(await changeRun(run, ["asks"], { ...going, lastWords: null }, waits))) {
+  if (!(await changeObservedRun(run, going))) {
     return;
   }
   try {

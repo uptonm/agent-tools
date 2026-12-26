@@ -14,6 +14,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { settings } from "../server/settings";
+import type { Transaction } from "./agents";
 import { db } from "./client";
 import { activity } from "./schema/activity";
 import {
@@ -23,10 +24,9 @@ import {
   runs,
   type Stops,
   tasks,
-  type WorkerTurn,
 } from "./schema/queue";
 
-export type { Picked, RunState, Stops };
+export type { Picked, RunState, Stops, Transaction };
 
 export interface Settings {
   readonly workers: number;
@@ -267,6 +267,8 @@ function toRun(row: Row) {
     ...plain,
     text: open("text", encryptedText) ?? "",
     question: open("question", encryptedQuestion),
+    // Sealed anew each time, so it also tells the same words from words that were asked again.
+    sealedQuestion: encryptedQuestion,
     answer: open("answer", encryptedAnswer),
     report: open("report", encryptedReport),
   };
@@ -528,25 +530,34 @@ export const requestOf = ({
     ? lastWords.slice(REQUEST.length)
     : undefined;
 
+/** Nothing is asked of a column whose words aren't given. Null is a value here. */
+const isStill = (
+  column: typeof runs.lastWords | typeof runs.encryptedQuestion,
+  words: string | null | undefined,
+) =>
+  words === undefined
+    ? undefined
+    : sql`${column} is not distinct from ${words}::text`;
+
 /** What changes in a run. Its words are sealed here, and null empties them. */
 export type RunChange = Partial<
   Omit<Row, "id" | "userId" | "agentId" | (typeof WORDS)[Words]>
 > & { readonly [What in Exclude<Words, "text">]?: string | null };
 
+export type RunRead = Pick<Run, "lastWords" | "sealedQuestion" | "workerTurn">;
+
 /**
  * Changes a run that's still in one of these states, in one step. False, and
  * nothing changed, when it isn't: then somebody else was faster. With
- * `lastWords`, it also has to have exactly those still.
+ * `asRead`, it also still has to have what it had when it was read: the
+ * question, the request that it waits for, or the worker turn.
  */
 export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
   { question, answer, report, ...change }: RunChange,
-  lastWords?: string,
-  observed?: {
-    turn: WorkerTurn | null;
-    database: Pick<ReturnType<typeof db>, "update">;
-  },
+  asRead: Partial<RunRead> = {},
+  within: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
   const sealed = Object.entries({ question, answer, report }).flatMap(
     ([what, words]) =>
@@ -561,7 +572,7 @@ export async function changeRun(
             ],
           ],
   );
-  const changed = await (observed?.database ?? db())
+  const changed = await within
     .update(runs)
     .set({ ...change, ...Object.fromEntries(sealed) })
     .where(
@@ -569,11 +580,13 @@ export async function changeRun(
         eq(runs.userId, userId),
         eq(runs.id, id),
         inArray(runs.state, [...from]),
-        lastWords === undefined ? undefined : eq(runs.lastWords, lastWords),
-        observed &&
-          (observed.turn === null
+        isStill(runs.lastWords, asRead.lastWords),
+        isStill(runs.encryptedQuestion, asRead.sealedQuestion),
+        asRead.workerTurn === undefined
+          ? undefined
+          : asRead.workerTurn === null
             ? isNull(runs.workerTurn)
-            : eq(runs.workerTurn, observed.turn)),
+            : eq(runs.workerTurn, asRead.workerTurn),
       ),
     )
     .returning({ id: runs.id });
@@ -582,14 +595,10 @@ export async function changeRun(
 
 /** A worker observation cannot replace a report or a newer observation. */
 export const changeObservedRun = (
-  run: Pick<Run, "userId" | "id" | "state" | "workerTurn">,
+  run: Pick<Run, "userId" | "id" | "state"> & RunRead,
   change: RunChange,
-  database: Pick<ReturnType<typeof db>, "update"> = db(),
-): Promise<boolean> =>
-  changeRun(run, [run.state], change, undefined, {
-    turn: run.workerTurn,
-    database,
-  });
+  within?: Pick<Transaction, "update">,
+): Promise<boolean> => changeRun(run, [run.state], change, run, within);
 
 /** Older asks have no source saved. Keep them if a worker reported a question. */
 export async function reportedQuestion(
@@ -615,8 +624,25 @@ export async function reportedQuestion(
 const unclassifiedQuestion = and(
   eq(runs.state, "asks"),
   isNull(runs.workerTurn),
-  isNull(runs.lastWords),
+  or(isNull(runs.lastWords), eq(runs.lastWords, "run-asks")),
 );
+
+/**
+ * The same, together with what belongs to it: both are saved, or neither is.
+ * Whoever changes the run next waits until both are.
+ */
+export const changeRunWith = (
+  run: Pick<Run, "userId" | "id">,
+  from: readonly RunState[],
+  change: RunChange,
+  also: (transaction: Transaction) => Promise<void>,
+  asRead?: Partial<RunRead>,
+): Promise<boolean> =>
+  db().transaction(async (transaction) => {
+    const isChanged = await changeRun(run, from, change, asRead, transaction);
+    if (isChanged) await also(transaction);
+    return isChanged;
+  });
 
 /**
  * The owners with a run that has a worker, or waits for one, for a reader,

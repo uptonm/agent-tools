@@ -161,47 +161,61 @@ export async function recordDecision(
   },
   save: (transaction: Transaction, id: string) => Promise<boolean>,
 ): Promise<string | undefined> {
-  return db().transaction(async (transaction) => {
-    const waiting =
-      replaces === undefined
-        ? undefined
-        : (
-            await transaction
-              .select()
-              .from(decisions)
-              .where(
-                and(
-                  eq(decisions.userId, userId),
-                  eq(decisions.kind, replaces),
-                  eq(decisions.about, about),
-                  eq(decisions.status, "waiting"),
-                ),
-              )
-              .for("update")
-          )[0];
-    if (replaces !== undefined && !waiting) return undefined;
-    const row = { id: waiting?.id ?? randomUUID(), userId, kind, about };
-    if (!(await save(transaction, row.id))) return undefined;
-    const update = {
-      kind,
-      status: "recorded" as const,
-      encryptedTitle: seal(key(), labelOf(row, "title"), title),
-      encryptedContext: seal(
-        key(),
-        labelOf(row, "context"),
-        JSON.stringify(context),
-      ),
-    };
-    if (waiting) {
-      await transaction
-        .update(decisions)
-        .set({ ...update, changedAt: sql`now()` })
-        .where(one(userId, waiting.id));
-    } else {
-      await transaction.insert(decisions).values({ ...row, ...update });
-    }
-    return row.id;
-  });
+  const replaced = new Error("The waiting decision changed.");
+  return db()
+    .transaction(async (transaction) => {
+      const waiting =
+        replaces === undefined
+          ? undefined
+          : (
+              await transaction
+                .select()
+                .from(decisions)
+                .where(
+                  and(
+                    eq(decisions.userId, userId),
+                    eq(decisions.kind, replaces),
+                    eq(decisions.about, about),
+                    eq(decisions.status, "waiting"),
+                  ),
+                )
+            )[0];
+      if (replaces !== undefined && !waiting) return undefined;
+      const row = { id: waiting?.id ?? randomUUID(), userId, kind, about };
+      if (!(await save(transaction, row.id))) return undefined;
+      const update = {
+        kind,
+        status: "recorded" as const,
+        encryptedTitle: seal(key(), labelOf(row, "title"), title),
+        encryptedContext: seal(
+          key(),
+          labelOf(row, "context"),
+          JSON.stringify(context),
+        ),
+      };
+      if (waiting) {
+        // The module's row is changed first, in the same order as when a new question replaces it.
+        const [changed] = await transaction
+          .update(decisions)
+          .set({ ...update, changedAt: sql`now()` })
+          .where(
+            and(
+              one(userId, waiting.id),
+              eq(decisions.kind, waiting.kind),
+              eq(decisions.status, "waiting"),
+            ),
+          )
+          .returning({ id: decisions.id });
+        if (!changed) throw replaced;
+      } else {
+        await transaction.insert(decisions).values({ ...row, ...update });
+      }
+      return row.id;
+    })
+    .catch((error) => {
+      if (error === replaced) return undefined;
+      throw error;
+    });
 }
 
 /** When the last answer for this run finished. */
@@ -266,26 +280,35 @@ const unanswered = (now: Date) =>
     changedAt: sql`now()`,
   }) as const;
 
+/** What's saved of a new decision. */
+interface ToSave {
+  readonly kind: string;
+  readonly about: string;
+  readonly title: string;
+  readonly endsAt?: Date | undefined;
+  readonly askedBy?: AskedBy | undefined;
+}
+
 /**
  * Saves a decision, or finds the one about the same thing that still waits for
  * an answer. `save` runs in the same transaction, and only for a new one.
  */
-export async function saveDecision(
+export const saveDecision = (
   userId: string,
-  {
-    kind,
-    about,
-    title,
-    endsAt,
-    askedBy,
-  }: {
-    kind: string;
-    about: string;
-    title: string;
-    endsAt?: Date | undefined;
-    askedBy?: AskedBy | undefined;
-  },
+  decision: ToSave,
   save?: (transaction: Transaction, id: string) => Promise<void>,
+): Promise<{ id: string; isNew: boolean }> =>
+  db().transaction(async (transaction) => {
+    const saved = await saveDecisionIn(transaction, userId, decision);
+    if (saved.isNew) await save?.(transaction, saved.id);
+    return saved;
+  });
+
+/** The same, as a part of somebody else's transaction. */
+export async function saveDecisionIn(
+  transaction: Transaction,
+  userId: string,
+  { kind, about, title, endsAt, askedBy }: ToSave,
 ): Promise<{ id: string; isNew: boolean }> {
   const row = { id: randomUUID(), userId, kind, about };
   const encryptedTitle = seal(key(), labelOf(row, "title"), title);
@@ -295,33 +318,28 @@ export async function saveDecision(
     eq(decisions.about, about),
     eq(decisions.status, "waiting"),
   );
-  return db().transaction(async (transaction) => {
-    const now = new Date();
-    await transaction
-      .update(decisions)
-      .set(unanswered(now))
-      .where(and(isSame, isOver(now)));
-    // The other one can be answered between these two steps. Then the next turn saves this one.
-    for (;;) {
-      const [saved] = await transaction
-        .insert(decisions)
-        .values({
-          ...{ ...row, encryptedTitle, askedBy: askedBy ?? null },
-          endsAt: endsAt ?? null,
-        })
-        .onConflictDoNothing()
-        .returning({ id: decisions.id });
-      if (saved) {
-        await save?.(transaction, saved.id);
-        return { id: saved.id, isNew: true };
-      }
-      const [same] = await transaction
-        .select({ id: decisions.id })
-        .from(decisions)
-        .where(isSame);
-      if (same) return { id: same.id, isNew: false };
-    }
-  });
+  const now = new Date();
+  await transaction
+    .update(decisions)
+    .set(unanswered(now))
+    .where(and(isSame, isOver(now)));
+  // The other one can be answered between these two steps. Then the next turn saves this one.
+  for (;;) {
+    const [saved] = await transaction
+      .insert(decisions)
+      .values({
+        ...{ ...row, encryptedTitle, askedBy: askedBy ?? null },
+        endsAt: endsAt ?? null,
+      })
+      .onConflictDoNothing()
+      .returning({ id: decisions.id });
+    if (saved) return { id: saved.id, isNew: true };
+    const [same] = await transaction
+      .select({ id: decisions.id })
+      .from(decisions)
+      .where(isSame);
+    if (same) return { id: same.id, isNew: false };
+  }
 }
 
 /**

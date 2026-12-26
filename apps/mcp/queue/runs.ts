@@ -1,16 +1,18 @@
 import { readPause } from "../db/pause";
 import {
   approvals,
-  changeObservedRun,
   changeRun,
+  changeRunWith,
   findRun,
   type Run,
   type RunChange,
+  type RunRead,
   type RunState,
   stopping,
+  type Transaction,
   takeBack,
 } from "../db/queue";
-import { ask, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
+import { askIn, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
 import { complete, putBack } from "./linear";
 import { stamp, withWords } from "./text";
 
@@ -56,19 +58,57 @@ export const endRequestsIn = (userId: string, repo: string) =>
 export const ownersMerge = (run: Pick<Run, "commit" | "lastWords">) =>
   withWords(run, stamp(MERGE_YOURSELF, run.commit));
 
+/** Whose words a run puts to the owner, in `lastWords`: its own, or those of two readers. Its kind in Approvals. */
+type Asks = typeof RUN_ASKS | typeof READ_TWICE;
+
 /**
- * A run whose own words wait for the owner, as a question in Approvals. It
- * waits for no request any more: every change to `asks` says which of the two
- * it is.
+ * Puts words in front of the owner, in Approvals. The run waits for no request
+ * any more: every change to `asks` says what it waits for. What's said last
+ * replaces what waited before, and always gets an entry of its own. A page that
+ * still looks at the old one may be ending that at this moment, and would take
+ * the new words with it. The run and its entry change in one step, or two that
+ * ask at once could each end the other's. False when somebody else changed the
+ * run first.
  */
-export const asksOwner = (words: string) =>
-  ({
+export async function putToOwner(
+  run: Pick<Run, "userId" | "id">,
+  from: readonly RunState[],
+  kind: Asks,
+  words: string,
+  notice: { readonly title: string; readonly text: string },
+  options: { workerTurn?: Run["workerTurn"]; asRead?: RunRead } = {},
+): Promise<boolean> {
+  const { userId, id } = run;
+  const asks = {
     state: "asks",
     question: words,
     answer: null,
-    lastWords: null,
-    workerTurn: { kind: "question" },
-  }) as const;
+    lastWords: kind,
+    workerTurn: options.workerTurn ?? { kind: "question" },
+  } as const;
+  let tell: (() => void) | undefined;
+  const isChanged = await changeRunWith(
+    run,
+    from,
+    asks,
+    async (transaction) => {
+      await endQuestions(run, transaction);
+      tell = await askIn(transaction, userId, { kind, about: id, notice });
+    },
+    options.asRead,
+  );
+  tell?.();
+  return isChanged;
+}
+
+/** Ends what waits in Approvals of a run's own words, and of its readers'. */
+export async function endQuestions(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  transaction: Transaction,
+): Promise<void> {
+  await withdraw(userId, RUN_ASKS, id, transaction);
+  await withdraw(userId, READ_TWICE, id, transaction);
+}
 
 /** A task is tried this often by itself. Then it's the owner's. */
 export const MOST_TRIES = 2;
@@ -149,24 +189,22 @@ export async function needsOwner(
   words: string,
   source: "report" | "turn" | "stalled" = "report",
 ): Promise<void> {
-  const { userId, id, task } = run;
-  const question = asksOwner(words);
-  const saved =
-    source === "report"
-      ? await changeRun(run, ["works", "asks"], question)
-      : await changeObservedRun(run, {
-          ...question,
-          workerTurn: { kind: source === "stalled" ? "stalled" : "unreported" },
-        });
-  if (!saved) return;
-  await ask(userId, {
-    ...{ kind: RUN_ASKS, about: id },
-    notice:
-      source === "stalled"
-        ? {
-            title: `Task: ${task}`,
-            text: "Its worker stopped without reporting.",
-          }
-        : { title: `Question: ${task}`, text: "Its worker waits for you." },
+  const notice =
+    source === "stalled"
+      ? {
+          title: `Task: ${run.task}`,
+          text: "Its worker stopped without reporting.",
+        }
+      : { title: `Question: ${run.task}`, text: "Its worker waits for you." };
+  const from = source === "report" ? (["works", "asks"] as const) : [run.state];
+  const kind =
+    source === "turn"
+      ? "unreported"
+      : source === "stalled"
+        ? "stalled"
+        : "question";
+  await putToOwner(run, from, RUN_ASKS, words, notice, {
+    workerTurn: { kind },
+    ...(source !== "report" && { asRead: run }),
   });
 }

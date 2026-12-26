@@ -8,7 +8,6 @@ import { workersOf } from "../workers";
 import type { WorkerNow } from "../workers/workers";
 import {
   CLEAR_NO,
-  LOOK_MS,
   needsOwner,
   READ_TWICE,
   RUN_ASKS,
@@ -88,6 +87,7 @@ function recordUpdate(
           workerTurn,
           heardAt: now,
           toldAt: null,
+          ...(replaces && { lastWords: null }),
         },
         transaction,
       ),
@@ -143,8 +143,6 @@ export async function handleCompletedTurn(
 ): Promise<boolean> {
   const { workerTurn } = run;
   const { turn, isWatching } = worker;
-  const recent = now.getTime() - (run.heardAt ?? now).getTime() < LOOK_MS;
-  if (workerTurn?.kind === "sending" && recent) return true;
   if (turn === undefined) return false;
   const words = updateWords(worker);
   if (words === undefined) return false;
@@ -180,7 +178,11 @@ export async function handleCompletedTurn(
 
 /** Reclassify older queue questions when their worker's turn is still known. */
 export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
-  if (!run.workerRun || run.workerTurn !== null || run.lastWords !== null)
+  if (
+    !run.workerRun ||
+    run.workerTurn !== null ||
+    (run.lastWords !== null && run.lastWords !== RUN_ASKS)
+  )
     return;
   const worker = await workersOf(run.userId).look(run.workerRun);
   const { state, turn, isWatching } = worker;
@@ -201,7 +203,13 @@ export async function clearOldUpdate(run: Run, now: Date): Promise<void> {
         if (!isWatching) {
           const workerTurn = updateTurn(run, turn, kind);
           await remind(
-            { ...run, state: "works", workerTurn, heardAt: now },
+            {
+              ...run,
+              state: "works",
+              workerTurn,
+              heardAt: now,
+              lastWords: null,
+            },
             turn,
             now,
           );

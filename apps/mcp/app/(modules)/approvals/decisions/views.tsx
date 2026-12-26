@@ -185,7 +185,7 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
       why: {
         title: "Your answer",
         about:
-          "This worker gets it and goes on. If the task is tried again, its next worker gets it too.",
+          "This worker gets it and goes on. The reader of its pull request gets it too, and so does the next worker if the task is tried again.",
       },
     },
     Details: RunDetails,
@@ -222,7 +222,7 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
       why: {
         title: "Your answer",
         about:
-          "The task's worker gets it and goes on. Then its pull request is read again.",
+          "The task's worker gets it and goes on. Then its pull request is read again, and that reader gets it too.",
       },
     },
     Details: ReadDetails,
