@@ -1302,6 +1302,101 @@ test("Linear edits can still raise both labels when the owner has not overridden
   });
 });
 
+test.each(["approval", "reservation"] as const)(
+  "a pinned task keeps the labels that won the race with reapproval when %s is first",
+  async (winner) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+    await app.saveSettings(OWNER, { models: [] });
+    expect(await startPlan()).toBe("done");
+    task.labels = { nodes: [taskLabels.light] };
+    expect(await startPlan()).toBe("done");
+    await app.saveSettings(OWNER, { models: [HAIKU, ASTRA, SOL, OPUS] });
+    const picking = Promise.withResolvers<void>();
+    const reserve = Promise.withResolvers<void>();
+    const starting = Promise.withResolvers<void>();
+    const moved = Promise.withResolvers<void>();
+    beforeSpecs = async () => {
+      beforeSpecs = undefined;
+      picking.resolve();
+      await reserve.promise;
+    };
+    const lookAtTask = app.look(OWNER, new Date());
+    const held = await database.connect();
+    try {
+      await picking.promise;
+      task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
+      const asked = await app.askToStart(OWNER, OWNERS, PICKED.id);
+      if (winner === "reservation") {
+        during.UpdateIssue = async () => {
+          delete during.UpdateIssue;
+          starting.resolve();
+          await moved.promise;
+        };
+        await held.query("begin");
+        await held.query(
+          "select 1 from queue_settings where user_id = $1 for update",
+          [OWNER],
+        );
+        const pressed = say(asked, "yes");
+        await locked(1);
+        reserve.resolve();
+        await starting.promise;
+        expect((await runOf(task)).model).toBe(HAIKU);
+        expect(stateOf(task)).toBe("unstarted");
+        await held.query("commit");
+        expect(await pressed).toBe("stuck");
+        expect(
+          (await app.approvals(OWNER)).get(task.id)?.labels?.routing.risk,
+        ).toBe("Routine");
+
+        const free = issue("Paint the fence");
+        const next = await app.askToStart(OWNER, OWNERS, PICKED.id);
+        const { shown } = await decisionOf(next);
+        expect(
+          (shown.details as PlanToStart).tasks.map(({ task }) => task),
+        ).toEqual([free.identifier]);
+        expect(await say(next, "yes")).toBe("done");
+        expect((await app.approvals(OWNER)).has(free.id)).toBe(true);
+      } else {
+        expect(await say(asked, "yes")).toBe("done");
+      }
+    } finally {
+      await held.query("rollback");
+      held.release();
+      reserve.resolve();
+      moved.resolve();
+      await lookAtTask;
+    }
+    const current = await runOf(task);
+    const model = winner === "approval" ? ASTRA : HAIKU;
+    const risk = winner === "approval" ? "Sensitive" : "Routine";
+    expect(
+      (await runs()).filter(({ issueId }) => issueId === task.id),
+    ).toHaveLength(1);
+    expect(current.routing).toMatchObject({ risk, choice: { model } });
+    expect(pretend.state.runs.get(`run-${current.id}`)?.job.model).toBe(model);
+    const report = await machine();
+    ok(
+      await report(REPORT, {
+        run: current.id,
+        is: "done",
+        words: "Ready.",
+        pullRequest: pull(3),
+      }),
+    );
+    expect((await readerOf(task)).routing?.choice).toMatchObject({
+      pool: risk,
+      model: winner === "approval" ? OPUS : SOL,
+    });
+  },
+);
+
 test.each([
   ["Sensitive", [taskLabels.light, taskLabels.sensitive], "Standard"],
   ["Hard", [taskLabels.hard], "Hard"],
@@ -1752,6 +1847,130 @@ test("an owner's delayed Stop wins before a concurrent raise can replace the bui
   expect(jobs()).toHaveLength(1);
 });
 
+test.each(["failed", "out-of-usage"] as const)(
+  "an old %s move finishes before the replacement takes the Linear issue",
+  async (state) => {
+    const offered = await pretend.workers.models();
+    pretend.workers.models = async () => [
+      ...offered,
+      { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+    ];
+    await app.saveSettings(OWNER, { models: [HAIKU, SOL] });
+    const task = issue("Paint the gate");
+    task.labels = { nodes: [taskLabels.light] };
+    expect(await startPlan()).toBe("done");
+    const old = await runOf(task);
+    const { call, agentId } = await unnamed();
+    await app.changePermissions(OWNER, agentId, {
+      tool: RAISE,
+      setting: "allow",
+    });
+    const moving = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    during.UpdateIssue = async () => {
+      delete during.UpdateIssue;
+      moving.resolve();
+      await finish.promise;
+    };
+    pretend.set(old.workerRun ?? "", { state });
+    const ending = app.look(OWNER, new Date());
+    let raised: ReturnType<typeof call> | undefined;
+    try {
+      await moving.promise;
+      task.labels = { nodes: [taskLabels.light, taskLabels.sensitive] };
+      raised = call(RAISE, { run: old.id, sensitive: true });
+      await locked(1);
+      expect(jobs()).toHaveLength(1);
+      expect(stateOf(task)).toBe("started");
+    } finally {
+      finish.resolve();
+      await ending;
+    }
+    if (!raised) throw new Error("The worker did not request a raise.");
+    expect(errorOf(await raised)).toBe("not_found");
+    const replacement = await runOf(task);
+    expect(replacement.routing).toMatchObject({
+      risk: "Sensitive",
+      choice: { pool: "Standard", model: SOL },
+    });
+    expect(stateOf(task)).toBe("started");
+    const report = await machine();
+    ok(
+      await report(REPORT, { run: replacement.id, is: "done", words: "Done." }),
+    );
+    expect(stateOf(task)).toBe("completed");
+  },
+);
+
+test("a refused Linear return leaves the old run in place until the next look", async () => {
+  const task = issue("Paint the gate");
+  expect(await startPlan()).toBe("done");
+  const old = await runOf(task);
+  pretend.set(old.workerRun ?? "", { state: "failed" });
+  during.UpdateIssue = () => new Response("", { status: 500 });
+  await look();
+  expect(await statesOf()).toEqual(["works"]);
+  expect(stateOf(task)).toBe("started");
+  delete during.UpdateIssue;
+  await look();
+  expect(await statesOf()).toEqual(["failed", "works"]);
+  expect(stateOf(task)).toBe("started");
+});
+
+test("concurrent cleanup releases a handoff once and ignores the released run", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  await app.saveSettings(OWNER, { models: [HAIKU, SOL] });
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  expect(await startPlan()).toBe("done");
+  const old = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    tool: RAISE,
+    setting: "allow",
+  });
+  const { stop } = pretend.workers;
+  pretend.workers.stop = async () => {
+    throw new ToolError("upstream", "Stop was refused.");
+  };
+  ok(await call(RAISE, { run: old.id, sensitive: true }));
+  expect(await statesOf()).toEqual(["handoff"]);
+  expect(pretend.state.runs.get(old.workerRun ?? "")?.state).toBe("works");
+  expect(stateOf(task)).toBe("started");
+
+  const stopping = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let calls = 0;
+  pretend.workers.stop = async (worker) => {
+    calls++;
+    stopping.resolve();
+    await resume.promise;
+    await stop(worker);
+  };
+  const first = app.look(OWNER, new Date());
+  let second: Promise<void> | undefined;
+  try {
+    await stopping.promise;
+    second = app.look(OWNER, new Date());
+    await locked(1);
+  } finally {
+    resume.resolve();
+    await Promise.allSettled([first, second]);
+  }
+  await look();
+  await app.finishHandoff(old, new Date(), async () => {
+    throw new Error("A released handoff must do nothing.");
+  });
+  expect(calls).toBe(1);
+  expect(await statesOf()).toEqual(["stopped", "works"]);
+  expect(jobs()).toHaveLength(2);
+  expect(stateOf(task)).toBe("started");
+});
+
 test("overlapping pickups of the same classification dispatch one builder", async () => {
   const task = issue("Paint the gate");
   await app.saveSettings(OWNER, { models: [] });
@@ -1822,7 +2041,14 @@ test("after the owner lowers a task's labels, its new builder needs a fresh revi
     model: SOL,
   });
   commits[HEAD] = PASSED;
-  ok(await report(REPORT, { ...ready, run: current.id }));
+  ok(
+    await report(REPORT, {
+      run: current.id,
+      is: "done",
+      words: "Ready again.",
+    }),
+  );
+  expect(stateOf(task)).toBe("started");
   const reader = await readerOf(task);
   expect(reader).toMatchObject({ reads: current.id, commit: oldReader.commit });
   expect(reader.routing?.choice).toMatchObject({
@@ -1832,6 +2058,78 @@ test("after the owner lowers a task's labels, its new builder needs a fresh revi
   expect(await merges()).toEqual([]);
   ok(await report(REPORT, fine(reader.id)));
   expect(await merges()).toHaveLength(1);
+});
+
+test("a Sensitive replacement sends the inherited PR for review even if its report omits the URL", async () => {
+  const offered = await pretend.workers.models();
+  pretend.workers.models = async () => [
+    ...offered,
+    { id: HAIKU, name: "Claude Haiku", provider: "Claude", efforts: ["low"] },
+  ];
+  const task = issue("Paint the gate");
+  task.labels = { nodes: [taskLabels.light] };
+  await app.saveSettings(OWNER, { models: [HAIKU, SOL, SONNET, OPUS] });
+  expect(await startPlan()).toBe("done");
+  const first = await runOf(task);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    tool: RAISE,
+    setting: "allow",
+  });
+  const report = await machine();
+  ok(
+    await call(REPORT, {
+      run: first.id,
+      is: "done",
+      words: "Ready.",
+      pullRequest: pull(3),
+    }),
+  );
+  const firstReader = await readerOf(task);
+  expect(firstReader.routing?.choice?.pool).toBe("Routine");
+  ok(await report(REPORT, wrong(firstReader.id)));
+  ok(await call(RAISE, { run: first.id, sensitive: true }));
+  const replacement = await runOf(task);
+  expect(replacement).toMatchObject({ model: SOL, pullRequest: pull(3) });
+  commits[HEAD] = PASSED;
+  ok(
+    await report(REPORT, { run: replacement.id, is: "done", words: "Fixed." }),
+  );
+  expect(stateOf(task)).toBe("started");
+  expect((await app.approvals(OWNER)).has(task.id)).toBe(true);
+  const nextReader = await readerOf(task);
+  expect(nextReader).toMatchObject({
+    reads: replacement.id,
+    commit: firstReader.commit,
+  });
+  expect(nextReader.routing?.choice).toMatchObject({
+    pool: "Sensitive",
+    model: OPUS,
+  });
+  expect(await merges()).toEqual([]);
+  ok(await report(REPORT, fine(nextReader.id)));
+  expect(await merges()).toHaveLength(1);
+});
+
+test("a retry after failure can finish without inheriting the failed builder's closed PR", async () => {
+  const task = issue("Paint the gate");
+  expect(await startPlan()).toBe("done");
+  const first = await runOf(task);
+  pr(3).state = "CLOSED";
+  const report = await machine();
+  ok(
+    await report(REPORT, {
+      run: first.id,
+      is: "failed",
+      words: "Closed the PR.",
+      pullRequest: pull(3),
+    }),
+  );
+  const retry = await runOf(task);
+  expect(retry.pullRequest).toBeNull();
+  ok(await report(REPORT, { run: retry.id, is: "done", words: "Done." }));
+  expect(stateOf(task)).toBe("completed");
+  expect(await readers()).toEqual([]);
 });
 
 test("the owner can lower difficulty again and risk can still rise on its own", async () => {

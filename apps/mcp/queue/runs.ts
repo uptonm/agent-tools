@@ -1,15 +1,13 @@
 import { readPause } from "../db/pause";
 import {
-  approvals,
-  changeRun,
   changeRunWith,
+  endRun,
   findRun,
   type Run,
   type RunChange,
   type RunState,
   stopping,
   type Transaction,
-  takeBack,
   withWorkingRun,
 } from "../db/queue";
 import { askIn, withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
@@ -150,8 +148,8 @@ export const isHeld = async (userId: string, plan: string) =>
 /**
  * Ends a run, and only from the state that it was read in: a report that came
  * in since then counts, and this doesn't. Only the owner's stop ends any run
- * that isn't over. Linear hears of it first: a look that breaks off after that
- * does it again, and an issue that's already where it goes stays there.
+ * that isn't over. The run keeps its place until Linear heard of its end.
+ * A look that breaks off tries again, and an issue that's already there stays there.
  * `stopped` is no failed try. A reader's end changes nothing in Linear, and
  * no yes: the task is its author's. A run never ends before its task's yes:
  * a look that began before the yes ends it too, and that try has to count.
@@ -165,16 +163,9 @@ export async function end(
 ): Promise<void> {
   const { userId, id, issueId } = run;
   const still = await findRun(userId, id);
-  if (!still || !from.includes(still.state)) return;
+  if (!still) return;
   const move = state === "done" ? complete : putBack;
-  if (!still.reads) await move(userId, issueId);
-  const yes = (await approvals(userId)).get(issueId)?.approvedAt;
-  const endedAt = yes && yes > now ? yes : now;
-  const ended = await changeRun(run, from, { ...more, state, endedAt });
-  // A task that's done needs no yes any more.
-  if (ended && state === "done" && !still.reads) {
-    await takeBack(userId, issueId);
-  }
+  await endRun(still, from, { state, now, more }, () => move(userId, issueId));
 }
 
 /** A terminal builder report reserves the run before anything changes in Linear. */

@@ -133,6 +133,26 @@ export async function approvals(
   );
 }
 
+/** Issues whose builder already has a place, even if Linear has not moved yet. */
+export async function openBuilders(
+  userId: string,
+  issueIds?: readonly string[],
+  within: Pick<Transaction, "select"> = db(),
+) {
+  const rows = await within
+    .select({ issueId: runs.issueId })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        isNull(runs.reads),
+        isNull(runs.endedAt),
+        issueIds && inArray(runs.issueId, [...issueIds]),
+      ),
+    );
+  return new Set(rows.map(({ issueId }) => issueId));
+}
+
 /** The text that a yes is for. */
 type Text = Pick<Approved, "issueId" | "version" | "plan"> &
   Partial<Pick<Approved, "labels">>;
@@ -194,6 +214,18 @@ export async function startPlan(
       .for("update");
     const inQueue = saved.projects.find((one) => one.id === id);
     if (inQueue ? inQueue.repo !== repo : !adds) return false;
+    if (texts.length > 0) {
+      const issueIds = texts.map(({ issueId }) => issueId);
+      // Reservation holds this same row until its builder has a place.
+      await transaction
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(and(eq(tasks.userId, userId), inArray(tasks.issueId, issueIds)))
+        .orderBy(asc(tasks.issueId))
+        .for("update");
+      if ((await openBuilders(userId, issueIds, transaction)).size > 0)
+        return false;
+    }
     if (!inQueue) {
       await transaction
         .update(queueSettings)
@@ -538,10 +570,21 @@ export async function finishHandoff(
   });
 }
 
-/** A stopped observation only withdraws the yes if that run still owns the task. */
-export async function stopAndWithdraw(
-  run: Pick<Run, "userId" | "id" | "issueId" | "version" | "state">,
-  now: Date,
+/** Claim the end before moving Linear. The old run holds its place until both are saved. */
+export async function endRun(
+  run: Pick<Run, "userId" | "id" | "issueId" | "version" | "reads">,
+  from: readonly RunState[],
+  {
+    state,
+    now,
+    more = {},
+    withdraw = state === "done",
+  }: {
+    state: "done" | "failed" | "stopped";
+    now: Date;
+    more?: RunChange;
+    withdraw?: boolean;
+  },
   release: () => Promise<unknown>,
 ) {
   const approval = and(
@@ -550,25 +593,35 @@ export async function stopAndWithdraw(
     eq(tasks.version, run.version),
   );
   return db().transaction(async (transaction) => {
-    const [yes] = await transaction
+    const approved = transaction
       .select({ at: tasks.approvedAt })
       .from(tasks)
-      .where(approval)
-      .for("update");
+      .where(approval);
+    const [yes] = await (run.reads ? approved : approved.for("update"));
     const endedAt = yes && yes.at > now ? yes.at : now;
     const stopped = await changeRun(
       run,
-      [run.state],
-      { state: "stopped", endedAt },
+      from,
+      { ...more, state, endedAt },
       undefined,
       transaction,
     );
     if (!stopped) return false;
-    await release();
-    await transaction.delete(tasks).where(approval);
+    if (!run.reads) {
+      await release();
+      if (withdraw && yes) await transaction.delete(tasks).where(approval);
+    }
     return true;
   });
 }
+
+/** A stopped observation only withdraws the yes if that run still owns the task. */
+export const stopAndWithdraw = (
+  run: Pick<Run, "userId" | "id" | "issueId" | "version" | "reads" | "state">,
+  now: Date,
+  release: () => Promise<unknown>,
+) =>
+  endRun(run, [run.state], { state: "stopped", now, withdraw: true }, release);
 
 /** Stop targets the run on the page. True means its handoff still needs cleanup. */
 export async function stopTaskRun(

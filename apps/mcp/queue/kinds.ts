@@ -7,6 +7,7 @@ import {
   changeRun,
   endedRuns,
   findRun,
+  openBuilders,
   type Picked,
   type PoolName,
   type Run,
@@ -119,8 +120,15 @@ export async function waitingIn(
   known?: ReadonlyMap<string, Approved>,
 ): Promise<PlanIssue[]> {
   const yeses = known ?? (await approvals(userId));
-  return (await listIssues(userId, [id])).filter(
-    (issue) => couldStart(issue) && !hasCurrentYes(issue, yeses.get(issue.id)),
+  const [issues, busy] = await Promise.all([
+    listIssues(userId, [id]),
+    openBuilders(userId),
+  ]);
+  return issues.filter(
+    (issue) =>
+      !busy.has(issue.id) &&
+      couldStart(issue) &&
+      !hasCurrentYes(issue, yeses.get(issue.id)),
   );
 }
 

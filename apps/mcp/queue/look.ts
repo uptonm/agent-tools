@@ -40,7 +40,7 @@ import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
-import { repoOf, reposOff } from "./github";
+import { isIn, repoOf, reposOff } from "./github";
 import { pickupLabels } from "./labels";
 import { type PlanIssue, putBack, readIssues, start } from "./linear";
 import {
@@ -346,6 +346,13 @@ async function begin(
   const left = before.find(
     ({ pullRequest, report, question }) => pullRequest || report || question,
   );
+  const inheritedPull =
+    left?.state === "stopped" &&
+    !left.stops &&
+    left.pullRequest &&
+    isIn(picked.repo, left.pullRequest)
+      ? left.pullRequest
+      : undefined;
   let specs: Promise<string | undefined> | undefined;
   let observed = issue;
   // If another look raises the labels while we choose, read Linear and choose once more.
@@ -399,6 +406,7 @@ async function begin(
       // The very text that the owner's yes was just compared with.
       text: textFor(observed, picked, id, left, note, labels.routing),
       ...{ version: yes.version, addedBy: yes.addedByRunId },
+      ...(inheritedPull && { pullRequest: inheritedPull }),
       routing: { ...labels.routing, choice },
     };
     // The run is saved before anything starts, and Linear says no to a second taker.
