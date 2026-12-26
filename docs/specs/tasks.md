@@ -42,7 +42,7 @@ Priority first, then the number, smallest first. Difficulty and risk do not chan
 - **Tasks shows difficulty and risk next to the type.** Sensitive has a warning tint. An issue with neither routing label starts as Standard and Routine and shows Unlabeled.
 - **At pickup the queue reads the labels and scans the title and description.** It raises the risk to Sensitive on words such as may-call, permissions, approvals, keys, tokens, sessions, auth, DNS, or delete. The row shows Raised by scan. The queue leaves the Linear labels as the owner set them.
 - **Difficulty names the builder pool and risk names the reviewer pool.** A Light, Sensitive task has a Standard builder pool. The queue records its classification for the run. The current model order still chooses the models until the pool settings and selection are available.
-- **Workers can raise difficulty or add Sensitive** with `agent-tools tasks raise-labels`. Those raises go with the task into its review and retries. A worker or the scan cannot lower a classification. Lowering a Linear label that the queue has picked up or that you approved takes a fresh yes in Approvals. If you remove an explicit Sensitive label and approve that change, the scan respects Routine for the text you approved.
+- **Workers can raise difficulty or add Sensitive** with `agent-tools tasks raise-labels` once you enable that tool for the worker's agent. Those raises go with the task into its review and retries. A worker or the scan cannot lower a classification. Lowering a Linear label that the queue has picked up or that you approved takes a fresh yes in Approvals. If you remove an explicit Sensitive label and approve that change, the scan respects Routine for the text you approved.
 
 A text that's longer than your page shows, 20,000 characters, can't get a yes: you can't have seen all of it. It isn't ready, and the page says why.
 
@@ -180,7 +180,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 | `tasks_ask_to_start` | Any agent with Writes | Puts a plan in front of you, with its repo when it isn't in your queue yet |
 | `tasks_report` | A worker or reader using the CLI as its run's agent or as you | Done, failed, a question, or that it waits for your yes to a call |
 | `tasks_add_task` | A worker using the CLI as its run's agent or as you | A task in the plan of its own run |
-| `tasks_raise_labels` | A task's worker using the CLI as its run's agent or as you | Raises the difficulty or adds Sensitive for its own run and later tries |
+| `tasks_raise_labels` | A task's worker using the CLI as its run's agent, when enabled | Raises the difficulty or adds Sensitive for its own run and later tries |
 
 - **An agent gets a task's title and link only where your own yes stands for that text.** Any other title can be any agent's words, also one that a worker added. For those it gets the task's name, where it stands and what it waits for. Your page shows everything.
 - **A worker reports with the CLI on the machine where it runs.** Its text has the whole command for each call, with its run in it. A connector is told to use the CLI.

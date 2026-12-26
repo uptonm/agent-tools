@@ -1121,15 +1121,36 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
     builderPool: "Light",
   });
   expect(await say(lower, "yes")).toBe("done");
-  expect((await runOf(task)).text).toContain("Builder pool: Light.");
+  const run = await runOf(task);
+  expect(run.text).toContain("Builder pool: Light.");
+
+  await app.saveSettings(OWNER, { models: [] });
+  const call = await machine();
+  ok(await call(REPORT, { run: run.id, is: "failed", words: "Try again." }));
+  task.description = "Fix permissions for a different group.";
+  const [changed] = await app.plansOf(OWNER);
+  expect(
+    changed?.tasks.find((line) => line.task === task.identifier),
+  ).toMatchObject({
+    is: "no yes",
+    labels: { risk: "Sensitive", raisedByScan: true },
+  });
 });
 
 test("a worker's raises survive lower requests, a retry and the handoff to a reader", async () => {
   const task = issue("Make the hinge easier to see");
   task.labels = { nodes: [taskLabels.light] };
   expect(await startPlan()).toBe("done");
-  const call = await machine();
+  const { call, agentId } = await unnamed();
+  const owner = await machine();
   const { id: run } = await runOf(task);
+  expect((await owner(RAISE, { run, sensitive: true })).ok).toBe(false);
+  expect((await call(RAISE, { run, sensitive: true })).ok).toBe(false);
+  await app.changePermissions(OWNER, agentId, {
+    tool: RAISE,
+    setting: "allow",
+  });
+  await app.changePermissions(OWNER, muse, { tool: RAISE, setting: "allow" });
   expect(errorOf(await asMuse(RAISE, { run, sensitive: true }))).toBe(
     "not_allowed",
   );

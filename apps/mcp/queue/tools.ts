@@ -114,6 +114,7 @@ const raiseLabelsTool = defineTool({
     "Only for a worker that the queue started, with the CLI on the machine where it runs. Raise the difficulty or add Sensitive to your own task, then keep working. These raises count for reviews and retries. Needs confirm: true.",
   effect: "write",
   careful: false,
+  startsOff: true,
   input: z.strictObject({
     run,
     difficulty: z

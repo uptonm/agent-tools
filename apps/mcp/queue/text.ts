@@ -159,7 +159,7 @@ export function textFor(
       `You wait for the owner's yes to a call: ${tell("report", "--is waiting --request REQUEST")}`,
       `Work that belongs to this plan and not to this task: ${tell("add-task", '--title "A FEW WORDS" --description -')}`,
     ].join("\n"),
-    `If the work needs a harder build or a Sensitive review, you can raise its labels and continue. Use ${tell("raise-labels", "--difficulty Hard")}, or pass --sensitive instead. You can pass both.`,
+    `If the owner enabled Raise the labels of your task for your agent, you can raise its labels and continue. Use ${tell("raise-labels", "--difficulty Hard")}, or pass --sensitive instead. You can pass both.`,
     "After a question, stop: the owner's answer is written to you here.",
     WAITING,
     left && "An earlier try didn't finish this task. Go on from what it left.",

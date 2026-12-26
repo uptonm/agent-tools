@@ -102,10 +102,11 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     failedTries(userId),
   ]);
   // A task stands where its own run does, and never where that run's reader does.
-  const own = runs.filter(({ reads }) => !reads);
-  const running = new Map(own.map((run) => [run.issueId, standOf(run)]));
+  const own = runs.filter(({ reads, endedAt }) => !reads && endedAt === null);
+  const running = new Map(own.map((run) => [run.issueId, run]));
   const standingOf = (issue: (typeof issues)[number]): Standing => {
-    const stands = running.get(issue.id);
+    const run = running.get(issue.id);
+    const stands = run && standOf(run);
     if (stands) return stands;
     if (isTooLong(issue)) return "too long";
     if (!couldStart(issue)) return "not ready";
@@ -119,9 +120,15 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
       .filter(({ plan }) => plan === picked.id)
       .map((issue) => {
         const yes = yeses.get(issue.id);
-        const isApproved =
-          yes?.addedByRunId === null && yes.version === versionOf(issue);
-        const { routing } = pickupLabels(issue, yes?.labels);
+        const sameText = yes?.version === versionOf(issue);
+        const isApproved = yes?.addedByRunId === null && sameText;
+        const approvedLabels = yes?.labels;
+        const labels =
+          sameText || !approvedLabels
+            ? approvedLabels
+            : { ...approvedLabels, ownerRoutine: false };
+        const routing =
+          running.get(issue.id)?.routing ?? pickupLabels(issue, labels).routing;
         return {
           ...{ task: issue.identifier, title: issue.title, url: issue.url },
           ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
