@@ -1,11 +1,11 @@
 import {
   AppIconTile,
   AppShell,
+  BackLink,
   Badge,
   BottomTabBar,
   Button,
   Card,
-  Checkbox,
   CodeBlock,
   ConfirmDialog,
   CountBadge,
@@ -17,7 +17,6 @@ import {
   InlineCode,
   ListRow,
   PageHeader,
-  SegmentedControl,
   Sidebar,
 } from "@agent-tools/design-kit";
 import { type ReactNode, useState } from "react";
@@ -45,6 +44,45 @@ const discoverable = [
   { name: "UniFi Protect", logo: "protect" },
 ];
 const answering = connected.filter(({ problem }) => !problem).length;
+const connectorId = new URLSearchParams(location.search).get("connector");
+const detail = connected.find(({ logo }) => logo === connectorId);
+const lastSeen = offline ? "Last seen 18 min ago" : "Last seen just now";
+
+function ConnectorDetail({
+  connector,
+}: {
+  connector: (typeof connected)[number];
+}) {
+  const addresses: Record<string, string> = {
+    assistant: "http://homeassistant.local:8123",
+    sonos: "192.168.1.0/24",
+    beszel: "http://beszel.local:8090",
+  };
+
+  return (
+    <>
+      <BackLink href="/">Home Connection</BackLink>
+      {connector.problem && (
+        <InlineAlert tone="warning" title={connector.problem}>
+          Home Connection is online. Check that {connector.name} is running and
+          that its address is right, then use Check again.
+        </InlineAlert>
+      )}
+      <Card title={<h2>Connection</h2>}>
+        <DescriptionList
+          items={[
+            { label: "Through", value: <a href="/">Home Connection</a> },
+            { label: "Machine", value: machine },
+            {
+              label: connector.logo === "sonos" ? "Network" : "Address",
+              value: <InlineCode>{addresses[connector.logo] ?? ""}</InlineCode>,
+            },
+          ]}
+        />
+      </Card>
+    </>
+  );
+}
 
 function Ring({ done, total }: { done: number; total: number }) {
   return (
@@ -63,56 +101,40 @@ function Ring({ done, total }: { done: number; total: number }) {
   );
 }
 
-function PathNode({
-  icon,
-  name,
-  detail,
-}: {
-  icon: string;
-  name: string;
-  detail: string;
-}) {
+function PathNode({ icon, name }: { icon: string; name: string }) {
   return (
-    <div className="path-node">
-      <AppIconTile icon={icon} name={name} size={36} />
-      <div>
-        <strong>{name}</strong>
-        <p>{detail}</p>
-      </div>
-    </div>
+    <span className="path-node">
+      <Icon name={icon} size={16} />
+      <span>{name}</span>
+    </span>
   );
 }
 
 function Path() {
   return (
-    <Card title={<h2>Connection path</h2>}>
-      <div className="connection-path">
-        <PathNode icon="cloud" name="Agent Tools" detail="Hosted app" />
-        <div className="path-edge">
-          <Badge tone={offline ? "danger" : "info"} icon="lock">
-            {offline ? "Tunnel offline" : "Private tunnel"}
-          </Badge>
-        </div>
-        <PathNode icon="server" name={machine} detail="Machine at home" />
-        <div className="path-edge">
-          <Badge tone="neutral">Home network</Badge>
-        </div>
-        <PathNode
-          icon="home"
-          name="Your devices"
-          detail={offline ? "Can’t be reached" : "3 local connectors"}
-        />
-      </div>
-    </Card>
+    <section className="connection-path" aria-label="Connection path">
+      <PathNode icon="cloud" name="Agent Tools" />
+      <span className={offline ? "path-edge failed" : "path-edge"}>
+        <Badge tone={offline ? "danger" : "info"} icon={offline ? "x" : "lock"}>
+          {offline ? "Tunnel down" : "Private tunnel"}
+        </Badge>
+      </span>
+      <PathNode icon="server" name={machine} />
+      <span
+        className={offline ? "path-edge unavailable" : "path-edge"}
+        aria-hidden="true"
+      >
+        <Icon name="chevron-right" size={12} />
+      </span>
+      <PathNode icon="home" name="Devices" />
+    </section>
   );
 }
 
 function Command({ code }: { code: string }) {
-  const [wrap, setWrap] = useState(true);
   return (
-    <div className={wrap ? "connection-code wrap" : "connection-code"}>
+    <div className="connection-code">
       <CodeBlock code={code} title="Terminal" plain lineNumbers={false} />
-      <Checkbox label="Wrap lines" checked={wrap} onChange={setWrap} />
     </div>
   );
 }
@@ -151,31 +173,31 @@ function ConnectorRows({
                   <AppIconTile
                     name={name}
                     src={`/logos/${logo}.svg`}
-                    size={32}
+                    size={24}
                   />
                 }
+                href={`/?connector=${logo}`}
                 title={name}
-                subtitle={problem}
-                two
                 trail={
-                  <span className={problem ? "row-state problem" : "row-state"}>
-                    {problem ? "Not answering" : "Answering"}
-                  </span>
-                }
-                actions={
-                  problem && (
-                    <Button size="sm" onClick={() => show(name, problem)}>
-                      Open
-                      <span className="ls-sr"> {name}</span>
-                    </Button>
-                  )
+                  <>
+                    <Badge tone={problem ? "warning" : "success"}>
+                      {problem ? "Not answering" : "Answering"}
+                    </Badge>
+                    <span className="open-connector">
+                      Open <Icon name="chevron-right" size={12} />
+                    </span>
+                  </>
                 }
               />
             </div>
           ))}
         </div>
       </Card>
-      <Card title={<h2>Find on your network</h2>} flush>
+      <Card
+        title={<h2>Find on your network</h2>}
+        actions={<span className="discovery-note">Up to 10 seconds</span>}
+        flush
+      >
         <div className="connection-rows">
           {discoverable.map(({ name, logo }) => (
             <div key={logo}>
@@ -184,11 +206,10 @@ function ConnectorRows({
                   <AppIconTile
                     name={name}
                     src={`/logos/${logo}.svg`}
-                    size={32}
+                    size={24}
                   />
                 }
                 title={name}
-                two
                 trail={<span className="row-state">Not connected</span>}
                 actions={
                   <Button
@@ -204,7 +225,6 @@ function ConnectorRows({
             </div>
           ))}
         </div>
-        <p className="discovery-note">A search takes up to 10 seconds.</p>
       </Card>
     </>
   );
@@ -259,7 +279,7 @@ function WaitingWork() {
         {work.map(({ title, subtitle, icon }) => (
           <div key={title}>
             <ListRow
-              lead={<AppIconTile name={title} icon={icon} size={32} />}
+              lead={<AppIconTile name={title} icon={icon} size={24} />}
               title={title}
               subtitle={subtitle}
               trail={<span className="row-state">Waiting</span>}
@@ -292,7 +312,6 @@ function Details({ confirm }: { confirm: (change: Change) => void }) {
                   },
                 ]
               : []),
-            { label: "Last seen", value: offline ? "18 min ago" : "Just now" },
           ]}
         />
       </Card>
@@ -301,8 +320,12 @@ function Details({ confirm }: { confirm: (change: Change) => void }) {
           <div>
             <ListRow
               title="Cloudflare"
-              subtitle={<InlineCode>••••a7f2</InlineCode>}
-              trail={<span className="row-state">Expires in 24 days</span>}
+              subtitle={
+                <>
+                  <InlineCode>••••a7f2</InlineCode>{" "}
+                  <span className="key-expiry">· 24 days left</span>
+                </>
+              }
               actions={
                 <Button size="sm" onClick={() => confirm("cloudflare")}>
                   Replace…<span className="ls-sr"> Cloudflare key</span>
@@ -324,7 +347,13 @@ function Details({ confirm }: { confirm: (change: Change) => void }) {
         </div>
       </Card>
       <div>
-        <Button variant="ghost" icon="trash" onClick={() => confirm("remove")}>
+        <Button
+          variant="ghost"
+          className="remove-connection"
+          size="sm"
+          icon="trash"
+          onClick={() => confirm("remove")}
+        >
           Remove Home Connection…
         </Button>
       </div>
@@ -333,13 +362,22 @@ function Details({ confirm }: { confirm: (change: Change) => void }) {
 }
 
 export function Sketch() {
-  const [view, setView] = useState("overview");
   const [railOpen, setRailOpen] = useState(true);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<{ title: string; text: string }>();
   const show = (title: string, text: string) => setMessage({ title, text });
   const [change, setChange] = useState<Change>();
   const details = <Details confirm={setChange} />;
+  const hasDetails = !setup && !detail;
+  const state = checking
+    ? "Checking…"
+    : offline
+      ? "Offline"
+      : detail
+        ? detail.problem
+          ? "Not answering"
+          : "Answering"
+        : "Online";
   const confirmation = change ? changes[change] : undefined;
   const closeConfirmation = () => setChange(undefined);
 
@@ -357,18 +395,11 @@ export function Sketch() {
     </Card>
   ) : (
     <>
+      <Path />
       {offline && (
         <InlineAlert tone="danger" title="Home Connection is offline">
-          <div className="connection-stack">
-            <p>
-              {machine} hasn’t answered for 18 minutes. Local connectors wait
-              until it’s back. Cloud connectors still work.
-            </p>
-            <p>
-              Check that the machine is on and the Cloudflare Tunnel is running,
-              then use Check now.
-            </p>
-          </div>
+          Local connectors are waiting. Cloud connectors still work. Check that{" "}
+          {machine} and its Cloudflare Tunnel are running, then use Check now.
         </InlineAlert>
       )}
       {outdated && (
@@ -382,16 +413,15 @@ export function Sketch() {
           </div>
         </InlineAlert>
       )}
-      <Path />
       {offline ? <WaitingWork /> : <ConnectorRows show={show} />}
     </>
   );
 
   return (
     <div
-      className={`connection-shell${railOpen && !setup ? " show-rail" : ""}`}
+      className={`connection-shell${railOpen && hasDetails ? " show-rail" : ""}`}
     >
-      {!setup && (
+      {hasDetails && (
         <aside
           className="connection-rail"
           aria-label="Connection details"
@@ -435,20 +465,31 @@ export function Sketch() {
         }
         header={
           <PageHeader
-            title={setup ? "Set up Home Connection" : title}
+            title={detail?.name ?? (setup ? "Set up Home Connection" : title)}
             meta={
               !setup && (
-                <Badge
-                  tone={offline ? "danger" : checking ? "info" : "success"}
-                >
-                  {checking ? "Checking…" : offline ? "Offline" : "Online"}
-                </Badge>
+                <span className="connection-health">
+                  <Badge
+                    tone={
+                      checking
+                        ? "info"
+                        : offline
+                          ? "danger"
+                          : detail?.problem
+                            ? "warning"
+                            : "success"
+                    }
+                  >
+                    {state}
+                  </Badge>
+                  {hasDetails && <span className="last-seen">{lastSeen}</span>}
+                </span>
               )
             }
             actions={
               !setup && (
                 <>
-                  {!railOpen && (
+                  {hasDetails && !railOpen && (
                     <Button
                       className="show-details"
                       size="sm"
@@ -464,7 +505,7 @@ export function Sketch() {
                     loading={checking}
                     onClick={check}
                   >
-                    Check now
+                    {detail ? "Check again" : "Check now"}
                   </Button>
                 </>
               )
@@ -473,35 +514,12 @@ export function Sketch() {
         }
       >
         <div className="connection-content">
-          <p className="connection-intro">
-            Private access to your local connectors.
-          </p>
-          {!setup && (
-            <div className="connection-switch">
-              <SegmentedControl
-                label="Home Connection view"
-                value={view}
-                onChange={setView}
-                options={[
-                  { label: "Overview", value: "overview" },
-                  { label: "Details", value: "details" },
-                ]}
-              />
-            </div>
-          )}
-          <div
-            className="connection-stack connection-overview"
-            data-current={view === "overview"}
-          >
-            {overview}
+          {hasDetails && <p className="mobile-last-seen">{lastSeen}</p>}
+          <div className="connection-stack">
+            {detail ? <ConnectorDetail connector={detail} /> : overview}
           </div>
-          {!setup && (
-            <div
-              className="connection-inline-details"
-              data-current={view === "details"}
-            >
-              {details}
-            </div>
+          {hasDetails && (
+            <div className="connection-inline-details">{details}</div>
           )}
         </div>
       </AppShell>
