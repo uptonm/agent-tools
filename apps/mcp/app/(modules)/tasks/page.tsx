@@ -1,10 +1,10 @@
-import { Button } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../auth/clerk";
 import { listReposOn } from "../../../db/repos-on";
 import { PageHeader } from "../../../design/page-header";
 import { readTaskList } from "../../../queue/linear";
 import { overview } from "../../../queue/overview";
 import * as press from "./actions";
+import { QueueShortcut } from "./queue-shortcut";
 import type { Filter } from "./task-tree";
 import { TasksView } from "./view";
 
@@ -39,9 +39,7 @@ export default async function Tasks({ searchParams }: Props) {
   return (
     <>
       <PageHeader title="Tasks">
-        <Button size="sm" href="#queue-settings" icon="settings">
-          Queue settings
-        </Button>
+        <QueueShortcut />
       </PageHeader>
       <TasksView
         overview={shown}

@@ -537,7 +537,7 @@ export function TasksView({
         </aside>
       </div>
       {press && (
-        <div className={styles.queue} id="queue-settings">
+        <div className={styles.queue} id="queue-settings" tabIndex={-1}>
           <Settings overview={overview} repos={repos} press={press} />
         </div>
       )}
