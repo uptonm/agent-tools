@@ -1039,7 +1039,7 @@ test("pickup records the two pool keys, the defaults and the scan", async () => 
   };
   await app.saveSettings(OWNER, { workers: 3 });
 
-  const request = await app.askToStart(OWNER, PICKED.id);
+  const request = await app.askToStart(OWNER, OWNERS, PICKED.id);
   const { shown } = await decisionOf(request);
   const expected: PlanToStart["tasks"][number]["labels"][] = [
     UNLABELED,
@@ -1092,7 +1092,7 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
   const task = issue("Fix permissions on the gate");
   task.labels = { nodes: [taskLabels.hard, taskLabels.sensitive] };
   await app.saveSettings(OWNER, { models: [] });
-  const request = await app.askToStart(OWNER, PICKED.id);
+  const request = await app.askToStart(OWNER, OWNERS, PICKED.id);
   const { seen } = await decisionOf(request);
   task.labels = { nodes: [taskLabels.standard, taskLabels.sensitive] };
   expect(await app.answer(OWNER, request, seen ?? "", { answer: "yes" })).toBe(
@@ -1116,7 +1116,7 @@ test("a press approves the labels shown, and only a new owner yes can remove Sen
     is: "no yes",
     labels: { difficulty: "Hard", risk: "Sensitive" },
   });
-  const lower = await app.askToStart(OWNER, PICKED.id);
+  const lower = await app.askToStart(OWNER, OWNERS, PICKED.id);
   const { shown } = await decisionOf(lower);
   expect((shown.details as PlanToStart).tasks[0]?.labels).toMatchObject({
     difficulty: "Light",
