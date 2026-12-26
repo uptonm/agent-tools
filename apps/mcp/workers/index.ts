@@ -14,6 +14,8 @@ import { callOnHomeBox } from "../home-box/call";
 import { workerMachines } from "../machines/worker-machines";
 import type { Workers } from "./workers";
 
+export { MOST_LETTERS as MAX_WORKER_MESSAGE } from "@agent-tools/t3-code/workers";
+
 const limits = z.object({
   providers: z.array(
     z.object({

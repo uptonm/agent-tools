@@ -114,7 +114,7 @@ export interface Question {
 /**
  * A service asks the owner itself before it does something, so nothing was
  * changed yet. Whoever has no way to ask the owner treats it as the error that
- * it is. A model must never get to answer.
+ * it is. The owner's approval process decides who may answer.
  */
 export class ServiceAsks extends ToolError {
   readonly question: Question;

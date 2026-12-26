@@ -1,16 +1,37 @@
+import { createHash } from "node:crypto";
 import type { ToolSummary } from "@agent-tools/internal";
 import type { FoundTool } from "../calls/run-tool";
 import { type CalledBy, ownContext, toolContext } from "../calls/tool-context";
+import type { SavedRequest } from "../db/approvals";
 import { previewOnHomeBox } from "../home-box/call";
+import { WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { spelledOut } from "../texts/hidden";
 import { isOwn } from "../toolboxes";
 import { asLines } from "./as-lines";
+import type { Allowed } from "./look";
 import { refuseUnreadable } from "./readable";
 
 export interface CallSummary extends Partial<ToolSummary> {
   /** The whole answer, which `preview` has in words. A yes hands out this one, and nothing is looked up again. */
   readonly answer?: unknown;
 }
+
+/** The page and delegated approvals compare the same description before a yes. */
+export async function describeSavedCall(
+  { id, input, question, workerRunId }: SavedRequest,
+  found: Allowed,
+  depth = 0,
+) {
+  const summary = await describeCall(found.caller, found, input, id, depth);
+  const parts = [found.tool.name, input, summary, question];
+  if (workerRunId && WORKER_SPEC_TOOLS.includes(found.tool.name)) {
+    parts.push(workerRunId);
+  }
+  const seen = createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+  return { ...summary, seen };
+}
+
+export type Description = Awaited<ReturnType<typeof describeSavedCall>>;
 
 /** An answer in which nothing is hidden from the owner, and so from nobody. */
 function inPlainSight(value: unknown): unknown {
@@ -53,11 +74,17 @@ export async function describeCall(
   found: FoundTool,
   input: unknown,
   request?: string,
+  depth = 0,
 ): Promise<CallSummary> {
   const { toolbox, tool } = found;
   const makeAnswer = answerToShow(found);
   if (makeAnswer) {
-    const about = { userId: caller.userId, request };
+    const about = {
+      userId: caller.userId,
+      agentId: caller.kind === "agent" ? caller.agentId : undefined,
+      request,
+      depth,
+    };
     const answer = inPlainSight(await makeAnswer(tool.name, input, about));
     const preview = asLines(answer);
     refuseUnreadable(preview);

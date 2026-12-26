@@ -20,6 +20,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  not,
   notExists,
   or,
   type SQL,
@@ -29,6 +30,7 @@ import {
 import { WORKER_RUN_TOOLS, WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { settings } from "../server/settings";
 import { db } from "./client";
+import { hasRunWaitingFor } from "./queue";
 import { activity } from "./schema/activity";
 import { agents, pauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
@@ -42,6 +44,7 @@ const MINUTES_TO_RUN = 10;
 const HOURS_KEPT = 24;
 /** After the agent got the answer, in case it got lost on the way. */
 const MINUTES_KEPT_ONCE_FETCHED = 60;
+const WORKER_FETCH_MINUTES = 60;
 /** The request itself, without its values. As long as the activity log. */
 const DAYS_LISTED = 30;
 /** For each agent. */
@@ -136,19 +139,27 @@ interface SavedQuestion {
   readonly question: Question;
   /** What `ToolContext.answer` takes back with a yes. */
   readonly state: string;
-  /** Whether the owner approved the request itself before. */
+  /** Whether the owner or their delegate approved the request itself before. */
   readonly isApproved: boolean;
+  /** The delegated approval that led to this question, independent of its eventual answer. */
+  readonly approvedByActivityId?: string | undefined;
 }
 
 export const sealQuestion = (
   row: Pick<Row, "userId" | "agentId" | "tool" | "id">,
   { question, state }: ServiceAsks,
   isApproved: boolean,
+  approvedByActivityId?: string,
 ): string =>
   seal(
     key(),
     labelOf(row, "question"),
-    JSON.stringify({ question, state, isApproved } satisfies SavedQuestion),
+    JSON.stringify({
+      question,
+      state,
+      isApproved,
+      approvedByActivityId,
+    } satisfies SavedQuestion),
   );
 
 /** Deleted together, as soon as a request can't run any more. */
@@ -295,6 +306,8 @@ export interface SavedRequest extends Omit<AskedCall, "input"> {
   readonly status: ApprovalStatus;
   readonly createdAt: Date;
   readonly changedAt: Date;
+  readonly revision: string;
+  readonly delegatedActivityId: string | null;
   /** Nobody can decide about it any more from then on. */
   readonly expiresAt: Date;
   readonly agentName: string;
@@ -302,7 +315,9 @@ export interface SavedRequest extends Omit<AskedCall, "input"> {
   /** Undefined once it was deleted. */
   readonly input: unknown;
   /** What the service itself asks before it does this. All of it comes from the service, and can quote anybody. */
-  readonly question: (Question & Pick<SavedQuestion, "isApproved">) | undefined;
+  readonly question:
+    | (Question & Pick<SavedQuestion, "isApproved" | "approvedByActivityId">)
+    | undefined;
   /** Goes back to the service with a yes. Not for a page. */
   readonly questionState: string | undefined;
   /** To start only what was read. */
@@ -331,6 +346,7 @@ const withAgent = () =>
         >`case when not ${isLongResult} then ${approvals.encryptedResult} end`,
       },
       isLongResult,
+      revision: sql<string>`${approvals.changedAt}::text`,
       agentName: agents.name,
       agentReturnsTo: agents.returnsTo,
       logged: { id: activity.id, errorMessage: activity.errorMessage },
@@ -382,7 +398,11 @@ function openRequest({
     ...row,
     ...agent,
     expiresAt: new Date(createdAt.getTime() + HOURS_TO_DECIDE * 3_600_000),
-    question: asked && { ...asked.question, isApproved: asked.isApproved },
+    question: asked && {
+      ...asked.question,
+      isApproved: asked.isApproved,
+      approvedByActivityId: asked.approvedByActivityId,
+    },
     questionState: asked?.state,
     input: encryptedInput ? open(row, "input", encryptedInput) : undefined,
     ending: endingOf(openResult(row), { logged, isLongResult }),
@@ -474,6 +494,9 @@ export async function findAsked(
       tool: string;
       agentId: string;
       workerRunId: string | null;
+      delegatedActivityId: string | null;
+      changedAt: Date;
+      hasResult: boolean;
       unscopedSpec: boolean;
       individuallyPaused: boolean;
     }
@@ -488,6 +511,9 @@ export async function findAsked(
       status,
       workerRunId,
       pausedAt: agents.pausedAt,
+      delegatedActivityId: approvals.delegatedActivityId,
+      changedAt: approvals.changedAt,
+      hasResult: sql<boolean>`${approvals.encryptedResult} is not null`,
       encryptedInput: sql<
         string | null
       >`case when ${workerRunId} is null and (${specTool} or (${forRun !== undefined} and ${inArray(approvals.tool, WORKER_RUN_TOOLS)})) then ${encryptedInput} end`,
@@ -509,9 +535,25 @@ export async function findAsked(
     tool: row.tool,
     agentId: row.agentId,
     workerRunId: row.workerRunId,
+    delegatedActivityId: row.delegatedActivityId,
+    changedAt: row.changedAt,
+    hasResult: row.hasResult,
     unscopedSpec: !run && WORKER_SPEC_TOOLS.includes(row.tool),
     individuallyPaused: row.pausedAt !== null,
   };
+}
+
+/** Keeps the outcome available to its original requester after the worker is told. */
+export async function keepWorkerReceipt(
+  userId: string,
+  id: string,
+): Promise<void> {
+  await db()
+    .update(approvals)
+    .set({
+      workerFetchUntil: sql`greatest(${approvals.workerFetchUntil}, now() + ${`${WORKER_FETCH_MINUTES} minutes`}::interval)`,
+    })
+    .where(and(eq(approvals.userId, userId), eq(approvals.id, id)));
 }
 
 /** With these statuses, newest first, for as long as their values are kept. */
@@ -561,6 +603,7 @@ async function move(
     status: ApprovalStatus;
     encryptedInput?: null;
     encryptedQuestion: null;
+    delegatedActivityId?: string | null;
   },
   condition?: SQL,
   database: Pick<ReturnType<typeof db>, "update"> = db(),
@@ -592,16 +635,26 @@ export const startRequest = (
     userId,
     id,
     encryptedQuestion,
+    revision,
     workerRunId,
-  }: Pick<SavedRequest, "userId" | "id" | "encryptedQuestion" | "workerRunId">,
+  }: Pick<
+    SavedRequest,
+    "userId" | "id" | "encryptedQuestion" | "workerRunId"
+  > & {
+    revision?: string;
+  },
   database?: Pick<ReturnType<typeof db>, "update">,
+  delegatedActivityId: string | null = null,
 ) =>
   move(
     userId,
     id,
-    { status: "running", encryptedQuestion: null },
+    { status: "running", encryptedQuestion: null, delegatedActivityId },
     and(
       sql`${approvals.encryptedQuestion} is not distinct from ${encryptedQuestion}::text`,
+      revision === undefined
+        ? undefined
+        : sql`${approvals.changedAt} = ${revision}::timestamptz`,
       sql`${approvals.workerRunId} is not distinct from ${workerRunId ?? null}::uuid`,
       notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
       or(
@@ -619,11 +672,25 @@ export const startRequest = (
     database,
   );
 
+/** A delegated no counts only for the exact waiting revision it answered. */
+export const denySeen = (
+  { userId, id, revision }: SavedRequest,
+  transaction: Pick<ReturnType<typeof db>, "update">,
+  delegatedActivityId: string,
+) =>
+  move(
+    userId,
+    id,
+    { status: "denied", ...NOTHING_LEFT, delegatedActivityId },
+    sql`${approvals.changedAt} = ${revision}::timestamptz`,
+    transaction,
+  );
+
 export const endRequest = (
   userId: string,
   id: string,
   status: "denied" | "cancelled",
-) => move(userId, id, { status, ...NOTHING_LEFT });
+) => move(userId, id, { status, ...NOTHING_LEFT, delegatedActivityId: null });
 
 /** Also when it took so long that nobody expected it any more. */
 export async function finishRequest(
@@ -657,7 +724,12 @@ export async function fetchAnswer(
   workerRunId?: string,
   onlyWorker = false,
 ): Promise<
-  | { status: ApprovalStatus; tool: string; result: ToolResult | undefined }
+  | {
+      status: ApprovalStatus;
+      tool: string;
+      result: ToolResult | undefined;
+      delegatedActivityId: string | null;
+    }
   | undefined
 > {
   const [row] = await db()
@@ -683,7 +755,12 @@ export async function fetchAnswer(
       .set({ fetchedAt: now })
       .where(eq(approvals.id, id));
   }
-  return { status, tool: row.tool, result: openResult(row) };
+  return {
+    status,
+    tool: row.tool,
+    result: openResult(row),
+    delegatedActivityId: row.delegatedActivityId,
+  };
 }
 
 /** Ends what an agent still asks for, with these tools or all of them. */
@@ -710,7 +787,10 @@ export async function cancelRequests(
 
 /** Ends what ran out, and deletes what nobody needs any more. */
 export async function tidyRequests(): Promise<void> {
-  const { status, createdAt, changedAt, fetchedAt } = approvals;
+  const { status, createdAt, changedAt, fetchedAt, workerFetchUntil } =
+    approvals;
+  const hasWorker = hasRunWaitingFor(approvals.userId, approvals.id);
+  const fetchWindow = sql<boolean>`coalesce(${workerFetchUntil} > now(), false)`;
   await db()
     .update(approvals)
     .set({ status: "expired", ...NOTHING_LEFT, changedAt: now })
@@ -739,9 +819,17 @@ export async function tidyRequests(): Promise<void> {
           sql`${fetchedAt} < ${ago(MINUTES_KEPT_ONCE_FETCHED, "minutes")} and ${status} = 'done'`,
           sql`${changedAt} < ${ago(HOURS_KEPT, "hours")}`,
         ),
+        not(fetchWindow),
+        or(not(eq(status, "done")), isNotNull(fetchedAt), notExists(hasWorker)),
       ),
     );
   await db()
     .delete(approvals)
-    .where(sql`${changedAt} < ${ago(DAYS_LISTED, "days")}`);
+    .where(
+      and(
+        sql`${changedAt} < ${ago(DAYS_LISTED, "days")}`,
+        notExists(hasWorker),
+        not(fetchWindow),
+      ),
+    );
 }

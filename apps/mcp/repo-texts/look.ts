@@ -60,6 +60,8 @@ export interface LookOptions {
   readonly isThorough?: boolean;
   /** Only into this repo, at once and in any case. */
   readonly only?: number;
+  /** An answer must fail if this fresh look cannot finish. */
+  readonly mustRead?: true;
 }
 
 const NOTHING: Looked = { changed: [], closed: [], hasNews: false };
@@ -263,7 +265,7 @@ async function connectFor(turn: Turn): Promise<GithubClient> {
  */
 export async function look(
   shelf: Shelf,
-  { isThorough = false, only }: LookOptions = {},
+  { isThorough = false, only, mustRead }: LookOptions = {},
 ): Promise<Looked> {
   const startedAt = Date.now();
   // Before the connection is read. Disconnecting takes that away first, and
@@ -273,7 +275,14 @@ export async function look(
     afterSeconds: isThorough || isPartial ? 0 : SECONDS_BETWEEN,
     isPartial,
   });
-  if (!turn) return NOTHING;
+  if (!turn) {
+    if (mustRead)
+      throw new ToolError(
+        "upstream",
+        "The repo couldn't be checked right now.",
+      );
+    return NOTHING;
+  }
   const client = await connectFor(turn);
   const changed: FilePlace[] = [];
   let closed: readonly number[] = [];
@@ -313,7 +322,7 @@ export async function look(
           !!before?.skippedAt ||
           orNull(before?.problem) !== problem;
       } catch (error) {
-        if (error instanceof Overtaken) throw error;
+        if (error instanceof Overtaken || mustRead) throw error;
         const isKnown = error instanceof ToolError;
         if (!isKnown) console.error(`A look at a repo: ${traceOf(error)}`);
         // Asking on would only make it take longer.
@@ -323,9 +332,21 @@ export async function look(
         hasNews ||= before?.problem !== problem;
       }
     });
-    if (skipped.length > 0) ifOwn(await noteSkipped(turn, skipped));
+    if (skipped.length > 0) {
+      if (mustRead)
+        throw new ToolError(
+          "upstream",
+          "The repo couldn't be checked right now.",
+        );
+      ifOwn(await noteSkipped(turn, skipped));
+    }
   } catch (error) {
     if (!(error instanceof Overtaken)) throw error;
+    if (mustRead)
+      throw new ToolError(
+        "upstream",
+        "Another look took over before the repo could be checked.",
+      );
   }
   return { changed, closed, hasNews };
 }

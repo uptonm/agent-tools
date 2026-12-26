@@ -12,6 +12,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import type { SaveDelegation } from "./approval-answers";
 import { db } from "./client";
 import { isOn } from "./repos-on";
 import { connectionPicks } from "./schema/connections";
@@ -706,24 +707,45 @@ export async function acceptCopy(
   shelf: Shelf,
   { repoId, path }: FilePlace,
   blob: string | null,
+  delegated?: {
+    readonly previous: string | null;
+    readonly commit: string | null;
+    readonly save: SaveDelegation;
+  },
 ): Promise<boolean> {
   const isFile = and(
     inRepo(shelf, repoId),
     isOn(repoTexts),
     eq(repoTexts.path, path),
+    delegated &&
+      sql`${repoTexts.approvedBlob} is not distinct from ${delegated.previous}::text`,
+    delegated &&
+      sql`${repoTexts.changedIn} is not distinct from ${delegated.commit}::text`,
+    delegated &&
+      sql`${repoTexts.blob} is distinct from ${repoTexts.approvedBlob}`,
   );
-  const accepted =
-    blob === null
-      ? await db()
-          .delete(repoTexts)
-          .where(and(isFile, isNull(repoTexts.blob)))
-          .returning({ path: repoTexts.path })
-      : await db()
-          .update(repoTexts)
-          .set({ approvedBlob: blob, encryptedApproved: null })
-          .where(and(isFile, eq(repoTexts.blob, blob)))
-          .returning({ path: repoTexts.path });
-  return accepted.length > 0;
+  const save = async (
+    database: Pick<ReturnType<typeof db>, "delete" | "update">,
+  ) => {
+    const accepted =
+      blob === null
+        ? await database
+            .delete(repoTexts)
+            .where(and(isFile, isNull(repoTexts.blob)))
+            .returning({ path: repoTexts.path })
+        : await database
+            .update(repoTexts)
+            .set({ approvedBlob: blob, encryptedApproved: null })
+            .where(and(isFile, eq(repoTexts.blob, blob)))
+            .returning({ path: repoTexts.path });
+    return accepted.length > 0;
+  };
+  if (!delegated) return save(db());
+  return db().transaction(async (transaction) => {
+    if (!(await save(transaction))) return false;
+    await delegated.save(transaction);
+    return true;
+  });
 }
 
 /**

@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { codeIn, type Import, importsOf, nameOf } from "./imports";
 
-// Only the owner answers a decision, and only by pressing a button.
+// The owner presses a button, or the delegated approvals gateway answers for them.
 
 const DECIDE = "decisions/decide";
+const DELEGATED = "inbox/answer imports it";
 const PAGES = "app/(modules)/";
 
 /**
@@ -52,11 +53,11 @@ function waysIn(
   return ways;
 }
 
-test("no tool can get to an answer, only a button on a page", async () => {
+test("only the owner's buttons and the delegated approvals gateway can answer", async () => {
   const site = await codeIn("apps/mcp");
   const imports = await importsOf(site);
   expect(Object.keys(site)).toContain(`${DECIDE}.ts`);
-  expect(waysIn(site, imports)).toEqual([]);
+  expect(waysIn(site, imports)).toEqual([DELEGATED]);
   // And nobody hands on what saves one. tests/may-import.test.ts says who else gets to the table.
   const saves = Object.keys(site).filter((file) =>
     /\b(saveAnswer|resumeStuck)\b/.test(site[file] ?? ""),
@@ -126,7 +127,7 @@ test("no tool can get to an answer, only a button on a page", async () => {
       waysIn({ ...site, [file]: text }, [
         ...others,
         ...(await importsOf({ [file]: text })),
-      ]),
-    ).toEqual([way]);
+      ]).sort(),
+    ).toEqual([DELEGATED, way].sort());
   }
 });

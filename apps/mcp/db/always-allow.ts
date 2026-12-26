@@ -1,4 +1,4 @@
-import type { Tool } from "@agent-tools/internal";
+import { type Tool, ToolError } from "@agent-tools/internal";
 import { mayCall } from "../access/may-call";
 import {
   change,
@@ -28,6 +28,7 @@ export const startIfAllowed = (
   request: SavedRequest,
   { toolbox, tool }: Found,
   alongside?: (transaction: Transaction, now: Permissions) => Promise<unknown>,
+  delegatedActivityId?: string,
 ): Promise<string | undefined> =>
   db().transaction(async (transaction) => {
     const { userId, agentId } = request;
@@ -39,7 +40,11 @@ export const startIfAllowed = (
       permissions: now,
     } as const;
     if (mayCall(access, toolbox, tool) === "refuse") return undefined;
-    const startedAt = await startRequest(request, transaction);
+    const startedAt = await startRequest(
+      request,
+      transaction,
+      delegatedActivityId,
+    );
     if (startedAt) await alongside?.(transaction, now);
     return startedAt;
   });
@@ -52,15 +57,36 @@ export const startIfAllowed = (
 export async function startAndAlwaysAllow(
   request: SavedRequest,
   found: Found,
+  alongside?: (transaction: Transaction) => Promise<void>,
+  delegatedActivityId?: string,
 ): Promise<string | undefined> {
   const { fromApi } = found.tool;
   if (!mayAlwaysAllow(found.tool)) return undefined;
-  return startIfAllowed(request, found, (transaction, now) => {
-    const next = change(now, {
-      tool: request.tool,
-      setting: "allow",
-      ...(fromApi && { since: fromApi.since }),
-    });
-    return replacePermissions(transaction, request.agentId, next);
-  });
+  return startIfAllowed(
+    request,
+    found,
+    async (transaction, now) => {
+      if (
+        alongside &&
+        mayCall(
+          { kind: "agent", isWaiting: false, permissions: now },
+          found.toolbox,
+          found.tool,
+        ) !== "ask"
+      ) {
+        throw new ToolError(
+          "invalid_input",
+          "Always allow is no longer offered.",
+        );
+      }
+      await alongside?.(transaction);
+      const next = change(now, {
+        tool: request.tool,
+        setting: "allow",
+        ...(fromApi && { since: fromApi.since }),
+      });
+      return replacePermissions(transaction, request.agentId, next);
+    },
+    delegatedActivityId,
+  );
 }
