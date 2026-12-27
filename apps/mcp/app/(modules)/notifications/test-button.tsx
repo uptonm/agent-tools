@@ -2,12 +2,19 @@
 
 import { Button } from "@agent-tools/design-kit";
 import { useState, useTransition } from "react";
+import { durationOf } from "../../../server/time";
 import { Name } from "../../untrusted";
 import { test } from "./actions";
 import { deviceOutcome } from "./entries";
 import styles from "./log.module.css";
 
-export function TestButton({ inline = false }: { inline?: boolean }) {
+export function TestButton({
+  inline = false,
+  disabled = false,
+}: {
+  inline?: boolean;
+  disabled?: boolean;
+}) {
   const [result, setResult] = useState<Awaited<ReturnType<typeof test>>>();
   const [error, setError] = useState(false);
   const [busy, start] = useTransition();
@@ -17,6 +24,7 @@ export function TestButton({ inline = false }: { inline?: boolean }) {
       <Button
         variant="raised"
         size="sm"
+        disabled={disabled}
         loading={busy}
         onClick={() =>
           start(async () => {
@@ -37,12 +45,18 @@ export function TestButton({ inline = false }: { inline?: boolean }) {
           className={inline ? styles.inlineResult : styles.testResult}
           role="status"
         >
-          {error ? "The test couldn't be sent. Try again." : result?.summary}
+          <p>
+            {error ? "The test couldn't be sent. Try again." : result?.summary}
+          </p>
           {result && (
             <ul>
-              {result.deliveries.map(({ id, name, result }) => (
-                <li key={id}>
-                  <Name text={name} /> · {deviceOutcome[result]}
+              {result.deliveries.map(({ id, name, result, elapsedMs }) => (
+                <li key={id} data-result={result}>
+                  <Name text={name} />
+                  <span>
+                    {deviceOutcome[result]}
+                    {elapsedMs !== undefined && ` · ${durationOf(elapsedMs)}`}
+                  </span>
                 </li>
               ))}
             </ul>

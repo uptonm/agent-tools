@@ -5,6 +5,7 @@ import {
   endUndecided,
   listDecisions,
   readAsker,
+  readDecisionState,
   readIfPossible,
   type Unreadable,
 } from "../db/decisions";
@@ -87,6 +88,17 @@ export const statusOf = ({
   endsAt,
 }: Pick<Decision, "status" | "endsAt">): DecisionStatus =>
   status === "waiting" && endsAt && endsAt <= new Date() ? "late" : status;
+
+export async function notificationDecisionState(userId: string, id: string) {
+  const row = await readDecisionState(userId, id);
+  if (!row) return undefined;
+  return {
+    answered:
+      row.answer === "yes" || row.answer === "no" || row.answer === "choice",
+    waiting:
+      statusOf({ ...row, endsAt: row.endsAt ?? undefined }) === "waiting",
+  };
+}
 
 /** Asks the kind whether an answer to an earlier version counts. Most kinds never say so. */
 export async function stillCounts(

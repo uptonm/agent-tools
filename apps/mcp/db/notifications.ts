@@ -1,6 +1,7 @@
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { note } from "../server/note";
+import { statusNow } from "./approvals";
 import { db } from "./client";
 import { approvals } from "./schema/approvals";
 import { type NotificationReason, notifications } from "./schema/notifications";
@@ -20,10 +21,15 @@ const deliverySchema = z.object({
   name: z.string(),
   result: z.enum(["sent", "ended", "failed"]),
   loud: z.boolean(),
+  silence: z.enum(["recent", "muted"]).optional(),
+  attemptedAt: z.iso.datetime().optional(),
+  elapsedMs: z.number().nonnegative().int().optional(),
 });
 
+const disabledDeviceSchema = z.object({ id: z.string(), name: z.string() });
 type Content = z.infer<typeof contentSchema>;
 export type Delivery = z.infer<typeof deliverySchema>;
+type DisabledDevice = z.infer<typeof disabledDeviceSchema>;
 
 type Key = { userId: string; id: string };
 const labelOf = ({ userId, id }: Key) => `${userId}/notification/${id}`;
@@ -59,12 +65,14 @@ export async function startNotification(
 export async function finishNotification(
   key: Key,
   deliveries: Delivery[],
+  disabled: DisabledDevice[],
 ): Promise<void> {
   await db()
     .update(notifications)
     .set({
       deliveries: sealValues(`${labelOf(key)}/deliveries`, {
         results: JSON.stringify(deliveries),
+        disabled: JSON.stringify(disabled),
       }),
     })
     .where(one(key));
@@ -97,7 +105,7 @@ const logRows = () =>
       deliveries: notifications.deliveries,
       createdAt: notifications.createdAt,
       openedAt: notifications.openedAt,
-      approvalStatus: approvals.status,
+      approvalStatus: statusNow,
     })
     .from(notifications)
     .leftJoin(
@@ -111,19 +119,17 @@ const logRows = () =>
 function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
   const label = labelOf(row);
   const content = contentSchema.parse(openValues(label, row.content));
+  const history = openValues(`${label}/deliveries`, row.deliveries ?? "");
   const deliveries = z
     .array(deliverySchema)
-    .parse(
-      JSON.parse(
-        openValues(`${label}/deliveries`, row.deliveries ?? "").results ?? "[]",
-      ),
-    );
+    .parse(JSON.parse(history.results ?? "[]"));
   return {
     id: row.id,
     requestId: row.requestId,
     reason: row.reason,
     createdAt: row.createdAt,
     openedAt: row.openedAt,
+    approvalStatus: row.approvalStatus,
     answered:
       row.approvalStatus === "denied" ||
       row.approvalStatus === "running" ||
@@ -131,6 +137,9 @@ function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
       row.approvalStatus === "unknown",
     ...content,
     deliveries,
+    disabledDevices: history.disabled
+      ? z.array(disabledDeviceSchema).parse(JSON.parse(history.disabled))
+      : undefined,
   };
 }
 
@@ -159,4 +168,28 @@ export async function readNotification(
     and(one(key), isNotNull(notifications.deliveries)),
   );
   return row && entryOf(row);
+}
+
+export async function nearbyNotifications(userId: string, id: string) {
+  const read = () => db().select({ id: notifications.id }).from(notifications);
+  const scope = and(
+    eq(notifications.userId, userId),
+    isNotNull(notifications.deliveries),
+  );
+  const position = sql`(${notifications.createdAt}, ${notifications.id})`;
+  const here = db()
+    .select({ createdAt: notifications.createdAt, id: notifications.id })
+    .from(notifications)
+    .where(one({ userId, id }));
+  const [[newer], [older]] = await Promise.all([
+    read()
+      .where(and(scope, sql`${position} > ${here}`))
+      .orderBy(asc(notifications.createdAt), asc(notifications.id))
+      .limit(1),
+    read()
+      .where(and(scope, sql`${position} < ${here}`))
+      .orderBy(desc(notifications.createdAt), desc(notifications.id))
+      .limit(1),
+  ]);
+  return { newer: newer?.id, older: older?.id };
 }

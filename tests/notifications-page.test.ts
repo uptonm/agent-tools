@@ -107,6 +107,8 @@ test("the page says how each device is doing", async () => {
   expect(text).toContain("|Edge on Windows|On|");
   expect(text).toContain("|Chrome on a Mac|None got there since Dec 2");
   expect(text).toContain("|Send a test|");
+  expect(text).toContain("|Sound by reason|");
+  expect(page).toContain('aria-label="Sound for question notifications"');
   expect(text).toMatch(/4\|? hours pass/);
   // So that a browser can tell which of them it is.
   expect(page).not.toContain(id);
@@ -122,6 +124,7 @@ test("the log keeps delivery failures distinct from opening and answering a requ
   Object.assign(process.env, keys);
   await turnOn(OWNER, { name: "Chrome on a Mac", ...chrome.subscription });
   await turnOn(OWNER, { name: "iPhone", ...phone.subscription });
+  const off = await addDevice("Firefox", "is_on = false");
 
   const agent = await addAgent(["linear"]);
   const send = async (body: string) => {
@@ -167,7 +170,17 @@ test("the log keeps delivery failures distinct from opening and answering a requ
   expect(partialOnly).toContain("iPhone expired");
   expect(partialOnly).toContain("1 of 2");
   expect(partialOnly).not.toContain("A private comment");
-  expect(await see(partial.detail)).toContain("Subscription expired");
+  await database.query("update devices set is_on = true where id = $1", [off]);
+  const detail = await see(partial.detail);
+  expect(detail).toContain("Subscription expired");
+  expect(detail).toContain("Devices at send time");
+  expect(detail).toMatch(/Firefox[\s\S]{0,50}Off/);
+  expect(detail).toContain("Delivery trace");
+  expect(detail).toContain("Waiting for you");
+  expect(detail).toContain(`href="/approvals/${partial.request}"`);
+  expect(detail).toContain(`href="${delivered.detail}"`);
+  expect(detail).not.toContain(`href="${partial.detail}"`);
+  await database.query("update devices set is_on = false where id = $1", [off]);
 
   chrome.answer(() => new Response(null, { status: 400 }));
   await send("A failed delivery");

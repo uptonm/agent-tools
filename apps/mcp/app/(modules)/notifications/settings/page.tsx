@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireOwner } from "../../../../auth/clerk";
 import { QUIET_HOURS } from "../../../../db/devices";
+import { mutedNotificationReasons } from "../../../../db/notification-sounds";
 import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { pushKeys } from "../../../../notify/keys";
@@ -17,8 +18,9 @@ export default async function NotificationSettings({
   const userId = await requireOwner();
   const keys = pushKeys();
   if (!keys) notFound();
-  const [rows, { repair }] = await Promise.all([
+  const [rows, mutedReasons, { repair }] = await Promise.all([
     deviceRows(userId),
+    mutedNotificationReasons(userId),
     searchParams,
   ]);
   return (
@@ -30,6 +32,7 @@ export default async function NotificationSettings({
       <Page>
         <SettingsContent
           rows={rows}
+          mutedReasons={mutedReasons}
           publicKey={keys.publicKey}
           quietHours={QUIET_HOURS}
           repair={typeof repair === "string" ? repair : undefined}

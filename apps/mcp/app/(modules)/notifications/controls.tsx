@@ -1,132 +1,158 @@
 "use client";
 
-import { Button, Dialog, Icon, InlineAlert } from "@agent-tools/design-kit";
-import { useState } from "react";
+import { Button, Dialog, Icon, Switch } from "@agent-tools/design-kit";
+import { useState, useTransition } from "react";
+import type { NotificationReason } from "../../../db/schema/notifications";
 import { useIsPhone } from "../../../design/use-is-phone";
 import { Name } from "../../untrusted";
+import { muteReason } from "./actions";
 import { Devices, type Row } from "./devices";
+import { reasonOptions, reasons } from "./entries";
+import { Reason } from "./log";
 import styles from "./log.module.css";
 import { TestButton } from "./test-button";
+
+interface Settings {
+  rows: Row[];
+  publicKey: string;
+  quietHours: number;
+  mutedReasons: NotificationReason[];
+}
 
 export function SettingsContent({
   rows,
   publicKey,
   quietHours,
+  mutedReasons,
   repair,
-}: {
-  rows: Row[];
-  publicKey: string;
-  quietHours: number;
-  repair?: string | undefined;
-}) {
-  const device = rows.find((row) => row.id === repair && row.isFailing);
+}: Settings & { repair?: string | undefined }) {
+  const [error, setError] = useState(false);
+  const [busy, start] = useTransition();
   return (
     <div className={styles.settings}>
-      {device && (
-        <InlineAlert tone="warning" title={`Register ${device.name} again`}>
-          Open Devices &amp; sound on this device. Turn notifications off and
-          on, or press Register again if shown. Then send a test.
-        </InlineAlert>
-      )}
-      <Devices rows={rows} publicKey={publicKey} />
+      <Devices rows={rows} publicKey={publicKey} repair={repair} />
       <section>
-        <h2>When you get one</h2>
+        <h2>Sound by reason</h2>
+        <ul className={styles.soundSettings}>
+          {reasonOptions.map((reason) => (
+            <li key={reason}>
+              <Reason reason={reason} />
+              <Switch
+                aria-label={`Sound for ${reasons[reason].label.toLowerCase()} notifications`}
+                checked={!mutedReasons.includes(reason)}
+                disabled={busy}
+                onChange={(on) =>
+                  start(async () => {
+                    setError(false);
+                    try {
+                      await muteReason(reason, !on);
+                    } catch {
+                      setError(true);
+                    }
+                  })
+                }
+              />
+            </li>
+          ))}
+        </ul>
+        {error && (
+          <p role="status">The sound setting couldn't be saved. Try again.</p>
+        )}
         <p>
-          Questions, approvals, tests and access requests can reach the lock
-          screen. The first notification makes a sound. Later ones are silent
-          until you open Approvals or {quietHours} hours pass. Agent messages
-          have a separate timer from approvals.
+          Each device has its own sound timer. After the first sound, later
+          notifications stay silent until you open Approvals or {quietHours}{" "}
+          hours pass. Agent messages have a separate timer from approvals. Tests
+          skip the timer and use your sound settings.
         </p>
+        <p>Finished work and acknowledgments stay in Agent Tools.</p>
       </section>
     </div>
   );
 }
 
-export function Health({
-  rows,
-  publicKey,
-  quietHours,
+export function SettingsButton({
+  settings,
+  repair,
+  variant = "raised",
+  children,
 }: {
-  rows: Row[];
-  publicKey: string;
-  quietHours: number;
+  settings: Settings;
+  repair?: string | undefined;
+  variant?: "raised" | "ghost";
+  children: React.ReactNode;
 }) {
-  const [settings, setSettings] = useState<{ repair?: string }>();
+  const [open, setOpen] = useState(false);
   const isPhone = useIsPhone();
-  const enabled = rows.filter(({ isOn }) => isOn);
-  const broken = enabled.filter(({ isFailing }) => isFailing);
-  const ready = enabled.length - broken.length;
-  const close = () => setSettings(undefined);
-
+  const url = repair
+    ? `/notifications/settings?repair=${repair}`
+    : "/notifications/settings";
+  const close = () => setOpen(false);
   return (
     <>
-      <div className={styles.health}>
-        <div className={styles.deviceStatus}>
-          <span className={styles.ready}>
-            {ready > 0 && <Icon name="check" size={14} />}
-            {enabled.length
-              ? `${ready} ${ready === 1 ? "device" : "devices"} ready`
-              : "No devices enabled"}
-          </span>
-          {broken.length > 0 && (
-            <span className={styles.warning}>
-              <Icon name="alert-triangle" size={14} />
-              <span>
-                {broken.length === 1 && broken[0] ? (
-                  <>
-                    <Name text={broken[0].name} /> ·{" "}
-                    {broken[0].hasEnded
-                      ? "subscription expired"
-                      : "delivery failing"}
-                  </>
-                ) : (
-                  `${broken.length} devices need attention`
-                )}
-              </span>
-              <Button
-                size="sm"
-                variant="raised"
-                href={
-                  isPhone
-                    ? `/notifications/settings?repair=${broken[0]?.id ?? ""}`
-                    : undefined
-                }
-                onClick={
-                  isPhone
-                    ? undefined
-                    : () =>
-                        setSettings(broken[0] ? { repair: broken[0].id } : {})
-                }
-              >
-                Repair
-              </Button>
-            </span>
-          )}
-        </div>
-        <div className={styles.controls}>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="settings"
-            href={isPhone ? "/notifications/settings" : undefined}
-            aria-haspopup={isPhone ? undefined : "dialog"}
-            onClick={isPhone ? undefined : () => setSettings({})}
-          >
-            Devices &amp; sound
-          </Button>
-          {enabled.length > 0 && <TestButton inline />}
-        </div>
-      </div>
-      {settings && !isPhone && (
-        <Dialog open title="Devices & sound" onClose={close} size="lg">
-          <SettingsContent
-            rows={rows}
-            publicKey={publicKey}
-            quietHours={quietHours}
-            repair={settings.repair}
-          />
+      <Button
+        size="sm"
+        variant={variant}
+        icon={variant === "ghost" ? "settings" : undefined}
+        href={isPhone ? url : undefined}
+        aria-haspopup={isPhone ? undefined : "dialog"}
+        onClick={isPhone ? undefined : () => setOpen(true)}
+      >
+        {children}
+      </Button>
+      {open && !isPhone && (
+        <Dialog
+          open
+          title="Devices & sound"
+          onClose={close}
+          footer={<Button onClick={close}>Done</Button>}
+        >
+          <SettingsContent {...settings} repair={repair} />
         </Dialog>
       )}
     </>
+  );
+}
+
+export function Health(settings: Settings) {
+  const enabled = settings.rows.filter(({ isOn }) => isOn);
+  const broken = enabled.filter(({ isFailing }) => isFailing);
+  const ready = enabled.length - broken.length;
+  const one = broken.length === 1 ? broken[0] : undefined;
+
+  return (
+    <div className={styles.health}>
+      <div className={styles.deviceStatus}>
+        <span className={styles.ready}>
+          {ready > 0 && <Icon name="check" size={14} />}
+          {enabled.length
+            ? `${ready} ${ready === 1 ? "device" : "devices"} ready`
+            : "No devices enabled"}
+        </span>
+        {broken.length > 0 && (
+          <span className={styles.warning}>
+            <Icon name="alert-triangle" size={14} />
+            <span>
+              {one ? (
+                <>
+                  <Name text={one.name} /> ·{" "}
+                  {one.hasEnded ? "subscription expired" : "delivery failing"}
+                </>
+              ) : (
+                `${broken.length} devices need attention`
+              )}
+            </span>
+            <SettingsButton settings={settings} repair={one?.id}>
+              Repair
+            </SettingsButton>
+          </span>
+        )}
+      </div>
+      <div className={styles.controls}>
+        <SettingsButton settings={settings} variant="ghost">
+          Devices &amp; sound
+        </SettingsButton>
+        {enabled.length > 0 && <TestButton inline />}
+      </div>
+    </div>
   );
 }
