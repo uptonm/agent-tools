@@ -532,7 +532,7 @@ test("the connector explains how its tools can be used", async () => {
   await app.connectT3Code(fake.signIn());
   const after = await showOne("t3-code");
   expect(after).toContain("|workshop|");
-  expect(after).toContain("Last used");
+  expect(after).toContain("Last success");
   expect(after).toContain("Example agent");
   expect(after).toContain("1 new, off");
 });

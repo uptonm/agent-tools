@@ -18,7 +18,7 @@ import type { Way } from "./way";
 const MINUTES_TO_SIGN_IN = 10;
 
 export const oauth: Way = {
-  async start(userId, connector) {
+  async start(userId, connector, repair) {
     const { service, fields } = connector;
     console.info(`OAuth ${service}: start requested`);
     // Says which setting is missing, for a service that needs one first.
@@ -33,6 +33,7 @@ export const oauth: Way = {
       {
         state,
         challenge: challengeOf(verifier),
+        ...(repair && { additionalScopes: repair.scopes }),
       },
     );
     const requestedScope =
@@ -40,7 +41,13 @@ export const oauth: Way = {
     await keepPending(
       userId,
       service,
-      { ...pending, tied, requestedScope },
+      {
+        ...pending,
+        tied,
+        requestedScope,
+        existingScopes: repair?.existingScopes,
+        connectedAt: repair?.connectedAt,
+      },
       MINUTES_TO_SIGN_IN,
     );
     console.info(`OAuth ${service}: redirect ready`);
@@ -54,7 +61,14 @@ export const oauth: Way = {
     const pending = await takePending(userId, service, state, {
       keepOnMismatch: true,
     });
-    const { verifier, redirectUri, tied = {}, requestedScope } = pending;
+    const {
+      verifier,
+      redirectUri,
+      tied = {},
+      requestedScope,
+      existingScopes,
+      connectedAt,
+    } = pending;
     const code = takeCode(sent, label, requestedScope);
     const { steps, clientFor } = await stepsOf(userId, connector);
     const origin = { redirectUri, tied };
@@ -64,8 +78,14 @@ export const oauth: Way = {
       issuer: issuerIn(sent),
       verifier,
       ...(requestedScope !== undefined && { requestedScope }),
+      ...(existingScopes !== undefined && { existingScopes }),
     });
-    await saveConnection(userId, service, withTokens(origin, tokens));
+    await saveConnection(
+      userId,
+      service,
+      withTokens(origin, tokens),
+      connectedAt,
+    );
     console.info(`OAuth ${service}: connection saved`);
   },
 

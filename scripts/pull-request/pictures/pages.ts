@@ -445,6 +445,11 @@ export const PAGES: readonly PagePlan[] = [
     state: "connectors need attention",
   },
   {
+    name: "GitHub, permission impact",
+    path: "/connectors/github",
+    state: "connectors need attention",
+  },
+  {
     name: "A connector that was signed out",
     path: "/connectors/linear",
     state: "in trouble",

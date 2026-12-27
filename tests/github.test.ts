@@ -496,7 +496,8 @@ test("status says whose account it is and how many repos are on", async () => {
 });
 
 test("the owner check finds missing write grants and grants for enabled API tools", async () => {
-  const { saved } = createApp({ ...PERMISSIONS, actions: "read" });
+  const { app, saved } = createApp({ ...PERMISSIONS, actions: "read" });
+  app.requestedPermissions = { ...PERMISSIONS, deployments: "read" };
   const context = { userId: "user_owner", keys: { read: async () => saved } };
   const deployments = "github_api_repos_list_deployments";
   const current = await github.inspect?.(context, new Set([deployments]));
@@ -504,6 +505,11 @@ test("the owner check finds missing write grants and grants for enabled API tool
   expect(current?.approvalPage).toBe(
     `https://github.com/settings/installations/${saved.installationId}`,
   );
+  expect(current?.approvalGrants).toEqual([
+    { label: "Actions", level: "read and write" },
+    { label: "Deployments", level: "read" },
+  ]);
+  expect(current?.canApproveAll).toBe(true);
   expect(current?.grants.filter(({ granted }) => !granted)).toEqual([
     {
       label: "Actions",
@@ -523,6 +529,7 @@ test("the owner check finds missing write grants and grants for enabled API tool
     },
   ]);
   const withoutApi = await github.inspect?.(context, new Set());
+  expect(withoutApi?.approvalGrants).toEqual(current?.approvalGrants);
   expect(
     withoutApi?.grants
       .filter(({ granted }) => !granted)
@@ -533,4 +540,7 @@ test("the owner check finds missing write grants and grants for enabled API tool
     new Set(),
   );
   expect(complete?.grants.every(({ granted }) => granted)).toBe(true);
+  expect(
+    complete?.grants.find(({ label }) => label === "Actions")?.tools,
+  ).toContain("github_list_runs");
 });
