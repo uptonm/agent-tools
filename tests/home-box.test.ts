@@ -873,6 +873,22 @@ test("the page warns when Cloudflare Access was taken away", async () => {
 
 test("offline: home lab calls fail fast and clearly, and the rest works", async () => {
   await clients.connectLinear(createBrowser(OWNER));
+  const addAgent = await createAgents(stack, database, { linear: LINEAR_APP });
+  const agent = await addAgent(["assistant", "linear"]);
+  const local = await agent.ask("assistant_trigger_automation", {
+    entity: "automation.private_name",
+  });
+  const expired = await agent.ask("assistant_trigger_automation", {
+    entity: "automation.old",
+  });
+  await database.query(
+    "update approvals set created_at = now() - interval '25 hours' where id = $1",
+    [expired],
+  );
+  const hosted = await agent.ask("linear_comment_on_issue", {
+    issue: "ENG-32",
+    body: "This waits for approval, independently of Home Connection.",
+  });
   const failFast = async () => {
     const startedAt = performance.now();
     const { stderr, exitCode } = await getConfig();
@@ -899,11 +915,32 @@ test("offline: home lab calls fail fast and clearly, and the rest works", async 
   expect(stateOn(page)).toBe("Offline");
   expect(page).toContain("Last seen");
   expect(page).toContain("Unreachable");
+  expect(page).toContain("Down since");
+  expect(page).toContain("The tunnel is currently offline");
+  expect(page).toContain(
+    "its Cloudflare Tunnel is running, then use Check now.",
+  );
+  expect(page).toContain("Work waiting for Home Connection");
+  expect(page).toContain("1 waiting");
+  expect(page).toContain(`/approvals/${local}`);
+  for (const hidden of [
+    expired,
+    hosted,
+    "automation.private_name",
+    "second-secret",
+    (await homeBoxToken(await box.token())).token,
+  ]) {
+    expect(page).not.toContain(hidden);
+  }
   expect(page).toContain("Tunnel stopped answering");
   expect((await laptop.run("linear", "list-teams")).exitCode).toBe(0);
 
   serve = await startServe(clients.cli, { home: box.home, port: serve.port });
   expect((await getConfig()).stderr).toBe("");
+  const recovered = await submit("Check now");
+  expect(stateOn(recovered)).toBe("Online");
+  expect(recovered).toContain("Tunnel reconnected");
+  expect(recovered).not.toContain("Work waiting for Home Connection");
 });
 
 test("a silent box is given up on, and a slow device is waited for", async () => {

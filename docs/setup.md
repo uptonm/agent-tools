@@ -731,6 +731,7 @@ Each starts with `agent-tools home-connection`.
 ### Afterwards
 
 - **To check Home Connection**, open its page. The path shows which local connectors answer and how long their checks took through the tunnel. **Check now** refreshes the path. The availability bar and events use observed checks in UTC. Gaps show as **No data**, and the uptime percentage uses the time covered by checks.
+- **If Home Connection is offline**, the path shows when checks stopped answering and which devices are unreachable. The page lists local requests still waiting for your approval. Check that the machine at home is on and its Cloudflare Tunnel is running, then use **Check now**.
 - **To update the machine**, run `agent-tools home-connection upgrade` on it. It never updates itself. `agent-tools upgrade` only updates your own CLI. The Home Connection page says when the machine is older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
 - **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#make-the-tunnel-by-hand) and add it to the application's policy. Under **Connection keys**, select **Replace…** on the Cloudflare row and enter the new token. After it works, delete the old one on Cloudflare.
 - **To replace the Agent Tools token**, select **Replace…** on the Agent Tools row and confirm. The machine picks up the new one by itself.
