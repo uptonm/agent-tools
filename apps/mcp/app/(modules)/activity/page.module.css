@@ -90,6 +90,7 @@
 
 .ledger {
   overflow: clip;
+  container-type: inline-size;
 }
 
 .loading {
@@ -198,6 +199,10 @@
   justify-self: start;
   display: inline-block;
   min-height: var(--space-24);
+}
+
+.last {
+  white-space: nowrap;
 }
 
 .attention :global(.ls-link .ls-icon) {

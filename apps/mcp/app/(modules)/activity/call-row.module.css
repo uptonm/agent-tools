@@ -222,6 +222,20 @@
   background: var(--text-muted);
 }
 
+.elapsed {
+  margin-inline-start: auto;
+}
+
+/* Beside the rail, a narrow window has no room for the columns. */
+@media (width > 768px) {
+  @container (width < 40rem) {
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+    }
+  }
+}
+
 @media (width <= 768px) {
   .row {
     grid-template-columns: 23px 21px minmax(0, 1fr);

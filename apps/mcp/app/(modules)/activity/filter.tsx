@@ -90,7 +90,7 @@ export function Filter({
           <SearchField
             value={query}
             onChange={search}
-            placeholder="Search calls or UPT tickets"
+            placeholder="Search calls"
           />
         </form>
       </search>

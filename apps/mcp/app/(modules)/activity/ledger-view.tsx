@@ -171,8 +171,11 @@ export function Rail({
                     <Relative date={at} now={now} timeZone={timeZone} />
                   </div>
                   <TextLink href={href}>
-                    {action}
-                    <Icon name="arrow-right" size={12} />
+                    {action.slice(0, action.lastIndexOf(" ") + 1)}
+                    <span className={styles.last}>
+                      {action.slice(action.lastIndexOf(" ") + 1)}
+                      <Icon name="arrow-right" size={12} />
+                    </span>
                   </TextLink>
                 </li>
               );

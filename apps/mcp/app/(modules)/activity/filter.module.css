@@ -66,6 +66,10 @@
   border-radius: var(--radius-8);
 }
 
+:global(.ls-sheet):has(.sheet) :global(.ft .ls-btn) {
+  border-radius: var(--radius-8);
+}
+
 @media (width <= 1240px) and (width > 975px) {
   .tabs {
     flex-basis: 100%;
