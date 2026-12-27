@@ -6,8 +6,8 @@ import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, dayOf } from "../../../../server/time";
 import { factsOf, notGrantedIn } from "../answer";
-import { check } from "../check";
 import { shareKey } from "../guide-actions";
+import { inspect, missingGrants } from "../inspection";
 import styles from "./account.module.css";
 import { Again } from "./state";
 
@@ -52,11 +52,13 @@ export function Account(props: Props) {
 }
 
 async function Answered({ connector, userId, ...known }: Props) {
-  const result = await check(connector, userId);
+  const inspection = await inspect(connector, userId);
+  const { result } = inspection;
   // When it doesn't work, the page says so with a button of its own. Without an
   // app, as at Home Assistant, a sign-in always has all that its user may do.
   const mayAgain =
     result.ok &&
+    missingGrants(inspection).length === 0 &&
     connector.connection?.kind === "oauth" &&
     connector.connection.app !== undefined &&
     known.connectedAt !== undefined;

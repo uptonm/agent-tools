@@ -437,7 +437,7 @@ export const PAGES: readonly PagePlan[] = [
   {
     name: "Connectors, with some that don't work",
     path: "/connectors",
-    state: "in trouble",
+    state: "connectors need attention",
   },
   {
     name: "A connector that was signed out",

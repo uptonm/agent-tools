@@ -1,7 +1,7 @@
 import type { Connector } from "@agent-tools/internal";
 import { connect } from "./connect";
 import { connection } from "./connection";
-import { checkStatus } from "./operations/status";
+import { checkStatus, inspectPermissions } from "./operations/status";
 import { addReactionTool } from "./tools/add-reaction";
 import { createChannelTool } from "./tools/create-channel";
 import { createThreadTool } from "./tools/create-thread";
@@ -62,4 +62,5 @@ export const discord: Connector = {
     updateChannelTool,
   ],
   status: async (context) => checkStatus(await connect(context)),
+  inspect: async (context) => inspectPermissions(await connect(context)),
 };

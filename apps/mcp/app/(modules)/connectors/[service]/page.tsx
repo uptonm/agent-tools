@@ -327,7 +327,7 @@ async function Connected({
             connector={connector}
             userId={userId}
             connectedAt={connectedAt}
-            lastUsedAt={usageOf(connector).lastUsedAt}
+            lastUsedAt={(await usageOf(connector)).lastUsedAt}
             sharedFrom={shared?.label}
           />
         }

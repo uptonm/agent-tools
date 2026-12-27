@@ -1,64 +1,86 @@
-import { connectors } from "@agent-tools/catalog";
-import type { Connector } from "@agent-tools/internal";
-import { loadApi } from "../../../access/api-catalog";
+import type { Connector, Tool } from "@agent-tools/internal";
+import { cache } from "react";
+import { hasApiSetting, loadApi } from "../../../access/api-catalog";
 import { mayCall } from "../../../access/may-call";
-import { listLastCalls } from "../../../db/activity";
+import { countCallsToday, listLastCalls } from "../../../db/activity";
 import { listAgents } from "../../../db/agents";
 import { isIn } from "../agents/permissions";
 
-export interface Usage {
-  /** How many agents may use it. Machines may use everything, so they aren't counted. */
-  agents: number;
-  /** When a call last worked, of those that are still kept. */
-  lastUsedAt: Date | undefined;
+export interface ConnectorAgent {
+  id: string;
+  name: string;
+  returnsTo: string;
 }
 
-export async function readUsage(
-  userId: string,
-): Promise<(connector: Connector) => Usage> {
-  const [agents, lastCalls] = await Promise.all([
+export const prefixOf = ({ service }: Connector) =>
+  `${service.replaceAll("-", "_")}_`;
+
+export const readUsage = cache(async (userId: string) => {
+  const [agents, lastCalls, today] = await Promise.all([
     listAgents(userId),
     listLastCalls(userId),
+    countCallsToday(userId),
   ]);
-  const callers = agents.filter(isIn).map(({ permissions }) => ({
-    kind: "agent" as const,
-    isWaiting: false,
-    permissions,
-  }));
-  const loaded = new Map(
-    (
-      await Promise.all(
-        connectors.flatMap((connector) => {
-          const pending = loadApi(connector);
-          return pending
-            ? [
-                pending.then(
-                  (api) => [connector.service, api] as const,
-                  () => [connector.service, undefined] as const,
-                ),
-              ]
-            : [];
-        }),
-      )
-    ).filter((entry) => entry[1]),
-  );
-  return (connector) => {
-    const api = loaded.get(connector.service);
-    const names = new Set([
-      ...connector.tools.map(({ name }) => name),
-      ...(api?.tools.map(({ name }) => name) ?? []),
-    ]);
+  const callers = agents
+    .filter(isIn)
+    .map(({ id, name, returnsTo, permissions }) => ({
+      agent: { id, name, returnsTo },
+      access: { kind: "agent" as const, isWaiting: false, permissions },
+    }));
+  const counts = new Map<string, number>();
+  for (const { tool, calls } of today) counts.set(tool, calls);
+  return async (connector: Connector) => {
+    const api = await loadApi(connector)?.catch(() => undefined);
+    const whoCanUse = (tools: readonly Tool[], toolbox: Connector) =>
+      callers.filter(({ access }) =>
+        tools.some((tool) => mayCall(access, toolbox, tool) !== "refuse"),
+      );
+    const handmade = whoCanUse(connector.tools, connector);
+    const apiAgents = callers.filter(({ access }) =>
+      hasApiSetting(connector.service, access.permissions),
+    );
+    const enabledApiTools = new Set<string>();
+    const names = new Map(connector.tools.map((tool) => [tool.name, tool]));
+    const withAccess = new Map(handmade.map(({ agent }) => [agent.id, agent]));
+    for (const tool of api?.tools ?? []) {
+      names.set(tool.name, tool);
+      for (const { agent, access } of apiAgents) {
+        if (api && mayCall(access, api.toolbox, tool) !== "refuse") {
+          enabledApiTools.add(tool.name);
+          withAccess.set(agent.id, agent);
+        }
+      }
+    }
     return {
-      agents: callers.filter(
-        (caller) =>
-          connector.tools.some(
-            (tool) => mayCall(caller, connector, tool) !== "refuse",
-          ) ||
-          api?.tools.some(
-            (tool) => mayCall(caller, api.toolbox, tool) !== "refuse",
-          ),
-      ).length,
+      agents: [...withAccess.values()],
+      enabledApiTools,
+      names,
+      callsToday: [...names.keys()].reduce(
+        (total, name) => total + (counts.get(name) ?? 0),
+        0,
+      ),
       lastUsedAt: lastCalls.find(({ tool }) => names.has(tool))?.lastAt,
+      affectedBy(blocked: ReadonlySet<string>) {
+        return [...withAccess.values()].filter((agent) => {
+          const caller = callers.find((caller) => caller.agent.id === agent.id);
+          return (
+            caller &&
+            [...blocked].some((name) => {
+              const tool = names.get(name);
+              return (
+                tool &&
+                mayCall(
+                  caller.access,
+                  tool.fromApi && api ? api.toolbox : connector,
+                  tool,
+                ) !== "refuse"
+              );
+            })
+          );
+        });
+      },
     };
   };
-}
+});
+
+export type Usage = Awaited<ReturnType<Awaited<ReturnType<typeof readUsage>>>>;

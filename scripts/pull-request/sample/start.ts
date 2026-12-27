@@ -27,6 +27,7 @@ import { withoutPaths } from "../chance";
 import { CLOCK } from "./clock";
 import {
   ASSISTANT,
+  CODER,
   callAs,
   fillWithData,
   samplePlanLimits,
@@ -325,7 +326,7 @@ export async function startSample(repo: string) {
       );
       await attempt("Adding connection history", () => connectionHistory());
     },
-    async "in trouble"() {
+    async "connectors need attention"() {
       await attempt("Adding requests for local tools", addHomeRequests);
       if (tunnel) tunnel.state.tunnel = "down";
       await database.query(
@@ -334,6 +335,21 @@ export async function startSample(repo: string) {
       await attempt("Adding the current connection outage", () =>
         connectionHistory(true),
       );
+      github.permissions = { ...PERMISSIONS, actions: "read" };
+      await database.query(
+        "insert into agent_tools (agent_id, tool, setting, since) values ($1, 'github_api_repos_list_deployments', 'allow', 1)",
+        [CODER],
+      );
+      await database.query(
+        `insert into activity (user_id, agent_id, tool, via, error_code, duration_ms, created_at) values
+        ($1, $2, 'github_rerun_workflow', 'mcp', 'missing_key', 120, $3::timestamptz - interval '1 minute'),
+        ($1, $2, 'linear_list_issues', 'mcp', null, 96, $3::timestamptz - interval '2 minutes'),
+        ($1, $2, 'github_api_repos_list_deployments', 'mcp', 'missing_key', 134, $3::timestamptz - interval '3 minutes'),
+        ($1, $4, 'assistant_get_state', 'mcp', 'home_box_offline', 85, $3::timestamptz - interval '5 minutes')`,
+        [OWNER, CODER, new Date(CLOCK.shows), ASSISTANT],
+      );
+    },
+    async "in trouble"() {
       await database.query("delete from connections where service = 'linear'");
       await clients.connectLinear(newBrowser(), { isRemoved: true });
     },
@@ -342,6 +358,7 @@ export async function startSample(repo: string) {
   /** Puts right what the last state broke. */
   async function repair() {
     if (tunnel) tunnel.state.tunnel = "up";
+    github.permissions = PERMISSIONS;
     await database.query("delete from approvals where id = any($1::uuid[])", [
       homeRequests,
     ]);
