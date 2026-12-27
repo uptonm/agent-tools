@@ -145,6 +145,34 @@ function checksHref(entry: Entry) {
   }
 }
 
+/** Says whose reads these are, above the list of them. */
+export function Burst({ members }: { members: Entry[] }) {
+  const [first] = members;
+  const last = members.at(-1);
+  if (!first || !last) return null;
+  const minutes = Math.ceil(
+    (+first.call.createdAt - +last.call.createdAt) / 60_000,
+  );
+  return (
+    <section className={styles.verdict} aria-label="Grouped reads">
+      <div className={styles.lead}>
+        <div className={styles.facts}>
+          <ConnectorMark entry={first} />
+          <Actor entry={first} />
+          <TaskReference entry={first} />
+        </div>
+        <h1 className="ls-h1">
+          {members.length} reads · {first.operation.what}
+        </h1>
+        <div className={styles.facts}>
+          {minutes > 0 && <span>{lengthOf(minutes * 60_000)}</span>}
+          <code dir="ltr">{first.call.tool}</code>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function Detail({
   entry,
   recent,

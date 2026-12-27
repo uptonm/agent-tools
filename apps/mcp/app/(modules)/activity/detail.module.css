@@ -28,6 +28,10 @@
   align-self: center;
 }
 
+.next :global(.ls-btn) {
+  border-radius: var(--radius-8);
+}
+
 .metadata,
 .note {
   grid-column: 1 / -1;
@@ -171,6 +175,11 @@
   .verdict,
   .grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .next {
+    justify-self: start;
+    grid-row: 3;
   }
 
   .recent :global(.ls-link),

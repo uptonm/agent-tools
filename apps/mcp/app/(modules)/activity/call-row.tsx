@@ -1,4 +1,5 @@
 import { AppIconTile, Badge, Icon, TextLink } from "@agent-tools/design-kit";
+import { Fragment } from "react";
 import type { DelegatedAnswer } from "../../../db/approval-answers";
 import type { Via } from "../../../db/schema/activity";
 import {
@@ -217,6 +218,21 @@ export function operationWords(entry: Entry) {
   return { verb, what: operation.what };
 }
 
+/** A long name breaks behind an underscore, and not in the middle of a word. */
+function ToolName({ name }: { name: string }) {
+  return name.split("_").map((part, index) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: The parts of a name stay in order.
+    <Fragment key={index}>
+      {index > 0 && (
+        <>
+          _<wbr />
+        </>
+      )}
+      {part}
+    </Fragment>
+  ));
+}
+
 export function LedgerRow({
   members,
   chosen = {},
@@ -263,29 +279,31 @@ export function LedgerRow({
               </>
             )}
           </a>
-          {oldest ? (
-            <Badge>{span > 0 ? `${span} min burst` : "Burst"}</Badge>
-          ) : (
-            outcome !== "done" && <OutcomeBadge outcome={outcome} />
-          )}
-          {(entry.delegated || isAnswered(call)) && (
-            <span className={styles.attribution}>
-              <AnswerAttribution entry={entry} />
-            </span>
-          )}
-          {related && (
-            <span className={styles.attribution}>
-              {related.href ? (
-                <TextLink href={related.href}>
+          <span className={styles.side}>
+            {oldest ? (
+              <Badge>{span > 0 ? `${span} min burst` : "Burst"}</Badge>
+            ) : (
+              outcome !== "done" && <OutcomeBadge outcome={outcome} />
+            )}
+            {(entry.delegated || isAnswered(call)) && (
+              <span className={styles.attribution}>
+                <AnswerAttribution entry={entry} />
+              </span>
+            )}
+            {related && (
+              <span className={styles.attribution}>
+                {related.href ? (
+                  <TextLink href={related.href}>
+                    <Name text={related.text} />
+                  </TextLink>
+                ) : (
                   <Name text={related.text} />
-                </TextLink>
-              ) : (
-                <Name text={related.text} />
-              )}
-              {" · "}
-              <UntrustedLine text={answered.answer} />
-            </span>
-          )}
+                )}
+                {" · "}
+                <UntrustedLine text={answered.answer} />
+              </span>
+            )}
+          </span>
         </div>
         <div className={styles.meta}>
           {entry.reference && (
@@ -294,7 +312,11 @@ export function LedgerRow({
             </span>
           )}
           <code className={styles.tool} dir="ltr">
-            {entry.found ? call.tool : <Name text={call.tool} />}
+            {entry.found ? (
+              <ToolName name={call.tool} />
+            ) : (
+              <Name text={call.tool} />
+            )}
           </code>
           {target && (
             <span className={styles.target}>

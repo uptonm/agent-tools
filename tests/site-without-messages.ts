@@ -58,8 +58,8 @@ const { jobs } = await import("../apps/mcp/jobs");
 const { countWaiting } = await import("../apps/mcp/inbox/count");
 const { listWaiting } = await import("../apps/mcp/inbox/list");
 const { Inbox } = await import("../apps/mcp/app/(modules)/approvals/inbox");
-const { default: ActivityPage } = await import(
-  "../apps/mcp/app/(modules)/activity/page"
+const { Operations: ActivityPage } = await import(
+  "../apps/mcp/app/(modules)/activity/operations"
 );
 const { AppRouterContext } = await import(
   Bun.resolveSync(

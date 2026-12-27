@@ -61,6 +61,10 @@
   position: relative;
 }
 
+.body {
+  margin-inline-start: var(--space-4);
+}
+
 .body,
 .meta > *,
 .main > * {
@@ -79,6 +83,23 @@
 .main {
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-8);
+}
+
+.side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-8);
+  margin-inline-start: auto;
+}
+
+.side:empty {
+  display: none;
+}
+
+.side > * {
+  min-width: 0;
 }
 
 .actor {
@@ -201,6 +222,20 @@
   background: var(--text-muted);
 }
 
+.elapsed {
+  margin-inline-start: auto;
+}
+
+/* Beside the rail, a narrow window has no room for the columns. */
+@media (width > 768px) {
+  @container (width < 40rem) {
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+    }
+  }
+}
+
 @media (width <= 768px) {
   .row {
     grid-template-columns: 23px 21px minmax(0, 1fr);
@@ -217,7 +252,12 @@
     line-height: 1.35;
   }
 
-  .main > :is(.actor, .title, .attribution, .outcome) {
+  .side {
+    display: inline;
+  }
+
+  .main > :is(.actor, .title),
+  .side > * {
     margin-inline-end: var(--space-4);
   }
 
@@ -229,6 +269,12 @@
   .meta {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     gap: var(--space-4);
+    font: var(--text-micro);
+  }
+
+  .main > .actor,
+  .attribution {
+    font: var(--text-micro);
   }
 
   .meta:not(:has(.reference)) .tool {
