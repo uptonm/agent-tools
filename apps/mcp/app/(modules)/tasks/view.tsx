@@ -228,7 +228,6 @@ function FirstLine({
   children?: ReactNode;
 }) {
   const { settings, isPaused, plans, capacityByMachine } = overview;
-  const { allCordoned } = fleetCapacity(capacityByMachine);
   const unavailable = !plans && settings.projects.length > 0;
   const [tone, icon, title] = isPaused
     ? ([
@@ -261,11 +260,6 @@ function FirstLine({
           {unavailable ? "Next unavailable" : `${next} in line`}, {checks} in
           review and checks, {merges} waiting for your merge
         </p>
-        {allCordoned && (
-          <p className={styles.warning}>
-            <strong>0 places ready</strong> · All worker machines are cordoned
-          </p>
-        )}
         {capacityByMachine.map((machine) => (
           <p key={machine.id}>
             <Name text={machine.name} /> · {machine.busy} of {machine.capacity}{" "}
@@ -601,6 +595,7 @@ export function TasksView({
   listUnavailable,
 }: Props) {
   const { settings, plans, finished } = overview;
+  const { allCordoned } = fleetCapacity(overview.capacityByMachine);
   const attention = attentionOf(overview);
   const models = new Map(overview.models.map((model) => [model.id, model]));
   return (
@@ -613,7 +608,17 @@ export function TasksView({
           </InlineAlert>
         </div>
       )}
-      {overview.cordonedMachines.length > 0 && (
+      {allCordoned && (
+        <div className={styles.alert}>
+          <InlineAlert tone="warning">
+            <strong>0 places ready</strong> · All worker machines are cordoned.{" "}
+            <TextLink inline href="/machines">
+              Open Machines
+            </TextLink>
+          </InlineAlert>
+        </div>
+      )}
+      {!allCordoned && overview.cordonedMachines.length > 0 && (
         <div className={styles.alert}>
           <InlineAlert
             tone="warning"
