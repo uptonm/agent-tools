@@ -154,8 +154,9 @@ export function Devices({
               </Line>
               {showRepair && (
                 <p className={styles.repairHelp}>
-                  Open Devices &amp; sound on <Name text={name} /> and choose
-                  Repair there. Then send a test.
+                  Open Devices &amp; sound on <Name text={name} />. Choose
+                  Repair there, or turn notifications on for this device if it
+                  needs registering. Then send a test.
                 </p>
               )}
             </div>

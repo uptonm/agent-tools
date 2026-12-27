@@ -297,6 +297,12 @@
   min-width: 0;
 }
 
+:global(.ls-overlay):has(.settings) {
+  overscroll-behavior: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
 .settings h2 {
   color: var(--text-strong);
   font: var(--text-ui-strong);
