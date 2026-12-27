@@ -4,18 +4,31 @@ const here = import.meta.dir;
 const kit = join(here, "../../..");
 const app = join(kit, "../../apps/mcp");
 
-const build = Bun.spawn(
-  [
-    process.execPath,
-    "build",
-    join(here, "mount.jsx"),
-    "--target=browser",
-    '--define=process.env.NODE_ENV="production"',
+const bundle = await Bun.build({
+  entrypoints: ["sketch:main"],
+  target: "browser",
+  define: { "process.env.NODE_ENV": '"production"' },
+  plugins: [
+    {
+      name: "sketch-entry",
+      setup(build) {
+        build.onResolve({ filter: /^sketch:main$/ }, () => ({
+          path: "main",
+          namespace: "sketch",
+        }));
+        build.onLoad({ filter: /^main$/, namespace: "sketch" }, () => ({
+          contents: `import { createRoot } from "react-dom/client";
+          import { Sketch } from ${JSON.stringify(join(here, "sketch.tsx"))};
+          createRoot(document.getElementById("root")).render(<Sketch />);`,
+          loader: "tsx",
+          resolveDir: app,
+        }));
+      },
+    },
   ],
-  { stdout: "pipe", stderr: "inherit" },
-);
-const script = await new Response(build.stdout).text();
-if ((await build.exited) !== 0) throw new Error("Could not build the sketch");
+});
+const script = bundle.outputs[0];
+if (!script) throw new Error("Could not build the Activity sketch");
 
 const page = `<!doctype html>
 <html lang="en" data-theme="dark">
