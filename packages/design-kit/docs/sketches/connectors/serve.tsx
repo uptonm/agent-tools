@@ -1,5 +1,9 @@
 import { createRequire } from "node:module";
-import {
+import type { ReactNode } from "react";
+import type * as DesignKit from "../../../attributes";
+import * as builtKit from "../../../built/kit";
+
+const {
   AppIconTile,
   AppShell,
   BottomTabBar,
@@ -14,9 +18,38 @@ import {
   Sidebar,
   SkeletonRows,
   StatusIndicator,
-} from "@agent-tools/design-kit";
-import type { ReactNode } from "react";
-import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
+} = builtKit as typeof DesignKit;
+
+const approvals = { label: "Approvals", path: "/approvals", icon: "inbox" };
+const activityPage = { label: "Activity", path: "/activity", icon: "activity" };
+const tasks = { label: "Tasks", path: "/tasks", icon: "checklist" };
+const agents = { label: "Agents", path: "/agents", icon: "bot" };
+const tabs = [approvals, tasks, agents, activityPage];
+const sections = [
+  {
+    modules: [
+      approvals,
+      activityPage,
+      { label: "Usage", path: "/usage", icon: "clock" },
+    ],
+  },
+  {
+    title: "Workspace",
+    modules: [
+      tasks,
+      { label: "Specs", path: "/specs", icon: "file" },
+      { label: "Connectors", path: "/connectors", icon: "grid" },
+      agents,
+    ],
+  },
+  {
+    title: "Infrastructure",
+    modules: [
+      { label: "Home Connection", path: "/home-connection", icon: "home" },
+      { label: "Machines", path: "/machines", icon: "laptop" },
+    ],
+  },
+];
 
 type Connection = {
   service: string;
@@ -1007,7 +1040,7 @@ function Sketch({
               </span>
             }
             active="/connectors"
-            sections={SECTIONS.map(({ title, modules }) => ({
+            sections={sections.map(({ title, modules }) => ({
               title,
               items: modules.map(({ path, icon, label }) => ({
                 id: path,
@@ -1076,7 +1109,7 @@ function Sketch({
         <BottomTabBar
           active="more"
           items={[
-            ...TABS.map(({ path, label, icon }) => ({
+            ...tabs.map(({ path, label, icon }) => ({
               id: path,
               label,
               icon,
