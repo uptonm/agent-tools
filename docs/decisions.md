@@ -4,6 +4,10 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 **Whoever hears a decision from Mike adds it here the same day,** changes the spec that it touches, and puts it on its Linear issue. Until Agent Tools has its own page for specs, this repo and Linear are the record. If they disagree, the newest line here counts.
 
+## December 27, 2026
+
+- **Give the Activity ledger’s left icon more room** ([UPT-352](https://linear.app/uptonm/issue/UPT-352)). Mike approved the [Activity sketch](../packages/design-kit/docs/sketches/activity/README.md) with one change. Each row has 4 px more space to the right of its connector tile on desktop and phone.
+
 ## December 26, 2026
 
 - **Show every API tool in the agent's normal permissions list** ([UPT-432](https://linear.app/uptonm/issue/UPT-432)). Mike said, “I just wanted them to show normally.” Opening a service shows every tool with its own setting, and the agent's page can search across services. See [API tool permissions](specs/all-api-tools.md#off-until-you-turn-one-on).
