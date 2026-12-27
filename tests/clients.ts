@@ -32,7 +32,31 @@ const decodeHtml = (html: string) =>
 
 /** What a page shows, without its scripts. */
 export const visible = (page: string) =>
-  decodeHtml(page.replace(/<script.*?<\/script>|<!--.*?-->/gs, ""));
+  decodeHtml(assembled(page.replace(/<script.*?<\/script>|<!--.*?-->/gs, "")));
+
+/**
+ * A page with a loading state comes in pieces when it's long. This puts each
+ * piece where it belongs, as the page's scripts would in a browser.
+ */
+function assembled(page: string): string {
+  const place = /<template id="P:([0-9a-f]+)"><\/template>/.exec(page);
+  if (!place) return page;
+  const open = `<div hidden id="S:${place[1]}">`;
+  const start = page.indexOf(open);
+  if (start < 0) return page;
+  const tags = /<div\b|<\/div>/g;
+  tags.lastIndex = start + open.length;
+  let depth = 1;
+  let tag: RegExpExecArray | null = null;
+  while (depth > 0) {
+    tag = tags.exec(page);
+    if (!tag) return page;
+    depth += tag[0] === "</div>" ? -1 : 1;
+  }
+  const piece = page.slice(start + open.length, tag?.index);
+  const rest = page.slice(0, start) + page.slice(tags.lastIndex);
+  return assembled(rest.replace(place[0], () => piece));
+}
 
 const attribute = (tag: string, name: string) =>
   decodeHtml(tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "");

@@ -58,8 +58,8 @@ async function loadApp() {
   }));
   const pages = "../apps/mcp/app/(modules)";
   const { Inbox } = await import("../apps/mcp/app/(modules)/approvals/inbox");
-  const { default: ActivityPage } = await import(
-    "../apps/mcp/app/(modules)/activity/page"
+  const { Operations: ActivityPage } = await import(
+    "../apps/mcp/app/(modules)/activity/operations"
   );
   const { metadata } = await import("../apps/mcp/app/layout");
   const { saveDecision } = await import("../apps/mcp/db/decisions");

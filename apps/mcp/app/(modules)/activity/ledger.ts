@@ -8,7 +8,7 @@ import type { listCalls } from "../../../db/activity";
 import type { DelegatedAnswer } from "../../../db/approval-answers";
 import { dayOf, shortDayOf } from "../../../server/time";
 import { deedOf } from "../../../services/words";
-import type { View } from "./selection";
+import { type View, views } from "./selection";
 
 export type Call = Awaited<ReturnType<typeof listCalls>>[number];
 export type Outcome = keyof typeof verdict;
@@ -280,6 +280,16 @@ export function totalsOf(entries: Entry[]) {
     open,
     attention,
   };
+}
+
+/** Each tab says how many rows it opens, so it agrees with the days below it. */
+export function viewCounts(entries: Entry[]) {
+  return Object.fromEntries(
+    views.map(({ id }) => [
+      id,
+      entries.filter((entry) => matchesView(entry, id)).length,
+    ]),
+  ) as Record<View, number>;
 }
 
 export function matchesView(entry: Entry, view: View | undefined) {

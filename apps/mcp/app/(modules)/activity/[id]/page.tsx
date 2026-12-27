@@ -4,8 +4,7 @@ import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
 import { listCalls } from "../../../../db/activity";
 import { dayOf } from "../../../../server/time";
-import { Actor } from "../call-row";
-import { Detail } from "../detail";
+import { Burst, Detail } from "../detail";
 import { actorOf, BURST_WINDOW, groupDay, ledgerOf } from "../ledger";
 import { Ledger } from "../ledger-view";
 import { activityTimeZone, answersFor } from "../load";
@@ -84,12 +83,7 @@ export default async function ActivityRecord({
       <>
         <PageHeader breadcrumb={<BackLink href={back}>Activity</BackLink>} />
         <div className={styles.activity}>
-          <div>
-            <h1 className="ls-h1">
-              {members.length} reads · {first.operation.what}
-            </h1>
-            <Actor entry={first} />
-          </div>
+          <Burst members={members} />
           <Ledger
             entries={members}
             chosen={chosen}

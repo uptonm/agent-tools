@@ -60,14 +60,31 @@
   display: none;
 }
 
-@media (width <= 768px) {
+.tabs :global(.ls-btn),
+.sheet :global(.ls-tabs .ls-btn),
+.controls :global(.ls-select-btn) {
+  border-radius: var(--radius-8);
+}
+
+:global(.ls-sheet):has(.sheet) :global(.ft .ls-btn) {
+  border-radius: var(--radius-8);
+}
+
+@media (width <= 1240px) and (width > 975px) {
+  .tabs {
+    flex-basis: 100%;
+  }
+}
+
+@media (width <= 975px) {
   .tabs,
   .facets {
     display: none;
   }
 
   .mobile {
-    display: block;
+    display: flex;
+    gap: var(--space-6);
   }
 
   .mobile :global(.ls-btn) {
@@ -76,5 +93,18 @@
 
   .search :global(.ls-search) {
     min-height: var(--touch);
+  }
+
+  .sheet :global(.ls-tabs .ls-btn),
+  .sheet :global(.ls-select-btn) {
+    min-height: var(--touch);
+  }
+
+  .sheetFacets {
+    display: grid;
+  }
+
+  .sheetFacets > * {
+    max-width: none;
   }
 }
