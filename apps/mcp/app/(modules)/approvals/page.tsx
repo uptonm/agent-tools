@@ -8,12 +8,15 @@ export const metadata = { title: "Approvals" };
 export default async function Approvals({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; type?: string }>;
 }) {
-  const [userId, { view }] = await Promise.all([requireOwner(), searchParams]);
+  const [userId, { view, type }] = await Promise.all([
+    requireOwner(),
+    searchParams,
+  ]);
   return (
     <StreamOnOpen fallback={<LoadingPage title="Approvals" />}>
-      <Inbox userId={userId} showRequests={view === "requests"} />
+      <Inbox filter={type} userId={userId} showRequests={view === "requests"} />
     </StreamOnOpen>
   );
 }

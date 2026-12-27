@@ -17,7 +17,7 @@ import { askedOf, kindNames, kindOf, saidIn } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
 
-export { answeredDecisionIds } from "../db/decisions";
+export { answeredDecisionIds, taskDecisions } from "../db/decisions";
 export type { Decision, Unreadable };
 
 /** What one that can't be read is called, because nobody knows what it's about. */

@@ -2,6 +2,12 @@
 
 Every connector can read and change things. Agent Tools stands between your agents and your services, and decides who may do what. This spec says who is calling, what that caller may do, and how you set it.
 
+## Finding your way
+
+The sidebar stays the same width as you move between pages. On a phone, **Menu** opens the same grouped destinations, marks the current page and shows the Approvals count. Back closes the menu. Notifications and account actions are there too.
+
+Page titles and actions share one header. Related views use a short underline for the active choice. A second pane, when needed, sits beside the main workspace. On lists with guided search, scroll to the top on a phone or use the search button to reveal the field. Saved filters belong to this browser and list. A link with explicit filters takes precedence.
+
 ## Who is calling
 
 The site can show a page's title and loading state while the server gets its data. The server checks who can see each page before it reads the owner's data. The browser can prepare the route ahead of a visit. The page reads the current decisions and permissions when it opens.
@@ -9,7 +15,7 @@ The site can show a page's title and loading state while the server gets its dat
 | Caller | How it's known | What it may do |
 | --- | --- | --- |
 | **An agent** | It signs in over MCP, and you allow it once | What its own permissions say |
-| **The CLI, with your sign-in** | The token of a machine that you count as yourself | Everything, as you |
+| **The CLI, with your sign-in** | The token of a machine that you count as yourself | Owner tools without asking. Tools that require an agent sign-in stay unavailable. |
 | **The CLI, with an agent's sign-in** | A token of its own, which you allow once. Without a name, it's Unnamed | What its own permissions say |
 
 - **You are only you when you signed in yourself.** Clerk can sign others in as you: a person for support, or an agent. Such a sign-in opens nothing here. It can't see a page, press a button, approve anything, or connect a machine or a service.
@@ -20,25 +26,38 @@ The site can show a page's title and loading state while the server gets its dat
 
 ## What an agent may do
 
-**Every tool is set to Off, Ask or Allow, for each agent. What you see is what happens.** No rule stands behind it: a tool on Allow never asks, whatever it does.
+**Each tool has an effective setting for each agent.** Some tools stop at Ask. Even with permission, a call needs a working connection and the rights the service requires.
 
 | Set to | What the agent gets |
 | --- | --- |
-| **Off** | It doesn't see the tool |
+| **Off** | It cannot call the tool. The ordinary tool list and search leave it out. |
 | **Ask** | Each call waits for you in Approvals |
 | **Allow** | It runs at once |
 
 ### Two columns for each connector
 
-- **Reads and Writes.** A tool that only looks is under Reads, and every other one is under Writes. Every tool has its own row, and you can find a tool by name, title, or service. The column switches set defaults for the tools made by hand, such as Reads on Allow and Writes on Ask. Google counts as three connectors, Gmail, Calendar and Drive, because an agent that plans your day has no need for your mail.
-- **Each tool can have its own.** An arrow opens the connector and shows every tool it has, each with its own Off, Ask and Allow.
-- **A tool you set there is custom, and stays that way** when you change its column. The closed row says how many are, such as "2 custom", so nothing is hidden behind the arrow. **Reset** lets a tool follow its column again, and **Reset all** does that for all of them.
-- **Off has to feel like off.** Custom tools can still be on while their column is off, because "all off except this one" is useful. The row then isn't gray, and says "2 still on" in the color of a warning, also while it's closed. In the open row, one press turns them off too. They stay off if you turn the column on again.
-- **A new tool of a connector follows its column.** An API tool never does: it stays Off until you turn it on. T3 Code's cached usage read also starts Off until you turn it on.
+- **Reads** only look things up. Everything else is under **Writes**. Google still has separate settings for Gmail, Calendar and Drive.
+- **At sign-in and in presets**, the two columns set defaults. An individual setting takes precedence until you reset it. A new handmade tool follows its column unless it explicitly starts Off. [API tools](all-api-tools.md#off-until-you-turn-one-on) have their own defaults.
+- **After sign-in**, open the service under Agents or the agent under Connectors. Both show the same effective settings. Choose Off, Ask or Allow on one tool to save immediately. **Reset** restores its inherited setting. Neither editor changes a whole column or group in one press.
+- **Effective access** counts tools on Allow, Ask and Off. Smaller bars give the same breakdown for each service and category. An all-Off section opens like any other. Search reveals matching tools across the catalog, including tools that are off.
+
+### An agent's own profile and access
+
+Under **Agent Tools → Agents**, each of these tools starts Off. Each acts only for the signed-in agent. An owner's machine sign-in cannot use them.
+
+| Tool | What it does |
+| --- | --- |
+| `self_update_profile` | A named agent can set its display name, picture or both. Agents keeps the original sign-in name and origin visible. Its identity, credentials, history and permissions stay the same. |
+| `self_list_tools` | An active agent can inspect its own effective settings for every permissioned tool, even one that's Off. Results distinguish missing connections, missing declared API rights, CLI-only tools and calls that need approval. It reads saved settings without testing services, exposing secrets or calling a listed tool. |
+| `self_request_tool_access` | A named agent can ask you to raise one of its own tool settings. The request tool itself can only be Off or Ask. |
+
+**An access request is for future calls.** The agent gives an exact tool name, the setting it needs and its reason. It can ask to go from Off to Ask or Allow, or from Ask to Allow where permitted. It cannot request the request tool itself or get around an Ask limit.
+
+Only you can **Grant access** or **Deny** in [Approvals](#from-a-request). The grant applies to that agent and tool until you change or revoke it. Ask still waits for approval on each use. The decision never runs the tool or connects a service. Approval rechecks the requested change, including the API version where applicable. A stale request cannot overwrite your newer choice. See [setup](../setup.md#agents) for image limits, catalog paging and how an agent retrieves your answer.
 
 ### Which repos they reach
 
-**You pick the GitHub repos that Agent Tools gets to,** with a switch for each on GitHub's page under Connectors. That counts for everybody alike: every agent, your machines, Specs and Tasks. What one agent may do in them is still its two columns.
+**You pick the GitHub repos that Agent Tools gets to,** with a switch for each on GitHub's page under Connectors. That counts for everybody alike: every agent, your machines, Specs and Tasks. The agent's effective tool settings still apply in every enabled repo.
 
 - **A repo is off until you turn it on,** also one that's new on GitHub. With none on, nothing on GitHub can be read or changed. No list never means all of them.
 - **Some were on from the start,** when these switches came: the repos where you had approved a spec, and those of the projects in your queue. Those were in use already. All others started off, and so did one that GitHub didn't show any more.
@@ -56,7 +75,7 @@ The site can show a page's title and loading state while the server gets its dat
 
 ### Tools to be careful with
 
-Some tools send something to other people, delete, put something live, unlock, change who gets in, or can't be undone. In the open list, each of them has a few words that say so.
+Some tools send something to other people, delete, put something live, unlock, change who gets in, or can't be undone. The settings include a short warning for each of these tools. In the compact editor the warning is available to a screen reader.
 
 - **The words change nothing by themselves.** They're there for when you choose.
 - **A preset can have such a tool on Ask,** in a column that's on Allow. It's custom like any other: you see it on the row, and can change it.
@@ -64,9 +83,11 @@ Some tools send something to other people, delete, put something live, unlock, c
 
 ### From a request
 
-Open a request to see why it asks, what the call will do and which inputs it will use. The response section shows what each choice does. Answering opens the next waiting request, and Decided keeps the outcome.
+Approvals shows **Waiting for you**, **In progress**, **Decided** and **Updates** as applicable. On a phone, **Requests** opens the list. Filter by Access requests, Tool calls, Questions, Action requests, Notices or Other decisions. Opening a row keeps its filter. Updates need no answer.
 
-On a request in Approvals, next to Approve and Deny, **Always allow** approves this one, and gives this agent a custom setting: this one tool on Allow. That's the quickest way to end a question that comes too often.
+A tool call shows what will run and the inputs it will use. An access request shows who is asking, the current and proposed settings, and the reason. A linked spec proposal opens its [review in Specs](specs-and-artifacts.md#until-its-built).
+
+Where a tool call offers **Always allow**, that choice approves the current call and sets this one tool to Allow for the requesting agent. That's the quickest way to end a question that comes too often.
 
 **Provision artifact storage** offers Off and Ask. Every run requires your approval, so this request has no **Always allow** button. See [provisioning storage credentials](specs-and-artifacts.md#provisioning-storage-credentials).
 
@@ -78,7 +99,9 @@ On a request in Approvals, next to Approve and Deny, **Always allow** approves t
 
 ## The Agents roster
 
-The roster shows each sign-in’s origin, state, last use, and access. It lists what the agent reads or writes without asking, and what it asks about before writing. An agent’s page has its saved permissions by service, its sign-in details, and recent access. A waiting sign-in gets access only when you choose its settings. Other sign-ins keep theirs.
+Search the roster by name, address, status or sign-in type. A waiting sign-in gets access only when you choose its settings. Other sign-ins keep theirs.
+
+Agent settings shows the original address or machine claim, sign-in and access dates, last use and who last changed permissions. **Sign-in settings and activity** holds the controls, presets, recent activity and **Tool discovery**. Automatic, Every tool and A search change how the agent finds tools. They leave its permissions alone.
 
 ## Pause an agent
 
@@ -120,7 +143,7 @@ One of your agents can look after the others for you, such as Akira, which check
 
 | Tool | What the agent gets |
 | --- | --- |
-| `approvals_list_pending` | Everything that waits for you: calls on Ask, plans to start, workers' questions, agents' tasks and questions, suggested changes to specs, specs that you haven't accepted, and what the queue needs you for. Each with who asked, what it is in plain words, since when it waits, and its link |
+| `approvals_list_pending` | Everything that waits for you: access requests, calls on Ask, plans to start, workers' questions, agents' tasks and questions, suggested changes to specs, specs that you haven't accepted, and what the queue needs you for. Each with who asked, what it is in plain words, since when it waits, and its link |
 | `approvals_get_approval` | One of them in full, such as the exact call or a plan with the text of each task. `seen` identifies that version |
 | `approvals_answer` | Answer one waiting item for you using its ID, version and an offered answer |
 
@@ -130,7 +153,7 @@ One of your agents can look after the others for you, such as Akira, which check
 - **On Ask, you say yes to the words themselves.** The request shows you the whole answer, and the agent gets exactly that one. If something changes in between, you're shown the new answer first.
 - **Until your yes, the agent hears only that it waits.** That's the same for something that waits, something that doesn't, and something too long to read. Your page says when there's nothing to say yes to, and then you can only deny it.
 - **The list says what you have to decide:** what a call would change, the service and its question, what a change to a spec takes out and puts in, and what a suggestion would change and why. Long texts are cut there, and are whole in the second tool.
-- **An agent can answer for you if you give it `approvals_answer`.** On Ask, you see the proposed answer and the exact item before you decide. On Allow, the agent can confirm an offered answer for that item. A worker question takes a written reply. A plan start takes a yes or no. The read shows which choices are offered. **Always allow** also needs your approval of that exact proposed answer in Agent Tools, and the target must still offer it. Only you can grant or approve use of the answer tool and decide requests that require the owner's own approval, such as provisioning an artifact token.
+- **An agent can answer for you if you give it `approvals_answer`.** Only you can answer ongoing access requests or authorize publishing a spec draft. On Ask, you see the proposed answer and the exact item before you decide. On Allow, the agent can confirm an offered answer for that item. A worker question takes a written reply. A plan start takes a yes or no. The read shows which choices are offered. **Always allow** also needs your approval of that exact proposed answer in Agent Tools, and the target must still offer it. Only you can grant or approve use of the answer tool and decide requests that require the owner's own approval, such as provisioning an artifact token.
 - **An agent cannot answer what it asked for itself.** The check uses the saved agent identity. A plan whose requester was never recorded needs your own answer. A worker cannot give a task it tried and failed two more tries.
 - **The answer is for the exact item that was read.** It carries back its ID and `seen`, which also covers the call preview. If the preview can't be made, the read says why and still offers `seenToDeny` for a no. An item that's changed or already answered needs a fresh look. Approvals and Activity show who answered for you, when, and the exact answer. Approvals also keeps what they answered, with secrets and files shown the same way as in the read. The worker gets its answer with the original question or call and the task's text. A written reply to a worker's question or to saved findings from two readers also goes to the next worker on a retry, with who gave it.
 - **A call can ask a service's question after an approval.** The question card says who approved the step that led to it. When the CLI receives a delegated answer, it prints who answered, the exact answer, and the original call on standard error. The tool's JSON or file output keeps its usual format.
@@ -159,6 +182,6 @@ One of your agents can look after the others for you, such as Akira, which check
 - **No agent gets more through another than it has itself.** What another agent can have written waits for your yes in Agent Tools, or the agent that reads it asks you. Only you can make an exception, on Allow, and the row says what it means. There are two: on Allow for Writes in T3 Code, an agent can start others there, and those can do what you can on that machine. On Allow for Reads in Approvals, an agent reads all that waits for you: see [below](#an-agent-that-reads-approvals). No preset comes with either.
 - A change counts from the agent's next call. Requests it may no longer make are cancelled.
 - A new connector is off for every agent that's already in, until you turn it on.
-- When a connector gets a new tool, that follows its column: Reads or Writes, as you set it.
+- A new tool follows its column unless it starts Off or has a stricter limit.
 - A disconnected agent stays out. If you let it back in, it starts over with a preset.
 - Activity keeps every call that an agent or a machine makes: who, through MCP or the CLI, which tool, and what came of it. Secrets are never in it.

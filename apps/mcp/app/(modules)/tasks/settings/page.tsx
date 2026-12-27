@@ -1,3 +1,4 @@
+import { Button } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../../auth/clerk";
 import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
@@ -15,7 +16,11 @@ export default async function QueueSettingsPage() {
       <PageHeader
         title="Queue settings"
         parents={[{ label: "Tasks", href: "/tasks" }]}
-      />
+      >
+        <Button href="/tasks" size="sm" variant="ghost">
+          Done
+        </Button>
+      </PageHeader>
       <Page>
         <div className={styles.standalone}>
           <QueueSettings overview={await overview(userId)} press={press} />

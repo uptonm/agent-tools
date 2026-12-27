@@ -4,7 +4,6 @@ import { InlineAlert } from "@agent-tools/design-kit";
 import { type ReactNode, useState } from "react";
 import { ActionBar } from "../../../design/action-bar";
 import { OneOf } from "../../../design/one-of";
-import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { allow, disconnect } from "./actions";
 import { allowRequest, denyRequest } from "./add/actions";
@@ -19,7 +18,7 @@ import { Legend, type PermissionItem } from "./permission-rows";
 import { PresetCards } from "./preset-cards";
 import { PresetInputs } from "./preset-inputs";
 import { bringBack } from "./presets/actions";
-import { Section, Sections } from "./sections";
+import { AgentWorkspace, Section, Sections } from "./sections";
 
 /**
  * The page of an agent that isn't in: a preset, any change to it, and then the
@@ -61,7 +60,7 @@ export function LetIn({
   );
   return (
     <>
-      <Page>
+      <AgentWorkspace>
         {about}
         <Sections>
           {preset ? (
@@ -106,7 +105,7 @@ export function LetIn({
           </Section>
           {preset && <ApiPresetRows lines={preset.api.lines} />}
         </Sections>
-      </Page>
+      </AgentWorkspace>
       <ActionBar
         note={
           preset ? (

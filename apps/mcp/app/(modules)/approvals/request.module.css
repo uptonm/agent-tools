@@ -1,7 +1,7 @@
 .request {
   min-width: 0;
   overflow-wrap: anywhere;
-  --request-gutter: clamp(var(--space-16), 2.4vw, var(--space-32));
+  --request-gutter: clamp(var(--space-16), 2vw, var(--space-24));
   --request-tone: var(--info);
 }
 
@@ -16,15 +16,22 @@
 .heading {
   display: grid;
   gap: var(--space-8);
-  padding: var(--space-24) var(--request-gutter) var(--space-20);
-  background: color-mix(in srgb, var(--request-tone) 12%, var(--bg-panel));
-  border-bottom: var(--hairline) solid
-    color-mix(in srgb, var(--request-tone) 38%, var(--border-panel));
+  padding: var(--space-16) var(--request-gutter);
+  border-bottom: var(--hairline) solid var(--border-panel);
 }
 
 .heading :global(.ls-h1) {
-  font-size: clamp(22px, 2vw, 30px);
-  line-height: 1.17;
+  font: var(--text-dialog-title);
+}
+
+.scope {
+  white-space: pre-line;
+  font: var(--text-body);
+  line-height: 1.6;
+}
+
+.scope::first-line {
+  font-weight: 600;
 }
 
 .body {
@@ -113,13 +120,10 @@
 }
 
 .decision {
-  padding: var(--space-12);
-  border: var(--hairline) solid
-    color-mix(in srgb, var(--accent) 38%, var(--border-panel));
-  border-radius: var(--radius-10);
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
+  padding-block: var(--space-12);
+  border-top: var(--hairline) solid var(--border-panel);
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-12);
 }
 
 .decision > h2 {
@@ -133,9 +137,6 @@
 
 .options {
   min-width: 0;
-  border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-8);
-  background: var(--bg-base);
 }
 
 .option {
@@ -144,7 +145,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-8) var(--space-12);
-  padding: var(--space-8);
+  padding-block: var(--space-8);
 }
 
 .option > div {

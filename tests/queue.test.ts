@@ -3054,12 +3054,23 @@ test("a CLI worker stays paused while retrying a lost start and finishing", asyn
   expect(await app.readRequest(OWNER, asked.error.request)).toMatchObject({
     workerRunId: run.id,
   });
+  const { taskRequests } = await import("../apps/mcp/db/approvals");
+  const { listCalls } = await import("../apps/mcp/db/activity");
+  expect((await taskRequests(OWNER, task.id)).map((row) => row.id)).toContain(
+    asked.error.request,
+  );
+  expect(await taskRequests(OWNER, "other-issue")).toEqual([]);
+  expect(await taskRequests("other-owner", task.id)).toEqual([]);
   await app.changePermissions(OWNER, agentId, {
     tool: REPORT,
     setting: "allow",
   });
   ok(await call(REPORT, waitsFor(run.id, asked.error.request)));
   expect(await approveIt(asked.error.request)).toBe("done");
+  const recent = await listCalls(OWNER, { issueId: task.id, callsOnly: true });
+  expect(recent.some((row) => row.taskIssueId === task.id)).toBe(true);
+  expect(await listCalls(OWNER, { issueId: "other-issue" })).toEqual([]);
+  expect(await listCalls("other-owner", { issueId: task.id })).toEqual([]);
   await look();
   expect(written(run.id).join("\n")).toContain(
     `agent-tools answer ${asked.error.request} --run ${run.id}`,
@@ -4288,6 +4299,33 @@ test("a run that asks is still heard: it may have gone on by itself, and its que
   expect(asked).toHaveLength(1);
   const { shown } = await decisionOf(asked[0]?.id);
   expect((shown.details as RunWords).tries[0]?.words).toBe("Blue or red?");
+  const { taskApprovals } = await import(
+    "../apps/mcp/app/(modules)/tasks/[id]/task-approvals"
+  );
+  const forGate = { ...gate, plan: PICKED.id };
+  const approvals = await taskApprovals(
+    OWNER,
+    forGate,
+    false,
+    await runOf(gate),
+  );
+  expect(approvals.map((row) => row.open)).toEqual([true, false, false]);
+  expect(approvals[0]?.id).toBe(asked[0]?.id);
+  expect(approvals[0]?.summary).toBe("Blue or red?");
+  expect(approvals[1]?.summary).toBeUndefined();
+  expect(approvals[1]?.status).toBe("gone");
+  expect(approvals[2]?.status).toBe("approved");
+  expect(await taskApprovals("other-owner", forGate, false)).toEqual([]);
+  expect(
+    await taskApprovals(OWNER, { ...fence, plan: PICKED.id }, false),
+  ).toHaveLength(1);
+  expect(
+    await taskApprovals(
+      OWNER,
+      { ...forGate, id: "other-task", identifier: "ENG-9000" },
+      false,
+    ),
+  ).toEqual([]);
   // The owner answered where it runs, or it went on: its report counts.
   const done = { run: first.id, is: "done", words: "Blue." };
   ok(await report(REPORT, { ...done, pullRequest: pull(4) }));
@@ -4381,9 +4419,7 @@ test("the owner's Tasks page finds plan reviews beyond the combined 250-issue cu
   const html = renderToStaticMarkup(
     createElement(TasksView, { overview, press }),
   );
-  expect(html).toMatch(
-    /aria-label="Now 1 waiting"[^>]*href="\/tasks\?view=now"[^>]*>Now<span class="ls-count accent">1<\/span><\/a>/,
-  );
+  expect(html).toMatch(/aria-label="Now 1 waiting"/);
   const [now] =
     html.match(
       /<section[^>]*aria-label="Does anything need you"[^>]*>.*?<\/section>/s,

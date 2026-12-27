@@ -11,6 +11,7 @@ import {
   SAMPLE_NOTIFICATION,
   UNNAMED,
 } from "../sample/data";
+import type { Sample } from "../sample/start";
 import type { State } from "../sample/states";
 
 /** Every page that's compared. A new page of the app gets a line here, and a test says so if it doesn't. */
@@ -19,6 +20,8 @@ export interface PagePlan {
   name: string;
   /** Undefined when this version has no such page. */
   path: string | ((database: Pool) => Promise<string | undefined>);
+  /** Finds the actual address when the route includes a version that only the running site knows. */
+  resolve?: (sample: Sample) => Promise<string | undefined>;
   state: State;
   /** For the page about an address that has none. */
   isNotFound?: boolean;
@@ -98,18 +101,34 @@ async function setup(database: Pool) {
   return rows[0] && `/home-connection/cloudflare?machineId=${rows[0].id}`;
 }
 
-/** The page of an invented spec. A version without that table fails to read it. */
-const spec =
-  (name: string, review = false) =>
-  async (database: Pool) => {
-    const { rows } = await database.query(
-      "select repo_id from repo_texts where path = $1",
-      [`docs/specs/${name}.md`],
+/** Use the site's own review link, which binds the exact two versions in the sample. */
+const spec = (
+  name: string,
+  review = false,
+): Pick<PagePlan, "path" | "resolve"> => ({
+  path: review ? "/specs/diffs/[id]" : "/specs/[id]",
+  async resolve({ database, specLinks }) {
+    const file = `docs/specs/${name}.md`;
+    const result = await database
+      .query("select repo_id from repo_texts where path = $1", [file])
+      .catch(() => undefined);
+    const repo = result?.rows[0]?.repo_id;
+    if (!repo) return;
+    const links = await specLinks();
+    if (!links) return `/specs/${repo}/${name}${review ? "?review=1" : ""}`;
+    const key = Buffer.from(`${repo}/${file}`).toString("base64url");
+    const href = links.find((href) =>
+      review
+        ? href.startsWith("/specs/diffs/") && href.endsWith(`-${key}`)
+        : href === `/specs/${key}`,
     );
-    return (
-      rows[0] && `/specs/${rows[0].repo_id}/${name}${review ? "?review=1" : ""}`
-    );
-  };
+    if (!href)
+      throw new Error(
+        `Missing sample ${review ? "change" : "reader"} for ${file}`,
+      );
+    return href;
+  },
+});
 
 /** The connectors with a page that's unlike the others', once they're connected. */
 const CONNECTED = {
@@ -376,17 +395,18 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   { name: "Specs", path: "/specs", state: "in use" },
+  { name: "Specs, changes", path: "/specs?view=changes", state: "in use" },
   { name: "Specs, searched", path: "/specs?q=nightly", state: "in use" },
-  { name: "A spec", path: spec("alerts"), state: "in use" },
-  { name: "Queue spec reader", path: spec("queue"), state: "in use" },
+  { name: "A spec", ...spec("alerts"), state: "in use" },
+  { name: "Queue spec reader", ...spec("queue"), state: "in use" },
   {
     name: "A spec that changed in the repo",
-    path: spec("backups", true),
+    ...spec("backups", true),
     state: "in use",
   },
   {
     name: "A spec that's new in the repo",
-    path: spec("watering", true),
+    ...spec("watering", true),
     state: "in use",
   },
   { name: "Connectors", path: "/connectors", state: "in use" },

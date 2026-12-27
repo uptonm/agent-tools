@@ -35,31 +35,6 @@
   scroll-margin-top: calc(var(--bar) + var(--space-8));
 }
 
-.permissionPages {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-8);
-  margin-top: var(--space-8);
-}
-
-.catalogPages {
-  position: sticky;
-  top: var(--bar);
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  margin-bottom: var(--space-4);
-  padding-block: var(--space-4);
-  color: var(--text-muted);
-  font: var(--text-caption);
-  background: var(--bg-control);
-}
-
-.catalogPages > span {
-  margin-inline-end: auto;
-}
-
 .names,
 .line {
   display: grid;
@@ -95,59 +70,22 @@
   grid-column: 3;
 }
 
-.group + .group {
+.group + .group:has(> h3) {
   margin-top: var(--space-4);
   padding-top: var(--space-4);
   border-top: var(--hairline) solid var(--border-panel);
 }
 
 .group > h3 {
-  padding: var(--space-8) var(--space-8) var(--space-4);
-  color: var(--text-muted);
-  font: var(--text-caption);
-  font-weight: 500;
+  margin: 0;
+  padding: var(--space-12) var(--space-8) var(--space-8);
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
 }
 
 .line {
   min-height: 44px;
   padding-block: var(--space-4);
-}
-
-.serviceRow {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 250px);
-  align-items: center;
-  gap: var(--space-8);
-  min-height: var(--touch);
-  padding: var(--space-10) var(--space-12);
-  color: var(--text);
-  text-decoration: none;
-  scroll-margin-block: var(--space-8);
-}
-
-.serviceRow:hover {
-  background: var(--bg-overlay-hover);
-}
-
-.serviceRow:focus-visible {
-  outline-offset: -2px;
-}
-
-.group > div + div:has(> .serviceRow) {
-  border-top: var(--hairline) solid var(--border-panel);
-}
-
-.serviceTools {
-  padding: var(--space-12);
-  background: var(--bg-panel);
-}
-
-.serviceTools > .switches {
-  margin-bottom: var(--space-8);
-}
-
-.serviceTools > form {
-  margin-bottom: var(--space-8);
 }
 
 .about {
@@ -159,6 +97,7 @@
 }
 
 .tool > .about {
+  overflow-wrap: anywhere;
   flex-direction: column;
   align-items: flex-start;
 }
@@ -193,15 +132,6 @@
   color: var(--link);
 }
 
-/* What an agent can't use steps back, so that what it can use stands out. */
-.off .name {
-  color: var(--text-muted);
-}
-
-.off :is(.line, .serviceRow) :global(.ls-apptile) {
-  opacity: 0.55;
-}
-
 /* The same width for each, so that a setting is in the same place in every row. */
 .list :global(.ls-segment > button) {
   flex: 1;
@@ -211,20 +141,12 @@
 }
 
 /* What runs without asking, and changes something. */
-.writes :global(.ls-segment > [aria-checked="true"]:last-child),
+.writes :global(.ls-segment > [aria-checked="true"]:nth-child(3)),
 .columns
-  > [data-permission-column="writes"]
-  :global(.ls-segment > [aria-checked="true"]:last-child) {
+  > :where([data-permission-column="writes"])
+  :global(.ls-segment > [aria-checked="true"]:nth-child(3)) {
   background: var(--accent-tint);
   color: var(--link);
-}
-
-.serviceTools .writes :global(.ls-segment > [aria-checked="true"]:last-child),
-.serviceTools
-  [data-permission-column="writes"]
-  :global(.ls-segment > [aria-checked="true"]:last-child) {
-  background: var(--warning-tint);
-  color: var(--text);
 }
 
 .arrow {
@@ -249,17 +171,13 @@
   transform: rotate(180deg);
 }
 
-.open {
+.open:not(:has(.rosterLine)) {
   border-radius: var(--radius-8);
   background: var(--bg-control);
 }
 
 .tools {
   padding: var(--space-4) var(--space-8) var(--space-12);
-}
-
-.serviceTools .tools {
-  padding-inline: 0;
 }
 
 .bar {
@@ -281,8 +199,23 @@
   gap: var(--space-16) var(--space-24);
 }
 
-.serviceTools .columns {
-  grid-template-columns: minmax(0, 1fr);
+.category {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  padding-block: var(--space-8);
+  border-top: var(--hairline) solid var(--border-panel);
+  color: var(--text-muted);
+  font: var(--text-caption);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.tool code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .columns h4 {
@@ -340,8 +273,7 @@
   min-height: 40px;
   padding-block: var(--space-4);
   border-top: var(--hairline) solid var(--border-panel);
-  /* A link from a request leads here. */
-  scroll-margin-top: calc(var(--bar) + 40px);
+  scroll-margin-top: var(--bar);
 }
 
 .tool > form {
@@ -358,6 +290,14 @@
   background: var(--warning);
 }
 
+@container (width < 440px) {
+  .tool {
+    flex-direction: column;
+    align-items: stretch;
+    padding-block: var(--space-8);
+  }
+}
+
 @container (width >= 640px) {
   .columns {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -366,17 +306,6 @@
 }
 
 @media (width <= 768px) {
-  .serviceRow {
-    grid-template-columns: auto auto minmax(0, 1fr);
-    row-gap: var(--space-4);
-  }
-
-  .serviceRow > :last-child {
-    grid-column: 3;
-    justify-self: stretch;
-    text-align: start;
-  }
-
   .legend {
     gap: var(--space-4) var(--space-16);
   }
@@ -391,18 +320,18 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .line {
+  .line:not(.rosterLine) {
     grid-template-columns: 24px minmax(0, 1fr) auto;
     gap: var(--space-2) var(--space-10);
     padding-block: var(--space-6) var(--space-10);
   }
 
-  .line > .about {
+  .line:not(.rosterLine) > .about {
     grid-area: 1 / 2;
     min-height: 36px;
   }
 
-  .line > .arrow {
+  .line:not(.rosterLine) > .arrow {
     --arrow: var(--touch);
     grid-area: 1 / 3;
     margin: -4px calc(-1 * var(--space-6)) -4px 0;
@@ -434,11 +363,147 @@
     min-height: 56px;
   }
 
-  .serviceTools .tool {
-    flex-wrap: wrap;
-  }
-
   .bar > :global(.ls-field-box) {
     max-width: none;
+  }
+}
+
+/* The service label and its effective settings share a single disclosure.
+   Settings forms are outside that touch target. */
+.rosterLine {
+  --arrow: 18px;
+  position: relative;
+  grid-template-columns: var(--arrow) auto minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-8);
+  min-height: var(--touch);
+  padding-block: var(--space-8);
+  border-top: var(--hairline) solid var(--border);
+}
+.rosterLine > .about {
+  gap: var(--space-4) var(--space-8);
+}
+.list [data-access-meter] {
+  flex: none;
+  width: clamp(48px, 12cqi, 80px);
+  margin-inline-start: auto;
+}
+.list [data-access-meter] > [aria-hidden] {
+  height: var(--space-4);
+}
+.rosterLine .name {
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.open .rosterLine > .arrow > * {
+  transform: rotate(90deg);
+}
+.rosterLine > .arrow {
+  scroll-margin-block: var(--space-16);
+  grid-area: 1 / 1;
+  text-decoration: none;
+  background: transparent;
+  outline: none;
+}
+.rosterLine > .arrow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.rosterLine:hover .name > :first-child {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rosterLine:has(> .arrow:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--space-2));
+}
+.editor {
+  padding: 0 var(--space-8) var(--space-8);
+}
+.editor .tools {
+  padding: 0;
+}
+.editor .bar {
+  min-height: var(--space-32);
+}
+.editor .columns {
+  padding-inline-start: var(--space-24);
+  margin-bottom: var(--space-8);
+}
+.editor .columns h4 {
+  font: var(--text-ui-strong);
+  color: var(--text-strong);
+  padding-block: var(--space-8);
+}
+.editor .columns h4 span {
+  color: var(--text-muted);
+}
+.editor .tool {
+  /* Offscreen controls remain available to find, links and keyboard focus. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 44px;
+  gap: var(--space-8);
+  padding-block: var(--space-6);
+}
+.editor .tool > .about {
+  flex: 1;
+  gap: var(--space-2);
+}
+.a11y {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.choices,
+.presetChoices {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.editor :global(.ls-segment > [aria-checked="true"]) {
+  background: var(--bg-control-active);
+  font-weight: 600;
+  color: var(--text-strong);
+  box-shadow: inset 0 0 0 var(--hairline) var(--border-strong);
+}
+.editor :global(.ls-segment > [aria-checked="true"][value="ask"]) {
+  background: var(--warning-tint);
+  color: var(--warning-text);
+  box-shadow: inset 0 0 0 var(--hairline) currentColor;
+}
+.editor :global(.ls-segment > [aria-checked="true"][value="allow"]) {
+  background: var(--success-tint);
+  color: var(--success-text);
+  box-shadow: inset 0 0 0 var(--hairline) currentColor;
+}
+
+@container (width < 640px) {
+  .rosterLine {
+    --arrow: 18px;
+    padding-inline: var(--space-4);
+  }
+  .editor {
+    padding-inline: var(--space-4);
+  }
+  .editor .columns {
+    padding-inline-start: var(--space-16);
+  }
+  .editor .tool > .choices {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .editor .tool > .choices > form {
+    flex: 1;
+    display: grid;
+    align-self: stretch;
+  }
+  .editor .tool > .choices > form :global(.ls-segment) {
+    align-self: center;
   }
 }

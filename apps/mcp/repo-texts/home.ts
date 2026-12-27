@@ -8,10 +8,14 @@ import {
   proofOf,
   type Shelf,
 } from "../db/repo-texts";
+import { findSpecPull } from "../db/spec-pulls";
+import { NotAgain } from "../decisions/kind";
 import { note } from "../server/note";
 import type { Home } from "../suggestions/home";
 import { noteApproved } from "./approve";
 import { readPlace } from "./place";
+import { proposalState, readyProposal } from "./proposal-github";
+import { ProposalChanged } from "./proposal-github-client";
 import { catchUp, openFile, openRepo, saveInRepo } from "./save";
 import { commitTitle } from "./title";
 
@@ -22,6 +26,29 @@ const PATIENCE_MS = 15_000;
 
 /** What one is saved for. Its branch goes by that. */
 const reasonFor = (id: string) => `suggestion ${id}`;
+
+/** A missing link must never let a draft reach the direct-save path. */
+async function linkedPull(
+  shelf: Shelf,
+  at: FilePlace,
+  id: string,
+  { agentId, request }: { agentId: string; request: string },
+) {
+  const pull = await findSpecPull(shelf.userId, id);
+  if (
+    !pull ||
+    pull.agentId !== agentId ||
+    pull.requestId !== request ||
+    pull.repoId !== at.repoId ||
+    pull.path !== at.path
+  ) {
+    throw new ToolError(
+      "not_allowed",
+      "This proposal's pull request could not be verified.",
+    );
+  }
+  return pull;
+}
 
 interface Texts {
   readonly kind: string;
@@ -85,8 +112,14 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
       return (await listClosed(shelf)).has(at.repoId);
     },
 
-    async find(userId, place, { id, since, change, version: upTo }) {
+    async find(userId, place, { id, since, change, version: upTo, pull }) {
       const { shelf, at } = open(userId, place);
+      if (pull)
+        return proposalState(
+          shelf,
+          await linkedPull(shelf, at, id, pull),
+          change.isIn,
+        );
       const { name } = await openRepo(shelf, at.repoId);
       const { client } = await connect(toolContext(userId, github), "look");
       const found = await findSaved(client, name, {
@@ -109,11 +142,29 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
       await noteApproved(shelf, at, change);
     },
 
-    async save(userId, place, { id, text, version, change, isProposed }) {
+    async save(userId, place, { id, text, version, change, isProposed, pull }) {
       const { shelf, at } = open(userId, place);
       const { commit, copy } = await openFile(shelf, at);
       // A look was faster, so there's something newer to read already.
       if (commit !== version) return false;
+      if (pull) {
+        const draft = await linkedPull(shelf, at, id, pull);
+        if (draft.baseSha !== version) {
+          throw new NotAgain(
+            "The base of this draft changed. Review a fresh proposal.",
+            "ours",
+          );
+        }
+        try {
+          await readyProposal(shelf, draft, text);
+        } catch (error) {
+          // A changed PR needs a new proposal. Leave network errors retryable.
+          if (error instanceof ProposalChanged)
+            throw new NotAgain(error.message, "ours");
+          throw error;
+        }
+        return { link: draft.url };
+      }
       const isSaved = await saveInRepo(shelf, at, {
         ...{ onto: version, text, change, isProposed, isNew: !copy?.blob },
         title: copy?.blob

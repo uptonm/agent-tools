@@ -6,12 +6,7 @@ import { DAYS_GONE } from "../../../../db/repo-texts";
 import { PageTitle, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { pathOfSpec, placeFrom } from "../../../../repo-texts/address";
-import {
-  type Listed,
-  list,
-  type Opened,
-  open,
-} from "../../../../repo-texts/read";
+import { list, type Opened, open } from "../../../../repo-texts/read";
 import { reviewSnapshot } from "../../../../repo-texts/review";
 import { specsOf } from "../../../../repo-texts/specs";
 import { agoAfter, dayOf } from "../../../../server/time";
@@ -22,10 +17,11 @@ import { sectionsOf } from "../../../../texts/sections";
 import { githubPageOf, linksIn } from "../address";
 import { LookAgain, lookNow } from "../look-again";
 import { reviewQueue } from "../review-queue";
+import { changePath, decodeSpec } from "../spec-links";
 import { Contents, type Heading, Where } from "./contents";
 import styles from "./page.module.css";
 import { SpecReader } from "./reader";
-import { Review } from "./review";
+import { Review, SameText } from "./review";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** With fewer, the whole page is as short as its contents would be. */
@@ -43,21 +39,24 @@ const find = cache(
 );
 
 /** What the owner has approved as its name. Anybody can have written another one since, or picked the file's. */
+const identity = (parts: string[]) =>
+  parts.length === 1 ? decodeSpec(parts[0] ?? "") : placeFrom(parts);
 const nameOf = (spec: Opened) => spec.approvedHeading ?? "Spec";
 
 export async function generateMetadata({ params }: Props) {
   const userId = await requireOwner();
-  const spec = await find(userId, placeFrom((await params).place));
+  const spec = await find(userId, identity((await params).place));
   return { title: spec ? nameOf(spec) : "Spec" };
 }
 
 /** One spec, to read. When it isn't what the owner last approved, also what's different, and what they can do about that. */
 export default async function SpecPage({ params, searchParams }: Props) {
   const userId = await requireOwner();
-  const place = placeFrom((await params).place);
+  const place = identity((await params).place);
   let spec = await find(userId, place);
   const isNew = !spec && place !== undefined;
-  if (isNew) {
+  const accepted = (await params).place.length === 1;
+  if (isNew && !accepted) {
     // Somebody may have pushed it a moment ago.
     await lookNow(userId);
     spec = await open(specsOf(userId), "owner", place);
@@ -66,6 +65,43 @@ export default async function SpecPage({ params, searchParams }: Props) {
   const all = await list(specsOf(userId), "owner");
   const name = nameOf(spec);
   const review = (await searchParams)?.review === "1";
+  if (accepted && !review) {
+    const text = spec.mark ? spec.approved : spec.text;
+    if (spec.approvedBlob === null || text === undefined)
+      return (
+        <>
+          <PageHeader
+            title={name}
+            parents={[{ label: "Specs", href: "/specs" }]}
+          />
+          <EmptyState
+            title={
+              spec.approvedBlob === null
+                ? "No accepted version"
+                : "Accepted text unavailable"
+            }
+            icon="file"
+          >
+            {spec.mark && !spec.repo.goneSince && (
+              <TextLink href={changePath(spec)}>
+                Review the repository change
+              </TextLink>
+            )}
+          </EmptyState>
+        </>
+      );
+    return (
+      <SpecReader
+        accepted
+        spec={{ ...spec, text }}
+        userId={userId}
+        all={all.filter((file) => file.approvedBlob !== null)}
+        name={name}
+      >
+        {null}
+      </SpecReader>
+    );
+  }
   if (!review && spec.text !== undefined && !spec.repo.goneSince) {
     return (
       <SpecReader
@@ -84,7 +120,6 @@ export default async function SpecPage({ params, searchParams }: Props) {
   }
   const snapshot = reviewSnapshot(spec);
   if (snapshot?.details) {
-    const twin = twinOf(spec, all);
     return (
       <Review
         spec={spec}
@@ -98,12 +133,7 @@ export default async function SpecPage({ params, searchParams }: Props) {
             <LookAgain userId={userId} />
           </Suspense>
         )}
-        {twin && (
-          <InlineAlert tone="info">
-            It has the same text as <span dir="auto">{markUp(twin.path)}</span>,
-            which you approved.
-          </InlineAlert>
-        )}
+        <SameText spec={spec} all={all} />
       </Review>
     );
   }
@@ -193,12 +223,6 @@ const CantBeShown = ({ spec }: { spec: Opened }) => (
       " You can only accept what you can read here, so agents don't get it."}
   </EmptyState>
 );
-
-/** For a new one: another one in its repo with exactly this text, which the owner approved. Mostly it's where this one was before. */
-const twinOf = ({ mark, repoId, blob }: Opened, all: readonly Listed[]) =>
-  mark === "new"
-    ? all.find((one) => one.repoId === repoId && one.approvedBlob === blob)
-    : undefined;
 
 function Why({ spec: { repo } }: { spec: Opened }) {
   if (!repo.goneSince) return null;

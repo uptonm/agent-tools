@@ -1,9 +1,9 @@
 import { TextLink } from "@agent-tools/design-kit";
-import { pathOfSpec } from "../../../repo-texts/address";
 import type { Hit } from "../../../repo-texts/read";
 import { bitsOf } from "../../../texts/find";
 import { markUp } from "../../../texts/hidden";
 import styles from "./page.module.css";
+import { acceptedPath } from "./spec-links";
 
 const Marked = ({ text, words }: { text: string; words: string[] }) =>
   bitsOf(text, words).map(({ text, isFound }, index) =>
@@ -28,7 +28,7 @@ export function Found({
     <ul className={styles.hits}>
       {sections.map(({ section, heading, line }) => (
         <li key={section}>
-          <TextLink href={pathOfSpec(file, section)}>
+          <TextLink href={acceptedPath(file.place, section)}>
             {heading && (
               <strong>
                 <Marked text={heading} words={words} />

@@ -3,12 +3,12 @@ import type { Connector } from "@agent-tools/internal";
 import { type ReactNode, Suspense } from "react";
 import { listRequests } from "../../../../db/approvals";
 import { SubmitButton } from "../../../../design/submit-button";
-import { TitledCard } from "../../../../design/titled-card";
 import { ago, dayOf } from "../../../../server/time";
 import { factsOf, notGrantedIn } from "../answer";
 import { shareKey } from "../guide-actions";
 import { inspect, missingGrants } from "../inspection";
 import styles from "./account.module.css";
+import { AccountDisclosure } from "./account-disclosure";
 import { Again } from "./state";
 
 interface Props {
@@ -24,7 +24,7 @@ interface Props {
 /** Whose account it is. What the service says about it comes once it has answered. */
 export function Account(props: Props) {
   const { label, connection } = props.connector;
-  const kind =
+  const method =
     connection?.kind === "installed"
       ? `${label} App`
       : connection
@@ -32,8 +32,13 @@ export function Account(props: Props) {
         : props.connector.runsOn === "home-box"
           ? "Home Connection"
           : "Saved settings";
+  const location = props.connector.runsOn === "home-box" ? "Local" : "Hosted";
+  const kind = `${location} · ${method}`;
   return (
-    <TitledCard title="Account">
+    <AccountDisclosure
+      location={location}
+      lastSuccess={props.lastUsedAt && ago(props.lastUsedAt)}
+    >
       <div className={styles.account}>
         <Suspense fallback={<Known {...props} kind={kind} />}>
           <Answered {...props} kind={kind} />
@@ -66,7 +71,7 @@ export function Account(props: Props) {
           </TextLink>
         </p>
       )}
-    </TitledCard>
+    </AccountDisclosure>
   );
 }
 
@@ -141,7 +146,7 @@ function Known({
     <div className={styles.facts}>
       {[
         ...facts,
-        { label: "Connection", value: kind },
+        { label: "Method", value: kind },
         ...(connectedAt
           ? [{ label: "Connected", value: dayOf(connectedAt) }]
           : []),

@@ -16,11 +16,10 @@ Agents still find a tool made by hand first. A sign-in that counts as you can't 
 ## Off until you turn one on
 
 - **Off for every agent:** the ones you have, new ones, and all four presets. A column on Allow changes nothing.
-- **Still off after an update.** A call that a service adds or changes is off, also in a group that's on. The row says "3 new, off", and one press turns them on.
-- **Every tool has its own row on the agent's page.** Open a service to see its Reads and Writes, including the tools from its API. Large catalogs use pages and count every tool. Find a tool across services by its name or title, or search for a service.
-- **API group settings** lets you set defaults for a group of API tools at once. An individual tool's row shows its effective setting. Resetting an individual override lets the saved group setting count again.
-- **Groups are cut by what you'd trust somebody with,** such as "DNS" or "A repo's rules". So a narrow worker can get just one.
-- **"A repo's rules" on GitHub only has Off and Ask.** That group can turn off what protects `main`, where pull requests merge. Its row says that there's no Allow, and why, so nothing is hidden. Neither a single tool of it nor **Always allow** in Approvals gets around that. Claude's pick.
+- **Still off after an update.** A call that a service adds or changes stays off, even when an older group setting is on. An individual grant applies to the reviewed version.
+- **Either direction opens the same list.** On Agents, open one service at a time. On Connectors, open an agent. Every standard and API tool has its own row directly under Reads or Writes, without paging. Category labels show access counts for their tools in that column. Search finds matches across services and opens one matching service at a time.
+- **Set one tool at a time.** Each row shows its effective setting. Resetting an override restores the applicable saved group setting or Off.
+- **"A repo's rules" on GitHub offers only Off and Ask.** Those calls can remove protections on `main`. Neither **Always allow** nor an [ongoing access request](agent-identities.md#an-agents-own-profile-and-access) can grant Allow.
 
 ## Reads or Writes
 

@@ -8,6 +8,7 @@ import {
   IconButton,
   SearchField,
   Select,
+  Tabs,
 } from "@agent-tools/design-kit";
 import Link from "next/link";
 import { type ReactNode, useMemo, useState } from "react";
@@ -63,7 +64,6 @@ function LogRow({
         href={`/notifications/${entry.id}`}
         className={styles.row}
         data-outcome={outcome}
-        title={title}
       >
         <time
           dateTime={entry.createdAt.toISOString()}
@@ -73,13 +73,13 @@ function LogRow({
         </time>
         <Reason reason={entry.reason} />
         <strong className={styles.title}>{title}</strong>
-        <span className={`${styles.context} ${styles.cut}`} title={context}>
+        <span className={`${styles.context} ${styles.cut}`}>
           <Name text={context} />
         </span>
         <span className={styles.from}>
           <Sender entry={entry} />
         </span>
-        <span className={styles.delivery} title={problems || undefined}>
+        <span className={styles.delivery}>
           <span className={styles.number}>{count}</span>
           {problems && <span className={styles.cut}>{problems}</span>}
         </span>
@@ -182,22 +182,26 @@ export function NotificationLog({
   return (
     <div className={styles.log}>
       <div className={styles.toolbar}>
-        <fieldset className={styles.reasons} aria-label="Filter by reason">
-          {(["", ...reasonOptions] as const).map((reason) => (
-            <Button
-              key={reason}
-              size="sm"
-              variant={filters.reason === reason ? "raised" : "ghost"}
-              aria-pressed={filters.reason === reason}
-              onClick={() => change({ ...filters, reason })}
-            >
-              {reason ? reasons[reason].label : "All"}{" "}
-              <span className={styles.reasonCount}>
-                {reason ? counts.get(reason) : entries.length}
-              </span>
-            </Button>
-          ))}
-        </fieldset>
+        <div data-workspace-tabs className={styles.reasons}>
+          <Tabs
+            label="Filter by reason"
+            value={filters.reason || "all"}
+            items={[
+              { id: "all", label: "All", count: entries.length },
+              ...reasonOptions.map((reason) => ({
+                id: reason,
+                label: reasons[reason].label,
+                count: counts.get(reason) ?? 0,
+              })),
+            ]}
+            onChange={(id) =>
+              change({
+                ...filters,
+                reason: reasonOptions.find((reason) => reason === id) ?? "",
+              })
+            }
+          />
+        </div>
         <div className={styles.phoneFilter}>
           <IconButton
             size="touch"

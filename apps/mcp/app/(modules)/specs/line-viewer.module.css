@@ -1,0 +1,262 @@
+.viewer {
+  min-width: 0;
+  margin-inline: calc(-1 * var(--space-8));
+}
+
+.tools,
+.actions,
+.batch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  align-items: center;
+}
+.tools,
+.batch {
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-8);
+  border-block-start: var(--hairline) solid var(--border);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+.tools {
+  flex-wrap: nowrap;
+  background: transparent;
+}
+.source {
+  --diffs-font-family: var(--font-mono);
+  --diffs-header-font-family: var(--font-sans);
+  --diffs-font-size: 13px;
+  --diffs-line-height: 20px;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* Adapted from DiffsHub's annotationCardBase, DraftAnnotation and
+   ExampleAnnotation, Copyright 2025 Pierre Computer Company, Apache-2.0.
+   Uses the local kit's controls and surface tokens. */
+.keyboardComment:global(.ls-btn):not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.comment {
+  scroll-margin-block: calc(
+    var(--bar) +
+    var(--space-12) +
+    env(safe-area-inset-bottom)
+  );
+  display: flex;
+  gap: var(--space-10);
+  max-width: 600px;
+  min-width: 0;
+  margin: var(--space-8);
+  padding: var(--space-12);
+  border-radius: calc(var(--radius-12) + var(--space-2));
+  border: var(--hairline) solid var(--border-strong);
+  background: var(--bg-overlay-hover) padding-box;
+  box-shadow: var(--shadow-popover);
+  font: 400 14px / 20px var(--font-sans);
+  color: var(--text-strong);
+  white-space: normal;
+  text-align: start;
+}
+.reviewer {
+  display: grid;
+  place-items: center;
+  width: var(--space-32);
+  height: var(--space-32);
+  background: var(--bg-control);
+  color: var(--text-muted);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  flex: none;
+  align-self: flex-start;
+}
+.message {
+  display: flex;
+  flex: 1;
+  gap: var(--space-10);
+  min-width: 0;
+}
+.reviewer img {
+  object-fit: cover;
+}
+.message textarea {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--radius-4);
+  field-sizing: content;
+  min-height: var(--space-32);
+  max-height: 45vh;
+  font: inherit;
+  color: inherit;
+  resize: none;
+  padding: var(--space-6) 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+.message textarea::placeholder {
+  color: var(--text-muted);
+}
+.actions {
+  flex: none;
+  align-self: flex-start;
+}
+.actions .cancel,
+.actions .submit {
+  display: none;
+}
+.actions :is(.send, .submit):global(.ls-btn) {
+  height: var(--space-32);
+  border-radius: var(--radius-10);
+  background: oklch(62.3% 0.214 259.815);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+.actions :is(.send, .submit):global(.ls-btn):enabled:hover {
+  background: oklch(54.6% 0.245 262.881);
+}
+.actions .send :global(.ls-icon) {
+  width: var(--space-16);
+  height: var(--space-16);
+}
+.actions .send:global(.ls-btn) {
+  width: var(--space-32);
+  border-radius: var(--radius-full);
+}
+.saved {
+  position: relative;
+}
+.saved:hover {
+  border-color: var(--border-control);
+}
+.words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin-block-start: var(--space-4);
+}
+.words span {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+.words p {
+  color: inherit;
+  font: inherit;
+  white-space: pre-wrap;
+  margin: 0;
+}
+.saved .highlight:global(.ls-btn) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  box-shadow: none;
+  border-radius: inherit;
+}
+.manage {
+  display: flex;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  transform: translate(10%, -32%);
+  gap: var(--space-4);
+}
+.manage :global(.ls-btn) {
+  border-radius: var(--radius-full);
+  background: var(--bg-control);
+  color: var(--text-strong);
+}
+.manage :global(.ls-btn .ls-icon) {
+  color: inherit;
+}
+@media (hover: hover) and (pointer: fine) and (width > 768px) {
+  .saved:not(:hover, :focus-within) .manage {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (width <= 768px) {
+  .source {
+    --diffs-font-size: 12px;
+    --diffs-line-height: 20px;
+  }
+  .tools {
+    padding: 0 var(--space-8);
+    gap: 0;
+  }
+  .tools :global(.ls-btn) {
+    min-height: var(--touch);
+  }
+  .tools [data-workspace-tabs] :global(.ls-btn) {
+    padding-inline: var(--space-4);
+    font-size: 12px;
+  }
+  .composer {
+    flex-direction: column;
+  }
+  .actions {
+    align-self: stretch;
+    justify-content: space-between;
+    padding-inline-start: calc(var(--space-32) + var(--space-10));
+  }
+  .actions .send:global(.ls-btn) {
+    display: none;
+  }
+  .actions :is(.cancel, .submit):global(.ls-btn) {
+    display: inline-flex;
+    min-height: 36px;
+    padding-inline: var(--space-12);
+    font: inherit;
+  }
+  .actions .cancel:global(.ls-btn) {
+    background: var(--bg-overlay);
+    color: var(--text-muted);
+    border-radius: var(--radius-10);
+  }
+  .manage {
+    gap: var(--space-12);
+  }
+  .words {
+    padding-top: var(--space-6);
+  }
+}
+.rendered {
+  max-width: 80ch;
+  margin-inline: auto;
+  padding: var(--space-12) var(--space-8);
+  overflow-wrap: anywhere;
+}
+.reviewActions {
+  border-top: var(--hairline) solid var(--border);
+  padding: var(--space-12) var(--space-8);
+  display: grid;
+  gap: var(--space-8);
+}
+.reviewActions p {
+  margin: 0;
+  font: var(--text-ui);
+  color: var(--text-muted);
+}
+.reviewActions form,
+.reviewActions form > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.reviewActions form {
+  justify-content: space-between;
+}
+@media (width <= 768px) {
+  .reviewActions button {
+    min-height: var(--touch);
+  }
+}

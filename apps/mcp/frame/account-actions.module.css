@@ -1,0 +1,53 @@
+/* Clerk owns the dialog, navigation and all sensitive account forms. */
+.navigation.navigation {
+  background: var(--bg-sidebar);
+}
+
+.destination.destination {
+  min-height: var(--space-32);
+  border-radius: var(--radius-4);
+  font: var(--text-ui);
+}
+
+.current.current {
+  background: var(--bg-selected);
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.content.content {
+  background: var(--bg-base);
+  box-shadow: none;
+  scrollbar-width: thin;
+}
+
+.title.title {
+  color: var(--text-strong);
+  font: var(--text-dialog-title);
+}
+
+.label.label {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.section.section {
+  padding-block: var(--space-12);
+  border-color: var(--border-panel);
+}
+
+.item.item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-block: var(--space-4);
+}
+
+@media (width <= 768px) {
+  .destination.destination {
+    min-height: var(--touch);
+  }
+
+  .section.section {
+    gap: var(--space-8);
+  }
+}

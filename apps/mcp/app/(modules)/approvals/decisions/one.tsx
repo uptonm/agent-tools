@@ -1,4 +1,4 @@
-import { Avatar, Badge, InlineAlert, TextLink } from "@agent-tools/design-kit";
+import { Badge, InlineAlert, TextLink } from "@agent-tools/design-kit";
 import { type ReactNode, useId } from "react";
 import type { DelegatedAnswer } from "../../../../db/approval-answers";
 import { SPECS } from "../../../../db/repo-texts";
@@ -9,6 +9,7 @@ import { OneOf } from "../../../../design/one-of";
 import { Stack } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
+import { AgentIcon } from "../../../../design/worker-provider";
 import { quoted } from "../../../../notify/quoted";
 import type { PlanToStart, RunWords } from "../../../../queue/kinds";
 import { START_PLAN } from "../../../../queue/runs";
@@ -40,6 +41,7 @@ import { QuestionReply } from "./question-reply";
 import { PlanChoices, questionOptions } from "./queue";
 import { TimeToAnswer } from "./rows";
 import { SayNo } from "./say-no";
+import { AcceptedComparison } from "./suggested";
 import { UpdateRead } from "./update-read";
 import { viewOf, wordsOf } from "./views";
 
@@ -48,12 +50,14 @@ const ANSWER_CHARACTERS = 200;
 
 /** One decision: everything the owner has to know about it, and then what they can do. */
 export function OneDecision({
+  userId,
   decision,
   notSaved,
   isAlone,
   asker,
   delegated,
 }: {
+  userId?: string;
   decision: LookedUp;
   delegated?: DelegatedAnswer | undefined;
   /** Why the owner's press saved nothing. */
@@ -109,7 +113,7 @@ export function OneDecision({
           {asked}
           {from ? (
             <span className={request.agent}>
-              <Avatar name="Agent" bot size={18} />
+              <AgentIcon origin={from.returnsTo} />
               <Name text={from.name} />
               {from.returnsTo && (
                 <AgentPlace text={from.returnsTo} isWhole isAfterName />
@@ -137,6 +141,9 @@ export function OneDecision({
             <HowItIs decision={decision} delegated={Boolean(delegated)} />
           )}
           {delegated && <Delegation answer={delegated} />}
+          {reviewingSpec && userId && shown && (
+            <AcceptedComparison userId={userId} decision={decision} />
+          )}
           {shown && Details && <Details details={details} />}
           {choices && shown && decision.can.choose && !onlyTells && (
             <Choices formId={formId} choices={choices}>

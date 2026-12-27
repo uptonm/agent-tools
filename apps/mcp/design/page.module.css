@@ -3,6 +3,44 @@
   width: 100%;
 }
 
+.panelHeading {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  /* Anchor the panel to the shell so it stays outside the scrolling frame. */
+  :global(.ls-shell):has(.sidePanel:not([hidden] *)) {
+    --side-panel-width: 300px;
+    position: relative;
+    padding-right: calc(var(--side-panel-width) + var(--space-8));
+  }
+
+  .sidePanel {
+    position: absolute;
+    inset: var(--space-8) var(--space-8) var(--space-8) auto;
+    width: var(--side-panel-width);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-base);
+    border: var(--hairline) solid var(--border);
+    border-radius: var(--radius-12);
+    box-shadow: var(--shadow-control);
+  }
+
+  .panelHeading {
+    display: block;
+  }
+
+  .panelBody {
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) var(--bg-base);
+    padding: var(--space-12);
+  }
+}
+
 .top {
   padding-bottom: var(--space-24);
 }

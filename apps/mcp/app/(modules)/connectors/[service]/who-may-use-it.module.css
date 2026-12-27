@@ -1,3 +1,7 @@
+.icon {
+  display: inline-flex;
+}
+
 /* Its name says little about who an agent is. The address goes below where there's no room for all of it. */
 .who {
   display: flex;

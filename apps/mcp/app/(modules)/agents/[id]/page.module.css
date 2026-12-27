@@ -1,80 +1,62 @@
 .alert {
-  margin-bottom: var(--space-32);
+  margin-bottom: var(--space-16);
 }
 
 .tools,
-.access,
-.facts {
+.access {
   display: grid;
-  gap: var(--space-12);
+  gap: var(--space-8);
 }
 
 .tools {
   justify-items: start;
 }
 
-.buttons,
+/* The compact bar in the directory has a width limit. The summary here
+   runs the full width of the permissions list. */
+.access > div[data-compact] {
+  max-width: none;
+}
+
 .controls,
-.profile p {
+.facts {
   display: flex;
-  gap: var(--space-12);
+  gap: var(--space-8);
   flex-wrap: wrap;
 }
 
 .profile {
-  padding-bottom: var(--space-8);
-  border-bottom: 1px solid var(--border-panel);
+  min-width: 0;
+  padding-bottom: var(--space-4);
+  border-bottom: var(--hairline) solid var(--border-panel);
 }
 
-.profile p {
+.facts {
   color: var(--text-muted);
   font: var(--text-caption);
   margin: 0;
+  align-items: center;
+  gap: var(--space-4) var(--space-16);
 }
 
-.profile > header {
-  margin-bottom: var(--space-8);
-}
-
-.profile strong {
-  color: var(--text);
-}
-
-.address {
+.facts > span {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.address > summary {
-  color: var(--text-muted);
-  cursor: pointer;
+.facts strong {
+  color: var(--text);
 }
 
-.controls {
-  margin-top: var(--space-12);
-}
-
-.facts :global(.ls-dl) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
-}
-
-@media (width > 1100px) {
-  .rail {
-    border-inline-start: var(--hairline) solid var(--border-panel);
-    padding-inline-start: var(--space-16);
-  }
+.settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  padding-block: var(--space-8);
+  gap: var(--space-16);
 }
 
 @media (width <= 768px) {
-  .facts :global(.ls-dl) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .facts :global(.ls-dl dt) {
-    margin-top: var(--space-6);
-    min-height: 0;
-  }
-
-  :is(.controls, .buttons) :global(.ls-btn) {
+  .controls :global(.ls-btn) {
     min-height: var(--touch);
   }
 }

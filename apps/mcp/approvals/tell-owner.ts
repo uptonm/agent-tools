@@ -1,3 +1,4 @@
+import { REQUEST_ACCESS } from "../access/requested";
 import { titleShown } from "../calls/run-tool";
 import { readRequest } from "../db/approvals";
 import { findRun } from "../db/queue";
@@ -21,10 +22,16 @@ export function tellOwner(
       ? await findRun(userId, workerRunId).catch(() => undefined)
       : undefined;
     return {
-      reason: "approval",
-      title: `Approval: ${await titleShown(service, tool)}`,
+      reason: tool === REQUEST_ACCESS ? "access" : "approval",
+      title:
+        tool === REQUEST_ACCESS
+          ? "Access request"
+          : `Approval: ${await titleShown(service, tool)}`,
       from: agentName,
-      text: `asks, in ${label}.`,
+      text:
+        tool === REQUEST_ACCESS
+          ? "requests ongoing access to one tool."
+          : `asks, in ${label}.`,
       context: worker ? `${worker.task} · ${label}` : label,
       model: worker?.model ?? undefined,
       path: `/approvals/${id}`,

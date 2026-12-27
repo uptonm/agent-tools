@@ -4,10 +4,10 @@ export const providers = [
   {
     id: "claude",
     name: "Claude Code",
-    mark: "claudecode-color",
+    mark: "claude",
     color: "orange",
   },
-  { id: "codex", name: "Codex", mark: "codex-color", color: "info" },
+  { id: "codex", name: "Codex", mark: "codex", mono: true, color: "info" },
   { id: "cursor", name: "Cursor", mark: "cursor", color: "violet", mono: true },
   {
     id: "grok",
@@ -61,11 +61,49 @@ export function providerOf(driver: string): Provider {
   );
 }
 
-const taskMarks: Partial<Record<string, Partial<Provider>>> = {
-  claude: { name: "Claude", mark: "claude" },
-  codex: { mark: "codex", color: "teal", mono: true },
-  grok: { color: "violet" },
+// A remote agent can choose any display name. Only use its approved HTTPS
+// callback for branding. Muse is a remote client, not a usage provider.
+const muse: Provider = {
+  id: "muse",
+  name: "Muse",
+  mark: "muse",
+  color: "text-muted",
 };
+const callbacks = new Map([
+  ["agent.meta.ai", muse],
+  ["claude.ai", providerOf("claude")],
+  ["accounts.anthropic.com", providerOf("claude")],
+  ["chatgpt.com", providerOf("codex")],
+  ["auth.openai.com", providerOf("codex")],
+  ["grok.com", providerOf("grok")],
+  ["cursor.com", providerOf("cursor")],
+]);
+
+export function agentProvider(origin?: string | null, model?: string | null) {
+  if (model) return taskModelProvider(model);
+  const url = origin ? URL.parse(origin) : null;
+  if (url?.protocol !== "https:") return;
+  return callbacks.get(
+    url.hostname.endsWith(".claude.ai") ? "claude.ai" : url.hostname,
+  );
+}
+
+export function AgentIcon({
+  origin,
+  model,
+  fallback = "bot",
+}: {
+  origin?: string | null | undefined;
+  model?: string | null | undefined;
+  fallback?: "bot" | "compass" | "terminal" | "activity";
+}) {
+  const provider = agentProvider(origin, model);
+  return provider?.mark ? (
+    <ProviderMark provider={provider} named />
+  ) : (
+    <Icon name={fallback} size={16} />
+  );
+}
 
 export function taskModelProvider(
   id: string,
@@ -76,7 +114,7 @@ export function taskModelProvider(
   return {
     ...provider,
     name: provider.mark ? provider.name : (model?.provider ?? provider.name),
-    ...taskMarks[provider.id],
+    ...(provider.id === "claude" && { name: "Claude" }),
   };
 }
 
@@ -90,6 +128,8 @@ export function ProviderMark({
   provider: Provider;
   named?: boolean;
 }) {
+  if (provider.mark === "muse")
+    return <span className="own-muse" role="img" aria-label={provider.name} />;
   return provider.mark ? (
     <BrandMark
       name={named ? provider.name : undefined}

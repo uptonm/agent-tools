@@ -1,7 +1,6 @@
 import {
   Button,
   EmptyState,
-  Icon,
   InlineAlert,
   SkeletonRows,
 } from "@agent-tools/design-kit";
@@ -12,17 +11,25 @@ import { listReposOn } from "../../../db/repos-on";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { openTexts } from "../../../repo-texts/opened";
-import { findInFiles, list, listRepos } from "../../../repo-texts/read";
+import {
+  findInFiles,
+  type Listed,
+  list,
+  listRepos,
+} from "../../../repo-texts/read";
 import { specsOf } from "../../../repo-texts/specs";
 import { listWaiting } from "../../../repo-texts/waiting";
-import { wordsIn } from "../../../texts/find";
+import type { SuggestionDetails } from "../../../suggestions/suggestions";
+import { findIn, wordsIn } from "../../../texts/find";
 import { count } from "../../../texts/hidden";
+import { SearchShortcut } from "../guided-search";
 import { DecisionQueue, specOf } from "./decision-queue";
-import { type Filters, IndexFilters, SearchSpecs } from "./filters";
-import { sourceIsOverdue } from "./index-data";
+import { SearchSpecs, SpecViews } from "./filters";
+import { groupsOf, sourceIsOverdue } from "./index-data";
 import { LookAgain, lookNow } from "./look-again";
 import styles from "./page.module.css";
 import { specSuggestions } from "./review-queue";
+import { specFilters } from "./spec-filters";
 import { DateLabel, SpecIndex } from "./spec-index";
 
 const GITHUB_PAGE = "/connectors/github";
@@ -35,156 +42,229 @@ export default async function Specs({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireOwner();
-  const { q, repo, freshness } = await searchParams;
-  const filters: Filters = {
-    words: typeof q === "string" ? q.trim() : "",
-    repoId: typeof repo === "string" ? Number(repo) || undefined : undefined,
-    freshness:
-      freshness === "checked" || freshness === "overdue"
-        ? freshness
-        : undefined,
-  };
+  const params = new URLSearchParams();
+  for (const [key, raw] of Object.entries(await searchParams))
+    if (raw)
+      for (const value of Array.isArray(raw) ? raw : [raw])
+        params.append(key, value);
   return (
     <>
-      <PageHeader title="Specs" />
+      <PageHeader title="Specs">
+        <SearchShortcut noun="spec" />
+      </PageHeader>
       <Page isWide>
         <Suspense fallback={<SkeletonRows rows={8} />}>
-          <All userId={userId} filters={filters} />
+          <All userId={userId} query={params.toString()} />
         </Suspense>
       </Page>
     </>
   );
 }
 
-async function All({ userId, filters }: { userId: string; filters: Filters }) {
+async function searchResults(query: string) {
+  "use server";
+  const userId = await requireOwner();
+  if (typeof query !== "string") throw new Error("Expected a spec search.");
+  return All({ userId, query, resultsOnly: true });
+}
+
+async function All({
+  userId,
+  query,
+  resultsOnly = false,
+}: {
+  userId: string;
+  query: string;
+  resultsOnly?: boolean;
+}) {
+  const filters = specFilters(new URLSearchParams(query));
+  const search = filters.find((chip) => chip.field === "find")?.value ?? "";
   const shelf = specsOf(userId);
   let repos = await listRepos(shelf, "owner");
-  const first = repos.length === 0 ? await lookNow(userId) : undefined;
+  const first =
+    !resultsOnly && repos.length === 0 ? await lookNow(userId) : undefined;
   if (first) repos = await listRepos(shelf, "owner");
   const all = await list(shelf, "owner");
   const [waiting, suggestions] = await Promise.all([
     listWaiting(shelf, all),
     specSuggestions(userId),
   ]);
-  const proposals = new Set(suggestions.flatMap((each) => specOf(each) ?? []));
-  const scoped = all.filter(
-    ({ repoId }) => filters.repoId === undefined || filters.repoId === repoId,
+  const areas = groupsOf(all);
+  const areaOf = new Map(
+    areas.flatMap((area) =>
+      area.files.map((spec) => [spec.place, area.title] as const),
+    ),
   );
-  const live = scoped.filter(
-    ({ repo, blob }) => repo.goneSince === null && blob !== null,
-  );
-  const retained = scoped.filter(({ repo }) => repo.goneSince !== null);
   const now = Date.now();
-  const overdue = live.filter(({ repo }) => sourceIsOverdue(repo, now)).length;
-  const eligible = live.filter(
-    ({ repo }) =>
-      !filters.freshness ||
-      sourceIsOverdue(repo, now) === (filters.freshness === "overdue"),
+  const words = wordsIn(search);
+  const [accepted, repoTexts] = await Promise.all([
+    openTexts(
+      shelf,
+      all.map((file) => ({ ...file, blob: file.approvedBlob })),
+      "approved",
+    ),
+    openTexts(
+      shelf,
+      waiting.map((item) => item.spec),
+      "repo",
+    ),
+  ]);
+  const acceptedByPlace = new Map(
+    [...accepted].map(([file, text]) => [file.place, text]),
   );
-  const words = wordsIn(filters.words);
-  const texts = await openTexts(shelf, eligible, "repo");
+  const byPlace = new Map(all.map((file) => [file.place, file]));
+  function matches(
+    spec: Listed | undefined,
+    state: string,
+    title = spec?.title ?? "",
+    place = spec?.place,
+  ) {
+    return filters.every(({ field, value, exclude }) => {
+      switch (field) {
+        case "find":
+          return true;
+        case "repo":
+          return (place?.split("/")[0] === value) !== exclude;
+        case "area":
+          return (areaOf.get(place ?? "") === value) !== exclude;
+        case "title":
+          return title.toLowerCase().includes(value.toLowerCase()) !== exclude;
+        case "source":
+          return (
+            (!!spec &&
+              !spec.repo.goneSince &&
+              sourceIsOverdue(spec.repo, now) === (value === "overdue")) !==
+            exclude
+          );
+        case "status":
+          return (
+            (value === "waiting" ? state !== "accepted" : state === value) !==
+            exclude
+          );
+      }
+      return false;
+    });
+  }
+  const live = [...accepted.keys()].filter(
+    (file) =>
+      file.approvedBlob !== null &&
+      !file.repo.goneSince &&
+      matches(file, "accepted"),
+  );
+  const retained = [...accepted.keys()].filter(
+    (file) => file.repo.goneSince && matches(file, "accepted"),
+  );
+  const texts = new Map(accepted);
   const hits = new Map(
-    findInFiles(eligible, texts, words).map((hit) => [hit.file, hit]),
+    findInFiles(live, texts, words).map((hit) => [hit.file, hit]),
   );
-  const shown = filters.words
-    ? eligible.filter((file) => hits.has(file))
-    : eligible;
-  const choices = [
-    ...new Map(all.map(({ repo }) => [repo.repoId, repo])).values(),
-  ]
-    .map(({ repoId, name }) => ({ id: String(repoId), name }))
-    .sort((a, b) => a.name.localeCompare(b.name, "en"));
-  const chosen = choices.find(({ id }) => id === String(filters.repoId));
+  const shown = search ? live.filter((file) => hits.has(file)) : live;
+  const changes = waiting.filter(
+    ({ spec }) =>
+      matches(spec, spec.mark ?? "changed") &&
+      (!search ||
+        findInFiles([spec], repoTexts, words).length ||
+        findInFiles(
+          [spec],
+          new Map([[spec, acceptedByPlace.get(spec.place)]]),
+          words,
+        ).length),
+  );
+  const proposed = suggestions.filter((each) => {
+    const place = specOf(each);
+    const spec = byPlace.get(place ?? "");
+    const shown = each.isUnreadable ? undefined : each.shown;
+    const details = shown?.details as SuggestionDetails | undefined;
+    return (
+      matches(spec, "proposal", spec?.title ?? shown?.title, place) &&
+      (!search ||
+        details?.suggestions.some(
+          ({ after }) =>
+            findIn(after, words, shown?.title ?? "").length > 0 ||
+            findIn(details.before, words, shown?.title ?? "").length > 0,
+        ))
+    );
+  });
+  const overdue = live.filter(({ repo }) => sourceIsOverdue(repo, now)).length;
+  const choices = Object.fromEntries(
+    all.map(({ repo }) => [String(repo.repoId), repo.name]),
+  );
   const synced = live
     .flatMap(({ repo }) => (repo.readAt && !repo.problem ? [repo.readAt] : []))
     .sort((a, b) => Number(b) - Number(a))[0];
-  const onMain = live.every(({ repo }) => repo.branch === "main");
-  return (
-    <div className={styles.home}>
-      <header className={styles.intro}>
-        <div>
-          {(chosen || choices.length === 1) && (
-            <p className={styles.repoName}>
-              <Icon name="branch" size={14} />{" "}
-              {chosen?.name ?? choices[0]?.name}
-            </p>
-          )}
-          <h1 className="ls-h1">
-            {onMain ? "Specs on main" : "Specs on GitHub"}
-          </h1>
-          <p>Specs live beside the code in GitHub.</p>
-        </div>
-        {all.length > 0 && <SearchSpecs filters={filters} />}
-      </header>
-      <Problems repos={repos} />
-      {!first && (
-        <Suspense>
-          <LookAgain userId={userId} />
-        </Suspense>
-      )}
-      {all.length > 0 && (
-        <div className={styles.freshness}>
-          <div className={styles.explained}>
-            <Icon name="branch" size={14} />
-            <p>
-              Checked against{" "}
-              {onMain ? (
-                <>
-                  GitHub <code>main</code>
-                </>
-              ) : (
-                "the default branch on GitHub"
-              )}{" "}
-              in the last 24h.
-              <span className={styles.overdueNote}>
-                {" "}
-                Overdue if the check is older or couldn't finish.
-              </span>
-              {synced && (
-                <span className={styles.lastSync}>
-                  {" "}
-                  · Latest check <DateLabel date={synced} />
-                </span>
-              )}
-            </p>
-          </div>
-          <IndexFilters
-            filters={filters}
-            repos={choices}
-            tabs={[
-              { id: "all", label: "All", count: live.length },
-              { id: "checked", label: "Checked", count: live.length - overdue },
-              { id: "overdue", label: "Overdue", count: overdue },
-            ]}
-          />
-        </div>
-      )}
-      <DecisionQueue waiting={waiting} suggestions={suggestions} all={all} />
-      {all.length === 0 ? (
-        <Nothing userId={userId} repos={repos} problem={first?.problem} />
-      ) : (
+
+  const views = (
+    <SpecViews
+      key={query}
+      query={query}
+      counts={{
+        accepted: shown.length + (!search ? retained.length : 0),
+        changes: changes.length + proposed.length,
+      }}
+      check={
+        synced && (
+          <span>
+            Checked <DateLabel date={synced} />
+            {overdue > 0 && ` · ${overdue} overdue`}
+          </span>
+        )
+      }
+      changes={
+        <DecisionQueue
+          waiting={changes}
+          suggestions={proposed}
+          all={all}
+          areas={areaOf}
+          accepted={acceptedByPlace}
+          repoTexts={repoTexts}
+          filtered={filters.length > 0}
+        />
+      }
+      accepted={
         <>
           <SpecIndex
-            title={onMain ? "Main branch" : "Default branches"}
+            title="Accepted specs"
             specs={shown}
             texts={texts}
-            proposals={proposals}
             now={now}
             hits={hits}
             words={words}
           />
-          {!filters.words && !filters.freshness && retained.length > 0 && (
+          {!search && retained.length > 0 && (
             <SpecIndex
               title="Saved copies"
               specs={retained}
               texts={texts}
-              proposals={proposals}
               now={now}
               hits={hits}
               words={words}
             />
           )}
         </>
+      }
+    />
+  );
+  if (resultsOnly) return views;
+  return (
+    <div className={styles.home} data-search-layout>
+      <Problems repos={repos} />
+      {!first && (
+        <Suspense>
+          <LookAgain userId={userId} />
+        </Suspense>
+      )}
+      {all.length === 0 && suggestions.length === 0 ? (
+        <Nothing userId={userId} repos={repos} problem={first?.problem} />
+      ) : (
+        <SearchSpecs
+          query={query}
+          repos={choices}
+          areas={areas.map((area) => area.title)}
+          count={shown.length}
+          lookup={searchResults}
+        >
+          {views}
+        </SearchSpecs>
       )}
     </div>
   );

@@ -1,6 +1,5 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { Pool } from "pg";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { useClock } from "../../../tests/fake-clock";
 import { CHANCE } from "../chance";
@@ -131,10 +130,11 @@ async function open(
   }
 }
 
-async function pathOf({ path }: PagePlan, database: Pool) {
+async function pathOf({ path, resolve }: PagePlan, sample: Sample) {
+  if (resolve) return resolve(sample);
   if (typeof path === "string") return path;
   // A version from before a table has no page about what's in it.
-  return path(database).catch(() => undefined);
+  return path(sample.database).catch(() => undefined);
 }
 
 function newContext(browser: Browser, { app, cookies, clock }: Sample) {
@@ -185,7 +185,7 @@ export async function takePictures(
     { plan, size }: { plan: PagePlan; size: Size },
   ): Promise<Shot> {
     const { name, isNotFound } = plan;
-    const path = await pathOf(plan, sample.database);
+    const path = await pathOf(plan, sample);
     if (!path) return { name, size, missing: NO_PAGE };
     const missing = await open(page, sample.app + path, size, isNotFound);
     if (missing) return { name, size, missing };

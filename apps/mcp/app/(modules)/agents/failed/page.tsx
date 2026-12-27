@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { requireOwner } from "../../../../auth/clerk";
 import { listRefusals } from "../../../../db/agents";
-import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { Refused } from "../refused";
+import { AgentWorkspace } from "../sections";
 
 export const metadata = { title: "Failed sign-in" };
 
@@ -22,11 +22,11 @@ export default async function FailedSignIn({
     <>
       <PageHeader
         title="Failed sign-in"
-        parents={[{ label: "Agents", href: "/agents" }]}
+        parents={[{ label: "Agents", href: "/agents", icon: "bot" }]}
       />
-      <Page>
+      <AgentWorkspace>
         <Refused refusal={refusal} />
-      </Page>
+      </AgentWorkspace>
     </>
   );
 }

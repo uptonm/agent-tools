@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  Badge,
-  Button,
-  Card,
-  Icon,
-  InlineCode,
-  SearchField,
-  TextLink,
-} from "@agent-tools/design-kit";
+import { Badge, Card, Icon, SearchField } from "@agent-tools/design-kit";
 import type {
   ApiToolAccess,
   Column,
@@ -19,9 +11,11 @@ import type {
   Setting,
 } from "@agent-tools/internal";
 import {
-  type MouseEvent,
+  Fragment,
   type ReactNode,
+  useDeferredValue,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -34,7 +28,8 @@ import {
 import { useIsPhone } from "../../../design/use-is-phone";
 import { GROUPS } from "../../../services/groups";
 import { ServiceTile } from "../../../services/service-tile";
-import { customIn, isCustomTool, isOff, isPendingApiTool } from "./differences";
+import { AccessMeter } from "./access-summary";
+import { customIn, isCustomTool, isPendingApiTool } from "./differences";
 import styles from "./permission-rows.module.css";
 import {
   COLUMNS,
@@ -47,6 +42,7 @@ import {
 export interface ToolItem {
   readonly name: string;
   readonly startsOff?: true | undefined;
+  readonly groupLabel?: string | undefined;
   readonly fromApi?: ApiToolAccess | undefined;
   readonly mostIs?: "ask" | undefined;
   /** Its name as a person says it. */
@@ -75,7 +71,7 @@ export interface PermissionItem extends Pick<Part, "id" | "label"> {
 }
 
 /** How a page sets something: at once, or together with the rest of a form. */
-export interface Controls {
+export type Controls = {
   /** Off, Ask and Allow. */
   readonly switchFor: (what: {
     place: Place;
@@ -83,28 +79,33 @@ export interface Controls {
     chosen: Setting;
     mostIs?: "ask" | undefined;
   }) => ReactNode;
-  readonly enableNew: (
-    tools: readonly { tool: string; setting: Setting }[],
-  ) => ReactNode;
-  readonly resetApi?: (tool: string) => ReactNode;
-  /** A button that sets all of these tools. Without a setting, they follow their column again. */
-  readonly buttonFor: (what: {
-    tools: readonly string[];
-    setting?: Setting;
-    label: string;
-  }) => ReactNode;
+} & (
+  | { readonly resetTool: (tool: string, api: boolean) => ReactNode }
+  | {
+      readonly enableNew: (
+        tools: readonly { tool: string; setting: Setting }[],
+      ) => ReactNode;
+      /** A button that sets all of these tools. Without a setting, they follow their column again. */
+      readonly buttonFor: (what: {
+        tools: readonly string[];
+        setting?: Setting;
+        label: string;
+      }) => ReactNode;
+    }
+);
+
+export interface RosterTools {
+  open?: boolean | undefined;
+  toggle?: (() => void) | undefined;
+  results?: readonly ToolItem[] | undefined;
 }
 
-interface RosterTools {
-  results?: readonly ToolItem[] | undefined;
-  groupSettings?: string | undefined;
-  catalogPage: number;
+interface SavedTools extends RosterTools {
+  hasGlobalSearch: boolean;
 }
 
 /** With more tools than this, a list has a field to find one. */
 const MANY = 12;
-const LARGE_CATALOG = 1_000;
-const TOOLS_PER_COLUMN_PAGE = 40;
 
 /** What each setting means. */
 export const Legend = () => (
@@ -168,22 +169,14 @@ export const PermissionRows = ({
 }) => (
   <Card flush>
     <PermissionList roster={roster === true}>
-      {[
-        ...(roster ? [[undefined, undefined]] : []),
-        [OWN_GROUP, "Agent Tools"],
-        ...Object.entries(GROUPS),
-      ]
+      {[[OWN_GROUP, "Agent Tools"], ...Object.entries(GROUPS)]
         .map(([group, title]) => ({
           title,
-          members: items.filter((item) =>
-            roster && item.isAvailable === true
-              ? group === undefined
-              : item.group === group,
-          ),
+          members: items.filter((item) => item.group === group),
         }))
         .filter(({ members }) => members.length > 0)
         .map(({ title, members }) => (
-          <PermissionGroup key={title ?? "connected"} title={title}>
+          <PermissionGroup key={title} title={title}>
             {members.map(rowFor)}
           </PermissionGroup>
         ))}
@@ -201,6 +194,7 @@ export function PermissionRow({
   changed,
   startsOpen = false,
   chosen,
+  hrefToOpen,
   roster,
 }: {
   item: PermissionItem;
@@ -216,99 +210,41 @@ export function PermissionRow({
   startsOpen?: boolean;
   /** The tool that a link leads to, in a row that starts open. */
   chosen?: string | undefined;
-  roster?: RosterTools & {
-    open: boolean;
-    toggle: () => void;
-    posture: ReactNode;
-    /** The same disclosure works as a link when scripts are unavailable. */
-    href: string;
-  };
+  /** Where the row is open from the start, for a browser without scripts. */
+  hrefToOpen?: string;
+  roster?: SavedTools;
 }) {
   const { id, service, icon, label, notes, tools } = item;
   const listId = useId();
   const [localOpen, setLocalOpen] = useState(startsOpen);
   const isOpen = roster?.open ?? localOpen;
-  const toggle = roster?.toggle ?? (() => setLocalOpen(!isOpen));
+  // An accordion can remove thousands of rows above the clicked header.
+  // Only restore the header after an explicit open, never during search.
+  const link = useRef<HTMLAnchorElement>(null);
+  const opening = useRef(false);
+  const toggle = () => {
+    opening.current = !isOpen;
+    if (roster?.toggle) roster.toggle();
+    else setLocalOpen(!isOpen);
+  };
+  useLayoutEffect(() => {
+    if (isOpen && opening.current)
+      link.current?.scrollIntoView({ block: "nearest" });
+    opening.current = false;
+  }, [isOpen]);
   const columns = permissions.columns.get(id) ?? OFF;
   const defaultTools = tools.filter((tool) => !tool.fromApi);
   const { custom, stillOn } = customIn(
     { ...item, tools: defaultTools },
     permissions,
   );
-  const apiCustom = tools.filter(
-    (tool) => tool.fromApi && isCustomTool(tool, permissions),
-  );
-  const apiPending = tools.filter((tool) =>
-    isPendingApiTool(tool, permissions),
-  );
-  const apiStillOn = tools.filter(
-    (tool) =>
-      tool.fromApi &&
-      columns[tool.column] === "off" &&
-      settingOf(permissions, id, tool.column, tool) !== "off",
-  ).length;
-  const others = custom.length - stillOn.length + apiCustom.length;
+  const others = custom.length - stillOn.length;
   const shown = columnsWith(defaultTools);
   const newTools = defaultTools.filter(
     ({ name, startsOff }) => startsOff && !permissions.tools.has(name),
   );
   const about = [...(whyNew ? [whyNew] : []), ...notes].join(". ");
-  const arrow = {
-    className: `ls-reset ${styles.arrow}`,
-    "aria-expanded": isOpen,
-    "aria-controls": listId,
-    "aria-label": item.apiUnavailable
-      ? `The available tools of ${label}`
-      : `The ${tools.length} tools of ${label}`,
-    children: <Icon name="chevron-down" size={16} />,
-  };
-  const summary = (
-    <>
-      {lead ?? (
-        <ServiceTile
-          service={service}
-          icon={icon}
-          part={roster ? id : undefined}
-          size={24}
-        />
-      )}
-      <div className={styles.about}>
-        <div className={styles.name}>
-          {title ?? label}
-          {whyNew && <Badge tone="info">New</Badge>}
-        </div>
-        {item.apiUnavailable && (
-          <Badge tone="warning">API tools could not load</Badge>
-        )}
-        {apiPending.length > 0 && (
-          <Badge tone="warning">
-            {apiPending.length} new API{" "}
-            {apiPending.length === 1 ? "tool" : "tools"}, off
-          </Badge>
-        )}
-        {apiStillOn > 0 && (
-          <Badge tone="warning">
-            {apiStillOn} API {apiStillOn === 1 ? "tool" : "tools"} still on
-          </Badge>
-        )}
-        {newTools.length > 0 && (
-          <Badge tone="warning">{newTools.length} new, off</Badge>
-        )}
-        {stillOn.length > 0 && (
-          <Badge tone="warning">{`${stillOn.length} still on`}</Badge>
-        )}
-        {others > 0 && (
-          <span className={styles.custom}>{`${others} custom`}</span>
-        )}
-        {(changed || about) && (
-          <span className={styles.note}>
-            {changed && <b>{changed}</b>} {about}
-          </span>
-        )}
-      </div>
-    </>
-  );
-  const switches = (
+  const switches = !roster && (
     <div className={styles.switches}>
       {/* One without a switch keeps its place, so the others stay below their name. */}
       {COLUMNS.map((each) => (
@@ -316,13 +252,6 @@ export function PermissionRow({
           key={each.column}
           className={`${styles.switch} ${styles[each.column]}`}
         >
-          {roster && shown.includes(each) && (
-            <span className={styles.note}>
-              {item.apiVersion || item.apiUnavailable
-                ? `Default ${each.label.toLowerCase()}`
-                : each.label}
-            </span>
-          )}
           {shown.includes(each) &&
             controls.switchFor({
               place: { part: id, column: each.column },
@@ -333,49 +262,122 @@ export function PermissionRow({
       ))}
     </div>
   );
+  const visibleCount = (roster?.results ?? tools).length;
+  const arrow = {
+    className: `ls-reset ${styles.arrow}`,
+    "aria-expanded": isOpen,
+    "aria-controls": listId,
+    "aria-describedby":
+      [title && `${listId}-agent`, roster && `${listId}-counts`]
+        .filter(Boolean)
+        .join(" ") || undefined,
+    "aria-label": item.apiUnavailable
+      ? `The available tools of ${label}`
+      : `The ${visibleCount} ${visibleCount === 1 ? "tool" : "tools"} of ${label}`,
+    children: (
+      <Icon name={roster ? "chevron-right" : "chevron-down"} size={16} />
+    ),
+  };
   return (
-    <div
-      className={`${!item.apiUnavailable && isOff(item, permissions) ? styles.off : ""} ${isOpen ? styles.open : ""}`}
-      data-permission-part={id}
-    >
-      {roster ? (
-        <a
-          href={roster.href}
-          className={styles.serviceRow}
-          aria-expanded={isOpen}
-          aria-controls={isOpen ? listId : undefined}
-          aria-label={item.apiUnavailable ? arrow["aria-label"] : undefined}
-          onClick={(event) => {
-            if (
-              event.metaKey ||
-              event.ctrlKey ||
-              event.shiftKey ||
-              event.altKey
-            )
-              return;
-            event.preventDefault();
-            const row = event.currentTarget;
-            toggle();
-            requestAnimationFrame(() =>
-              row.scrollIntoView({ block: "nearest" }),
-            );
-          }}
-        >
-          <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} />
-          {summary}
-          {roster.posture}
-        </a>
-      ) : (
-        <div className={styles.line}>
-          {summary}
-          {switches}
-          <button {...arrow} type="button" onClick={toggle} />
+    <div className={isOpen ? styles.open : undefined} data-permission-part={id}>
+      <div className={`${styles.line} ${roster ? styles.rosterLine : ""}`}>
+        {lead ?? (
+          <ServiceTile
+            service={service}
+            icon={icon}
+            part={roster ? id : undefined}
+            size={24}
+          />
+        )}
+        <div className={styles.about}>
+          <div className={styles.name}>
+            <span id={title ? `${listId}-agent` : undefined}>
+              {title ?? label}
+            </span>
+            {!roster && whyNew && <Badge tone="info">New</Badge>}
+          </div>
+          {roster?.hasGlobalSearch && (
+            <span aria-hidden="true" className={styles.note}>
+              {visibleCount.toLocaleString("en")}{" "}
+              {visibleCount === 1 ? "tool" : "tools"}
+            </span>
+          )}
+          {!roster && newTools.length > 0 && (
+            <Badge tone="warning">{newTools.length} new, off</Badge>
+          )}
+          {item.apiUnavailable && (
+            <Badge tone="warning">API tools could not load</Badge>
+          )}
+          {!roster && stillOn.length > 0 && (
+            <Badge tone="warning">{`${stillOn.length} still on`}</Badge>
+          )}
+          {!roster && others > 0 && (
+            <span className={styles.custom}>{`${others} custom`}</span>
+          )}
+          {(changed || about) && !roster && (
+            <span className={styles.note}>
+              {changed && <b>{changed}</b>} {about}
+            </span>
+          )}
         </div>
-      )}
+        {roster ? (
+          <AccessMeter
+            descriptionId={`${listId}-counts`}
+            item={item}
+            tools={roster.results}
+            permissions={permissions}
+          />
+        ) : (
+          switches
+        )}
+        {hrefToOpen ? (
+          // A link, so that it also opens without scripts.
+          <a
+            {...arrow}
+            ref={link}
+            href={hrefToOpen}
+            onKeyDown={(event) => {
+              if (
+                event.key !== " " ||
+                event.repeat ||
+                event.altKey ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey
+              )
+                return;
+              event.preventDefault();
+              toggle();
+            }}
+            onClick={(event) => {
+              if (
+                event.altKey ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey
+              )
+                return;
+              event.preventDefault();
+              toggle();
+            }}
+          />
+        ) : (
+          <button {...arrow} type="button" onClick={toggle} />
+        )}
+      </div>
       {isOpen && (
-        <div id={listId} className={roster ? styles.serviceTools : undefined}>
-          {roster && !roster.results && switches}
-          {!roster?.results &&
+        <div id={listId} className={roster ? styles.editor : undefined}>
+          {roster && !roster.results && (
+            <>
+              {whyNew && <span className={styles.a11y}>{whyNew}</span>}
+              <span className={styles.a11y}>Changes save immediately.</span>
+            </>
+          )}
+          {roster?.results && (
+            <p className={styles.hint}>Changes save immediately.</p>
+          )}
+          {!roster &&
+            "enableNew" in controls &&
             newTools.length > 0 &&
             controls.enableNew(
               newTools.map(({ name, column }) => ({
@@ -410,52 +412,20 @@ function Tools({
   controls: Controls;
   /** The tool that a link leads to. */
   chosen?: string | undefined;
-  roster?: RosterTools | undefined;
+  roster?: SavedTools | undefined;
   defaultTools: readonly ToolItem[];
   custom: readonly string[];
   stillOn: readonly string[];
 }) {
   const { id, label, tools } = item;
   const [wanted, setWanted] = useState("");
-  const isPhone = useIsPhone();
-  const words = wanted.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const deferred = useDeferredValue(wanted);
+  const words = deferred.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found =
     roster?.results ??
     (words.length
       ? tools.filter((tool) => toolMatches(item, tool, words))
       : tools);
-  const columns = COLUMNS.map((column) => ({
-    ...column,
-    members: found.filter((tool) => tool.column === column.column),
-  }));
-  const pageSize =
-    roster && !roster.results && tools.length > LARGE_CATALOG
-      ? TOOLS_PER_COLUMN_PAGE
-      : Math.max(1, found.length);
-  const pageCount = Math.max(
-    1,
-    ...columns.map(({ members }) => Math.ceil(members.length / pageSize)),
-  );
-  const chosenIndex = columns.reduce(
-    (index, { members }) =>
-      Math.max(
-        index,
-        members.findIndex(({ name }) => name === chosen),
-      ),
-    -1,
-  );
-  const [catalogPage, setCatalogPage] = useState(
-    chosenIndex >= 0
-      ? Math.floor(chosenIndex / pageSize) + 1
-      : (roster?.catalogPage ?? 1),
-  );
-  const page = Number.isSafeInteger(catalogPage)
-    ? Math.min(pageCount, Math.max(1, catalogPage))
-    : 1;
-  const pageStart = (page - 1) * pageSize;
-  const list = useRef<HTMLDivElement>(null);
-  const catalogHref = (next: number) =>
-    `?open=${encodeURIComponent(id)}&page=${next}`;
   const isSet = (column: Column, ...settings: Setting[]) =>
     defaultTools.some(
       (tool) =>
@@ -470,35 +440,34 @@ function Tools({
         (!tool.startsOff || permissions.tools.has(tool.name)) &&
         settingOf(permissions, id, "reads", tool) !== "allow",
     );
-  const showSearch = !roster && tools.length > MANY;
+  const showSearch =
+    !roster?.hasGlobalSearch && !roster?.results && tools.length > MANY;
   const showDefaults = !roster?.results;
+  const preset = !roster && "buttonFor" in controls;
   return (
-    <div className={styles.tools} ref={list}>
+    <div className={styles.tools}>
+      {roster && showDefaults && item.notes.length > 0 && (
+        <span className={styles.a11y}>{item.notes.join(". ")}</span>
+      )}
       {showDefaults && isKeptOut && (
         <p className={styles.hint}>
           It only hears whether a write worked, and nothing else about it,
           because not every read is on Allow.
         </p>
       )}
-      {showDefaults &&
-        (showSearch ||
-          custom.length > 1 ||
-          stillOn.length > 0 ||
-          roster?.groupSettings) && (
-          <div className={styles.bar}>
-            {showSearch && (
-              <SearchField
-                value={wanted}
-                onChange={setWanted}
-                placeholder={`Find one of ${tools.length} tools`}
-              />
-            )}
-            {roster?.groupSettings && (
-              <TextLink href={roster.groupSettings}>
-                API group settings
-              </TextLink>
-            )}
-            {stillOn.length > 0
+      {(showSearch ||
+        (preset && (custom.length > 1 || stillOn.length > 0))) && (
+        <div className={styles.bar}>
+          {showSearch && (
+            <SearchField
+              value={wanted}
+              aria-label={`Search ${label} tools`}
+              onChange={setWanted}
+              placeholder={`Find one of ${tools.length} tools`}
+            />
+          )}
+          {preset &&
+            (stillOn.length > 0
               ? controls.buttonFor({
                   tools: stillOn,
                   setting: "off",
@@ -507,86 +476,107 @@ function Tools({
               : custom.length > 1 &&
                 controls.buttonFor({
                   tools: custom,
-                  label: roster?.groupSettings
-                    ? "Reset column overrides"
-                    : "Reset all",
-                })}
-          </div>
-        )}
+                  label:
+                    item.apiVersion !== undefined
+                      ? "Reset column overrides"
+                      : "Reset all",
+                }))}
+        </div>
+      )}
       {found.length === 0 && (
         <p className={styles.nothing}>No tool of {label} is called that.</p>
       )}
-      {pageCount > 1 && (
-        <nav className={styles.catalogPages} aria-label={`${label} tool pages`}>
-          <span role="status">
-            Page {page} of {pageCount}
-          </span>
-          {[
-            { step: -1, text: "Previous" },
-            { step: 1, text: "Next" },
-          ].map(({ step, text }) => {
-            const next = page + step;
-            const available = next >= 1 && next <= pageCount;
-            return (
-              <Button
-                key={step}
-                variant="secondary"
-                size={isPhone ? "touch" : "sm"}
-                disabled={!available}
-                href={available ? catalogHref(next) : undefined}
-                onClick={(event: MouseEvent) => {
-                  if (
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey
-                  )
-                    return;
-                  event.preventDefault();
-                  setCatalogPage(next);
-                  list.current?.scrollIntoView({ block: "start" });
-                }}
-              >
-                {text}
-              </Button>
-            );
-          })}
-        </nav>
-      )}
-      <div className={styles.columns}>
-        {columns.map(({ column, label: title, members }) => {
-          if (members.length === 0) return null;
-          // On a phone they're above the writes, and those are what somebody looks for.
-          const isInTheWay =
-            !roster &&
-            column === "reads" &&
-            isPhone &&
-            members.length > MANY &&
-            words.length === 0 &&
-            !members.some(({ name }) => name === chosen);
-          return (
-            <ToolsOfColumn
-              key={`${column} ${isInTheWay}`}
-              title={title}
-              many={members.length}
-              column={column}
-              isFolded={isInTheWay}
-            >
-              {members.slice(pageStart, pageStart + pageSize).map((tool) => (
-                <ToolRow
-                  key={tool.name}
-                  {...{ tool, controls }}
-                  setting={settingOf(permissions, id, column, tool)}
-                  isCustom={isCustomTool(tool, permissions)}
-                  isPending={isPendingApiTool(tool, permissions)}
-                  isChosen={tool.name === chosen}
-                  showName={Boolean(roster)}
-                />
-              ))}
-            </ToolsOfColumn>
-          );
-        })}
-      </div>
+      <ToolColumns
+        {...{ item, controls, permissions, chosen }}
+        tools={found}
+        saved={Boolean(roster)}
+        searching={words.length > 0}
+      />
+    </div>
+  );
+}
+
+function ToolColumns({
+  item,
+  tools,
+  controls,
+  permissions,
+  chosen,
+  saved,
+  searching,
+}: {
+  item: PermissionItem;
+  tools: readonly ToolItem[];
+  controls: Controls;
+  permissions: Permissions;
+  chosen?: string | undefined;
+  saved: boolean;
+  searching: boolean;
+}) {
+  const isPhone = useIsPhone();
+  const categoryId = useId();
+  return (
+    <div className={styles.columns}>
+      {COLUMNS.map(({ column, label }) => {
+        const members = tools.filter((tool) => tool.column === column);
+        if (!members.length) return null;
+        const fold =
+          !saved &&
+          column === "reads" &&
+          isPhone &&
+          members.length > MANY &&
+          !searching &&
+          !members.some(({ name }) => name === chosen);
+        return (
+          <ToolsOfColumn
+            key={`${column} ${fold}`}
+            title={label}
+            many={members.length}
+            column={column}
+            isFolded={fold}
+          >
+            {[
+              ...Map.groupBy(members, (tool) =>
+                saved ? tool.fromApi?.group : undefined,
+              ),
+            ].map(([group, categoryTools]) => {
+              const descriptionId = `${categoryId}-${column}-${group}`;
+              return (
+                <Fragment key={group ?? "standard"}>
+                  {group && (
+                    <h5
+                      className={styles.category}
+                      data-tool-category={group}
+                      aria-describedby={descriptionId}
+                    >
+                      <span>
+                        {categoryTools[0]?.groupLabel?.split(": ")[0] ?? group}
+                      </span>
+                      <AccessMeter
+                        descriptionId={descriptionId}
+                        item={item}
+                        tools={categoryTools}
+                        permissions={permissions}
+                      />
+                    </h5>
+                  )}
+                  {categoryTools.map((tool) => (
+                    <ToolRow
+                      key={tool.name}
+                      {...{ tool, controls }}
+                      setting={settingOf(permissions, item.id, column, tool)}
+                      isCustom={isCustomTool(tool, permissions)}
+                      isPending={isPendingApiTool(tool, permissions)}
+                      isChosen={tool.name === chosen}
+                      showName={saved}
+                    />
+                  ))}
+                </Fragment>
+              );
+            })}
+          </ToolsOfColumn>
+        );
+      })}
     </div>
   );
 }
@@ -634,13 +624,13 @@ function ToolsOfColumn({
 }
 
 const ToolRow = ({
-  tool: { name, title, careful, mostIs, fromApi },
+  tool: { name, title, careful, mostIs, fromApi, startsOff },
   setting,
   isCustom,
   isChosen,
   isPending,
   showName,
-  controls: { switchFor, buttonFor, resetApi },
+  controls,
 }: {
   tool: ToolItem;
   setting: Setting;
@@ -658,23 +648,40 @@ const ToolRow = ({
   >
     <div className={styles.about}>
       <span>{title}</span>
-      {showName && <InlineCode>{name}</InlineCode>}
-      {careful && <span className={styles.careful}>{careful}</span>}
-      {isPending && <Badge tone="warning">New, off</Badge>}
-      {isCustom && (
-        <span className={styles.custom}>
-          Custom{" "}
-          {fromApi
-            ? resetApi?.(name)
-            : buttonFor({ tools: [name], label: "Reset" })}
+      {careful && (
+        <span className={showName ? styles.a11y : styles.careful}>
+          {careful}
+        </span>
+      )}
+      {!showName && isPending && <Badge tone="warning">New, off</Badge>}
+      {showName && (isPending || isCustom || mostIs || startsOff) && (
+        <span className={styles.a11y}>
+          {isPending
+            ? "New, off"
+            : isCustom
+              ? "Custom"
+              : startsOff
+                ? "Starts off"
+                : ""}
+          {mostIs === "ask" && " Ask at most"}
         </span>
       )}
     </div>
-    {switchFor({
-      place: { tool: name, ...(fromApi && { since: fromApi.since }) },
-      label: title,
-      chosen: setting,
-      mostIs,
-    })}
+    <div className={showName ? styles.choices : styles.presetChoices}>
+      {isCustom && (
+        <span className={styles.custom}>
+          {!showName && "Custom "}
+          {"resetTool" in controls
+            ? controls.resetTool(name, Boolean(fromApi))
+            : controls.buttonFor({ tools: [name], label: "Reset" })}
+        </span>
+      )}
+      {controls.switchFor({
+        place: { tool: name, ...(fromApi && { since: fromApi.since }) },
+        label: title,
+        chosen: setting,
+        mostIs,
+      })}
+    </div>
   </div>
 );

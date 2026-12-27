@@ -1,5 +1,6 @@
 :global(.ls-page.wide):has(> .reader) {
-  max-width: 1200px;
+  max-width: 860px;
+  margin-inline: auto;
   padding-block-start: var(--space-16);
 }
 
@@ -40,9 +41,7 @@
 .reader header h1 {
   margin-block: 0 var(--space-8);
   color: var(--text-strong);
-  font-size: 36px;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
+  font: var(--text-title);
 }
 
 .reader .intro {
@@ -70,10 +69,8 @@
 .pending {
   gap: var(--space-12);
   padding: var(--space-8) var(--space-12);
-  background: var(--bg-panel);
-  border: var(--hairline) solid var(--border-panel);
+
   border-inline-start: 3px solid var(--warning);
-  border-radius: var(--radius-8);
 }
 
 .pending > svg {
@@ -98,7 +95,7 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 25%);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--space-24);
 }
@@ -109,10 +106,6 @@
 }
 
 .rail {
-  position: sticky;
-  top: calc(var(--bar) + var(--space-12));
-  max-height: calc(100dvh - var(--bar) - var(--space-24));
-  overflow-y: auto;
   font: var(--text-ui);
 }
 
@@ -225,7 +218,7 @@
   font: var(--text-caption);
 }
 
-@media (width < 1100px) {
+@media (width < 1200px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-12);
@@ -233,12 +226,6 @@
 
   .recent {
     display: none;
-  }
-
-  .rail {
-    position: static;
-    max-height: none;
-    overflow: visible;
   }
 
   .document [id],
@@ -252,11 +239,56 @@
     padding-inline: var(--space-10);
   }
 
-  .reader header h1 {
-    font: var(--text-title);
+  .reader {
+    gap: var(--space-8);
+  }
+  .metadata {
+    gap: var(--space-4) var(--space-8);
+    padding-block: var(--space-6);
+  }
+  .metadata > a {
+    flex-basis: 100%;
+  }
+  .history li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-4);
+  }
+  .history li > time {
+    grid-column: 1 / -1;
+  }
+  .codeControls :global(.ls-btn),
+  .pending :global(.ls-btn) {
+    min-height: var(--touch);
+  }
+  .related li > a {
+    padding-block: var(--space-8);
   }
 
   .pending {
     flex-wrap: wrap;
+  }
+}
+
+.source summary {
+  cursor: pointer;
+  font: var(--text-caption);
+  color: var(--text-muted);
+  padding-block: var(--space-8);
+}
+.source .metadata {
+  margin: 0;
+  border: 0;
+}
+@media (width <= 768px) {
+  .source summary {
+    line-height: var(--touch);
+    padding: 0;
+  }
+  .pending {
+    padding: var(--space-4) var(--space-8);
+    gap: var(--space-6);
+  }
+  .pending > svg {
+    display: none;
   }
 }

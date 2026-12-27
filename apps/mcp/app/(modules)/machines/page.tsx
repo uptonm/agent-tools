@@ -2,7 +2,6 @@ import {
   AppIconTile,
   Badge,
   Card,
-  CountBadge,
   Icon,
   InlineCode,
   ListRow,
@@ -15,7 +14,9 @@ import { PageHeader } from "../../../design/page-header";
 import { systemName } from "../../../server/system-name";
 import { ago } from "../../../server/time";
 import { Name } from "../../untrusted";
-import { Fleet } from "./fleet";
+import { SearchShortcut } from "../guided-search";
+import { MachineDirectory, type MachineEntry } from "./directory";
+import { fleetOf } from "./fleet";
 import fleet from "./fleet.module.css";
 import { InstallCommand } from "./install-command";
 import { badgeOf, KIND } from "./kind-words";
@@ -29,24 +30,46 @@ export default async function Machines() {
   const { machines, revoked } = await listOnMachines(userId);
   const workers = machines.flatMap(({ places }) => (places ? [places] : []));
   const signedIn = machines.filter(({ places }) => !places);
+  const { entries, summary } = await fleetOf({ machines: workers, userId });
+  const all: MachineEntry[] = [
+    ...entries,
+    ...signedIn.map((machine) => ({
+      name: machine.name,
+      system: systemName(machine.system),
+      status: badgeOf(machine.kind, machine.agents.length).label,
+      group: "Other signed-in machines",
+      type: "signedIn" as const,
+      row: <SignedIn key={machine.name} machine={machine} />,
+    })),
+    ...revoked.map(({ id, name, system, revokedAt }) => ({
+      name,
+      system: systemName(system),
+      status: "Revoked",
+      type: "revoked" as const,
+      group: "Revoked",
+      row: (
+        <ListRow
+          key={id}
+          lead={<AppIconTile name={name} icon="laptop" size={28} />}
+          title={<Name text={name} />}
+          subtitle={systemName(system)}
+          trail={<span className="ls-time">{revokedAt && ago(revokedAt)}</span>}
+        />
+      ),
+    })),
+  ];
   return (
     <>
-      <PageHeader title="Machines" />
+      <PageHeader title="Machines">
+        {all.length > 0 && <SearchShortcut noun="machine" />}
+      </PageHeader>
       <Page isWide>
-        <div className={fleet.board}>
-          <Fleet machines={workers} userId={userId} />
-          <div className={fleet.utilities}>
-            {signedIn.length > 0 && (
-              <details className={fleet.utility} open={workers.length === 0}>
-                <summary>
-                  Other signed-in machines{" "}
-                  <CountBadge count={signedIn.length} />
-                </summary>
-                <Card flush>
-                  {signedIn.map((machine) => (
-                    <SignedIn key={machine.name} machine={machine} />
-                  ))}
-                </Card>
+        <div data-flat-workspace data-search-layout className={fleet.board}>
+          <MachineDirectory
+            entries={all}
+            summary={summary}
+            glossary={
+              <>
                 <SectionHeader title="What the words mean" />
                 <dl className={styles.words}>
                   {Object.values(KIND).map(({ label, tone, means }) => (
@@ -58,47 +81,26 @@ export default async function Machines() {
                     </div>
                   ))}
                 </dl>
-              </details>
-            )}
-            <details className={fleet.utility} open={machines.length === 0}>
-              <summary>
-                <Icon name="plus" size={14} /> Add a machine
-              </summary>
-              <Card className={styles.add}>
-                <p>
-                  The command installs the CLI in{" "}
-                  <InlineCode>~/.local/bin</InlineCode>, on Linux or a Mac with
-                  Apple silicon. Then it prints a link: open it, check the code
-                  and press Connect. If the CLI is there already, run{" "}
-                  <InlineCode>agent-tools login</InlineCode>.
-                </p>
-                <InstallCommand minutes={INSTALL_CODE_MINUTES} />
-              </Card>
-            </details>
-            {revoked.length > 0 && (
-              <details className={fleet.utility}>
+              </>
+            }
+            add={
+              <details className={fleet.utility} open={machines.length === 0}>
                 <summary>
-                  <Icon name="history" size={14} /> Revoked{" "}
-                  <CountBadge count={revoked.length} />
+                  <Icon name="plus" size={14} /> Add a machine
                 </summary>
-                <Card flush>
-                  {revoked.map(({ id, name, system, revokedAt }) => (
-                    <ListRow
-                      key={id}
-                      lead={<AppIconTile name={name} icon="laptop" size={28} />}
-                      title={<Name text={name} />}
-                      subtitle={systemName(system)}
-                      trail={
-                        <span className="ls-time">
-                          {revokedAt && ago(revokedAt)}
-                        </span>
-                      }
-                    />
-                  ))}
+                <Card className={styles.add}>
+                  <p>
+                    The command installs the CLI in{" "}
+                    <InlineCode>~/.local/bin</InlineCode>, on Linux or a Mac
+                    with Apple silicon. Then it prints a link: open it, check
+                    the code and press Connect. If the CLI is there already, run{" "}
+                    <InlineCode>agent-tools login</InlineCode>.
+                  </p>
+                  <InstallCommand minutes={INSTALL_CODE_MINUTES} />
                 </Card>
               </details>
-            )}
-          </div>
+            }
+          />
         </div>
       </Page>
     </>

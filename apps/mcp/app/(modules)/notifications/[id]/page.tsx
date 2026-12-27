@@ -10,6 +10,7 @@ import {
   readNotification,
 } from "../../../../db/notifications";
 import { notificationDecisionState } from "../../../../decisions/look";
+import { SidePanel } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { pushKeys } from "../../../../notify/keys";
 import { quoted } from "../../../../notify/quoted";
@@ -200,30 +201,29 @@ export default async function NotificationDetail({
           </div>
           <SoundDecision deliveries={entry.deliveries} />
         </header>
-        <div className={styles.layout}>
-          <div className={styles.delivery}>
-            <section className={styles.message}>
-              <h2>Message sent</h2>
+        <div className={styles.delivery}>
+          <section className={styles.message}>
+            <h2>Message sent</h2>
+            {entry.title !== title && (
               <p>
                 <Name text={entry.title} isWhole />
               </p>
-              <Untrusted
-                whole
-                text={`${entry.from ? `${quoted(entry.from, 40)} ` : ""}${entry.text}`}
-              />
-            </section>
-            <DeliveryTrace entry={entry} zone={zone} />
-          </div>
-          <aside className={styles.rail} aria-label="Request and device state">
+            )}
+            <Untrusted
+              whole
+              text={`${entry.from ? `${quoted(entry.from, 40)} ` : ""}${entry.text}`}
+            />
+          </section>
+          <DeliveryTrace entry={entry} zone={zone} />
+        </div>
+        <SidePanel title="Details">
+          <div className={styles.rail}>
             <section>
               <h2>Source request</h2>
               {source ? (
                 <>
                   <p>
                     <Name text={requestOf(entry)} />
-                  </p>
-                  <p>
-                    <Name text={title} isWhole />
                   </p>
                   {answered && <p>Answered</p>}
                   {!answered && waiting && <p>Waiting for you</p>}
@@ -278,18 +278,27 @@ export default async function NotificationDetail({
                 </SettingsButton>
               )}
             </section>
-          </aside>
-        </div>
+          </div>
+        </SidePanel>
         {(nearby.newer || nearby.older) && (
           <nav className={styles.nearby} aria-label="Nearby notifications">
             {nearby.newer && (
-              <Button size="sm" href={`/notifications/${nearby.newer}`}>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="chevron-left"
+                href={`/notifications/${nearby.newer}`}
+              >
                 Newer entry
               </Button>
             )}
             {nearby.older && (
-              <Button size="sm" href={`/notifications/${nearby.older}`}>
-                Older entry
+              <Button
+                variant="ghost"
+                size="sm"
+                href={`/notifications/${nearby.older}`}
+              >
+                Older entry <Icon name="chevron-right" size={14} />
               </Button>
             )}
           </nav>

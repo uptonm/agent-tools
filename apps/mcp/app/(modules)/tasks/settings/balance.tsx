@@ -48,6 +48,7 @@ export function Balance({
   pool: PoolName;
   select: (pool: PoolName) => void;
 }) {
+  const [expanded, expand] = useState(false);
   const diagram = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const next = (tier: PoolName) =>
@@ -148,54 +149,65 @@ export function Balance({
               ))}
           </svg>
         )}
-        <ul className={styles.providers} aria-label="Providers">
-          {providers.map((provider) => {
-            const { usage } = provider;
-            const takes = routes.filter(
-              ({ pool }) => next(pool)?.provider.id === provider.id,
-            ).length;
-            return (
-              <li
-                key={provider.id}
-                data-provider={provider.id}
-                data-color={provider.color}
-                className={styles.provider}
-                style={{
-                  borderInlineStartColor: takes
-                    ? `var(--${provider.color})`
-                    : undefined,
-                }}
-              >
-                <div className={styles.providerHead}>
-                  <span>
-                    <ProviderMark provider={provider} />
-                    {provider.name}
-                  </span>
-                  {usage.status === "fresh" && <span>{usage.left}%</span>}
-                </div>
-                {usage.status === "fresh" && (
-                  <div
-                    aria-hidden="true"
-                    style={{ color: `var(--${provider.color})` }}
-                    className={styles.meter}
-                  >
-                    <ProgressBar value={usage.left} />
+        <div className={styles.capacity} data-expanded={expanded}>
+          <Button
+            variant="ghost"
+            aria-expanded={expanded}
+            onClick={() => expand(!expanded)}
+            iconEnd={expanded ? "chevron-down" : "chevron-right"}
+          >
+            Provider capacity
+          </Button>
+          <ul className={styles.providers} aria-label="Providers">
+            {providers.map((provider) => {
+              const { usage } = provider;
+              const takes = routes.filter(
+                ({ pool }) => next(pool)?.provider.id === provider.id,
+              ).length;
+              return (
+                <li
+                  key={provider.id}
+                  data-provider={provider.id}
+                  data-color={provider.color}
+                  className={styles.provider}
+                  style={{
+                    borderInlineStartColor: takes
+                      ? `var(--${provider.color})`
+                      : undefined,
+                  }}
+                >
+                  <div className={styles.providerHead}>
+                    <span>
+                      <ProviderMark provider={provider} />
+                      {provider.name}
+                    </span>
+                    {usage.status === "fresh" && <span>{usage.left}%</span>}
                   </div>
-                )}
-                <p className="ls-help">
-                  {usage.status === "fresh"
-                    ? usage.pace
-                    : usage.status === "stale"
-                      ? "Usage is out of date"
-                      : "Usage unavailable"}
-                  {takes > 0 && ` · ${takes} ${takes === 1 ? "tier" : "tiers"}`}
-                </p>
-              </li>
-            );
-          })}
-        </ul>
+                  {usage.status === "fresh" && (
+                    <div
+                      aria-hidden="true"
+                      style={{ color: `var(--${provider.color})` }}
+                      className={styles.meter}
+                    >
+                      <ProgressBar value={usage.left} />
+                    </div>
+                  )}
+                  <p className="ls-help">
+                    {usage.status === "fresh"
+                      ? usage.pace
+                      : usage.status === "stale"
+                        ? "Usage is out of date"
+                        : "Usage unavailable"}
+                    {takes > 0 &&
+                      ` · ${takes} ${takes === 1 ? "tier" : "tiers"}`}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </div>
-      <p className="ls-help">
+      <p className={`ls-help ${styles.capacityHelp}`} data-expanded={expanded}>
         Percent is room left. <TextLink href="/usage">See Usage</TextLink>
       </p>
       {reviewFrom && (

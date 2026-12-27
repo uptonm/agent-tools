@@ -1,77 +1,251 @@
-.segments {
-  display: inline-flex;
-  justify-self: start;
-  gap: var(--space-2);
-  max-width: 100%;
-  padding: var(--space-2);
-  border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-10);
-  background: var(--bg-panel);
-}
-
-.segment:global(.ls-btn),
 .shortcut:global(.ls-btn) {
   border-radius: var(--radius-8);
 }
 
-.segment:global(.ls-btn)[aria-current="page"] {
-  background: var(--bg-control-active);
-  color: var(--text-strong);
+.disclosure:global(.ls-btn) {
+  display: none;
 }
 
-.segment :global(.ls-count) {
-  border-radius: var(--radius-4);
+@media (width < 1200px) {
+  .disclosure:global(.ls-btn) {
+    display: flex;
+    width: 100%;
+    min-height: var(--touch);
+    justify-content: flex-start;
+    padding-inline: var(--space-4);
+    gap: var(--space-8);
+    font-weight: 600;
+  }
+
+  .waiting {
+    font: var(--text-caption);
+    color: var(--text-muted);
+  }
+
+  .nowBody[data-expanded="false"] {
+    display: none;
+  }
+
+  .nowBody {
+    padding: 0 var(--space-4);
+  }
 }
 
 .tools {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--space-6) var(--space-12);
   margin-bottom: var(--space-8);
 }
 
-.tools > search {
-  flex: 1 1 18ch;
-  min-width: 0;
-  max-width: 36ch;
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-8);
+  color: var(--text-muted);
+  border-radius: var(--radius-10);
+  border: var(--hairline) solid var(--border-strong);
+  background: var(--bg-panel);
+}
+
+.search:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: -1px;
 }
 
 .search :global(.ls-field-box) {
-  gap: var(--space-4);
+  flex: 1 1 18ch;
+  min-width: 0;
 }
 
-.search :global(.ls-btn) {
-  margin: 0;
+.search :global(.ls-field-box),
+.search :global(.ls-field-box):focus-within,
+.search :global(.ls-field-box) > input,
+.search :global(.ls-field-box) > input:focus {
+  padding: 0;
+  outline: none;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
   border-radius: var(--radius-8);
+  color: var(--text);
+  background: var(--bg-control-active);
+}
+
+.chip > :global(.ls-btn):first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: var(--control-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.prompt {
+  font: var(--text-caption);
+}
+
+.options {
+  position: absolute;
+  top: calc(100% + var(--space-4));
+  left: 0;
+  z-index: 4;
+  display: grid;
+  max-height: min(40vh, 320px);
+  width: min(100%, 360px);
+  padding: var(--space-4);
+  overflow-y: auto;
+  background: var(--bg-overlay);
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-10);
+  box-shadow: var(--shadow-popover);
+}
+
+.options :global(.ls-btn) {
+  justify-content: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  min-height: var(--control);
+}
+
+.options [aria-selected="true"] {
+  background: var(--bg-control-active);
 }
 
 .countsNote {
-  flex-basis: 100%;
-  margin: 0;
+  display: flex;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
   color: var(--text-muted);
   font: var(--text-caption);
 }
 
+.searchShortcut:global(.ls-btn) {
+  display: none;
+}
+
+.criteria,
+.filterActions {
+  display: contents;
+}
+
 @media (max-width: 768px) {
-  .segment:global(.ls-btn) {
-    min-height: calc(var(--touch) - var(--space-4));
-    gap: var(--space-4);
-    padding-inline: var(--space-6);
+  :global(.scroll):has(.tools) .searchShortcut:global(.ls-btn) {
+    display: inline-flex;
+    width: var(--touch);
+    height: var(--touch);
   }
 
-  .tools > search {
-    flex-basis: 100%;
-    max-width: none;
+  .tools {
+    scroll-margin-top: calc(var(--bar) + env(safe-area-inset-top));
+    margin-bottom: 0;
+  }
+
+  .countsNote {
+    margin-top: var(--space-2);
+  }
+
+  .search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+    padding: 0;
+    gap: 0;
+    width: 100%;
+  }
+
+  .search > :global(.ls-icon) {
+    display: none;
+  }
+
+  .criteria {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    min-width: 0;
+  }
+
+  .criteria:not(:has(.chip)) {
+    padding-left: var(--space-10);
+  }
+
+  .chip {
+    align-items: stretch;
+    border-radius: var(--radius-6);
+  }
+
+  .chip > :global(.ls-btn)::after,
+  .filterActions > :global(.ls-btn)::after {
+    content: none;
+  }
+
+  .chip > :global(.ls-btn) {
+    min-height: var(--space-32);
+    height: auto;
+    border-radius: var(--radius-6) 0 0 var(--radius-6);
+    padding: 0 var(--space-2) 0 var(--space-8);
+  }
+
+  .chip > :global(.ls-btn):first-child {
+    min-height: var(--space-32);
+    text-align: left;
+  }
+
+  .chip > :global(.ls-btn.icon-only) {
+    border-radius: 0 var(--radius-6) var(--radius-6) 0;
+    padding: 0;
+    width: var(--space-32);
+    flex: none;
   }
 
   .search :global(.ls-field-box) {
-    min-height: var(--touch);
-    padding-inline-end: var(--space-2);
+    flex: 1 1 11ch;
+    height: var(--space-32);
+    min-height: 0;
   }
 
-  .search :global(.ls-btn),
+  .search :global(.ls-field-box) input {
+    min-height: 0;
+    height: 100%;
+    font-size: 16px;
+  }
+
+  .filterActions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: minmax(0, 1fr);
+    border-left: var(--hairline) solid var(--border);
+  }
+
+  .filterActions > :global(.ls-btn) {
+    width: calc(var(--space-32) + var(--space-4));
+    height: 100%;
+    min-height: var(--space-32);
+    padding: 0;
+    border-radius: 0;
+  }
+
+  .filterActions > :global(.ls-btn):last-child {
+    border-radius: 0 var(--radius-10) var(--radius-10) 0;
+  }
+
+  .filterActions > :global(.ls-btn) + :global(.ls-btn) {
+    border-left: var(--hairline) solid var(--border);
+  }
+
+  .options :global(.ls-btn),
   .shortcut:global(.ls-btn) {
-    min-height: calc(var(--touch) - var(--space-4));
+    min-height: var(--touch);
   }
 }

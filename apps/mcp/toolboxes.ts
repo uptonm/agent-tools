@@ -1,5 +1,8 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
+import { listTools } from "./agent-tools/catalog";
+import { updateProfile } from "./agent-tools/profile";
+import { requestAccess } from "./agent-tools/request";
 import { artifactTools } from "./artifacts/tools";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
 import { machineToolboxes } from "./machine-permissions";
@@ -134,6 +137,18 @@ const entries: readonly OwnEntry[] = [
     tools: () => messageTools,
   },
   {
+    service: "self",
+    label: "Agent profile and access",
+    about:
+      "Manage your profile, check tool permissions and request ongoing access",
+    icon: "user",
+    readsShow:
+      "every tool, including disabled tools, and which services are connected",
+    writesChange:
+      "this agent’s profile and, only with your approval, individual permissions",
+    tools: () => [listTools, updateProfile, requestAccess],
+  },
+  {
     service: "tasks",
     label: "Tasks",
     about: "the queue that gives the owner's plans to workers, task by task",
@@ -150,6 +165,7 @@ const entries: readonly OwnEntry[] = [
     about: "what should be true of the owner's systems, and what they approved",
     icon: "file",
     readsShow: "the specs you approved in every repo, also while GitHub is off",
+    writesChange: "GitHub by opening a draft pull request after your approval",
     tools: () => specTools,
   },
 ];

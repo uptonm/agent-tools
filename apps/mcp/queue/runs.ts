@@ -26,6 +26,33 @@ export const writeWorker = (
   text: string,
 ) => withWorkingRun(run, (worker) => workersOf(run.userId).write(worker, text));
 
+/** Steer only the same active turn. Resolve worker credentials before
+ * acquiring the dispatch lock, as for checkpoint requests. */
+export async function steerWorker(
+  run: Pick<Run, "userId" | "id" | "agentId" | "workerTurn"> & {
+    workerRun: string;
+  },
+  message: string,
+  requestId: string,
+) {
+  const workers = workersOf(run.userId);
+  if (!workers.steer) return false;
+  await workers.steer(run.workerRun, message, requestId, async (send) => {
+    const delivered = await withWorkingRun(
+      run,
+      async () => {
+        await send();
+        return true;
+      },
+      "works",
+      run,
+    );
+    if (!delivered)
+      throw new Error("The originating worker is no longer active.");
+  });
+  return true;
+}
+
 /** Their entries in `decision-kinds.ts`. */
 export const START_PLAN = "start-plan";
 export const RUN_ASKS = "run-asks";

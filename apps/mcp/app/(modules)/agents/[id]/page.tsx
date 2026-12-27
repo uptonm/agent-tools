@@ -10,18 +10,21 @@ import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
 import { countWeek } from "../../../../db/activity";
 import { listAgentAccess } from "../../../../db/agent-access";
+import { listAgentProfiles } from "../../../../db/agent-profiles";
 import { isCliClient, listAgents } from "../../../../db/agents";
 import { readPause, readSignInPause } from "../../../../db/pause";
 import { listPresets, type Preset } from "../../../../db/presets";
+import { isCliPlace } from "../../../../db/sign-ins";
 import { Choice } from "../../../../design/choice";
 import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
-import { placeRow } from "../../../agent-place";
+import { AgentPlace } from "../../../agent-place";
 import { Name } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
+import { SearchShortcut } from "../../guided-search";
 import { AccessOverview, accessFor } from "../access-summary";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
@@ -67,7 +70,6 @@ export default async function AgentPage({
     open?: string;
     tool?: string;
     q?: string;
-    page?: string;
     problem?: string;
   }>;
 }) {
@@ -85,7 +87,9 @@ export default async function AgentPage({
       <PageHeader
         title="Agent settings"
         parents={[{ label: "Agents", href: "/agents", icon: "bot" }]}
-      />
+      >
+        {isIn(agent) && <SearchShortcut noun="tool" />}
+      </PageHeader>
       {isIn(agent) ? (
         <Allowed {...{ agent, entries, presets, userId, wanted }} />
       ) : isCliClient(agent.clientId) ? (
@@ -149,7 +153,7 @@ function NotIn({
   presets,
   problem,
 }: Known & { presets: ShownPreset[]; problem?: string | undefined }) {
-  const { id, disconnectedAt } = agent;
+  const { id, approvedAt, disconnectedAt } = agent;
   return (
     <LetIn
       agentId={id}
@@ -164,7 +168,7 @@ function NotIn({
               <span className="ls-time">
                 {disconnectedAt
                   ? `Disconnected ${agoAfter(disconnectedAt)}`
-                  : "Waiting for your decision"}
+                  : `Signed in ${agoAfter(approvedAt)}`}
               </span>
             }
           />
@@ -179,9 +183,9 @@ function NotIn({
               </InlineAlert>
             ) : (
               <InlineAlert tone="warning">
-                This sign-in has no access yet. Allow it only if you just
-                connected it and its return address matches. Only this sign-in
-                gets the permissions you choose below.
+                It signed in with your account. If you didn't just connect it
+                yourself, don't allow it. It chose its own name, so go by the
+                address.
               </InlineAlert>
             )}
           </div>
@@ -196,11 +200,11 @@ async function Allowed({
   entries,
   presets,
   userId,
-  wanted: { open, tool, q, page },
+  wanted: { open, tool, q },
 }: Known & {
   presets: Preset[];
   userId: string;
-  wanted: { open?: string; tool?: string; q?: string; page?: string };
+  wanted: { open?: string; tool?: string; q?: string };
 }) {
   const { id, returnsTo, allowedAt, lastSeenAt, permissions, pausedAt } = agent;
   const offered = entries.map(({ connector }) => connector);
@@ -211,6 +215,7 @@ async function Allowed({
     [lastChange],
     presetPreview,
     tools,
+    profiles,
   ] = await Promise.all([
     countWeek(userId, id),
     readPause(userId),
@@ -221,170 +226,171 @@ async function Allowed({
       showPresets(offered, presets),
     ]).catch(() => undefined),
     agentPermissionItems(entries),
+    listAgentProfiles(userId, id),
   ]);
   const allPaused = !!combinedSince || !!signInsSince;
   const isPaused = allPaused || !!pausedAt;
-  const onMachine = isCliClient(agent.clientId);
-  const workerCanCall = !combinedSince && isPaused && onMachine;
-  const items = tools
-    .filter(({ machineOnly }) => !machineOnly || onMachine)
-    .sort(
-      (one, other) =>
-        Number(other.isAvailable === true) - Number(one.isAvailable === true),
-    );
+  const workerCanCall = !combinedSince && isPaused && isCliPlace(returnsTo);
+  const items = itemsOf(entries);
   const status = <AgentState agent={agent} allPaused={allPaused} />;
-  const incomplete = items.some((item) => item.apiUnavailable);
+  const first = tools.sort(
+    (one, other) =>
+      Number(other.isAvailable === true) - Number(one.isAvailable === true),
+  );
+  const incomplete = first.some((item) => item.apiUnavailable);
+  const forSignIn = first.filter(
+    (item) => !item.machineOnly || isCliClient(agent.clientId),
+  );
   const selected = tool
-    ? items.find((item) => item.tools.some(({ name }) => name === tool))
+    ? first.find((item) => item.tools.some(({ name }) => name === tool))
     : open !== undefined
-      ? items.find((item) => item.id === open)
-      : items.find((item) => {
+      ? first.find((item) => item.id === open)
+      : forSignIn.find((item) => {
           if (!item.isAvailable) return false;
           const { posture } = accessFor(item, permissions);
           return posture.allow > 0 || posture.ask > 0;
         });
+  const signedIn = dayOf(agent.approvedAt);
+  const allowed = allowedAt && dayOf(allowedAt);
   return (
     <Page isWide>
-      <div className={roster.page}>
+      <div data-flat-workspace className={roster.page}>
         <div className={styles.profile}>
-          <Title agent={agent} status={status} />
-          <p>
+          <Title agent={agent} profile={profiles.get(id)} status={status} />
+          <p className={styles.facts}>
             <span>
-              Signed in <strong>{dayOf(agent.approvedAt)}</strong>
+              {signedIn === allowed ? "Signed in and allowed" : "Signed in"}{" "}
+              <strong>{signedIn}</strong>
             </span>
+            {allowed && signedIn !== allowed && (
+              <span>
+                Allowed on <strong>{allowed}</strong>
+              </span>
+            )}
             <span>
               Last used{" "}
               <strong>{lastSeenAt ? ago(lastSeenAt) : "Never"}</strong>
             </span>
-          </p>
-        </div>
-        <div className={roster.layout}>
-          <div className={roster.stack}>
-            <TitledCard
-              title={isPaused ? "Access when resumed" : "Effective access"}
-            >
-              <div className={styles.access}>
-                {isPaused && (
-                  <p className="ls-help">
-                    {workerCanCall
-                      ? "Tool calls are paused. A queue worker can still make calls scoped to its run."
-                      : "Tool calls are paused. This sign-in keeps its permissions."}
-                  </p>
-                )}
-                <AccessOverview
-                  items={items}
-                  permissions={permissions}
-                  paused={false}
-                />
-                {incomplete && (
-                  <p className="ls-help">
-                    Some API tools could not load. The totals are incomplete.
-                  </p>
-                )}
-              </div>
-            </TitledCard>
-            <Section title="Permissions by service">
-              <AgentPermissions
-                key={JSON.stringify([id, open, tool, q, page])}
-                agentId={id}
-                permissions={permissions}
-                items={items}
-                open={selected?.id}
-                chosen={tool}
-                query={typeof q === "string" ? q : undefined}
-                catalogPage={Number(page)}
-              />
-            </Section>
-          </div>
-          <aside className={`${roster.rail} ${styles.rail}`}>
-            <RecentAccess userId={userId} agentId={id} />
-            <TitledCard title="Sign-in details">
-              <div className={styles.facts}>
-                <DescriptionList
-                  items={[
-                    { label: "Client", value: onMachine ? "CLI" : "MCP" },
-                    {
-                      label: "Allowed",
-                      value: allowedAt ? dayOf(allowedAt) : "Never",
-                    },
-                    {
-                      label: "Permissions last changed by",
-                      value: lastChange ? (
-                        <span>
-                          {lastChange.actor ? (
-                            <Name text={lastChange.actor} />
-                          ) : (
-                            "You"
-                          )}{" "}
-                          · {ago(lastChange.createdAt)}
-                        </span>
-                      ) : (
-                        "No recorded change"
-                      ),
-                    },
-                  ]}
-                />
-                <p className="ls-help">
-                  A preset sets the starting permissions for this sign-in.
-                </p>
-                <div className={styles.buttons}>
-                  {presetPreview && !incomplete ? (
-                    <StartOver
-                      agentId={id}
-                      permissions={permissions}
-                      items={itemsOf(entries)}
-                      presets={presetPreview[1]}
-                      apiBefore={presetPreview[0]}
-                    />
+            <span>
+              {lastChange ? (
+                <>
+                  Permissions last changed by{" "}
+                  {lastChange.actor !== null &&
+                  lastChange.actorOrigin !== null ? (
+                    <>
+                      <Name text={lastChange.actor} />{" "}
+                      <AgentPlace text={lastChange.actorOrigin} isAfterName />
+                    </>
                   ) : (
-                    <InlineAlert tone="warning">
-                      The preset preview could not load. Reload before replacing
-                      these settings.
-                    </InlineAlert>
-                  )}
-                  <SaveAsPreset agentId={id} />
+                    <strong>You</strong>
+                  )}{" "}
+                  · {ago(lastChange.createdAt)}
+                </>
+              ) : (
+                "No recorded permission changes"
+              )}
+            </span>
+          </p>
+          <details className={roster.breakdown}>
+            <summary>Sign-in settings and activity</summary>
+            <div className={styles.settings}>
+              <div className={roster.stack}>
+                <div className={styles.controls}>
+                  {!allPaused && <IndividualPause agent={agent} />}
+                  <form action={disconnect}>
+                    <input type="hidden" name="id" value={id} />
+                    <SubmitButton
+                      variant="danger"
+                      size="sm"
+                      working="Disconnecting…"
+                    >
+                      Disconnect
+                    </SubmitButton>
+                  </form>
                 </div>
-                <details className={styles.address}>
-                  <summary>
-                    {onMachine ? "Reported origin" : "Return address"}
-                  </summary>
-                  {placeRow(returnsTo).value}
-                </details>
+
+                <Tools agent={agent} />
+                <div>
+                  <p className="ls-help">
+                    A preset sets the starting permissions for this sign-in.
+                  </p>
+                  <Card flush>
+                    {presetPreview && !incomplete ? (
+                      <StartOver
+                        agentId={id}
+                        permissions={permissions}
+                        items={items}
+                        presets={presetPreview[1]}
+                        apiBefore={presetPreview[0]}
+                      />
+                    ) : (
+                      <InlineAlert tone="warning">
+                        The preset preview could not load. Reload before
+                        replacing these settings.
+                      </InlineAlert>
+                    )}
+                    <SaveAsPreset agentId={id} />
+                  </Card>
+                </div>
               </div>
-            </TitledCard>
-            <TitledCard title="Access controls">
-              <p className="ls-help">
-                Pausing keeps this sign-in’s permissions. Disconnecting removes
-                its access.
-              </p>
-              <div className={styles.controls}>
-                {!allPaused && <IndividualPause agent={agent} />}
-                <form action={disconnect}>
-                  <input type="hidden" name="id" value={id} />
-                  <SubmitButton
-                    variant="danger"
-                    size="sm"
-                    working="Disconnecting…"
-                  >
-                    Disconnect
-                  </SubmitButton>
-                </form>
+              <div className={roster.stack}>
+                <TitledCard title="This week">
+                  <DescriptionList
+                    items={[
+                      {
+                        label: "Calls",
+                        value: week.calls.toLocaleString("en"),
+                      },
+                      {
+                        label: "Asked you",
+                        value: week.asked.toLocaleString("en"),
+                      },
+                      {
+                        label: "Denied",
+                        value: week.denied.toLocaleString("en"),
+                      },
+                    ]}
+                  />
+                </TitledCard>
+
+                <RecentAccess userId={userId} agentId={id} />
               </div>
-            </TitledCard>
-            <TitledCard title="This week">
-              <DescriptionList
-                items={[
-                  { label: "Calls", value: week.calls.toLocaleString("en") },
-                  {
-                    label: "Asked you",
-                    value: week.asked.toLocaleString("en"),
-                  },
-                  { label: "Denied", value: week.denied.toLocaleString("en") },
-                ]}
+            </div>
+          </details>
+        </div>
+        <div className={roster.stack}>
+          <TitledCard title="Effective access">
+            <div className={styles.access}>
+              <AccessOverview
+                items={forSignIn}
+                permissions={permissions}
+                paused={isPaused}
+                showBreakdown
               />
-            </TitledCard>
-            <Tools agent={agent} />
-          </aside>
+              {incomplete && (
+                <p className="ls-help">
+                  Some API tools could not load. The totals are incomplete.
+                </p>
+              )}
+              {workerCanCall && (
+                <p className="ls-help">
+                  A queue worker using this sign-in can still make calls for its
+                  run.
+                </p>
+              )}
+            </div>
+          </TitledCard>
+          <Section title="Permissions by service">
+            <AgentPermissions
+              key={JSON.stringify([id, open, tool])}
+              agentId={id}
+              permissions={permissions}
+              items={first}
+              open={selected?.id}
+              chosen={tool}
+              query={typeof q === "string" ? q : undefined}
+            />
+          </Section>
         </div>
       </div>
     </Page>
@@ -393,7 +399,8 @@ async function Allowed({
 
 /** How it gets to its tools. */
 const Tools = ({ agent: { id, toolList } }: { agent: Agent }) => (
-  <Card title={<h2 id="tool-list">Its list of tools</h2>}>
+  <div className={styles.tools}>
+    <h2 id="tool-list">Tool discovery</h2>
     <form action={choose} className={styles.tools}>
       <input type="hidden" name="id" value={id} />
       <Choice
@@ -402,7 +409,7 @@ const Tools = ({ agent: { id, toolList } }: { agent: Agent }) => (
         options={TOOL_LISTS}
         chosen={toolList}
         sheet={{
-          title: "What its list of tools has",
+          title: "Tool discovery",
           description: "Doesn't change what it may do.",
         }}
       />
@@ -412,5 +419,5 @@ const Tools = ({ agent: { id, toolList } }: { agent: Agent }) => (
         the wrong one more often.
       </p>
     </form>
-  </Card>
+  </div>
 );

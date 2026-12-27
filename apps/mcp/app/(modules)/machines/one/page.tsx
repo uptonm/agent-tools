@@ -25,6 +25,7 @@ import { systemName } from "../../../../server/system-name";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { AgentPlace } from "../../../agent-place";
 import { ButtonWords, Name } from "../../../untrusted";
+import { IdentityMark } from "../../agents/identity";
 import {
   callSeparate,
   disconnect,
@@ -121,7 +122,7 @@ export default async function Machine({
       <PageHeader title="Machine" parents={parents} />
       <Page isWide={Boolean(machine?.places)}>
         {machine?.places ? (
-          <div className={detail.detail}>
+          <div data-flat-workspace className={detail.detail}>
             <WorkerDetail
               machine={machine.places}
               fleet={machines.flatMap(({ places }) => (places ? [places] : []))}
@@ -161,9 +162,9 @@ function On({
   // Anybody can write a link that says "guarded". It's only said while no sign-in here counts as the owner.
   const said = after === "guarded" && yours.length > 0 ? undefined : after;
   return (
-    <div className={styles.sections}>
+    <div data-flat-workspace className={styles.sections}>
       <header className={styles.title}>
-        <AppIconTile name="Machine" icon="laptop" size={48} />
+        <AppIconTile name="Machine" icon="laptop" size={32} />
         <h1 className="ls-h1">
           <Name text={name} />
         </h1>
@@ -593,7 +594,7 @@ function Agent({
 }) {
   return (
     <ListRow
-      lead={<Avatar name="Agent" bot size={28} />}
+      lead={<IdentityMark origin={returnsTo} decorative />}
       title={
         <TextLink href={`/agents/${id}`}>
           <Name text={name} />

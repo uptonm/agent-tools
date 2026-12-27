@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { github } from "@agent-tools/github";
 import { unseal } from "@agent-tools/internal";
 import { Pool } from "pg";
+import { acceptAll } from "./accept-all";
 import { createClients, factsOn, stateOn, visible } from "./clients";
 import { addAgent } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
@@ -296,8 +297,10 @@ test("spec addresses open in the reader and lead to a separate review", async ()
   expect(await see("/specs")).toContain("No repo is on");
   await switchReposOn(database, OWNER, repo);
   await database.query("update repo_looks set looked_at = '2026-01-01'");
+  await see("/specs");
+  await acceptAll(database);
   const index = (await see("/specs")).match(
-    /<table\b[^>]*aria-label="Main branch"[^>]*>[\s\S]*?<\/table>/,
+    /<table\b[^>]*aria-label="Accepted specs"[^>]*>[\s\S]*?<\/table>/,
   )?.[0];
   expect(index).toBeDefined();
   const links = [...(index ?? "").matchAll(/href="(\/specs\/[^"]+)"/g)].map(
@@ -321,14 +324,18 @@ test("spec addresses open in the reader and lead to a separate review", async ()
   await database.query("update repo_looks set looked_at = '2026-01-01'");
   await see("/specs");
   const changed = byTitle.get("Spec 2") ?? "";
-  expect(await see("/specs")).toMatch(
-    /<a [^>]*aria-label="Review Spec 2"[^>]*>/,
-  );
   const reader = await see(changed);
-  expect(reader).toContain("With more.");
+  expect(reader).not.toContain("With more.");
   expect(reader).not.toContain(">Accept change<");
-  const review = `${changed}?review=1`;
-  expect(reader).toContain(`href="${review}"`);
+  const review = reader.match(/href="(\/specs\/diffs\/[^"]+)"/)?.[1] ?? "";
+  expect(review).toStartWith("/specs/diffs/");
+  expect(await see("/specs")).toContain(`href="${review}"`);
+  expect(await see(review)).toContain("With more.");
+  // Older links continue to lead to the unaccepted GitHub version.
+  const legacy = `/specs/${repo.id}/100%25%20~7E2E%20%26%20%231`;
+  const githubVersion = await see(legacy);
+  expect(githubVersion).toContain("With more.");
+  expect(githubVersion).toContain(`href="${legacy}?review=1"`);
   await browser.submit(review, ">Accept change<", { read: "yes" });
   const page = await see(changed);
   expect(page).toContain("With more.");

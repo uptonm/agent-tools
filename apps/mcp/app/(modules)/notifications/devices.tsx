@@ -283,7 +283,7 @@ const STEPS = [
     icon: "bell",
     title: "Open Agent Tools from there",
     detail:
-      "Sign in if it asks. Then open Notifications under More, choose Devices & sound and turn it on.",
+      "Sign in if it asks. Open Notifications in the menu, choose Devices & sound and turn them on.",
   },
 ];
 

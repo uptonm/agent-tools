@@ -117,6 +117,7 @@ export interface Wanted {
   /** Only those of other tools, and none that only heard what would change. For finding changes among many reads. */
   notOf?: readonly string[] | undefined;
   id?: string | undefined;
+  issueId?: string | undefined;
   agentId?: string | undefined;
   machineId?: string | undefined;
   tool?: string | undefined;
@@ -133,6 +134,7 @@ export function listCalls(
     connectors,
     callsOnly,
     notOf,
+    issueId,
     id,
     agentId,
     machineId,
@@ -187,6 +189,7 @@ export function listCalls(
       and(
         eq(activity.userId, userId),
         id ? eq(activity.id, id) : undefined,
+        issueId !== undefined ? eq(runs.issueId, issueId) : undefined,
         agentId ? eq(activity.agentId, agentId) : undefined,
         machineId ? eq(activity.machineId, machineId) : undefined,
         tool !== undefined ? eq(activity.tool, tool) : undefined,

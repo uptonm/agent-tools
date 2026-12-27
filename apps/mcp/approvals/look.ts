@@ -1,6 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Tool } from "@agent-tools/internal";
 import { mayCall } from "../access/may-call";
+import {
+  confirmedAccess,
+  REQUEST_ACCESS,
+  requestedChange,
+} from "../access/requested";
 import type { AgentCaller } from "../auth/caller";
 import { type FoundTool, findTool } from "../calls/run-tool";
 import { findAgentToCarryOut } from "../db/agents";
@@ -48,6 +53,16 @@ export async function findAllowed(
   if (!isAsShown(found.tool, request.input)) return undefined;
   if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
     return undefined;
+  }
+  if (request.tool === REQUEST_ACCESS) {
+    const input = confirmedAccess.safeParse(request.input);
+    if (!input.success) return;
+    const target = await findTool(userId, input.data.tool);
+    const plan =
+      target && requestedChange(caller.permissions, target, input.data);
+    return plan && plan.version === connection
+      ? { ...found, caller }
+      : undefined;
   }
   const isSame =
     connection ===

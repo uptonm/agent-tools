@@ -347,6 +347,7 @@ test("the site's own parts keep the rules, and its list is the connectors and th
     "approvals",
     "machines",
     "messages",
+    "self",
     "tasks",
     "specs",
   ]);
@@ -358,35 +359,39 @@ test("the site's own parts keep the rules, and its list is the connectors and th
   expect(problemsIn(real.own)).toEqual([]);
 });
 
-test("the Machines tools are available whichever of their files loads first", async () => {
-  const repo = join(import.meta.dir, "..");
-  const first = [...new Bun.Glob("apps/mcp/machines/*.ts").scanSync(repo)];
-  expect(first).toContain("apps/mcp/machines/tools.ts");
-  const script = `
+test.each([
+  ["machines", "machines", "machines_set_cordon,machines_drain_machine"],
+  [
+    "agent-tools",
+    "self",
+    "self_list_tools,self_update_profile,self_request_tool_access",
+  ],
+] as const)(
+  "the %s tools are available whichever file loads first",
+  async (folder, service, expected) => {
+    const repo = join(import.meta.dir, "..");
+    const first = [...new Bun.Glob(`apps/mcp/${folder}/*.ts`).scanSync(repo)];
+    expect(first.length).toBeGreaterThan(0);
+    const script = `
     await import(process.argv[1]);
     const { ownToolboxes } = await import("./apps/mcp/toolboxes.ts");
-    const { tools } = ownToolboxes.find(({ service }) => service === "machines");
+    const { tools } = ownToolboxes.find(({ service }) => service === "${service}");
     console.log(tools.map(({ name }) => name).join());
   `;
-  const loaded = await Promise.all(
-    first.map(async (file) => {
-      const child = Bun.spawn([process.execPath, "-e", script, `./${file}`], {
-        cwd: repo,
-        stdout: "pipe",
-        stderr: "inherit",
-      });
-      const output = (await new Response(child.stdout).text()).trim();
-      return [file, await child.exited, output];
-    }),
-  );
-  expect(loaded).toEqual(
-    first.map((file) => [
-      file,
-      0,
-      "machines_set_cordon,machines_drain_machine",
-    ]),
-  );
-});
+    const loaded = await Promise.all(
+      first.map(async (file) => {
+        const child = Bun.spawn([process.execPath, "-e", script, `./${file}`], {
+          cwd: repo,
+          stdout: "pipe",
+          stderr: "inherit",
+        });
+        const output = (await new Response(child.stdout).text()).trim();
+        return [file, await child.exited, output];
+      }),
+    );
+    expect(loaded).toEqual(first.map((file) => [file, 0, expected]));
+  },
+);
 
 test("a list of them keeps the rules, and the check finds what breaks them", () => {
   expect(problemsIn([notebook])).toEqual([]);
@@ -1139,7 +1144,7 @@ test("a preset that the site without it saved has it off afterwards", async () =
 
 // The pages.
 
-test("the agent's page groups its own tools after connected services", async () => {
+test("the agent's page has a row for it, first, with its tools", async () => {
   const before = await agentWith("off", "off");
   await forgetNotebook(before.id);
   const open = async (id: string) =>
@@ -1154,8 +1159,8 @@ test("the agent's page groups its own tools after connected services", async () 
   const page = await open(before.id);
   const permissions = page.slice(page.indexOf("|Permissions by service|"));
   expect(permissions).toContain("|Agent Tools|");
-  expect(permissions.indexOf("|Discord|")).toBeLessThan(
-    permissions.indexOf("|Agent Tools|"),
+  expect(permissions.indexOf("|Agent Tools|")).toBeLessThan(
+    permissions.indexOf("|Discord|"),
   );
   expect(page).toContain("|Notebook|");
   expect(page).toContain("Off until you turn it on");
@@ -1206,8 +1211,10 @@ test("Approvals and Activity show its calls like any other", async () => {
     await render(await app.ActivityPage({ searchParams: Promise.resolve({}) })),
   );
   // A tile with its icon, and the words that every tool gets from its name.
-  expect(activity).toMatch(/\|Muse\|.*?\|asked to delete\|note\|/);
-  expect(activity).toMatch(/\|Muse\|.*?\|listed\|notes\|/);
+  expect(activity).toContain(
+    "|asked to delete|note|Muse|at|https://agent.example|",
+  );
+  expect(activity).toContain("|listed|notes|Muse|at|https://agent.example|");
   expect(activity).not.toContain("an unknown tool");
   const changes = read(
     await render(
@@ -1216,7 +1223,9 @@ test("Approvals and Activity show its calls like any other", async () => {
       }),
     ),
   );
-  expect(changes).toMatch(/\|Muse\|.*?\|asked to delete\|note\|/);
+  expect(changes).toContain(
+    "|asked to delete|note|Muse|at|https://agent.example|",
+  );
   expect(changes).not.toContain("|listed|notes|");
 });
 

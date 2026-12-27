@@ -232,6 +232,7 @@ function ModelEditor({
   return (
     <div className={styles.editor}>
       <div className={styles.modelSelect}>
+        <span className={styles.fieldLabel}>Model</span>
         <Select
           aria-label={`Model for ${name}`}
           value={row.id}
@@ -243,31 +244,41 @@ function ModelEditor({
           onChange={(id) => replace(options.find((model) => model.id === id))}
         />
       </div>
-      <Select
-        aria-label={`Provider for ${name}`}
-        value={row.instance}
-        options={providers.map(([instance, provider]) => ({
-          value: instance,
-          label: provider.name,
-          lead: <ProviderMark provider={provider} />,
-        }))}
-        onChange={(id) =>
-          replace(alternatives.find(({ instance }) => instance === id))
-        }
-      />
-      {row.efforts.length > 0 ? (
+      <div className={styles.field}>
+        <span className={styles.fieldLabel}>Provider</span>
         <Select
-          aria-label={`Effort for ${name}`}
-          options={efforts.map((value) => ({
-            value,
-            label: effortName(value),
+          aria-label={`Provider for ${name}`}
+          value={row.instance}
+          options={providers.map(([instance, provider]) => ({
+            value: instance,
+            label: provider.name,
+            lead: <ProviderMark provider={provider} />,
           }))}
-          value={member.effort}
-          onChange={(effort) => edit({ kind: "effort", model: row.id, effort })}
+          onChange={(id) =>
+            replace(alternatives.find(({ instance }) => instance === id))
+          }
         />
-      ) : (
-        <span className={styles.editorEffort}>{effortName(member.effort)}</span>
-      )}
+      </div>
+      <div className={styles.field}>
+        <span className={styles.fieldLabel}>Effort</span>
+        {row.efforts.length > 0 ? (
+          <Select
+            aria-label={`Effort for ${name}`}
+            options={efforts.map((value) => ({
+              value,
+              label: effortName(value),
+            }))}
+            value={member.effort}
+            onChange={(effort) =>
+              edit({ kind: "effort", model: row.id, effort })
+            }
+          />
+        ) : (
+          <span className={styles.editorEffort}>
+            {effortName(member.effort)}
+          </span>
+        )}
+      </div>
       <div className={styles.rowActions}>
         <IconButton
           size="sm"
@@ -559,6 +570,7 @@ export function QueueControls({
   return (
     <div className={styles.columns}>
       <div className={styles.summary}>
+        <p className="ls-help">Changes save automatically.</p>
         <Workers
           workers={workers}
           busy={busy}

@@ -3,7 +3,6 @@
 import { Button, InlineAlert } from "@agent-tools/design-kit";
 import { type ReactNode, useState } from "react";
 import { ActionBar } from "../../../../../design/action-bar";
-import { Page } from "../../../../../design/page";
 import { SubmitButton } from "../../../../../design/submit-button";
 import type { ShownPreset } from "../../../agents/api-preset";
 import { ApiPresetRows } from "../../../agents/api-preset-rows";
@@ -15,7 +14,7 @@ import {
 import { Legend, type PermissionItem } from "../../../agents/permission-rows";
 import { PresetCards } from "../../../agents/preset-cards";
 import { PresetInputs } from "../../../agents/preset-inputs";
-import { Section, Sections } from "../../../agents/sections";
+import { AgentWorkspace, Section, Sections } from "../../../agents/sections";
 import { guard } from "./actions";
 
 /**
@@ -49,7 +48,7 @@ export function GuardForm({
   const { changed, on, forgetChanges } = chosen;
   return (
     <>
-      <Page>
+      <AgentWorkspace>
         {about}
         {!joins && (
           <Sections>
@@ -87,7 +86,7 @@ export function GuardForm({
             {preset && <ApiPresetRows lines={preset.api.lines} />}
           </Sections>
         )}
-      </Page>
+      </AgentWorkspace>
       <ActionBar
         note={
           joins ? (

@@ -39,6 +39,8 @@ export interface NextText {
   readonly change: Approved;
   /** Whether `find` says that it's in a pull request. Then it doesn't get in any other way. */
   readonly isProposed: boolean;
+  /** An existing draft that this agent opened before the owner chose it. */
+  readonly pull?: { agentId: string; request: string };
 }
 
 /** A suggestion that may be saved already. */
@@ -53,6 +55,7 @@ export interface MaybeSaved {
   readonly change: Approved;
   /** What `read` has just returned, when somebody relies on it. */
   readonly version?: string;
+  readonly pull?: NextText["pull"];
 }
 
 /** What has become of a suggestion since the owner said yes. */

@@ -37,7 +37,7 @@ export async function RecentAccess({
     ...history.map((call) => ({ at: call.createdAt, id: call.id, call })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
-    .slice(0, agentId ? 3 : 5);
+    .slice(0, 5);
   return (
     <section className={styles.timeline}>
       <header className={styles.sectionHead}>

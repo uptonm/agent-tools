@@ -18,7 +18,6 @@ export const PresetCards = ({
 }) => (
   <div className={styles.cards}>
     <RadioGroup
-      cards
       label={label}
       options={presets.map(({ id, name, about }) => ({
         value: id,

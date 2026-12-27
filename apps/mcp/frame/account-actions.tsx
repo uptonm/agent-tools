@@ -9,12 +9,48 @@ import {
 } from "@agent-tools/design-kit";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { Mark } from "../design/mark";
+import styles from "./account-actions.module.css";
 import { NOTIFICATIONS } from "./modules";
 
 function useAccount() {
   const { openUserProfile, signOut } = useClerk();
   return {
-    manage: () => openUserProfile(),
+    manage: () => {
+      // Clerk derives additional shades from the resolved kit colors.
+      const theme = getComputedStyle(document.documentElement);
+      const token = (name: string) => theme.getPropertyValue(name).trim();
+      openUserProfile({
+        appearance: {
+          variables: {
+            colorBackground: token("--bg-base"),
+            colorForeground: token("--text"),
+            colorMuted: token("--bg-panel"),
+            colorMutedForeground: token("--text-muted"),
+            colorNeutral: token("--text-strong"),
+            colorPrimary: token("--accent"),
+            colorPrimaryForeground: token("--on-accent"),
+            colorInput: token("--bg-panel"),
+            colorInputForeground: token("--text"),
+            colorBorder: token("--border-strong"),
+            colorDanger: token("--danger"),
+            colorRing: token("--focus"),
+            fontFamily: token("--font-sans"),
+            spacing: token("--space-12"),
+            borderRadius: token("--radius-8"),
+          },
+          elements: {
+            navbar: styles.navigation,
+            navbarButton: styles.destination,
+            navbarButton__active: styles.current,
+            pageScrollBox: styles.content,
+            profileSection: styles.section,
+            profileSectionItem: styles.item,
+            profileSectionTitleText: styles.label,
+            headerTitle: styles.title,
+          },
+        },
+      });
+    },
     leave: () => signOut({ redirectUrl: "/" }),
   };
 }

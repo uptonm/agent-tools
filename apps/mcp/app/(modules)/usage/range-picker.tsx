@@ -13,7 +13,12 @@ export function RangePicker({ selection }: { selection: UsageSelection }) {
       align="end"
       width={172}
       trigger={
-        <Button icon="calendar" iconEnd="chevron-down" size="sm">
+        <Button
+          icon="calendar"
+          variant="ghost"
+          iconEnd="chevron-down"
+          size="sm"
+        >
           Last {selection.days} days
         </Button>
       }
@@ -24,7 +29,10 @@ export function RangePicker({ selection }: { selection: UsageSelection }) {
             <Button
               key={days}
               block
-              variant={days === selection.days ? "raised" : "ghost"}
+              size="sm"
+              icon={days === selection.days ? "check" : undefined}
+              aria-pressed={days === selection.days}
+              variant="ghost"
               onClick={() => {
                 close();
                 router.push(usageHref({ ...selection, days }), {

@@ -7,6 +7,7 @@ import { type Part, paragraphsOf, wordsOf } from "../../../../texts/paragraphs";
 import { sectionsOf } from "../../../../texts/sections";
 import { linksIn } from "../address";
 import { groupsOf } from "../index-data";
+import { acceptedPath } from "../spec-links";
 
 const HISTORY_SIZE = 10;
 
@@ -39,17 +40,24 @@ export function readerData(
   spec: Opened,
   all: readonly Listed[],
   title: string,
+  accepted = false,
 ) {
   const others = all.filter(
     (other) =>
       other.repoId === spec.repoId &&
-      other.blob !== null &&
+      (accepted ? other.approvedBlob : other.blob) !== null &&
       !other.repo.goneSince,
   );
   const area = groupsOf(others).find(({ files }) =>
     files.some(({ place }) => place === spec.place),
   );
-  const linkTo = linksIn(spec, all);
+  const linkTo = linksIn(
+    spec,
+    all,
+    accepted
+      ? (file) => acceptedPath(`${file.repoId}/${file.path}`)
+      : undefined,
+  );
   const text = spec.text ?? spec.approved ?? "";
   const paragraphs = paragraphsOf(text);
   const sections = sectionsOf(text, paragraphs).filter(

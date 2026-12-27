@@ -1,6 +1,12 @@
 "use client";
 
-import { Button, Icon, InlineAlert } from "@agent-tools/design-kit";
+import {
+  AppIconTile,
+  Button,
+  Icon,
+  InlineAlert,
+  ListRow,
+} from "@agent-tools/design-kit";
 import { useState } from "react";
 import type { Permissions } from "../../../access/permissions";
 import { TextField } from "../../../design/field";
@@ -37,14 +43,20 @@ export function SaveAsPreset({ agentId }: { agentId: string }) {
   }
   return (
     <>
-      <Button size="sm" aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
-        Save as preset
-      </Button>
-      {saved && (
-        <span className="ls-help" role="status">
-          Saved as {saved}
-        </span>
-      )}
+      <ListRow
+        lead={<AppIconTile name="" icon="copy" size={24} />}
+        title="Keep these settings"
+        subtitle={
+          <span role="status">
+            {saved ? `Saved as ${saved}` : "For the next agent"}
+          </span>
+        }
+        trail={
+          <Button aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
+            Save as preset
+          </Button>
+        }
+      />
       {isOpen && (
         <form action={save}>
           <input type="hidden" name="id" value={agentId} />
@@ -129,9 +141,16 @@ export function StartOver({
   }
   return (
     <>
-      <Button size="sm" aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
-        Apply a preset
-      </Button>
+      <ListRow
+        lead={<AppIconTile name="" icon="refresh" size={24} />}
+        title="Replace these settings"
+        subtitle="With those of a preset"
+        trail={
+          <Button aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
+            Start over
+          </Button>
+        }
+      />
       {isOpen && (
         <form action={start}>
           <input type="hidden" name="id" value={agentId} />

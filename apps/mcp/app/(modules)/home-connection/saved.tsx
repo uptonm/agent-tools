@@ -3,11 +3,11 @@ import {
   DescriptionList,
   InlineAlert,
   InlineCode,
-  PageHeader,
   StatusIndicator,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import { Stack } from "../../../design/page";
+import { PageHeader } from "../../../design/page-header";
 import { TitledCard } from "../../../design/titled-card";
 import { availability } from "../../../home-box/availability";
 import {
@@ -63,53 +63,49 @@ export async function Saved({
   const name = <Name text={box.machine.name} />;
   return (
     <>
-      <div className={styles.header}>
-        <PageHeader
-          title="Home Connection"
-          breadcrumb={<h1 className="t">Home Connection</h1>}
-          meta={
-            <span
-              className={styles.pageState}
-              data-state={
+      <PageHeader
+        title="Home Connection"
+        meta={
+          <span
+            className={styles.pageState}
+            data-state={
+              isOnline
+                ? "online"
+                : isStarting || isUnfinished
+                  ? "starting"
+                  : "offline"
+            }
+          >
+            <StatusIndicator
+              tone={
                 isOnline
-                  ? "online"
-                  : isStarting || isUnfinished
-                    ? "starting"
-                    : "offline"
+                  ? "success"
+                  : isUnfinished
+                    ? "warning"
+                    : isStarting
+                      ? undefined
+                      : "danger"
               }
+              busy={isStarting}
             >
-              <StatusIndicator
-                tone={
-                  isOnline
-                    ? "success"
-                    : isUnfinished
-                      ? "warning"
-                      : isStarting
-                        ? undefined
-                        : "danger"
-                }
-                busy={isStarting}
-              >
-                {isOnline
-                  ? "Online"
-                  : isStarting
-                    ? "Starting"
-                    : isUnfinished
-                      ? "Not finished"
-                      : "Offline"}
-              </StatusIndicator>
-            </span>
-          }
-          actions={
-            <CheckButton
-              check={checkBox}
-              isWaiting={isStarting || isUnfinished}
-              compact
-            />
-          }
+              {isOnline
+                ? "Online"
+                : isStarting
+                  ? "Starting"
+                  : isUnfinished
+                    ? "Not finished"
+                    : "Offline"}
+            </StatusIndicator>
+          </span>
+        }
+      >
+        <CheckButton
+          check={checkBox}
+          isWaiting={isStarting || isUnfinished}
+          compact
         />
-      </div>
-      <div className={styles.overview}>
+      </PageHeader>
+      <div data-flat-workspace className={styles.overview}>
         <ConnectionHealth
           home={home}
           devices={devices}

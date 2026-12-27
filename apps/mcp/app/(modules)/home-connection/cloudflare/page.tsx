@@ -17,14 +17,16 @@ import { redirect } from "next/navigation";
 import { requireOwner } from "../../../../auth/clerk";
 import { readSetup } from "../../../../db/home-box-setups";
 import { Fold } from "../../../../design/fold";
-import { MainAction, Page, PageTitle, Stack } from "../../../../design/page";
+import { MainAction, PageTitle, Stack } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { makePlan } from "../../../../home-box/setup/plan";
 import { isSetupOffered } from "../../../../home-box/setup/run";
 import { systemName } from "../../../../server/system-name";
+import { Name } from "../../../untrusted";
 import rows from "../rows.module.css";
+import { SetupPage } from "../setup-page";
 import { start } from "./actions";
 import styles from "./page.module.css";
 
@@ -56,7 +58,7 @@ export default async function PlanPage(props: {
     return (
       <>
         {header}
-        <Page>
+        <SetupPage>
           <PageTitle title="Set up Home Connection" />
           <InlineAlert
             tone="danger"
@@ -66,7 +68,7 @@ export default async function PlanPage(props: {
             The address has to be a name in a domain of yours, such as{" "}
             {USUAL_NAME}.example.com, and the machine one that isn't revoked.
           </InlineAlert>
-        </Page>
+        </SetupPage>
       </>
     );
   }
@@ -79,7 +81,7 @@ export default async function PlanPage(props: {
   return (
     <>
       {header}
-      <Page>
+      <SetupPage>
         <PageTitle
           title="Set up Home Connection"
           lead="A private tunnel from Agent Tools to one machine at home."
@@ -97,7 +99,7 @@ export default async function PlanPage(props: {
           <TitledCard title="Runs on" flush>
             <ListRow
               lead={<AppIconTile name="Machine" icon="server" size={32} />}
-              title={machine.name}
+              title={<Name text={machine.name} isWhole />}
               subtitle={`${systemName(machine.system)}, signed in`}
               actions={
                 <Button href={`/home-connection?${change}`}>Change</Button>
@@ -114,7 +116,12 @@ export default async function PlanPage(props: {
               <ListRow
                 lead={<Icon name="layers" />}
                 title="A tunnel"
-                subtitle={`From Cloudflare to ${machine.name}. No open ports at home`}
+                subtitle={
+                  <>
+                    From Cloudflare to <Name text={machine.name} isWhole />. No
+                    open ports at home
+                  </>
+                }
               />
               <ListRow
                 lead={<Icon name="globe" />}
@@ -131,8 +138,9 @@ export default async function PlanPage(props: {
               </li>
               <li>
                 The tunnel leads to <InlineCode>agent-tools serve</InlineCode>{" "}
-                on {machine.name}, port {HOME_BOX_PORT}. {machine.name} can only
-                open it once we've seen the lock work.
+                on <Name text={machine.name} isWhole />, port {HOME_BOX_PORT}.{" "}
+                <Name text={machine.name} isWhole /> can only open it once we've
+                seen the lock work.
               </li>
               <li>The address is a DNS record that points at the tunnel.</li>
               <li>
@@ -183,7 +191,7 @@ export default async function PlanPage(props: {
             </form>
           </MainAction>
         </Stack>
-      </Page>
+      </SetupPage>
     </>
   );
 }

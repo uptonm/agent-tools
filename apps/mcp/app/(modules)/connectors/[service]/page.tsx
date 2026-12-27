@@ -17,12 +17,12 @@ import { findSharedKey, type SharedKey } from "../../../../connect/shared-key";
 import { listConnections } from "../../../../db/connections";
 import { homeBoxAddress } from "../../../../db/home-box";
 import { listSavedFields, neonKeyStore } from "../../../../db/key-store";
-import { Page, Stack } from "../../../../design/page";
+import { SidePanel } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { traceOf } from "../../../../server/trace";
-import { logoOf } from "../../../../services/service-tile";
+import { logoOf, ServiceTile } from "../../../../services/service-tile";
 import { disconnect, save } from "../actions";
 import { type Draft, readDraft } from "../draft";
 import { listEntries } from "../entries";
@@ -40,7 +40,7 @@ import {
 } from "./connect";
 import { FieldsForm } from "./fields-form";
 import { isGuided } from "./guide";
-import { ConnectorImpact } from "./impact";
+import { ConnectorImpact, ConnectorRepair } from "./impact";
 import impactStyles from "./impact.module.css";
 import { JustConnected } from "./just-connected";
 import styles from "./page.module.css";
@@ -125,7 +125,14 @@ export default async function ConnectorPage({ params, searchParams }: Props) {
       </>
     ),
   };
-  return entry.isConnected ? <Connected {...props} /> : <New {...props} />;
+  return entry.isConnected ? (
+    <Connected
+      {...props}
+      open={typeof search.open === "string" ? search.open : undefined}
+    />
+  ) : (
+    <New {...props} />
+  );
 }
 
 interface Shared {
@@ -173,8 +180,11 @@ async function New({
         title={label}
         parents={[LIST, { label: "Add", href: "/connectors/add" }]}
       />
-      <Page>
-        <Stack>
+      <div
+        className={`${impactStyles.page} ${styles.setup}`}
+        data-flat-workspace
+      >
+        <div className={impactStyles.title}>
           <IntegrationDetailHeader
             name={label}
             description={cardText}
@@ -187,40 +197,41 @@ async function New({
               )
             }
           />
-          {news}
-          {isLocked && <NeedsHome label={label} />}
-          {connection?.pageNote && (
-            <InlineAlert title={`On ${label}'s page`}>
-              {connection.pageNote}
-            </InlineAlert>
-          )}
-          {!isLocked && needsInput && (
-            <Connect
-              connector={connector}
-              userId={userId}
-              settings={settings}
-              draft={draft}
-              sealed={sealed}
-              shared={shared}
-            />
-          )}
-          <Abilities connector={connector} />
-          {/* The steps say it themselves. */}
-          {connection && !isGuide && <HowItConnects connector={connector} />}
-        </Stack>
+        </div>
+        {news}
+        {isLocked && <NeedsHome label={label} />}
+        {connection?.pageNote && (
+          <InlineAlert title={`On ${label}'s page`}>
+            {connection.pageNote}
+          </InlineAlert>
+        )}
+        {!isLocked && needsInput && (
+          <Connect
+            connector={connector}
+            userId={userId}
+            settings={settings}
+            draft={draft}
+            sealed={sealed}
+            shared={shared}
+          />
+        )}
+        <Abilities connector={connector} />
+        {/* The steps say it themselves. */}
+        {connection && !isGuide && <HowItConnects connector={connector} />}
         {!isLocked && legend.length > 0 && (
           <p className={`ls-help ${styles.legend}`}>
             <Icon name={isLocal ? "home" : "lock"} size={14} />
             {legend.join(" ")}
           </p>
         )}
-      </Page>
+      </div>
     </>
   );
 }
 
 /** How it's doing, whose account it is, and everything that can be changed about it. */
 async function Connected({
+  open,
   connector,
   userId,
   draft,
@@ -228,7 +239,7 @@ async function Connected({
   settings,
   shared,
   news,
-}: Shared) {
+}: Shared & { open?: string }) {
   const { service, label, fields, connection } = connector;
   const [allSaved, connections, usageOf] = await Promise.all([
     listSavedFields(userId),
@@ -260,26 +271,18 @@ async function Connected({
   );
   return (
     <>
-      <PageHeader title={label} parents={[LIST]} />
-      <div className={impactStyles.page}>
-        <div className={impactStyles.title}>
-          <IntegrationDetailHeader
-            name={label}
-            description={
-              connector.runsOn === "home-box"
-                ? "Local connector"
-                : "Hosted connector"
-            }
-            src={logoOf(service)}
-            actions={
-              <Suspense
-                fallback={<StatusIndicator busy>Checking…</StatusIndicator>}
-              >
-                <State connector={connector} userId={userId} />
-              </Suspense>
-            }
-          />
-        </div>
+      <PageHeader title={label} parents={[LIST]}>
+        <span className={impactStyles.status}>
+          <ServiceTile service={service} size={20} />
+          <Suspense
+            fallback={<StatusIndicator busy>Checking…</StatusIndicator>}
+          >
+            <State connector={connector} userId={userId} />
+          </Suspense>
+        </span>
+      </PageHeader>
+      <div className={impactStyles.page} data-flat-workspace>
+        <h1 className="ls-sr">{label}</h1>
         {news}
         {hasOldKey ? (
           <InlineAlert
@@ -309,25 +312,37 @@ async function Connected({
           </Suspense>
         )}
         <Suspense>
+          <ConnectorRepair connector={connector} userId={userId} />
+        </Suspense>
+        <SidePanel title="Account">
+          <div className={impactStyles.side}>
+            <Account
+              connector={connector}
+              userId={userId}
+              connectedAt={connectedAt}
+              lastUsedAt={(await usageOf(connector)).lastUsedAt}
+              sharedFrom={shared?.label}
+              disconnect={
+                canDisconnect && (
+                  <form action={disconnect}>
+                    <input type="hidden" name="service" value={service} />
+                    <SubmitButton
+                      variant="danger"
+                      size="sm"
+                      working="Disconnecting…"
+                    >
+                      {`Disconnect ${label}`}
+                    </SubmitButton>
+                  </form>
+                )
+              }
+            />
+          </div>
+        </SidePanel>
+        <WhoMayUseIt connector={connector} userId={userId} open={open} />
+        <Suspense>
           <ConnectorImpact connector={connector} userId={userId} />
         </Suspense>
-        <Account
-          connector={connector}
-          userId={userId}
-          connectedAt={connectedAt}
-          lastUsedAt={(await usageOf(connector)).lastUsedAt}
-          sharedFrom={shared?.label}
-          disconnect={
-            canDisconnect && (
-              <form action={disconnect}>
-                <input type="hidden" name="service" value={service} />
-                <SubmitButton variant="danger" working="Disconnecting…">
-                  {`Disconnect ${label}`}
-                </SubmitButton>
-              </form>
-            )
-          }
-        />
         {connection?.kind === "installed" && connectedAt && (
           <Picks
             connector={connector}
@@ -368,14 +383,11 @@ async function Connected({
               mayForget={draft?.mayForget}
             >
               <div className={styles.end}>
-                <SubmitButton size="lg" working="Saving…">
-                  Save
-                </SubmitButton>
+                <SubmitButton working="Saving…">Save</SubmitButton>
               </div>
             </FieldsForm>
           </TitledCard>
         )}
-        <WhoMayUseIt connector={connector} userId={userId} />
       </div>
     </>
   );

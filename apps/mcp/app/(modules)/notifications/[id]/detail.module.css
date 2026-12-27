@@ -1,7 +1,7 @@
 .detail {
   width: 100%;
-  max-width: 1060px;
-  padding: var(--space-16) var(--space-12) var(--space-24);
+  min-width: 0;
+  padding: var(--space-12) var(--space-16) var(--space-24);
   color: var(--text);
   font: var(--text-ui);
   overflow-wrap: anywhere;
@@ -68,24 +68,15 @@
   color: var(--danger-text);
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr);
-  gap: var(--space-16);
-  margin-block: var(--space-12);
-}
-
 .delivery {
-  gap: var(--space-12);
+  gap: var(--space-16);
+  padding-block: var(--space-12);
 }
 
 .message {
   display: grid;
   gap: var(--space-4);
-  padding: var(--space-12);
-  background: var(--bg-panel);
-  border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-8);
+  min-width: 0;
 }
 
 .trace h2,
@@ -107,7 +98,6 @@
 }
 
 .trace thead th {
-  background: var(--bg-overlay);
   color: var(--text-muted);
   font: var(--text-control);
 }
@@ -126,13 +116,14 @@
 }
 
 .trace :is(time, td:last-child) {
-  font: var(--text-code);
+  font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .rail {
-  padding-inline-start: var(--space-12);
-  border-inline-start: var(--hairline) solid var(--border-panel);
+  font: var(--text-ui);
+  overflow-wrap: anywhere;
 }
 
 .rail section {
@@ -140,7 +131,12 @@
   justify-items: start;
   gap: var(--space-4);
   padding-block-end: var(--space-8);
-  border-bottom: var(--hairline) solid var(--border-panel);
+  min-width: 0;
+}
+
+.rail section + section {
+  border-top: var(--hairline) solid var(--border-panel);
+  padding-top: var(--space-12);
 }
 
 .rail dl {
@@ -164,14 +160,35 @@
   border-top: var(--hairline) solid var(--border-panel);
 }
 
+.nearby > :last-child:not(:first-child) {
+  margin-inline-start: auto;
+}
+
+@media (width < 1200px) {
+  .rail {
+    padding-top: var(--space-12);
+    border-top: var(--hairline) solid var(--border-panel);
+  }
+}
+
 @media (width <= 768px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
+  .detail {
+    padding-inline: var(--space-12);
   }
 
-  .rail {
-    border-inline-start: 0;
-    padding-inline-start: 0;
+  .heading {
+    gap: var(--space-6);
+  }
+
+  .heading h1,
+  .heading h1 :global(.own-name) {
+    font: var(--text-body);
+    font-weight: 600;
+  }
+
+  .heading > div,
+  .trace table {
+    font: var(--text-caption);
   }
 
   .trace :is(th, td) {

@@ -1,4 +1,5 @@
 import { Button, Card, Icon, TextLink } from "@agent-tools/design-kit";
+import { REQUEST_ACCESS } from "../../../access/requested";
 import {
   Actor,
   Bar,
@@ -99,15 +100,15 @@ export function Summary({
   return (
     <section className={styles.summary} aria-label="Activity totals">
       <dl className={styles.summaryAttention}>
-        <div className={styles.failures}>
+        <div className={totals.failed ? styles.failures : undefined}>
           <dt>Failed</dt>
           <dd>{totals.failed}</dd>
         </div>
-        <div className={styles.waiting}>
+        <div className={totals.waiting ? styles.waiting : undefined}>
           <dt>Awaiting approval</dt>
           <dd>{totals.waiting}</dd>
         </div>
-        <div className={styles.open}>
+        <div className={totals.open ? styles.open : undefined}>
           <dt>Open calls</dt>
           <dd>{totals.open}</dd>
         </div>
@@ -141,7 +142,7 @@ export function Rail({
   timeZone: string;
 }) {
   return (
-    <aside className={styles.rail} aria-label="Activity breakdown">
+    <div className={styles.rail}>
       <Card
         flush
         title={<RailTitle label="Needs attention" count={attention.length} />}
@@ -156,11 +157,14 @@ export function Rail({
                 ? `/approvals/${call.approvalId}`
                 : callHref(call, chosen);
               const { verb, what } = entry.operation;
-              const action = pending
-                ? `Review request to ${verb} ${what}`
-                : kind === "failed"
-                  ? `Inspect failed call to ${verb} ${what}`
-                  : `Check call to ${verb} ${what}`;
+              const action =
+                pending && call.tool === REQUEST_ACCESS
+                  ? "Review access request"
+                  : pending
+                    ? `Review request to ${verb} ${what}`
+                    : kind === "failed"
+                      ? `Inspect failed call to ${verb} ${what}`
+                      : `Check call to ${verb} ${what}`;
               const at = pending
                 ? (call.approvalCreatedAt ?? call.createdAt)
                 : call.createdAt;
@@ -203,7 +207,7 @@ export function Rail({
           />
         </>
       )}
-    </aside>
+    </div>
   );
 }
 
@@ -248,6 +252,8 @@ function Breakdown({
                 href={activityHref({
                   ...chosen,
                   [by]: id === chosen[by] ? undefined : id,
+                  [by === "actor" ? "notActor" : "notConnector"]: undefined,
+                  filters: "all",
                 })}
               >
                 {by === "actor" ? (

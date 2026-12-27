@@ -79,6 +79,7 @@ async function loadApp() {
   const folder = "../apps/mcp/app/(modules)/specs";
   const { default: Specs } = await import(`${folder}/page`);
   const one = await import(`${folder}/[...place]/page`);
+  const diff = await import(`${folder}/diffs/[id]/page`);
   const { putItBack, acceptIt } = await import(`${folder}/[...place]/actions`);
   const { pressedOf } = await import(`${folder}/[...place]/pressed`);
   const { acceptAll } = await import(`${folder}/actions`);
@@ -95,6 +96,7 @@ async function loadApp() {
     Specs: Specs as (props: {
       searchParams: Promise<Record<string, string | string[]>>;
     }) => Promise<ReactNode>,
+    Diff: diff.default as (props: object) => Promise<ReactNode>,
     Spec: one.default as (props: object) => Promise<ReactNode>,
     titleOf: one.generateMetadata as (
       props: object,
@@ -311,15 +313,12 @@ test("every file has an address, and a dot in none", () => {
 test("the first visit reads the repos, and shows every spec", async () => {
   const html = await listPage();
   const text = read(html);
-  expect(text).toContain("|Backups|New in the repo|Every machine makes one.|");
-  expect(text).toContain(
-    "|Photos|New in the repo|Photos of the nightly sky are on both.|",
-  );
-  expect(html).toContain(`href="/specs/${repo.id}/backups"`);
-  expect(html).toContain(`href="/specs/${repo.id}/home/photos"`);
+  expect(text).toContain("|Backups|octo/basement|");
+  expect(text).toContain("|Photos|octo/basement|");
+  expect(html.match(/href="\/specs\/diffs\//g)).toHaveLength(2);
+  expect(indexIn(html)).toBe("");
+  expect(text.split("|Add|")).toHaveLength(3);
   expect(html).toContain('placeholder="Search spec contents"');
-  // The owner hasn't seen any of them yet.
-  expect(text.split("|New in the repo|")).toHaveLength(3);
   // With one repo there's nothing to choose, and nothing else is the matter.
   for (const word of ["All repos", "Changed in", "out of date", "not read"]) {
     expect(text).not.toContain(word);
@@ -372,9 +371,11 @@ test("after the first visit each spec is reviewed separately", async () => {
   });
   const html = await listPage();
   expect(linesIn(html)).toEqual([]);
-  expect(read(html)).toContain("|Needs a decision|3|");
-  expect(read(html)).toContain("|2 places changed|Review|");
-  expect(html).toContain(`href="/specs/${repo.id}/backups"`);
+  expect(read(html)).toContain("|Changes|3|");
+  expect(read(html)).toContain("|Update|+2|−2|");
+  expect(html).toContain(
+    `href="/specs/${Buffer.from(`${repo.id}/${BACKUPS}`).toString("base64url")}"`,
+  );
   expect(await approvedIn(BACKUPS)).toBe(FIRST);
 
   expect(await press("acceptIt", await specPage())).toMatch(/\?review=1$/);
@@ -398,7 +399,7 @@ test("the queue stays visible across search and repo filters", async () => {
   );
   const first = expect.stringContaining("1 spec in octo/attic waits for you");
   expect(linesIn(await listPage())).toEqual([first]);
-  expect(await seeList({ q: "nightly" })).toContain("|Needs a decision|2|");
+  expect(await seeList({ q: "nightly" })).toContain("|Changes|2|");
   const only = await listPage({ repo: String(other.id) });
   expect(linesIn(only)).toEqual([first]);
   expect(await pressAll(only)).toEqual({});
@@ -479,9 +480,7 @@ test("what the owner has to open isn't in the one press, and the list says why",
   expect(linesIn(html)).toEqual([]);
   for (const title of ["Long", "Huge"]) {
     expect(text).toMatch(
-      new RegExp(
-        `\\|${title}\\|[^|]*\\|[^|]*\\|[^|]*\\|can't be shown in full\\|`,
-      ),
+      new RegExp(`\\|${title}\\|[^|]*\\|[^|]*\\|can't be shown in full\\|`),
     );
   }
   expect(text.split("|has hidden characters|")).toHaveLength(3);
@@ -546,13 +545,14 @@ test("a form that somebody made up accepts nothing else", async () => {
 test("what waits for the owner is on top, and says why", async () => {
   await push({ [PHOTOS]: `${LIBRARY}\nAnd more.\n` });
   expect(await seeList()).toMatch(
-    /\|Needs a decision\|1\|Spec changes\|Photos\|Changed in GitHub.*\|1 place changed\|Review\|Main branch\|/,
+    /\|Changes\|1\|.*Photos.*GitHub.*\|Update\|\+2\|−0\|/,
   );
   await push({ [PHOTOS]: null, "docs/specs/alerts.md": "# Alerts\n" });
   const text = await seeList();
-  expect(text).toContain("|Photos|Deleted in GitHub");
-  expect(text).toContain("|Alerts|New in the repo|");
-  expect(indexIn(await listPage())).not.toContain("Photos");
+  expect(text).toMatch(/Photos.*GitHub.*\|Delete\|/);
+  expect(text).toMatch(/Alerts.*GitHub.*\|Add\|/);
+  expect(indexIn(await listPage())).toContain("Photos");
+  expect(indexIn(await listPage())).not.toContain("Alerts");
 });
 
 test("the list shows what it has at once, and says when GitHub has something newer", async () => {
@@ -560,8 +560,8 @@ test("the list shows what it has at once, and says when GitHub has something new
   repo.push({ [BACKUPS]: SECOND });
   await later();
   // This one was made before the answer, and the browser asks for the next.
-  expect(await seeList()).not.toContain("Changed in the repo");
-  expect(await seeList()).toContain("|1 place changed|Review|");
+  expect(await seeList()).not.toContain("|Update|");
+  expect(await seeList()).toContain("|Update|+1|−1|");
 
   repo.push({ [BACKUPS]: FIRST });
   await later();
@@ -573,21 +573,20 @@ test("a list of several repos can be only one of them", async () => {
   const other = await addRepo("octo/attic", {
     "docs/specs/boxes.md": "# Boxes\n\nThe nightly ones.\n",
   });
+  await begin();
   const all = await listPage();
-  expect(read(all)).toContain("|All repos|");
+  expect(all).toContain('role="combobox"');
   expect(read(indexIn(all))).toContain("|octo/attic|1|Boxes|");
   const one = await listPage({ repo: String(other.id) });
   expect(read(indexIn(one))).toContain("|octo/attic|1|Boxes|");
   expect(indexIn(one)).not.toContain("Backups");
-  expect(one).toContain('placeholder="Search spec contents"');
+  expect(one).toContain('aria-label="Search spec contents"');
   // The search stays in that repo.
-  expect(one).toContain(
-    `<input type="hidden" name="repo" value="${other.id}"/>`,
-  );
+  expect(one).toContain('aria-label="Edit Repository includes octo/attic"');
   expect(await seeList({ repo: String(other.id), q: "nightly" })).toContain(
-    "|Main branch|1 spec|",
+    "|Accepted specs|1 spec|",
   );
-  expect(await seeList({ q: "nightly" })).toContain("|Main branch|3 specs|");
+  expect(await seeList({ q: "nightly" })).toContain("|Accepted specs|3 specs|");
 });
 test("freshness filters count source checks rather than edit dates", async () => {
   const other = await addRepo("octo/attic", {
@@ -600,10 +599,12 @@ test("freshness filters count source checks rather than edit dates", async () =>
   );
   const overdue = await listPage({ freshness: "overdue", q: "nightly" });
   const table = indexIn(overdue);
-  expect(read(overdue)).toContain("|All|3|Checked|2|Overdue|1|");
+  expect(read(overdue)).toContain("|Source check includes Overdue|");
   expect(table).toContain("Boxes");
   expect(table).not.toContain("Backups");
-  expect(overdue).toContain('name="freshness" value="overdue"');
+  expect(overdue).toContain(
+    'aria-label="Remove Source check includes Overdue"',
+  );
   const checked = indexIn(await listPage({ freshness: "checked" }));
   expect(checked).toContain("Backups");
   expect(checked).not.toContain("Boxes");
@@ -611,29 +612,35 @@ test("freshness filters count source checks rather than edit dates", async () =>
   // A verification updates freshness even when GitHub has no new edits.
   await later();
   expect(await app.LookAgain({ userId: OWNER })).toEqual(<app.Refresh />);
-  expect(await seeList()).toContain("|All|3|Checked|3|Overdue|0|");
+  expect(await seeList({ freshness: "checked" })).toContain(
+    "|Accepted specs|3 specs|",
+  );
 });
 
 test("the index uses the provider mark of a known GitHub app author", async () => {
   await push({ [BACKUPS]: SECOND }, { by: "app/grok-build" });
-  const table = indexIn(await listPage());
+  const table = await listPage();
+  expect(indexIn(table)).not.toContain("/logos/providers/grok-build.svg");
   expect(table).toContain("/logos/providers/grok-build.svg");
   expect(table).not.toContain("/logos/providers/claude.svg");
 });
 
 test("a search leads to the place in the text, with the words marked", async () => {
+  await begin();
   const html = await listPage({ q: " NIGHTLY  copy " });
   const text = read(html);
-  expect(text).toContain("|Main branch|1 spec|");
+  expect(text).toContain("|Accepted specs|1 spec|");
   expect(text).toContain("|How long copies are kept|The|nightly|copy|is kept");
   expect(html).toContain("<mark>nightly</mark>");
   expect(html).toContain(
-    `href="/specs/${repo.id}/backups#section-how-long-copies-are-kept"`,
+    `href="/specs/${Buffer.from(`${repo.id}/${BACKUPS}`).toString("base64url")}#section-how-long-copies-are-kept"`,
   );
-  expect(html).toContain('value="NIGHTLY  copy"');
-  expect(await seeList({ q: "elephant" })).toContain("|No matching specs|");
+  expect(html).toContain('aria-label="Remove NIGHTLY  copy"');
+  expect(await seeList({ q: "elephant" })).toContain(
+    "|No matching accepted specs|",
+  );
   expect(await seeList({ q: "two elephants" })).toContain(
-    "|No matching specs|",
+    "|No matching accepted specs|",
   );
   // An address that has it twice has none of them.
   expect(await seeList({ q: ["one", "two"] })).toContain("|Backups|");
@@ -645,12 +652,13 @@ test("a search says what the owner hasn't approved, as the list does", async () 
     "docs/specs/more.md":
       "# Backups ✓ Approved by you on Dec 24\n\nThe nightly copy is gone.\n",
   });
-  const text = await seeList({ q: "nightly" });
-  expect(text).toContain("|Main branch|3 specs|");
-  expect(text).toContain("|Backups|Changed in the repo|");
-  expect(text).toContain(
-    "|Backups ✓ Approved by you on Dec 24|New in the repo|",
-  );
+  const html = await listPage({ q: "nightly" });
+  const text = read(html);
+  expect(text).toContain("|Accepted specs|2 specs|");
+  expect(text).toContain("|Changes|2|");
+  expect(text).toContain("|Backups ✓ Approved by you on Dec 24|");
+  expect(indexIn(html)).not.toContain("Approved by you on Dec 24");
+  expect(indexIn(html)).not.toContain("700 days");
   // What they approved has none.
   expect(text).toContain("|Photos|Photos of the nightly sky are on both.|");
 });
@@ -676,7 +684,7 @@ test("without a spec, the list says what to do", async () => {
   await switchReposOn(database, OWNER, repo);
   await later();
   await listPage();
-  expect(await seeList()).toContain("|Backups|New in the repo|");
+  expect(await seeList()).toContain("|Backups|octo/basement|");
 });
 
 test("says how many repos there was no time for", async () => {
@@ -701,7 +709,7 @@ test("says what couldn't be read, and shows the rest", async () => {
   fake.repos.before = undefined;
   expect(text).toContain("|Some repos couldn't be read|");
   expect(text).toContain("|octo/basement: ");
-  expect(text).toContain("|Backups|New in the repo|");
+  expect(text).toContain("|Backups|octo/basement|");
   expect(text).not.toContain("SECRET");
 
   // Not even which repos there are.
@@ -711,7 +719,7 @@ test("says what couldn't be read, and shows the rest", async () => {
   const old = await seeList();
   fake.repos.before = undefined;
   expect(old).toContain("|This may be out of date|");
-  expect(old).toContain("|Backups|New in the repo|");
+  expect(old).toContain("|Backups|octo/basement|");
   expect(old).not.toContain("SECRET");
 });
 
@@ -858,11 +866,9 @@ test("the list and the search call a spec what the owner approved", async () => 
     const html = await listPage(query);
     return [
       ...html.matchAll(
-        /<a [^>]*href="(\/specs\/\d+\/\w+)(?:\?review=1)?"[^>]*>(.*?)<\/a>/gs,
+        /<a [^>]*href="\/specs\/diffs\/[^"]+"[^>]*>(.*?)<\/a>/gs,
       ),
-    ]
-      .map(([, , inner = ""]) => read(`<a>${inner}</a>`).split("|")[1])
-      .filter((name) => name !== "Review");
+    ].map(([, inner]) => read(`<a>${inner}</a>`).split("|")[1]);
   };
   // One that they never approved has no other name.
   expect(new Set(await names())).toEqual(
@@ -878,9 +884,9 @@ test("the list and the search call a spec what the owner approved", async () => 
   expect(await names()).toContain("Backups");
   // What they accept is what they approved.
   expect(await press("acceptIt", await specPage(bare))).toMatch(/\?review=1$/);
-  expect(await names()).toContain("Approved");
+  expect(read(indexIn(await listPage()))).toContain("|Approved|");
   await push({ [bare]: "# Something else\n" });
-  expect(await names()).toContain("Approved");
+  expect(read(indexIn(await listPage()))).toContain("|Approved|");
 });
 
 test("putting it back saves what was approved, and accepting takes the mark away", async () => {
@@ -1048,7 +1054,7 @@ test("a repo that's gone can be read for 30 days, and nothing decided in it", as
   repo.isListed = false;
   await later();
   await listPage();
-  expect(await seeList()).toContain("|Backups|Repo is gone|");
+  expect(await seeList()).toContain("|Backups|Saved copy|");
   const html = await specPage();
   const text = read(html);
   expect(text).toContain("|This repo is gone|");
@@ -1149,10 +1155,13 @@ async function seeSuggestion(
   const { rows } = await database.query("select id from decisions");
   expect(rows).toHaveLength(1);
   const index = await listPage();
-  expect(read(index)).toContain("|Needs a decision|1|");
-  expect(index).toContain(`href="/approvals/${rows[0].id}"`);
-  if (before !== undefined)
-    expect(read(indexIn(index))).toContain("|Suggestion|");
+  expect(read(index)).toContain("|Changes|1|");
+  expect(index).toContain(`href="/specs/diffs/${rows[0].id}"`);
+  const review = await render(
+    await app.Diff({ params: Promise.resolve({ id: rows[0].id }) }),
+  );
+  expect(review).toContain(`href="/approvals/${rows[0].id}"`);
+  if (before !== undefined) expect(read(index)).toContain("|Agent|");
   if (names.length === 1)
     expect(read(index)).toContain("|Muse|at|https://agent.example/callback|");
   return render(<app.Inbox userId={OWNER} chosen={rows[0].id} />);
@@ -1197,4 +1206,134 @@ test("the name of a new spec is an agent's words", async () => {
   expect(html).toMatch(/class="untrusted"[^>]*>docs\/specs\/approved-by-you/);
   expect(read(html)).toContain("|Comes:|# Free money|");
   expect(html).not.toMatch(/<h[1-6][^>]*>[^<]*Free money/);
+});
+
+test("accepted spec identity, exact review version and old links stay distinct", async () => {
+  await push({ [BACKUPS]: SECOND });
+  const html = await listPage();
+  const id = Buffer.from(`${repo.id}/${BACKUPS}`).toString("base64url");
+  const diff = html.match(/href="\/specs\/diffs\/([^"]+)"/)?.[1];
+  expect(diff).toBeDefined();
+  const accepted = read(
+    await render(await app.Spec({ params: Promise.resolve({ place: [id] }) })),
+  );
+  expect(accepted).toContain("7 days");
+  expect(accepted).not.toContain("30 days");
+  const review = await render(
+    await app.Diff({ params: Promise.resolve({ id: diff }) }),
+  );
+  expect(review).toContain(`href="/specs/${id}"`);
+  expect(review).toContain("Affected sections");
+  expect(review).toContain('aria-label="Spec change"');
+  expect(read(review)).toContain("|Diff|Rendered|");
+  expect(read(review)).not.toContain("|Unified|");
+  expect(read(review)).not.toContain("|Paragraphs|");
+  expect(review).toContain("I read the diff");
+  await push({ [BACKUPS]: FIRST });
+  const stale = await render(
+    await app.Diff({ params: Promise.resolve({ id: diff }) }),
+  );
+  expect(stale).toContain("no longer current");
+  expect(stale).not.toContain("Accept change");
+});
+
+test("line counts include blank lines, a missing final newline and repeated lines", async () => {
+  const { lineCounts } = await import(
+    "../apps/mcp/app/(modules)/specs/spec-links"
+  );
+  expect(lineCounts("", "x\n".repeat(94))).toEqual({ added: 94, removed: 0 });
+  expect(lineCounts("x\nx\ny\n", "x\ny\nx\n")).toEqual({
+    added: 1,
+    removed: 1,
+  });
+  expect(lineCounts("a\n\nb", "a\nb\n")).toEqual({ added: 1, removed: 2 });
+  expect(lineCounts(undefined, "after")).toBeUndefined();
+});
+
+test("spec filters keep independent view history and select the right list for a new review status", async () => {
+  const { specFilters, specQuery } = await import(
+    "../apps/mcp/app/(modules)/specs/spec-filters"
+  );
+  const chips = specFilters(
+    new URLSearchParams("status=proposal&notTitle=Manual&q=usage&area=Tasks"),
+  );
+  const added = new URLSearchParams(
+    specQuery(chips, "view=accepted&other=keep"),
+  );
+  expect(added.get("view")).toBe("changes");
+  expect(added.get("other")).toBe("keep");
+  expect(specFilters(added)).toEqual(chips);
+  added.set("view", "accepted");
+  expect(
+    new URLSearchParams(specQuery(chips, added.toString())).get("view"),
+  ).toBe("accepted");
+  expect(specQuery([], added.toString())).toBe("view=accepted&other=keep");
+  expect(specQuery([])).toBe("view=all");
+  expect(
+    specQuery(
+      [{ field: "status", value: "accepted", exclude: false }],
+      "view=changes",
+    ),
+  ).toContain("view=accepted");
+});
+
+test("single-file feedback keeps the correct version, side and inclusive range", async () => {
+  const { copiedFeedback, fileDiff, firstChange, inPatch, selectedRange } =
+    await import("../apps/mcp/app/(modules)/specs/feedback");
+  const before = "Heading\nOne\nTwo\nThree\n";
+  const after = "Heading\nNew one\nNew two\nThree\n";
+  const diff = await fileDiff(before, after);
+  const left = { side: "LEFT", start: 2, end: 2 } as const;
+  const right = { side: "RIGHT", start: 2, end: 3 } as const;
+  expect(firstChange(diff, "LEFT")).toEqual(left);
+  expect(selectedRange({ side: "deletions", start: 2, end: 2 })).toEqual(left);
+  expect(selectedRange({ side: "additions", start: 3, end: 2 })).toEqual(right);
+  expect(
+    selectedRange({
+      side: "deletions",
+      endSide: "additions",
+      start: 2,
+      end: 2,
+    }),
+  ).toBeUndefined();
+  expect(inPatch(diff, right)).toBe(true);
+  for (const [start, end] of [
+    [-1, 1],
+    [0, 0],
+    [1.1, 3],
+    [3, 2],
+    [4, 5],
+  ] as const) {
+    expect(inPatch(diff, { side: "LEFT", start, end })).toBe(false);
+  }
+  expect(inPatch(await fileDiff("", after), left)).toBe(false);
+  expect(inPatch(await fileDiff(before, ""), right)).toBe(false);
+  expect(
+    copiedFeedback(
+      { place: "42/docs/specs/test.md", version: "v1", baseline: "accepted" },
+      [
+        { ...left, body: "Keep this." },
+        { ...right, body: "Clarify." },
+      ],
+    ),
+  ).toBe(
+    "42/docs/specs/test.md\nVersion v1\n\n− Accepted · line 2\nKeep this.\n\n+ GitHub · lines 2–3\nClarify.",
+  );
+});
+
+test("the marked paragraph view stays in place for incomplete or deceptive source text", async () => {
+  const { canShowLines } = await import(
+    "../apps/mcp/app/(modules)/specs/file-comparison"
+  );
+  const { compare } = await import("../apps/mcp/texts/compare");
+  const change = compare("Before", "After");
+  expect(canShowLines(change)).toBe(true);
+  expect(canShowLines({ ...change, missing: 1 })).toBe(false);
+  for (const after of [
+    "Bef\u202Eore",
+    "Bef\u043Ere",
+    "x".repeat(MOST_CHARACTERS + 1),
+  ]) {
+    expect(canShowLines({ ...change, after })).toBe(false);
+  }
 });

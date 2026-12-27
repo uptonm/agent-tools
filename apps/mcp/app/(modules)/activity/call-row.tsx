@@ -1,8 +1,10 @@
-import { AppIconTile, Badge, Icon, TextLink } from "@agent-tools/design-kit";
+import { AppIconTile, Badge, TextLink } from "@agent-tools/design-kit";
 import { Fragment } from "react";
+import { REQUEST_ACCESS } from "../../../access/requested";
 import type { DelegatedAnswer } from "../../../db/approval-answers";
 import type { Via } from "../../../db/schema/activity";
 import {
+  AgentIcon,
   ProviderMark,
   taskModelProvider,
 } from "../../../design/worker-provider";
@@ -131,7 +133,10 @@ export function Actor({
       {call.model && showProvider ? (
         <ProviderMark provider={taskModelProvider(call.model)} named />
       ) : !call.model ? (
-        <Icon name={call.machineId ? "terminal" : "activity"} size={14} />
+        <AgentIcon
+          origin={place}
+          fallback={call.machineId ? "terminal" : "activity"}
+        />
       ) : null}
       {call.machineId && <span className="own-says">You, on</span>}
       <Name text={actorName} isWhole={isWhole} />
@@ -205,6 +210,8 @@ export function AnswerAttribution({ entry }: { entry: Entry }) {
 
 export function operationWords(entry: Entry) {
   const { call, outcome, operation, found } = entry;
+  if (call.tool === REQUEST_ACCESS && call.errorCode === "approval_required")
+    return { verb: "requested", what: "ongoing tool access" };
   const verb =
     call.errorCode === "approval_required"
       ? `asked to ${operation.verb}`
@@ -260,7 +267,7 @@ export function LedgerRow({
     !oldest && !approval && outcome !== "open" && outcome !== "running";
   const related = answered && answeredItem(answered);
   return (
-    <li className={styles.row} data-outcome={outcome}>
+    <li className={styles.row} data-outcome={outcome} data-list-row>
       <span className={styles.clock}>
         <Relative date={at} now={now} timeZone={timeZone} />
       </span>
@@ -268,8 +275,7 @@ export function LedgerRow({
         <ConnectorMark entry={entry} />
       </span>
       <div className={styles.body}>
-        <div className={styles.main}>
-          <Actor entry={entry} />
+        <div className={styles.main} data-list-title>
           <a className={styles.title} href={callHref(call, chosen, oldest)}>
             {oldest ? (
               `${members.length} reads · ${entry.operation.what}`
@@ -279,6 +285,7 @@ export function LedgerRow({
               </>
             )}
           </a>
+          <Actor entry={entry} />
           <span className={styles.side}>
             {oldest ? (
               <Badge>{span > 0 ? `${span} min burst` : "Burst"}</Badge>

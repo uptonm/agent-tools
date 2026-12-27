@@ -1,11 +1,11 @@
 import { requireOwner } from "../../../../auth/clerk";
 import { listPresets } from "../../../../db/presets";
-import { Page, Stack } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { listEntries } from "../../connectors/entries";
 import { Connect } from "../connect";
 import { itemsOf } from "../permissions";
 import { PresetList } from "../presets/preset-list";
+import { AgentWorkspace, Sections } from "../sections";
 
 export const metadata = { title: "Connect an agent" };
 
@@ -18,15 +18,15 @@ export default async function ConnectAgent() {
   return (
     <>
       <PageHeader
-        title="Connect"
-        parents={[{ label: "Agents", href: "/agents" }]}
+        title="Connect an agent"
+        parents={[{ label: "Agents", href: "/agents", icon: "bot" }]}
       />
-      <Page>
-        <Stack>
+      <AgentWorkspace>
+        <Sections>
           <Connect />
           <PresetList presets={presets} items={itemsOf(entries)} />
-        </Stack>
-      </Page>
+        </Sections>
+      </AgentWorkspace>
     </>
   );
 }

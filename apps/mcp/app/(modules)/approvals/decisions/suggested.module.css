@@ -12,3 +12,25 @@
 .changes {
   margin-top: var(--space-16);
 }
+
+.baseline {
+  font: var(--text-ui);
+  overflow-wrap: anywhere;
+}
+.baseline summary {
+  cursor: pointer;
+  padding-block: var(--space-12);
+  font: var(--text-ui-strong);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  font: var(--text-caption);
+}
+.legend > span:first-child {
+  color: var(--danger-text);
+}
+.legend > span:last-child {
+  color: var(--success-text);
+}

@@ -44,7 +44,8 @@ Bun.plugin({
       loader: "js",
     }));
     build.onLoad({ filter: /next\/headers\.js$/ }, () => ({
-      contents: "export const headers = async () => new Headers();",
+      contents:
+        "export const headers = async () => new Headers(); export const cookies = async () => new Map();",
       loader: "js",
     }));
   },

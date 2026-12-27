@@ -352,3 +352,139 @@
     gap: var(--space-12);
   }
 }
+
+.capacity {
+  display: contents;
+}
+.capacity > :global(.ls-btn) {
+  display: none;
+}
+
+.field,
+.modelSelect {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+.fieldLabel {
+  font: var(--text-caption);
+  color: var(--text-muted);
+}
+.settings :global(.ls-help) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (width <= 768px) {
+  .columns {
+    gap: var(--space-16);
+  }
+  .workers,
+  .rows,
+  .provider {
+    background: transparent;
+    border-radius: 0;
+    padding-inline: 0;
+  }
+  .workers {
+    padding-block: var(--space-8);
+    border-bottom: var(--hairline) solid var(--border);
+  }
+  .diagram {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+  .lines {
+    display: none;
+  }
+  .tiers,
+  .capacity {
+    width: 100%;
+  }
+  .capacity {
+    display: block;
+    border-block: var(--hairline) solid var(--border);
+  }
+  .capacity > :global(.ls-btn) {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    min-height: var(--touch);
+    font: var(--text-ui);
+  }
+
+  .providers {
+    gap: 0;
+  }
+  .capacityHelp[data-expanded="false"],
+  .capacity[data-expanded="false"] .providers {
+    display: none;
+  }
+
+  .provider {
+    border: 0;
+    padding: var(--space-8) 0;
+    grid-template-columns: minmax(0, 1fr) 30%;
+  }
+  .meter {
+    align-self: center;
+  }
+  .provider p {
+    grid-column: 1 / -1;
+  }
+  :global(.ls-btn).tier {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+    align-items: center;
+    min-height: var(--touch);
+    border-radius: var(--radius-8);
+    padding-inline: var(--space-8);
+    box-shadow: none;
+  }
+  .tier .caption {
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    text-align: right;
+  }
+  .tier .caption > span:last-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow: visible;
+  }
+  .summary,
+  .balance,
+  .ranked {
+    gap: var(--space-8);
+  }
+  .entry {
+    padding: 0;
+    gap: var(--space-4);
+  }
+  .modelInfo {
+    min-width: 0;
+  }
+  .editor {
+    padding: var(--space-8) 0;
+    gap: var(--space-12);
+  }
+  .editor :global(.ls-btn),
+  .poolActions :global(.ls-btn) {
+    min-height: var(--touch);
+    max-width: 100%;
+  }
+  .field :global(.ls-btn),
+  .modelSelect :global(.ls-btn) {
+    width: 100%;
+    white-space: normal;
+    height: auto;
+    overflow-wrap: anywhere;
+  }
+  .rowActions > :last-child {
+    margin-left: auto;
+  }
+}
+@media (width <= 390px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
