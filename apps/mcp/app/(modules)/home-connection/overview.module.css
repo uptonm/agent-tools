@@ -267,6 +267,8 @@
 }
 
 .hop :global(.ls-badge) {
+  max-width: calc(100% - 2 * var(--space-4));
+  min-width: 0;
   white-space: normal;
 }
 
@@ -479,7 +481,7 @@
   white-space: normal;
 }
 
-.remove {
+.overview .remove {
   color: var(--danger);
 }
 

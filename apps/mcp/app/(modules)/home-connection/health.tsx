@@ -174,13 +174,15 @@ export function ConnectionHealth({
             tone={tone}
             icon={isOnline ? "lock" : isStarting ? undefined : "x"}
           >
-            {isOnline
-              ? "Tunnel open"
-              : downSince === null
-                ? isStarting
-                  ? "Opening"
-                  : "Unavailable"
-                : `Down since ${outageTime(downSince, now)}`}
+            <span>
+              {isOnline
+                ? "Tunnel open"
+                : downSince === null
+                  ? isStarting
+                    ? "Opening"
+                    : "Unavailable"
+                  : `Down since ${outageTime(downSince, now)}`}
+            </span>
           </Badge>
         </div>
         <div className={`${styles.node} ${styles.machine}`}>

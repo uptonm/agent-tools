@@ -49,6 +49,9 @@ export async function Saved({
   if (!home) return null;
 
   const { box, sent, isOnline, isStarting, isUnfinished } = home;
+  const problem = "problem" in sent ? sent.problem : null;
+  const noConnection =
+    problem === "no-answer" || problem === "tunnel" || problem === "serve";
   const devices = await readDevices(userId, entries, isOnline);
   const now = Date.now();
   const history = availability(home.health?.observations ?? [], now);
@@ -132,15 +135,15 @@ export async function Saved({
             </Stack>
           </InlineAlert>
         ) : (
-          "problem" in sent && (
+          problem && (
             <InlineAlert tone="danger" title="Home Connection is offline">
               <p>
-                {EXPLANATIONS[sent.problem].message} Cloud connectors still
-                work.
+                {problem === "serve" &&
+                  "Agent Tools isn't running on the machine at home. "}
+                {!noConnection && `${EXPLANATIONS[problem].message} `}
+                Cloud connectors still work.
               </p>
-              {(sent.problem === "tunnel" ||
-                sent.problem === "no-answer" ||
-                sent.problem === "serve") && (
+              {noConnection && (
                 <p>
                   Check that {name} is on and its Cloudflare Tunnel is running,
                   then use Check now.
