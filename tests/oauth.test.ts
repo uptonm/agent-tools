@@ -111,7 +111,7 @@ beforeEach(async () => {
   setCloudApp({ clientId: "", clientSecret: "" });
   host = "tools.example.com";
   await database.query(
-    "truncate connections, connection_picks, connector_fields",
+    "truncate connections, connection_picks, github_personal_tokens, connector_fields",
   );
   service?.stop();
   service = startFakeOAuth();
