@@ -319,7 +319,7 @@ test("the first visit reads the repos, and shows every spec", async () => {
   expect(html).toContain(`href="/specs/${repo.id}/home/photos"`);
   expect(html).toContain('placeholder="Search spec contents"');
   // The owner hasn't seen any of them yet.
-  expect(text.split("|New in GitHub|")).toHaveLength(3);
+  expect(text.split("|New in the repo|")).toHaveLength(3);
   // With one repo there's nothing to choose, and nothing else is the matter.
   for (const word of ["All repos", "Changed in", "out of date", "not read"]) {
     expect(text).not.toContain(word);
