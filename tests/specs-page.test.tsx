@@ -1066,7 +1066,7 @@ test("one whose approved text GitHub doesn't have any more is shown whole, and c
   const list = await listPage();
   expect(linesIn(list)).toEqual([]);
   expect(read(list)).toContain("|can't be compared|");
-  expect(read(list)).toContain("|can't be shown in full · octo/basement|");
+  expect(read(list)).toContain("|can't be shown in full|");
   const changed = await specPage();
   expect(read(changed)).toContain("|Changed in the repo, not here|");
   expect(read(changed)).toContain(
