@@ -905,7 +905,7 @@ const LOG_EVENTS = [
 
 export const SAMPLE_NOTIFICATION = id(8700);
 
-async function notificationHistory(place: Place) {
+export async function notificationHistory(place: Place) {
   const { stack, database } = place;
   const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
   const names = ["Chrome on a Mac", "iPad", "iPhone", "Firefox"];
@@ -1342,6 +1342,5 @@ export async function fillWithData(place: Place) {
   await answerExample(place);
   await activityExample(place, hasMachines);
   await copySpecs(place);
-  await notificationHistory(place);
   await seenAsBefore(place);
 }
