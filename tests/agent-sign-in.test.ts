@@ -317,7 +317,7 @@ test("an agent stays signed in when its token expires", async () => {
 /** Linear's tools follow their columns again, on the open row as the owner sees it. */
 async function resetTools(clientId: string) {
   const page = `${await agentPage(clientId)}?open=linear`;
-  await owner().submit(page, "Reset all<");
+  await owner().submit(page, "Reset column overrides<");
 }
 
 test("each setting counts from the next call, for the list and for a call by name", async () => {

@@ -17,8 +17,8 @@ Agents still find a tool made by hand first. A sign-in that counts as you can't 
 
 - **Off for every agent:** the ones you have, new ones, and all four presets. A column on Allow changes nothing.
 - **Still off after an update.** A call that a service adds or changes is off, also in a group that's on. The row says "3 new, off", and one press turns them on.
-- **You never see a list of thousands.** An open connector on the Agents page says "From the API: 1,261 more in 36 groups".
-- **A group has Reads and Writes,** like a connector. You can set several at once, set a single tool, or search.
+- **Every tool has its own row on the agent's page.** Open a service to see its Reads and Writes, including the tools from its API. Large catalogs use pages and count every tool. Find a tool across services by its name or title, or search for a service.
+- **API group settings** lets you set defaults for a group of API tools at once. An individual tool's row shows its effective setting. Resetting an individual override lets the saved group setting count again.
 - **Groups are cut by what you'd trust somebody with,** such as "DNS" or "A repo's rules". So a narrow worker can get just one.
 - **"A repo's rules" on GitHub only has Off and Ask.** That group can turn off what protects `main`, where pull requests merge. Its row says that there's no Allow, and why, so nothing is hidden. Neither a single tool of it nor **Always allow** in Approvals gets around that. Claude's pick.
 
@@ -85,7 +85,7 @@ Today GitHub takes 271 of the 959 calls open to an App, Cloudflare 1,292 of 3,66
 1. **The ground, with Spotify.** It's the smallest, and its Writes are on Allow in Standard, so it proves that a new tool stays off there.
 2. **Discord, Linear and Google,** then **Vercel and GitHub.**
 3. **The ones at home:** UniFi, Protect, Sonos, Beszel, Home Assistant and Uptime Kuma. The last four publish no description, so we write one from what's known.
-4. **Cloudflare last, alone.** It has 4,159 calls. The site stays fast: nothing loads until it's asked for, and a page shows groups, not calls.
+4. **Cloudflare last, alone.** It has 4,159 calls. Open the service to see its tools, or search for the one you need.
 
 **These wait:** Clerk, for its own spec. Graphite and text to speech, because they run inside the CLI.
 

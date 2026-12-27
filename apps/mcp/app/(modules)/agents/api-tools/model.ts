@@ -71,9 +71,6 @@ export function groupsFor({ api }: LoadedApi, permissions: Permissions) {
   });
 }
 
-export const pathFor = (id: string, service: string) =>
-  `/agents/${id}/api/${service}`;
-
 export interface Wanted {
   readonly group?: string;
   readonly q?: string;

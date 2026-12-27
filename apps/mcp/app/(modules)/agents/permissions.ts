@@ -1,5 +1,6 @@
-import { columnOf, type Part, partsOf } from "@agent-tools/internal";
+import { columnOf, partsOf, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
+import { loadApi } from "../../../access/api-catalog";
 import {
   type Change,
   type Place,
@@ -92,13 +93,14 @@ export const readToolList = (form: FormData) =>
 
 const toolItems = (
   service: PermissionItem["service"],
-  { tools }: Part,
+  tools: readonly Tool[],
 ): PermissionItem["tools"] =>
   tools.map((tool) => ({
     name: tool.name,
     startsOff: tool.startsOff,
-    mostIs: tool.mostIs,
-    title: titleOf(service, tool.name),
+    fromApi: tool.fromApi,
+    mostIs: tool.fromApi?.mostIs ?? tool.mostIs,
+    title: tool.title ?? titleOf(service, tool.name),
     column: columnOf(tool),
     careful: tool.careful,
   }));
@@ -123,7 +125,7 @@ export const itemsFor = ({
       notes,
       isAvailable: isConnected,
     },
-    tools: toolItems(service, part),
+    tools: toolItems(service, part.tools),
   }));
 };
 
@@ -144,7 +146,7 @@ const ownItems = (): PermissionItem[] =>
         ...(readsShow ? [`Reads show ${readsShow}`] : []),
         ...(writesChange ? [`Writes change ${writesChange}`] : []),
       ],
-      tools: toolItems(service, part),
+      tools: toolItems(service, part.tools),
     }));
   });
 
@@ -158,3 +160,32 @@ export const itemsOf = (entries: readonly Entry[]): PermissionItem[] => [
       .flatMap(itemsFor),
   ),
 ];
+
+/** The saved permissions page shows both catalogs in the same tool rows. */
+export async function agentPermissionItems(entries: readonly Entry[]) {
+  const catalogs = new Map<string, Awaited<ReturnType<typeof loadApi>> | null>(
+    await Promise.all(
+      entries.map(
+        async ({ connector }) =>
+          [
+            connector.service,
+            await loadApi(connector)?.catch(() => null),
+          ] as const,
+      ),
+    ),
+  );
+  return itemsOf(entries).map((item): PermissionItem => {
+    if (item.group === "own") return item;
+    const loaded = catalogs.get(item.service);
+    if (loaded === null) return { ...item, apiUnavailable: true };
+    if (!loaded) return item;
+    const generated = loaded.tools.filter((tool) =>
+      tool.fromApi?.group.startsWith(`${item.id}/`),
+    );
+    return {
+      ...item,
+      apiVersion: loaded.api.update,
+      tools: [...item.tools, ...toolItems(item.service, generated)],
+    };
+  });
+}
