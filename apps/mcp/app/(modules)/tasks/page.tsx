@@ -36,19 +36,6 @@ async function TaskResults({
   userId: string;
   params: Awaited<Props["searchParams"]>;
 }) {
-  async function lookup(term: string) {
-    "use server";
-    const owner = await requireOwner();
-    if (
-      typeof term !== "string" ||
-      !term.trim() ||
-      term.length > MAX_TASK_SEARCH
-    )
-      return;
-    return readTaskList(owner, { find: term, queuedIds: [] }).catch(
-      () => undefined,
-    );
-  }
   const { notSaved, show, view } = params;
   const { after, find, searchShortened, cursorInvalid } = shortcutsOf(params);
   const filter: Filter =
@@ -90,5 +77,15 @@ async function TaskResults({
         showNow={view === "now"}
       />
     </>
+  );
+}
+
+async function lookup(term: string) {
+  "use server";
+  const owner = await requireOwner();
+  if (typeof term !== "string" || !term.trim() || term.length > MAX_TASK_SEARCH)
+    return;
+  return readTaskList(owner, { find: term, queuedIds: [] }).catch(
+    () => undefined,
   );
 }
