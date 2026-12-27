@@ -21,51 +21,47 @@ export function RevokeSignIn({
     ? "Home Connection’s sign-in"
     : "your sign-in";
   return (
-    <>
-      <Button
+    <form action={revoke}>
+      <input type="hidden" name="id" value={id} />
+      <SubmitButton
         size="sm"
         variant="danger"
         aria-haspopup="dialog"
         aria-label={`Revoke ${signIn}. ${since}`}
-        onClick={() => setOpen(true)}
+        onClick={(event) => {
+          event.preventDefault();
+          setOpen(true);
+        }}
       >
-        Revoke access
-      </Button>
+        Revoke
+      </SubmitButton>
       {open && (
-        <form
-          action={async (form) => {
-            await revoke(form);
-            close();
-          }}
+        <Over
+          title={`Revoke ${signIn}?`}
+          description={
+            isHomeConnection
+              ? "Home Connection will stop working from its next call."
+              : "This signs you out on this machine from its next call."
+          }
+          onClose={close}
+          buttons={
+            <>
+              <Button size="lg" onClick={close}>
+                Cancel
+              </Button>
+              <SubmitButton
+                size="lg"
+                variant="danger-solid"
+                working="Revoking…"
+              >
+                Revoke access
+              </SubmitButton>
+            </>
+          }
         >
-          <input type="hidden" name="id" value={id} />
-          <Over
-            title={`Revoke ${signIn}?`}
-            description={
-              isHomeConnection
-                ? "Home Connection will stop working from its next call."
-                : "This signs you out on this machine from its next call."
-            }
-            onClose={close}
-            buttons={
-              <>
-                <Button size="lg" onClick={close}>
-                  Cancel
-                </Button>
-                <SubmitButton
-                  size="lg"
-                  variant="danger-solid"
-                  working="Revoking…"
-                >
-                  Revoke access
-                </SubmitButton>
-              </>
-            }
-          >
-            {since}
-          </Over>
-        </form>
+          {since}
+        </Over>
       )}
-    </>
+    </form>
   );
 }
