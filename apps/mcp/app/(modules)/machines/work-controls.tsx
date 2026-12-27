@@ -26,59 +26,75 @@ export function WorkControls({
   name: string;
   actions: readonly WorkAction[];
 }) {
-  const [open, setOpen] = useState<WorkAction>();
-  const close = () => setOpen(undefined);
   if (actions.length === 0) return null;
   return (
     <div className={styles.actions}>
       {actions.map((action) => (
-        <Button
+        <WorkControl
           key={action}
-          size="sm"
-          aria-haspopup="dialog"
-          aria-label={`${action} ${name}`}
-          onClick={() => setOpen(action)}
-        >
-          {action}
-        </Button>
+          action={action}
+          environment={environment}
+          name={name}
+        />
       ))}
-      {open && (
-        <form
-          action={async (form) => {
-            await (open === "Drain" ? drainWorkerMachine : setCordon)(form);
-            close();
-          }}
-        >
-          <input type="hidden" name="name" value={name} />
-          <input type="hidden" name="environment" value={environment} />
-          <input
-            type="hidden"
-            name="cordoned"
-            value={open === "Undrain" ? "no" : "yes"}
-          />
-          <Over
-            title={`${open} machine?`}
-            description={choices[open]}
-            onClose={close}
-            buttons={
-              <>
-                <Button size="lg" onClick={close}>
-                  Cancel
-                </Button>
-                <SubmitButton
-                  size="lg"
-                  variant={open === "Drain" ? "danger-solid" : "primary"}
-                  working="Saving…"
-                >
-                  {open}
-                </SubmitButton>
-              </>
-            }
-          >
-            <Name text={name} isWhole />
-          </Over>
-        </form>
-      )}
     </div>
+  );
+}
+
+function WorkControl({
+  environment,
+  name,
+  action,
+}: {
+  environment: string;
+  name: string;
+  action: WorkAction;
+}) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <form action={action === "Drain" ? drainWorkerMachine : setCordon}>
+      <input type="hidden" name="name" value={name} />
+      <input type="hidden" name="environment" value={environment} />
+      <input
+        type="hidden"
+        name="cordoned"
+        value={action === "Undrain" ? "no" : "yes"}
+      />
+      <SubmitButton
+        size="sm"
+        aria-haspopup="dialog"
+        aria-label={`${action} ${name}`}
+        onClick={(event) => {
+          event.preventDefault();
+          setOpen(true);
+        }}
+      >
+        {action}
+      </SubmitButton>
+      {open && (
+        <Over
+          title={`${action} machine?`}
+          description={choices[action]}
+          onClose={close}
+          buttons={
+            <>
+              <Button size="lg" onClick={close}>
+                Cancel
+              </Button>
+              <SubmitButton
+                size="lg"
+                variant={action === "Drain" ? "danger-solid" : "primary"}
+                working="Saving…"
+              >
+                {action}
+              </SubmitButton>
+            </>
+          }
+        >
+          <Name text={name} isWhole />
+        </Over>
+      )}
+    </form>
   );
 }
