@@ -52,34 +52,16 @@ export type PostureCounts = ReturnType<typeof countAccess>["posture"];
 export type Access = ReturnType<typeof countAccess>;
 const numbers = new Intl.NumberFormat("en");
 
-export function Posture({
-  counts,
-  compact = false,
-}: {
-  counts: PostureCounts;
-  compact?: boolean;
-}) {
+export function Posture({ counts }: { counts: PostureCounts }) {
   const total = counts.allow + counts.ask + counts.off;
   if (!total) return null;
   return (
-    <div className={styles.posture} data-compact={compact || undefined}>
-      {!compact && (
-        <div className={styles.postureHeading}>
-          <span>Tool permissions</span>
-          <span>{numbers.format(total)} tools</span>
-        </div>
-      )}
-      <div className={styles.track} aria-hidden="true">
-        {settings
-          .filter((setting) => counts[setting] > 0)
-          .map((setting) => (
-            <span
-              key={setting}
-              data-setting={setting}
-              style={{ flexGrow: counts[setting] }}
-            />
-          ))}
+    <div className={styles.posture}>
+      <div className={styles.postureHeading}>
+        <span>Tool permissions</span>
+        <span>{toolCount(total)}</span>
       </div>
+      <PostureTrack counts={counts} />
       <div className={styles.legend}>
         {settings.map((setting) => (
           <span key={setting}>
@@ -88,6 +70,52 @@ export function Posture({
         ))}
       </div>
     </div>
+  );
+}
+
+const toolCount = (total: number) =>
+  `${numbers.format(total)} ${total === 1 ? "tool" : "tools"}`;
+
+const PostureTrack = ({ counts }: { counts: PostureCounts }) => (
+  <span className={styles.track} aria-hidden="true">
+    {settings
+      .filter((setting) => counts[setting] > 0)
+      .map((setting) => (
+        <span
+          key={setting}
+          data-setting={setting}
+          style={{ flexGrow: counts[setting] }}
+        />
+      ))}
+  </span>
+);
+
+export function ServicePosture({ access }: { access: Access }) {
+  const { posture, read, write } = access;
+  const total = posture.allow + posture.ask + posture.off;
+  const description = [
+    read.allow > 0 && `${numbers.format(read.allow)} read Allow`,
+    read.ask > 0 && `${numbers.format(read.ask)} read Ask`,
+    write.ask.length > 0 && `${numbers.format(write.ask.length)} write Ask`,
+    write.allow.length + write.ask.length === 0 &&
+      write.off.length > 0 &&
+      "Writes off",
+  ].filter(Boolean);
+  return (
+    <span className={styles.servicePosture}>
+      <span className={styles.serviceSettings}>
+        {posture.off === total
+          ? "All off"
+          : description.map((part) => <span key={String(part)}>{part}</span>)}
+        {write.allow.length > 0 && (
+          <span className={styles.unapproved}>
+            {numbers.format(write.allow.length)} write Allow
+          </span>
+        )}
+      </span>
+      <PostureTrack counts={posture} />
+      <span>{toolCount(total)}</span>
+    </span>
   );
 }
 

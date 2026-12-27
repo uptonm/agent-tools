@@ -352,7 +352,7 @@ test("each setting counts from the next call, for the list and for a call by nam
 
 /** Linear's row on an agent's page, while its list of tools is closed. */
 async function linearRow(clientId: string) {
-  const page = await readPage(await agentPage(clientId));
+  const page = await readPage(`${await agentPage(clientId)}?open=`);
   const row = page
     .split(/(?=<div class="[^"]*" data-permission-part=)/)
     .find((each) => each.includes('data-permission-part="linear"'));
@@ -362,6 +362,29 @@ async function linearRow(clientId: string) {
 
 /** A row that steps back, because the agent gets nothing of it. */
 const GRAY = /^<div class="[-\w]+_off /;
+
+test("the detail shows saved access and only the tools of the open service", async () => {
+  const agent = await signInAndAllow();
+  const path = await agentPage(agent.clientId);
+  await resetTools(agent.clientId);
+  await choose(agent.clientId, both("linear", "allow", "ask"));
+
+  const page = await readPage(path);
+  expect(page).toContain("Effective access");
+  expect(page).toContain(`${LINEAR_READS.length - 1} read Allow`);
+  expect(page).toContain(
+    `${LINEAR_TOOLS.length - LINEAR_READS.length} write Ask`,
+  );
+  expect(page).toContain('name="tool:linear_list_teams"');
+  expect(page).not.toContain('name="tool:github_get_pr"');
+
+  const linked = await readPage(`${path}?tool=github_get_pr`);
+  expect(linked).toContain('id="github_get_pr"');
+  expect(linked).not.toContain('name="tool:linear_list_teams"');
+  expect(await readPage(`${path}?open=`)).not.toContain(
+    'name="tool:linear_list_teams"',
+  );
+});
 
 test("a custom tool doesn't follow its column until it's reset", async () => {
   const agent = await signInAndAllow();
@@ -561,7 +584,13 @@ test("the owner can pause one agent, and resume all leaves it paused", async () 
   const title = "Waiting through an individual pause";
   const request = await claude.askFor(title);
   const approve = await approvalOf(request);
-  await owner().submit("/agents", [`value="${id}"`, ">Pause agent<"]);
+  await press("Pause agent", claude.clientId);
+  const paused = await readPage(`/agents/${id}`);
+  expect(paused).toContain("Access when resumed");
+  expect(paused).toContain("Tool calls are paused");
+  expect(await readPage(await agentPage(akira.clientId))).toContain(
+    "Effective access",
+  );
 
   for (const [tool, input] of [
     ["linear_list_teams", {}],
@@ -592,7 +621,7 @@ test("the owner can pause one agent, and resume all leaves it paused", async () 
   expect((await akira.call("linear_list_teams")).isError).toBe(false);
   expect((await claude.call("linear_list_teams")).isError).toBe(true);
 
-  await owner().submit("/agents", [`value="${id}"`, ">Resume agent<"]);
+  await press("Resume agent", claude.clientId);
   expect((await claude.call("linear_list_teams")).isError).toBe(false);
   expect((await claude.answer(request)).text).toContain('"waiting"');
   expect((await claude.call("linear_create_issue", CHANGE)).text).toStartWith(

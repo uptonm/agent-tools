@@ -155,6 +155,11 @@
   height: 24px;
 }
 
+.mark[data-large] {
+  width: 42px;
+  height: 42px;
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -251,13 +256,26 @@
   background: var(--border-strong);
 }
 
-.posture[data-compact] {
-  width: 100%;
-  max-width: 255px;
+.servicePosture {
+  display: grid;
+  gap: var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-caption);
+  text-align: end;
 }
 
-.posture[data-compact] .legend {
-  justify-content: flex-start;
+.servicePosture .track {
+  height: 4px;
+}
+
+.serviceSettings > span {
+  display: inline-block;
+}
+
+.serviceSettings > span + span::before {
+  margin-inline: var(--space-4);
+  color: var(--text-muted);
+  content: "·";
 }
 
 .timeline {

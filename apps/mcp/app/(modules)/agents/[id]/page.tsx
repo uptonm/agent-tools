@@ -14,7 +14,6 @@ import { listAgentAccess } from "../../../../db/agent-access";
 import { isCliClient, listAgents } from "../../../../db/agents";
 import { readPause, readSignInPause } from "../../../../db/pause";
 import { listPresets } from "../../../../db/presets";
-import { isCliPlace } from "../../../../db/sign-ins";
 import { Choice } from "../../../../design/choice";
 import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
@@ -25,7 +24,7 @@ import { placeRow } from "../../../agent-place";
 import { Name } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
 import { countApiAccess } from "../access-api";
-import { AccessOverview } from "../access-summary";
+import { AccessOverview, accessFor } from "../access-summary";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
 import { SaveAsPreset, StartOver } from "../agent-presets";
@@ -139,7 +138,7 @@ function NotIn({
   presets,
   problem,
 }: Known & { problem?: string | undefined }) {
-  const { id, approvedAt, disconnectedAt } = agent;
+  const { id, disconnectedAt } = agent;
   return (
     <LetIn
       agentId={id}
@@ -154,7 +153,7 @@ function NotIn({
               <span className="ls-time">
                 {disconnectedAt
                   ? `Disconnected ${agoAfter(disconnectedAt)}`
-                  : `Signed in ${agoAfter(approvedAt)}`}
+                  : "Waiting for your decision"}
               </span>
             }
           />
@@ -169,9 +168,9 @@ function NotIn({
               </InlineAlert>
             ) : (
               <InlineAlert tone="warning">
-                It signed in with your account. If you didn't just connect it
-                yourself, don't allow it. It chose its own name, so go by the
-                address.
+                This sign-in has no access yet. If you just connected it, check
+                its return address before you allow it. Only this sign-in will
+                get the permissions you choose below.
               </InlineAlert>
             )}
           </div>
@@ -202,7 +201,8 @@ async function Allowed({
     ]);
   const allPaused = !!combinedSince || !!signInsSince;
   const isPaused = allPaused || !!pausedAt;
-  const workerCanCall = !combinedSince && isPaused && isCliPlace(returnsTo);
+  const onMachine = isCliClient(agent.clientId);
+  const workerCanCall = !combinedSince && isPaused && onMachine;
   const apiItems = await Promise.all(
     entries.map(async ({ connector }) => {
       const loaded = await loadApi(connector)?.catch(() => undefined);
@@ -223,25 +223,32 @@ async function Allowed({
       };
     }),
   );
-  const items = itemsOf(entries).map((item) => ({
-    ...item,
-    api:
-      item.id === item.service
-        ? apiItems.find((api) => api?.service === item.service)
-        : undefined,
-  }));
+  const items = itemsOf(entries)
+    .filter((item) => !item.machineOnly || onMachine)
+    .map((item) => ({
+      ...item,
+      api:
+        item.id === item.service
+          ? apiItems.find((api) => api?.service === item.service)
+          : undefined,
+    }));
   const status = <AgentState agent={agent} allPaused={allPaused} />;
   const api = Object.fromEntries(
     apiItems.flatMap((item) => (item ? [[item.service, item.access]] : [])),
   );
-  const first = [...items].sort(
-    (one, other) =>
-      Number(other.isAvailable === true) - Number(one.isAvailable === true),
-  );
+  const selected = tool
+    ? items.find((item) => item.tools.some(({ name }) => name === tool))
+    : open !== undefined
+      ? items.find((item) => item.id === open)
+      : items.find((item) => {
+          if (!item.isAvailable) return false;
+          const { posture } = accessFor(item, permissions, api[item.id]);
+          return posture.allow > 0 || posture.ask > 0;
+        });
   return (
     <Page isWide>
       <div className={roster.page}>
-        <header className={styles.profile}>
+        <div className={styles.profile}>
           <Title agent={agent} status={status} />
           <p>
             <span>
@@ -252,51 +259,47 @@ async function Allowed({
               <strong>{lastSeenAt ? ago(lastSeenAt) : "Never"}</strong>
             </span>
           </p>
-        </header>
+        </div>
         <div className={roster.layout}>
           <div className={roster.stack}>
-            <TitledCard title="Effective access">
+            <TitledCard
+              title={isPaused ? "Access when resumed" : "Effective access"}
+            >
               <div className={styles.access}>
-                <AccessOverview
-                  items={first.filter(
-                    (item) => !item.machineOnly || isCliClient(agent.clientId),
-                  )}
-                  permissions={permissions}
-                  paused={isPaused}
-                  api={api}
-                />
-                {workerCanCall && (
+                {isPaused && (
                   <p className="ls-help">
-                    A queue worker using this sign-in can still make calls for
-                    its run.
+                    {workerCanCall
+                      ? "Tool calls are paused. A queue worker can still make calls scoped to its run."
+                      : "Tool calls are paused. This sign-in keeps its permissions."}
                   </p>
                 )}
+                <AccessOverview
+                  items={items}
+                  permissions={permissions}
+                  paused={false}
+                  api={api}
+                />
               </div>
             </TitledCard>
             <Section title="Permissions by service">
               <AgentPermissions
+                key={JSON.stringify([id, open, tool])}
                 agentId={id}
                 permissions={permissions}
-                items={first}
-                open={
-                  first.find(
-                    (item) =>
-                      item.id === open ||
-                      item.tools.some(({ name }) => name === tool),
-                  )?.id
-                }
+                items={items}
+                open={selected?.id}
                 chosen={tool}
                 api={api}
               />
             </Section>
           </div>
-          <aside className={roster.rail}>
+          <aside className={`${roster.rail} ${styles.rail}`}>
             <RecentAccess userId={userId} agentId={id} />
             <TitledCard title="Sign-in details">
               <div className={styles.facts}>
                 <DescriptionList
                   items={[
-                    placeRow(returnsTo),
+                    { label: "Client", value: onMachine ? "CLI" : "MCP" },
                     {
                       label: "Allowed",
                       value: allowedAt ? dayOf(allowedAt) : "Never",
@@ -331,9 +334,19 @@ async function Allowed({
                   />
                   <SaveAsPreset agentId={id} />
                 </Card>
+                <details className={styles.address}>
+                  <summary>
+                    {onMachine ? "Reported origin" : "Return address"}
+                  </summary>
+                  {placeRow(returnsTo).value}
+                </details>
               </div>
             </TitledCard>
             <TitledCard title="Access controls">
+              <p className="ls-help">
+                Pausing keeps this sign-in’s permissions. Disconnecting removes
+                its access.
+              </p>
               <div className={styles.controls}>
                 {!allPaused && <IndividualPause agent={agent} />}
                 <form action={disconnect}>

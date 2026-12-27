@@ -81,32 +81,41 @@
   padding-block: var(--space-4);
 }
 
-.rosterLine {
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) var(--arrow);
+.serviceRow {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 250px);
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--touch);
+  padding: var(--space-10) var(--space-12);
+  color: var(--text);
+  text-decoration: none;
+  scroll-margin-block: var(--space-8);
 }
 
-.rosterLine > :where(.arrow) {
-  grid-area: 1 / 4;
+.serviceRow:hover {
+  background: var(--bg-overlay-hover);
 }
 
-.rosterLine .switches {
-  grid-column: 2 / -1;
+.serviceRow:focus-visible {
+  outline-offset: -2px;
 }
 
-.rosterPosture {
-  padding-block: var(--space-4);
+.group > div + div:has(> .serviceRow) {
+  border-top: var(--hairline) solid var(--border-panel);
 }
 
-@media (width <= 768px) {
-  .rosterLine > .rosterPosture {
-    grid-column: 2 / -1;
-    grid-row: 2;
-  }
+.serviceTools {
+  padding: var(--space-12);
+  background: var(--bg-panel);
+}
 
-  .rosterLine > .switches {
-    grid-column: 1 / -1;
-    grid-row: 3;
-  }
+.serviceTools > .switches {
+  margin-bottom: var(--space-8);
+}
+
+.serviceTools > form {
+  margin-bottom: var(--space-8);
 }
 
 .about {
@@ -157,7 +166,7 @@
   color: var(--text-muted);
 }
 
-.off .line :global(.ls-apptile) {
+.off :is(.line, .serviceRow) :global(.ls-apptile) {
   opacity: 0.55;
 }
 
@@ -209,6 +218,10 @@
   padding: var(--space-4) var(--space-8) var(--space-12);
 }
 
+.serviceTools .tools {
+  padding-inline: 0;
+}
+
 .bar {
   display: flex;
   flex-wrap: wrap;
@@ -226,6 +239,10 @@
 .columns {
   display: grid;
   gap: var(--space-16) var(--space-24);
+}
+
+.serviceTools .columns {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .columns h4 {
@@ -305,6 +322,17 @@
 }
 
 @media (width <= 768px) {
+  .serviceRow {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    row-gap: var(--space-4);
+  }
+
+  .serviceRow > :last-child {
+    grid-column: 3;
+    justify-self: stretch;
+    text-align: start;
+  }
+
   .legend {
     gap: var(--space-4) var(--space-16);
   }
@@ -360,6 +388,10 @@
 
   .tool {
     min-height: 56px;
+  }
+
+  .serviceTools .tool {
+    flex-wrap: wrap;
   }
 
   .bar > :global(.ls-field-box) {

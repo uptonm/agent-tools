@@ -148,14 +148,22 @@ export const PermissionRows = ({
 }) => (
   <Card flush>
     <PermissionList roster={roster === true}>
-      {[[OWN_GROUP, "Agent Tools"], ...Object.entries(GROUPS)]
+      {[
+        ...(roster ? [[undefined, undefined]] : []),
+        [OWN_GROUP, "Agent Tools"],
+        ...Object.entries(GROUPS),
+      ]
         .map(([group, title]) => ({
           title,
-          members: items.filter((item) => item.group === group),
+          members: items.filter((item) =>
+            roster && item.isAvailable === true
+              ? group === undefined
+              : item.group === group,
+          ),
         }))
         .filter(({ members }) => members.length > 0)
         .map(({ title, members }) => (
-          <PermissionGroup key={title} title={title}>
+          <PermissionGroup key={title ?? "connected"} title={title}>
             {members.map(rowFor)}
           </PermissionGroup>
         ))}
@@ -173,7 +181,6 @@ export function PermissionRow({
   changed,
   startsOpen = false,
   chosen,
-  hrefToOpen,
   roster,
 }: {
   item: PermissionItem;
@@ -189,12 +196,12 @@ export function PermissionRow({
   startsOpen?: boolean;
   /** The tool that a link leads to, in a row that starts open. */
   chosen?: string | undefined;
-  /** Where the row is open from the start, for a browser without scripts. */
-  hrefToOpen?: string;
   roster?: {
     open: boolean;
     toggle: () => void;
     posture: ReactNode;
+    /** The same disclosure works as a link when scripts are unavailable. */
+    href: string;
   };
 }) {
   const { id, service, icon, label, notes, tools, api } = item;
@@ -217,82 +224,111 @@ export function PermissionRow({
     "aria-label": `The ${tools.length} tools of ${label}`,
     children: <Icon name="chevron-down" size={16} />,
   };
-  return (
-    <div
-      className={`${isOff(item, permissions) ? styles.off : ""} ${isOpen ? styles.open : ""}`}
-      data-permission-part={id}
-    >
-      <div className={`${styles.line} ${roster ? styles.rosterLine : ""}`}>
-        {lead ?? <ServiceTile service={service} icon={icon} size={24} />}
-        <div className={styles.about}>
-          <div className={styles.name}>
-            {title ?? label}
-            {whyNew && <Badge tone="info">New</Badge>}
-          </div>
-          {api && api.on > 0 && (
-            <Badge tone="info">
-              API: {api.on} {api.on === 1 ? "group" : "groups"}{" "}
-              {columns.reads === "off" && columns.writes === "off"
-                ? "still on"
-                : "on"}
-            </Badge>
-          )}
-          {api && api.pending > 0 && (
-            <Badge tone="warning">{api.pending} new, off</Badge>
-          )}
-          {newTools.length > 0 && (
-            <Badge tone="warning">{newTools.length} new, off</Badge>
-          )}
-          {stillOn.length > 0 && (
-            <Badge tone="warning">{`${stillOn.length} still on`}</Badge>
-          )}
-          {others > 0 && (
-            <span className={styles.custom}>{`${others} custom`}</span>
-          )}
-          {(changed || about) && (
-            <span className={styles.note}>
-              {changed && <b>{changed}</b>} {about}
-            </span>
-          )}
+  const summary = (
+    <>
+      {lead ?? (
+        <ServiceTile
+          service={service}
+          icon={icon}
+          part={roster ? id : undefined}
+          size={24}
+        />
+      )}
+      <div className={styles.about}>
+        <div className={styles.name}>
+          {title ?? label}
+          {whyNew && <Badge tone="info">New</Badge>}
         </div>
-        {roster && <div className={styles.rosterPosture}>{roster.posture}</div>}
-        {(!roster || isOpen) && (
-          <div className={styles.switches}>
-            {/* One without a switch keeps its place, so the others stay below their name. */}
-            {COLUMNS.map((each) => (
-              <div
-                key={each.column}
-                className={`${styles.switch} ${styles[each.column]}`}
-              >
-                {roster && shown.includes(each) && (
-                  <span className={styles.note}>{each.label}</span>
-                )}
-                {shown.includes(each) &&
-                  controls.switchFor({
-                    place: { part: id, column: each.column },
-                    label: `${each.label} of ${label}`,
-                    chosen: columns[each.column],
-                  })}
-              </div>
-            ))}
-          </div>
+        {api && api.on > 0 && (
+          <Badge tone="info">
+            API: {api.on} {api.on === 1 ? "group" : "groups"}{" "}
+            {columns.reads === "off" && columns.writes === "off"
+              ? "still on"
+              : "on"}
+          </Badge>
         )}
-        {hrefToOpen ? (
-          // A link, so that it also opens without scripts.
-          <a
-            {...arrow}
-            href={hrefToOpen}
-            onClick={(event) => {
-              event.preventDefault();
-              toggle();
-            }}
-          />
-        ) : (
-          <button {...arrow} type="button" onClick={toggle} />
+        {api && api.pending > 0 && (
+          <Badge tone="warning">{api.pending} new, off</Badge>
+        )}
+        {newTools.length > 0 && (
+          <Badge tone="warning">{newTools.length} new, off</Badge>
+        )}
+        {stillOn.length > 0 && (
+          <Badge tone="warning">{`${stillOn.length} still on`}</Badge>
+        )}
+        {others > 0 && (
+          <span className={styles.custom}>{`${others} custom`}</span>
+        )}
+        {(changed || about) && (
+          <span className={styles.note}>
+            {changed && <b>{changed}</b>} {about}
+          </span>
         )}
       </div>
+    </>
+  );
+  const switches = (
+    <div className={styles.switches}>
+      {/* One without a switch keeps its place, so the others stay below their name. */}
+      {COLUMNS.map((each) => (
+        <div
+          key={each.column}
+          className={`${styles.switch} ${styles[each.column]}`}
+        >
+          {roster && shown.includes(each) && (
+            <span className={styles.note}>{each.label}</span>
+          )}
+          {shown.includes(each) &&
+            controls.switchFor({
+              place: { part: id, column: each.column },
+              label: `${each.label} of ${label}`,
+              chosen: columns[each.column],
+            })}
+        </div>
+      ))}
+    </div>
+  );
+  return (
+    <div
+      className={`${!api?.on && isOff(item, permissions) ? styles.off : ""} ${isOpen ? styles.open : ""}`}
+      data-permission-part={id}
+    >
+      {roster ? (
+        <a
+          href={roster.href}
+          className={styles.serviceRow}
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? listId : undefined}
+          onClick={(event) => {
+            if (
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return;
+            event.preventDefault();
+            const row = event.currentTarget;
+            toggle();
+            requestAnimationFrame(() =>
+              row.scrollIntoView({ block: "nearest" }),
+            );
+          }}
+        >
+          <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} />
+          {summary}
+          {roster.posture}
+        </a>
+      ) : (
+        <div className={styles.line}>
+          {summary}
+          {switches}
+          <button {...arrow} type="button" onClick={toggle} />
+        </div>
+      )}
       {isOpen && (
-        <div id={listId}>
+        <div id={listId} className={roster ? styles.serviceTools : undefined}>
+          {roster && switches}
           {newTools.length > 0 &&
             controls.enableNew(
               newTools.map(({ name, column }) => ({

@@ -17,13 +17,15 @@ export const Title = ({
   children?: ReactNode;
 }) => (
   <header className={styles.title}>
-    <IdentityMark origin={returnsTo} />
-    <h1 className="ls-h1">
-      <Name text={name} />
-    </h1>
+    <IdentityMark origin={returnsTo} large />
     <div className={styles.about}>
+      <div className={styles.heading}>
+        <h1 className="ls-h1">
+          <Name text={name} />
+        </h1>
+        {status}
+      </div>
       <ReturnsTo address={returnsTo} isWhole />
-      {status}
     </div>
     {children && <div className={styles.action}>{children}</div>}
   </header>

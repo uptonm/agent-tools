@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import type { Permissions } from "../../../access/permissions";
 import { Choice } from "../../../design/choice";
 import { SubmitButton } from "../../../design/submit-button";
-import { type Access, accessFor, Posture } from "./access-summary";
+import { type Access, accessFor, ServicePosture } from "./access-summary";
 import { choose } from "./actions";
 import {
   type Controls,
@@ -98,20 +98,21 @@ export function AgentPermissions({
           permissions={permissions}
           controls={controls}
           whyNew={whyNew(item, permissions)}
-          startsOpen={item.id === open}
           roster={{
             open: selected === item.id,
             toggle: () =>
               setSelected(selected === item.id ? undefined : item.id),
             posture: (
-              <Posture
-                counts={accessFor(item, permissions, api[item.id]).posture}
-                compact
+              <ServicePosture
+                access={accessFor(item, permissions, api[item.id])}
               />
             ),
+            href:
+              selected === item.id
+                ? "?open="
+                : `?open=${encodeURIComponent(item.id)}`,
           }}
           chosen={chosen}
-          hrefToOpen={`?open=${encodeURIComponent(item.id)}`}
         />
       )}
     </PermissionRows>

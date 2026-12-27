@@ -20,11 +20,13 @@ export function IdentityMark({
   model,
   owner,
   small,
+  large,
 }: {
   origin?: string | undefined;
   model?: string | undefined;
   owner?: boolean;
   small?: boolean;
+  large?: boolean;
 }) {
   const driver = model ?? (origin && callbackProvider(origin));
   const provider = driver ? taskModelProvider(driver) : undefined;
@@ -32,6 +34,7 @@ export function IdentityMark({
     <span
       className={styles.mark}
       data-small={small || undefined}
+      data-large={large || undefined}
       aria-hidden="true"
     >
       {owner ? (
@@ -39,7 +42,7 @@ export function IdentityMark({
       ) : provider?.mark ? (
         <ProviderMark provider={provider} />
       ) : (
-        <Icon name="compass" size={small ? 14 : 19} />
+        <Icon name="compass" size={small ? 14 : large ? 26 : 19} />
       )}
     </span>
   );
