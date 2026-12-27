@@ -478,7 +478,7 @@ export function startFakeCloudflareApi() {
 
   const server = Bun.serve({
     port: 0,
-    async fetch(request) {
+    async fetch(request, server) {
       const url = new URL(request.url);
       const [, start, first = "", ...rest] = url.pathname.split("/");
       if (start === "edge") {
@@ -487,7 +487,11 @@ export function startFakeCloudflareApi() {
         // No status of the web's, so the caller can tell.
         return visited ?? new Response("", { status: 599 });
       }
-      if (start === "connect") return holdTunnel(await request.text());
+      if (start === "connect") {
+        // A connected tunnel stays open even while the test is doing other work.
+        server.timeout(request, 0);
+        return holdTunnel(await request.text());
+      }
       if (state.isDown) return new Response("", { status: 503 });
       if (url.pathname.startsWith("/oauth2/")) {
         return signIn(url.pathname, request);

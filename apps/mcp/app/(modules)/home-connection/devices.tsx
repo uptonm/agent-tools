@@ -1,78 +1,108 @@
-import { Icon, ListRow, StatusIndicator } from "@agent-tools/design-kit";
+import { Badge, Icon, ListRow } from "@agent-tools/design-kit";
 import { TitledCard } from "../../../design/titled-card";
 import { ServiceTile } from "../../../services/service-tile";
 import { check } from "../connectors/check";
 import { pathOf } from "../connectors/draft";
-import { listEntries } from "../connectors/entries";
-import styles from "./rows.module.css";
+import type { Entry } from "../connectors/entries";
+import styles from "./overview.module.css";
 
-/** Every local connector that the user has set up, and what it says through the box. */
-export async function askAll(userId: string) {
-  const entries = await listEntries(userId);
-  const answers = await Promise.all(
-    entries
-      .filter(
-        (each) => each.isConnected && each.connector.runsOn === "home-box",
-      )
-      .map(async ({ connector, hasSaved }) => ({
+export async function readDevices(
+  userId: string,
+  entries: Entry[],
+  online: boolean,
+) {
+  const local = entries.filter(
+    ({ connector, isConnected }) =>
+      isConnected && connector.runsOn === "home-box",
+  );
+  const devices = await Promise.all(
+    local.map(async ({ connector, hasSaved }) => {
+      const start = performance.now();
+      const result = online ? await check(connector, userId) : null;
+      const answering = result?.ok === true;
+      return {
         connector,
         hasSaved,
-        result: await check(connector, userId),
-      })),
+        answering,
+        unreachable:
+          !online || (!result?.ok && result?.error.code === "home_box_offline"),
+        response: answering ? Math.round(performance.now() - start) : null,
+      };
+    }),
   );
-  // One that needs no settings only counts when it's there.
-  return answers.filter(({ result, hasSaved }) => result.ok || hasSaved);
+  // Connectors that work without settings only count when they answer.
+  return devices.filter(({ hasSaved, answering }) => hasSaved || answering);
 }
 
-/** That it's online, how many connectors go through it, and how many of those don't answer. */
-export async function Online({ userId }: { userId: string }) {
-  const answers = await askAll(userId);
-  const { length } = answers;
-  const silent = answers.filter(({ result }) => !result.ok).length;
-  const users =
-    length === 0
-      ? "no connectors use it yet"
-      : length === 1
-        ? "1 connector uses it"
-        : `${length} connectors use it`;
-  if (silent === 0) {
-    return (
-      <StatusIndicator tone="success">{`Online, ${users}`}</StatusIndicator>
-    );
-  }
-  return (
-    <StatusIndicator tone="warning">
-      {`Online, ${users}, ${silent} ${silent === 1 ? "doesn't" : "don't"} answer`}
-    </StatusIndicator>
-  );
-}
+export type Device = Awaited<ReturnType<typeof readDevices>>[number];
 
-/** The ones that don't work, and why. Their pages have the rest. */
-export async function NotAnswering({ userId }: { userId: string }) {
-  const answers = await askAll(userId);
-  const failed = answers.flatMap(({ connector, result }) =>
-    result.ok ? [] : [{ connector, message: result.error.message }],
-  );
-  if (failed.length === 0) return null;
+export function LocalConnectors({
+  devices,
+  online,
+}: {
+  devices: Device[];
+  online: boolean;
+}) {
+  const answering = devices.filter((device) => device.answering).length;
   return (
-    <TitledCard title="Not answering" flush>
-      <div className={styles.whole}>
-        {failed.map(({ connector: { service, label }, message }) => (
+    <TitledCard
+      title="Local connectors"
+      actions={
+        online &&
+        devices.length > 0 && (
+          <span className={styles.tally}>
+            <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+              <circle cx="10" cy="10" r="8" />
+              <circle
+                cx="10"
+                cy="10"
+                r="8"
+                pathLength="100"
+                strokeDasharray={`${(100 * answering) / devices.length} 100`}
+                transform="rotate(-90 10 10)"
+              />
+            </svg>
+            {answering} of {devices.length} answering
+          </span>
+        )
+      }
+      flush
+    >
+      {devices.length === 0 && (
+        <p className={styles.empty}>No local connectors connected.</p>
+      )}
+      {devices.map(({ connector, answering, unreachable, response }) => (
+        <div
+          key={connector.service}
+          className={!answering && !unreachable ? styles.silent : undefined}
+        >
           <ListRow
-            key={service}
-            href={pathOf(service)}
-            lead={<ServiceTile service={service} size={32} />}
-            title={label}
-            subtitle={message}
+            href={pathOf(connector.service)}
+            lead={<ServiceTile service={connector.service} size={24} />}
+            title={connector.label}
             trail={
               <>
-                <Icon name="alert" color="danger" />
-                <Icon name="chevron-right" size={14} color="text-muted" />
+                <Badge
+                  tone={
+                    unreachable ? "danger" : answering ? "success" : "warning"
+                  }
+                >
+                  {unreachable
+                    ? "Unreachable"
+                    : answering
+                      ? "Answering"
+                      : "Not answering"}
+                </Badge>
+                {response !== null && (
+                  <span className={styles.rowResponse}>{response} ms</span>
+                )}
+                <span className={styles.open}>Open</span>
+                <Icon name="chevron-right" size={12} color="text-muted" />
               </>
             }
           />
-        ))}
-      </div>
+        </div>
+      ))}
     </TitledCard>
   );
 }

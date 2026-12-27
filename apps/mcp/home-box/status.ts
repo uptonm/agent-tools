@@ -1,10 +1,9 @@
 import type { HomeBoxStatus } from "@agent-tools/internal";
-import { findHomeBox, markHomeBoxSeen } from "../db/home-box";
+import { findHomeBox } from "../db/home-box";
 import { readSetup } from "../db/home-box-setups";
-import { note } from "../server/note";
+import { observeHomeBox } from "./health";
 import { EXPLANATIONS, type Problem } from "./problems";
 import { isOutdated } from "./request";
-import { ask } from "./send";
 import { waitingIn } from "./setup/lock";
 import { findUsableMachine } from "./setup/plan";
 
@@ -34,10 +33,7 @@ export async function homeBoxStatus(userId: string): Promise<Status> {
     message: EXPLANATIONS[problem].message,
   });
   if (revokedAt) return offline("revoked");
-  const sent = await ask(box, { kind: "hello" });
+  const { sent } = await observeHomeBox(userId, box);
   if ("problem" in sent) return offline(sent.problem);
-  await note("when Home Connection last answered", () =>
-    markHomeBoxSeen(userId),
-  );
   return { state: "online", machine, isOutdated: isOutdated(sent.reply.code) };
 }

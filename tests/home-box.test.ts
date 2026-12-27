@@ -102,12 +102,12 @@ async function readPage(path = "/home-connection"): Promise<string> {
 }
 
 /** Fills in a form on the Home Connection page and returns what the page then says. */
-async function submit(marker: string, fields: Record<string, string> = {}) {
-  const { response } = await createBrowser(OWNER).submit(
-    "/home-connection",
-    marker,
-    fields,
-  );
+async function submit(
+  marker: string,
+  fields: Record<string, string> = {},
+  path = "/home-connection",
+) {
+  const { response } = await createBrowser(OWNER).submit(path, marker, fields);
   return readPage(response.headers.get("location") ?? "/home-connection");
 }
 
@@ -286,7 +286,9 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
   const house = startFakeSonos();
   const page = await readPage();
   await house.stop();
-  expect(stateOn(page)).toBe("Online, 2 connectors use it");
+  expect(stateOn(page)).toBe("Online");
+  expect(page).toContain("2 of 2 answering");
+  expect(page).toContain("Tunnel round trip");
   expect(page).toMatch(/<noscript>.*This page needs JavaScript\./s);
   expect(page).toContain("Same as this app");
   expect(page).toContain("Dec 24, 2027");
@@ -562,13 +564,11 @@ test("the box refreshes a sign-in, and no tool there ever gets its refresh token
 test("a sign-in only goes to the address it was made at", async () => {
   const other = startFakeHomeAssistant();
   await saveAssistant({ address: other.address });
-  // The page counts it with the devices that aren't there, and has the whole reason.
+  // The page counts it with the devices that aren't there and links to its details.
   const page = visible(await readPage());
-  expect(page).toContain("Online, 6 connectors use it, 6 don't answer");
+  expect(page).toContain("0 of 6 answering");
   expect(page).toContain("Not answering");
-  expect(page).toContain(
-    "The Home Assistant address changed since you connected. Connect it again on the Connectors page.",
-  );
+  expect(page).toContain("/connectors/assistant");
   assistant.seen.length = 0;
   expect((await getConfig()).stderr).toBe(
     "unauthorized: The Home Assistant address changed since you connected. Connect it again on the Connectors page.\n",
@@ -817,7 +817,11 @@ test("bad input and a missing confirmation never reach the box", async () => {
 
 test("replacing our token works without a restart, and ends the old one", async () => {
   const { token: old } = await homeBoxToken(await box.token());
-  const replaced = await submit(">Replace Agent Tools&#x27; own<");
+  const replaced = await submit(
+    "Replace Agent Tools key",
+    {},
+    "/home-connection?change=agent-tools",
+  );
   expect(stateOn(replaced)).toStartWith("Online");
   const { token } = await homeBoxToken(await box.token());
   expect(token).not.toBe(old);
@@ -833,13 +837,25 @@ test("replacing the Cloudflare token keeps the old one until the new one works",
     accessSecret: "second-secret",
     accessExpiresOn: "",
   };
-  expect(await submit("Check and replace", second)).toContain(
-    "Cloudflare refused",
-  );
+  expect(
+    await submit(
+      "Check and replace",
+      second,
+      "/home-connection?change=cloudflare",
+    ),
+  ).toContain("Cloudflare refused");
   expect((await getConfig()).stderr).toBe("");
 
   cloudflare.accessTokens.set("second.access", "second-secret");
-  expect(await submit("Check and replace", second)).toContain("••••cond");
+  expect(
+    await submit(
+      "Check and replace",
+      second,
+      "/home-connection?change=cloudflare",
+    ),
+  ).toContain(
+    createHash("sha256").update("second-secret").digest("hex").slice(0, 8),
+  );
   cloudflare.accessTokens.delete("first.access");
   expect((await getConfig()).stderr).toBe("");
 
@@ -882,7 +898,8 @@ test("offline: home lab calls fail fast and clearly, and the rest works", async 
   const page = await readPage();
   expect(stateOn(page)).toBe("Offline");
   expect(page).toContain("Last seen");
-  expect(page).toContain("Can&#x27;t be reached");
+  expect(page).toContain("Unreachable");
+  expect(page).toContain("Tunnel stopped answering");
   expect((await laptop.run("linear", "list-teams")).exitCode).toBe(0);
 
   serve = await startServe(clients.cli, { home: box.home, port: serve.port });
@@ -1288,7 +1305,7 @@ const replayAsStranger = (body: FormData) =>
 test("a stranger can't replay any of the owner's home box forms", async () => {
   const owner = createBrowser(OWNER);
   const replaceAccess = await owner.submit(
-    "/home-connection",
+    "/home-connection?change=cloudflare",
     "Check and replace",
     {
       accessId: "second.access",
@@ -1297,12 +1314,12 @@ test("a stranger can't replay any of the owner's home box forms", async () => {
     },
   );
   const replaceToken = await owner.submit(
-    "/home-connection",
-    ">Replace Agent Tools&#x27; own<",
+    "/home-connection?change=agent-tools",
+    "Replace Agent Tools key",
   );
   const remove = await owner.submit(
-    "/home-connection",
-    "Remove Home Connection",
+    "/home-connection?change=remove",
+    ">Remove Home Connection<",
   );
   expect(await savedBox()).toEqual([]);
   const fields = {
@@ -1325,7 +1342,10 @@ test("a stranger can't replay any of the owner's home box forms", async () => {
     expect(await savedBox()).toEqual(before);
   }
 
-  await owner.submit("/home-connection", "Remove Home Connection");
+  await owner.submit(
+    "/home-connection?change=remove",
+    ">Remove Home Connection<",
+  );
   await replayAsStranger(setUpForm.body);
   expect(await savedBox()).toEqual([]);
   await owner.submit("/home-connection", "Check and save", fields);
@@ -1350,8 +1370,12 @@ test("revoking the box's machine stops home lab calls", async () => {
 });
 
 test("removing the home box forgets both tokens", async () => {
-  expect(await submit("Remove Home Connection")).toContain(
-    "Set up Home Connection",
-  );
+  expect(
+    await submit(
+      ">Remove Home Connection<",
+      {},
+      "/home-connection?change=remove",
+    ),
+  ).toContain("Set up Home Connection");
   expect((await database.query("select * from home_boxes")).rows).toEqual([]);
 });

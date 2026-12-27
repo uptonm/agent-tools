@@ -46,6 +46,13 @@ export async function findHomeBox(userId: string) {
     accessSecret: unlock(userId, "access", box.encryptedAccessSecret),
     accessExpiresOn: box.accessExpiresOn,
     token: unlock(userId, "token", box.encryptedToken),
+    revision: {
+      token: box.encryptedToken,
+      access: box.encryptedAccessSecret,
+    },
+    health: box.health,
+    accessSavedAt: box.accessSavedAt,
+    tokenSavedAt: box.tokenSavedAt,
     /** Whether the setup with Cloudflare made the tunnel. */
     isOurTunnel: box.encryptedTunnelToken !== null,
     lastSeenAt: box.lastSeenAt,
@@ -82,6 +89,7 @@ export async function saveHomeBox(
   database: Pick<ReturnType<typeof db>, "insert"> = db(),
 ): Promise<void> {
   const { accessSecret, tunnelToken, ...rest } = box;
+  const now = new Date();
   const values = {
     ...rest,
     encryptedAccessSecret: lock(userId, "access", accessSecret),
@@ -90,6 +98,10 @@ export async function saveHomeBox(
       ? lock(userId, "tunnel", tunnelToken)
       : null,
     lastSeenAt: null,
+    health: null,
+    healthCheckedAt: null,
+    accessSavedAt: now,
+    tokenSavedAt: now,
   };
   await database
     .insert(homeBoxes)
@@ -106,6 +118,7 @@ export async function replaceAccessToken(
     .set({
       ...rest,
       encryptedAccessSecret: lock(userId, "access", accessSecret),
+      accessSavedAt: new Date(),
     })
     .where(eq(homeBoxes.userId, userId));
 }
@@ -114,7 +127,10 @@ export async function replaceAccessToken(
 export async function replaceHomeBoxToken(userId: string): Promise<void> {
   await db()
     .update(homeBoxes)
-    .set({ encryptedToken: lock(userId, "token", newToken()) })
+    .set({
+      encryptedToken: lock(userId, "token", newToken()),
+      tokenSavedAt: new Date(),
+    })
     .where(eq(homeBoxes.userId, userId));
 }
 

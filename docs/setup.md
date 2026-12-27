@@ -730,9 +730,10 @@ Each starts with `agent-tools home-connection`.
 
 ### Afterwards
 
+- **To check Home Connection**, open its page. The path shows which local connectors answer and how long their checks took through the tunnel. **Check now** refreshes the path. The availability bar and events use observed checks in UTC. Gaps show as **No data**, and the uptime percentage uses the time covered by checks.
 - **To update the machine**, run `agent-tools home-connection upgrade` on it. It never updates itself. `agent-tools upgrade` only updates your own CLI. The Home Connection page says when the machine is older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
-- **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#make-the-tunnel-by-hand) and add it to the application's policy. Then open **Replace Cloudflare's** on the Home Connection page, enter it there, and delete the old one on Cloudflare.
-- **To replace our token**, select **Replace Agent Tools' own**. The machine picks up the new one by itself.
+- **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#make-the-tunnel-by-hand) and add it to the application's policy. Under **Connection keys**, select **Replace…** on the Cloudflare row and enter the new token. After it works, delete the old one on Cloudflare.
+- **To replace the Agent Tools token**, select **Replace…** on the Agent Tools row and confirm. The machine picks up the new one by itself.
 - **To start over, or for another machine or address**, open **Remove Home Connection…** and select **Remove Home Connection**, then set it up again. What the page made on Cloudflare stays there until then, and the next setup deletes it first. There's nothing to do on the machine: within a minute or two it notices that its tunnel is gone, and opens the new one.
 - **If the machine is lost**, revoke it on the Machines page, and delete the tunnel and the service token on Cloudflare. No connector's key was ever saved on it.
 
