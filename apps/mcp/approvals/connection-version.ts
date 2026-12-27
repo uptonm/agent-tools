@@ -1,5 +1,6 @@
 import type { OwnPart, Service } from "@agent-tools/internal";
 import { listConnections } from "../db/connections";
+import { NOTIFICATIONS, personalVersion } from "../db/github-personal";
 import { listSavedFields } from "../db/key-store";
 
 async function versionParts(userId: string) {
@@ -31,12 +32,16 @@ export async function connectionVersion(
   userId: string,
   service: Service | OwnPart,
   apiVersion?: number,
+  tool?: string,
 ): Promise<string> {
   if (service === "artifacts")
     return (await artifactConnectionVersion(userId)).version;
   const { versionOf } = await versionParts(userId);
   return JSON.stringify([
     ...versionOf(service === "specs" ? "github" : service),
+    ...(service === "github" && tool === NOTIFICATIONS
+      ? [(await personalVersion(userId)) ?? null]
+      : []),
     ...(apiVersion === undefined ? [] : [apiVersion]),
   ]);
 }
