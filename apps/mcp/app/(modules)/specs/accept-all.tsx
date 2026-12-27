@@ -10,8 +10,7 @@ import styles from "./page.module.css";
 import { useIsSettled } from "./settled";
 
 /**
- * On top of the list, for all that waits in a repo. When some of it wasn't
- * accepted, this stays to say so.
+ * Accepts the starting copy of a newly added repository.
  */
 export function AcceptAll({
   repo,
@@ -52,10 +51,9 @@ export function AcceptAll({
       }
     >
       <p className={styles.one}>
-        Open {one} in the list below to see what's different. Agents go by what
-        you accept.
+        Review {one} in the queue. Agents go by what you accept.
         {others > 0 &&
-          ` ${others} more ${others === 1 ? "isn't" : "aren't"} in this press, and the list says why.`}
+          ` ${others} more ${others === 1 ? "isn't" : "aren't"} in this press, and the queue says why.`}
       </p>
       {problem && <p className={styles.one}>{problem}</p>}
     </InlineAlert>

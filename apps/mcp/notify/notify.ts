@@ -1,12 +1,20 @@
 import { waitUntil } from "@vercel/functions";
 import {
   countUnseen,
+  listDevices,
   listTargets,
   markSeen,
   recordArrival,
   recordFailure,
   type Target,
 } from "../db/devices";
+import { mutedNotificationReasons } from "../db/notification-sounds";
+import {
+  type Delivery,
+  finishNotification,
+  startNotification,
+} from "../db/notifications";
+import type { NotificationReason } from "../db/schema/notifications";
 import { note } from "../server/note";
 import { ownAddress } from "../server/own-address";
 import { traceOf } from "../server/trace";
@@ -23,6 +31,7 @@ const NAME_CHARACTERS = 40;
  * may be in it.
  */
 export interface Notice {
+  readonly reason: NotificationReason;
   /** Starts with what it is, such as "Approval". Never an agent's words. */
   readonly title: string;
   /** Which agent it's from. It named itself, so here its name is put in quotes, before the text. */
@@ -31,6 +40,9 @@ export interface Notice {
   readonly text: string;
   /** The page that a tap opens. */
   readonly path: string;
+  /** Only shown in the owner's log. */
+  readonly context?: string | undefined;
+  readonly model?: string | undefined;
   /** From then on, it's no use any more. */
   readonly endsAt?: Date;
   /** An agent sent it by itself, as often as it liked. So its sound is counted apart, and never makes anything else silent. */
@@ -40,6 +52,7 @@ export interface Notice {
 /** As WebKit's Declarative Web Push has it. Safari shows it by itself, elsewhere public/notifications.js does. */
 const bodyOf = (
   { title, from, text, path }: Notice,
+  navigate: string,
   isSilent: boolean,
 ): string =>
   JSON.stringify({
@@ -47,7 +60,7 @@ const bodyOf = (
     notification: {
       title,
       body: from ? `${quoted(from, NAME_CHARACTERS)} ${text}` : text,
-      navigate: `${ownAddress()}${path}`,
+      navigate: `${ownAddress()}${navigate}`,
       // The next one about the same takes its place, and so does a second copy
       // after a try that seemed to fail.
       tag: path,
@@ -62,21 +75,28 @@ const bodyOf = (
 async function sendTo(
   userId: string,
   { id, subscription }: Target,
-  { notice, keys }: { notice: Notice; keys: PushKeys },
+  {
+    notice,
+    keys,
+    navigate,
+  }: { notice: Notice; keys: PushKeys; navigate: string },
   { isSilent, isCounted }: { isSilent: boolean; isCounted: boolean },
-): Promise<Pushed> {
+): Promise<Pick<Delivery, "result" | "attemptedAt" | "elapsedMs">> {
   let pushed: Pushed = "failed";
+  const attemptedAt = new Date().toISOString();
+  const started = performance.now();
   try {
     const { address = "", key = "", secret = "" } = subscription();
     pushed = await push(
       { address, key, secret } satisfies Subscription,
-      bodyOf(notice, isSilent),
+      bodyOf(notice, navigate, isSilent),
       keys,
       notice.endsAt,
     );
   } catch (error) {
     console.error(`Notification not sent to a device: ${traceOf(error)}`);
   }
+  const elapsedMs = Math.round(performance.now() - started);
   await note("how a notification went", () =>
     pushed === "sent"
       ? recordArrival(userId, id)
@@ -87,7 +107,7 @@ async function sendTo(
           isMessage: notice.isMessage === true,
         }),
   );
-  return pushed;
+  return { result: pushed, attemptedAt, elapsedMs };
 }
 
 async function sendToAll(
@@ -98,17 +118,74 @@ async function sendToAll(
   const notice = await write();
   if (!notice) return;
   const { path, isMessage = false } = notice;
-  const targets = await countUnseen(userId, path, isMessage);
-  await Promise.all(
-    targets.map((target) =>
-      sendTo(
-        userId,
-        target,
-        { notice, keys },
-        { isSilent: !target.isLoud, isCounted: true },
-      ),
+  const reasonMuted = (await mutedNotificationReasons(userId)).includes(
+    notice.reason,
+  );
+  const targets = await countUnseen(userId, path, isMessage, reasonMuted);
+  await deliver(userId, notice, keys, targets, true, reasonMuted);
+}
+
+async function deliver(
+  userId: string,
+  notice: Notice,
+  keys: PushKeys,
+  targets: (Target & { isLoud: boolean })[],
+  isCounted: boolean,
+  reasonMuted: boolean,
+): Promise<Delivery[]> {
+  const attempted = new Set(targets.map((target) => target.id));
+  const devices = await listDevices(userId).catch(() => []);
+  const disabled = devices
+    .filter(({ id, isOn }) => !isOn && !attempted.has(id))
+    .map(({ id, name }) => ({ id, name }));
+  const expired: Delivery[] = devices
+    .filter(({ id, isOn, hasEnded }) => isOn && hasEnded && !attempted.has(id))
+    .map(({ id, name }) => ({ id, name, result: "ended", loud: false }));
+  if (targets.length === 0 && expired.length === 0) return [];
+
+  const id = crypto.randomUUID();
+  const key = { userId, id };
+  let navigate = notice.path;
+  const { title, from, text, path, context, model } = notice;
+  await note("the notification log entry", async () => {
+    await startNotification(key, notice.reason, {
+      title,
+      from,
+      text,
+      path,
+      context,
+      model,
+    });
+    navigate = `/notifications/${id}/open`;
+  });
+  const results = await Promise.all(
+    targets.map(
+      async (target): Promise<Delivery> => ({
+        id: target.id,
+        name: target.name,
+        ...(await sendTo(
+          userId,
+          target,
+          { notice, keys, navigate },
+          {
+            isSilent: !target.isLoud,
+            isCounted,
+          },
+        )),
+        loud: target.isLoud,
+        silence: target.isLoud
+          ? undefined
+          : reasonMuted || target.soundMuted
+            ? "muted"
+            : "recent",
+      }),
     ),
   );
+  const deliveries = [...results, ...expired];
+  await note("the notification delivery results", () =>
+    finishNotification(key, deliveries, disabled),
+  );
+  return deliveries;
 }
 
 /**
@@ -138,30 +215,36 @@ export function notify(
   }
 }
 
-/** Sends one to every device that is on, with a sound, and says how many got it. */
+/** Sends one to every device that is on, skipping the timer but honoring sound settings. */
 export async function sendTest(
   userId: string,
-): Promise<{ sent: number; failed: number }> {
+): Promise<{ sent: number; failed: number; deliveries: Delivery[] }> {
   const keys = pushKeys();
-  if (!keys) return { sent: 0, failed: 0 };
+  if (!keys) return { sent: 0, failed: 0, deliveries: [] };
   const notice: Notice = {
+    reason: "test",
     title: "Test",
     text: "Notifications get here.",
     path: "/notifications",
   };
-  const targets = await listTargets(userId);
-  const pushed = await Promise.all(
-    targets.map((target) =>
-      sendTo(
-        userId,
-        target,
-        { notice, keys },
-        { isSilent: false, isCounted: false },
-      ),
-    ),
+  const [targets, mutedReasons] = await Promise.all([
+    listTargets(userId),
+    mutedNotificationReasons(userId),
+  ]);
+  const reasonMuted = mutedReasons.includes(notice.reason);
+  const deliveries = await deliver(
+    userId,
+    notice,
+    keys,
+    targets.map((target) => ({
+      ...target,
+      isLoud: !reasonMuted && !target.soundMuted,
+    })),
+    false,
+    reasonMuted,
   );
-  const sent = pushed.filter((each) => each === "sent").length;
-  return { sent, failed: pushed.length - sent };
+  const sent = deliveries.filter(({ result }) => result === "sent").length;
+  return { sent, failed: deliveries.length - sent, deliveries };
 }
 
 /** For the pages that show what waits. They have to open, whatever happens here. */

@@ -106,8 +106,14 @@ export async function countWeek(userId: string, agentId: string) {
 
 /** Which calls to list. */
 export interface Wanted {
+  /** Maximum number of recent calls to return. */
+  limit?: number | undefined;
   /** Only those that came in this way. */
   via?: Via | undefined;
+  /** Connectors whose recorded calls can appear in the result. */
+  connectors?: readonly string[] | undefined;
+  /** Leave out approval requests and confirmation previews. */
+  callsOnly?: boolean | undefined;
   /** Only those of other tools, and none that only heard what would change. For finding changes among many reads. */
   notOf?: readonly string[] | undefined;
   id?: string | undefined;
@@ -121,7 +127,19 @@ export interface Wanted {
 /** The last 100 calls that are wanted. */
 export function listCalls(
   userId: string,
-  { via, notOf, id, agentId, machineId, tool, from, through }: Wanted = {},
+  {
+    limit = 100,
+    via,
+    connectors,
+    callsOnly,
+    notOf,
+    id,
+    agentId,
+    machineId,
+    tool,
+    from,
+    through,
+  }: Wanted = {},
 ) {
   return db()
     .select({
@@ -175,6 +193,15 @@ export function listCalls(
         from && gte(activity.createdAt, from),
         through && lte(activity.createdAt, through),
         via && eq(activity.via, via),
+        connectors &&
+          (connectors.length > 0
+            ? or(
+                ...connectors.map(
+                  (name) => sql`starts_with(${activity.tool}, ${name})`,
+                ),
+              )
+            : sql`false`),
+        callsOnly ? wasCalled : undefined,
         notOf?.length ? notInArray(activity.tool, [...notOf]) : undefined,
         notOf &&
           or(
@@ -184,7 +211,7 @@ export function listCalls(
       ),
     )
     .orderBy(desc(activity.createdAt), desc(activity.id))
-    .limit(100);
+    .limit(limit);
 }
 
 /** The changes that agents began and that have no end yet. One that can't be running any more is left out. */
@@ -222,4 +249,29 @@ export async function listLastCalls(
     .groupBy(activity.tool)
     .orderBy(desc(lastAt));
   return rows.flatMap(({ tool, lastAt }) => (lastAt ? [{ tool, lastAt }] : []));
+}
+
+const wasCalled = or(
+  isNull(activity.errorCode),
+  notInArray(activity.errorCode, [
+    "approval_required",
+    "confirmation_required",
+  ]),
+);
+
+/** Calls made since the start of the day in UTC, by tool. */
+export async function countCallsToday(userId: string) {
+  const midnight = new Date();
+  midnight.setUTCHours(0, 0, 0, 0);
+  return db()
+    .select({ tool: activity.tool, calls: count() })
+    .from(activity)
+    .where(
+      and(
+        eq(activity.userId, userId),
+        gte(activity.createdAt, midnight),
+        wasCalled,
+      ),
+    )
+    .groupBy(activity.tool);
 }

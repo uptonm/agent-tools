@@ -532,7 +532,7 @@ test("the connector explains how its tools can be used", async () => {
   await app.connectT3Code(fake.signIn());
   const after = await showOne("t3-code");
   expect(after).toContain("|workshop|");
-  expect(after).toContain("Last used");
+  expect(after).toContain("Last success");
   expect(after).toContain("Example agent");
   expect(after).toContain("1 new, off");
 });
@@ -543,7 +543,7 @@ test("the list shows whether agents use the connector", async () => {
   const text = await render(app.Connectors({ searchParams }));
   expect(text).toContain("|T3 Code|");
   expect(text).toMatch(/\|(No agents|\d+ agents?)\|/);
-  expect(text).toContain("Not lately");
+  expect(text).toContain("Last success");
 });
 
 /** Where the browser goes next. Next says it with an error. */

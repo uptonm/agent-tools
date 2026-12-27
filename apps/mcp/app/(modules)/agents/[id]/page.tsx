@@ -3,7 +3,6 @@ import {
   DescriptionList,
   InlineAlert,
   InlineCode,
-  StatusIndicator,
 } from "@agent-tools/design-kit";
 import { agentNameSchema } from "@agent-tools/internal";
 import { notFound } from "next/navigation";
@@ -11,18 +10,22 @@ import { z } from "zod";
 import { loadApi } from "../../../../access/api-catalog";
 import { requireOwner } from "../../../../auth/clerk";
 import { countWeek } from "../../../../db/activity";
+import { listAgentAccess } from "../../../../db/agent-access";
 import { isCliClient, listAgents } from "../../../../db/agents";
-import { readPause } from "../../../../db/pause";
+import { readPause, readSignInPause } from "../../../../db/pause";
 import { listPresets } from "../../../../db/presets";
 import { isCliPlace } from "../../../../db/sign-ins";
 import { Choice } from "../../../../design/choice";
-import { Page, PageWithRail } from "../../../../design/page";
+import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { placeRow } from "../../../agent-place";
+import { Name } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
+import { countApiAccess } from "../access-api";
+import { AccessOverview } from "../access-summary";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
 import { SaveAsPreset, StartOver } from "../agent-presets";
@@ -34,9 +37,11 @@ import {
 } from "../api-preset";
 import { groupsFor, pathFor, settingFor } from "../api-tools/model";
 import { LetIn } from "../let-in";
-import { Legend } from "../permission-rows";
+import { AgentState, IndividualPause } from "../pause-controls";
 import { type Agent, isIn, itemsOf, TOOL_LISTS } from "../permissions";
-import { Section, Sections } from "../sections";
+import { RecentAccess } from "../recent-access";
+import roster from "../roster.module.css";
+import { Section } from "../sections";
 import { Title } from "../title";
 import styles from "./page.module.css";
 
@@ -76,7 +81,7 @@ export default async function AgentPage({
   return (
     <>
       <PageHeader
-        title="Agent"
+        title="Agent settings"
         parents={[{ label: "Agents", href: "/agents", icon: "bot" }]}
       />
       {isIn(agent) ? (
@@ -184,17 +189,20 @@ async function Allowed({
   wanted: { open, tool },
 }: Known & { userId: string; wanted: { open?: string; tool?: string } }) {
   const { id, returnsTo, allowedAt, lastSeenAt, permissions, pausedAt } = agent;
-  const [week, pausedSince, { lines, snapshot }] = await Promise.all([
-    countWeek(userId, id),
-    readPause(userId),
-    apiPresetOf(
-      entries.map(({ connector }) => connector),
-      permissions,
-    ),
-  ]);
-  const isPaused = pausedSince !== undefined || pausedAt !== null;
-  const workerCanCall =
-    pausedSince === undefined && pausedAt !== null && isCliPlace(returnsTo);
+  const [week, combinedSince, signInsSince, [lastChange], { lines, snapshot }] =
+    await Promise.all([
+      countWeek(userId, id),
+      readPause(userId),
+      readSignInPause(userId),
+      listAgentAccess(userId, id, true),
+      apiPresetOf(
+        entries.map(({ connector }) => connector),
+        permissions,
+      ),
+    ]);
+  const allPaused = !!combinedSince || !!signInsSince;
+  const isPaused = allPaused || !!pausedAt;
+  const workerCanCall = !combinedSince && isPaused && isCliPlace(returnsTo);
   const apiItems = await Promise.all(
     entries.map(async ({ connector }) => {
       const loaded = await loadApi(connector)?.catch(() => undefined);
@@ -211,6 +219,7 @@ async function Allowed({
           ),
         ).length,
         pending: groups.reduce((sum, { pending }) => sum + pending.length, 0),
+        access: countApiAccess(loaded, permissions),
       };
     }),
   );
@@ -221,104 +230,141 @@ async function Allowed({
         ? apiItems.find((api) => api?.service === item.service)
         : undefined,
   }));
-  const status = isPaused ? (
-    <StatusIndicator hollow>Paused</StatusIndicator>
-  ) : (
-    <StatusIndicator tone="success">Connected</StatusIndicator>
+  const status = <AgentState agent={agent} allPaused={allPaused} />;
+  const api = Object.fromEntries(
+    apiItems.flatMap((item) => (item ? [[item.service, item.access]] : [])),
+  );
+  const first = [...items].sort(
+    (one, other) =>
+      Number(other.isAvailable === true) - Number(one.isAvailable === true),
   );
   return (
-    <PageWithRail
-      top={
-        <>
-          <Title
-            agent={agent}
-            // The facts beside it say it where there's room for them.
-            status={<span className={styles.narrow}>{status}</span>}
-          >
-            <form action={disconnect}>
-              <input type="hidden" name="id" value={id} />
-              <SubmitButton variant="danger" working="Disconnecting…">
-                Disconnect
-              </SubmitButton>
-            </form>
-          </Title>
-          <Sections>
-            <Section
-              title="What it may do"
-              description={
-                workerCanCall
-                  ? "Permission changes apply on the next queue worker call from this sign-in, even during the pause."
-                  : isPaused
-                    ? "You can change it now. It counts once you resume."
-                    : "A change counts from its next call."
-              }
-            >
-              <Legend />
+    <Page isWide>
+      <div className={roster.page}>
+        <header className={styles.profile}>
+          <Title agent={agent} status={status} />
+          <p>
+            <span>
+              Signed in <strong>{dayOf(agent.approvedAt)}</strong>
+            </span>
+            <span>
+              Last used{" "}
+              <strong>{lastSeenAt ? ago(lastSeenAt) : "Never"}</strong>
+            </span>
+          </p>
+        </header>
+        <div className={roster.layout}>
+          <div className={roster.stack}>
+            <TitledCard title="Effective access">
+              <div className={styles.access}>
+                <AccessOverview
+                  items={first.filter(
+                    (item) => !item.machineOnly || isCliClient(agent.clientId),
+                  )}
+                  permissions={permissions}
+                  paused={isPaused}
+                  api={api}
+                />
+                {workerCanCall && (
+                  <p className="ls-help">
+                    A queue worker using this sign-in can still make calls for
+                    its run.
+                  </p>
+                )}
+              </div>
+            </TitledCard>
+            <Section title="Permissions by service">
               <AgentPermissions
                 agentId={id}
                 permissions={permissions}
-                items={items}
+                items={first}
                 open={
-                  items.find(
+                  first.find(
                     (item) =>
                       item.id === open ||
                       item.tools.some(({ name }) => name === tool),
                   )?.id
                 }
                 chosen={tool}
+                api={api}
               />
             </Section>
-            <Section
-              title="Presets"
-              description="A preset is copied. Changing one later doesn't change this agent."
-            >
-              <Card flush>
-                <SaveAsPreset agentId={id} />
-                <StartOver
-                  agentId={id}
-                  permissions={permissions}
-                  items={items}
-                  presets={presets}
-                  apiBefore={{ lines, snapshot }}
+          </div>
+          <aside className={roster.rail}>
+            <RecentAccess userId={userId} agentId={id} />
+            <TitledCard title="Sign-in details">
+              <div className={styles.facts}>
+                <DescriptionList
+                  items={[
+                    placeRow(returnsTo),
+                    {
+                      label: "Allowed",
+                      value: allowedAt ? dayOf(allowedAt) : "Never",
+                    },
+                    {
+                      label: "Permissions last changed by",
+                      value: lastChange ? (
+                        <span>
+                          {lastChange.actor ? (
+                            <Name text={lastChange.actor} />
+                          ) : (
+                            "You"
+                          )}{" "}
+                          · {ago(lastChange.createdAt)}
+                        </span>
+                      ) : (
+                        "No recorded change"
+                      ),
+                    },
+                  ]}
                 />
-              </Card>
-            </Section>
-          </Sections>
-        </>
-      }
-      rail={
-        <>
-          <TitledCard title="Connection">
-            <DescriptionList
-              labelWidth={88}
-              items={[
-                { label: "Status", value: status },
-                placeRow(returnsTo),
-                {
-                  label: "Allowed",
-                  value: allowedAt ? dayOf(allowedAt) : "Never",
-                },
-                {
-                  label: "Last used",
-                  value: lastSeenAt ? ago(lastSeenAt) : "Never",
-                },
-              ]}
-            />
-          </TitledCard>
-          <TitledCard title="This week">
-            <DescriptionList
-              labelWidth={88}
-              items={[
-                { label: "Calls", value: week.calls.toLocaleString("en") },
-                { label: "Asked you", value: week.asked.toLocaleString("en") },
-                { label: "Denied", value: week.denied.toLocaleString("en") },
-              ]}
-            />
-          </TitledCard>
-          <Tools agent={agent} />
-        </>
-      }
-    />
+                <p className="ls-help">
+                  A preset sets the starting permissions for this sign-in.
+                </p>
+                <Card flush>
+                  <StartOver
+                    agentId={id}
+                    permissions={permissions}
+                    items={items}
+                    presets={presets}
+                    apiBefore={{ lines, snapshot }}
+                  />
+                  <SaveAsPreset agentId={id} />
+                </Card>
+              </div>
+            </TitledCard>
+            <TitledCard title="Access controls">
+              <div className={styles.controls}>
+                {!allPaused && <IndividualPause agent={agent} />}
+                <form action={disconnect}>
+                  <input type="hidden" name="id" value={id} />
+                  <SubmitButton
+                    variant="danger"
+                    size="sm"
+                    working="Disconnecting…"
+                  >
+                    Disconnect
+                  </SubmitButton>
+                </form>
+              </div>
+            </TitledCard>
+            <TitledCard title="This week">
+              <DescriptionList
+                items={[
+                  { label: "Calls", value: week.calls.toLocaleString("en") },
+                  {
+                    label: "Asked you",
+                    value: week.asked.toLocaleString("en"),
+                  },
+                  { label: "Denied", value: week.denied.toLocaleString("en") },
+                ]}
+              />
+            </TitledCard>
+            <Tools agent={agent} />
+          </aside>
+        </div>
+      </div>
+    </Page>
   );
 }
 

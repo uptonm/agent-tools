@@ -99,6 +99,10 @@ export interface Seen {
   readonly blob: string | null;
 }
 
+/** Only the starting copy can be accepted together. Later changes need their diff. */
+export const isStartingSpec = ({ mark, blob, firstBlob }: Listed) =>
+  mark === "new" && blob !== null && firstBlob === blob;
+
 /**
  * Accepts all of these that are still as the owner saw them, and that they
  * didn't have to open for it. Returns how many still wait.
@@ -110,7 +114,7 @@ export async function acceptSeen(
   const waiting = await listWaiting(shelf, await list(shelf, "owner"));
   const ready = new Map(
     waiting
-      .filter(({ problem }) => !problem)
+      .filter(({ problem, spec }) => !problem && isStartingSpec(spec))
       .map(({ spec }) => [spec.place, spec.blob]),
   );
   const asked = seen.filter(({ place, blob }) => ready.get(place) === blob);

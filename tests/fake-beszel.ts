@@ -219,7 +219,7 @@ export function startFakeBeszel(
         system: id,
         type: "1m",
         created: pocketBaseDate(
-          Date.now() - (readings.length - index) * MINUTE,
+          Date.now() - (1 + (readings.length - 1 - index) * 5) * MINUTE,
         ),
         stats: { mp, cpu, dp },
       });

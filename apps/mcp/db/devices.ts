@@ -66,6 +66,13 @@ export async function addDevice(
     ...nothingWrong,
   };
   await db().transaction(async (transaction) => {
+    const [previous] = replaces
+      ? await transaction
+          .select({ soundMuted: devices.soundMuted })
+          .from(devices)
+          .where(one(userId, replaces))
+          .for("update")
+      : [];
     const isGone = and(
       eq(devices.name, name),
       isNull(devices.encryptedSubscription),
@@ -80,7 +87,7 @@ export async function addDevice(
       );
     await transaction
       .insert(devices)
-      .values({ id, userId, ...values })
+      .values({ id, userId, soundMuted: previous?.soundMuted, ...values })
       .onConflictDoUpdate({
         target: devices.id,
         set: values,
@@ -119,7 +126,9 @@ export interface Device {
   readonly id: string;
   readonly name: string;
   readonly isOn: boolean;
+  readonly soundMuted: boolean;
   readonly lastAt: Date | undefined;
+  readonly hasEnded: boolean;
   /** Since when notifications don't get there. Undefined when they do, as far as anyone knows. */
   readonly failsSince: Date | undefined;
 }
@@ -132,8 +141,10 @@ export async function listDevices(userId: string): Promise<Device[]> {
       id: devices.id,
       name: devices.name,
       isOn: devices.isOn,
+      soundMuted: devices.soundMuted,
       lastAt: devices.lastAt,
       failedSince: devices.failedSince,
+      hasEnded: sql<boolean>`${devices.encryptedSubscription} is null`,
       fails,
     })
     .from(devices)
@@ -149,15 +160,29 @@ export async function listDevices(userId: string): Promise<Device[]> {
 /** A device that a notification can go to. */
 export interface Target {
   readonly id: string;
+  readonly name: string;
+  readonly soundMuted: boolean;
   /** Throws when it can't be opened any more. */
   readonly subscription: () => Values;
 }
 
 const targetOf = (
   userId: string,
-  { id, sealed }: { id: string; sealed: string | null },
+  {
+    id,
+    name,
+    soundMuted,
+    sealed,
+  }: {
+    id: string;
+    name: string;
+    soundMuted: boolean;
+    sealed: string | null;
+  },
 ): Target => ({
   id,
+  name,
+  soundMuted,
   subscription: () => openValues(labelOf(userId, id), sealed ?? ""),
 });
 
@@ -171,7 +196,12 @@ const reachable = (userId: string) =>
 /** Every device that is on, without counting anything. */
 export async function listTargets(userId: string): Promise<Target[]> {
   const rows = await db()
-    .select({ id: devices.id, sealed: devices.encryptedSubscription })
+    .select({
+      id: devices.id,
+      name: devices.name,
+      soundMuted: devices.soundMuted,
+      sealed: devices.encryptedSubscription,
+    })
     .from(devices)
     .where(reachable(userId));
   return rows.map((row) => targetOf(userId, row));
@@ -195,26 +225,38 @@ export async function countUnseen(
   userId: string,
   path: string,
   isMessage: boolean,
+  reasonMuted: boolean,
 ): Promise<(Target & { readonly isLoud: boolean })[]> {
   const own = soundOf(isMessage);
   const isQuiet = isMessage
     ? or(isLately(devices.soundedAt), isLately(devices.messageSoundedAt))
     : isLately(devices.soundedAt);
+  const muted = or(sql`${reasonMuted}::boolean`, devices.soundMuted);
   const rows = await db()
     .update(devices)
     .set({
       unseen: sql`${devices.unseen} + 1`,
       lastPath: path,
       lastAt: sql`now()`,
-      [own]: sql`case when ${isQuiet} then ${devices[own]} else now() end`,
+      [own]: sql`case when ${muted} or ${isQuiet} then ${devices[own]} else now() end`,
     })
     .where(reachable(userId))
     .returning({
       id: devices.id,
+      name: devices.name,
+      soundMuted: devices.soundMuted,
       sealed: devices.encryptedSubscription,
-      isLoud: sql<boolean>`coalesce(${devices[own]} = now(), false)`,
+      isLoud: sql<boolean>`not (${muted}) and coalesce(${devices[own]} = now(), false)`,
     });
   return rows.map((row) => ({ ...targetOf(userId, row), isLoud: row.isLoud }));
+}
+
+export async function setDeviceSound(
+  userId: string,
+  id: string,
+  soundMuted: boolean,
+) {
+  await db().update(devices).set({ soundMuted }).where(one(userId, id));
 }
 
 export async function recordArrival(userId: string, id: string): Promise<void> {

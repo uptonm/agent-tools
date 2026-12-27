@@ -153,13 +153,21 @@ export async function search(
   const version = reader === "owner" ? "repo" : "approved";
   const texts =
     words.length > 0 ? await openTexts(shelf, files, version) : new Map();
-  const hits = files.flatMap((file) => {
+  return { hits: findInFiles(files, texts, words), total: files.length };
+}
+
+/** Matches in the same snapshot as the caller's index. */
+export function findInFiles(
+  files: readonly Listed[],
+  texts: ReadonlyMap<Listed, string | undefined>,
+  words: string[],
+): Hit[] {
+  return files.flatMap((file) => {
     // Not its folder or repo, because then a word in those would find everything there.
     const about = `${file.title}\n${file.path.split("/").at(-1)}`;
     const sections = findIn(texts.get(file) ?? "", words, about);
     return sections.length > 0 ? [{ file, sections }] : [];
   });
-  return { hits, total: files.length };
 }
 
 /**
@@ -170,8 +178,8 @@ export async function accept(
   shelf: Shelf,
   place: string,
   blob: string | null,
-  delegated?: Parameters<typeof acceptCopy>[3],
+  review?: Parameters<typeof acceptCopy>[3],
 ): Promise<boolean> {
   const at = readPlace(place, shelf.folder);
-  return at ? acceptCopy(shelf, at, blob, delegated) : false;
+  return at ? acceptCopy(shelf, at, blob, review) : false;
 }

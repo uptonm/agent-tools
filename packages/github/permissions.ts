@@ -24,8 +24,14 @@ export const TO_LOOK: Record<string, string> = Object.fromEntries(
 export const toLookWith = (granted: Record<string, string>) =>
   Object.fromEntries(Object.entries(TO_LOOK).filter(([name]) => granted[name]));
 
-const labelOf = (name: string) =>
-  Object.entries(LABELS).find(([key]) => key === name)?.[1] ?? name;
+const otherLabels: Readonly<Record<string, string>> = {
+  ...LABELS,
+  deployments: "Deployments",
+};
+
+export const labelOf = (name: string) =>
+  otherLabels[name] ??
+  name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " ");
 
 /** `granted` is GitHub's own list, such as `{ contents: "read" }`. */
 export function missingPermissions(granted: Record<string, string>): string[] {

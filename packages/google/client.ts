@@ -167,12 +167,16 @@ export const revokeToken = (token: string): Promise<void> =>
 
 /** What the user allowed. Each kind of access has its own box on Google's page. */
 export async function grantedAccess(accessToken: string): Promise<Access[]> {
+  return accessIn(await grantedScopes(accessToken));
+}
+
+export async function grantedScopes(accessToken: string): Promise<string> {
   const { scope } = await askOAuth(
     "tokeninfo",
     { access_token: accessToken },
     z.object({ scope: z.string() }),
   );
-  return accessIn(scope);
+  return scope;
 }
 
 function urlOf(base: string, { path, query = {} }: GoogleRequest): URL {

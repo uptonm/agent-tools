@@ -73,6 +73,31 @@ export interface Abilities {
   readonly change: readonly string[];
 }
 
+/** A permission verified against the service's grant, independently of agent access. */
+export interface ConnectorGrant {
+  readonly label: string;
+  readonly level?: "read" | "read and write";
+  readonly granted: boolean;
+  /** Tools that are blocked if this grant is missing, or use it if granted. */
+  readonly tools: readonly string[];
+  readonly purpose?: string;
+}
+
+export interface OAuthRepair {
+  readonly scopes: readonly string[];
+  readonly existingScopes: readonly string[];
+}
+
+export interface ConnectorInspection {
+  readonly facts: Record<string, string | null>;
+  readonly grants: readonly ConnectorGrant[];
+  readonly approvalPage?: string;
+  /** The provider's pending approval, when it authorizes all changes together. */
+  readonly approvalGrants?: readonly { label: string; level: string }[];
+  readonly canApproveAll?: boolean;
+  readonly oauthRepair?: OAuthRepair;
+}
+
 export interface Connector {
   readonly service: Service;
   readonly label: string;
@@ -111,6 +136,11 @@ export interface Connector {
    * the list of connectors, so the most telling one goes there.
    */
   status(context: ToolContext): Promise<Record<string, string | null>>;
+  /** Owner-page check for a service that can verify individual permissions. */
+  inspect?(
+    context: ToolContext,
+    enabledApiTools: ReadonlySet<string>,
+  ): Promise<ConnectorInspection>;
 }
 
 /**

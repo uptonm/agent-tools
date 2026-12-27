@@ -27,8 +27,10 @@ import { withoutPaths } from "../chance";
 import { CLOCK } from "./clock";
 import {
   ASSISTANT,
+  CODER,
   callAs,
   fillWithData,
+  notificationHistory,
   samplePlanLimits,
   sampleUsageHistory,
 } from "./data";
@@ -324,8 +326,11 @@ export async function startSample(repo: string) {
         addTasks({ repo, database, clients, stack, unfit }),
       );
       await attempt("Adding connection history", () => connectionHistory());
+      await attempt("Adding notification history", () =>
+        notificationHistory({ repo, database, clients, stack, unfit }),
+      );
     },
-    async "in trouble"() {
+    async "connectors need attention"() {
       await attempt("Adding requests for local tools", addHomeRequests);
       if (tunnel) tunnel.state.tunnel = "down";
       await database.query(
@@ -334,6 +339,28 @@ export async function startSample(repo: string) {
       await attempt("Adding the current connection outage", () =>
         connectionHistory(true),
       );
+      github.permissions = { ...PERMISSIONS, actions: "read" };
+      github.requestedPermissions = { ...PERMISSIONS, deployments: "read" };
+      await database.query(
+        "update agents set returns_to = case when id = $1 then 'https://grok.com/' else 'https://claude.ai/' end where id in ($1, $2)",
+        [CODER, ASSISTANT],
+      );
+      await database.query(
+        "insert into agent_tools (agent_id, tool, setting, since) values ($1, 'github_api_repos_list_deployments', 'allow', 1)",
+        [CODER],
+      );
+      await database.query(
+        `insert into activity (user_id, agent_id, tool, via, error_code, error_message, duration_ms, created_at) values
+        ($1, $2, 'github_rerun_workflow', 'mcp', 'missing_key', 'The GitHub App is missing a permission: Actions (write).', 120, $3::timestamptz - interval '1 minute'),
+        ($1, $2, 'linear_list_issues', 'mcp', null, null, 96, $3::timestamptz - interval '2 minutes'),
+        ($1, $2, 'github_api_repos_list_deployments', 'mcp', 'missing_key', 'The GitHub App is missing a permission: Deployments (read).', 134, $3::timestamptz - interval '1 minute 15 seconds'),
+        ($1, $2, 'github_get_pr', 'mcp', null, null, 115, $3::timestamptz - interval '1 minute 30 seconds'),
+        ($1, $4, 'assistant_get_state', 'mcp', 'home_box_offline', null, 85, $3::timestamptz - interval '5 minutes'),
+        ($1, $2, 'github_get_file', 'mcp', null, null, 140, $3::timestamptz - interval '1 minute 45 seconds')`,
+        [OWNER, CODER, new Date(CLOCK.shows), ASSISTANT],
+      );
+    },
+    async "in trouble"() {
       await database.query("delete from connections where service = 'linear'");
       await clients.connectLinear(newBrowser(), { isRemoved: true });
     },
@@ -342,6 +369,8 @@ export async function startSample(repo: string) {
   /** Puts right what the last state broke. */
   async function repair() {
     if (tunnel) tunnel.state.tunnel = "up";
+    github.permissions = PERMISSIONS;
+    delete github.requestedPermissions;
     await database.query("delete from approvals where id = any($1::uuid[])", [
       homeRequests,
     ]);

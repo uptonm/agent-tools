@@ -115,7 +115,14 @@ export const itemsFor = ({
     ...(permissionNote ? [permissionNote] : []),
   ];
   return partsOf(connector).map((part) => ({
-    ...{ id: part.id, label: part.label, service, group, notes },
+    ...{
+      id: part.id,
+      label: part.label,
+      service,
+      group,
+      notes,
+      isAvailable: isConnected,
+    },
     tools: toolItems(service, part),
   }));
 };
@@ -125,7 +132,13 @@ const ownItems = (): PermissionItem[] =>
   [...ownToolboxes, ...machineToolboxes].flatMap((toolbox) => {
     const { service, icon, readsShow, writesChange } = toolbox;
     return partsOf(toolbox).map((part) => ({
-      ...{ id: part.id, label: part.label, service, icon },
+      ...{
+        id: part.id,
+        label: part.label,
+        service,
+        icon,
+        machineOnly: machineToolboxes.includes(toolbox),
+      },
       group: "own" as const,
       notes: [
         ...(readsShow ? [`Reads show ${readsShow}`] : []),

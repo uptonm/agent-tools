@@ -1,16 +1,19 @@
 "use client";
 
 import {
+  Badge,
   Button,
   Icon,
+  IconButton,
   InlineAlert,
   Spinner,
   Switch,
 } from "@agent-tools/design-kit";
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { TitledCard } from "../../../design/titled-card";
-import { switchTo, test, turnOnHere } from "./actions";
+import { Name } from "../../untrusted";
+import { muteDevice, switchTo, turnOnHere } from "./actions";
 import styles from "./page.module.css";
+import { TestButton } from "./test-button";
 import { type Here, lookHere, subscribe } from "./this-browser";
 
 /** A device as the page shows it. */
@@ -18,10 +21,12 @@ export interface Row {
   readonly id: string;
   readonly name: string;
   readonly isOn: boolean;
+  readonly soundMuted: boolean;
   /** How it's doing, in words. */
   readonly about: string;
   /** Whether nothing gets there any more. */
   readonly isFailing: boolean;
+  readonly hasEnded: boolean;
 }
 
 /** Said when something broke on the way, here or on the server. */
@@ -31,13 +36,16 @@ const DIDNT_WORK = "That didn't work. Try again in a moment.";
 export function Devices({
   publicKey,
   rows,
+  repair,
 }: {
   publicKey: string;
   rows: readonly Row[];
+  repair?: string | undefined;
 }) {
   const [here, setHere] = useState<Here>();
   const [message, setMessage] = useState<string>();
   const [isBusy, start] = useTransition();
+  const [repairing, setRepairing] = useState(repair);
   const look = useCallback(() => {
     void lookHere().then(setHere);
   }, []);
@@ -80,6 +88,22 @@ export function Devices({
       return undefined;
     });
 
+  const sound = ({ id, name, soundMuted }: Row) => (
+    <IconButton
+      icon="bell"
+      label={`Sound on ${name}`}
+      pressed={!soundMuted}
+      size="sm"
+      disabled={isBusy}
+      onClick={() =>
+        change(async () => {
+          await muteDevice(id, !soundMuted);
+          return undefined;
+        })
+      }
+    />
+  );
+
   const others = rows.filter((row) => row !== own);
   const isOnHomeScreen = here?.can !== "from the Home Screen";
   if (!isOnHomeScreen && others.length === 0) {
@@ -88,7 +112,8 @@ export function Devices({
   return (
     <>
       {!isOnHomeScreen && <AddToHomeScreen name={here.name} />}
-      <TitledCard title="Where they go">
+      <section>
+        <h2>Devices</h2>
         {!here && (
           <div className={styles.device}>
             <Spinner size={16} label="Looking at this browser" />
@@ -97,41 +122,55 @@ export function Devices({
         {here && isOnHomeScreen && (
           <OwnRow
             {...{ here, own, isBusy }}
+            sound={own?.isOn && !own.isFailing && sound(own)}
+            onRepair={turnOn}
             onSwitch={(isOn) =>
               isOn || !own ? turnOn() : switchOther(own.id, false)
             }
           />
         )}
-        {others.map(({ id, name, isOn, about, isFailing }) => (
-          <Line
-            key={id}
-            name={name}
-            title={name}
-            about={
-              isFailing
-                ? `${about} Turn it off and on again on that device.`
-                : about
-            }
-          >
-            <Switch
-              aria-label={name}
-              checked={isOn}
-              disabled={isBusy}
-              onChange={(isOn) => switchOther(id, isOn)}
-            />
-          </Line>
-        ))}
+        {others.map((row) => {
+          const { id, name, isOn, about, isFailing } = row;
+          const showRepair = isFailing && repairing === id;
+          return (
+            <div key={id}>
+              <Line name={name} title={name} about={about} failing={isFailing}>
+                {isFailing && (
+                  <Button
+                    size="sm"
+                    aria-expanded={showRepair}
+                    onClick={() => setRepairing(showRepair ? undefined : id)}
+                  >
+                    Repair
+                  </Button>
+                )}
+                {isOn && !isFailing && sound(row)}
+                <Switch
+                  aria-label={name}
+                  checked={isOn}
+                  disabled={isBusy}
+                  onChange={(isOn) => switchOther(id, isOn)}
+                />
+              </Line>
+              {showRepair && (
+                <p className={styles.repairHelp}>
+                  Open Devices &amp; sound on <Name text={name} />. Choose
+                  Repair there, or turn notifications on for this device if it
+                  needs registering. Then send a test.
+                </p>
+              )}
+            </div>
+          );
+        })}
         <div className={styles.test}>
-          {rows.some(({ isOn }) => isOn) && (
-            <Button size="lg" loading={isBusy} onClick={() => change(test)}>
-              Send a test
-            </Button>
+          <TestButton disabled={!rows.some(({ isOn }) => isOn)} />
+          {message && (
+            <p role="status" className="ls-help">
+              {message}
+            </p>
           )}
-          <p role="status" className="ls-help">
-            {message}
-          </p>
         </div>
-      </TitledCard>
+      </section>
     </>
   );
 }
@@ -142,11 +181,15 @@ function OwnRow({
   own,
   isBusy,
   onSwitch,
+  onRepair,
+  sound,
 }: {
   here: Here;
   own: Row | undefined;
   isBusy: boolean;
   onSwitch: (isOn: boolean) => void;
+  onRepair: () => void;
+  sound: React.ReactNode;
 }) {
   const { name, can } = here;
   const title = /^iP/.test(name) ? `This ${name}` : `This browser, ${name}`;
@@ -178,12 +221,16 @@ function OwnRow({
     <Line
       name={name}
       title={title}
-      about={
-        own?.isFailing
-          ? `${own.about} Turn it off and on again.`
-          : (own?.about ?? "Off")
-      }
+      about={own?.about ?? "Off"}
+      failing={own?.isFailing}
+      current
     >
+      {own?.isFailing && (
+        <Button size="sm" loading={isBusy} onClick={onRepair}>
+          Repair
+        </Button>
+      )}
+      {sound}
       <Switch
         aria-label={title}
         checked={own?.isOn ?? false}
@@ -198,11 +245,15 @@ function Line({
   name,
   title,
   about,
+  failing,
+  current,
   children,
 }: {
   name: string;
   title: string;
   about: string;
+  failing?: boolean | undefined;
+  current?: boolean;
   children?: React.ReactNode;
 }) {
   const isPhone = /^iP|Android/.test(name);
@@ -210,8 +261,11 @@ function Line({
     <div className={styles.device}>
       <Icon name={isPhone ? "phone" : "laptop"} size={16} color="text-muted" />
       <div className={styles.words}>
-        <span className={styles.name}>{title}</span>
-        <span className="ls-help">{about}</span>
+        <div className={styles.name}>
+          <Name text={title} />
+          {current && <Badge tone="info">This device</Badge>}
+        </div>
+        <span className={failing ? styles.failing : "ls-help"}>{about}</span>
       </div>
       {children}
     </div>
@@ -229,14 +283,15 @@ const STEPS = [
     icon: "bell",
     title: "Open Agent Tools from there",
     detail:
-      "Sign in if it asks. Then open Notifications, under More, and turn it on.",
+      "Sign in if it asks. Then open Notifications under More, choose Devices & sound and turn it on.",
   },
 ];
 
 /** What to do first on an iPhone or iPad. */
 function AddToHomeScreen({ name }: { name: string }) {
   return (
-    <TitledCard title={`Get them on this ${name}`}>
+    <section>
+      <h2>Get them on this {name}</h2>
       <p className="ls-help">
         An {name} only allows this for a site on its Home Screen. You do it
         once, and it takes about a minute.
@@ -253,6 +308,6 @@ function AddToHomeScreen({ name }: { name: string }) {
           </li>
         ))}
       </ol>
-    </TitledCard>
+    </section>
   );
 }

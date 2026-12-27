@@ -5,7 +5,13 @@ import {
   type Values,
 } from "@agent-tools/internal";
 import { ALL_SCOPES, accessIn } from "./access";
-import { checkApp, type GoogleApp, requestTokens, revokeToken } from "./client";
+import {
+  checkApp,
+  type GoogleApp,
+  grantedScopes,
+  requestTokens,
+  revokeToken,
+} from "./client";
 
 /** How Google names itself, next to the code it sends. */
 const ISSUER = "https://accounts.google.com";
@@ -36,12 +42,13 @@ export const connection: OAuthSignIn = {
     check: (app) => checkApp(appOf(app)),
   },
 
-  signInPage: ({ app, redirectUri }, { state, challenge }) =>
+  signInPage: ({ app, redirectUri }, { state, challenge, additionalScopes }) =>
     `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
       client_id: appOf(app).clientId,
       redirect_uri: redirectUri,
       response_type: "code",
-      scope: ALL_SCOPES.join(" "),
+      scope: (additionalScopes ?? ALL_SCOPES).join(" "),
+      ...(additionalScopes && { include_granted_scopes: "true" }),
       // Together these make Google send a refresh token every time.
       access_type: "offline",
       prompt: "consent",
@@ -50,7 +57,10 @@ export const connection: OAuthSignIn = {
       code_challenge_method: "S256",
     })}`,
 
-  async exchange({ app, redirectUri }, { code, issuer, verifier }) {
+  async exchange(
+    { app, redirectUri },
+    { code, issuer, verifier, existingScopes, requestedScope },
+  ) {
     if (issuer !== undefined && issuer !== ISSUER) {
       throw new ToolError("unauthorized", "That code didn't come from Google.");
     }
@@ -69,6 +79,31 @@ export const connection: OAuthSignIn = {
     }
     if (!answer.refresh_token) {
       throw new ToolError("upstream", "Google sent no refresh token.");
+    }
+    if (existingScopes) {
+      const previous = existingScopes.join(" ");
+      const allowed = new Set([
+        ...existingScopes,
+        ...(requestedScope ?? "").split(" "),
+      ]);
+      const scope = await grantedScopes(answer.access_token);
+      const access = accessIn(scope);
+      const before = accessIn(previous);
+      if (
+        scope.split(/\s+/).some((each) => !allowed.has(each)) ||
+        before.some((each) => !access.includes(each))
+      ) {
+        throw new ToolError(
+          "unauthorized",
+          "Google returned a different set of permissions. The existing connection is still in use.",
+        );
+      }
+      if (!access.some((each) => !before.includes(each))) {
+        throw new ToolError(
+          "unauthorized",
+          "Google granted no additional permissions. The existing connection is still in use.",
+        );
+      }
     }
     return toTokens(answer);
   },

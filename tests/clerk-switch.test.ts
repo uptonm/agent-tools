@@ -93,10 +93,14 @@ beforeAll(async () => {
   const browser = owner();
   await clients.saveSettings(browser, "t3-code", { address: T3_CODE_ADDRESS });
   await clients.connect(browser, "T3 Code", stack.t3Code.approve);
-  await browser.submit(workerPage, ">Cordon machine<");
+  await browser.submit(workerPage, ">Cordon<");
   await database.query(
     "insert into queue_machines (user_id, environment, name, is_primary, capacity) values ($1, $2, 'workshop', true, 0), ($1, 'studio-laptop', 'Studio laptop', false, 3)",
     [OWNER, ENVIRONMENT],
+  );
+  await database.query(
+    "insert into notification_sounds (user_id, reason, muted) values ($1, 'test', true)",
+    [OWNER],
   );
   await clients.connectLinear(browser);
   await clients.saveSettings(browser, "vercel", {
@@ -187,8 +191,8 @@ async function checkEverythingWorks() {
   }
   const machine = await see(machinePage());
   expect(machine).toContain(">Revoke<");
-  expect(machine).not.toContain(">Cordon machine<");
-  expect(await see(workerPage)).toContain(">Uncordon machine<");
+  expect(machine).not.toContain(">Cordon<");
+  expect(await see(workerPage)).toContain(">Undrain<");
   expect(stateOn(await see("/home-connection"))).toStartWith("Online");
   expect(await see("/agents")).toContain("Muse");
 
@@ -210,7 +214,11 @@ async function checkEverythingWorks() {
   expect(names).toContain("machine_cordons");
   expect(names).toContain("queue_machines");
   expect(names).toContain("machine_drains");
-  expect(tables).toHaveLength(33);
+  expect(names).toContain("notifications");
+  expect(names).toContain("notification_sounds");
+  expect(names).toContain("agent_access_events");
+  expect(names).toContain("sign_in_pauses");
+  expect(tables).toHaveLength(37);
   const { rows: cordons } = await database.query(
     "select user_id, environment from machine_cordons",
   );

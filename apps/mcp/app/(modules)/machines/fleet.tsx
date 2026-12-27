@@ -6,11 +6,6 @@ import {
   SectionHeader,
   TextLink,
 } from "@agent-tools/design-kit";
-import {
-  ProviderMark,
-  taskModelName,
-  taskModelProvider,
-} from "../../../design/worker-provider";
 import { fleetCapacity, machineSlots } from "../../../machines/capacity";
 import {
   availability,
@@ -20,89 +15,25 @@ import { taskRunModels } from "../../../queue/task-detail";
 import { systemName } from "../../../server/system-name";
 import { Name } from "../../untrusted";
 import styles from "./fleet.module.css";
-import { pageOf } from "./on-machines";
+import {
+  actionsFor,
+  Checkpoints,
+  Model,
+  type Models,
+  Slots,
+  stateOf,
+  status,
+} from "./machine-display";
+import { workerMachinePage } from "./on-machines";
 import { type Reading, resourceReadings } from "./resource-readings";
 import { Resources } from "./resources";
 import { WorkControls } from "./work-controls";
 
-type Models = ReadonlyMap<
-  string,
-  Awaited<ReturnType<typeof taskRunModels>>[number]
->;
-type State =
-  | "accepting"
-  | "cordoned"
-  | "draining"
-  | "timed-out"
-  | "drained"
-  | "unavailable";
-
-const status = {
-  accepting: ["Accepting work", "success"],
-  cordoned: ["Cordoned", "neutral"],
-  draining: ["Draining", "warning"],
-  "timed-out": ["Drain timed out", "danger"],
-  drained: ["Drained", "info"],
-  unavailable: ["Unavailable", "neutral"],
-} as const;
-
-function stateOf(machine: WorkerPlaces): State {
-  if (machineSlots(machine).accepting) return "accepting";
-  if (machine.timedOut) return "timed-out";
-  if (machine.draining)
-    return availability(machine) === "Drained" ? "drained" : "draining";
-  return machine.cordoned ? "cordoned" : "unavailable";
-}
-
-const machinePage = ({ id, name }: WorkerPlaces) =>
-  pageOf(name, { environment: id });
-
 function MachineLink({ machine }: { machine: WorkerPlaces }) {
   return (
-    <TextLink href={machinePage(machine)}>
+    <TextLink href={workerMachinePage(machine)}>
       <Name text={machine.name} isWhole />
     </TextLink>
-  );
-}
-
-function Model({ model, models }: { model: string; models: Models }) {
-  const offered = models.get(model);
-  const provider = taskModelProvider(model, offered);
-  return (
-    <span className={styles.model}>
-      <ProviderMark provider={provider} />
-      <Name
-        text={`${provider.name} · ${taskModelName(model, offered?.name)}`}
-      />
-    </span>
-  );
-}
-
-function Slots({
-  machine,
-  isGrid = false,
-}: {
-  machine: WorkerPlaces;
-  isGrid?: boolean;
-}) {
-  const { total, inUse, free, blocked, extra } = machineSlots(machine);
-  if (!total) return null;
-  const label = `${isGrid ? `${machine.name}. ` : ""}${inUse} in use, ${free} free, ${blocked} blocked${extra ? `, ${extra} over capacity` : ""}`;
-  return (
-    <span
-      className={isGrid ? styles.slotGroup : styles.slots}
-      data-state={stateOf(machine)}
-      role="img"
-      aria-label={label}
-      title={label}
-    >
-      {Array.from({ length: total }, (_, i) => `place-${i}`).map((place, i) => (
-        <i
-          key={place}
-          data-slot={i < inUse ? "in-use" : free > 0 ? "free" : "blocked"}
-        />
-      ))}
-    </span>
   );
 }
 
@@ -164,17 +95,6 @@ function Capacity({
         </>
       )}
     </Card>
-  );
-}
-
-function Checkpoints({ machine }: { machine: WorkerPlaces }) {
-  const counts = machine.checkpoints;
-  if (!counts?.total) return null;
-  return (
-    <span className={styles.checkpoints}>
-      <Icon name="history" size={12} /> {counts.saved} of {counts.total}{" "}
-      checkpoints saved
-    </span>
   );
 }
 
@@ -285,18 +205,7 @@ function WorkerRow({
       <WorkControls
         environment={machine.id}
         name={machine.name}
-        actions={
-          state === "accepting"
-            ? ["Cordon", "Drain"]
-            : state === "cordoned"
-              ? ["Drain", "Undrain"]
-              : machine.cordoned &&
-                  (state === "timed-out" || state === "drained")
-                ? ["Undrain"]
-                : state === "unavailable" && machine.capacity !== undefined
-                  ? ["Cordon"]
-                  : []
-        }
+        actions={actionsFor(machine)}
       />
     </article>
   );

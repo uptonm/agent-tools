@@ -4,10 +4,11 @@ import type { ReactNode } from "react";
 import { hasServerApp } from "../../../../connect/saved";
 import { SubmitButton } from "../../../../design/submit-button";
 import { connect } from "../actions";
-import { check } from "../check";
 import { CheckState } from "../check-state";
 import { pathOf } from "../draft";
 import { HomeProblem } from "../home";
+import { inspect, missingGrants } from "../inspection";
+import { StateBadge } from "../signals";
 import { LookAgain } from "./look-again";
 
 interface Props {
@@ -17,8 +18,12 @@ interface Props {
 
 /** How the connector is doing. */
 export async function State({ connector, userId }: Props) {
-  const result = await check(connector, userId);
-  return <CheckState connector={connector} result={result} />;
+  const inspection = await inspect(connector, userId);
+  return missingGrants(inspection).length > 0 ? (
+    <StateBadge tone="danger">Needs reauthorization</StateBadge>
+  ) : (
+    <CheckState connector={connector} result={inspection.result} />
+  );
 }
 
 /** What's wrong, and the one thing to do about it. Nothing when it works. */
@@ -30,12 +35,13 @@ export async function Problem({
   /** Its form, for a service without a page to sign in on. */
   signIn?: ReactNode;
 }) {
-  const result = await check(connector, userId);
-  if (result.ok) return null;
+  const inspection = await inspect(connector, userId);
+  const { result } = inspection;
   const { service, label, runsOn } = connector;
-  const { code, message } = result.error;
   // Without its app on this server, only an old key works, and nothing can be connected.
   const connection = hasServerApp(connector) ? connector.connection : undefined;
+  if (result.ok) return null;
+  const { code, message } = result.error;
   const isSignIn = connection !== undefined && connection.kind !== "installed";
   const again = connection && connection.kind !== "password" && (
     <Again

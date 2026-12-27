@@ -302,6 +302,27 @@
       "when": 1798329262853,
       "tag": "0042_home-connection-health",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798342289188,
+      "tag": "0043_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798344817528,
+      "tag": "0044_agent_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798347292697,
+      "tag": "0045_notification_sounds",
+      "breakpoints": true
     }
   ]
 }

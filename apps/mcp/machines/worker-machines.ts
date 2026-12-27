@@ -84,6 +84,24 @@ export async function workerPlaces(
       const runsAtMachine = new Map(running.map((run) => [run.id, run]));
       const progress = drain ? progressOf(drain, now.getTime()) : undefined;
       const threads = drain?.report?.threads ?? [];
+      const byThread = new Map(
+        running.map((run) => [
+          run.workerRun?.slice(id.length + 1) ?? run.id,
+          run,
+        ]),
+      );
+      const reported = threads.map(({ id, ...thread }) => {
+        const run = byThread.get(id);
+        return {
+          ...thread,
+          key: createHash("sha256").update(id).digest("hex"),
+          name: run ? runName(run) : thread.name,
+          model: run?.model,
+        };
+      });
+      const reportedRuns = new Set(
+        threads.map(({ id }) => byThread.get(id)?.id),
+      );
       const checkpoints = threads.filter(({ state }) => state === "checkpoint");
       const work = occupants.flatMap(({ id }) => {
         const run = runsAtMachine.get(id);
@@ -132,16 +150,13 @@ export async function workerPlaces(
           ({ id }) => runsAtMachine.get(id)?.task ?? [],
         ),
         work,
-        stuck: progress?.running.map((thread) => {
-          const run = running.find(
-            ({ workerRun }) => workerRun === `${id}/${thread.id}`,
-          );
-          return {
-            key: createHash("sha256").update(thread.id).digest("hex"),
-            name: run ? runName(run) : thread.name,
-            model: run?.model,
-          };
-        }),
+        reported,
+        unreportedWork: work.filter(({ key }) => !reportedRuns.has(key)),
+        stuck: progress
+          ? reported.filter(
+              ({ state }) => state === "running" || state === "unresolved",
+            )
+          : undefined,
         checkpoints:
           progress && !progress.unavailable
             ? {

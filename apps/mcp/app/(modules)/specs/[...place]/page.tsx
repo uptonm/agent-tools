@@ -1,36 +1,31 @@
 import { EmptyState, InlineAlert, TextLink } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
-import { cache, type ReactNode, Suspense } from "react";
+import { cache, Suspense } from "react";
 import { requireOwner } from "../../../../auth/clerk";
 import { DAYS_GONE } from "../../../../db/repo-texts";
 import { PageTitle, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
-import { placeFrom } from "../../../../repo-texts/address";
+import { pathOfSpec, placeFrom } from "../../../../repo-texts/address";
 import {
   type Listed,
   list,
   type Opened,
   open,
 } from "../../../../repo-texts/read";
+import { reviewSnapshot } from "../../../../repo-texts/review";
 import { specsOf } from "../../../../repo-texts/specs";
-import {
-  canBeAccepted,
-  differenceIn,
-  placesIn,
-} from "../../../../repo-texts/waiting";
 import { agoAfter, dayOf } from "../../../../server/time";
-import { Changes } from "../../../../texts/changes";
-import type { Difference } from "../../../../texts/compare";
-import { count, markUp } from "../../../../texts/hidden";
+import { markUp } from "../../../../texts/hidden";
 import { Markdown } from "../../../../texts/markdown";
 import { MOST_CHARACTERS } from "../../../../texts/paragraphs";
 import { sectionsOf } from "../../../../texts/sections";
-import { Name } from "../../../untrusted";
 import { githubPageOf, linksIn } from "../address";
 import { LookAgain, lookNow } from "../look-again";
+import { reviewQueue } from "../review-queue";
 import { Contents, type Heading, Where } from "./contents";
-import { Decide } from "./decide";
 import styles from "./page.module.css";
+import { SpecReader } from "./reader";
+import { Review } from "./review";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** With fewer, the whole page is as short as its contents would be. */
@@ -38,6 +33,7 @@ const FEWEST_HEADINGS = 3;
 
 interface Props {
   params: Promise<{ place: string[] }>;
+  searchParams?: Promise<{ review?: string }>;
 }
 
 /** Once for the page and its title. */
@@ -56,7 +52,7 @@ export async function generateMetadata({ params }: Props) {
 }
 
 /** One spec, to read. When it isn't what the owner last approved, also what's different, and what they can do about that. */
-export default async function SpecPage({ params }: Props) {
+export default async function SpecPage({ params, searchParams }: Props) {
   const userId = await requireOwner();
   const place = placeFrom((await params).place);
   let spec = await find(userId, place);
@@ -68,19 +64,64 @@ export default async function SpecPage({ params }: Props) {
   }
   if (!spec) notFound();
   const all = await list(specsOf(userId), "owner");
+  const name = nameOf(spec);
+  const review = (await searchParams)?.review === "1";
+  if (!review && spec.text !== undefined && !spec.repo.goneSince) {
+    return (
+      <SpecReader
+        spec={spec}
+        userId={userId}
+        all={all}
+        name={spec.approvedHeading ?? spec.title}
+      >
+        {!isNew && (
+          <Suspense>
+            <LookAgain userId={userId} />
+          </Suspense>
+        )}
+      </SpecReader>
+    );
+  }
+  const snapshot = reviewSnapshot(spec);
+  if (snapshot?.details) {
+    const twin = twinOf(spec, all);
+    return (
+      <Review
+        spec={spec}
+        name={name}
+        details={snapshot.details}
+        version={snapshot.version}
+        queue={await reviewQueue(userId, all)}
+      >
+        {!isNew && (
+          <Suspense>
+            <LookAgain userId={userId} />
+          </Suspense>
+        )}
+        {twin && (
+          <InlineAlert tone="info">
+            It has the same text as <span dir="auto">{markUp(twin.path)}</span>,
+            which you approved.
+          </InlineAlert>
+        )}
+      </Review>
+    );
+  }
   const linkTo = linksIn(spec, all);
   const { text, approved, mark } = spec;
-  const difference = differenceIn(spec);
   const shown = text ?? (mark === "deleted" ? approved : undefined);
   const headings = shown === undefined ? [] : headingsIn(shown);
   const hasContents = headings.length >= FEWEST_HEADINGS;
-  const name = nameOf(spec);
   return (
     <>
       <PageHeader
         title={name}
         parents={[{ label: "Specs", href: "/specs", icon: "file" }]}
-      />
+      >
+        {review && spec.text !== undefined && !spec.repo.goneSince && (
+          <TextLink href={pathOfSpec(spec)}>Read spec</TextLink>
+        )}
+      </PageHeader>
       {hasContents && <Where headings={headings} />}
       <PageWithRail
         top={
@@ -92,13 +133,11 @@ export default async function SpecPage({ params }: Props) {
                 </div>
               </Suspense>
             )}
-            <Why spec={spec} difference={difference} twin={twinOf(spec, all)} />
+            <Why spec={spec} />
             {!hasTitle(shown) && <PageTitle title={name} />}
             <About spec={spec} />
             {shown === undefined ? (
               <CantBeShown spec={spec} />
-            ) : difference ? (
-              <Changes difference={difference} linkTo={linkTo} />
             ) : (
               <Markdown text={shown} linkTo={linkTo} />
             )}
@@ -106,7 +145,6 @@ export default async function SpecPage({ params }: Props) {
         }
         rail={hasContents && <Contents headings={headings} />}
       />
-      <Buttons spec={spec} difference={difference} />
     </>
   );
 }
@@ -156,165 +194,21 @@ const CantBeShown = ({ spec }: { spec: Opened }) => (
   </EmptyState>
 );
 
-/**
- * What happened to it, and when. Everybody picks the name on their own commits,
- * "You" as well. So that name has a line of its own, which says where it's from.
- */
-function Happened({
-  spec: { by, changedAt },
-  what,
-  children,
-}: {
-  spec: Opened;
-  what: string;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      <p className={styles.line}>
-        It was {what}
-        {changedAt && (
-          <time
-            dateTime={changedAt.toISOString()}
-            title={changedAt.toUTCString()}
-          >
-            {" "}
-            {whenOf(changedAt)}
-          </time>
-        )}
-        . {children}
-      </p>
-      {by && (
-        <p className={styles.line}>
-          Author in the commit: <Name text={by} />
-        </p>
-      )}
-    </>
-  );
-}
-
-/** "3h ago", and after a week "on Dec 12". */
-function whenOf(date: Date): string {
-  const when = agoAfter(date);
-  return /(?:ago|now)$/.test(when) ? when : `on ${when}`;
-}
-
 /** For a new one: another one in its repo with exactly this text, which the owner approved. Mostly it's where this one was before. */
 const twinOf = ({ mark, repoId, blob }: Opened, all: readonly Listed[]) =>
   mark === "new"
     ? all.find((one) => one.repoId === repoId && one.approvedBlob === blob)
     : undefined;
 
-/** What's the matter with it, if anything is. */
-function Why({
-  spec,
-  difference,
-  twin,
-}: {
-  spec: Opened;
-  difference: Difference | undefined;
-  twin: Listed | undefined;
-}) {
-  const { repo, mark } = spec;
-  if (repo.goneSince) {
-    const last = new Date(repo.goneSince.getTime() + DAYS_GONE * DAY_MS);
-    return (
-      <Alert title="This repo is gone">
+function Why({ spec: { repo } }: { spec: Opened }) {
+  if (!repo.goneSince) return null;
+  const last = new Date(repo.goneSince.getTime() + DAYS_GONE * DAY_MS);
+  return (
+    <div className={styles.problem}>
+      <InlineAlert tone="warning" title="This repo is gone">
         GitHub doesn't show {repo.name} to Agent Tools any more. This is a copy
         of what was in it, and it's deleted on {dayOf(last)}.
-      </Alert>
-    );
-  }
-  if (mark === "changed") {
-    return (
-      <Alert title="Changed in the repo, not here">
-        <Happened spec={spec} what="changed">
-          {inWords(difference, spec)}
-        </Happened>
-      </Alert>
-    );
-  }
-  if (mark === "new") {
-    return (
-      <Alert title="New in the repo">
-        <Happened spec={spec} what="added">
-          You haven't approved it yet.
-          {twin && (
-            <>
-              {" "}
-              It has the same text as{" "}
-              <span dir="auto">{markUp(twin.path)}</span>, which you approved.
-            </>
-          )}
-        </Happened>
-      </Alert>
-    );
-  }
-  return (
-    mark === "deleted" && (
-      <Alert title="Deleted in the repo">
-        <Happened spec={spec} what="deleted">
-          This is what you last approved.
-        </Happened>
-      </Alert>
-    )
-  );
-}
-
-const Alert = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className={styles.problem}>
-    <InlineAlert tone="warning" title={title}>
-      {children}
-    </InlineAlert>
-  </div>
-);
-
-function inWords(difference: Difference | undefined, { text }: Opened): string {
-  if (!difference) {
-    const why = "It can't be compared with what you last approved";
-    return text === undefined
-      ? `${why}.`
-      : `${why}, because that can't be shown here any more. This is all of the new one.`;
-  }
-  const many = placesIn(difference);
-  if (many === 0) {
-    return "Only empty lines or the ends of lines aren't as you last approved them.";
-  }
-  const isOne = many === 1;
-  return `${count(many, "place")} ${isOne ? "isn't" : "aren't"} as you last approved ${isOne ? "it" : "them"}.`;
-}
-
-/** Without a mark, there's nothing to decide, but maybe still something to say about the last press. */
-function Buttons({
-  spec,
-  difference,
-}: {
-  spec: Opened;
-  difference: Difference | undefined;
-}) {
-  const { mark, repo, place, blob, approved } = spec;
-  if (repo.goneSince) return null;
-  const canPutBack = !!mark && approved !== undefined && !repo.isArchived;
-  const canAccept = canBeAccepted(spec, difference);
-  const notes = [
-    canPutBack &&
-      `"Put it back" ${mark === "deleted" ? "adds the file again" : "changes the file"} in ${repo.name}.`,
-    approved !== undefined &&
-      repo.isArchived &&
-      `${repo.name} is archived, so it can't be put back.`,
-    mark === "new" && canAccept && "Agents get it once you accept it.",
-    !!mark &&
-      !canAccept &&
-      "It can't be accepted here, because not all of it is shown. So agents keep getting what you last approved.",
-  ];
-  return (
-    <Decide
-      place={place}
-      blob={blob ?? ""}
-      canPutBack={canPutBack}
-      canAccept={canAccept}
-      isNew={mark === "new"}
-      note={notes.filter(Boolean).join(" ")}
-    />
+      </InlineAlert>
+    </div>
   );
 }

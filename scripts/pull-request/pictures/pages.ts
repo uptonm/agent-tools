@@ -8,6 +8,7 @@ import {
   NEWCOMER,
   ON_SERVER,
   OUT_OF_MACHINE,
+  SAMPLE_NOTIFICATION,
   UNNAMED,
 } from "../sample/data";
 import type { State } from "../sample/states";
@@ -98,13 +99,17 @@ async function setup(database: Pool) {
 }
 
 /** The page of an invented spec. A version without that table fails to read it. */
-const spec = (name: string) => async (database: Pool) => {
-  const { rows } = await database.query(
-    "select repo_id from repo_texts where path = $1",
-    [`docs/specs/${name}.md`],
-  );
-  return rows[0] && `/specs/${rows[0].repo_id}/${name}`;
-};
+const spec =
+  (name: string, review = false) =>
+  async (database: Pool) => {
+    const { rows } = await database.query(
+      "select repo_id from repo_texts where path = $1",
+      [`docs/specs/${name}.md`],
+    );
+    return (
+      rows[0] && `/specs/${rows[0].repo_id}/${name}${review ? "?review=1" : ""}`
+    );
+  };
 
 /** The connectors with a page that's unlike the others', once they're connected. */
 const CONNECTED = {
@@ -181,6 +186,12 @@ export const PAGES: readonly PagePlan[] = [
 
   // First, because opening it is what gives the owner the presets.
   { name: "Agents", path: "/agents", state: "in use" },
+  { name: "Connect an agent", path: "/agents/connect", state: "in use" },
+  {
+    name: "Failed agent sign-in",
+    path: "/agents/failed?client=client-refused",
+    state: "in use",
+  },
   { name: "Usage", path: "/usage", state: "in use" },
   { name: "One agent", path: `/agents/${ASSISTANT}`, state: "in use" },
   {
@@ -367,14 +378,15 @@ export const PAGES: readonly PagePlan[] = [
   { name: "Specs", path: "/specs", state: "in use" },
   { name: "Specs, searched", path: "/specs?q=nightly", state: "in use" },
   { name: "A spec", path: spec("alerts"), state: "in use" },
+  { name: "Queue spec reader", path: spec("queue"), state: "in use" },
   {
     name: "A spec that changed in the repo",
-    path: spec("backups"),
+    path: spec("backups", true),
     state: "in use",
   },
   {
     name: "A spec that's new in the repo",
-    path: spec("watering"),
+    path: spec("watering", true),
     state: "in use",
   },
   { name: "Connectors", path: "/connectors", state: "in use" },
@@ -433,11 +445,31 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   { name: "Notifications", path: "/notifications", state: "in use" },
+  {
+    name: "Notifications, delivery failures",
+    path: "/notifications?outcome=Any+failure",
+    state: "in use",
+  },
+  {
+    name: "Notification detail",
+    path: `/notifications/${SAMPLE_NOTIFICATION}`,
+    state: "in use",
+  },
+  {
+    name: "Devices & sound",
+    path: "/notifications/settings",
+    state: "in use",
+  },
 
   {
     name: "Connectors, with some that don't work",
     path: "/connectors",
-    state: "in trouble",
+    state: "connectors need attention",
+  },
+  {
+    name: "GitHub, permission impact",
+    path: "/connectors/github",
+    state: "connectors need attention",
   },
   {
     name: "A connector that was signed out",

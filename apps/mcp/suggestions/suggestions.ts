@@ -79,6 +79,9 @@ export interface SuggestionDetails {
   }[];
 }
 
+/** The owner can find the affected spec in the index by its place. */
+type ShownSuggestion = Shown<SuggestionDetails> & { readonly place: string };
+
 /** What came of a suggestion, for the agent that made it. */
 const OUTCOMES = {
   waiting:
@@ -484,7 +487,7 @@ export function suggestionsFor(home: Home) {
   async function show(
     asked: Asked,
     { onlyLooks = false } = {},
-  ): Promise<Shown<SuggestionDetails> | undefined> {
+  ): Promise<ShownSuggestion | undefined> {
     const { said } = asked;
     // They dropped what they answered, so nothing is left to decide.
     if (asked.version !== undefined && !said) return undefined;
@@ -510,6 +513,7 @@ export function suggestionsFor(home: Home) {
       title: isNew ? `Add a ${ours}` : `Change ${ours}`,
       version:
         version ?? idsOf(fits.map(({ suggestion }) => suggestion)).join(" "),
+      place,
       details: {
         ...(theirs !== undefined && { theirName: theirs }),
         before,
@@ -645,6 +649,7 @@ export function suggestionsFor(home: Home) {
   }
 
   const decision = {
+    keepHistory: true,
     noWords: "reason",
     async askedByAgent(asked: Asked, agentId: string) {
       return (await listRequest(requestOf(asked, kind))).some(

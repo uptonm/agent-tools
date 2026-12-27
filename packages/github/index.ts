@@ -1,6 +1,7 @@
 import type { Connector } from "@agent-tools/internal";
 import { connect, fields } from "./connect";
 import { connection } from "./connection";
+import { inspectInstallation } from "./operations/inspect";
 import { checkStatus } from "./operations/status";
 import { tools } from "./tools";
 
@@ -54,4 +55,6 @@ export const github: Connector = {
   api: () => import("./api"),
   tools,
   status: async (context) => checkStatus(await connect(context, "look")),
+  inspect: async (context, enabledApiTools) =>
+    inspectInstallation(await connect(context, "look"), enabledApiTools),
 };

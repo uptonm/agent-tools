@@ -1,73 +1,69 @@
-import {
-  Button,
-  DataTable,
-  EmptyState,
-  Icon,
-  ListRow,
-  StatusIndicator,
-} from "@agent-tools/design-kit";
-import type { Connector, ToolResult } from "@agent-tools/internal";
-import { type ReactNode, Suspense } from "react";
-import { Page, Stack } from "../../../design/page";
-import { ago } from "../../../server/time";
-import { ServiceTile } from "../../../services/service-tile";
+import { Button, EmptyState, StatusIndicator } from "@agent-tools/design-kit";
+import type { ReactNode } from "react";
+import { listCalls } from "../../../db/activity";
+import { Page } from "../../../design/page";
+import { readHomeBox } from "../../../home-box/state";
 import { headlineOf } from "./answer";
-import { check, problemOf } from "./check";
-import { CheckState } from "./check-state";
 import styles from "./connected.module.css";
-import { pathOf } from "./draft";
 import type { Entry } from "./entries";
-import { HomeLegend, HomeMark, HomeProblem } from "./home";
-import type { Usage } from "./usage";
+import { FilterOverview } from "./filter-overview";
+import { HealthStrip, type Listed } from "./health-strip";
+import { HomeIncident, RepairIncident } from "./incidents";
+import { inspect, missingGrants } from "./inspection";
+import { RecentActivity } from "./recent-activity";
+import { prefixOf, readUsage } from "./usage";
+import { ConnectorRow, WorkingColumns } from "./working-row";
 
-interface Props {
-  /** Only the connected ones. */
+export const Checking = () => <StatusIndicator busy>Checking…</StatusIndicator>;
+
+export async function Connected({
+  entries,
+  userId,
+  notice,
+}: {
   entries: Entry[];
   userId: string;
-  usageOf: (connector: Connector) => Usage;
-}
-
-const isWaiting = (result: ToolResult) =>
-  !result.ok && result.error.code === "home_box_offline";
-
-/**
- * What's connected. The rows are there right away, and each says how it's doing
- * as soon as its service has answered. Once all have, what needs fixing is first.
- */
-export function Connected({ notice, ...props }: Props & { notice: ReactNode }) {
-  const saved = props.entries.filter(({ hasSaved }) => hasSaved);
-  return (
-    <Suspense
-      fallback={
-        <Page isWide>
-          <Stack>
-            {notice}
-            {saved.length > 0 ? (
-              <List {...props} entries={saved} />
-            ) : (
-              <Checking />
-            )}
-          </Stack>
-        </Page>
-      }
-    >
-      <Answered notice={notice} {...props} />
-    </Suspense>
-  );
-}
-
-async function Answered({ notice, ...props }: Props & { notice: ReactNode }) {
-  const { entries, userId } = props;
+  notice: ReactNode;
+}) {
+  const [usageOf, recent] = await Promise.all([
+    readUsage(userId),
+    listCalls(userId, {
+      connectors: entries.map(({ connector }) => prefixOf(connector)),
+      callsOnly: true,
+    }),
+  ]);
   const answers = await Promise.all(
-    entries.map(async (entry) => ({
-      entry,
-      result: await check(entry.connector, userId),
-    })),
+    entries.map(
+      async ({ connector, hasSaved }): Promise<Listed | undefined> => {
+        const [inspection, usage] = await Promise.all([
+          inspect(connector, userId),
+          usageOf(connector),
+        ]);
+        const { result, permissions } = inspection;
+        const waiting = !result.ok && result.error.code === "home_box_offline";
+        if (!hasSaved && !result.ok && !waiting) return undefined;
+        const missing = missingGrants(inspection);
+        const state = waiting
+          ? "waiting"
+          : missing.length > 0
+            ? "reauthorize"
+            : result.ok
+              ? "working"
+              : "problem";
+        return {
+          connector,
+          usage,
+          result,
+          permissions,
+          state,
+          missing,
+          account: result.ok ? headlineOf(result.output) : undefined,
+        };
+      },
+    ),
   );
-  const there = answers.filter(
-    ({ entry, result }) => entry.hasSaved || result.ok || isWaiting(result),
-  );
-  if (there.length === 0) {
+  const listed = answers.filter((row) => row !== undefined);
+  if (listed.length === 0) {
     return (
       <Page isWide>
         {notice}
@@ -90,159 +86,77 @@ async function Answered({ notice, ...props }: Props & { notice: ReactNode }) {
       </Page>
     );
   }
-  const rank = ({ result }: (typeof there)[number]) =>
-    result.ok || isWaiting(result) ? 1 : 0;
-  return (
-    <Page isWide>
-      <Stack>
-        {notice}
-        {there.some(({ result }) => isWaiting(result)) && (
-          <HomeProblem userId={userId} />
-        )}
-        <List
-          {...props}
-          entries={there
-            .toSorted((one, other) => rank(one) - rank(other))
-            .map(({ entry }) => entry)}
+  const repairs = listed.filter(({ state }) => state === "reauthorize");
+  const waiting = listed.filter(({ state }) => state === "waiting");
+  const problems = listed.filter(({ state }) => state === "problem");
+  const working = listed.filter(({ state }) => state === "working");
+  const home = waiting.length > 0 ? await readHomeBox(userId) : undefined;
+  const checkedAt = new Date();
+  const attention: { id: string; words: string; content: ReactNode }[] =
+    repairs.map((row) => ({
+      id: row.connector.service,
+      words: `${searchable(row)} ${row.missing.map(({ label }) => label).join(" ")} needs reauthorization`,
+      content: (
+        <RepairIncident
+          row={row}
+          lastBlocked={
+            recent.find(
+              ({ tool, errorCode }) =>
+                (errorCode === "missing_key" || errorCode === "unauthorized") &&
+                row.missing.some(({ tools }) => tools.includes(tool)),
+            )?.createdAt
+          }
         />
-      </Stack>
-    </Page>
-  );
-}
-
-const COLUMNS = [
-  { key: "name", label: "Name" },
-  { key: "account", label: "Account" },
-  { key: "usedBy", label: "Used by", width: 110 },
-  { key: "lastUsed", label: "Last used", width: 120 },
-  { key: "state", label: "State", width: 180 },
-];
-
-/** A table where there's room for one, and rows on a phone. The one that doesn't fit is hidden. */
-function List({ entries, userId, usageOf }: Props) {
-  const isLocal = ({ connector }: Entry) => connector.runsOn === "home-box";
-  const lines = entries.map((entry) => {
-    const { service, label } = entry.connector;
-    const { agents, lastUsedAt } = usageOf(entry.connector);
-    const users =
-      agents === 0
-        ? "No agents"
-        : `${agents} ${agents === 1 ? "agent" : "agents"}`;
-    const one = { connector: entry.connector, userId };
-    return {
-      service,
-      label,
-      one,
-      mark: isLocal(entry) && <HomeMark />,
-      usedBy: users,
-      lastUsed: lastUsedAt ? ago(lastUsedAt) : "Not lately",
-    };
-  });
+      ),
+    }));
+  if (waiting.length > 0) {
+    attention.push({
+      id: "home-connection",
+      words: `Home Connection offline waiting ${waiting.map(searchable).join(" ")}`,
+      content: <HomeIncident rows={waiting} home={home} />,
+    });
+  }
+  for (const row of problems) {
+    attention.push({
+      id: row.connector.service,
+      words: `${searchable(row)} needs attention`,
+      content: <RepairIncident row={row} />,
+    });
+  }
   return (
-    <div className={styles.room}>
-      <div className={styles.table}>
-        <DataTable
-          caption="Connectors"
-          columns={COLUMNS}
-          rowKey="service"
-          rows={lines.map(({ service, label, one, mark, ...line }) => ({
-            ...line,
-            service,
-            name: (
-              <span className={styles.name}>
-                <ServiceTile service={service} size={28} />
-                <a href={pathOf(service)}>{label}</a>
-                {mark}
-              </span>
-            ),
-            account: (
-              <Suspense>
-                <Account {...one} />
-              </Suspense>
-            ),
-            state: (
-              <span className={styles.state}>
-                <Suspense fallback={<Checking />}>
-                  <State {...one} />
-                </Suspense>
-                <Icon name="chevron-right" size={14} color="text-muted" />
-              </span>
-            ),
-          }))}
-        />
-      </div>
-      <ul className={styles.rows}>
-        {lines.map(({ service, label, one, mark, lastUsed }) => (
-          <li key={service}>
-            <ListRow
-              href={pathOf(service)}
-              lead={<ServiceTile service={service} size={36} />}
-              title={
-                <>
-                  {label}
-                  {mark}
-                </>
-              }
-              subtitle={
-                <Suspense fallback="Checking…">
-                  <Summary {...one} />
-                </Suspense>
-              }
-              trail={
-                <>
-                  <Suspense
-                    fallback={<span className="ls-time">{lastUsed}</span>}
-                  >
-                    <Trail {...one} lastUsed={lastUsed} />
-                  </Suspense>
-                  <Icon name="chevron-right" size={14} color="text-muted" />
-                </>
-              }
-            />
-          </li>
-        ))}
-      </ul>
-      {entries.some(isLocal) && <HomeLegend userId={userId} verb="Through" />}
+    <div className={styles.page}>
+      {notice}
+      <FilterOverview
+        attention={attention}
+        working={working.map((row) => ({
+          id: row.connector.service,
+          words: searchable(row),
+          content: <ConnectorRow row={row} />,
+        }))}
+        columns={<WorkingColumns />}
+        health={
+          <HealthStrip
+            groups={{
+              working,
+              reauthorize: repairs,
+              waiting,
+              problem: problems,
+            }}
+            home={home}
+            checkedAt={checkedAt}
+          />
+        }
+      >
+        <RecentActivity rows={listed} calls={recent} />
+      </FilterOverview>
     </div>
   );
 }
 
-const Checking = () => <StatusIndicator busy>Checking…</StatusIndicator>;
-
-interface One {
-  connector: Connector;
-  userId: string;
-}
-
-async function Account({ connector, userId }: One) {
-  const result = await check(connector, userId);
-  return (result.ok && headlineOf(result.output)) || "—";
-}
-
-async function State({ connector, userId }: One) {
-  const result = await check(connector, userId);
-  return <CheckState connector={connector} result={result} />;
-}
-
-/** On a phone, a row says whose account it is, or what's wrong. */
-async function Summary({ connector, userId }: One) {
-  const result = await check(connector, userId);
-  if (result.ok) return headlineOf(result.output) || "Working";
-  const problem = problemOf(connector, result);
-  if (isWaiting(result)) return problem;
-  return <span className={styles.bad}>{problem}</span>;
-}
-
-/** And when it was last used, unless something is wrong. */
-async function Trail({
-  connector,
-  userId,
-  lastUsed,
-}: One & { lastUsed: string }) {
-  const result = await check(connector, userId);
-  return result.ok || isWaiting(result) ? (
-    <span className="ls-time">{lastUsed}</span>
-  ) : (
-    <Icon name="alert" />
-  );
+function searchable({ connector, account, usage }: Listed) {
+  return [
+    connector.label,
+    account,
+    ...usage.agents.map(({ name }) => name),
+  ].join(" ");
 }

@@ -1152,8 +1152,11 @@ test("the agent's page has a row for it, first, with its tools", async () => {
       ),
     );
   const page = await open(before.id);
-  expect(page).toContain("|Agent Tools|");
-  expect(page.indexOf("|Agent Tools|")).toBeLessThan(page.indexOf("|Discord|"));
+  const permissions = page.slice(page.indexOf("|Permissions by service|"));
+  expect(permissions).toContain("|Agent Tools|");
+  expect(permissions.indexOf("|Agent Tools|")).toBeLessThan(
+    permissions.indexOf("|Discord|"),
+  );
   expect(page).toContain("|Notebook|");
   expect(page).toContain("Off until you turn it on");
   for (const title of ["List notes", "Add note", "Tear out a note"]) {
@@ -1253,6 +1256,7 @@ test("the words about it are its own: the list, the title, the note on the phone
     userId: OWNER,
     notice: {
       ...{ title, from: "Muse", text: "asks, in Notebook." },
+      ...{ reason: "approval", context: "Notebook", model: undefined },
       ...{ path: `/approvals/${id}`, endsAt: expect.any(Date) },
     },
   });

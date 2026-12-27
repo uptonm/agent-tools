@@ -1,5 +1,4 @@
 import {
-  type ButtonProps,
   Icon,
   InlineAlert,
   IntegrationDetailHeader,
@@ -18,7 +17,7 @@ import { findSharedKey, type SharedKey } from "../../../../connect/shared-key";
 import { listConnections } from "../../../../db/connections";
 import { homeBoxAddress } from "../../../../db/home-box";
 import { listSavedFields, neonKeyStore } from "../../../../db/key-store";
-import { Page, PageWithRail, Stack } from "../../../../design/page";
+import { Page, Stack } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
@@ -41,6 +40,8 @@ import {
 } from "./connect";
 import { FieldsForm } from "./fields-form";
 import { isGuided } from "./guide";
+import { ConnectorImpact } from "./impact";
+import impactStyles from "./impact.module.css";
 import { JustConnected } from "./just-connected";
 import styles from "./page.module.css";
 import { PendingSignIn } from "./pending-sign-in";
@@ -89,7 +90,7 @@ export default async function ConnectorPage({ params, searchParams }: Props) {
   const draft = readDraft(userId, service, search.draft);
   const shared = await findSharedKey(userId, connector);
   const pending =
-    !entry.isConnected && !notice && connector.connection?.kind === "oauth"
+    !notice && connector.connection?.kind === "oauth"
       ? await readPending(userId, service)
       : undefined;
   const props = {
@@ -228,7 +229,7 @@ async function Connected({
   shared,
   news,
 }: Shared) {
-  const { service, label, cardText, fields, connection } = connector;
+  const { service, label, fields, connection } = connector;
   const [allSaved, connections, usageOf] = await Promise.all([
     listSavedFields(userId),
     listConnections(userId),
@@ -257,142 +258,125 @@ async function Connected({
   const hasOldPassword = byPassword?.oldFields?.every((name) =>
     savedAt.has(name),
   );
-  const disconnectWith = (text: string, look?: Partial<ButtonProps>) => (
-    <form action={disconnect}>
-      <input type="hidden" name="service" value={service} />
-      <SubmitButton variant="danger" working="Disconnecting…" {...look}>
-        {text}
-      </SubmitButton>
-    </form>
-  );
   return (
     <>
       <PageHeader title={label} parents={[LIST]} />
-      <PageWithRail
-        top={
-          <Stack>
-            <IntegrationDetailHeader
-              name={label}
-              description={cardText}
-              src={logoOf(service)}
-              meta={
-                <Suspense
-                  fallback={<StatusIndicator busy>Checking…</StatusIndicator>}
-                >
-                  <State connector={connector} userId={userId} />
-                </Suspense>
-              }
-              actions={
-                canDisconnect && (
-                  <div className={styles.wide}>
-                    {disconnectWith("Disconnect")}
-                  </div>
+      <div className={impactStyles.page}>
+        <div className={impactStyles.title}>
+          <IntegrationDetailHeader
+            name={label}
+            description={
+              connector.runsOn === "home-box"
+                ? "Local connector"
+                : "Hosted connector"
+            }
+            src={logoOf(service)}
+            actions={
+              <Suspense
+                fallback={<StatusIndicator busy>Checking…</StatusIndicator>}
+              >
+                <State connector={connector} userId={userId} />
+              </Suspense>
+            }
+          />
+        </div>
+        {news}
+        {hasOldKey ? (
+          <InlineAlert
+            title={`${label} has a Connect button now`}
+            actions={<Again connector={connector} verb={`Connect ${label}`} />}
+          >
+            This uses the key you saved before, until you connect.
+          </InlineAlert>
+        ) : (
+          <Suspense>
+            <Problem
+              connector={connector}
+              userId={userId}
+              signIn={
+                byPassword &&
+                connectedAt && (
+                  <SignInCard
+                    title="Sign in again"
+                    connector={connector}
+                    connection={byPassword}
+                    draft={draft}
+                    sealed={sealed}
+                  />
                 )
               }
             />
-            {news}
-            {hasOldKey ? (
-              <InlineAlert
-                title={`${label} has a Connect button now`}
-                actions={
-                  <Again connector={connector} verb={`Connect ${label}`} />
-                }
-              >
-                This uses the key you saved before, until you connect.
-              </InlineAlert>
-            ) : (
-              <Suspense>
-                <Problem
-                  connector={connector}
-                  userId={userId}
-                  signIn={
-                    byPassword &&
-                    connectedAt && (
-                      <SignInCard
-                        title="Sign in again"
-                        connector={connector}
-                        connection={byPassword}
-                        draft={draft}
-                        sealed={sealed}
-                      />
-                    )
-                  }
-                />
-              </Suspense>
-            )}
-          </Stack>
-        }
-        rail={
-          <Account
+          </Suspense>
+        )}
+        <Suspense>
+          <ConnectorImpact connector={connector} userId={userId} />
+        </Suspense>
+        <Account
+          connector={connector}
+          userId={userId}
+          connectedAt={connectedAt}
+          lastUsedAt={(await usageOf(connector)).lastUsedAt}
+          sharedFrom={shared?.label}
+          disconnect={
+            canDisconnect && (
+              <form action={disconnect}>
+                <input type="hidden" name="service" value={service} />
+                <SubmitButton variant="danger" working="Disconnecting…">
+                  {`Disconnect ${label}`}
+                </SubmitButton>
+              </form>
+            )
+          }
+        />
+        {connection?.kind === "installed" && connectedAt && (
+          <Picks
             connector={connector}
+            connection={connection}
             userId={userId}
-            connectedAt={connectedAt}
-            lastUsedAt={usageOf(connector).lastUsedAt}
-            sharedFrom={shared?.label}
           />
-        }
-      >
-        <Stack>
-          {connection?.kind === "installed" && connectedAt && (
-            <Picks
+        )}
+        {byPassword && !connectedAt && (
+          <SignInCard
+            title={hasOldPassword ? "Sign in once more" : "Sign in"}
+            isQuiet
+            connector={connector}
+            connection={byPassword}
+            draft={draft}
+            sealed={sealed}
+          >
+            {hasOldPassword
+              ? `Agent Tools still has the password you saved for ${label}. After this, it only keeps a token, and forgets the password.`
+              : `Agents only see ${byPassword.without?.what} now. Sign in to let them see everything.`}
+          </SignInCard>
+        )}
+        {draft && draft.found.length > 0 && (
+          <ConnectForms
+            connector={connector}
+            settings={settings}
+            draft={draft}
+          />
+        )}
+        {Object.keys(fields).length > 0 && (
+          <TitledCard title="Settings">
+            <FieldsForm
               connector={connector}
-              connection={connection}
-              userId={userId}
-            />
-          )}
-          {byPassword && !connectedAt && (
-            <SignInCard
-              title={hasOldPassword ? "Sign in once more" : "Sign in"}
-              isQuiet
-              connector={connector}
-              connection={byPassword}
-              draft={draft}
-              sealed={sealed}
+              action={save}
+              values={
+                draft?.mayForget ? { ...settings, ...draft.entered } : settings
+              }
+              savedAt={savedAt}
+              mayForget={draft?.mayForget}
             >
-              {hasOldPassword
-                ? `Agent Tools still has the password you saved for ${label}. After this, it only keeps a token, and forgets the password.`
-                : `Agents only see ${byPassword.without?.what} now. Sign in to let them see everything.`}
-            </SignInCard>
-          )}
-          {draft && draft.found.length > 0 && (
-            <ConnectForms
-              connector={connector}
-              settings={settings}
-              draft={draft}
-            />
-          )}
-          {Object.keys(fields).length > 0 && (
-            <TitledCard title="Settings">
-              <FieldsForm
-                connector={connector}
-                action={save}
-                values={
-                  draft?.mayForget
-                    ? { ...settings, ...draft.entered }
-                    : settings
-                }
-                savedAt={savedAt}
-                mayForget={draft?.mayForget}
-              >
-                <div className={styles.end}>
-                  <SubmitButton size="lg" working="Saving…">
-                    Save
-                  </SubmitButton>
-                </div>
-              </FieldsForm>
-            </TitledCard>
-          )}
-          <WhoMayUseIt connector={connector} userId={userId} />
-          {canDisconnect && (
-            <div className={styles.narrow}>
-              {disconnectWith(`Disconnect ${label}`, {
-                size: "touch",
-                block: true,
-              })}
-            </div>
-          )}
-        </Stack>
-      </PageWithRail>
+              <div className={styles.end}>
+                <SubmitButton size="lg" working="Saving…">
+                  Save
+                </SubmitButton>
+              </div>
+            </FieldsForm>
+          </TitledCard>
+        )}
+        <WhoMayUseIt connector={connector} userId={userId} />
+      </div>
     </>
   );
 }

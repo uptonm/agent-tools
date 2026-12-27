@@ -106,7 +106,7 @@ const PausedStrip = ({ isPaused }: { isPaused: Promise<boolean> }) =>
           </Button>
         }
       >
-        All agents are paused.
+        Agents and queue are paused.
       </Banner>
     </div>
   );

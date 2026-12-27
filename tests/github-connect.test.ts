@@ -3,6 +3,7 @@ import { github } from "@agent-tools/github";
 import { unseal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createClients, factsOn, stateOn, visible } from "./clients";
+import { addAgent } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
 import { REPO } from "./fake-github-data";
 import { PERMISSIONS } from "./fake-github-server";
@@ -95,6 +96,90 @@ test("Connect finds an App that's installed already, and Disconnect only forgets
   expect((await machine.run("github", "get-repo")).stderr).toBe(
     "missing_key: GitHub isn't connected. Connect it on the Connectors page.\n",
   );
+});
+
+test("Connectors puts missing write grants first and takes the owner to reauthorize", async () => {
+  const browser = createBrowser();
+  const { app } = await clients.setUpGithub(browser);
+  app.permissions = { ...PERMISSIONS, actions: "read" };
+  app.requestedPermissions = PERMISSIONS;
+
+  const overview = await see("/connectors", browser);
+  expect(overview).toContain("Needs you");
+  expect(overview).toContain("Needs reauthorization");
+  expect(overview).toContain("Actions · read and write");
+  expect(overview).toContain("3 tools blocked");
+  expect(overview).toContain('href="/connectors/github#permissions"');
+  expect(overview).not.toContain('id="working-connectors"');
+
+  const release = await addAgent(database, "Release agent");
+  const reviewer = await addAgent(database, "Reviews agent");
+  await database.query(
+    `with saved as (
+       insert into agent_columns (agent_id, part, reads, writes, level) values
+       ($1, 'github', 'allow', 'ask', 'ask'),
+       ($2, 'github', 'allow', 'off', 'read') returning agent_id, part, level
+     ), parts as (
+       insert into agent_part_levels (agent_id, part, level, service_level)
+       select agent_id, part, level, level from saved
+     )
+     insert into agent_levels (agent_id, service, level) select agent_id, part, level from saved`,
+    [release, reviewer],
+  );
+  await database.query(
+    `insert into activity (user_id, agent_id, tool, via, error_code, error_message, duration_ms) values
+     ($1, $2, 'github_rerun_workflow', 'mcp', 'missing_key', 'Missing Actions permission', 125),
+     ($1, $3, 'github_get_repo', 'mcp', null, null, 92),
+     ($1, $3, 'linear_list_issues', 'mcp', null, null, 85)`,
+    [OWNER, release, reviewer],
+  );
+  const detail = await see(PAGE, browser);
+  expect(detail).toContain('id="permissions"');
+  expect(detail).toContain("Restore access to 3 tools");
+  expect(detail).toContain("Approve Actions (read and write) in GitHub.");
+  for (const section of [
+    "Permission changes",
+    "Missing",
+    "Granted",
+    "Available",
+    "Unlocks",
+    "Recent calls",
+    "Agent access",
+    "Account",
+  ]) {
+    expect(detail).toContain(section);
+  }
+  expect(detail).toContain(
+    `href="https://github.com/settings/installations/${app.id * 10}"`,
+  );
+  expect(stateOn(detail)).not.toBe("Working");
+  const recent = detail.slice(
+    detail.indexOf("Recent calls"),
+    detail.indexOf("Agent access"),
+  );
+  expect(recent).toContain("Actions grant missing");
+  expect(recent).toContain("Succeeded");
+  expect(recent).not.toContain("List issues");
+  const blocked = detail.slice(
+    detail.indexOf("Blocked by missing grants"),
+    detail.indexOf("Unaffected"),
+  );
+  expect(blocked).toContain("Release agent");
+  expect(blocked).not.toContain("Reviews agent");
+  expect(detail.slice(detail.indexOf("Unaffected"))).toContain("Reviews agent");
+
+  app.requestedPermissions = { ...PERMISSIONS, administration: "write" };
+  const broader = await see(PAGE, browser);
+  expect(broader).toContain(
+    "Actions (read and write) and Administration (read and write) together",
+  );
+  expect(broader).toContain("Review permissions");
+  expect(broader).not.toContain(">Reauthorize<");
+
+  app.permissions = PERMISSIONS;
+  const restored = await see("/connectors", browser);
+  expect(restored).toContain('id="working-connectors"');
+  expect(restored).not.toContain("Needs reauthorization");
 });
 
 test("without a Setup URL, the page picks up the installation when the user comes back", async () => {
@@ -198,7 +283,7 @@ test("a way back from GitHub that this browser didn't start is refused", async (
   ).toBe(JSON.stringify({ installationId: String(app.id * 10) }));
 });
 
-test("a spec opens at its address, whatever its file is called, and its buttons work", async () => {
+test("spec addresses open in the reader and lead to a separate review", async () => {
   const browser = createBrowser();
   await clients.setUpGithub(browser);
   const names = ["plain", "home/v1.2", "100% ~2E & #1", "Küche/notes.md"];
@@ -211,25 +296,43 @@ test("a spec opens at its address, whatever its file is called, and its buttons 
   expect(await see("/specs")).toContain("No repo is on");
   await switchReposOn(database, OWNER, repo);
   await database.query("update repo_looks set looked_at = '2026-01-01'");
-  const linksIn = (page: string) =>
-    [...page.matchAll(/href="(\/specs\/[^"]+)"/g)].map(([, link = ""]) => link);
-  const links = linksIn(await see("/specs"));
+  const index = (await see("/specs")).match(
+    /<table\b[^>]*aria-label="Main branch"[^>]*>[\s\S]*?<\/table>/,
+  )?.[0];
+  expect(index).toBeDefined();
+  const links = [...(index ?? "").matchAll(/href="(\/specs\/[^"]+)"/g)].map(
+    ([, link = ""]) => link,
+  );
   expect(links).toHaveLength(names.length);
-  const titles = [];
+  const byTitle = new Map<string, string>();
   for (const link of links) {
     const page = await see(link);
-    titles.push(page.match(/<h1[^>]*>(Spec \d)<\/h1>/)?.[1]);
+    const title = page.match(/<h1[^>]*>(Spec \d)<\/h1>/)?.[1] ?? "";
+    byTitle.set(title, link);
   }
-  expect(titles.toSorted()).toEqual(["Spec 0", "Spec 1", "Spec 2", "Spec 3"]);
+  expect([...byTitle.keys()].toSorted()).toEqual([
+    "Spec 0",
+    "Spec 1",
+    "Spec 2",
+    "Spec 3",
+  ]);
 
   repo.push({ [files[2]?.[0] ?? ""]: "# Spec 2\n\nWith more.\n" });
   await database.query("update repo_looks set looked_at = '2026-01-01'");
   await see("/specs");
-  const [changed = ""] = linksIn(await see("/specs"));
-  await browser.submit(changed, ">Accept it<");
+  const changed = byTitle.get("Spec 2") ?? "";
+  expect(await see("/specs")).toMatch(
+    /<a [^>]*aria-label="Review Spec 2"[^>]*>/,
+  );
+  const reader = await see(changed);
+  expect(reader).toContain("With more.");
+  expect(reader).not.toContain(">Accept change<");
+  const review = `${changed}?review=1`;
+  expect(reader).toContain(`href="${review}"`);
+  await browser.submit(review, ">Accept change<", { read: "yes" });
   const page = await see(changed);
   expect(page).toContain("With more.");
-  expect(page).not.toContain(">Accept it<");
+  expect(page).not.toContain(">Accept change<");
   repos.clear();
 });
 

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { seal } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import type {
   UsageDays,
@@ -149,7 +150,6 @@ const DESKTOP = id(2);
 const OLD_LAPTOP = id(3);
 export const ASSISTANT = id(11);
 export const CODER = id(12);
-export const INSPECTOR = id(13);
 export const NEWCOMER = id(14);
 export const FORMER = id(15);
 /** Agents that signed in from a machine, with `agent-tools agent add`. */
@@ -274,38 +274,30 @@ const MACHINES = [
 const AGENTS = [
   {
     id: ASSISTANT,
-    name: "House assistant",
-    returns_to: "https://assistant.example",
+    name: "Muse (Akira)",
+    returns_to: "https://agent.meta.ai",
     approved_at: ago("12 days"),
-    allowed_at: ago("12 days"),
+    allowed_at: ago("2 days"),
     last_seen_at: ago("2 minutes 20 seconds"),
   },
   {
     id: CODER,
-    name: "Coding agent",
-    returns_to: "https://code.example",
+    name: "Claude · desktop app",
+    returns_to: "https://claude.ai",
     approved_at: ago("9 days"),
     allowed_at: ago("9 days"),
     last_seen_at: ago("1 hour 5 minutes"),
   },
   {
-    id: INSPECTOR,
-    name: "Inspector",
-    returns_to: "http://localhost:6274",
-    approved_at: ago("8 days"),
-    allowed_at: ago("8 days"),
-    paused_at: ago("2 hours"),
-  },
-  {
     id: NEWCOMER,
-    name: "Trip planner",
-    returns_to: "https://trips.example",
+    name: "Claude · web browser",
+    returns_to: "https://claude.ai",
     approved_at: ago("4 minutes 20 seconds"),
   },
   {
     id: FORMER,
-    name: "Old helper",
-    returns_to: "https://helper.example",
+    name: "Claude · laptop browser",
+    returns_to: "https://claude.ai",
     approved_at: ago("30 days"),
     allowed_at: ago("30 days"),
     last_seen_at: ago("5 days"),
@@ -447,8 +439,8 @@ const REFUSED = [
   {
     user_id: OWNER,
     client_id: "client-refused",
-    name: "Shopping helper",
-    returns_to: "https://shopping.example",
+    name: "Claude · mobile browser",
+    returns_to: "https://claude.ai",
     issued_for: "https://other.example.com/mcp",
     last_tried_at: ago("2 hours 5 minutes"),
   },
@@ -469,7 +461,6 @@ const LEVELS: Record<string, Levels> = {
     unifi: "read",
   },
   [CODER]: { linear: "ask", github: "ask", vercel: "ask", cloudflare: "read" },
-  [INSPECTOR]: { linear: "read" },
   [ON_SERVER]: { linear: "ask", github: "ask" },
   [IN_CONTAINER]: { linear: "read", github: "read" },
   [ON_LAPTOP]: { linear: "ask" },
@@ -710,20 +701,311 @@ const REQUESTS = [
   },
 ];
 
-/** Where notifications go. They have no address, so none is ever sent. */
-const DEVICES = [
-  {
-    name: "iPhone",
-    added_at: ago("12 days"),
-    last_at: ago("2 minutes 20 seconds"),
-  },
-  {
-    name: "Chrome on a Mac",
-    added_at: ago("10 days"),
-    last_at: ago("1 hour 5 minutes"),
-  },
-  { name: "iPad", added_at: ago("6 days"), is_on: false },
-].map((each) => ({ ...each, user_id: OWNER, id: each.name }));
+const LOG_EVENTS = [
+  [
+    "12 minutes 20 seconds",
+    "question",
+    "When may I restart the build server?",
+    "Build tools",
+    "Worker · DEMO-24",
+    "codex",
+    "partial",
+  ],
+  [
+    "55 minutes",
+    "approval",
+    "Publish the preview build",
+    "Preview builds",
+    "Taylor",
+    "claude",
+    "partial",
+  ],
+  [
+    "1 hour 13 minutes",
+    "test",
+    "Open the preview on the spare phone",
+    "Preview builds",
+    "Morgan",
+    "cursor",
+    "opened",
+  ],
+  [
+    "2 hours 17 minutes",
+    "access",
+    "Allow access to the shared calendar",
+    "Team calendar",
+    "Taylor",
+    "claude",
+    "delivered",
+  ],
+  [
+    "3 hours 47 minutes",
+    "approval",
+    "Start the accessibility review",
+    "Design review",
+    "Taylor",
+    "claude",
+    "opened",
+  ],
+  [
+    "4 hours 13 minutes",
+    "question",
+    "Which browsers should the preview support?",
+    "Browser support",
+    "Worker · DEMO-27",
+    "codex",
+    "answered",
+  ],
+  [
+    "4 hours 52 minutes",
+    "test",
+    "Send a test from Notifications",
+    "Notifications",
+    "Agent Tools",
+    "",
+    "delivered",
+  ],
+  [
+    "5 hours 31 minutes",
+    "approval",
+    "Approve the new report format",
+    "Reports",
+    "Morgan",
+    "cursor",
+    "opened",
+  ],
+  [
+    "6 hours 2 minutes",
+    "access",
+    "Connect the shared project folder",
+    "Project files",
+    "Morgan",
+    "cursor",
+    "delivered",
+  ],
+  [
+    "6 hours 46 minutes",
+    "question",
+    "Keep the old export or replace it?",
+    "Reports",
+    "Worker · DEMO-15",
+    "codex",
+    "answered",
+  ],
+  [
+    "7 hours 55 minutes",
+    "test",
+    "Try the new sign-in link",
+    "Device sign-in",
+    "Taylor",
+    "claude",
+    "opened",
+  ],
+  [
+    "8 hours 11 minutes",
+    "approval",
+    "Enable the demo connector",
+    "Connectors",
+    "Taylor",
+    "claude",
+    "failed",
+  ],
+  [
+    "9 hours 5 minutes",
+    "access",
+    "Share the staging dashboard",
+    "Workspace",
+    "Morgan",
+    "cursor",
+    "opened",
+  ],
+  [
+    "10 hours 6 minutes",
+    "question",
+    "Who can approve the staging deploy?",
+    "Preview builds",
+    "Worker · DEMO-18",
+    "codex",
+    "answered",
+  ],
+  [
+    "1 day 1 hour",
+    "test",
+    "Open the report on a small screen",
+    "Reports",
+    "Morgan",
+    "cursor",
+    "delivered",
+  ],
+  [
+    "1 day 3 hours",
+    "approval",
+    "Post the draft release notes",
+    "Releases",
+    "Taylor",
+    "claude",
+    "opened",
+  ],
+  [
+    "1 day 5 hours",
+    "question",
+    "Should the demo wallpaper follow the theme?",
+    "Design review",
+    "Worker · DEMO-27",
+    "codex",
+    "answered",
+  ],
+  [
+    "1 day 6 hours",
+    "test",
+    "Check the sign-in flow in Firefox",
+    "Device sign-in",
+    "Morgan",
+    "cursor",
+    "opened",
+  ],
+  [
+    "2 days 4 hours",
+    "access",
+    "Give the demo account read access",
+    "Workspace",
+    "Taylor",
+    "claude",
+    "delivered",
+  ],
+  [
+    "2 days 6 hours",
+    "approval",
+    "Start the connector review",
+    "Connectors",
+    "Taylor",
+    "claude",
+    "delivered",
+  ],
+  [
+    "2 days 7 hours",
+    "test",
+    "Try replying to the preview question",
+    "Approvals",
+    "Morgan",
+    "cursor",
+    "opened",
+  ],
+] as const;
+
+export const SAMPLE_NOTIFICATION = id(8700);
+
+export async function notificationHistory(place: Place) {
+  const { stack, database } = place;
+  const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
+  const names = ["Chrome on a Mac", "iPad", "iPhone", "Firefox"];
+  const devices = names.map((name, index) => {
+    const { subscription } = stack.push.addBrowser();
+    const id = createHash("sha256").update(subscription.address).digest("hex");
+    const expired = name === "iPhone";
+    return {
+      id,
+      user_id: OWNER,
+      name,
+      is_on: name !== "Firefox",
+      added_at: ago(`${12 - index} days`),
+      last_at: ago(expired ? "2 hours" : "5 minutes"),
+      failed_since: expired ? ago("5 minutes") : null,
+      encrypted_subscription: expired
+        ? null
+        : seal(key, `${OWNER}/device/${id}`, JSON.stringify(subscription)),
+    };
+  });
+  await insert(place, "devices", devices);
+  const { rows: sendTimes } = await database.query<{ sent: Date }>(
+    "select now() - lag::interval as sent from unnest($1::text[]) with ordinality as times(lag, seq) order by seq",
+    [LOG_EVENTS.map(([at]) => at)],
+  );
+  const { rows: approved } = await database.query(
+    "select id from decisions where user_id = $1 and answer in ('yes', 'no', 'choice') order by id limit 1",
+    [OWNER],
+  );
+  const { rows: pending } = await database.query(
+    "select id from approvals where user_id = $1 and status = 'waiting' order by id limit 1",
+    [OWNER],
+  );
+  const { rows: questions } = await database.query(
+    "select id from decisions where user_id = $1 and kind = 'message-question' and status = 'waiting' order by created_at desc limit 1",
+    [OWNER],
+  );
+  await insert(
+    place,
+    "notifications",
+    LOG_EVENTS.map(
+      ([at, reason, title, context, from, model, outcome], index) => {
+        const notificationId = id(8700 + index);
+        const label = `${OWNER}/notification/${notificationId}`;
+        const request =
+          outcome === "answered"
+            ? approved[0]?.id
+            : index === 0
+              ? questions[0]?.id
+              : reason === "approval"
+                ? pending[0]?.id
+                : undefined;
+        const path = request
+          ? `/approvals/${request}`
+          : reason === "test"
+            ? "/notifications"
+            : "/tasks";
+        const sentAt = sendTimes[index]?.sent;
+        const attemptedAt = sentAt?.toISOString();
+        const results = devices
+          .slice(0, 3)
+          .map(({ id, name }, deviceIndex) => ({
+            id,
+            name,
+            result:
+              outcome === "failed"
+                ? "failed"
+                : outcome === "partial" && name === "iPhone"
+                  ? "ended"
+                  : "sent",
+            loud: index % 3 !== 0,
+            silence: index % 3 === 0 ? "recent" : undefined,
+            attemptedAt,
+            elapsedMs: [1000, 1400, 800][deviceIndex],
+          }));
+        const disabled = devices
+          .filter(({ is_on }) => !is_on)
+          .map(({ id, name }) => ({ id, name }));
+        return {
+          id: notificationId,
+          user_id: OWNER,
+          reason,
+          request_id: request ?? null,
+          content: seal(
+            key,
+            label,
+            JSON.stringify({
+              title,
+              context,
+              from,
+              model,
+              path,
+              text: reason === "question" ? `asks: “${title}”` : title,
+            }),
+          ),
+          deliveries: seal(
+            key,
+            `${label}/deliveries`,
+            JSON.stringify({
+              results: JSON.stringify(results),
+              disabled: JSON.stringify(disabled),
+            }),
+          ),
+          created_at: sentAt ?? ago(at),
+          opened_at: outcome === "opened" ? ago(at) : null,
+        };
+      },
+    ),
+  );
+}
 
 /** One on a machine has a token of its own, and the others have Clerk's. */
 const tokenOf = ({ stack }: Pick<Place, "stack">, agent: string) =>
@@ -960,11 +1242,15 @@ async function copySpecs({ database, clients, stack, unfit }: Place) {
   // By the clock of the sample, as everything here.
   const now = Date.now();
   const push = (isNews: boolean) => {
-    for (const { repo, files, by, hoursAgo, ...rest } of SPEC_PUSHES) {
+    for (const { repo, files, by, hoursAgo, message, ...rest } of SPEC_PUSHES) {
       if (Boolean(rest.isNews) !== isNews) continue;
       const own = added.get(repo) ?? repos.add(repo);
       added.set(repo, own);
-      own.push(files, { by, at: new Date(now - hoursAgo * 3_600_000) });
+      own.push(files, {
+        by,
+        message,
+        at: new Date(now - hoursAgo * 3_600_000),
+      });
     }
   };
   const look = async (lookedAt: string) => {
@@ -992,7 +1278,10 @@ async function copySpecs({ database, clients, stack, unfit }: Place) {
   await database.query("update repo_texts set approved_blob = blob");
   push(true);
   await switchOn(...added.values());
-  await look("now() + interval '1 year'");
+  await look("now()");
+  await database.query(
+    "update repo_folders set read_at = now() - interval '2 days' where folder = 'docs/specs' and name = 'example/garden'",
+  );
   for (const name of MORE_REPOS) repos.add(name);
   repos.add("example/first-website").isArchived = true;
 }
@@ -1046,7 +1335,12 @@ export async function fillWithData(place: Place) {
     },
   ]);
   if (existsSync(join(place.repo, "packages/spotify/api/calls.json"))) {
-    await place.clients.createBrowser(OWNER).open("/agents");
+    const agentsPage = existsSync(
+      join(place.repo, "apps/mcp/app/(modules)/agents/connect/page.tsx"),
+    )
+      ? "/agents/connect"
+      : "/agents";
+    await place.clients.createBrowser(OWNER).open(agentsPage);
     await database.query(
       "update presets set permissions = (permissions::jsonb || $1::jsonb || jsonb_build_object('tools', permissions::jsonb->'tools' || $2::jsonb))::json where user_id = $3 and name = 'Standard'",
       [
@@ -1062,7 +1356,6 @@ export async function fillWithData(place: Place) {
     );
   }
   await insert(place, "activity", CALLS);
-  await insert(place, "devices", DEVICES);
   await askFromMachine(place);
   await askForChanges(place, hasMachines);
   await askTheOwner(place);
@@ -1070,4 +1363,34 @@ export async function fillWithData(place: Place) {
   await activityExample(place, hasMachines);
   await copySpecs(place);
   await seenAsBefore(place);
+  if (
+    existsSync(
+      join(place.repo, "apps/mcp/app/(modules)/agents/access-summary.tsx"),
+    )
+  ) {
+    await database.query(
+      "update agents set paused_at = now() - interval '5 minutes' where id = $1",
+      [CODER],
+    );
+    await insert(place, "agent_access_events", [
+      {
+        user_id: OWNER,
+        agent_id: ASSISTANT,
+        kind: "permissions",
+        created_at: ago("3 minutes"),
+      },
+      {
+        user_id: OWNER,
+        agent_id: CODER,
+        kind: "paused",
+        created_at: ago("5 minutes"),
+      },
+      {
+        user_id: OWNER,
+        agent_id: CODER,
+        kind: "allowed",
+        created_at: ago("9 days"),
+      },
+    ]);
+  }
 }

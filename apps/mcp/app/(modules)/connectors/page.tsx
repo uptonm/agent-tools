@@ -9,7 +9,6 @@ import { Connected } from "./connected";
 import { listEntries } from "./entries";
 import { readNotice } from "./notice";
 import { NoticeAlert } from "./notice-alert";
-import { readUsage } from "./usage";
 
 export const metadata = { title: "Connectors" };
 
@@ -25,11 +24,9 @@ export default async function Connectors({
   return (
     <>
       <PageHeader title="Connectors">
-        <Button
-          href="/connectors/add"
-          icon="plus"
-          aria-label="Add a connector"
-        />
+        <Button href="/connectors/add" icon="plus" size="sm">
+          Add connector
+        </Button>
       </PageHeader>
       <StreamOnOpen fallback={<PageSkeleton />}>
         <ConnectorList userId={userId} noticeValue={notice} />
@@ -52,16 +49,12 @@ async function ConnectorList({
   noticeValue: string | string[] | undefined;
 }) {
   const notice = readNotice(userId, noticeValue);
-  const [entries, usageOf] = await Promise.all([
-    currentEntries(userId),
-    readUsage(userId),
-  ]);
+  const entries = await currentEntries(userId);
   return (
     <Connected
       notice={notice && <NoticeAlert notice={notice} />}
       entries={entries.filter(({ isConnected }) => isConnected)}
       userId={userId}
-      usageOf={usageOf}
     />
   );
 }

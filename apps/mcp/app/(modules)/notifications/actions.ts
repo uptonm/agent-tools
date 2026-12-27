@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
-import { findUnseen, switchDevice } from "../../../db/devices";
+import { findUnseen, setDeviceSound, switchDevice } from "../../../db/devices";
+import { setNotificationSound } from "../../../db/notification-sounds";
 import { pushKeys } from "../../../notify/keys";
 import { sendTest } from "../../../notify/notify";
 import { turnOn } from "../../../notify/turn-on";
+import { reasonOptions } from "./entries";
 import type { Subscribed } from "./this-browser";
 
 const deviceIdSchema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -36,16 +38,48 @@ export async function switchTo(id: string, isOn: boolean): Promise<void> {
   showChange();
 }
 
+export async function muteDevice(id: string, muted: boolean): Promise<void> {
+  const userId = await requireOwner();
+  requireKeys();
+  await setDeviceSound(
+    userId,
+    deviceIdSchema.parse(id),
+    z.boolean().parse(muted),
+  );
+  showChange();
+}
+
+export async function muteReason(
+  reason: string,
+  muted: boolean,
+): Promise<void> {
+  const userId = await requireOwner();
+  requireKeys();
+  await setNotificationSound(
+    userId,
+    z.enum(reasonOptions).parse(reason),
+    z.boolean().parse(muted),
+  );
+  showChange();
+}
+
 /** What became of the owner's test, in words. */
-export async function test(): Promise<string> {
-  const { sent, failed } = await sendTest(await requireOwner());
-  if (failed > 0) showChange();
+export async function test() {
+  const userId = await requireOwner();
+  requireKeys();
+  const { sent, failed, deliveries } = await sendTest(userId);
+  showChange();
   const many = (count: number) =>
     `${count} ${count === 1 ? "device" : "devices"}`;
-  if (failed === 0) return `Sent to ${many(sent)}.`;
-  return sent === 0
-    ? `It didn't get to ${many(failed)}. Turn notifications off and on again there.`
-    : `Sent to ${many(sent)}. It didn't get to ${many(failed)}.`;
+  const summary =
+    failed === 0
+      ? sent
+        ? `Sent to ${many(sent)}.`
+        : "No devices were enabled."
+      : sent === 0
+        ? `It didn't get to ${many(failed)}. Turn notifications off and on again there.`
+        : `Sent to ${many(sent)}. It didn't get to ${many(failed)}.`;
+  return { summary, deliveries };
 }
 
 /**

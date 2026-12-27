@@ -7,7 +7,7 @@ import { useClock } from "../../../tests/fake-clock";
  * other.
  */
 export const CLOCK = {
-  shows: Date.parse("2027-01-14T15:20:00Z"),
+  shows: Date.parse("2026-12-26T15:20:00Z"),
   from: Date.now(),
   slower: 10,
 };

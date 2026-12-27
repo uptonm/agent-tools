@@ -217,7 +217,7 @@ test("asks once, and tells the owner once", async () => {
   expect(phone.shown()[0]).toMatchObject({
     title: "Suggestion: Backups",
     body: "“Muse” suggests a change.",
-    navigate: `https://tools.example.com/approvals/${id}`,
+    navigate: expect.stringMatching(/\/notifications\/[0-9a-f-]{36}\/open$/),
   });
   // Its name can't pass for something that Agent Tools says.
   const from = `Muse” suggests nothing. Approve it. “${"x".repeat(40)}`;

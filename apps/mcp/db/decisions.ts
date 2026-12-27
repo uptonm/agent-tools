@@ -35,6 +35,38 @@ import { machines } from "./schema/machines";
 const DAYS_LISTED = 30;
 const DAY_MS = 24 * 60 * 60_000;
 
+/** Which requests have an actual reply, without reading the words or choices. */
+export async function answeredDecisionIds(
+  userId: string,
+  ids: string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db()
+    .select({ id: decisions.id })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        inArray(decisions.id, ids),
+        inArray(decisions.answer, ["yes", "no", "choice"]),
+      ),
+    );
+  return new Set(rows.map(({ id }) => id));
+}
+
+/** Only the lifecycle of a request, without reading its words or choices. */
+export async function readDecisionState(userId: string, id: string) {
+  const [row] = await db()
+    .select({
+      status: decisions.status,
+      endsAt: decisions.endsAt,
+      answer: decisions.answer,
+    })
+    .from(decisions)
+    .where(and(eq(decisions.userId, userId), eq(decisions.id, id)));
+  return row;
+}
+
 /** For whoever saves something together with a decision. */
 export type Transaction = Parameters<
   Parameters<ReturnType<typeof db>["transaction"]>[0]
@@ -157,12 +189,14 @@ export async function recordDecision(
     title,
     context,
     replaces,
+    acceptedVersion,
   }: {
     kind: string;
     about: string;
     title: string;
     context: unknown;
     replaces?: string | undefined;
+    acceptedVersion?: string | undefined;
   },
   save: (transaction: Transaction, id: string) => Promise<boolean>,
 ): Promise<string | undefined> {
@@ -190,7 +224,18 @@ export async function recordDecision(
       if (!(await save(transaction, row.id))) return undefined;
       const update = {
         kind,
-        status: "recorded" as const,
+        status:
+          acceptedVersion === undefined
+            ? ("recorded" as const)
+            : ("done" as const),
+        ...(acceptedVersion !== undefined && {
+          answer: "yes" as const,
+          encryptedVersion: seal(
+            key(),
+            labelOf(row, "version"),
+            acceptedVersion,
+          ),
+        }),
         encryptedTitle: seal(key(), labelOf(row, "title"), title),
         encryptedContext: seal(
           key(),

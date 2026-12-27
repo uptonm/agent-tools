@@ -5,6 +5,7 @@ import {
   endUndecided,
   listDecisions,
   readAsker,
+  readDecisionState,
   readIfPossible,
   type Unreadable,
 } from "../db/decisions";
@@ -16,6 +17,7 @@ import { askedOf, kindNames, kindOf, saidIn } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
 
+export { answeredDecisionIds } from "../db/decisions";
 export type { Decision, Unreadable };
 
 /** What one that can't be read is called, because nobody knows what it's about. */
@@ -86,6 +88,17 @@ export const statusOf = ({
   endsAt,
 }: Pick<Decision, "status" | "endsAt">): DecisionStatus =>
   status === "waiting" && endsAt && endsAt <= new Date() ? "late" : status;
+
+export async function notificationDecisionState(userId: string, id: string) {
+  const row = await readDecisionState(userId, id);
+  if (!row) return undefined;
+  return {
+    answered:
+      row.answer === "yes" || row.answer === "no" || row.answer === "choice",
+    waiting:
+      statusOf({ ...row, endsAt: row.endsAt ?? undefined }) === "waiting",
+  };
+}
 
 /** Asks the kind whether an answer to an earlier version counts. Most kinds never say so. */
 export async function stillCounts(
@@ -241,9 +254,9 @@ async function lookUpIfPossible(
  */
 export async function listWaiting(
   userId: string,
-  how?: HowToLook,
+  how?: HowToLook & { readonly kind?: string },
 ): Promise<(LookedUp | Unreadable)[]> {
-  const kinds = kindNames();
+  const kinds = kindNames().filter((kind) => !how?.kind || how.kind === kind);
   const open = await listDecisions(userId, kinds, ["waiting", "stuck"]);
   const lookedUp = await Promise.all(
     open.map((each) => lookUpIfPossible(each, how)),
@@ -281,14 +294,9 @@ export async function listRecorded(
   userId: string,
   kinds: string[],
   most: number,
+  status: "recorded" | "done" = "recorded",
 ) {
-  const rows = await listDecisions(
-    userId,
-    kinds,
-    ["recorded"],
-    undefined,
-    most,
-  );
+  const rows = await listDecisions(userId, kinds, [status], undefined, most);
   return rows.filter((each) => !each.isUnreadable);
 }
 
@@ -296,12 +304,13 @@ export async function findRecorded(
   userId: string,
   id: string,
   kinds: string[],
+  status: "recorded" | "done" = "recorded",
 ) {
   const row = await readIfPossible(userId, id);
   if (
     row &&
     !row.isUnreadable &&
-    row.status === "recorded" &&
+    row.status === status &&
     kinds.includes(row.kind)
   )
     return row;
@@ -331,4 +340,9 @@ export async function findTitle(
   const decision = await readIfPossible(userId, id);
   if (!decision || !kindOf(decision)) return undefined;
   return decision.isUnreadable ? UNREADABLE : decision.title;
+}
+
+/** The kind of one decision, without looking up its current contents. */
+export async function findKind(userId: string, id: string) {
+  return (await readIfPossible(userId, id))?.kind;
 }
