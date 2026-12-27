@@ -26,14 +26,13 @@ function isAsShown({ clean }: Tool, input: unknown): boolean {
 
 export type Allowed = FoundTool & { caller: AgentCaller };
 
-/** A live worker run can lift an individual pause for its own request. */
+/** A live worker run can carry on during a sign-in pause. */
 export async function pausesRequest(
   caller: AgentCaller,
   workerRunId?: string | null,
 ): Promise<boolean> {
   if (!caller.isPaused) return false;
-  if (caller.isGloballyPaused || !caller.isIndividuallyPaused || !workerRunId)
-    return true;
+  if (caller.isGloballyPaused || !workerRunId) return true;
   const run = await workerRunFor(caller.userId, caller.agentId, workerRunId);
   return !run || run.state === "waits";
 }

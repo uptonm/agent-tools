@@ -363,8 +363,9 @@ $`,
     expect(help.stdout).not.toContain("vercel (");
     // It's an agent like any other on the owner's pages, and what's next to its name is what it says.
     const list = wordsOf(await see("/agents"));
-    expect(list).toContain(`Says it's the CLI on boris, as ${ME}`);
-    expect(list).toContain("What's next to it is what it says about itself.");
+    expect(list).toContain(
+      `Agents signed in from machines claude-code Says it's the CLI on boris, as ${ME}`,
+    );
     // Without a network name of its own, the hostname. It says how to change that.
     const other = await user("codex");
     const asked = await add(other, "codex", deny, ["--app", stack.app]);

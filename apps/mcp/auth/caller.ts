@@ -44,6 +44,7 @@ export interface AgentCaller {
   /** While this agent or all agents are paused. */
   readonly isPaused: boolean;
   readonly isIndividuallyPaused?: true;
+  readonly isSignInPaused?: true;
   readonly isGloballyPaused?: true;
   readonly permissions: Permissions;
   readonly toolList: ToolList;

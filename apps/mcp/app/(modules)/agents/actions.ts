@@ -15,7 +15,7 @@ import {
   setAgentPaused,
   setToolList,
 } from "../../../db/agents";
-import { pauseAgents, resumeAgents } from "../../../db/pause";
+import { pauseAgents, resumeAgents, setSignInPause } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
 import { lookSoon } from "../../../queue/look";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
@@ -109,6 +109,13 @@ export async function resume() {
   await resumeAgents(userId);
   // The queue goes on at once.
   lookSoon(userId);
+  show();
+}
+
+export async function pauseSignIns(form: FormData) {
+  const userId = await requireOwner();
+  const action = z.enum(["pause", "resume"]).parse(form.get("pause"));
+  await setSignInPause(userId, action === "pause");
   show();
 }
 

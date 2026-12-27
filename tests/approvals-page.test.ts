@@ -670,9 +670,9 @@ test("Always allow isn't there while agents are paused, or for a tool that's on 
   const owner = clients.createBrowser(OWNER);
   const agent = await addAgent(["linear"]);
   const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Three" });
-  await owner.submit("/agents", ">Pause all agents<");
+  await owner.submit("/agents", ">Pause agents and queue<");
   expect(buttonsOf(await see(owner), id)).toEqual(["Deny"]);
-  await owner.submit("/agents", ">Resume all agents<");
+  await owner.submit("/agents", ">Resume agents and queue<");
   await database.query("update agent_columns set writes = 'allow'");
   expect(buttonsOf(await see(owner), id)).toEqual(["Approve", "Deny"]);
 });

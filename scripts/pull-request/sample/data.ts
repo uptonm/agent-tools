@@ -150,7 +150,6 @@ const DESKTOP = id(2);
 const OLD_LAPTOP = id(3);
 export const ASSISTANT = id(11);
 export const CODER = id(12);
-export const INSPECTOR = id(13);
 export const NEWCOMER = id(14);
 export const FORMER = id(15);
 /** Agents that signed in from a machine, with `agent-tools agent add`. */
@@ -275,38 +274,30 @@ const MACHINES = [
 const AGENTS = [
   {
     id: ASSISTANT,
-    name: "House assistant",
-    returns_to: "https://assistant.example",
+    name: "Muse (Akira)",
+    returns_to: "https://agent.meta.ai",
     approved_at: ago("12 days"),
-    allowed_at: ago("12 days"),
+    allowed_at: ago("2 days"),
     last_seen_at: ago("2 minutes 20 seconds"),
   },
   {
     id: CODER,
-    name: "Coding agent",
-    returns_to: "https://code.example",
+    name: "Claude · desktop app",
+    returns_to: "https://claude.ai",
     approved_at: ago("9 days"),
     allowed_at: ago("9 days"),
     last_seen_at: ago("1 hour 5 minutes"),
   },
   {
-    id: INSPECTOR,
-    name: "Inspector",
-    returns_to: "http://localhost:6274",
-    approved_at: ago("8 days"),
-    allowed_at: ago("8 days"),
-    paused_at: ago("2 hours"),
-  },
-  {
     id: NEWCOMER,
-    name: "Trip planner",
-    returns_to: "https://trips.example",
+    name: "Claude · web browser",
+    returns_to: "https://claude.ai",
     approved_at: ago("4 minutes 20 seconds"),
   },
   {
     id: FORMER,
-    name: "Old helper",
-    returns_to: "https://helper.example",
+    name: "Claude · laptop browser",
+    returns_to: "https://claude.ai",
     approved_at: ago("30 days"),
     allowed_at: ago("30 days"),
     last_seen_at: ago("5 days"),
@@ -448,8 +439,8 @@ const REFUSED = [
   {
     user_id: OWNER,
     client_id: "client-refused",
-    name: "Shopping helper",
-    returns_to: "https://shopping.example",
+    name: "Claude · mobile browser",
+    returns_to: "https://claude.ai",
     issued_for: "https://other.example.com/mcp",
     last_tried_at: ago("2 hours 5 minutes"),
   },
@@ -470,7 +461,6 @@ const LEVELS: Record<string, Levels> = {
     unifi: "read",
   },
   [CODER]: { linear: "ask", github: "ask", vercel: "ask", cloudflare: "read" },
-  [INSPECTOR]: { linear: "read" },
   [ON_SERVER]: { linear: "ask", github: "ask" },
   [IN_CONTAINER]: { linear: "read", github: "read" },
   [ON_LAPTOP]: { linear: "ask" },
@@ -1320,7 +1310,12 @@ export async function fillWithData(place: Place) {
     },
   ]);
   if (existsSync(join(place.repo, "packages/spotify/api/calls.json"))) {
-    await place.clients.createBrowser(OWNER).open("/agents");
+    const agentsPage = existsSync(
+      join(place.repo, "apps/mcp/app/(modules)/agents/connect/page.tsx"),
+    )
+      ? "/agents/connect"
+      : "/agents";
+    await place.clients.createBrowser(OWNER).open(agentsPage);
     await database.query(
       "update presets set permissions = (permissions::jsonb || $1::jsonb || jsonb_build_object('tools', permissions::jsonb->'tools' || $2::jsonb))::json where user_id = $3 and name = 'Standard'",
       [
@@ -1343,4 +1338,34 @@ export async function fillWithData(place: Place) {
   await activityExample(place, hasMachines);
   await copySpecs(place);
   await seenAsBefore(place);
+  if (
+    existsSync(
+      join(place.repo, "apps/mcp/app/(modules)/agents/access-summary.tsx"),
+    )
+  ) {
+    await database.query(
+      "update agents set paused_at = now() - interval '5 minutes' where id = $1",
+      [CODER],
+    );
+    await insert(place, "agent_access_events", [
+      {
+        user_id: OWNER,
+        agent_id: ASSISTANT,
+        kind: "permissions",
+        created_at: ago("3 minutes"),
+      },
+      {
+        user_id: OWNER,
+        agent_id: CODER,
+        kind: "paused",
+        created_at: ago("5 minutes"),
+      },
+      {
+        user_id: OWNER,
+        agent_id: CODER,
+        kind: "allowed",
+        created_at: ago("9 days"),
+      },
+    ]);
+  }
 }

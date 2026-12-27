@@ -147,7 +147,9 @@ export async function Request({ request, notRun, isAlone, delegated }: Props) {
           title={
             agent?.isGloballyPaused
               ? "You can't approve it while all agents are paused"
-              : "You can't approve it while this agent is paused"
+              : agent?.isSignInPaused
+                ? "You can't approve it while all agent sign-ins are paused"
+                : "You can't approve it while this agent is paused"
           }
         >
           Approving runs it for the agent. It waits here until you resume, or
