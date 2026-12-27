@@ -34,9 +34,9 @@ export async function PersonalToken({ userId }: { userId: string }) {
           only the <code>notifications</code> scope, then paste it here.
         </p>
         <p className="ls-help">
-          Replacing the token or disconnecting it or GitHub removes it here
-          only. To revoke it on GitHub, go to Tokens (classic) above and delete
-          it there.
+          Replacing a token or disconnecting the token or GitHub only removes
+          the saved copy. To revoke the token on GitHub, delete it under Tokens
+          (classic).
         </p>
         <form
           className={styles.fields}
