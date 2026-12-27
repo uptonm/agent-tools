@@ -1,15 +1,15 @@
 import { EmptyState } from "@agent-tools/design-kit";
-import { requireOwner } from "../../../auth/clerk";
-import { listCalls } from "../../../db/activity";
-import { drainActivity, progressOf } from "../../../db/drains";
-import { PageHeader } from "../../../design/page-header";
-import { TitledCard } from "../../../design/titled-card";
-import { shortDayOf } from "../../../server/time";
-import { spelledOut } from "../../../texts/hidden";
-import { toolboxes } from "../../../toolboxes";
-import { Name } from "../../untrusted";
-import { DrainReport } from "../machines/drain-report";
-import { Filter } from "./filter";
+import { requireOwner } from "../../../../auth/clerk";
+import { listCalls } from "../../../../db/activity";
+import { drainActivity, progressOf } from "../../../../db/drains";
+import { PageHeader } from "../../../../design/page-header";
+import { TitledCard } from "../../../../design/titled-card";
+import { shortDayOf } from "../../../../server/time";
+import { spelledOut } from "../../../../texts/hidden";
+import { toolboxes } from "../../../../toolboxes";
+import { Name } from "../../../untrusted";
+import { DrainReport } from "../../machines/drain-report";
+import { Filter } from "../filter";
 import {
   breakdown,
   type Entry,
@@ -17,12 +17,13 @@ import {
   matchesView,
   searchEntries,
   totalsOf,
-} from "./ledger";
-import { Ledger, Rail, Summary } from "./ledger-view";
-import { activityTimeZone, answersFor } from "./load";
-import styles from "./page.module.css";
-import { activityUpdates, RecordedUpdates } from "./recorded-updates";
-import { readChosen, views } from "./selection";
+  viewCounts,
+} from "../ledger";
+import { approvalWords, Ledger, Rail, Summary } from "../ledger-view";
+import { activityTimeZone, answersFor } from "../load";
+import styles from "../page.module.css";
+import { activityUpdates, RecordedUpdates } from "../recorded-updates";
+import { readChosen, views } from "../selection";
 
 export const metadata = { title: "Activity" };
 
@@ -79,14 +80,7 @@ export default async function Activity({
   );
   const matching = filtered.filter((entry) => matchesView(entry, view));
   const totals = totalsOf(matching);
-  const base = totalsOf(filtered);
-  const counts = {
-    all: filtered.length,
-    writes: base.writes,
-    approvals: base.requests,
-    failed: base.failed,
-    open: base.open,
-  };
+  const counts = viewCounts(filtered);
   const dateRange = [
     ...new Set(
       [matching.at(-1), matching[0]].flatMap((entry) =>
@@ -101,6 +95,15 @@ export default async function Activity({
     actor ||
     connector ||
     (view && view !== "all")
+  );
+  const rail = () => (
+    <Rail
+      entries={matching}
+      attention={totals.attention}
+      chosen={chosen}
+      now={now}
+      timeZone={timeZone}
+    />
   );
   return (
     <>
@@ -134,6 +137,14 @@ export default async function Activity({
                 "connector",
                 connector,
               )}
+              breakdown={
+                matching.length > 0 && (
+                  <>
+                    <p className={styles.note}>{approvalWords(totals)}</p>
+                    {rail()}
+                  </>
+                )
+              }
             />
             {matching.length ? (
               <Ledger
@@ -162,13 +173,7 @@ export default async function Activity({
               </p>
             )}
           </section>
-          <Rail
-            entries={matching}
-            attention={totals.attention}
-            chosen={chosen}
-            now={now}
-            timeZone={timeZone}
-          />
+          {matching.length > 0 && rail()}
         </div>
         <RecordedUpdates updates={updates} now={now} timeZone={timeZone} />
         {drains.length > 0 && (

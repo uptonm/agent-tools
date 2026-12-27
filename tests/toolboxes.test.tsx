@@ -120,7 +120,7 @@ async function loadApp() {
     "../apps/mcp/app/(modules)/agents/[id]/page"
   );
   const { default: ActivityPage } = await import(
-    "../apps/mcp/app/(modules)/activity/page"
+    "../apps/mcp/app/(modules)/activity/(ledger)/page"
   );
   const { Inbox } = await import("../apps/mcp/app/(modules)/approvals/inbox");
   const { AppRouterContext } = await import(

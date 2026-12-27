@@ -80,6 +80,13 @@ export function Ledger({
   );
 }
 
+export const approvalWords = (totals: ReturnType<typeof totalsOf>) =>
+  `${countWords(totals.requests, "approval request")}${
+    totals.requests > 0
+      ? ` · ${totals.answered} answered · ${totals.denied} denied`
+      : ""
+  }`;
+
 export function Summary({
   totals,
   count,
@@ -114,11 +121,7 @@ export function Summary({
           {countWords(totals.reads, "read")} /{" "}
           {countWords(totals.writes, "write")}
         </span>
-        <span>
-          {countWords(totals.requests, "approval request")}
-          {totals.requests > 0 &&
-            ` · ${totals.answered} answered · ${totals.denied} denied`}
-        </span>
+        <span className={styles.requests}>{approvalWords(totals)}</span>
       </div>
     </section>
   );

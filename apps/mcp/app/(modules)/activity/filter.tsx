@@ -3,12 +3,13 @@
 import {
   BottomSheet,
   Button,
+  IconButton,
   SearchField,
   Select,
   Tabs,
 } from "@agent-tools/design-kit";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "./filter.module.css";
 import { activityHref, type Chosen, type View } from "./selection";
 
@@ -19,15 +20,18 @@ export function Filter({
   tabs,
   actors,
   connectors,
+  breakdown,
 }: {
   chosen: Chosen;
   tabs: { id: View; label: string; count: number }[];
   actors: Option[];
   connectors: Option[];
+  /** The rail, for a window that's too narrow to show it beside the ledger. */
+  breakdown: ReactNode;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState(chosen.q ?? "");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"filters" | "breakdown">();
   const typing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(typing.current), []);
   useEffect(() => {
@@ -92,7 +96,7 @@ export function Filter({
       </search>
       <div className={styles.facets}>{facets}</div>
       <div className={styles.mobile}>
-        <Button size="touch" icon="sliders" onClick={() => setOpen(true)}>
+        <Button size="touch" icon="sliders" onClick={() => setOpen("filters")}>
           Filters
           {(filtered ||
             chosen.actor ||
@@ -101,13 +105,22 @@ export function Filter({
             chosen.show) &&
             " · On"}
         </Button>
+        {breakdown && (
+          <IconButton
+            icon="panel"
+            label="Activity breakdown"
+            size="touch"
+            variant="secondary"
+            onClick={() => setOpen("breakdown")}
+          />
+        )}
       </div>
       <BottomSheet
-        open={open}
+        open={open === "filters"}
         title="Filter activity"
-        onClose={() => setOpen(false)}
+        onClose={() => setOpen(undefined)}
         footer={
-          <Button size="touch" onClick={() => setOpen(false)}>
+          <Button size="touch" onClick={() => setOpen(undefined)}>
             Done
           </Button>
         }
@@ -128,6 +141,23 @@ export function Filter({
               { value: "cli", label: "CLI" },
             ]}
           />
+        </div>
+      </BottomSheet>
+      <BottomSheet
+        open={open === "breakdown"}
+        title="Activity breakdown"
+        onClose={() => setOpen(undefined)}
+      >
+        {/* A link in here changes the ledger behind the sheet. */}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: A link sends a click when Enter is pressed. */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: It only listens to the links in it. */}
+        <div
+          className={styles.sheet}
+          onClick={({ target }) => {
+            if ((target as Element).closest("a")) setOpen(undefined);
+          }}
+        >
+          {breakdown}
         </div>
       </BottomSheet>
     </div>
