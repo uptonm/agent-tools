@@ -1,3 +1,8 @@
+:global(.ls-page.wide):has(> .home) {
+  max-width: none;
+  padding: var(--space-16) var(--space-16) var(--space-32);
+}
+
 .home {
   --inset: var(--space-12);
   display: grid;
@@ -87,10 +92,15 @@
 
 .filters {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   gap: var(--space-8);
   align-items: center;
   justify-content: end;
+}
+
+.repoFilter {
+  width: 128px;
 }
 
 .filters :global(.ls-tabs) {
@@ -106,20 +116,21 @@
   color: var(--text-strong);
 }
 
-.group svg {
-  vertical-align: -0.17em;
-  margin-inline-end: var(--space-4);
+.groupLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
 }
 
-.group span,
+.group svg {
+  flex: none;
+}
+
+.groupLabel > span,
 .home h2 > span {
   color: var(--text-muted);
   font: var(--text-caption);
   white-space: nowrap;
-}
-
-.group th > span {
-  margin-inline-start: var(--space-4);
 }
 
 .queue[data-waiting="true"] :global(.ls-card) {
@@ -215,7 +226,7 @@
 }
 
 .index .group th {
-  background: var(--bg-base);
+  background: var(--bg-overlay);
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -248,7 +259,10 @@
 }
 
 .purpose {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
   color: var(--text-muted);
   font: var(--text-caption);
 }
@@ -278,6 +292,10 @@
 }
 
 @media (width <= 768px) {
+  :global(.ls-page.wide):has(> .home) {
+    padding: var(--space-12) var(--space-10) var(--space-24);
+  }
+
   .home {
     --inset: var(--space-8);
   }
@@ -293,7 +311,12 @@
   }
 
   .filters {
+    gap: var(--space-4);
     justify-content: start;
+  }
+
+  .repoFilter {
+    width: 104px;
   }
 
   .lastSync,
@@ -366,6 +389,10 @@
 
   .changedBy {
     grid-area: author;
+  }
+
+  .purpose {
+    -webkit-line-clamp: 2;
   }
 
   .sectionCount {

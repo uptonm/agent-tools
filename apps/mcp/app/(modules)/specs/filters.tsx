@@ -65,15 +65,17 @@ export function IndexFilters({
   return (
     <div className={styles.filters}>
       {repos.length > 1 && (
-        <Select
-          aria-label="Repository"
-          options={[
-            { value: "", label: "All repos" },
-            ...repos.map(({ id, name }) => ({ value: id, label: name })),
-          ]}
-          value={chosen}
-          onChange={(repo) => open(repo, status)}
-        />
+        <div className={styles.repoFilter}>
+          <Select
+            aria-label="Repository"
+            options={[
+              { value: "", label: "All repos" },
+              ...repos.map(({ id, name }) => ({ value: id, label: name })),
+            ]}
+            value={chosen}
+            onChange={(repo) => open(repo, status)}
+          />
+        </div>
       )}
       <Tabs
         label="Filter by source check"

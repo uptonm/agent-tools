@@ -1,7 +1,4 @@
-import {
-  ProviderMark,
-  taskModelProvider,
-} from "../../../design/worker-provider";
+import { ProviderMark, providerOf } from "../../../design/worker-provider";
 import { Name } from "../../untrusted";
 import styles from "./page.module.css";
 
@@ -17,9 +14,7 @@ export function CommitAuthor({ by }: { by: string }) {
   const provider = PROVIDERS.get(by.toLowerCase());
   return (
     <span className={styles.author}>
-      {provider && (
-        <ProviderMark provider={taskModelProvider(provider)} named />
-      )}
+      {provider && <ProviderMark provider={providerOf(provider)} named />}
       <Name text={by.replace(/^app\//, "")} />
     </span>
   );

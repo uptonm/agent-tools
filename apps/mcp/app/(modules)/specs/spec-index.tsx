@@ -138,8 +138,10 @@ export function SpecIndex({
               <tbody key={title}>
                 <tr className={styles.group}>
                   <th scope="rowgroup" colSpan={5}>
-                    <Icon name={icon} size={14} /> {title}{" "}
-                    <span>{files.length}</span>
+                    <div className={styles.groupLabel}>
+                      <Icon name={icon} size={14} /> {title}{" "}
+                      <span>{files.length}</span>
+                    </div>
                   </th>
                 </tr>
                 {files.map((spec) => (
