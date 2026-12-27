@@ -1455,11 +1455,14 @@ test("in Activity the owner's own calls say so, so a name that stands alone is a
   expect((await twin.run("linear", "list-my-issues")).exitCode).toBe(0);
 
   const page = await see("/activity");
-  // Each row's words, from where its first line starts.
-  const rows = page
-    .split('<span class="main">')
-    .slice(1)
-    .map((row) => wordsOf(row).trim());
+  // Read each ledger row from its caller label, past the time and connector icon.
+  const rows = Array.from(
+    page.matchAll(/<li[^>]+data-outcome="[^"]+"[^>]*>.*?<\/li>/gs),
+    ([row]) =>
+      wordsOf(
+        row.match(/<span class="own-(?:says|name)"[\s>].*/s)?.[0] ?? "",
+      ).trim(),
+  );
   expect(rows).toHaveLength(2);
   // The newest is first: the agent's, which starts with its name alone.
   const [agents = "", owners = ""] = rows;
