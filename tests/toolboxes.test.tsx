@@ -1139,7 +1139,7 @@ test("a preset that the site without it saved has it off afterwards", async () =
 
 // The pages.
 
-test("the agent's page has a row for it, first, with its tools", async () => {
+test("the agent's page groups its own tools after connected services", async () => {
   const before = await agentWith("off", "off");
   await forgetNotebook(before.id);
   const open = async (id: string) =>
@@ -1154,8 +1154,8 @@ test("the agent's page has a row for it, first, with its tools", async () => {
   const page = await open(before.id);
   const permissions = page.slice(page.indexOf("|Permissions by service|"));
   expect(permissions).toContain("|Agent Tools|");
-  expect(permissions.indexOf("|Agent Tools|")).toBeLessThan(
-    permissions.indexOf("|Discord|"),
+  expect(permissions.indexOf("|Discord|")).toBeLessThan(
+    permissions.indexOf("|Agent Tools|"),
   );
   expect(page).toContain("|Notebook|");
   expect(page).toContain("Off until you turn it on");

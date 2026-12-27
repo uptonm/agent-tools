@@ -376,10 +376,10 @@ test("the detail shows saved access and only the tools of the open service", asy
     `${LINEAR_TOOLS.length - LINEAR_READS.length} write Ask`,
   );
   expect(page).toContain('name="tool:linear_list_teams"');
-  expect(page).not.toContain('name="tool:github_get_pr"');
+  expect(page).not.toContain('name="tool:approvals_get_approval"');
 
-  const linked = await readPage(`${path}?tool=github_get_pr`);
-  expect(linked).toContain('id="github_get_pr"');
+  const linked = await readPage(`${path}?tool=approvals_get_approval`);
+  expect(linked).toContain('id="approvals_get_approval"');
   expect(linked).not.toContain('name="tool:linear_list_teams"');
   expect(await readPage(`${path}?open=`)).not.toContain(
     'name="tool:linear_list_teams"',

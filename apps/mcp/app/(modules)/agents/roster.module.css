@@ -278,6 +278,18 @@
   content: "·";
 }
 
+@media (width <= 768px) {
+  .servicePosture {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-8);
+  }
+
+  .serviceSettings {
+    grid-column: 1 / -1;
+  }
+}
+
 .timeline {
   display: grid;
   min-width: 0;

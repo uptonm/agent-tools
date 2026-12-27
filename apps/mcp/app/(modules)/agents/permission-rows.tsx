@@ -431,6 +431,7 @@ function Tools({
           return (
             <ToolsOfColumn
               key={`${column} ${isInTheWay}`}
+              column={column}
               title={title}
               many={members.length}
               isFolded={isInTheWay}
@@ -453,11 +454,13 @@ function Tools({
 }
 
 function ToolsOfColumn({
+  column,
   title,
   many,
   isFolded,
   children,
 }: {
+  column: Column;
   title: string;
   many: number;
   /** Whether only its title shows at first. */
@@ -471,7 +474,7 @@ function ToolsOfColumn({
     </>
   );
   return (
-    <section>
+    <section data-column={column}>
       <h4>
         {isFolded ? (
           <button

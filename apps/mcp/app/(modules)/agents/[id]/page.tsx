@@ -223,8 +223,9 @@ async function Allowed({
       };
     }),
   );
-  const items = itemsOf(entries)
-    .filter((item) => !item.machineOnly || onMachine)
+  const allItems = itemsOf(entries);
+  const items = allItems
+    .filter(({ machineOnly }) => !machineOnly || onMachine)
     .map((item) => ({
       ...item,
       api:
@@ -324,16 +325,16 @@ async function Allowed({
                 <p className="ls-help">
                   A preset sets the starting permissions for this sign-in.
                 </p>
-                <Card flush>
+                <div className={styles.buttons}>
                   <StartOver
                     agentId={id}
                     permissions={permissions}
-                    items={items}
+                    items={allItems}
                     presets={presets}
                     apiBefore={{ lines, snapshot }}
                   />
                   <SaveAsPreset agentId={id} />
-                </Card>
+                </div>
                 <details className={styles.address}>
                   <summary>
                     {onMachine ? "Reported origin" : "Return address"}
