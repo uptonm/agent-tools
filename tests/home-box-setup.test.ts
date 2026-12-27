@@ -480,7 +480,7 @@ test("a machine that isn't in touch is shown as not finished, with the command t
   );
   const page = await seeAt(browser);
   expect(stateOn(page)).toBe("Not finished");
-  expect(page).toContain("hasn't opened the tunnel");
+  expect(page).toContain("The tunnel hasn't opened");
   expect(page).toContain("agent-tools home-connection install");
   // The service runs again.
   await tokensOf(box);
