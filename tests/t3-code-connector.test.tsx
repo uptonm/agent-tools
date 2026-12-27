@@ -24,6 +24,7 @@ import { connectAs } from "./mcp-caller";
 // The pages run in this process, on a real Postgres.
 
 const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
+const background: Promise<unknown>[] = [];
 
 /** What the owner's browser has. */
 const cookies = new Map<string, string>();
@@ -34,6 +35,12 @@ let fake: ReturnType<typeof startFakeT3Code>;
 
 /** After the settings are in place. */
 async function loadApp() {
+  const path = Bun.resolveSync("@vercel/functions", HOSTED_APP);
+  const functions = await import(path);
+  await mock.module(path, () => ({
+    ...functions,
+    waitUntil: (work: Promise<unknown>) => void background.push(work),
+  }));
   const clerk = await import("../apps/mcp/auth/clerk");
   await mock.module("../apps/mcp/auth/clerk", () => ({
     ...clerk,
@@ -116,7 +123,15 @@ beforeEach(async () => {
     "delete from connections; delete from connector_fields; delete from machine_cordons; delete from runs; delete from queue_settings",
   );
 });
-afterEach(() => fake.stop());
+afterEach(async () => {
+  // Uncordoning wakes the queue. Finish that pass before another test
+  // replaces the same owner's waiting runs and T3 Code connection.
+  try {
+    while (background.length) await Promise.all(background.splice(0));
+  } finally {
+    await fake.stop();
+  }
+});
 
 async function render(page: Promise<React.ReactNode>) {
   const stream = await renderToReadableStream(
