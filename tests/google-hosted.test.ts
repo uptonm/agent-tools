@@ -264,14 +264,14 @@ test("an old sign-in keeps working, and connecting again replaces it without end
     );
   }
   const page = await see();
-  expect(page).toContain("Working");
+  expect(page).toContain("Needs reauthorization");
   // It says what's new, and that takes nothing away.
   expect(page).toContain(
     "Not allowed: changing calendar events, changing files in Drive",
   );
   expect(page).not.toContain("signed you out");
 
-  const consent = await pressConnect(browser, "Connect again");
+  const consent = await pressConnect(browser, "Reauthorize");
   // Nothing has changed until Google says yes.
   expect(await listFiles()).toBe(0);
   const back = await browser.open(approve(consent));

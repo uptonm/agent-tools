@@ -494,3 +494,43 @@ test("status says whose account it is and how many repos are on", async () => {
       "The App may not change these on GitHub: Contents, Issues, Workflows. Tools that do need Read and write for them.",
   });
 });
+
+test("the owner check finds missing write grants and grants for enabled API tools", async () => {
+  const { saved } = createApp({ ...PERMISSIONS, actions: "read" });
+  const context = { userId: "user_owner", keys: { read: async () => saved } };
+  const deployments = "github_api_repos_list_deployments";
+  const current = await github.inspect?.(context, new Set([deployments]));
+  expect(current?.facts.account).toBe("octo");
+  expect(current?.approvalPage).toBe(
+    `https://github.com/settings/installations/${saved.installationId}`,
+  );
+  expect(current?.grants.filter(({ granted }) => !granted)).toEqual([
+    {
+      label: "Actions",
+      level: "read and write",
+      granted: false,
+      tools: [
+        "github_start_workflow",
+        "github_rerun_workflow",
+        "github_cancel_workflow",
+      ],
+    },
+    {
+      label: "Deployments",
+      level: "read",
+      granted: false,
+      tools: [deployments],
+    },
+  ]);
+  const withoutApi = await github.inspect?.(context, new Set());
+  expect(
+    withoutApi?.grants
+      .filter(({ granted }) => !granted)
+      .map(({ label }) => label),
+  ).toEqual(["Actions"]);
+  const complete = await github.inspect?.(
+    { ...context, keys: { read: async () => working } },
+    new Set(),
+  );
+  expect(complete?.grants.every(({ granted }) => granted)).toBe(true);
+});

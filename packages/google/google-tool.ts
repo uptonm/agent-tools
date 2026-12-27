@@ -21,6 +21,9 @@ import { WAY } from "./way";
 
 /** Vercel caps a response at 4.5 MB, and MCP escapes the text a second time. */
 const MAX_TEXT = 3_000_000;
+const requiredAccess = new Map<string, Access>();
+
+export const accessOfTool = (name: string) => requiredAccess.get(name);
 
 function checkSize(output: unknown): void {
   if (Buffer.byteLength(JSON.stringify(output)) <= MAX_TEXT) return;
@@ -50,6 +53,7 @@ export function defineServerTool<Input extends z.ZodObject>(
     | ToolDefinition<Input, GoogleServers>
     | PreviewedTool<Input, GoogleServers>,
 ): Tool {
+  requiredAccess.set(definition.name, access);
   const run = async (input: z.output<Input>, context: ToolContext) => {
     const servers = await connectServers(access, context);
     const output = await definition.run(input, servers);
@@ -89,6 +93,7 @@ export function defineGoogleTool<Input extends z.ZodObject>(
   access: ApiAccess,
   { throughServers, ...definition }: EarlierTool<Input>,
 ): readonly Tool[] {
+  requiredAccess.set(definition.name, access);
   if (WAY === "servers") {
     if (!throughServers) return [];
     return [defineServerTool(access, { ...definition, ...throughServers })];
