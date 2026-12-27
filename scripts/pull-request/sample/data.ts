@@ -959,6 +959,7 @@ async function notificationHistory(place: Place) {
             ? "/notifications"
             : "/tasks";
         const results = names.slice(0, 3).map((name) => ({
+          id: name,
           name,
           result:
             outcome === "failed"
