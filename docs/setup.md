@@ -952,11 +952,11 @@ An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by 
 
 When you let an agent in or edit a preset, choose defaults for **Reads** and **Writes**. Reads only look things up. Writes cover everything else. Gmail, Calendar and Drive have separate settings.
 
-| Setting | What happens |
-| --- | --- |
-| **Off** | The agent cannot use the tool. |
-| **Ask** | Each use waits in [Approvals](https://tools.uptonm.dev/approvals). |
-| **Allow** | The agent may use the tool without asking each time. |
+| Setting   | What happens                                                       |
+| --------- | ------------------------------------------------------------------ |
+| **Off**   | The agent cannot use the tool.                                     |
+| **Ask**   | Each use waits in [Approvals](https://tools.uptonm.dev/approvals). |
+| **Allow** | The agent may use the tool without asking each time.               |
 
 After sign-in, open a service in **Agents** or an agent in **Connectors**. Use search to find a tool or expand the service and its categories. The bars count effective settings, including individual overrides. Select a setting on one tool to save immediately. **Reset** returns it to its inherited setting. Some tools only offer Off and Ask.
 
