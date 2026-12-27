@@ -1,4 +1,8 @@
-import {
+import { type ReactNode, useState } from "react";
+import type * as DesignKit from "../../../attributes";
+import * as builtKit from "../../../built/kit";
+
+const {
   Accordion,
   AppIconTile,
   AppShell,
@@ -25,12 +29,40 @@ import {
   StatusIndicator,
   TextField,
   TextLink,
-} from "@agent-tools/design-kit";
-import { type ReactNode, useState } from "react";
-import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
+} = builtKit as typeof DesignKit;
 
 const title = "Home Connection";
 const pageId = "/home-connection";
+const approvals = { path: "/approvals", icon: "inbox", label: "Approvals" };
+const activity = { path: "/activity", icon: "activity", label: "Activity" };
+const tasks = { path: "/tasks", icon: "checklist", label: "Tasks" };
+const agents = { path: "/agents", icon: "bot", label: "Agents" };
+const tabs = [approvals, tasks, agents, activity];
+const sections = [
+  {
+    modules: [
+      approvals,
+      activity,
+      { path: "/usage", icon: "clock", label: "Usage" },
+    ],
+  },
+  {
+    title: "Workspace",
+    modules: [
+      tasks,
+      { path: "/specs", icon: "file", label: "Specs" },
+      { path: "/connectors", icon: "grid", label: "Connectors" },
+      agents,
+    ],
+  },
+  {
+    title: "Infrastructure",
+    modules: [
+      { path: pageId, icon: "home", label: title },
+      { path: "/machines", icon: "laptop", label: "Machines" },
+    ],
+  },
+];
 const machine = "Studio server";
 const query = new URLSearchParams(location.search);
 const scene = query.get("scene");
@@ -738,7 +770,7 @@ export function Sketch() {
                 <Icon name="chevron-down" size={12} color="text-muted" />
               </div>
             }
-            sections={SECTIONS.map(({ title, modules }) => ({
+            sections={sections.map(({ title, modules }) => ({
               title,
               items: modules.map(({ path, icon, label }) => ({
                 id: path,
@@ -803,7 +835,7 @@ export function Sketch() {
         <BottomTabBar
           active="more"
           items={[
-            ...TABS.map(({ path, icon, label }) => ({
+            ...tabs.map(({ path, icon, label }) => ({
               id: path,
               icon,
               label,
