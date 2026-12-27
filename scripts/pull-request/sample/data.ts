@@ -993,6 +993,9 @@ async function copySpecs({ database, clients, stack, unfit }: Place) {
   push(true);
   await switchOn(...added.values());
   await look("now() + interval '1 year'");
+  await database.query(
+    "update repo_folders set read_at = now() - interval '2 days' where folder = 'docs/specs' and name = 'example/garden'",
+  );
   for (const name of MORE_REPOS) repos.add(name);
   repos.add("example/first-website").isArchived = true;
 }

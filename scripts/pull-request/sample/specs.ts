@@ -139,22 +139,20 @@ export const SPEC_PUSHES: readonly Pushed[] = [
     },
   },
   {
-    ...{ repo: "example/basement", by: "robin-example", hoursAgo: 74 },
+    ...{ repo: "example/basement", by: "app/grok-build", hoursAgo: 74 },
     files: { [`${FOLDER}/alerts.md`]: ALERTS },
   },
-  // A repo that was switched on after the others, so all of it still waits.
   {
     ...{ repo: "example/garden", by: "robin-example", hoursAgo: 300 },
-    isNews: true,
     files: { [`${FOLDER}/beds.md`]: BEDS, [`${FOLDER}/pond.md`]: POND },
   },
   {
-    ...{ repo: "example/basement", by: "kit-example", hoursAgo: 5 },
+    ...{ repo: "example/basement", by: "app/claude", hoursAgo: 5 },
     isNews: true,
     files: { [`${FOLDER}/watering.md`]: WATERING },
   },
   {
-    ...{ repo: "example/basement", by: "kit-example", hoursAgo: 2 },
+    ...{ repo: "example/basement", by: "app/codex", hoursAgo: 2 },
     isNews: true,
     files: {
       [`${FOLDER}/backups.md`]: BACKUPS.replace(

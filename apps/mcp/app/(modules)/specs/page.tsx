@@ -1,199 +1,193 @@
 import {
   Button,
   EmptyState,
+  Icon,
   InlineAlert,
-  ListRow,
-  SearchField,
   SkeletonRows,
 } from "@agent-tools/design-kit";
-import Form from "next/form";
 import { Suspense } from "react";
 import { requireOwner } from "../../../auth/clerk";
 import { type Folder, SPECS } from "../../../db/repo-texts";
 import { listReposOn } from "../../../db/repos-on";
+import { listWaiting as listDecisions } from "../../../decisions/look";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
-import { pathOfSpec } from "../../../repo-texts/address";
-import { type Listed, list, listRepos } from "../../../repo-texts/read";
+import { openTexts } from "../../../repo-texts/opened";
+import { findInFiles, list, listRepos } from "../../../repo-texts/read";
 import { specsOf } from "../../../repo-texts/specs";
-import { listWaiting, type Waiting } from "../../../repo-texts/waiting";
-import { ago } from "../../../server/time";
-import { count, markUp } from "../../../texts/hidden";
-import { AcceptAll } from "./accept-all";
-import { Found } from "./found";
+import { listWaiting } from "../../../repo-texts/waiting";
+import { wordsIn } from "../../../texts/find";
+import { count } from "../../../texts/hidden";
+import { DecisionQueue, specOf } from "./decision-queue";
+import { type Filters, IndexFilters, SearchSpecs } from "./filters";
+import { sourceIsOverdue } from "./index-data";
 import { LookAgain, lookNow } from "./look-again";
-import { badgeOf } from "./marks";
 import styles from "./page.module.css";
-import { ChooseRepo } from "./repo";
+import { DateLabel, SpecIndex } from "./spec-index";
 
-/** Where the owner connects GitHub and switches repos on. */
 const GITHUB_PAGE = "/connectors/github";
-
-interface Asked {
-  readonly words: string;
-  /** Only in this repo. Undefined for all of them. */
-  readonly repoId: number | undefined;
-}
 
 export const metadata = { title: "Specs" };
 
-/** The specs of every repo in one list. What waits for the owner is on top, and then the latest change. */
 export default async function Specs({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireOwner();
-  const { q, repo } = await searchParams;
-  const asked = {
+  const { q, repo, freshness } = await searchParams;
+  const filters: Filters = {
     words: typeof q === "string" ? q.trim() : "",
-    repoId: Number(repo) || undefined,
+    repoId: typeof repo === "string" ? Number(repo) || undefined : undefined,
+    freshness:
+      freshness === "checked" || freshness === "overdue"
+        ? freshness
+        : undefined,
   };
   return (
     <>
       <PageHeader title="Specs" />
-      <Page>
+      <Page isWide>
         <Suspense fallback={<SkeletonRows rows={8} />}>
-          <All userId={userId} asked={asked} />
+          <All userId={userId} filters={filters} />
         </Suspense>
       </Page>
     </>
   );
 }
 
-async function All({ userId, asked }: { userId: string; asked: Asked }) {
+async function All({ userId, filters }: { userId: string; filters: Filters }) {
   const shelf = specsOf(userId);
   let repos = await listRepos(shelf, "owner");
-  // The first time, there's nothing to show until it's read.
   const first = repos.length === 0 ? await lookNow(userId) : undefined;
   if (first) repos = await listRepos(shelf, "owner");
-  const specs = await list(shelf, "owner");
-  const own = specs.filter(
-    ({ repoId }) => asked.repoId === undefined || repoId === asked.repoId,
+  const all = await list(shelf, "owner");
+  const [waiting, decisions] = await Promise.all([
+    listWaiting(shelf, all),
+    listDecisions(userId, { kind: SPECS.kind }),
+  ]);
+  const suggestions = decisions.filter(({ status }) => status === "waiting");
+  const proposals = new Set(suggestions.flatMap((each) => specOf(each) ?? []));
+  const scoped = all.filter(
+    ({ repoId }) => filters.repoId === undefined || filters.repoId === repoId,
   );
-  const waiting = asked.words ? [] : await listWaiting(shelf, own);
+  const live = scoped.filter(
+    ({ repo, blob }) => repo.goneSince === null && blob !== null,
+  );
+  const retained = scoped.filter(({ repo }) => repo.goneSince !== null);
+  const now = Date.now();
+  const overdue = live.filter(({ repo }) => sourceIsOverdue(repo, now)).length;
+  const eligible = live.filter(
+    ({ repo }) =>
+      !filters.freshness ||
+      sourceIsOverdue(repo, now) === (filters.freshness === "overdue"),
+  );
+  const words = wordsIn(filters.words);
+  const texts = await openTexts(shelf, eligible, "repo");
+  const hits = new Map(
+    findInFiles(eligible, texts, words).map((hit) => [hit.file, hit]),
+  );
+  const shown = filters.words
+    ? eligible.filter((file) => hits.has(file))
+    : eligible;
+  const choices = [
+    ...new Map(all.map(({ repo }) => [repo.repoId, repo])).values(),
+  ]
+    .map(({ repoId, name }) => ({ id: String(repoId), name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en"));
+  const chosen = choices.find(({ id }) => id === String(filters.repoId));
+  const synced = live
+    .flatMap(({ repo }) => (repo.readAt && !repo.problem ? [repo.readAt] : []))
+    .sort((a, b) => Number(b) - Number(a))[0];
+  const onMain = live.every(({ repo }) => repo.branch === "main");
   return (
-    <>
+    <div className={styles.home}>
+      <header className={styles.intro}>
+        <div>
+          {(chosen || choices.length === 1) && (
+            <p className={styles.repoName}>
+              <Icon name="branch" size={14} />{" "}
+              {chosen?.name ?? choices[0]?.name}
+            </p>
+          )}
+          <h1 className="ls-h1">
+            {onMain ? "Specs on main" : "Specs on GitHub"}
+          </h1>
+          <p>Specs live beside the code in GitHub.</p>
+        </div>
+        {all.length > 0 && <SearchSpecs filters={filters} />}
+      </header>
       <Problems repos={repos} />
       {!first && (
         <Suspense>
-          <div className={styles.problem}>
-            <LookAgain userId={userId} />
-          </div>
+          <LookAgain userId={userId} />
         </Suspense>
       )}
-      {specs.length === 0 ? (
+      {all.length > 0 && (
+        <div className={styles.freshness}>
+          <div className={styles.explained}>
+            <Icon name="branch" size={14} />
+            <p>
+              Checked against{" "}
+              {onMain ? (
+                <>
+                  GitHub <code>main</code>
+                </>
+              ) : (
+                "the default branch on GitHub"
+              )}{" "}
+              in the last 24h.
+              <span className={styles.overdueNote}>
+                {" "}
+                Overdue if the check is older or couldn't finish.
+              </span>
+              {synced && (
+                <span className={styles.lastSync}>
+                  {" "}
+                  · Latest check <DateLabel date={synced} />
+                </span>
+              )}
+            </p>
+          </div>
+          <IndexFilters
+            filters={filters}
+            repos={choices}
+            tabs={[
+              { id: "all", label: "All", count: live.length },
+              { id: "checked", label: "Checked", count: live.length - overdue },
+              { id: "overdue", label: "Overdue", count: overdue },
+            ]}
+          />
+        </div>
+      )}
+      <DecisionQueue waiting={waiting} suggestions={suggestions} all={all} />
+      {all.length === 0 ? (
         <Nothing userId={userId} repos={repos} problem={first?.problem} />
       ) : (
         <>
-          <InOnePress waiting={waiting} />
-          <Search asked={asked} specs={specs} many={own.length} />
-          {asked.words ? (
-            <Found shelf={shelf} asked={asked.words} among={own} />
-          ) : (
-            <div className={styles.list}>
-              {own.map((spec) => (
-                <Row
-                  key={spec.place}
-                  spec={spec}
-                  waiting={waiting.find((one) => one.spec === spec)}
-                />
-              ))}
-            </div>
+          <SpecIndex
+            title={onMain ? "Main branch" : "Default branches"}
+            specs={shown}
+            texts={texts}
+            proposals={proposals}
+            now={now}
+            hits={hits}
+            words={words}
+          />
+          {!filters.words && !filters.freshness && retained.length > 0 && (
+            <SpecIndex
+              title="Saved copies"
+              specs={retained}
+              texts={texts}
+              proposals={proposals}
+              now={now}
+              hits={hits}
+              words={words}
+            />
           )}
         </>
       )}
-    </>
-  );
-}
-
-/** For each repo where something waits: one press for all of it. */
-function InOnePress({ waiting }: { waiting: readonly Waiting[] }) {
-  const byRepo = Map.groupBy(waiting, ({ spec }) => spec.repoId);
-  return [...byRepo].map(([id, inIt]) => {
-    const ready = inIt.filter(({ problem }) => !problem);
-    return (
-      <div key={id} className={styles.problem}>
-        <AcceptAll
-          repo={inIt[0]?.spec.repo.name ?? ""}
-          seen={ready.map(({ spec: { place, blob } }) => ({ place, blob }))}
-          others={inIt.length - ready.length}
-        />
-      </div>
-    );
-  });
-}
-
-function Search({
-  asked: { words, repoId },
-  specs,
-  many,
-}: {
-  asked: Asked;
-  specs: readonly Listed[];
-  many: number;
-}) {
-  const names = new Map(specs.map(({ repo }) => [repo.repoId, repo.name]));
-  return (
-    <search className={styles.search}>
-      <Form action="/specs">
-        {repoId !== undefined && (
-          <input type="hidden" name="repo" value={repoId} />
-        )}
-        <SearchField
-          key={words}
-          name="q"
-          placeholder={`Search ${count(many, "spec")}`}
-          defaultValue={words}
-          autoComplete="off"
-        />
-      </Form>
-      {names.size > 1 && (
-        <ChooseRepo
-          repos={[...names]
-            .map(([id, name]) => ({ id: String(id), name }))
-            .toSorted((one, other) => one.name.localeCompare(other.name, "en"))}
-          chosen={repoId === undefined ? "" : String(repoId)}
-          words={words}
-        />
-      )}
-    </search>
-  );
-}
-
-/** Its page says what else it can be: empty lines, or the ends of lines. */
-const howMuch = (places: number) =>
-  places === 0 ? "no words changed" : `${count(places, "place")} changed`;
-
-function Row({
-  spec,
-  waiting,
-}: {
-  spec: Listed;
-  waiting: Waiting | undefined;
-}) {
-  const { title, repo, changedAt } = spec;
-  const { places, problem } = waiting ?? {};
-  const more = problem ?? (places !== undefined && howMuch(places));
-  return (
-    <ListRow
-      href={pathOfSpec(spec)}
-      title={<span dir="auto">{markUp(title)}</span>}
-      // On a phone, only its start may fit.
-      subtitle={more ? `${more} · ${repo.name}` : repo.name}
-      trail={
-        badgeOf(spec) ??
-        (changedAt && (
-          <time
-            className="ls-time"
-            dateTime={changedAt.toISOString()}
-            title={changedAt.toUTCString()}
-          >
-            {ago(changedAt)}
-          </time>
-        ))
-      }
-    />
+    </div>
   );
 }
 
