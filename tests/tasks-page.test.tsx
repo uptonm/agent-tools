@@ -555,7 +555,7 @@ test("a finished plan appears in Done with how many tasks were done and a link t
 test("paused, unreadable and not saved each say so", async () => {
   const paused = await see({ ...IN_USE, isPaused: true });
   expect(paused.text).toContain(
-    "Paused. Nothing starts until your agents go on",
+    "Queue paused. Resume agents and queue to start new work",
   );
   const unread = { ...IN_USE, plans: undefined };
   const { text } = await see(unread, true);
