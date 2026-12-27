@@ -30,6 +30,8 @@ export {
   type Connector,
   type ConnectorField,
   type ConnectorFields,
+  type ConnectorGrant,
+  type ConnectorInspection,
   type HomeBoxConnector,
   type KeyPage,
   type RunsOn,

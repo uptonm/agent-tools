@@ -543,7 +543,7 @@ test("the list shows whether agents use the connector", async () => {
   const text = await render(app.Connectors({ searchParams }));
   expect(text).toContain("|T3 Code|");
   expect(text).toMatch(/\|(No agents|\d+ agents?)\|/);
-  expect(text).toContain("Not lately");
+  expect(text).toContain("Last success");
 });
 
 /** Where the browser goes next. Next says it with an error. */

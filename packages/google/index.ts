@@ -1,8 +1,10 @@
 import type { Connector } from "@agent-tools/internal";
 import { readAccessToken } from "./connect";
 import { connection } from "./connection";
-import { checkStatus } from "./operations/status";
+import { checkStatus, inspectPermissions } from "./operations/status";
 import { OFFERS_CHANGES, parts } from "./parts";
+
+const tools = parts.flatMap(({ tools }) => tools);
 
 export const google: Connector = {
   service: "google",
@@ -26,6 +28,8 @@ export const google: Connector = {
   fields: {},
   connection,
   api: () => import("./api"),
-  tools: parts.flatMap(({ tools }) => tools),
+  tools,
   status: async (context) => checkStatus(await readAccessToken(context)),
+  inspect: async (context) =>
+    inspectPermissions(await readAccessToken(context), tools),
 };

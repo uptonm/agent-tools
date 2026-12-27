@@ -66,6 +66,10 @@ const templateOf = (method: string, path: string) => {
 /** Only this call's right, from the list behind GitHub's docs, through createToken. */
 export function permissionsOf(method: string, path: string) {
   const call = templateOf(method, path);
+  return permissionsForCall(call);
+}
+
+export function permissionsForCall(call?: (typeof calls)[number]) {
   const listed = call ? table[`${call.method} ${call.path}`] : undefined;
   const read = call?.effect === "read" || !call;
   const chosen = listed
