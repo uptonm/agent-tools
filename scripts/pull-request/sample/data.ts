@@ -523,6 +523,122 @@ const CALLS = [
   created_at: ago(`${minutes} minutes 20 seconds`),
 }));
 
+export const FAILED_CALL = id(389);
+
+/** The reads of one PR, its approval, and a merge that the checks held. */
+async function activityExample(place: Place) {
+  const agent = CODER;
+  const repo = "uptonm/agent-tools";
+  const pr = 347;
+  const request = id(390);
+  const run = id(391);
+  await insert(place, "runs", [
+    {
+      id: run,
+      user_id: OWNER,
+      agent_id: agent,
+      issue_id: id(347),
+      task: "UPT-347",
+      plan: id(352),
+      attempt: 1,
+      model: "grokBuild/claude-opus-5-6",
+      state: "done",
+      encrypted_text: "sample history",
+      version: "sample",
+      created_at: ago("40 minutes"),
+      ended_at: ago("2 minutes"),
+    },
+  ]);
+  const merged = {
+    user_id: OWNER,
+    agent_id: agent,
+    via: "cli",
+    tool: "github_merge_pr",
+    approval_id: request,
+    input: JSON.stringify({ repo, pr, method: "merge", confirm: true }),
+  };
+  await insert(place, "approvals", [
+    {
+      id: request,
+      user_id: OWNER,
+      agent_id: agent,
+      service: "github",
+      tool: merged.tool,
+      worker_run_id: run,
+      digest: "sample-checks",
+      connection: "github",
+      status: "done",
+      created_at: ago("7 minutes"),
+      changed_at: ago("2 minutes 57 seconds"),
+    },
+  ]);
+  await insert(place, "activity", [
+    {
+      ...merged,
+      created_at: ago("7 minutes"),
+      error_code: "approval_required",
+      duration_ms: 65,
+    },
+    {
+      ...merged,
+      id: FAILED_CALL,
+      created_at: ago("3 minutes"),
+      error_code: "upstream",
+      error_message:
+        "GitHub refused the merge while the required browser checks were pending.",
+      duration_ms: 2_200,
+    },
+    ...Array.from({ length: 14 }, (_, index) => ({
+      user_id: OWNER,
+      agent_id: agent,
+      created_at: ago(`${6 * 60 + index * 50} seconds`),
+      via: "cli",
+      tool: "github_get_pr_checks",
+      input: JSON.stringify({ repo, pr }),
+      duration_ms: 110 + index * 36,
+    })),
+    ...[
+      [
+        "1 minute",
+        "tasks_report",
+        {
+          run,
+          is: "done",
+          pullRequest: `https://github.com/${repo}/pull/${pr}`,
+        },
+        null,
+        260,
+      ],
+      ["5 minutes", "github_list_pr_reviews", { repo, pr }, null, 650],
+      ["8 minutes", "github_get_pr", { repo, pr }, null, 710],
+      ["9 minutes", "linear_get_issue", { issue: "UPT-347" }, null, 290],
+      [
+        "10 minutes",
+        "github_search_code",
+        { repo, query: "queue routing" },
+        null,
+        710,
+      ],
+      [
+        "12 minutes",
+        "github_comment_on_pr",
+        { repo, pr, body: "(68 characters)" },
+        "unfinished",
+        0,
+      ],
+    ].map(([at, tool, input, error, ms]) => ({
+      user_id: OWNER,
+      agent_id: agent,
+      created_at: ago(String(at)),
+      via: "cli",
+      tool,
+      input: JSON.stringify(input),
+      error_code: error,
+      duration_ms: ms,
+    })),
+  ]);
+}
+
 /** What agents ask for, and what became of it. The last one was asked last. */
 const REQUESTS = [
   {
@@ -938,6 +1054,7 @@ export async function fillWithData(place: Place) {
   await askForChanges(place, hasMachines);
   await askTheOwner(place);
   await answerExample(place);
+  await activityExample(place);
   await copySpecs(place);
   await seenAsBefore(place);
 }

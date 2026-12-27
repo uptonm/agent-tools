@@ -1,82 +1,135 @@
-import Form from "next/form";
-import type { Via } from "../../../db/schema/activity";
+"use client";
+
+import {
+  BottomSheet,
+  Button,
+  SearchField,
+  Select,
+  Tabs,
+} from "@agent-tools/design-kit";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import styles from "./filter.module.css";
+import { activityHref, type Chosen, type View } from "./selection";
 
-/** What the page's address asks for. */
-export interface Chosen {
-  via?: Via | undefined;
-  show?: "changes" | undefined;
-}
+type Option = { value: string; label: string };
 
-const EITHER_WAY: Choice[] = [
-  { label: "All", value: undefined },
-  { label: "MCP", value: "mcp" },
-  { label: "CLI", value: "cli" },
-];
-const WHATEVER: Choice[] = [
-  { label: "Everything", value: undefined },
-  { label: "Changes", value: "changes" },
-];
-
-interface Choice {
-  label: string;
-  value: string | undefined;
-}
-
-/** Only what changed something, and only what came in one way. */
-export const Filter = ({ chosen }: { chosen: Chosen }) => (
-  <div className={styles.filters}>
-    <Segments
-      about="What it did"
-      name="show"
-      choices={WHATEVER}
-      chosen={chosen}
-    />
-    <Segments
-      about="How it came in"
-      name="via"
-      choices={EITHER_WAY}
-      chosen={chosen}
-    />
-  </div>
-);
-
-/**
- * Looks like the kit's SegmentedControl, which does nothing before the script
- * is there. Each of these is a form, and keeps what the other one has.
- */
-const Segments = ({
-  about,
-  name,
-  choices,
+export function Filter({
   chosen,
+  tabs,
+  actors,
+  connectors,
 }: {
-  about: string;
-  name: keyof Chosen;
-  choices: Choice[];
   chosen: Chosen;
-}) => (
-  <div
-    role="radiogroup"
-    aria-label={about}
-    className={`ls-segment ${styles.filter}`}
-  >
-    {choices.map(({ label, value }) => (
-      <Form key={label} action="/activity">
-        {Object.entries({ ...chosen, [name]: value }).map(
-          ([key, kept]) =>
-            kept && <input key={key} type="hidden" name={key} value={kept} />,
-        )}
-        {/* biome-ignore lint/a11y/useSemanticElements: a radio button doesn't send a form. */}
-        <button
-          type="submit"
-          role="radio"
-          aria-checked={value === chosen[name]}
-          className="ls-reset"
+  tabs: { id: View; label: string; count: number }[];
+  actors: Option[];
+  connectors: Option[];
+}) {
+  const router = useRouter();
+  const [query, setQuery] = useState(chosen.q ?? "");
+  const [open, setOpen] = useState(false);
+  const typing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(typing.current), []);
+  useEffect(() => {
+    if (typing.current === undefined) setQuery(chosen.q ?? "");
+  }, [chosen.q]);
+
+  function navigate(next: Chosen, replace = false) {
+    clearTimeout(typing.current);
+    typing.current = undefined;
+    const href = activityHref({ ...chosen, q: query, ...next });
+    if (replace) router.replace(href, { scroll: false });
+    else router.push(href, { scroll: false });
+  }
+
+  function search(value: string) {
+    setQuery(value);
+    clearTimeout(typing.current);
+    typing.current = setTimeout(() => navigate({ q: value }, true), 250);
+  }
+
+  const tabControl = (
+    <Tabs
+      label="Call type"
+      value={chosen.view ?? "all"}
+      onChange={(view) => navigate({ view: view as View, show: undefined })}
+      items={tabs}
+    />
+  );
+  const facets = (
+    <>
+      <Select
+        value={chosen.actor ?? ""}
+        options={actors}
+        onChange={(actor) => navigate({ actor })}
+        placeholder="Agent"
+      />
+      <Select
+        value={chosen.connector ?? ""}
+        options={connectors}
+        onChange={(connector) => navigate({ connector })}
+        placeholder="Connector"
+      />
+    </>
+  );
+  const filtered = chosen.view && chosen.view !== "all";
+  return (
+    <div className={styles.controls}>
+      <div className={styles.tabs}>{tabControl}</div>
+      <search className={styles.search}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            navigate({ q: query }, true);
+          }}
         >
-          {label}
-        </button>
-      </Form>
-    ))}
-  </div>
-);
+          <SearchField
+            value={query}
+            onChange={search}
+            placeholder="Search calls or UPT tickets"
+          />
+        </form>
+      </search>
+      <div className={styles.facets}>{facets}</div>
+      <div className={styles.mobile}>
+        <Button size="touch" icon="sliders" onClick={() => setOpen(true)}>
+          Filters
+          {(filtered ||
+            chosen.actor ||
+            chosen.connector ||
+            chosen.via ||
+            chosen.show) &&
+            " · On"}
+        </Button>
+      </div>
+      <BottomSheet
+        open={open}
+        title="Filter activity"
+        onClose={() => setOpen(false)}
+        footer={
+          <Button size="touch" onClick={() => setOpen(false)}>
+            Done
+          </Button>
+        }
+      >
+        <div className={styles.sheet}>
+          {tabControl}
+          <div className={styles.sheetFacets}>{facets}</div>
+          <Select
+            value={chosen.via ?? ""}
+            onChange={(via) =>
+              navigate({
+                via: via === "mcp" || via === "cli" ? via : undefined,
+              })
+            }
+            options={[
+              { value: "", label: "All sources" },
+              { value: "mcp", label: "MCP" },
+              { value: "cli", label: "CLI" },
+            ]}
+          />
+        </div>
+      </BottomSheet>
+    </div>
+  );
+}

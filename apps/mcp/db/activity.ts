@@ -4,8 +4,10 @@ import {
   desc,
   eq,
   gt,
+  gte,
   isNull,
   lt,
+  lte,
   max,
   ne,
   notInArray,
@@ -17,6 +19,7 @@ import { activity, type Via } from "./schema/activity";
 import { agents } from "./schema/agents";
 import { approvals } from "./schema/approvals";
 import { machines } from "./schema/machines";
+import { runs } from "./schema/queue";
 
 const KEPT_DAYS = 30;
 /** Vercel stops a function after that. */
@@ -106,14 +109,25 @@ export interface Wanted {
   via?: Via | undefined;
   /** Only those of other tools, and none that only heard what would change. For finding changes among many reads. */
   notOf?: readonly string[] | undefined;
+  id?: string | undefined;
+  agentId?: string | undefined;
+  machineId?: string | undefined;
+  tool?: string | undefined;
+  from?: Date | undefined;
+  through?: Date | undefined;
 }
 
 /** The last 100 calls that are wanted. */
-export function listCalls(userId: string, { via, notOf }: Wanted = {}) {
+export function listCalls(
+  userId: string,
+  { via, notOf, id, agentId, machineId, tool, from, through }: Wanted = {},
+) {
   return db()
     .select({
       id: activity.id,
+      machineId: activity.machineId,
       machine: machines.name,
+      agentId: activity.agentId,
       agent: agents.name,
       agentReturnsTo: agents.returnsTo,
       via: activity.via,
@@ -123,19 +137,44 @@ export function listCalls(userId: string, { via, notOf }: Wanted = {}) {
       errorMessage: activity.errorMessage,
       approvalId: activity.approvalId,
       approval: approvals.status,
+      approvalCreatedAt: approvals.createdAt,
+      approvalChangedAt: approvals.changedAt,
       delegatedActivityId: approvals.delegatedActivityId,
+      model: runs.model,
+      task: runs.task,
+      taskIssueId: runs.issueId,
       durationMs: activity.durationMs,
       createdAt: activity.createdAt,
     })
     .from(activity)
     .leftJoin(machines, eq(machines.id, activity.machineId))
     .leftJoin(agents, eq(agents.id, activity.agentId))
-    .leftJoin(approvals, eq(approvals.id, activity.approvalId))
+    .leftJoin(
+      approvals,
+      and(eq(approvals.id, activity.approvalId), eq(approvals.userId, userId)),
+    )
+    .leftJoin(
+      runs,
+      and(
+        eq(runs.userId, userId),
+        eq(runs.agentId, activity.agentId),
+        // A saved approval takes precedence over the run in the logged input.
+        sql`${runs.id} = coalesce(${approvals.workerRunId}, case
+          when (${activity.input}->>'run') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          then (${activity.input}->>'run')::uuid end)`,
+      ),
+    )
     .where(
       and(
         eq(activity.userId, userId),
+        id ? eq(activity.id, id) : undefined,
+        agentId ? eq(activity.agentId, agentId) : undefined,
+        machineId ? eq(activity.machineId, machineId) : undefined,
+        tool !== undefined ? eq(activity.tool, tool) : undefined,
+        from && gte(activity.createdAt, from),
+        through && lte(activity.createdAt, through),
         via && eq(activity.via, via),
-        notOf && notInArray(activity.tool, [...notOf]),
+        notOf?.length ? notInArray(activity.tool, [...notOf]) : undefined,
         notOf &&
           or(
             isNull(activity.errorCode),
@@ -143,7 +182,7 @@ export function listCalls(userId: string, { via, notOf }: Wanted = {}) {
           ),
       ),
     )
-    .orderBy(desc(activity.createdAt))
+    .orderBy(desc(activity.createdAt), desc(activity.id))
     .limit(100);
 }
 

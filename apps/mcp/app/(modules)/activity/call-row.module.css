@@ -1,47 +1,223 @@
-/* What's in it gives way with "…", and its first part never takes more than half of it. */
-.line {
-  display: flex;
-  gap: var(--space-6);
-  min-width: 0;
-  white-space: nowrap;
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px 24px minmax(0, 1fr);
+  gap: var(--space-8);
+  min-height: var(--touch);
+  padding: var(--space-4) var(--space-8);
+  align-items: start;
 }
 
-.line > * {
+.row + .row {
+  border-top: var(--hairline) solid var(--border-panel);
+}
+
+.row[data-outcome="failed"] {
+  --row-edge: var(--danger);
+  --row-tint: var(--danger-tint);
+}
+
+.row[data-outcome="waiting"] {
+  --row-edge: var(--info);
+  --row-tint: var(--info-tint);
+}
+
+.row:is([data-outcome="running"], [data-outcome="open"]) {
+  --row-edge: var(--warning);
+  --row-tint: var(--warning-tint);
+}
+
+.row:is(
+  [data-outcome="failed"],
+  [data-outcome="waiting"],
+  [data-outcome="running"],
+  [data-outcome="open"]
+) {
+  background: color-mix(in srgb, var(--row-tint), var(--bg-panel) 65%);
+  box-shadow: inset 2px 0 var(--row-edge);
+}
+
+.clock,
+.node {
+  padding-top: var(--space-2);
+}
+
+.clock,
+.meta,
+.attribution {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.node {
+  position: relative;
+}
+
+.body,
+.meta > *,
+.main > * {
+  min-width: 0;
+}
+
+.main,
+.actor,
+.source,
+.duration {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.main {
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+}
+
+.actor {
+  flex-wrap: wrap;
+  color: var(--text-muted);
+  font: var(--text-control);
+}
+
+.actor :global(.own-name) {
+  color: inherit;
+}
+
+.actor > :global(.ls-icon) {
   flex: none;
 }
 
-.line > :global(:is(.ls-trunc, .own-address)) {
-  flex: 0 1 auto;
+.place {
+  display: inline-flex;
+  max-width: 15ch;
+  color: var(--text-muted);
+  font: var(--text-caption);
 }
 
-.line > :global(.own-name) {
-  max-width: 50%;
+.title {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
-/* An error is there in full, on as many lines as it needs. */
-.notes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-4) var(--space-8);
-  margin-top: var(--space-4);
-  line-height: 20px;
+.title:hover {
+  text-decoration: underline;
 }
 
-.notes > .line {
-  gap: var(--space-8);
+.title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.title:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.attribution :is(a, :global(.untrusted)),
+.reference a {
+  position: relative;
+  z-index: 1;
+}
+
+.attribution {
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: minmax(0, 4.5rem) minmax(0, 1.35fr) minmax(0, 1fr) 4.5rem 5.5rem;
+  gap: var(--space-6);
+  align-items: center;
+}
+
+.reference {
+  grid-column: 1;
+}
+.tool {
+  grid-column: 2;
+}
+.target {
+  grid-column: 3;
+}
+.source {
+  grid-column: 4;
+}
+.elapsed {
+  grid-column: 5;
+  justify-self: end;
+}
+
+.tool {
+  justify-self: start;
   max-width: 100%;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-4);
+  background: var(--bg-base);
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
-/* Below what it was called with, so nobody takes one for the other. */
-.failure {
-  flex-basis: 100%;
+.source :global(.ls-badge) {
+  padding: 0;
+  height: auto;
+  color: inherit;
+  background: none;
+  font: inherit;
 }
 
-/* The address says more about an agent than its name, so a phone has more lines for it. */
+.source :global(.ls-badge .ls-icon) {
+  display: none;
+}
+
+.duration {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  display: inline-flex;
+  width: 2.25rem;
+  height: 3px;
+  background: var(--border-strong);
+  align-items: stretch;
+}
+
+.track > span {
+  background: var(--text-muted);
+}
+
 @media (width <= 768px) {
-  .notes > .line {
-    flex-wrap: wrap;
-    row-gap: var(--space-4);
+  .row {
+    grid-template-columns: 23px 21px minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .node :global(.ls-app-icon) {
+    transform: scale(0.875);
+    transform-origin: left top;
+  }
+
+  .meta {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: var(--space-4);
+  }
+
+  .meta:not(:has(.reference)) .tool {
+    grid-column: 1 / 3;
+  }
+  .target {
+    display: none;
+  }
+  .source {
+    grid-column: 3;
+  }
+  .elapsed {
+    grid-column: 4;
+  }
+  .duration .track {
+    display: none;
   }
 }
