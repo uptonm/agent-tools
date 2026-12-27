@@ -10,6 +10,7 @@ export const devices = pgTable(
     userId: text("user_id").notNull(),
     name: text("name").notNull(),
     isOn: boolean("is_on").notNull().default(true),
+    soundMuted: boolean("sound_muted").notNull().default(false),
     /** The address and the keys for it. Null once the browser gave them up. */
     encryptedSubscription: text("encrypted_subscription"),
     /** How many went there since the owner last looked. */

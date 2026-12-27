@@ -54,6 +54,19 @@ export async function answeredDecisionIds(
   return new Set(rows.map(({ id }) => id));
 }
 
+/** Only the lifecycle of a request, without reading its words or choices. */
+export async function readDecisionState(userId: string, id: string) {
+  const [row] = await db()
+    .select({
+      status: decisions.status,
+      endsAt: decisions.endsAt,
+      answer: decisions.answer,
+    })
+    .from(decisions)
+    .where(and(eq(decisions.userId, userId), eq(decisions.id, id)));
+  return row;
+}
+
 /** For whoever saves something together with a decision. */
 export type Transaction = Parameters<
   Parameters<ReturnType<typeof db>["transaction"]>[0]
