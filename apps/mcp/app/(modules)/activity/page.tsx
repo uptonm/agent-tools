@@ -1,51 +1,51 @@
-import { EmptyState, GroupedList } from "@agent-tools/design-kit";
-import { headers } from "next/headers";
+import { EmptyState } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../auth/clerk";
 import { listCalls } from "../../../db/activity";
-import { delegatedActivity } from "../../../db/approval-answers";
 import { drainActivity, progressOf } from "../../../db/drains";
-import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { TitledCard } from "../../../design/titled-card";
-import { dayOf, shortDayOf } from "../../../server/time";
+import { shortDayOf } from "../../../server/time";
+import { spelledOut } from "../../../texts/hidden";
 import { toolboxes } from "../../../toolboxes";
 import { Name } from "../../untrusted";
 import { DrainReport } from "../machines/drain-report";
-import { type Call, CallRow } from "./call-row";
-import { type Chosen, Filter } from "./filter";
+import { Filter } from "./filter";
+import {
+  breakdown,
+  type Entry,
+  ledgerOf,
+  matchesView,
+  searchEntries,
+  totalsOf,
+} from "./ledger";
+import { Ledger, Rail, Summary } from "./ledger-view";
+import { activityTimeZone, answersFor } from "./load";
 import styles from "./page.module.css";
+import { readChosen, views } from "./selection";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const metadata = { title: "Activity" };
 
-/** Whatever isn't in here may have changed something. */
+const SOURCE = { cli: "over the CLI", mcp: "over MCP" };
+
 const READS = toolboxes
   .flatMap(({ tools }) => tools)
   .filter(({ effect }) => effect === "read")
   .map(({ name }) => name);
 
-const WAYS = { mcp: "over MCP", cli: "over the CLI" };
-const titleOfNothing = ({ via, show }: Chosen) =>
-  `No ${show ?? "calls"} ${via ? WAYS[via] : "yet"}`;
-
-/** Anyone can put anything in an address. */
-const readChosen = ({ via, show }: Record<string, unknown>): Chosen => ({
-  via: via === "mcp" || via === "cli" ? via : undefined,
-  show: show === "changes" ? show : undefined,
-});
-
-export const metadata = { title: "Activity" };
-
-/** The calls of each day, as the days are where the owner is. */
-function byDay(calls: Call[], timeZone: string): Map<string, Call[]> {
-  const now = Date.now();
-  const names = new Map([
-    [dayOf(new Date(now - DAY_MS), timeZone), "Yesterday"],
-    [dayOf(new Date(now), timeZone), "Today"],
-  ]);
-  return Map.groupBy(calls, ({ createdAt }) => {
-    const day = dayOf(createdAt, timeZone);
-    return names.get(day) ?? shortDayOf(createdAt, timeZone);
-  });
+function options(
+  entries: Entry[],
+  key: "actor" | "connector",
+  chosen?: string,
+) {
+  const isActor = key === "actor";
+  const all = isActor ? "Agent" : "Connector";
+  const known = breakdown(entries, key).map(([value, group]) => ({
+    value,
+    label: `${spelledOut(((isActor ? group[0]?.actorName : group[0]?.connectorName) ?? all).slice(0, 80))} · ${group.length}`,
+  }));
+  if (chosen && !known.some(({ value }) => value === chosen))
+    known.push({ value: chosen, label: `Selected ${all.toLowerCase()} · 0` });
+  return [{ value: "", label: `${all} · ${entries.length}` }, ...known];
 }
 
 export default async function Activity({
@@ -54,94 +54,147 @@ export default async function Activity({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireOwner();
-  const { via, show } = readChosen(await searchParams);
-  const [calls, drains] = await Promise.all([
+  const chosen = readChosen(await searchParams);
+  const { via, show, q, actor, connector, view } = chosen;
+  const [calls, drains, timeZone] = await Promise.all([
     listCalls(userId, { via, notOf: show && READS }),
     via ? [] : drainActivity(userId),
+    activityTimeZone(),
   ]);
-  const delegated = await delegatedActivity(
-    userId,
-    calls.flatMap((call) => [
-      call.id,
-      ...(call.delegatedActivityId ? [call.delegatedActivityId] : []),
-    ]),
+  const now = Date.now();
+  const entries = await ledgerOf(calls, await answersFor(userId, calls), now);
+  const searchable =
+    show === "changes"
+      ? entries.filter(({ read, outcome }) => !read && outcome !== "preview")
+      : entries;
+  const searched = searchEntries(searchable, q);
+  const filtered = searched.filter(
+    (entry) =>
+      (!actor || actor === entry.actor) &&
+      (!connector || connector === entry.connector),
   );
-  // The host adds it. Without one, a day is one in UTC.
-  const timeZone = (await headers()).get("x-vercel-ip-timezone") ?? "UTC";
-  const filter = (via || show || calls.length > 0) && (
-    <Filter chosen={{ via, show }} />
+  const matching = filtered.filter((entry) => matchesView(entry, view));
+  const totals = totalsOf(matching);
+  const base = totalsOf(filtered);
+  const counts = {
+    all: filtered.length,
+    writes: base.writes,
+    approvals: base.requests,
+    failed: base.failed,
+    open: base.open,
+  };
+  const dateRange = [
+    ...new Set(
+      [matching.at(-1), matching[0]].flatMap((entry) =>
+        entry ? [shortDayOf(entry.call.createdAt, timeZone)] : [],
+      ),
+    ),
+  ].join(" – ");
+  const wasFiltered = !!(
+    via ||
+    show ||
+    q ||
+    actor ||
+    connector ||
+    (view && view !== "all")
   );
   return (
     <>
-      <PageHeader title="Activity">
-        {filter && <div className={styles.inHeader}>{filter}</div>}
-      </PageHeader>
-      <Page>
-        {filter && <div className={styles.below}>{filter}</div>}
-        {drains.length > 0 && (
-          <div className={styles.drains}>
-            <TitledCard title="Machine drains">
-              {drains.map((drain) => {
-                const progress = progressOf(drain);
-                return (
-                  <details key={drain.id}>
-                    <summary>
-                      <Name text={drain.name} /> ·{" "}
-                      {progress.zero
-                        ? "0 running"
-                        : progress.timedOut
-                          ? "Timed out"
-                          : drain.releasedAt
-                            ? "Ended early"
-                            : "Draining"}{" "}
-                      · {shortDayOf(drain.startedAt, timeZone)}{" "}
-                      {drain.startedAt.toLocaleTimeString("en-US", {
-                        timeZone,
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                    </summary>
-                    <DrainReport drain={drain} />
-                  </details>
-                );
-              })}
-            </TitledCard>
-          </div>
-        )}
-        {calls.length === 0 ? (
-          drains.length ? null : (
-            <EmptyState icon="activity" title={titleOfNothing({ via, show })}>
-              What agents and machines do with your tools is listed here.
-            </EmptyState>
-          )
-        ) : (
-          <>
-            <div className={styles.list}>
-              <GroupedList
-                groups={[...byDay(calls, timeZone)].map(([title, group]) => ({
-                  title,
-                  count: group.length,
-                  children: group.map((call) => (
-                    <CallRow
-                      key={call.id}
-                      call={call}
-                      answered={delegated.get(call.id)}
-                      delegated={
-                        call.delegatedActivityId
-                          ? delegated.get(call.delegatedActivityId)
-                          : undefined
-                      }
-                    />
-                  )),
-                }))}
+      <PageHeader title="Activity" />
+      <div className={styles.activity}>
+        <Summary
+          totals={totals}
+          count={matching.length}
+          dateRange={dateRange}
+        />
+        <div className={styles.operations}>
+          <section className={styles.ledgerZone} aria-label="Call ledger">
+            <Filter
+              chosen={chosen}
+              tabs={views.map((tab) => ({ ...tab, count: counts[tab.id] }))}
+              actors={options(
+                searched.filter(
+                  (entry) =>
+                    (!connector || entry.connector === connector) &&
+                    matchesView(entry, view),
+                ),
+                "actor",
+                actor,
+              )}
+              connectors={options(
+                searched.filter(
+                  (entry) =>
+                    (!actor || entry.actor === actor) &&
+                    matchesView(entry, view),
+                ),
+                "connector",
+                connector,
+              )}
+            />
+            {matching.length ? (
+              <Ledger
+                entries={matching}
+                chosen={chosen}
+                now={now}
+                timeZone={timeZone}
               />
-            </div>
-            <p className={`ls-help ${styles.note}`}>
-              The last 100 {show ?? "calls"}. Calls are kept for 30 days.
-            </p>
-          </>
+            ) : (
+              <EmptyState
+                icon="activity"
+                title={
+                  actor || connector || q || (view && view !== "all")
+                    ? "No matching calls"
+                    : `No ${show ?? "calls"} ${via ? SOURCE[via] : "yet"}`
+                }
+              >
+                {wasFiltered
+                  ? "Try a different search or filter."
+                  : "What agents and machines do with your tools is listed here."}
+              </EmptyState>
+            )}
+            {calls.length > 0 && (
+              <p className={styles.note}>
+                The last 100 {show ?? "calls"}. Calls are kept for 30 days.
+              </p>
+            )}
+          </section>
+          <Rail
+            entries={matching}
+            attention={totals.attention}
+            chosen={chosen}
+            now={now}
+            timeZone={timeZone}
+          />
+        </div>
+        {drains.length > 0 && (
+          <TitledCard title="Machine drains">
+            {drains.map((drain) => {
+              const progress = progressOf(drain);
+              return (
+                <details key={drain.id}>
+                  <summary>
+                    <Name text={drain.name} /> ·{" "}
+                    {progress.zero
+                      ? "0 running"
+                      : progress.timedOut
+                        ? "Timed out"
+                        : drain.releasedAt
+                          ? "Ended early"
+                          : "Draining"}{" "}
+                    · {shortDayOf(drain.startedAt, timeZone)}{" "}
+                    {drain.startedAt.toLocaleTimeString("en-US", {
+                      timeZone,
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </summary>
+                  <DrainReport drain={drain} />
+                </details>
+              );
+            })}
+          </TitledCard>
         )}
-      </Page>
+      </div>
     </>
   );
 }

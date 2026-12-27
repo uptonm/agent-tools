@@ -3,6 +3,7 @@ import { ENVIRONMENT } from "../../../tests/fake-t3-code-data";
 import {
   ASSISTANT,
   CODER,
+  FAILED_CALL,
   FORMER,
   NEWCOMER,
   ON_SERVER,
@@ -343,6 +344,11 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   { name: "Activity", path: "/activity", state: "in use" },
+  {
+    name: "Activity call detail",
+    path: `/activity/${FAILED_CALL}`,
+    state: "in use",
+  },
   {
     name: "Activity, only agents",
     path: "/activity?via=mcp",

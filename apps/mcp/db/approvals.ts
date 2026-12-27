@@ -78,6 +78,19 @@ const isWaiting = and(
   gt(approvals.createdAt, ago(HOURS_TO_DECIDE, "hours")),
 );
 
+/** The request may have expired since the last cleanup. */
+const isOver = sql`${approvals.status} = 'waiting' and ${approvals.createdAt} <= ${ago(HOURS_TO_DECIDE, "hours")}`;
+
+/** The server stopped before its end was saved. */
+const isLost = sql`${approvals.status} = 'running' and ${approvals.changedAt} < ${ago(MINUTES_TO_RUN, "minutes")}`;
+
+/** Where a request stands now, also when `tidyRequests` hasn't saved that yet. For whoever only looks. */
+export const statusNow = sql<ApprovalStatus | null>`case
+  when ${isOver} then 'expired'
+  when ${isLost} then 'unknown'
+  else ${approvals.status}
+end`;
+
 type What = "input" | "result" | "question";
 
 /** The agent and tool are part of it, so a row that somebody changed doesn't open. */
