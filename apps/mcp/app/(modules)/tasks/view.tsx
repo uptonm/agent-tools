@@ -39,6 +39,7 @@ import {
   MachineNames,
   TaskList,
   TaskModel,
+  type TaskModelInfo,
   tasksAddress,
 } from "./task-list";
 import type { Filter } from "./task-tree";
@@ -122,11 +123,13 @@ function RunRow({
   press,
   task,
   checks,
+  offered,
 }: {
   run: RunLine;
   press: Presses | undefined;
   task?: TaskListIssue | TaskLine;
   checks?: boolean;
+  offered?: TaskModelInfo;
 }) {
   const { id, state, isReader, model, since, update, isQuiet } = run;
   const role = isReader ? "Reviewer" : "Builder";
@@ -172,7 +175,7 @@ function RunRow({
             ) : state === "cordoned" ? (
               <CordonedDestinations machines={run.cordonedMachines} />
             ) : (
-              <TaskModel model={model} />
+              <TaskModel model={model} offered={offered} />
             )}
             {" · "}
             {ago(since).toLowerCase()}
@@ -400,11 +403,13 @@ function Now({
   press,
   issues,
   attention,
+  models,
 }: {
   overview: Overview;
   press: Presses | undefined;
   issues: readonly TaskListIssue[];
   attention: ReturnType<typeof attentionOf>;
+  models: ReadonlyMap<string, TaskModelInfo>;
 }) {
   const { plans = [], runs, heldPlans, pickupHasMore } = overview;
   const tasks = new Map<string, TaskListIssue | TaskLine>(
@@ -467,6 +472,7 @@ function Now({
           <RunRow
             key={run.id}
             run={run}
+            offered={models.get(run.model)}
             press={press}
             task={tasks.get(keyOf(run))}
           />
@@ -519,7 +525,12 @@ function Now({
             <h2>{label}</h2>
             {members.map((run) => (
               <Card flush key={run.id}>
-                <RunRow run={run} press={press} task={tasks.get(keyOf(run))} />
+                <RunRow
+                  run={run}
+                  press={press}
+                  task={tasks.get(keyOf(run))}
+                  offered={models.get(run.model)}
+                />
               </Card>
             ))}
           </section>
@@ -584,6 +595,7 @@ export function TasksView({
 }: Props) {
   const { settings, plans, finished } = overview;
   const attention = attentionOf(overview);
+  const models = new Map(overview.models.map((model) => [model.id, model]));
   return (
     <Page isWide>
       {notSaved && (
@@ -648,6 +660,7 @@ export function TasksView({
                 list={list}
                 plans={plans ?? []}
                 runs={overview.runs}
+                models={models}
                 filter={filter}
                 find={find}
                 after={after}
@@ -681,6 +694,7 @@ export function TasksView({
               press={press}
               issues={list?.issues ?? []}
               attention={attention}
+              models={models}
             />
           </aside>
         </div>

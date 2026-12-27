@@ -40,9 +40,11 @@ export type Dispatch = (launch: () => Promise<string>) => Promise<string>;
 
 export interface ProviderUsage {
   readonly provider: string;
+  readonly checkedAt?: string | undefined;
   readonly windows: readonly {
     readonly remainingPercent: number;
     readonly resetsAt?: string | undefined;
+    readonly windowDurationMins?: number | undefined;
   }[];
 }
 

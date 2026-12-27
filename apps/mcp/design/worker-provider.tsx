@@ -47,7 +47,10 @@ const aliases = new Map([
 ]);
 
 export function providerOf(driver: string): Provider {
-  const key = driver.toLowerCase().replaceAll(/[-_]/g, "");
+  const key = driver
+    .toLowerCase()
+    .replace(/-workers$/, "")
+    .replaceAll(/[-_]/g, "");
   const id = aliases.get(key) ?? key;
   return (
     providers.find((provider) => provider.id === id) ?? {
@@ -58,14 +61,43 @@ export function providerOf(driver: string): Provider {
   );
 }
 
-export function ProviderMark({ provider }: { provider: Provider }) {
+const taskMarks: Partial<Record<string, Partial<Provider>>> = {
+  claude: { name: "Claude", mark: "claude" },
+  codex: { mark: "codex", color: "teal", mono: true },
+  grok: { color: "violet" },
+};
+
+export function taskModelProvider(
+  id: string,
+  model?: { provider: string; providerDriver?: string | undefined },
+): Provider {
+  const instance = id.split("/", 1)[0] ?? id;
+  const provider = providerOf(model?.providerDriver ?? instance);
+  return {
+    ...provider,
+    name: provider.mark ? provider.name : (model?.provider ?? provider.name),
+    ...taskMarks[provider.id],
+  };
+}
+
+export const taskModelName = (id: string, name?: string) =>
+  (name ?? id.slice(id.indexOf("/") + 1)).replace(/^Claude /, "");
+
+export function ProviderMark({
+  provider,
+  named,
+}: {
+  provider: Provider;
+  named?: boolean;
+}) {
   return provider.mark ? (
     <BrandMark
+      name={named ? provider.name : undefined}
       size={16}
       src={`/logos/providers/${provider.mark}.svg`}
       mono={provider.mono}
     />
   ) : (
-    <Icon name="terminal" size={16} />
+    <Icon name="terminal" size={16} label={named ? provider.name : undefined} />
   );
 }

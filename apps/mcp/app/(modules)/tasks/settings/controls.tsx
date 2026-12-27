@@ -34,11 +34,12 @@ import {
   startingEffort,
 } from "../../../../queue/pools";
 import { eligibleInPool } from "../../../../queue/selection";
-import { Balance, type PoolRoute } from "./balance";
+import { Balance, type PoolRoute, type ProviderRoom } from "./balance";
 import styles from "./settings.module.css";
 
 export interface ModelRow {
   readonly id: string;
+  readonly instance: string;
   readonly name: string;
   readonly provider: Provider;
   readonly efforts: readonly string[];
@@ -112,15 +113,12 @@ function Workers({
         </div>
       </div>
       <p className={styles.workerHelp}>
-        {usesFleet
-          ? "This sets how many can start on the primary machine."
-          : "This sets how many can start."}{" "}
-        Workers already running keep going.
+        {usesFleet ? "Applies to the primary machine. " : ""}
+        Running workers keep going.
         {usesFleet && (
           <>
             {" "}
-            Set capacity for other workers on{" "}
-            <TextLink href="/machines">Machines</TextLink>.
+            Set other limits on <TextLink href="/machines">Machines</TextLink>.
           </>
         )}
       </p>
@@ -208,14 +206,15 @@ function ModelEditor({
   canMoveUp: boolean;
   canMoveDown: boolean;
 }) {
-  const named = eligible.filter(
-    ({ provider }) => provider.id === row.provider.id,
-  );
+  const named = eligible.filter(({ instance }) => instance === row.instance);
   const alternatives = eligible.filter(({ id }) => id !== row.id);
   const providers = Array.from(
     new Map(
-      [row, ...alternatives].map(({ provider }) => [provider.id, provider]),
-    ).values(),
+      [row, ...alternatives].map(({ instance, provider }) => [
+        instance,
+        provider,
+      ]),
+    ),
   );
   const options = [row, ...named.filter(({ id }) => id !== row.id)];
   const name = `${row.name} (${row.provider.name})`;
@@ -246,14 +245,14 @@ function ModelEditor({
       </div>
       <Select
         aria-label={`Provider for ${name}`}
-        value={row.provider.id}
-        options={providers.map((provider) => ({
-          value: provider.id,
+        value={row.instance}
+        options={providers.map(([instance, provider]) => ({
+          value: instance,
           label: provider.name,
           lead: <ProviderMark provider={provider} />,
         }))}
         onChange={(id) =>
-          replace(alternatives.find(({ provider }) => provider.id === id))
+          replace(alternatives.find(({ instance }) => instance === id))
         }
       />
       {row.efforts.length > 0 ? (
@@ -371,9 +370,14 @@ function Ranked({
         {pool} {builds ? "builders" : "reviewers"}
       </h3>
       <p className="ls-help">
-        The queue looks at how much usage is left and when it resets. Your order
-        breaks ties.
-        {!builds && " The reviewer also depends on who built the task."}
+        {route?.reason === "headroom"
+          ? "The next model's family has the most usage left per day until reset. Your order breaks ties."
+          : route?.reason === "order"
+            ? "The queue has no reset times for eligible models. It uses the first available model in your order."
+            : "The queue compares usage left per day until reset. Your order breaks ties."}
+        {builds
+          ? " Retries can go to a different provider."
+          : " The reviewer depends on who built the task."}
       </p>
       <ol ref={list} className={styles.rows} aria-busy={pending}>
         {members.map((member, index) => {
@@ -509,6 +513,11 @@ function Ranked({
           </Button>
         )}
       </div>
+      <p className="ls-help">
+        A proposed change would try the first eligible model in your order that
+        is on or behind pace. If all are ahead, it would use the one with the
+        most room left.
+      </p>
     </section>
   );
 }
@@ -519,7 +528,8 @@ export function QueueControls({
   usesFleet,
   pools,
   models,
-  routes,
+  previews,
+  providers,
   usingPools,
   press,
 }: {
@@ -528,18 +538,24 @@ export function QueueControls({
   usesFleet: boolean;
   pools: ModelPools;
   models: readonly ModelRow[];
-  routes: readonly PoolRoute[];
+  previews: readonly { build: PoolRoute; reviews: readonly PoolRoute[] }[];
+  providers: readonly ProviderRoom[];
   usingPools: boolean;
   press: SettingsPress;
 }) {
-  const [pool, select] = useState<PoolName>("Standard");
+  const [pool, setPool] = useState<PoolName>("Standard");
+  const [builder, setBuilder] = useState<PoolName>("Standard");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const inPools = new Set(
-    Object.values(pools).flatMap((members) =>
-      members.map(({ model }) => model),
-    ),
-  );
+  const preview = previews.find(({ build }) => build.pool === builder);
+  const routes = [
+    ...previews.map(({ build }) => build),
+    ...(preview?.reviews ?? []),
+  ];
+  function select(name: PoolName) {
+    setPool(name);
+    if (previews.some(({ build }) => build.pool === name)) setBuilder(name);
+  }
   return (
     <div className={styles.columns}>
       <div className={styles.summary}>
@@ -564,8 +580,9 @@ export function QueueControls({
               </Button>
             }
           >
-            Previewing the default pools. Use them as shown, or edit a pool to
-            apply all five with your change.
+            The diagram shows your current queue. The pools below are defaults.
+            Use them as shown, or edit a pool to apply all five with your
+            change.
           </InlineAlert>
         )}
         {error && (
@@ -574,8 +591,10 @@ export function QueueControls({
           </div>
         )}
         <Balance
-          models={models.filter(({ id }) => inPools.has(id))}
+          models={models}
           routes={routes}
+          providers={providers}
+          reviewFrom={preview?.build.next ? builder : undefined}
           pool={pool}
           select={select}
         />
@@ -586,7 +605,9 @@ export function QueueControls({
         pool={pool}
         members={pools[pool]}
         models={models}
-        route={routes.find((route) => route.pool === pool)}
+        route={
+          usingPools ? routes.find((route) => route.pool === pool) : undefined
+        }
       />
     </div>
   );
