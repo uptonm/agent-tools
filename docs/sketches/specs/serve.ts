@@ -1,8 +1,10 @@
 import { join } from "node:path";
 
 const here = import.meta.dir;
-const kit = join(here, "../../../built");
-const app = join(here, "../../../../../apps/mcp");
+const designKit = join(here, "../../../packages/design-kit");
+const kit = join(designKit, "built");
+const sketch = join(designKit, "docs/sketches/specs");
+const app = join(here, "../../../apps/mcp");
 
 const build = await Bun.build({
   entrypoints: [join(here, "entry.jsx")],
@@ -34,14 +36,14 @@ const server = Bun.serve({
     const asset = assets.get(pathname);
     if (asset) return new Response(asset);
     if (/^\/marks\/[a-z-]+\.svg$/.test(pathname)) {
-      return new Response(Bun.file(join(here, pathname)));
+      return new Response(Bun.file(join(sketch, pathname)));
     }
     if (pathname === "/kit.css")
       return new Response(Bun.file(join(kit, "kit.css")));
     if (pathname === "/base.css")
       return new Response(Bun.file(join(app, "design/base.css")));
     if (pathname === "/sketch.css")
-      return new Response(Bun.file(join(here, "sketch.css")));
+      return new Response(Bun.file(join(sketch, "sketch.css")));
     if (/^\/fonts\/[\w.-]+$/.test(pathname))
       return new Response(Bun.file(join(kit, pathname)));
     if (pathname === "/")

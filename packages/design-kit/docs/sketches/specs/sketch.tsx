@@ -1,4 +1,28 @@
 import {
+  type ComponentType,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import type * as DesignKit from "../../../attributes";
+import * as builtKit from "../../../built/kit";
+import {
+  areas,
+  type Doc,
+  docs,
+  type Proposal,
+  type Provider,
+  proposals,
+  publishedFiles,
+  sectionsOf,
+  snapshotOf,
+  sourceOf,
+  statsOf,
+} from "./specimens";
+
+const {
   AppShell,
   Badge,
   BottomSheet,
@@ -17,32 +41,24 @@ import {
   Tabs,
   TextArea,
   TextLink,
-} from "@agent-tools/design-kit";
-import {
-  type MouseEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { MORE, SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
-import { Changes } from "../../../../../apps/mcp/texts/changes";
-import { compare } from "../../../../../apps/mcp/texts/compare";
-import { Markdown } from "../../../../../apps/mcp/texts/markdown";
-import {
-  areas,
-  type Doc,
-  docs,
-  type Proposal,
-  type Provider,
-  proposals,
-  publishedFiles,
-  sectionsOf,
-  snapshotOf,
-  sourceOf,
-  statsOf,
-} from "./specimens";
+} = builtKit as typeof DesignKit;
 
+type Module = { path: string; label: string; icon: string };
+type MarkdownView = ComponentType<{ text: string }>;
+type RenderDiff = (
+  before: string,
+  after: string,
+) => {
+  content: ReactNode;
+  missing: number;
+};
+type SketchProps = {
+  Markdown: MarkdownView;
+  renderDiff: RenderDiff;
+  sections: readonly { title?: string; modules: readonly Module[] }[];
+  tabs: readonly Module[];
+  more: readonly Module[];
+};
 type HomeState = "loading" | "disconnected" | "repos-off" | "empty" | "unread";
 type Place = { doc?: string; review?: string; state?: HomeState };
 type Outcome = "accepted" | "sent back" | "pending";
@@ -516,10 +532,12 @@ function Contents({
 
 function Reading({
   doc,
+  Markdown,
   proposal,
   go,
 }: {
   doc: Doc;
+  Markdown: MarkdownView;
   proposal?: Proposal;
   go: Navigate;
 }) {
@@ -751,6 +769,7 @@ function Review({
   index,
   total,
   next,
+  renderDiff,
   settle,
   go,
 }: {
@@ -759,6 +778,7 @@ function Review({
   index: number;
   total: number;
   next?: Proposal;
+  renderDiff: RenderDiff;
   settle: (outcome: Outcome) => void;
   go: Navigate;
 }) {
@@ -767,7 +787,7 @@ function Review({
   const [note, setNote] = useState("");
   const hunks = proposal.hunks.map(([title, before, after]) => ({
     title,
-    diff: compare(before, after),
+    diff: renderDiff(before, after),
   }));
   const canAccept = read && hunks.every(({ diff }) => !diff.missing);
   return (
@@ -827,7 +847,7 @@ function Review({
             {hunks.map(({ title, diff }) => (
               <section className="diff-section" key={title}>
                 <h3>{title}</h3>
-                <Changes difference={diff} />
+                {diff.content}
               </section>
             ))}
           </section>
@@ -931,7 +951,13 @@ function Review({
   );
 }
 
-export function Sketch() {
+export function Sketch({
+  Markdown,
+  renderDiff,
+  sections,
+  tabs,
+  more: moreItems,
+}: SketchProps) {
   const [place, setPlace] = useState(locationOf);
   const [more, setMore] = useState(false);
   const [done, setDone] = useState<string[]>([]);
@@ -997,7 +1023,7 @@ export function Sketch() {
           <Sidebar
             active="/specs"
             account={<Account />}
-            sections={SECTIONS.map(({ title, modules }) => ({
+            sections={sections.map(({ title, modules }) => ({
               title,
               items: modules.map(({ path, label, icon }) => ({
                 id: path,
@@ -1035,6 +1061,7 @@ export function Sketch() {
             index={index + 1}
             total={order.length}
             next={next}
+            renderDiff={renderDiff}
             settle={settle}
             go={go}
           />
@@ -1042,6 +1069,7 @@ export function Sketch() {
           <Reading
             key={doc.id}
             doc={doc}
+            Markdown={Markdown}
             proposal={waiting.find(({ doc: id }) => id === doc.id)}
             go={go}
           />
@@ -1054,7 +1082,7 @@ export function Sketch() {
           active="more"
           onChange={(id) => id === "more" && setMore(true)}
           items={[
-            ...TABS.map(({ path, label, icon }) => ({ id: path, label, icon })),
+            ...tabs.map(({ path, label, icon }) => ({ id: path, label, icon })),
             { id: "more", label: "More", icon: "menu" },
           ]}
         />
@@ -1063,7 +1091,7 @@ export function Sketch() {
         open={more}
         onClose={() => setMore(false)}
         title="More"
-        items={MORE.map(({ path, label, icon }) => ({
+        items={moreItems.map(({ path, label, icon }) => ({
           label,
           icon,
           checked: path === "/specs",
