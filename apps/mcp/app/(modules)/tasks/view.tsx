@@ -17,6 +17,7 @@ import type { ReactNode } from "react";
 import { OneOf } from "../../../design/one-of";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
+import { fleetCapacity } from "../../../machines/capacity";
 import { availability } from "../../../machines/worker-machines";
 import type {
   FinishedPlan,
@@ -594,6 +595,7 @@ export function TasksView({
   listUnavailable,
 }: Props) {
   const { settings, plans, finished } = overview;
+  const { allCordoned } = fleetCapacity(overview.capacityByMachine);
   const attention = attentionOf(overview);
   const models = new Map(overview.models.map((model) => [model.id, model]));
   return (
@@ -606,7 +608,17 @@ export function TasksView({
           </InlineAlert>
         </div>
       )}
-      {overview.cordonedMachines.length > 0 && (
+      {allCordoned && (
+        <div className={styles.alert}>
+          <InlineAlert tone="warning">
+            <strong>0 places ready</strong> · All worker machines are cordoned.{" "}
+            <TextLink inline href="/machines">
+              Open Machines
+            </TextLink>
+          </InlineAlert>
+        </div>
+      )}
+      {!allCordoned && overview.cordonedMachines.length > 0 && (
         <div className={styles.alert}>
           <InlineAlert
             tone="warning"
