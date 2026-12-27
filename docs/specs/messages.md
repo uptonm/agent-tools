@@ -102,6 +102,8 @@ There are four kinds, and each title starts with what it is:
 - The title is from Agent Tools. An agent's name and its words are in quotes.
 - **It has no buttons.** An iPhone doesn't show them for a website. Approving from the lock screen needs your own app.
 - If they stop getting through, Approvals says so.
+- The Notifications page shows what was sent, when, who it was from, and the request it belongs to. The four log reasons are question, approval, test, and access.
+- The log shows how many enabled devices the push services accepted it for. Partial means some succeeded and failed means none did. The log also shows when the owner opened a fully delivered push or its request was answered. Each entry opens its own page with the delivery results and a link to the source request.
 
 **Not Discord:** agents post there with the same bot, so a post that looks like an approval could be from one of them. Its links also open a browser, not the app on your Home Screen.
 

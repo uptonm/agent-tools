@@ -345,7 +345,7 @@ test("a task reaches the phone and Approvals, and the agent reads that it's done
     title: "Task",
     body: "“Claude” asks: “Plug in the cable”",
     silent: false,
-    navigate: expect.stringMatching(new RegExp(`/approvals/${id}$`)),
+    navigate: expect.stringMatching(/\/notifications\/[0-9a-f-]{36}\/open$/),
   });
   // The steps can be private, so only the page has them.
   expect(JSON.stringify(notice)).not.toContain("cupboard");

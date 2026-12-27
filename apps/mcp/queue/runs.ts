@@ -81,7 +81,7 @@ type Asks = typeof RUN_ASKS | typeof READ_TWICE;
  * run first.
  */
 export async function putToOwner(
-  run: Pick<Run, "userId" | "id" | "agentId">,
+  run: Pick<Run, "userId" | "id" | "agentId" | "task" | "model">,
   from: readonly RunState[],
   kind: Asks,
   words: string,
@@ -109,7 +109,13 @@ export async function putToOwner(
       tell = await askIn(transaction, userId, {
         kind,
         about: id,
-        notice,
+        notice: {
+          ...notice,
+          reason: "question",
+          context: run.task,
+          model: run.model ?? undefined,
+          from: kind === RUN_ASKS ? "Worker" : "Reviewers",
+        },
         ...(kind === RUN_ASKS && agentId && { askedBy: { agentId } }),
       });
     },
@@ -138,7 +144,14 @@ export const QUIET_WORKER = "Its worker has been quiet for an hour.";
 
 /** A Tasks notice about a worker, without an Approvals entry. */
 export function tellWorker({ userId, task }: Run, text: string) {
-  notify(userId, async () => ({ title: `Task: ${task}`, text, path: TASKS }));
+  notify(userId, async () => ({
+    reason: "question",
+    title: `Task: ${task}`,
+    text,
+    context: task,
+    from: "Tasks",
+    path: TASKS,
+  }));
 }
 
 /** With these, whatever a run was sent to said a clear no, and says the same next time. Anything else may pass. */

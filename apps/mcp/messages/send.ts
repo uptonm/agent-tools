@@ -81,11 +81,12 @@ export async function askOwner(sender: Sender, given: GivenWords) {
   // Once it's over, the page only has this. So it also says whose words they are.
   const named = `${shortOf(from.name)}: ${words.text}`;
   const notice = {
+    reason: kind === QUESTION ? "question" : "access",
     title: TITLES[kind],
     from: from.name,
     text: `asks: ${quoted(words.text, LONGEST_TEXT)}`,
     isMessage: true,
-  };
+  } as const;
   let isNew = false;
   const id = await ask(
     userId,

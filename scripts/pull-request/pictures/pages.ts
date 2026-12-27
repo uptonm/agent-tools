@@ -8,6 +8,7 @@ import {
   NEWCOMER,
   ON_SERVER,
   OUT_OF_MACHINE,
+  SAMPLE_NOTIFICATION,
   UNNAMED,
 } from "../sample/data";
 import type { State } from "../sample/states";
@@ -438,6 +439,21 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   { name: "Notifications", path: "/notifications", state: "in use" },
+  {
+    name: "Notifications, delivery failures",
+    path: "/notifications?outcome=Any+failure",
+    state: "in use",
+  },
+  {
+    name: "Notification detail",
+    path: `/notifications/${SAMPLE_NOTIFICATION}`,
+    state: "in use",
+  },
+  {
+    name: "Devices & sound",
+    path: "/notifications/settings",
+    state: "in use",
+  },
 
   {
     name: "Connectors, with some that don't work",
