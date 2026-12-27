@@ -6809,12 +6809,12 @@ test("one proxy drain fences dispatch, steers only live turns and keeps checkpoi
     report: done?.report,
     releasedAt: expect.any(Date),
   });
-  expect(await latestDrain(OWNER, target)).toMatchObject({
+  expect(await latestDrain(OWNER, target.id)).toMatchObject({
     id: first?.id,
     releasedAt: expect.any(Date),
     report: { observedAt: expect.any(String) },
   });
-  expect(await latestDrain("someone-else", target)).toBeUndefined();
+  expect(await latestDrain("someone-else", target.id)).toBeUndefined();
   expect(await latestDrain(OWNER, "another-machine")).toBeUndefined();
 });
 
