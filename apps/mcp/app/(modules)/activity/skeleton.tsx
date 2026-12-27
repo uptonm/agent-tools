@@ -1,10 +1,10 @@
 import { SkeletonRows } from "@agent-tools/design-kit";
-import { PageHeader } from "../../../../design/page-header";
-import styles from "../page.module.css";
+import { PageHeader } from "../../../design/page-header";
+import styles from "./page.module.css";
 
-export default function Loading() {
+export function Skeleton() {
   return (
-    <>
+    <div data-page-loading>
       <PageHeader title="Activity" />
       <div className={styles.activity}>
         <div
@@ -16,6 +16,6 @@ export default function Loading() {
           <SkeletonRows rows={5} />
         </div>
       </div>
-    </>
+    </div>
   );
 }

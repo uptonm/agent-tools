@@ -1,15 +1,15 @@
 import { EmptyState } from "@agent-tools/design-kit";
-import { requireOwner } from "../../../../auth/clerk";
-import { listCalls } from "../../../../db/activity";
-import { drainActivity, progressOf } from "../../../../db/drains";
-import { PageHeader } from "../../../../design/page-header";
-import { TitledCard } from "../../../../design/titled-card";
-import { shortDayOf } from "../../../../server/time";
-import { spelledOut } from "../../../../texts/hidden";
-import { toolboxes } from "../../../../toolboxes";
-import { Name } from "../../../untrusted";
-import { DrainReport } from "../../machines/drain-report";
-import { Filter } from "../filter";
+import { requireOwner } from "../../../auth/clerk";
+import { listCalls } from "../../../db/activity";
+import { drainActivity, progressOf } from "../../../db/drains";
+import { PageHeader } from "../../../design/page-header";
+import { TitledCard } from "../../../design/titled-card";
+import { shortDayOf } from "../../../server/time";
+import { spelledOut } from "../../../texts/hidden";
+import { toolboxes } from "../../../toolboxes";
+import { Name } from "../../untrusted";
+import { DrainReport } from "../machines/drain-report";
+import { Filter } from "./filter";
 import {
   breakdown,
   type Entry,
@@ -18,14 +18,12 @@ import {
   searchEntries,
   totalsOf,
   viewCounts,
-} from "../ledger";
-import { approvalWords, Ledger, Rail, Summary } from "../ledger-view";
-import { activityTimeZone, answersFor } from "../load";
-import styles from "../page.module.css";
-import { activityUpdates, RecordedUpdates } from "../recorded-updates";
-import { readChosen, views } from "../selection";
-
-export const metadata = { title: "Activity" };
+} from "./ledger";
+import { approvalWords, Ledger, Rail, Summary } from "./ledger-view";
+import { activityTimeZone, answersFor } from "./load";
+import styles from "./page.module.css";
+import { activityUpdates, RecordedUpdates } from "./recorded-updates";
+import { readChosen, views } from "./selection";
 
 const SOURCE = { cli: "over the CLI", mcp: "over MCP" };
 
@@ -50,7 +48,7 @@ function options(
   return [{ value: "", label: `${all} · ${entries.length}` }, ...known];
 }
 
-export default async function Activity({
+export async function Operations({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
