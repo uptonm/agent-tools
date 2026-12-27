@@ -185,6 +185,12 @@ export const PAGES: readonly PagePlan[] = [
 
   // First, because opening it is what gives the owner the presets.
   { name: "Agents", path: "/agents", state: "in use" },
+  { name: "Connect an agent", path: "/agents/connect", state: "in use" },
+  {
+    name: "Failed agent sign-in",
+    path: "/agents/failed?client=client-refused",
+    state: "in use",
+  },
   { name: "Usage", path: "/usage", state: "in use" },
   { name: "One agent", path: `/agents/${ASSISTANT}`, state: "in use" },
   {

@@ -81,6 +81,34 @@
   padding-block: var(--space-4);
 }
 
+.rosterLine {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) var(--arrow);
+}
+
+.rosterLine > :where(.arrow) {
+  grid-area: 1 / 4;
+}
+
+.rosterLine .switches {
+  grid-column: 2 / -1;
+}
+
+.rosterPosture {
+  padding-block: var(--space-4);
+}
+
+@media (width <= 768px) {
+  .rosterLine > .rosterPosture {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  .rosterLine > .switches {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+
 .about {
   min-width: 0;
   display: flex;

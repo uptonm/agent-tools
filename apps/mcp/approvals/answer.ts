@@ -98,7 +98,7 @@ async function readAnswer(caller: Caller, input: unknown, viaCli = false) {
     caller.kind === "agent" &&
     caller.machine &&
     !caller.isWaiting &&
-    caller.isIndividuallyPaused &&
+    (caller.isIndividuallyPaused || caller.isSignInPaused) &&
     !caller.isGloballyPaused;
   if (stopped && !canReadWorkerAnswer) {
     throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));

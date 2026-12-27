@@ -1,10 +1,11 @@
 "use client";
 
 import type { PartId } from "@agent-tools/internal";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { Permissions } from "../../../access/permissions";
 import { Choice } from "../../../design/choice";
 import { SubmitButton } from "../../../design/submit-button";
+import { type Access, accessFor, Posture } from "./access-summary";
 import { choose } from "./actions";
 import {
   type Controls,
@@ -75,6 +76,7 @@ export function AgentPermissions({
   items,
   open,
   chosen,
+  api = {},
 }: {
   agentId: string;
   permissions: Permissions;
@@ -83,10 +85,12 @@ export function AgentPermissions({
   open?: PartId | undefined;
   /** The tool in it that a link leads to. */
   chosen?: string | undefined;
+  api?: Partial<Record<PartId, Access>>;
 }) {
   const controls = controlsOf(agentId);
+  const [selected, setSelected] = useState(open);
   return (
-    <PermissionRows items={items}>
+    <PermissionRows items={items} roster>
       {(item) => (
         <PermissionRow
           key={item.id}
@@ -95,6 +99,17 @@ export function AgentPermissions({
           controls={controls}
           whyNew={whyNew(item, permissions)}
           startsOpen={item.id === open}
+          roster={{
+            open: selected === item.id,
+            toggle: () =>
+              setSelected(selected === item.id ? undefined : item.id),
+            posture: (
+              <Posture
+                counts={accessFor(item, permissions, api[item.id]).posture}
+                compact
+              />
+            ),
+          }}
           chosen={chosen}
           hrefToOpen={`?open=${encodeURIComponent(item.id)}`}
         />

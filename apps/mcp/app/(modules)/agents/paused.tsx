@@ -41,11 +41,11 @@ export async function Paused({
         <div className={styles.head}>
           <Icon name="pause" size={20} color="warning" />
           <div>
-            <h2>All agents are paused</h2>
+            <h2>Agents and queue are paused</h2>
             <p>
               You paused them {agoAfter(since)}. No agent can look at or change
-              anything until you resume. The task queue holds new work while
-              this pause is on.
+              anything until you resume. The task queue holds new starts, worker
+              replies, and merges while this pause is on.
             </p>
           </div>
         </div>
@@ -107,8 +107,8 @@ export async function Paused({
           <div>
             <dt>Settings</dt>
             <dd>
-              Stay as they are. Resuming restores tool access for agents marked
-              “Paused with all agents”. Individually paused agents stay paused.
+              Stay as they are. Resuming clears the combined pause. Individual
+              pauses and a separate pause of all sign-ins stay in effect.
             </dd>
           </div>
           <div>
@@ -124,7 +124,7 @@ export async function Paused({
             className="main-action"
             working="Resuming…"
           >
-            Resume all agents
+            Resume agents and queue
           </SubmitButton>
         </form>
       </div>

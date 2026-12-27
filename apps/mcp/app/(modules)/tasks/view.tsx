@@ -233,7 +233,7 @@ function FirstLine({
     ? ([
         "warning",
         "alert",
-        "Paused. Nothing starts until your agents go on",
+        "Queue paused. Resume agents and queue to start new work",
       ] as const)
     : unavailable
       ? (["warning", "alert", "Plan tasks unavailable"] as const)

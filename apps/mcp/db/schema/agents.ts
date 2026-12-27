@@ -1,5 +1,6 @@
 import type { OwnPart, PartId, Service, Setting } from "@agent-tools/internal";
 import {
+  index,
   integer,
   pgTable,
   primaryKey,
@@ -118,3 +119,36 @@ export const pauses = pgTable("pauses", {
   userId: text("user_id").primaryKey(),
   since: time("since").notNull().defaultNow(),
 });
+
+/** A pause of agent sign-ins alone. The queue only reads the combined pause. */
+export const signInPauses = pgTable("sign_in_pauses", {
+  userId: text("user_id").primaryKey(),
+  since: time("since").notNull().defaultNow(),
+});
+
+export const agentAccessEvents = pgTable(
+  "agent_access_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    actorAgentId: uuid("actor_agent_id").references(() => agents.id),
+    kind: text("kind")
+      .$type<
+        | "allowed"
+        | "permissions"
+        | "paused"
+        | "resumed"
+        | "disconnected"
+        | "declined"
+      >()
+      .notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index().on(table.userId, table.createdAt),
+    index().on(table.userId, table.agentId, table.createdAt),
+  ],
+);

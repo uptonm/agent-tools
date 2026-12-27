@@ -51,6 +51,8 @@ export interface PermissionItem extends Pick<Part, "id" | "label"> {
   readonly icon?: string | undefined;
   /** What to know about it before choosing. */
   readonly notes: readonly string[];
+  readonly isAvailable?: boolean;
+  readonly machineOnly?: boolean;
   readonly tools: readonly ToolItem[];
   readonly api?: {
     readonly href: string;
@@ -107,9 +109,15 @@ const ColumnNames = () => (
 );
 
 /** Around the rows. */
-export const PermissionList = ({ children }: { children: ReactNode }) => (
+export const PermissionList = ({
+  children,
+  roster,
+}: {
+  children: ReactNode;
+  roster?: boolean;
+}) => (
   <div className={styles.list}>
-    <ColumnNames />
+    {!roster && <ColumnNames />}
     {children}
   </div>
 );
@@ -131,13 +139,15 @@ export const PermissionGroup = ({
 /** Everything with tools, one row each, below the kind of thing it is. */
 export const PermissionRows = ({
   items,
+  roster,
   children: rowFor,
 }: {
   items: readonly PermissionItem[];
+  roster?: boolean;
   children: (item: PermissionItem) => ReactNode;
 }) => (
   <Card flush>
-    <PermissionList>
+    <PermissionList roster={roster === true}>
       {[[OWN_GROUP, "Agent Tools"], ...Object.entries(GROUPS)]
         .map(([group, title]) => ({
           title,
@@ -164,6 +174,7 @@ export function PermissionRow({
   startsOpen = false,
   chosen,
   hrefToOpen,
+  roster,
 }: {
   item: PermissionItem;
   permissions: Permissions;
@@ -180,10 +191,17 @@ export function PermissionRow({
   chosen?: string | undefined;
   /** Where the row is open from the start, for a browser without scripts. */
   hrefToOpen?: string;
+  roster?: {
+    open: boolean;
+    toggle: () => void;
+    posture: ReactNode;
+  };
 }) {
   const { id, service, icon, label, notes, tools, api } = item;
   const listId = useId();
-  const [isOpen, setIsOpen] = useState(startsOpen);
+  const [localOpen, setLocalOpen] = useState(startsOpen);
+  const isOpen = roster?.open ?? localOpen;
+  const toggle = roster?.toggle ?? (() => setLocalOpen(!isOpen));
   const columns = permissions.columns.get(id) ?? OFF;
   const { custom, stillOn } = customIn(item, permissions);
   const others = custom.length - stillOn.length;
@@ -203,7 +221,7 @@ export function PermissionRow({
     <div
       className={`${isOff(item, permissions) ? styles.off : ""} ${isOpen ? styles.open : ""}`}
     >
-      <div className={styles.line}>
+      <div className={`${styles.line} ${roster ? styles.rosterLine : ""}`}>
         {lead ?? <ServiceTile service={service} icon={icon} size={24} />}
         <div className={styles.about}>
           <div className={styles.name}>
@@ -236,22 +254,28 @@ export function PermissionRow({
             </span>
           )}
         </div>
-        <div className={styles.switches}>
-          {/* One without a switch keeps its place, so the others stay below their name. */}
-          {COLUMNS.map((each) => (
-            <div
-              key={each.column}
-              className={`${styles.switch} ${styles[each.column]}`}
-            >
-              {shown.includes(each) &&
-                controls.switchFor({
-                  place: { part: id, column: each.column },
-                  label: `${each.label} of ${label}`,
-                  chosen: columns[each.column],
-                })}
-            </div>
-          ))}
-        </div>
+        {roster && <div className={styles.rosterPosture}>{roster.posture}</div>}
+        {(!roster || isOpen) && (
+          <div className={styles.switches}>
+            {/* One without a switch keeps its place, so the others stay below their name. */}
+            {COLUMNS.map((each) => (
+              <div
+                key={each.column}
+                className={`${styles.switch} ${styles[each.column]}`}
+              >
+                {roster && shown.includes(each) && (
+                  <span className={styles.note}>{each.label}</span>
+                )}
+                {shown.includes(each) &&
+                  controls.switchFor({
+                    place: { part: id, column: each.column },
+                    label: `${each.label} of ${label}`,
+                    chosen: columns[each.column],
+                  })}
+              </div>
+            ))}
+          </div>
+        )}
         {hrefToOpen ? (
           // A link, so that it also opens without scripts.
           <a
@@ -259,11 +283,11 @@ export function PermissionRow({
             href={hrefToOpen}
             onClick={(event) => {
               event.preventDefault();
-              setIsOpen(!isOpen);
+              toggle();
             }}
           />
         ) : (
-          <button {...arrow} type="button" onClick={() => setIsOpen(!isOpen)} />
+          <button {...arrow} type="button" onClick={toggle} />
         )}
       </div>
       {isOpen && (

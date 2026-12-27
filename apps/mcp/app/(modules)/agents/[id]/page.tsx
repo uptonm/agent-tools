@@ -3,7 +3,6 @@ import {
   DescriptionList,
   InlineAlert,
   InlineCode,
-  StatusIndicator,
 } from "@agent-tools/design-kit";
 import { agentNameSchema } from "@agent-tools/internal";
 import { notFound } from "next/navigation";
@@ -11,8 +10,9 @@ import { z } from "zod";
 import { loadApi } from "../../../../access/api-catalog";
 import { requireOwner } from "../../../../auth/clerk";
 import { countWeek } from "../../../../db/activity";
+import { listAgentAccess } from "../../../../db/agent-access";
 import { isCliClient, listAgents } from "../../../../db/agents";
-import { readPause } from "../../../../db/pause";
+import { readPause, readSignInPause } from "../../../../db/pause";
 import { listPresets } from "../../../../db/presets";
 import { isCliPlace } from "../../../../db/sign-ins";
 import { Choice } from "../../../../design/choice";
@@ -22,7 +22,10 @@ import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { placeRow } from "../../../agent-place";
+import { Name } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
+import { countApiAccess } from "../access-api";
+import { AccessOverview } from "../access-summary";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
 import { SaveAsPreset, StartOver } from "../agent-presets";
@@ -34,8 +37,9 @@ import {
 } from "../api-preset";
 import { groupsFor, pathFor, settingFor } from "../api-tools/model";
 import { LetIn } from "../let-in";
-import { Legend } from "../permission-rows";
+import { AgentState, IndividualPause } from "../pause-controls";
 import { type Agent, isIn, itemsOf, TOOL_LISTS } from "../permissions";
+import { RecentAccess } from "../recent-access";
 import { Section, Sections } from "../sections";
 import { Title } from "../title";
 import styles from "./page.module.css";
@@ -184,17 +188,20 @@ async function Allowed({
   wanted: { open, tool },
 }: Known & { userId: string; wanted: { open?: string; tool?: string } }) {
   const { id, returnsTo, allowedAt, lastSeenAt, permissions, pausedAt } = agent;
-  const [week, pausedSince, { lines, snapshot }] = await Promise.all([
-    countWeek(userId, id),
-    readPause(userId),
-    apiPresetOf(
-      entries.map(({ connector }) => connector),
-      permissions,
-    ),
-  ]);
-  const isPaused = pausedSince !== undefined || pausedAt !== null;
-  const workerCanCall =
-    pausedSince === undefined && pausedAt !== null && isCliPlace(returnsTo);
+  const [week, combinedSince, signInsSince, [lastChange], { lines, snapshot }] =
+    await Promise.all([
+      countWeek(userId, id),
+      readPause(userId),
+      readSignInPause(userId),
+      listAgentAccess(userId, id, true),
+      apiPresetOf(
+        entries.map(({ connector }) => connector),
+        permissions,
+      ),
+    ]);
+  const allPaused = !!combinedSince || !!signInsSince;
+  const isPaused = allPaused || !!pausedAt;
+  const workerCanCall = !combinedSince && isPaused && isCliPlace(returnsTo);
   const apiItems = await Promise.all(
     entries.map(async ({ connector }) => {
       const loaded = await loadApi(connector)?.catch(() => undefined);
@@ -211,6 +218,7 @@ async function Allowed({
           ),
         ).length,
         pending: groups.reduce((sum, { pending }) => sum + pending.length, 0),
+        access: countApiAccess(loaded, permissions),
       };
     }),
   );
@@ -221,10 +229,9 @@ async function Allowed({
         ? apiItems.find((api) => api?.service === item.service)
         : undefined,
   }));
-  const status = isPaused ? (
-    <StatusIndicator hollow>Paused</StatusIndicator>
-  ) : (
-    <StatusIndicator tone="success">Connected</StatusIndicator>
+  const status = <AgentState agent={agent} allPaused={allPaused} />;
+  const api = Object.fromEntries(
+    apiItems.flatMap((item) => (item ? [[item.service, item.access]] : [])),
   );
   return (
     <PageWithRail
@@ -235,16 +242,11 @@ async function Allowed({
             // The facts beside it say it where there's room for them.
             status={<span className={styles.narrow}>{status}</span>}
           >
-            <form action={disconnect}>
-              <input type="hidden" name="id" value={id} />
-              <SubmitButton variant="danger" working="Disconnecting…">
-                Disconnect
-              </SubmitButton>
-            </form>
+            {!allPaused && <IndividualPause agent={agent} />}
           </Title>
           <Sections>
             <Section
-              title="What it may do"
+              title="Effective access"
               description={
                 workerCanCall
                   ? "Permission changes apply on the next queue worker call from this sign-in, even during the pause."
@@ -253,7 +255,21 @@ async function Allowed({
                     : "A change counts from its next call."
               }
             >
-              <Legend />
+              <Card>
+                <div className={styles.access}>
+                  <AccessOverview
+                    items={items.filter(
+                      (item) =>
+                        !item.machineOnly || isCliClient(agent.clientId),
+                    )}
+                    permissions={permissions}
+                    paused={isPaused}
+                    api={api}
+                  />
+                </div>
+              </Card>
+            </Section>
+            <Section title="Permissions by service">
               <AgentPermissions
                 agentId={id}
                 permissions={permissions}
@@ -266,6 +282,7 @@ async function Allowed({
                   )?.id
                 }
                 chosen={tool}
+                api={api}
               />
             </Section>
             <Section
@@ -294,6 +311,7 @@ async function Allowed({
               items={[
                 { label: "Status", value: status },
                 placeRow(returnsTo),
+                { label: "Signed in", value: dayOf(agent.approvedAt) },
                 {
                   label: "Allowed",
                   value: allowedAt ? dayOf(allowedAt) : "Never",
@@ -301,6 +319,21 @@ async function Allowed({
                 {
                   label: "Last used",
                   value: lastSeenAt ? ago(lastSeenAt) : "Never",
+                },
+                {
+                  label: "Permissions last changed by",
+                  value: lastChange ? (
+                    <span>
+                      {lastChange.actor ? (
+                        <Name text={lastChange.actor} />
+                      ) : (
+                        "You"
+                      )}{" "}
+                      · {ago(lastChange.createdAt)}
+                    </span>
+                  ) : (
+                    "No recorded change"
+                  ),
                 },
               ]}
             />
@@ -316,6 +349,15 @@ async function Allowed({
             />
           </TitledCard>
           <Tools agent={agent} />
+          <RecentAccess userId={userId} agentId={id} />
+          <TitledCard title="Disconnect">
+            <form action={disconnect}>
+              <input type="hidden" name="id" value={id} />
+              <SubmitButton variant="danger" working="Disconnecting…">
+                Disconnect
+              </SubmitButton>
+            </form>
+          </TitledCard>
         </>
       }
     />

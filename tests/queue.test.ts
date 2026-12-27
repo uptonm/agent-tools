@@ -1150,6 +1150,26 @@ test("one yes starts the plan: two at once, in Linear's order, each with the ver
   expect(stateOf(urgent)).toBe("completed");
 });
 
+test("a sign-in pause lets a worker report and the queue start the next task", async () => {
+  const [first, second] = [issue("Fix the gate"), issue("Paint the fence")];
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(first);
+  const { call, agentId } = await unnamed();
+  await app.setSignInPause(OWNER, true);
+
+  expect(await app.findAgent(OWNER, agentId)).toMatchObject({
+    isPaused: true,
+    isSignInPaused: true,
+  });
+  expect((await runOf(first)).state).toBe("works");
+  expect(errorOf(await call(LIST, {}))).toBe("not_allowed");
+  ok(await call(REPORT, { run: run.id, is: "done", words: "Done." }));
+  expect((await runOf(first)).state).toBe("done");
+  expect((await runOf(second)).state).toBe("works");
+  expect(await app.readPause(OWNER)).toBeUndefined();
+});
+
 test("a text that changes while the plan waits: the press doesn't count, and the owner sees the new one", async () => {
   const gate = issue("Fix the gate");
   const id = await app.askToStart(OWNER, OWNERS, launch.id);

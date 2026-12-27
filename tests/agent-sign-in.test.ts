@@ -514,7 +514,7 @@ test("one press pauses every agent, and what they asked for outlasts it", async 
   const request = await agent.askFor(title);
   const approve = await approvalOf(request);
 
-  await owner().submit("/agents", ">Pause all agents<");
+  await owner().submit("/agents", ">Pause agents and queue<");
   for (const each of [agent, other]) {
     const { isError, text } = await each.call("linear_list_teams");
     expect({ isError, text }).toEqual({
@@ -523,8 +523,8 @@ test("one press pauses every agent, and what they asked for outlasts it", async 
     });
   }
   const agents = await readPage("/agents");
-  expect(agents).toContain(">All agents are paused</h2>");
-  expect(agents).not.toContain(">Pause all agents<");
+  expect(agents).toContain(">Agents and queue are paused</h2>");
+  expect(agents).not.toContain(">Pause agents and queue<");
   expect(agents).not.toContain(">Go to Agents<");
   for (const path of ["/activity", await agentPage(other.clientId)]) {
     expect(await readPage(path)).toContain(">Go to Agents<");
@@ -537,7 +537,7 @@ test("one press pauses every agent, and what they asked for outlasts it", async 
   expect(page).toContain(">Deny<");
   expect(page).not.toContain(">Approve<");
 
-  await owner().submit("/agents", ">Resume all agents<");
+  await owner().submit("/agents", ">Resume agents and queue<");
   expect((await other.call("linear_list_teams")).isError).toBe(false);
   expect(await agent.countIssues(title)).toBe(0);
   await approve();
@@ -575,11 +575,11 @@ test("the owner can pause one agent, and resume all leaves it paused", async () 
   expect(approval).toContain(">Deny<");
   expect(approval).not.toContain(">Approve<");
 
-  await owner().submit("/agents", ">Pause all agents<");
+  await owner().submit("/agents", ">Pause agents and queue<");
   const list = await readPage("/agents");
   expect(list).toContain("Individually paused");
   expect(list).toContain("Paused with all agents");
-  await owner().submit("/agents", ">Resume all agents<");
+  await owner().submit("/agents", ">Resume agents and queue<");
   expect((await akira.call("linear_list_teams")).isError).toBe(false);
   expect((await claude.call("linear_list_teams")).isError).toBe(true);
 
@@ -601,8 +601,8 @@ test("a new preset is there for the next agent", async () => {
       "tool:linear_list_teams": "allow",
     });
   const { response } = await create();
-  expect(response.headers.get("location")).toBe("/agents");
-  const list = await readPage("/agents");
+  expect(response.headers.get("location")).toBe("/agents/connect");
+  const list = await readPage("/agents/connect");
   expect(list).toContain("Reads and takes notes");
   // Both columns are off, and that isn't all.
   expect(list).toContain(
@@ -620,6 +620,40 @@ test("a new preset is there for the next agent", async () => {
   );
 });
 
+test("resuming sign-ins preserves individual and combined pauses and saved permissions", async () => {
+  const first = await signInToAsk();
+  const second = await signInAndAllow({ name: "Claude desktop" });
+  const { id } = await agentRow(second.clientId);
+  const saved = await linearOf(first.clientId);
+  await owner().submit("/agents", [`value="${id}"`, ">Pause agent<"]);
+
+  const request = await first.askFor("Queued before the sign-in pause");
+  const approve = await approvalOf(request);
+  await owner().submit("/agents", ">Pause all sign-ins<");
+  expect(await readPage("/agents")).toContain(
+    "Queue workers keep running and can pick up new work.",
+  );
+  expect((await first.call("linear_list_teams")).isError).toBe(true);
+  await approve();
+  expect(await readPage(`/approvals/${request}`)).toContain(
+    "all agent sign-ins are paused",
+  );
+
+  await owner().submit("/agents", ">Pause agents and queue<");
+  await owner().submit("/agents", ">Resume all sign-ins<");
+  expect(await readPage("/agents")).toContain("Combined pause is on");
+  expect((await first.call("linear_list_teams")).isError).toBe(true);
+
+  await owner().submit("/agents", ">Resume agents and queue<");
+  expect((await first.call("linear_list_teams")).isError).toBe(false);
+  expect((await second.call("linear_list_teams")).text).toContain(
+    "The owner paused you",
+  );
+  expect(await linearOf(first.clientId)).toEqual(saved);
+  await approve();
+  expect(await first.countIssues("Queued before the sign-in pause")).toBe(1);
+});
+
 test("a name can't hide a part of itself, and its address is next to it", async () => {
   const agent = createAgent(stack, { name: "Approved by you \u202e<b>" });
   await agent.signIn();
@@ -631,7 +665,9 @@ test("a name can't hide a part of itself, and its address is next to it", async 
   expect(page).toContain(
     '<span class="own-address whole" dir="ltr">https://agent.meta.ai</span>',
   );
-  expect(await readPage("/agents")).toContain(name);
+  expect(await readPage("/agents")).toContain(
+    "Approved by you <mark>[1 hidden character: U+202E]</mark>&lt;b&gt;",
+  );
 });
 
 /** What Linear's two columns are on. */
@@ -812,18 +848,19 @@ test("the owner sees why an agent couldn't connect", async () => {
     error_description: `This sign-in is for no server in particular. Sign in again, and send resource=${MCP_ADDRESS} with it.`,
   });
   const page = await readPage("/agents");
-  expect(page).toContain("Couldn't connect");
+  expect(page).toContain("Sign-in failed");
   expect(page).toContain("[1 hidden character: U+202E]</mark>&lt;b&gt;<");
   expect(page).toContain(
     ">https://agent.meta.ai, http://localhost:8787, cursor://mcp<",
   );
-  expect(page).toContain("doesn't say which server it's for");
-  expect(page).toContain(">client_vague<");
+  const failed = await readPage("/agents/failed?client=client_vague");
+  expect(failed).toContain("doesn't say which server it's for");
+  expect(failed).toContain(">client_vague<");
 
   // Once it gets in, there's nothing left to explain.
   const audience = MCP_ADDRESS;
   await ask("/api/mcp", issueToken("client_vague", OWNER, { audience }));
-  expect(await readPage("/agents")).not.toContain("doesn't say which server");
+  expect(await readPage("/agents")).not.toContain("Sign-in failed");
 });
 
 test.each(["jwt", "opaque"] as const)(

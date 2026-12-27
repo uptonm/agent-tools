@@ -1,62 +1,62 @@
 import {
-  Avatar,
   Button,
   Card,
-  CopyField,
-  DescriptionList,
-  ExternalLinkButton,
-  GroupedList,
-  InlineCode,
+  Icon,
+  InlineAlert,
   ListRow,
-  StatusIndicator,
   TextLink,
 } from "@agent-tools/design-kit";
+import { loadApi } from "../../../access/api-catalog";
 import { requireOwner } from "../../../auth/clerk";
-import { mcpAddress } from "../../../auth/mcp-address";
-import { listAgents, listRefusals } from "../../../db/agents";
-import { readPause } from "../../../db/pause";
-import { listPresets } from "../../../db/presets";
-import { Page, Stack } from "../../../design/page";
+import { isCliClient, listAgents, listRefusals } from "../../../db/agents";
+import { readPause, readSignInPause } from "../../../db/pause";
+import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { SubmitButton } from "../../../design/submit-button";
-import { TitledCard } from "../../../design/titled-card";
-import { ago } from "../../../server/time";
-import { placeRow } from "../../agent-place";
-import { Address, Name } from "../../untrusted";
+import { ago, agoAfter } from "../../../server/time";
+import { Name } from "../../untrusted";
 import { listEntries } from "../connectors/entries";
-import { disconnect, pause, setPause } from "./actions";
-import { addToClaude } from "./add-to-claude";
-import styles from "./page.module.css";
+import { countApiAccess } from "./access-api";
+import { AccessOverview } from "./access-summary";
+import { disconnect, pause, pauseSignIns } from "./actions";
+import { Connect } from "./connect";
+import { Identity, IdentityMark } from "./identity";
+import { AgentState, IndividualPause } from "./pause-controls";
 import { Paused } from "./paused";
 import { type Agent, isIn, isWaiting, itemsOf } from "./permissions";
-import { PresetList } from "./presets/preset-list";
+import { RecentAccess } from "./recent-access";
 import { ReturnsTo } from "./returns-to";
-import { Section, Sections } from "./sections";
-
-type Refusal = Awaited<ReturnType<typeof listRefusals>>[number];
+import styles from "./roster.module.css";
 
 export const metadata = { title: "Agents" };
 
 export default async function Agents() {
   const userId = await requireOwner();
-  const [agents, refusals, presets, entries, pausedSince] = await Promise.all([
-    listAgents(userId),
-    listRefusals(userId),
-    listPresets(userId),
-    listEntries(userId),
-    readPause(userId),
-  ]);
-  const isPaused = pausedSince !== undefined;
+  const [agents, refusals, entries, combinedSince, signInsSince] =
+    await Promise.all([
+      listAgents(userId),
+      listRefusals(userId),
+      listEntries(userId),
+      readPause(userId),
+      readSignInPause(userId),
+    ]);
+  const allPaused = !!combinedSince || !!signInsSince;
   const waiting = agents.filter(isWaiting);
   const allowed = agents.filter(isIn);
-  const groups = [
-    { title: "Allowed", members: allowed },
-    {
-      title: "Disconnected",
-      members: agents.filter(({ disconnectedAt }) => disconnectedAt),
-    },
-  ].filter(({ members }) => members.length > 0);
-  /** Not the ones that got in later. */
+  const web = allowed.filter((agent) => !isCliClient(agent.clientId));
+  const cli = allowed.filter((agent) => isCliClient(agent.clientId));
+  const disconnected = agents.filter(({ disconnectedAt }) => disconnectedAt);
+  const paused = allPaused
+    ? allowed.length
+    : allowed.filter(({ pausedAt }) => pausedAt).length;
+  const items = itemsOf(entries);
+  const apis = (
+    await Promise.all(
+      entries
+        .filter(({ isConnected }) => isConnected)
+        .map(({ connector }) => loadApi(connector)?.catch(() => undefined)),
+    )
+  ).filter((api) => api !== undefined);
   const stillOut = refusals.filter(
     ({ clientId, lastTriedAt }) =>
       !agents.some(
@@ -68,233 +68,225 @@ export default async function Agents() {
   );
   return (
     <>
-      <PageHeader title="Agents">
-        {!isPaused && allowed.length > 0 && (
-          <form action={pause}>
-            <SubmitButton icon="pause" working="Pausing…">
-              Pause all agents
-            </SubmitButton>
-          </form>
-        )}
-      </PageHeader>
-      <Page>
-        <Sections>
-          {isPaused && <Paused userId={userId} since={pausedSince} />}
-          {waiting.length > 0 && (
-            <Section
-              title="Waiting for you"
-              count={waiting.length}
-              description={
-                isPaused
-                  ? "You can let it in now. It starts once you resume."
-                  : "Can't use anything until you allow it."
-              }
-            >
-              <Stack>
-                {waiting.map((agent) => (
-                  <Waiting key={agent.id} agent={agent} />
-                ))}
-              </Stack>
-            </Section>
+      <PageHeader title="Agents" isRepeated />
+      <Page isWide>
+        <div className={styles.page}>
+          <header className={styles.masthead}>
+            <div>
+              <h1 className="ls-h1">Agent access</h1>
+              <p>
+                {waiting.length > 0 && `${waiting.length} waiting · `}
+                {allowed.length - paused} active · {paused} paused
+              </p>
+            </div>
+            <div className={styles.actions}>
+              <form action={pauseSignIns}>
+                <input
+                  type="hidden"
+                  name="pause"
+                  value={signInsSince ? "resume" : "pause"}
+                />
+                <SubmitButton
+                  size="sm"
+                  icon={signInsSince ? "play" : "pause"}
+                  working={signInsSince ? "Resuming…" : "Pausing…"}
+                >
+                  {signInsSince ? "Resume all sign-ins" : "Pause all sign-ins"}
+                </SubmitButton>
+              </form>
+              <Button href="/agents/connect" size="sm" icon="plus">
+                Connect
+              </Button>
+            </div>
+          </header>
+          {signInsSince && (
+            <InlineAlert tone="warning" title="All agent sign-ins are paused">
+              {combinedSince
+                ? "The combined pause is also on. Resuming sign-ins here keeps agents and the queue held by that pause."
+                : "Queue workers keep running and can pick up new work. Resuming sign-ins keeps individual pauses and permissions."}
+            </InlineAlert>
           )}
-          {agents.length === 0 && <Connect isFirst />}
-          {groups.length > 0 && (
-            <div className={styles.lists}>
-              <GroupedList
-                groups={groups.map(({ title, members }) => ({
-                  title,
-                  count: members.length,
-                  children: members.map((agent) => (
-                    <Row key={agent.id} agent={agent} isPaused={isPaused} />
-                  )),
-                }))}
-              />
-              {allowed.length > 0 && (
-                <p className={styles.scope}>
-                  Pausing one agent leaves other agents, workers and scheduled
-                  runs going. A queue worker using that CLI sign-in can still
-                  use the tools it needs to finish and report its run. Manage
-                  machine sign-ins on{" "}
-                  <TextLink inline href="/machines">
-                    Machines
-                  </TextLink>
-                  .
-                </p>
+          <div className={styles.layout}>
+            <div className={styles.stack}>
+              {waiting.map((agent) => (
+                <Waiting key={agent.id} agent={agent} />
+              ))}
+              {web.length > 0 && (
+                <section className={styles.stack}>
+                  <header className={styles.sectionHead}>
+                    <h2>Signed-in agents</h2>
+                    <span>{web.length} allowed</span>
+                  </header>
+                  <div className={styles.cards}>
+                    {web.map((agent) => (
+                      <Card key={agent.id}>
+                        <article className={styles.profile}>
+                          <header>
+                            <TextLink href={`/agents/${agent.id}`}>
+                              <Identity agent={agent} />
+                            </TextLink>
+                            <AgentState agent={agent} allPaused={allPaused} />
+                          </header>
+                          <AccessOverview
+                            items={items.filter(
+                              (item) =>
+                                !item.machineOnly ||
+                                isCliClient(agent.clientId),
+                            )}
+                            api={Object.fromEntries(
+                              apis.map((api) => [
+                                api.toolbox.service,
+                                countApiAccess(api, agent.permissions),
+                              ]),
+                            )}
+                            permissions={agent.permissions}
+                            paused={allPaused || !!agent.pausedAt}
+                          />
+                          <footer>
+                            <span>
+                              Last used ·{" "}
+                              {agent.lastSeenAt
+                                ? ago(agent.lastSeenAt)
+                                : "Never"}
+                            </span>
+                            {!allPaused && <IndividualPause agent={agent} />}
+                          </footer>
+                        </article>
+                      </Card>
+                    ))}
+                  </div>
+                </section>
+              )}
+              {!agents.length && <Connect isFirst />}
+              {(disconnected.length > 0 || stillOut.length > 0) && (
+                <section className={styles.stack}>
+                  <h2>Other sign-ins</h2>
+                  <Card flush>
+                    {disconnected.map((agent) => (
+                      <ListRow
+                        key={agent.id}
+                        href={`/agents/${agent.id}`}
+                        title={<Name text={agent.name} isWhole />}
+                        subtitle={
+                          <ReturnsTo address={agent.returnsTo} isWhole />
+                        }
+                        lead={<IdentityMark origin={agent.returnsTo} />}
+                        trail={
+                          agent.disconnectedAt &&
+                          `Disconnected ${agoAfter(agent.disconnectedAt)}`
+                        }
+                      />
+                    ))}
+                    {stillOut.map((refusal) => (
+                      <ListRow
+                        key={refusal.clientId}
+                        href={`/agents/failed?${new URLSearchParams({ client: refusal.clientId })}`}
+                        title={<Name text={refusal.name} isWhole />}
+                        subtitle={
+                          <ReturnsTo address={refusal.returnsTo} isWhole />
+                        }
+                        lead={<IdentityMark origin={refusal.returnsTo} />}
+                        trail={`Sign-in failed · ${ago(refusal.lastTriedAt)}`}
+                      />
+                    ))}
+                  </Card>
+                </section>
+              )}
+              {cli.length > 0 && (
+                <section className={styles.stack}>
+                  <h2>Agents signed in from machines</h2>
+                  <Card flush>
+                    {cli.map((agent) => (
+                      <ListRow
+                        key={agent.id}
+                        href={`/agents/${agent.id}`}
+                        title={<Name text={agent.name} isWhole />}
+                        subtitle={
+                          <ReturnsTo address={agent.returnsTo} isWhole />
+                        }
+                        lead={<IdentityMark origin={agent.returnsTo} />}
+                        trail={
+                          <AgentState agent={agent} allPaused={allPaused} />
+                        }
+                      />
+                    ))}
+                  </Card>
+                </section>
               )}
             </div>
-          )}
-          {stillOut.length > 0 && (
-            <Section
-              title="Couldn't connect"
-              description="These were approved, and they still got nothing."
-            >
-              <Stack>
-                {stillOut.map((refusal) => (
-                  <Refused key={refusal.clientId} refusal={refusal} />
-                ))}
-              </Stack>
-            </Section>
-          )}
-          <PresetList presets={presets} items={itemsOf(entries)} />
-          {agents.length > 0 && <Connect />}
-        </Sections>
+            <aside className={styles.rail}>
+              <Card>
+                <section className={styles.queue}>
+                  <header className={styles.sectionHead}>
+                    <h2>
+                      <Icon name="laptop" size={16} /> Queue workers
+                    </h2>
+                    <span>Machine access</span>
+                  </header>
+                  <p>
+                    T3 workers run on signed-in machines. The queue can start
+                    work while only agent sign-ins are paused.
+                  </p>
+                  {combinedSince && (
+                    <InlineAlert tone="warning" title="Combined pause is on">
+                      New starts, worker replies, and merges are held. Already
+                      running workers can keep working.
+                    </InlineAlert>
+                  )}
+                  <div className={styles.actions}>
+                    <TextLink href="/machines">Machines</TextLink>
+                    <TextLink href="/tasks">Tasks</TextLink>
+                  </div>
+                  {!combinedSince && (
+                    <form action={pause}>
+                      <SubmitButton size="sm" icon="pause" working="Pausing…">
+                        Pause agents and queue
+                      </SubmitButton>
+                    </form>
+                  )}
+                </section>
+              </Card>
+              {combinedSince && (
+                <Paused userId={userId} since={combinedSince} />
+              )}
+              <RecentAccess userId={userId} />
+            </aside>
+          </div>
+        </div>
       </Page>
     </>
   );
 }
 
-/** One that signed in and may do nothing yet. The owner chooses on its own page. */
-const Waiting = ({
-  agent: { id, name, returnsTo, approvedAt },
-}: {
-  agent: Agent;
-}) => (
-  <Card>
-    <div className={styles.who}>
-      <Avatar name="Agent" bot size={32} />
-      <div>
-        <h3>
-          <Name text={name} />
-        </h3>
-        <ReturnsTo address={returnsTo} isWhole />
-      </div>
-      <span className="ls-time">{ago(approvedAt)}</span>
-    </div>
-    <div className={styles.buttons}>
-      <form action={disconnect}>
-        <input type="hidden" name="id" value={id} />
-        <SubmitButton size="lg" working="Keeping it out…">
-          Don't allow
-        </SubmitButton>
-      </form>
-      <Button size="lg" variant="primary" href={`/agents/${id}`}>
-        Choose settings
-      </Button>
-    </div>
-  </Card>
-);
-
-function Row({
-  agent: { id, name, returnsTo, lastSeenAt, disconnectedAt, pausedAt },
-  isPaused,
-}: {
-  agent: Agent;
-  isPaused: boolean;
-}) {
-  const lastUsed = lastSeenAt ? ago(lastSeenAt) : "Never used";
-  const paused = !disconnectedAt && (pausedAt !== null || isPaused);
-  const allPauseLabel = pausedAt
-    ? "Individually paused"
-    : "Paused with all agents";
-  return (
-    <div className={styles.agentRow}>
-      <ListRow
-        href={`/agents/${id}`}
-        lead={<Avatar name="Agent" bot size={32} />}
-        title={<Name text={name} isWhole />}
-        subtitle={<ReturnsTo address={returnsTo} isWhole />}
-        trail={
-          paused ? (
-            <StatusIndicator hollow>
-              {isPaused ? allPauseLabel : "Paused"}
-            </StatusIndicator>
-          ) : (
-            <span
-              className={
-                disconnectedAt ? "ls-time" : `ls-time ${styles.lastUsed}`
-              }
-            >
-              {disconnectedAt ? ago(disconnectedAt) : lastUsed}
-            </span>
-          )
-        }
-      />
-      {!isPaused && !disconnectedAt && (
-        <form action={setPause}>
-          <input type="hidden" name="id" value={id} />
-          <input
-            type="hidden"
-            name="pause"
-            value={pausedAt ? "resume" : "pause"}
-          />
-          <SubmitButton size="sm" working={pausedAt ? "Resuming…" : "Pausing…"}>
-            {pausedAt ? "Resume agent" : "Pause agent"}
-          </SubmitButton>
-        </form>
-      )}
-    </div>
-  );
-}
-
-/** How an agent gets here, in the order that it happens. */
-const Connect = ({ isFirst = false }: { isFirst?: boolean }) => (
-  <TitledCard title={isFirst ? "Connect your first agent" : "Connect an agent"}>
-    <div className={styles.connect}>
-      <p>
-        Muse, Claude, ChatGPT, or anything else that can use an MCP server. An
-        agent chooses its own name, so go by the address next to it: that's
-        where your approval went. One that signed in from a machine has no
-        address. What's next to it is what it says about itself.
-      </p>
-      <ol>
-        <li>
-          <b>Give it this address</b>
-          <p>For Claude, one button does it. Claude shows you what it adds.</p>
-          <div className={styles.add}>
-            <ExternalLinkButton href={addToClaude()}>
-              Add to Claude
-            </ExternalLinkButton>
-          </div>
-          <p>For all others, copy it.</p>
-          <CopyField label="Address" value={mcpAddress()} />
-        </li>
-        <li>
-          <b>Sign in and approve it</b>
-          <p>A page for that opens. It only says who the agent is.</p>
-        </li>
-        <li>
-          <b>Come back here</b>
-          <p>
-            It waits here and can do nothing yet. Pick a preset, change what you
-            like, and press Allow.
-          </p>
-        </li>
-      </ol>
-    </div>
-  </TitledCard>
-);
-
-function Refused({
-  refusal: { name, returnsTo, clientId, issuedFor, lastTriedAt },
-}: {
-  refusal: Refusal;
-}) {
+function Waiting({ agent }: { agent: Agent }) {
   return (
     <Card>
-      <DescriptionList
-        labelWidth={88}
-        items={[
-          { label: "Name", value: <Name text={name} /> },
-          placeRow(returnsTo),
-          { label: "Client ID", value: <Address text={clientId} isWhole /> },
-          { label: "Tried", value: ago(lastTriedAt) },
-          {
-            label: "Why",
-            value: issuedFor ? (
-              <span>
-                Its sign-in is for another server:{" "}
-                <Address text={issuedFor} isWhole />
-              </span>
-            ) : (
-              <span>
-                Its sign-in doesn't say which server it's for. The agent has to
-                send this server's address as <InlineCode>resource</InlineCode>{" "}
-                when it signs in.
-              </span>
-            ),
-          },
-        ]}
-      />
+      <section className={styles.decision}>
+        <header className={styles.sectionHead}>
+          <h2>
+            <Icon name="inbox" size={16} /> Waiting for your decision
+          </h2>
+          <span>Signed in {agoAfter(agent.approvedAt)}</span>
+        </header>
+        <div className={styles.decisionBody}>
+          <Identity agent={agent} />
+          <div className={styles.actions}>
+            <Button size="sm" variant="primary" href={`/agents/${agent.id}`}>
+              Choose settings
+            </Button>
+            <form action={disconnect}>
+              <input type="hidden" name="id" value={agent.id} />
+              <SubmitButton size="sm" variant="ghost" working="Declining…">
+                Decline
+              </SubmitButton>
+            </form>
+          </div>
+        </div>
+        <p>
+          This sign-in has all tools Off. Allowing it applies the settings you
+          choose to this sign-in only.
+        </p>
+      </section>
     </Card>
   );
 }

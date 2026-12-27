@@ -1,4 +1,6 @@
+import { isDeepStrictEqual } from "node:util";
 import { type Tool, ToolError } from "@agent-tools/internal";
+import { and, eq } from "drizzle-orm";
 import { mayCall } from "../access/may-call";
 import {
   change,
@@ -6,6 +8,7 @@ import {
   type Permissions,
 } from "../access/permissions";
 import type { Toolbox } from "../toolboxes";
+import { recordAgentAccess } from "./agent-access";
 import {
   holdPermissions,
   replacePermissions,
@@ -13,6 +16,7 @@ import {
 } from "./agents";
 import { type SavedRequest, startRequest } from "./approvals";
 import { db } from "./client";
+import { approvalAnswers } from "./schema/approval-answers";
 
 interface Found {
   readonly toolbox: Toolbox;
@@ -85,6 +89,25 @@ export async function startAndAlwaysAllow(
         setting: "allow",
         ...(fromApi && { since: fromApi.since }),
       });
+      if (!isDeepStrictEqual(now, next)) {
+        const [actor] = delegatedActivityId
+          ? await transaction
+              .select({ id: approvalAnswers.agentId })
+              .from(approvalAnswers)
+              .where(
+                and(
+                  eq(approvalAnswers.userId, request.userId),
+                  eq(approvalAnswers.activityId, delegatedActivityId),
+                ),
+              )
+          : [];
+        await recordAgentAccess(transaction, {
+          userId: request.userId,
+          agentId: request.agentId,
+          kind: "permissions",
+          actorAgentId: actor?.id,
+        });
+      }
       return replacePermissions(transaction, request.agentId, next);
     },
     delegatedActivityId,

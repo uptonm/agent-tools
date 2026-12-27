@@ -120,6 +120,7 @@ export interface Wanted {
   tool?: string | undefined;
   from?: Date | undefined;
   through?: Date | undefined;
+  limit?: number;
 }
 
 /** The last 100 calls that are wanted. */
@@ -136,6 +137,7 @@ export function listCalls(
     tool,
     from,
     through,
+    limit = 100,
   }: Wanted = {},
 ) {
   return db()
@@ -208,7 +210,7 @@ export function listCalls(
       ),
     )
     .orderBy(desc(activity.createdAt), desc(activity.id))
-    .limit(100);
+    .limit(limit);
 }
 
 /** The changes that agents began and that have no end yet. One that can't be running any more is left out. */

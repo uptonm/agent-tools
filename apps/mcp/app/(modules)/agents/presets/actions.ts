@@ -21,7 +21,7 @@ const readId = (form: FormData) => z.uuid().parse(form.get("id"));
 
 function goBack(): never {
   revalidatePath("/agents", "layout");
-  redirect("/agents");
+  redirect("/agents/connect");
 }
 
 /** Saves a new one, or an ID's changes. Returns what's wrong, and otherwise goes back to the list. */

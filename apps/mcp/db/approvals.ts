@@ -32,7 +32,7 @@ import { settings } from "../server/settings";
 import { db } from "./client";
 import { hasRunWaitingFor } from "./queue";
 import { activity } from "./schema/activity";
-import { agents, pauses } from "./schema/agents";
+import { agents, pauses, signInPauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
 import { runs } from "./schema/queue";
 
@@ -511,7 +511,7 @@ export async function findAsked(
       changedAt: Date;
       hasResult: boolean;
       unscopedSpec: boolean;
-      individuallyPaused: boolean;
+      signInPaused: boolean;
     }
   | undefined
 > {
@@ -524,6 +524,7 @@ export async function findAsked(
       status,
       workerRunId,
       pausedAt: agents.pausedAt,
+      signInsPausedSince: signInPauses.since,
       delegatedActivityId: approvals.delegatedActivityId,
       changedAt: approvals.changedAt,
       hasResult: sql<boolean>`${approvals.encryptedResult} is not null`,
@@ -533,6 +534,7 @@ export async function findAsked(
     })
     .from(approvals)
     .innerJoin(agents, eq(agents.id, approvals.agentId))
+    .leftJoin(signInPauses, eq(signInPauses.userId, approvals.userId))
     .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
   if (!row) return undefined;
   const run = row.workerRunId ?? savedWorkerRun(row);
@@ -552,7 +554,7 @@ export async function findAsked(
     changedAt: row.changedAt,
     hasResult: row.hasResult,
     unscopedSpec: !run && WORKER_SPEC_TOOLS.includes(row.tool),
-    individuallyPaused: row.pausedAt !== null,
+    signInPaused: row.pausedAt !== null || row.signInsPausedSince !== null,
   };
 }
 
@@ -691,13 +693,24 @@ export const startRequest = (
       sql`${approvals.workerRunId} is not distinct from ${workerRunId ?? null}::uuid`,
       notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
       or(
-        notExists(
-          db()
-            .select({ id: agents.id })
-            .from(agents)
-            .where(
-              and(eq(agents.id, approvals.agentId), isNotNull(agents.pausedAt)),
-            ),
+        and(
+          notExists(
+            db()
+              .select()
+              .from(signInPauses)
+              .where(eq(signInPauses.userId, userId)),
+          ),
+          notExists(
+            db()
+              .select({ id: agents.id })
+              .from(agents)
+              .where(
+                and(
+                  eq(agents.id, approvals.agentId),
+                  isNotNull(agents.pausedAt),
+                ),
+              ),
+          ),
         ),
         liveWorkerRun(userId, approvals.agentId, approvals.workerRunId),
       ),
