@@ -155,11 +155,13 @@ export function AccessOverview({
   permissions,
   paused,
   api = {},
+  showBreakdown = false,
 }: {
   items: readonly PermissionItem[];
   permissions: Permissions;
   paused: boolean;
   api?: Partial<Record<PartId, Access>>;
+  showBreakdown?: boolean;
 }) {
   const services = items
     .filter((item) => item.isAvailable !== false)
@@ -183,7 +185,7 @@ export function AccessOverview({
     <>
       {paused && <p className={styles.saved}>Saved access when resumed</p>}
       <Posture counts={totals} compact />
-      <details className={styles.breakdown}>
+      <details className={styles.breakdown} open={showBreakdown}>
         <summary>
           Access breakdown
           {totals.allow > 0 && allowed

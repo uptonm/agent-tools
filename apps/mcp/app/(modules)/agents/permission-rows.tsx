@@ -261,6 +261,7 @@ export function PermissionRow({
       ))}
     </div>
   );
+  const visibleCount = (roster?.results ?? tools).length;
   const arrow = {
     className: `ls-reset ${styles.arrow}`,
     "aria-expanded": isOpen,
@@ -271,7 +272,7 @@ export function PermissionRow({
         .join(" ") || undefined,
     "aria-label": item.apiUnavailable
       ? `The available tools of ${label}`
-      : `The ${tools.length} ${tools.length === 1 ? "tool" : "tools"} of ${label}`,
+      : `The ${visibleCount} ${visibleCount === 1 ? "tool" : "tools"} of ${label}`,
     children: (
       <Icon name={roster ? "chevron-right" : "chevron-down"} size={16} />
     ),
@@ -279,7 +280,14 @@ export function PermissionRow({
   return (
     <div className={isOpen ? styles.open : undefined} data-permission-part={id}>
       <div className={`${styles.line} ${roster ? styles.rosterLine : ""}`}>
-        {lead ?? <ServiceTile service={service} icon={icon} size={24} />}
+        {lead ?? (
+          <ServiceTile
+            service={service}
+            icon={icon}
+            part={roster?.hasGlobalSearch ? id : undefined}
+            size={24}
+          />
+        )}
         <div className={styles.about}>
           <div className={styles.name}>
             <span id={title ? `${listId}-agent` : undefined}>
@@ -287,6 +295,12 @@ export function PermissionRow({
             </span>
             {!roster && whyNew && <Badge tone="info">New</Badge>}
           </div>
+          {roster?.hasGlobalSearch && (
+            <span aria-hidden="true" className={styles.note}>
+              {visibleCount.toLocaleString("en")}{" "}
+              {visibleCount === 1 ? "tool" : "tools"}
+            </span>
+          )}
           {!roster && newTools.length > 0 && (
             <Badge tone="warning">{newTools.length} new, off</Badge>
           )}

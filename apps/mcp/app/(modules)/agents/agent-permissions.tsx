@@ -112,7 +112,7 @@ export function SavedPermissionRow({
         hasGlobalSearch: Boolean(toggle),
       }}
       startsOpen={startsOpen}
-      hrefToOpen={`?open=${encodeURIComponent(ref)}`}
+      hrefToOpen={`?open=${encodeURIComponent(open ? "" : ref)}`}
     />
   );
 }
@@ -162,14 +162,15 @@ export function AgentPermissions({
     },
     new URLSearchParams({ q: query }).toString(),
   );
-  const [folds, setFolds] = useState<{ query: string; ids: Set<PartId> }>();
-  const key = JSON.stringify(search.chips);
-  const toggled = folds?.query === key ? folds.ids : new Set<PartId>();
+  const [searchSelection, setSearchSelection] = useState<{
+    query: string;
+    id: PartId | undefined;
+  }>();
   const searching = search.active;
   const onlyServices =
     searching && search.chips.every(({ field }) => field === "service");
   // A column or permission filter alone can match the whole catalog. Keep
-  // those services folded until selected, but reveal specific search hits.
+  // those services folded until selected, but reveal the first specific hit.
   const revealMatches =
     search.words.length > 0 ||
     search.chips.some(
@@ -194,6 +195,14 @@ export function AgentPermissions({
       total += found.length;
     }
   }
+  const searchKey = JSON.stringify(search.chips);
+  const currentService = !searching
+    ? selected
+    : searchSelection?.query === searchKey
+      ? searchSelection.id
+      : revealMatches
+        ? matches.keys().next().value?.id
+        : undefined;
 
   return (
     <>
@@ -213,19 +222,12 @@ export function AgentPermissions({
             <SavedPermissionRow
               key={item.id}
               {...{ agentId, item, permissions, chosen }}
-              open={
-                searching
-                  ? revealMatches !== toggled.has(item.id)
-                  : selected === item.id
-              }
+              open={currentService === item.id}
               toggle={() => {
-                if (!searching) {
-                  setSelected(selected === item.id ? undefined : item.id);
-                  return;
-                }
-                const next = new Set(toggled);
-                if (!next.delete(item.id)) next.add(item.id);
-                setFolds({ query: key, ids: next });
+                const next = currentService === item.id ? undefined : item.id;
+                if (searching)
+                  setSearchSelection({ query: searchKey, id: next });
+                else setSelected(next);
               }}
               results={onlyServices ? undefined : matches.get(item)}
             />

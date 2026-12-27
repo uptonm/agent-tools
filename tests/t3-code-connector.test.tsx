@@ -532,7 +532,7 @@ test("T3 Code API tools are Off until the owner turns them on", async () => {
       searchParams: Promise.resolve({ open: "t3-code" }),
     }),
   );
-  expect(text).toMatch(/\|T3 Code\|1 Allow, 0 Ask, [1-9]\d* Off\|/);
+  expect(text).toMatch(/\|T3 Code\|\d+ tools\|1 Allow, 0 Ask, [1-9]\d* Off\|/);
   expect(text).toContain("T3 Code has one sign-in");
   expect(text).toContain("|Read environment|Custom|Reset|");
 });

@@ -25,7 +25,7 @@ import { AgentPlace } from "../../../agent-place";
 import { Name } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
 import { SearchShortcut } from "../../guided-search";
-import { AccessOverview } from "../access-summary";
+import { AccessOverview, accessFor } from "../access-summary";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
 import { SaveAsPreset, StartOver } from "../agent-presets";
@@ -238,6 +238,18 @@ async function Allowed({
       Number(other.isAvailable === true) - Number(one.isAvailable === true),
   );
   const incomplete = first.some((item) => item.apiUnavailable);
+  const forSignIn = first.filter(
+    (item) => !item.machineOnly || isCliClient(agent.clientId),
+  );
+  const selected = tool
+    ? first.find((item) => item.tools.some(({ name }) => name === tool))
+    : open !== undefined
+      ? first.find((item) => item.id === open)
+      : forSignIn.find((item) => {
+          if (!item.isAvailable) return false;
+          const { posture } = accessFor(item, permissions);
+          return posture.allow > 0 || posture.ask > 0;
+        });
   const signedIn = dayOf(agent.approvedAt);
   const allowed = allowedAt && dayOf(allowedAt);
   return (
@@ -350,11 +362,10 @@ async function Allowed({
           <TitledCard title="Effective access">
             <div className={styles.access}>
               <AccessOverview
-                items={first.filter(
-                  (item) => !item.machineOnly || isCliClient(agent.clientId),
-                )}
+                items={forSignIn}
                 permissions={permissions}
                 paused={isPaused}
+                showBreakdown
               />
               {incomplete && (
                 <p className="ls-help">
@@ -371,16 +382,11 @@ async function Allowed({
           </TitledCard>
           <Section title="Permissions by service">
             <AgentPermissions
+              key={JSON.stringify([id, open, tool])}
               agentId={id}
               permissions={permissions}
               items={first}
-              open={
-                first.find(
-                  (item) =>
-                    item.id === open ||
-                    item.tools.some(({ name }) => name === tool),
-                )?.id
-              }
+              open={selected?.id}
               chosen={tool}
               query={typeof q === "string" ? q : undefined}
             />
