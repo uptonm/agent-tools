@@ -37,15 +37,20 @@ export async function switchTo(id: string, isOn: boolean): Promise<void> {
 }
 
 /** What became of the owner's test, in words. */
-export async function test(): Promise<string> {
-  const { sent, failed } = await sendTest(await requireOwner());
-  if (failed > 0) showChange();
+export async function test() {
+  const userId = await requireOwner();
+  requireKeys();
+  const { sent, failed, deliveries } = await sendTest(userId);
+  showChange();
   const many = (count: number) =>
     `${count} ${count === 1 ? "device" : "devices"}`;
-  if (failed === 0) return `Sent to ${many(sent)}.`;
-  return sent === 0
-    ? `It didn't get to ${many(failed)}. Turn notifications off and on again there.`
-    : `Sent to ${many(sent)}. It didn't get to ${many(failed)}.`;
+  const summary =
+    failed === 0
+      ? `Sent to ${many(sent)}.`
+      : sent === 0
+        ? `It didn't get to ${many(failed)}. Turn notifications off and on again there.`
+        : `Sent to ${many(sent)}. It didn't get to ${many(failed)}.`;
+  return { summary, deliveries };
 }
 
 /**

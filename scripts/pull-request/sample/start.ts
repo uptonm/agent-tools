@@ -30,6 +30,7 @@ import {
   CODER,
   callAs,
   fillWithData,
+  notificationHistory,
   samplePlanLimits,
   sampleUsageHistory,
 } from "./data";
@@ -325,6 +326,9 @@ export async function startSample(repo: string) {
         addTasks({ repo, database, clients, stack, unfit }),
       );
       await attempt("Adding connection history", () => connectionHistory());
+      await attempt("Adding notification history", () =>
+        notificationHistory({ repo, database, clients, stack, unfit }),
+      );
     },
     async "connectors need attention"() {
       await attempt("Adding requests for local tools", addHomeRequests);

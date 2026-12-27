@@ -240,6 +240,9 @@ async function releaseHandoff(
     );
     if (task)
       notify(run.userId, async () => ({
+        reason: "question",
+        context: task,
+        from: "Tasks",
         title: `Task: ${task}`,
         text: "Its old worker couldn't be stopped.",
         path: TASKS,
@@ -340,6 +343,9 @@ async function send(
       (await changeRun(run, ["waits"], { toldAt: now }, { toldAt: null }))
     ) {
       notify(userId, async () => ({
+        reason: "question",
+        context: run.task,
+        from: "Tasks",
         title: `Task: ${run.task}`,
         text: "Its worker couldn't start.",
         path: TASKS,
@@ -563,6 +569,9 @@ async function lookAtRequest(run: Run, request: string, now: Date) {
       );
       if (restored && tell) {
         notify(userId, async () => ({
+          reason: "question",
+          context: run.task,
+          from: "Tasks",
           title: `Task: ${run.task}`,
           text: "Its worker couldn't be told the approval outcome.",
           path: TASKS,
@@ -908,6 +917,8 @@ async function fill(
   if (!hasMore) await letGo(userId, projects, { issues, open, paused }, now);
   if (!tells) return;
   notify(userId, async () => ({
+    reason: "question",
+    from: "Tasks",
     title: "Tasks",
     text: "The queue runs low.",
     path: TASKS,

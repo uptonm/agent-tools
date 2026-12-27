@@ -120,6 +120,7 @@ export interface Device {
   readonly name: string;
   readonly isOn: boolean;
   readonly lastAt: Date | undefined;
+  readonly hasEnded: boolean;
   /** Since when notifications don't get there. Undefined when they do, as far as anyone knows. */
   readonly failsSince: Date | undefined;
 }
@@ -134,6 +135,7 @@ export async function listDevices(userId: string): Promise<Device[]> {
       isOn: devices.isOn,
       lastAt: devices.lastAt,
       failedSince: devices.failedSince,
+      hasEnded: sql<boolean>`${devices.encryptedSubscription} is null`,
       fails,
     })
     .from(devices)
@@ -149,15 +151,17 @@ export async function listDevices(userId: string): Promise<Device[]> {
 /** A device that a notification can go to. */
 export interface Target {
   readonly id: string;
+  readonly name: string;
   /** Throws when it can't be opened any more. */
   readonly subscription: () => Values;
 }
 
 const targetOf = (
   userId: string,
-  { id, sealed }: { id: string; sealed: string | null },
+  { id, name, sealed }: { id: string; name: string; sealed: string | null },
 ): Target => ({
   id,
+  name,
   subscription: () => openValues(labelOf(userId, id), sealed ?? ""),
 });
 
@@ -171,7 +175,11 @@ const reachable = (userId: string) =>
 /** Every device that is on, without counting anything. */
 export async function listTargets(userId: string): Promise<Target[]> {
   const rows = await db()
-    .select({ id: devices.id, sealed: devices.encryptedSubscription })
+    .select({
+      id: devices.id,
+      name: devices.name,
+      sealed: devices.encryptedSubscription,
+    })
     .from(devices)
     .where(reachable(userId));
   return rows.map((row) => targetOf(userId, row));
@@ -211,6 +219,7 @@ export async function countUnseen(
     .where(reachable(userId))
     .returning({
       id: devices.id,
+      name: devices.name,
       sealed: devices.encryptedSubscription,
       isLoud: sql<boolean>`coalesce(${devices[own]} = now(), false)`,
     });
