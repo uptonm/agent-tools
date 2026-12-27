@@ -106,7 +106,7 @@ const connectGithub = () =>
 
 beforeEach(async () => {
   await database.query(
-    "delete from connection_picks; delete from repo_looks; delete from repo_folders",
+    "delete from suggestions; delete from connection_picks; delete from repo_looks; delete from repo_folders",
   );
   await connectGithub();
   fake.repos.clear();
@@ -1076,6 +1076,167 @@ test("a publication grant opens one draft, review only readies that choice, and 
     expect(repo.textOf(BACKUPS)).toBe(FIRST);
   } finally {
     open.mockRestore();
+    ready.mockRestore();
+  }
+});
+
+/** Two real choices in the same question, with fake GitHub draft identities. */
+async function linkedChoice(agentId: string, number: number) {
+  const { specs } = await import("../apps/mcp/repo-texts/specs");
+  if (!repo.last) throw new Error("No fixture commit");
+  return specs.suggest(
+    { userId: OWNER, agentId },
+    `${repo.id}/${BACKUPS}`,
+    {
+      before: "The nightly copy is kept for **7 days**.",
+      after: `The nightly copy is kept for **${number} days**.`,
+      why: "Keep more copies",
+    },
+    {
+      repoId: repo.id,
+      path: BACKUPS,
+      number,
+      branch: `draft/${number}`,
+      baseSha: repo.last.sha,
+      headSha: "b".repeat(40),
+      url: `https://github.com/octo/basement/pull/${number}`,
+    },
+  );
+}
+
+async function decisionFor(choice: string) {
+  const { findSpecPull } = await import("../apps/mcp/db/spec-pulls");
+  const { findDecision } = await import("../apps/mcp/decisions/look");
+  const pull = await findSpecPull(OWNER, choice);
+  if (!pull) throw new Error("No bound draft");
+  const { rows } = await database.query(
+    "select id from decisions where user_id=$1 and kind='specs' and about=$2",
+    [OWNER, pull.requestId],
+  );
+  const decision = await findDecision(OWNER, rows[0].id);
+  if (!decision || decision.isUnreadable || !decision.seen)
+    throw new Error("No pending question");
+  return {
+    id: decision.id,
+    seen: decision.seen,
+    headSha: pull.headSha,
+    choice,
+  };
+}
+
+test("a push to an unrelated file invalidates a draft even though the paragraph still fits", async () => {
+  await begin();
+  const github = await import("../apps/mcp/repo-texts/proposal-github");
+  const { findSpecPull } = await import("../apps/mcp/db/spec-pulls");
+  const { findDecision } = await import("../apps/mcp/decisions/look");
+  const { answer } = await import("../apps/mcp/decisions/decide");
+  const draft = await linkedChoice(muse, 30);
+  const { id, seen } = await decisionFor(draft.id);
+  const ready = spyOn(github, "readyProposal").mockResolvedValue(undefined);
+  try {
+    repo.push({ "README.md": "Unrelated change" });
+    await later();
+    await listSpecs();
+    expect(repo.textOf(BACKUPS)).toBe(FIRST);
+    expect((await findDecision(OWNER, id, { onlyLooks: true }))?.status).toBe(
+      "gone",
+    );
+    expect(await answer(OWNER, id, seen, { answer: "yes" })).toBe("gone");
+    expect((await findSpecPull(OWNER, draft.id))?.status).toBe("outdated");
+    expect(ready).not.toHaveBeenCalled();
+  } finally {
+    ready.mockRestore();
+  }
+});
+
+test("a changed PR detected by GitHub on approval is final without background retries", async () => {
+  await begin();
+  const github = await import("../apps/mcp/repo-texts/proposal-github");
+  const { ProposalChanged } = await import(
+    "../apps/mcp/repo-texts/proposal-github-client"
+  );
+  const { findSpecPull } = await import("../apps/mcp/db/spec-pulls");
+  const { findDecision } = await import("../apps/mcp/decisions/look");
+  const { answer } = await import("../apps/mcp/decisions/decide");
+  const draft = await linkedChoice(muse, 31);
+  const { id, seen } = await decisionFor(draft.id);
+  const ready = spyOn(github, "readyProposal").mockRejectedValue(
+    new ProposalChanged(),
+  );
+  try {
+    expect(await answer(OWNER, id, seen, { answer: "yes" })).toBe("stuck");
+    expect(await findDecision(OWNER, id)).toMatchObject({
+      can: { tryAgain: false },
+    });
+    expect((await findSpecPull(OWNER, draft.id))?.status).toBe("outdated");
+    expect(ready).toHaveBeenCalledTimes(1);
+    expect(repo.textOf(BACKUPS)).toBe(FIRST);
+  } finally {
+    ready.mockRestore();
+  }
+});
+
+test("an alternative retains its review when moved and pending delivery never blocks a different batch", async () => {
+  await begin();
+  const github = await import("../apps/mcp/repo-texts/proposal-github");
+  const { answer } = await import("../apps/mcp/decisions/decide");
+  const { requestRevision, reviewServices } = await import(
+    "../apps/mcp/app/(modules)/specs/review-feedback"
+  );
+  const first = await linkedChoice(muse, 40);
+  const other = await linkedChoice(await addAgent(database, "Alternative"), 41);
+  const before = await decisionFor(other.id);
+  const drafts = [{ side: "RIGHT", start: 7, end: 7, body: "Why this many?" }];
+  let reviewId = 73;
+  const postProposalReview = mock(async () => {
+    const id = reviewId++;
+    return {
+      id,
+      url: `https://github.com/octo/basement/pull/41#pullrequestreview-${id}`,
+    };
+  });
+  const notifyAuthor = mock(async () => true).mockResolvedValueOnce(false);
+  const services = { ...reviewServices, postProposalReview, notifyAuthor };
+  const ready = spyOn(github, "readyProposal").mockResolvedValue(undefined);
+  try {
+    expect(
+      await requestRevision(OWNER, { ...before, drafts }, services),
+    ).toMatchObject({
+      reviewId: 73,
+      notified: false,
+    });
+    await answer(OWNER, before.id, before.seen, {
+      answer: "choice",
+      choice: first.id,
+    });
+    const current = await decisionFor(other.id);
+    expect(current.id).not.toBe(before.id);
+    expect(
+      await requestRevision(OWNER, { ...before, retry: 73 }, services),
+    ).toHaveProperty("problem");
+    const more = [{ side: "LEFT", start: 7, end: 7, body: "Check this too." }];
+    expect(
+      await requestRevision(OWNER, { ...current, drafts: more }, services),
+    ).toMatchObject({
+      reviewId: 74,
+      notified: true,
+      pending: { reviewId: 73 },
+    });
+    expect(
+      await requestRevision(OWNER, { ...current, retry: 73 }, services),
+    ).toMatchObject({
+      reviewId: 73,
+      notified: true,
+    });
+    expect(
+      await requestRevision(OWNER, { ...current, drafts }, services),
+    ).toMatchObject({
+      reviewId: 73,
+      notified: true,
+    });
+    expect(postProposalReview).toHaveBeenCalledTimes(2);
+    expect(notifyAuthor).toHaveBeenCalledTimes(3);
+  } finally {
     ready.mockRestore();
   }
 });

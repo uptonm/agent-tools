@@ -49,6 +49,8 @@ export interface NewSuggestion extends TextPlace {
 export interface OpenSuggestion extends NewSuggestion {
   /** Never fall back to a direct write if a bound draft can't be loaded. */
   readonly hasPull?: true;
+  /** Compare the pinned base without fetching every linked PR in the inbox. */
+  readonly pullBase?: string;
   readonly id: string;
   readonly request: string;
   readonly textDigest: string;
@@ -99,6 +101,7 @@ function sealChange(
   names: Names,
   { place, change }: Pick<NewSuggestion, "place" | "change">,
   hasPull = false,
+  pullBase?: string,
 ): string {
   const { before, after, section, why, base } = change;
   const sealed = sealValues(labelOf(names, hasPull ? DRAFT_CHANGE : "change"), {
@@ -108,6 +111,7 @@ function sealChange(
     section,
     why,
     ...(base !== undefined && { base }),
+    ...(hasPull && pullBase && { pullBase }),
   });
   return hasPull ? DRAFT_PREFIX + sealed : sealed;
 }
@@ -134,7 +138,10 @@ function openChange(row: Names, sealed: string) {
   return {
     place,
     change: { before, after, section, why, base: values.base },
-    ...((draft || values.hasPull === "yes") && { hasPull: true as const }),
+    ...((draft || values.hasPull === "yes") && {
+      hasPull: true as const,
+      pullBase: values.pullBase,
+    }),
   };
 }
 
@@ -342,7 +349,12 @@ export async function addSuggestion(
     ...names,
     request,
     digest,
-    encryptedChange: sealChange(names, suggestion, !!suggestion.pull),
+    encryptedChange: sealChange(
+      names,
+      suggestion,
+      !!suggestion.pull,
+      suggestion.pull?.baseSha,
+    ),
   });
   if (suggestion.pull) {
     await saveSpecPull(
@@ -393,7 +405,7 @@ export async function moveWaiting(
  * dropped it meanwhile.
  */
 export const noteSaving = (
-  chosen: Names & Pick<OpenSuggestion, "hasPull">,
+  chosen: Names & Pick<OpenSuggestion, "hasPull" | "pullBase">,
   next?: Pick<NewSuggestion, "place" | "change">,
 ): Promise<Date | undefined> =>
   db().transaction(async (transaction) => {
@@ -403,7 +415,12 @@ export const noteSaving = (
       .set({
         status: "saving",
         ...(next && {
-          encryptedChange: sealChange(chosen, next, chosen.hasPull),
+          encryptedChange: sealChange(
+            chosen,
+            next,
+            chosen.hasPull,
+            chosen.pullBase,
+          ),
         }),
         lookedAt: null,
         approvedAt: sql`coalesce(${suggestions.approvedAt}, now())`,

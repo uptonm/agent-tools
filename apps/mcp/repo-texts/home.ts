@@ -9,11 +9,13 @@ import {
   type Shelf,
 } from "../db/repo-texts";
 import { findSpecPull } from "../db/spec-pulls";
+import { NotAgain } from "../decisions/kind";
 import { note } from "../server/note";
 import type { Home } from "../suggestions/home";
 import { noteApproved } from "./approve";
 import { readPlace } from "./place";
 import { proposalState, readyProposal } from "./proposal-github";
+import { ProposalChanged } from "./proposal-github-client";
 import { catchUp, openFile, openRepo, saveInRepo } from "./save";
 import { commitTitle } from "./title";
 
@@ -148,12 +150,19 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
       if (pull) {
         const draft = await linkedPull(shelf, at, id, pull);
         if (draft.baseSha !== version) {
-          throw new ToolError(
-            "not_allowed",
+          throw new NotAgain(
             "The base of this draft changed. Review a fresh proposal.",
+            "ours",
           );
         }
-        await readyProposal(shelf, draft, text);
+        try {
+          await readyProposal(shelf, draft, text);
+        } catch (error) {
+          // A changed PR needs a new proposal. Leave network errors retryable.
+          if (error instanceof ProposalChanged)
+            throw new NotAgain(error.message, "ours");
+          throw error;
+        }
         return { link: draft.url };
       }
       const isSaved = await saveInRepo(shelf, at, {

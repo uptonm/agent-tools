@@ -380,8 +380,30 @@ export async function startSample(repo: string) {
     await clients.connectLinear(newBrowser());
   }
 
+  // Both lists are rendered together. The diff URLs change with each sample's commits.
+  const hasDiffs = existsSync(
+    join(repo, "apps/mcp/app/(modules)/specs/diffs/[id]/page.tsx"),
+  );
+  let links: Promise<string[]> | undefined;
+  async function specLinks() {
+    if (!hasDiffs) return;
+    links ??= newBrowser()
+      .open("/specs?view=changes")
+      .then(async (page) => {
+        const html = await page.text();
+        return Array.from(
+          html.matchAll(
+            /href="(\/specs\/(?:diffs\/[a-f0-9]{64}-)?[A-Za-z0-9_-]+)"/g,
+          ),
+          (match) => match[1] as string,
+        );
+      });
+    return links;
+  }
+
   return {
     app: stack.app,
+    specLinks,
     clock: CLOCK,
     cookies: stack.clerk.sessionCookies(OWNER),
     /** Where the site sends a browser that isn't signed in. */

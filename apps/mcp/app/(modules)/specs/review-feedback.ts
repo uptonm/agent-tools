@@ -91,7 +91,13 @@ const stale =
   "The proposal or revision changed. Your drafts are still here. Copy them before reopening the review.";
 export type FeedbackResult =
   | { problem: string }
-  | { url: string; reviewId: number; notified: boolean; worker: boolean };
+  | {
+      url: string;
+      reviewId: number;
+      notified: boolean;
+      worker: boolean;
+      pending?: { url: string; reviewId: number };
+    };
 
 /** Re-read the exact approval and choice on the server. No PR address,
  * recipient, repository or file name comes from the form. */
@@ -137,20 +143,25 @@ export async function requestRevision(
     )
       return { problem: stale };
     const version = decision.shown.version;
-    const pending = await services.findPendingSpecReview(userId, choice);
+    const pending = retry
+      ? await services.findPendingSpecReview(userId, choice)
+      : undefined;
     if (retry && (!pending || pending.reviewId !== retry))
       return { problem: "That review is no longer awaiting notification." };
-    const digest = createHash("sha256")
-      .update(JSON.stringify(drafts ?? []))
-      .digest("hex");
+    const digest =
+      pending?.digest ??
+      createHash("sha256")
+        .update(JSON.stringify(drafts ?? []))
+        .digest("hex");
     // Repeat submissions and uncertain network responses reconcile the same
-    // review, even from another tab. Editing a comment creates a new batch.
-    const batchId = createHash("sha256")
-      .update(JSON.stringify([id, choice, headSha, digest]))
-      .digest("hex");
-    if (pending && !retry && pending.batchId !== batchId)
-      return { problem: "Retry notification for the previous review first." };
-    const batch = pending ?? {
+    // review, even after a competing choice moves this one to a new decision.
+    // Only editing the comments creates a new batch for this revision.
+    const batchId =
+      pending?.batchId ??
+      createHash("sha256")
+        .update(JSON.stringify([choice, headSha, digest]))
+        .digest("hex");
+    const batch = {
       userId,
       requestId: decision.about,
       suggestionId: choice,
@@ -175,7 +186,16 @@ export async function requestRevision(
       },
       services.notifyAuthor,
     );
-    return { ...result, worker: Boolean(pull.runId) };
+    // An unavailable worker needn't block other batches. Offer older
+    // undelivered links one at a time after a successful retry.
+    const next = result.notified
+      ? await services.findPendingSpecReview(userId, choice)
+      : result;
+    return {
+      ...result,
+      worker: Boolean(pull.runId),
+      ...(next && { pending: { reviewId: next.reviewId, url: next.url } }),
+    };
   } catch {
     return {
       problem: retry

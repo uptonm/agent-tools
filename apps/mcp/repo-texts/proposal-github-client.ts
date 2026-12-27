@@ -72,11 +72,15 @@ const fileSchema = z.object({
 const title = "Propose a spec change";
 const body =
   "Agent Tools opened this as a draft for owner review. Opening a draft does not approve a change.";
-const changed = () =>
-  new ToolError(
-    "not_allowed",
-    "The spec or its pull request has changed. Refresh and review the latest version.",
-  );
+export class ProposalChanged extends ToolError {
+  constructor() {
+    super(
+      "not_allowed",
+      "The spec or its pull request has changed. Refresh and review the latest version.",
+    );
+  }
+}
+const changed = () => new ProposalChanged();
 const ready = `mutation Ready($id: ID!) {
   markPullRequestReadyForReview(input: {pullRequestId: $id}) {
     pullRequest { id isDraft headRefOid baseRefOid }

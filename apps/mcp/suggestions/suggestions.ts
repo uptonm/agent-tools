@@ -171,9 +171,19 @@ const requestOf = ({ userId, about }: Asked, kind: string): OneRequest => ({
   ...{ userId, kind, request: about },
 });
 
+// A linked draft belongs to one exact base, even when the paragraph still
+// matches. A legacy suggestion follows its paragraph as before.
+const atVersion = (one: OpenSuggestion, version: string) =>
+  !one.hasPull || one.pullBase === version;
+
 /** Of these, what still fits the text, where it goes, and the whole text with it. */
-const fitting = (reading: Reading, suggestions: readonly OpenSuggestion[]) =>
+const fitting = (
+  reading: Reading,
+  suggestions: readonly OpenSuggestion[],
+  version: string,
+) =>
   suggestions.flatMap((suggestion) => {
+    if (!atVersion(suggestion, version)) return [];
     const { change } = suggestion;
     const place = placeOf(reading, change);
     if (!place) return [];
@@ -292,7 +302,7 @@ export function suggestionsFor(home: Home) {
     await withdrawEmpty(await endUnreadable({ agentId }));
     const name = await readAgentName(userId, agentId);
     const pick: PickRequest = (waiting) =>
-      fitting(reading, waiting).find(
+      fitting(reading, waiting, current.version).find(
         (other) => other.place.start === spot.start,
       )?.suggestion.request;
     for (let left = TRIES; left > 0; left--) {
@@ -358,7 +368,10 @@ export function suggestionsFor(home: Home) {
       return;
     }
     const current = await home.read(own.userId, own.place);
-    if (!placeOf(readingOf(current.text), own.change)) {
+    if (
+      !atVersion(own, current.version) ||
+      !placeOf(readingOf(current.text), own.change)
+    ) {
       await withdrawEmpty(await endOutdated([own]));
     }
   }
@@ -416,7 +429,7 @@ export function suggestionsFor(home: Home) {
           const { text, version } = await home.read(userId, place);
           const reading = readingOf(text);
           const outdated = waiting.filter(
-            ({ change }) => !placeOf(reading, change),
+            (one) => !atVersion(one, version) || !placeOf(reading, one.change),
           );
           await withdrawEmpty(await endOutdated(outdated));
           for (const chosen of own) {
@@ -450,8 +463,8 @@ export function suggestionsFor(home: Home) {
       }
       const current = await home.read(asked.userId, first.place);
       const reading = readingOf(current.text);
-      const fits = fitting(reading, waiting).filter(({ after }) =>
-        canBeShown(reading, after),
+      const fits = fitting(reading, waiting, current.version).filter(
+        ({ after }) => canBeShown(reading, after),
       );
       if (onlyLooks) return fits.length > 0 ? { reading, fits } : undefined;
       const known = new Set(fits.map(({ suggestion }) => suggestion));
@@ -566,9 +579,9 @@ export function suggestionsFor(home: Home) {
     const [first] = answered;
     if (!first) return false;
     if (first.status !== "waiting") return true;
-    const { text } = await home.read(asked.userId, first.place);
+    const { text, version } = await home.read(asked.userId, first.place);
     const reading = readingOf(text);
-    return fitting(reading, answered).some(({ after }) =>
+    return fitting(reading, answered, version).some(({ after }) =>
       canBeShown(reading, after),
     );
   }
@@ -616,7 +629,7 @@ export function suggestionsFor(home: Home) {
       if (found.state === "reworded" || found.state === "closed") return found;
       const reading = readingOf(before);
       const spot = placeOf(reading, change);
-      if (!spot) {
+      if (!spot || !atVersion(chosen, version)) {
         await noteTooLate(chosen);
         throw new NotAgain(HAS_CHANGED, "ours");
       }
@@ -624,14 +637,20 @@ export function suggestionsFor(home: Home) {
       // Once more, because the owner may have dropped it meanwhile.
       if (!(await noteSaving(chosen, { place, change })))
         throw new NotAgain(HAS_CHANGED, "ours");
-      const saved = await home.save(userId, place, {
-        ...{ id, version, change: approvedOf(change) },
-        text: applyChange(reading, spot, change),
-        isProposed: found.state === "proposed",
-        ...(chosen.hasPull && {
-          pull: { agentId: chosen.agentId, request: chosen.request },
-        }),
-      });
+      const saved = await home
+        .save(userId, place, {
+          ...{ id, version, change: approvedOf(change) },
+          text: applyChange(reading, spot, change),
+          isProposed: found.state === "proposed",
+          ...(chosen.hasPull && {
+            pull: { agentId: chosen.agentId, request: chosen.request },
+          }),
+        })
+        .catch(async (error: unknown) => {
+          if (chosen.hasPull && error instanceof NotAgain)
+            await noteTooLate(chosen);
+          throw error;
+        });
       if (saved === false) continue;
       if (saved === true) {
         await noteInText({ ...chosen, change });

@@ -85,8 +85,8 @@ export function ProposalControls({
   const [awaiting, setAwaiting] = useState(review.pending);
   const dirty =
     useContext(ReviewContext)?.dirty || editing || drafts.length > 0;
-  function submit() {
-    if (busy || editing || (!drafts.length && !awaiting)) return;
+  function submit(retry?: number) {
+    if (busy || editing || (!drafts.length && !retry)) return;
     start(async () => {
       try {
         const { id, choice, seen, headSha } = review;
@@ -95,8 +95,8 @@ export function ProposalControls({
           choice,
           seen,
           headSha,
-          ...(awaiting
-            ? { retry: awaiting.reviewId }
+          ...(retry
+            ? { retry }
             : {
                 drafts: drafts.map(({ body, start, end, side }) => ({
                   body,
@@ -108,12 +108,8 @@ export function ProposalControls({
         });
         setResult(receipt);
         if ("problem" in receipt) return;
-        if (!awaiting) onPosted(drafts);
-        setAwaiting(
-          receipt.notified
-            ? undefined
-            : { reviewId: receipt.reviewId, url: receipt.url },
-        );
+        if (!retry) onPosted(drafts);
+        setAwaiting(receipt.pending);
       } catch {
         setResult({
           problem:
@@ -132,26 +128,33 @@ export function ProposalControls({
       {result && "problem" in result && (
         <InlineAlert tone="warning">{result.problem}</InlineAlert>
       )}
-      {awaiting ? (
-        <p role="status">
+      {awaiting && (
+        <div role="status">
           <TextLink href={awaiting.url} external>
             Feedback posted
           </TextLink>{" "}
-          · Worker notification pending. Retrying only sends the link.
+          · Worker notification pending. The review is available to the agent on
+          its proposal.{" "}
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy || editing}
+            onClick={() => submit(awaiting.reviewId)}
+          >
+            Retry notification
+          </Button>
+        </div>
+      )}
+      {result && "url" in result && result.notified && (
+        <p role="status">
+          <TextLink href={result.url} external>
+            Changes requested
+          </TextLink>{" "}
+          ·{" "}
+          {result.worker
+            ? "Worker notified."
+            : "The agent can retrieve this review from its proposal."}
         </p>
-      ) : (
-        result &&
-        "url" in result && (
-          <p role="status">
-            <TextLink href={result.url} external>
-              Changes requested
-            </TextLink>{" "}
-            ·{" "}
-            {result.worker
-              ? "Worker notified."
-              : "The agent can retrieve this review from its proposal."}
-          </p>
-        )
       )}
       {dirty && (
         <p>
@@ -170,18 +173,14 @@ export function ProposalControls({
           <Button
             type="button"
             variant="secondary"
-            disabled={busy || editing || (!drafts.length && !awaiting)}
-            onClick={submit}
+            disabled={busy || editing || !drafts.length}
+            onClick={() => submit()}
           >
-            {busy
-              ? "Sending…"
-              : awaiting
-                ? "Retry notification"
-                : "Request changes"}
+            {busy ? "Sending…" : "Request changes"}
           </Button>
           <SubmitButton
             variant="primary"
-            disabled={!read || Boolean(dirty) || busy || Boolean(awaiting)}
+            disabled={!read || Boolean(dirty) || busy}
             working="Approving…"
           >
             Approve

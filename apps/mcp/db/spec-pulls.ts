@@ -269,7 +269,7 @@ export async function publishSpecReview(
       .for("no key update");
     const pull = await findSpecPull(userId, suggestionId, transaction);
     if (
-      !current ||
+      current?.status !== "waiting" ||
       !pull ||
       pull.headSha !== headSha ||
       pull.requestId !== requestId
@@ -282,16 +282,19 @@ export async function publishSpecReview(
     if (existing) {
       if (existing.suggestionId !== suggestionId) throw stale();
       const prior = readReceipt(pull, existing);
+      // A choice can move to a fresh decision when another alternative
+      // wins. The current request was checked above. Reuse only this exact
+      // choice, revision and batch, never the other decision's authority.
       if (
+        prior.userId !== userId ||
+        prior.suggestionId !== suggestionId ||
+        prior.batchId !== batchId ||
         prior.digest !== digest ||
-        prior.version !== version ||
-        prior.headSha !== headSha ||
-        prior.requestId !== requestId
+        prior.headSha !== headSha
       )
         throw stale();
       return { pull, receipt: receiptOf(prior) };
     }
-    if (current.status !== "waiting") throw stale();
     const receipt = receiptOf(await post(pull));
     const saved: Published = {
       userId,
