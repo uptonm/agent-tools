@@ -59,7 +59,9 @@ function Row({ spec, text, proposal, now, hit, words }: RowDetails) {
           {sections !== undefined && (
             <>
               {sections}
-              <span className={styles.mobileSections}> sections</span>
+              <span className={styles.mobileSections}>
+                {sections === 1 ? " section" : " sections"}
+              </span>
             </>
           )}
         </td>
