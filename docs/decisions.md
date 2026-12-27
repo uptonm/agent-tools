@@ -4,6 +4,10 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 **Whoever hears a decision from Mike adds it here the same day,** changes the spec that it touches, and puts it on its Linear issue. Until Agent Tools has its own page for specs, this repo and Linear are the record. If they disagree, the newest line here counts.
 
+## December 27, 2026
+
+- **Give the Activity ledger’s left icon more room** ([UPT-352](https://linear.app/uptonm/issue/UPT-352)). Mike approved the [Activity sketch](../packages/design-kit/docs/sketches/activity/README.md) with one change. Each row has 4 px more space to the right of its connector tile on desktop and phone.
+
 ## December 26, 2026
 
 - **Run the Tasks project heading background to the card edges** ([UPT-428](https://linear.app/uptonm/issue/UPT-428)). Mike said, “Tasks page the lighter gray color behind the project should expand to the edges and be clipped by the border radius.” See [Tasks](specs/tasks.md#what-you-open-it-for).

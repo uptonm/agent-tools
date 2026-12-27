@@ -10,6 +10,8 @@ From the repository root, run `bun install`, then `bun packages/design-kit/docs/
 
 Akira’s review moved exceptions into a rail with next actions, tightened the summary, and aligned the row metadata with the Tasks B density. The browser check covered 320–1440 px, including both sides of the rail breakpoint, the phone sheets, grouped reads, and the link from the failed merge to its checks.
 
+Mike approved the sketch with 4 px more space between each connector tile and the row text on desktop and phone.
+
 | View               | 1440 × 900                     | 390 × 844                  |
 | ------------------ | ------------------------------ | -------------------------- |
 | Operations ledger  | [Desktop](desktop.png)         | [Phone](phone.png)         |
