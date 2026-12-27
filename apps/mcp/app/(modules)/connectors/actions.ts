@@ -12,6 +12,7 @@ import {
   withoutSecrets,
 } from "../../../connect/new-settings";
 import { forgetSignIn } from "../../../connect/password";
+import { listConnections } from "../../../db/connections";
 import { changeFields } from "../../../db/key-store";
 import { canFind, findOnHomeBox } from "../../../home-box/find";
 import { attempt } from "../../../server/attempt";
@@ -19,6 +20,7 @@ import { note } from "../../../server/note";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
 import { connectorIn } from "./connector-in";
 import { draftPath, pathOf, TRUSTED } from "./draft";
+import { inspect } from "./inspection";
 import { noticePath } from "./notice";
 import { tryValues } from "./try-values";
 
@@ -42,6 +44,42 @@ export async function connect(form: FormData) {
   }
   if (page.output) redirect(String(page.output));
   redirect(noticePath(userId, path, { text: `${label} is connected.` }));
+}
+
+/** Only starts the scoped repair that the owner saw on the connector page. */
+export async function reauthorize(form: FormData) {
+  const userId = await requireOwner();
+  const connector = connectorIn(form);
+  const path = pathOf(connector.service);
+  const connectedAt = (await listConnections(userId)).get(connector.service);
+  const { permissions } = await inspect(connector, userId);
+  const repair = permissions?.oauthRepair;
+  const way = connector.connection?.kind === "oauth" && wayOf(connector);
+  if (
+    !way ||
+    !connectedAt ||
+    !repair?.scopes.length ||
+    repair.scopes.join(" ") !== form.get("scopes")
+  ) {
+    redirect(
+      noticePath(userId, path, {
+        text: "The permissions changed. Review the current permissions before reauthorizing.",
+        tone: "danger",
+      }),
+    );
+  }
+  const page = await attempt(() =>
+    way.start(userId, connector, { ...repair, connectedAt: +connectedAt }),
+  );
+  if (page.ok && page.output) redirect(String(page.output));
+  redirect(
+    noticePath(userId, path, {
+      text: page.ok
+        ? "The service did not return a sign-in page."
+        : page.error.message,
+      tone: "danger",
+    }),
+  );
 }
 
 /** Asks the service whether what was entered works, and saves it all only then. */

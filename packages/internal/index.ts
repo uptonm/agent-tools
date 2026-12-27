@@ -34,6 +34,7 @@ export {
   type ConnectorInspection,
   type HomeBoxConnector,
   type KeyPage,
+  type OAuthRepair,
   type RunsOn,
   readFields,
   type ServedApi,

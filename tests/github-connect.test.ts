@@ -3,6 +3,7 @@ import { github } from "@agent-tools/github";
 import { unseal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createClients, factsOn, stateOn, visible } from "./clients";
+import { addAgent } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
 import { REPO } from "./fake-github-data";
 import { PERMISSIONS } from "./fake-github-server";
@@ -101,6 +102,7 @@ test("Connectors puts missing write grants first and takes the owner to reauthor
   const browser = createBrowser();
   const { app } = await clients.setUpGithub(browser);
   app.permissions = { ...PERMISSIONS, actions: "read" };
+  app.requestedPermissions = PERMISSIONS;
 
   const overview = await see("/connectors", browser);
   expect(overview).toContain("Needs you");
@@ -110,12 +112,63 @@ test("Connectors puts missing write grants first and takes the owner to reauthor
   expect(overview).toContain('href="/connectors/github#permissions"');
   expect(overview).not.toContain('id="working-connectors"');
 
+  const release = await addAgent(database, "Release agent");
+  const reviewer = await addAgent(database, "Reviews agent");
+  await database.query(
+    `insert into agent_columns (agent_id, part, reads, writes, level) values
+     ($1, 'github', 'allow', 'ask', 'ask'),
+     ($2, 'github', 'allow', 'off', 'read')`,
+    [release, reviewer],
+  );
+  await database.query(
+    `insert into activity (user_id, agent_id, tool, via, error_code, error_message, duration_ms) values
+     ($1, $2, 'github_rerun_workflow', 'mcp', 'missing_key', 'Missing Actions permission', 125),
+     ($1, $3, 'github_get_repo', 'mcp', null, null, 92),
+     ($1, $3, 'linear_list_issues', 'mcp', null, null, 85)`,
+    [OWNER, release, reviewer],
+  );
   const detail = await see(PAGE, browser);
   expect(detail).toContain('id="permissions"');
+  expect(detail).toContain("Restore access to 3 tools");
+  expect(detail).toContain("Approve Actions (read and write) in GitHub.");
+  for (const section of [
+    "Permission changes",
+    "Missing",
+    "Granted",
+    "Available",
+    "Unlocks",
+    "Recent calls",
+    "Agent access",
+    "Account",
+  ]) {
+    expect(detail).toContain(section);
+  }
   expect(detail).toContain(
     `href="https://github.com/settings/installations/${app.id * 10}"`,
   );
   expect(stateOn(detail)).not.toBe("Working");
+  const recent = detail.slice(
+    detail.indexOf("Recent calls"),
+    detail.indexOf("Agent access"),
+  );
+  expect(recent).toContain("Actions grant missing");
+  expect(recent).toContain("Succeeded");
+  expect(recent).not.toContain("List issues");
+  const blocked = detail.slice(
+    detail.indexOf("Blocked by missing grants"),
+    detail.indexOf("Unaffected"),
+  );
+  expect(blocked).toContain("Release agent");
+  expect(blocked).not.toContain("Reviews agent");
+  expect(detail.slice(detail.indexOf("Unaffected"))).toContain("Reviews agent");
+
+  app.requestedPermissions = { ...PERMISSIONS, administration: "write" };
+  const broader = await see(PAGE, browser);
+  expect(broader).toContain(
+    "Actions (read and write) and Administration (read and write) together",
+  );
+  expect(broader).toContain("Review permissions");
+  expect(broader).not.toContain(">Reauthorize<");
 
   app.permissions = PERMISSIONS;
   const restored = await see("/connectors", browser);

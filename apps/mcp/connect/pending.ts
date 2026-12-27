@@ -18,6 +18,9 @@ const pendingSchema = z.object({
   tied: z.record(z.string(), z.string()).optional(),
   /** The scope in the authorization URL, when the service uses it. */
   requestedScope: z.string().optional(),
+  /** What an incremental sign-in must keep. */
+  existingScopes: z.array(z.string()).readonly().optional(),
+  connectedAt: z.number().optional(),
 });
 type Kept = z.output<typeof pendingSchema>;
 type Pending = Omit<Kept, "until">;

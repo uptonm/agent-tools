@@ -78,13 +78,24 @@ export interface ConnectorGrant {
   readonly label: string;
   readonly level?: "read" | "read and write";
   readonly granted: boolean;
+  /** Tools that are blocked if this grant is missing, or use it if granted. */
   readonly tools: readonly string[];
+  readonly purpose?: string;
+}
+
+export interface OAuthRepair {
+  readonly scopes: readonly string[];
+  readonly existingScopes: readonly string[];
 }
 
 export interface ConnectorInspection {
   readonly facts: Record<string, string | null>;
   readonly grants: readonly ConnectorGrant[];
   readonly approvalPage?: string;
+  /** The provider's pending approval, when it authorizes all changes together. */
+  readonly approvalGrants?: readonly { label: string; level: string }[];
+  readonly canApproveAll?: boolean;
+  readonly oauthRepair?: OAuthRepair;
 }
 
 export interface Connector {

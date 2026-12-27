@@ -1,5 +1,7 @@
-import type { Connector } from "@agent-tools/internal";
+import type { Connector, OAuthRepair } from "@agent-tools/internal";
 import type { OneRequest } from "../db/suggestions";
+
+export type Repair = OAuthRepair & { connectedAt: number };
 
 /** What the Connectors page then says. */
 export interface Disconnected {
@@ -13,7 +15,11 @@ export interface Disconnected {
 /** One way to connect a service. All three throw a ToolError that says what went wrong. */
 export interface Way {
   /** Returns the service's page to go to, or null when that wasn't needed and it's connected. */
-  start(userId: string, connector: Connector): Promise<string | null>;
+  start(
+    userId: string,
+    connector: Connector,
+    repair?: Repair,
+  ): Promise<string | null>;
   /**
    * Checks what the service sent the browser back with, and saves the connection.
    * Returns the service's page to go on to, if it wants the browser back.

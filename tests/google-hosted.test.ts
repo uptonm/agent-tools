@@ -233,7 +233,7 @@ test("access that wasn't allowed is shown, and explained to the caller", async (
   await connect(browser, [SCOPES.gmail]);
   const page = await (await browser.open(PAGE)).text();
   expect(page).toContain(
-    "Not allowed: Gmail settings and filters, Google Calendar, changing calendar events, Google Drive, changing files in Drive",
+    "Approve Gmail settings and filters, Google Calendar, changing calendar events, Google Drive, and changing files in Drive in Google.",
   );
   const machine = await clients.createSignedInMachine();
   const { stderr } = await machine.run("google", "calendar-get-agenda");
@@ -267,17 +267,34 @@ test("an old sign-in keeps working, and connecting again replaces it without end
   expect(page).toContain("Needs reauthorization");
   // It says what's new, and that takes nothing away.
   expect(page).toContain(
-    "Not allowed: changing calendar events, changing files in Drive",
+    "Approve changing calendar events and changing files in Drive in Google.",
   );
   expect(page).not.toContain("signed you out");
 
   const consent = await pressConnect(browser, "Reauthorize");
+  const consentQuery = new URL(consent).searchParams;
+  expect(consentQuery.get("scope")?.split(" ")).toEqual([
+    SCOPES.calendarEvents,
+    SCOPES.drive,
+  ]);
+  expect(consentQuery.get("include_granted_scopes")).toBe("true");
   // Nothing has changed until Google says yes.
   expect(await listFiles()).toBe(0);
-  const back = await browser.open(approve(consent));
+  const unexpected = await browser.open(
+    approve(consent, [
+      ...Object.values(SCOPES),
+      "https://www.googleapis.com/auth/contacts",
+    ]),
+  );
+  expect(await noticeAfter(browser, unexpected)).toContain(
+    "Google returned a different set of permissions.",
+  );
+  expect((await savedSignIn()).encrypted_values).toBe(old.encrypted_values);
+  const retry = await pressConnect(browser, "Reauthorize");
+  const back = await browser.open(approve(retry, Object.values(SCOPES)));
   expect(await noticeAfter(browser, back)).toBe("Google is connected.");
   expect(await listFiles()).toBe(0);
-  expect(await see()).not.toContain("Not allowed");
+  expect(await see()).not.toContain("Needs reauthorization");
   if (OFFERS_CHANGES) {
     expect(JSON.parse((await makeFolder()).stdout)).toMatchObject({
       id: expect.any(String),

@@ -1,4 +1,4 @@
-import type { Service, Values } from "@agent-tools/internal";
+import { type Service, ToolError, type Values } from "@agent-tools/internal";
 import { and, eq } from "drizzle-orm";
 import { db } from "./client";
 import { forgetRepoTexts, SPECS } from "./repo-texts";
@@ -40,15 +40,28 @@ export async function saveConnection(
   userId: string,
   service: Service,
   connection: Values,
+  expectedConnectedAt?: number,
 ): Promise<void> {
   const label = labelOf(userId, service);
   const encryptedValues = sealValues(label, connection);
   await db().transaction(async (transaction) => {
     const [row] = await transaction
-      .select({ encryptedValues: connections.encryptedValues })
+      .select({
+        encryptedValues: connections.encryptedValues,
+        connectedAt: connections.connectedAt,
+      })
       .from(connections)
       .where(rowOf(userId, service))
       .for("update");
+    if (
+      expectedConnectedAt !== undefined &&
+      row?.connectedAt.getTime() !== expectedConnectedAt
+    ) {
+      throw new ToolError(
+        "unauthorized",
+        "The connection changed during reauthorization. Open the connector to see its current permissions.",
+      );
+    }
     if (row && !isSame(label, row.encryptedValues, connection)) {
       await transaction
         .delete(connectionPicks)

@@ -1,6 +1,6 @@
 import type { ConnectorInspection, Tool } from "@agent-tools/internal";
-import { ACCESS, type Access, ALL_ACCESS } from "../access";
-import { type ApiAccess, createGoogleClient, grantedAccess } from "../client";
+import { ACCESS, type Access, ALL_ACCESS, accessIn } from "../access";
+import { type ApiAccess, createGoogleClient, grantedScopes } from "../client";
 import { accessOfTool } from "../google-tool";
 import { getPrimaryCalendar } from "./calendar/calendars";
 import { getStorage } from "./drive/about";
@@ -17,7 +17,8 @@ export async function checkStatus(accessToken: string) {
 }
 
 async function readStatus(accessToken: string) {
-  const granted = await grantedAccess(accessToken);
+  const scopes = await grantedScopes(accessToken);
+  const granted = accessIn(scopes);
   const missing = ALL_ACCESS.filter((access) => !granted.includes(access));
   const ask = async <Answer>(
     access: ApiAccess,
@@ -42,16 +43,22 @@ async function readStatus(accessToken: string) {
       ? `${gigabytes(used)} used${limit ? ` of ${gigabytes(limit)}` : ""}`
       : null,
   };
-  return { facts, granted };
+  return { facts, granted, missing, scopes };
 }
 
 export async function inspectPermissions(
   accessToken: string,
   tools: readonly Tool[],
 ): Promise<ConnectorInspection> {
-  const { facts, granted } = await readStatus(accessToken);
+  const { facts, granted, missing, scopes } = await readStatus(accessToken);
   return {
     facts,
+    ...(missing.length > 0 && {
+      oauthRepair: {
+        scopes: [...new Set(missing.map((access) => ACCESS[access].scopes[0]))],
+        existingScopes: scopes.split(/\s+/).filter(Boolean),
+      },
+    }),
     grants: ALL_ACCESS.map((access) => ({
       label: ACCESS[access].label,
       granted: granted.includes(access),

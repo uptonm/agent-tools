@@ -166,7 +166,11 @@ export interface OAuthSignIn extends Shared {
    */
   signInPage(
     client: OAuthClient,
-    ask: { state: string; challenge: string },
+    ask: {
+      state: string;
+      challenge: string;
+      additionalScopes?: readonly string[];
+    },
   ): string | Promise<string>;
   /** Swaps the one-time code for tokens. */
   exchange(
@@ -174,6 +178,7 @@ export interface OAuthSignIn extends Shared {
     answer: Pick<Answer, "issuer" | "verifier"> & {
       code: string;
       requestedScope?: string;
+      existingScopes?: readonly string[];
     },
   ): Promise<Tokens>;
   refresh(client: OAuthClient, refreshToken: string): Promise<Tokens>;

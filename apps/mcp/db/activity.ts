@@ -106,6 +106,8 @@ export async function countWeek(userId: string, agentId: string) {
 
 /** Which calls to list. */
 export interface Wanted {
+  /** Maximum number of recent calls to return. */
+  limit?: number | undefined;
   /** Only those that came in this way. */
   via?: Via | undefined;
   /** Connectors whose recorded calls can appear in the result. */
@@ -126,6 +128,7 @@ export interface Wanted {
 export function listCalls(
   userId: string,
   {
+    limit = 100,
     via,
     connectors,
     callsOnly,
@@ -208,7 +211,7 @@ export function listCalls(
       ),
     )
     .orderBy(desc(activity.createdAt), desc(activity.id))
-    .limit(100);
+    .limit(limit);
 }
 
 /** The changes that agents began and that have no end yet. One that can't be running any more is left out. */

@@ -1,6 +1,7 @@
-import type {
-  ConnectorGrant,
-  ConnectorInspection,
+import {
+  type ConnectorGrant,
+  type ConnectorInspection,
+  pathPart,
 } from "@agent-tools/internal";
 import type { GithubContext } from "../connect";
 import { isGranted, labelOf, TO_LOOK } from "../permissions";
@@ -69,7 +70,7 @@ export async function inspectInstallation(
   const { id, app_slug, account, permissions } = await client.getInstallation();
   const required = new Map<
     string,
-    { level: "read" | "write"; blocked: Set<string> }
+    { level: "read" | "write"; used: Set<string>; blocked: Set<string> }
   >();
   function needs(
     permission: string,
@@ -78,9 +79,11 @@ export async function inspectInstallation(
   ) {
     const grant = required.get(permission) ?? {
       level,
+      used: new Set<string>(),
       blocked: new Set<string>(),
     };
     if (level === "write") grant.level = level;
+    for (const tool of tools) grant.used.add(tool);
     if (!isGranted(`${permission}=${level}`, permissions)) {
       for (const tool of tools) grant.blocked.add(tool);
     }
@@ -118,13 +121,38 @@ export async function inspectInstallation(
   }
   const grants: ConnectorGrant[] = Array.from(
     required,
-    ([permission, { level, blocked }]) => ({
-      label: labelOf(permission),
-      level: level === "read" ? "read" : "read and write",
-      granted: isGranted(`${permission}=${level}`, permissions),
-      tools: [...blocked],
-    }),
+    ([permission, { level, used, blocked }]) => {
+      const granted = isGranted(`${permission}=${level}`, permissions);
+      return {
+        label: labelOf(permission),
+        level: level === "read" ? "read" : "read and write",
+        granted,
+        tools: [...(granted ? used : blocked)],
+        ...(permission === "workflows" && {
+          purpose: "Change files under .github/workflows",
+        }),
+      };
+    },
   );
+  // GitHub approves the App's pending permissions as a bundle. Its configured
+  // grants are separate from both the installation's grants and our tool needs.
+  const missing = [...required].filter(
+    ([name, { level }]) => !isGranted(`${name}=${level}`, permissions),
+  );
+  const configured =
+    missing.length > 0 &&
+    (await client.getApp().catch(() => undefined))?.permissions;
+  const approvalGrants = configured
+    ? Object.entries(configured)
+        .filter(
+          ([name, level]) =>
+            level !== "none" && !isGranted(`${name}=${level}`, permissions),
+        )
+        .map(([name, level]) => ({
+          label: labelOf(name),
+          level: level === "write" ? "read and write" : level,
+        }))
+    : undefined;
   return {
     facts: {
       account: account?.login ?? null,
@@ -132,6 +160,12 @@ export async function inspectInstallation(
       repos: `${client.countOn() || "None"} on`,
     },
     grants,
-    approvalPage: `https://github.com/settings/installations/${id}`,
+    ...(approvalGrants && {
+      approvalPage: `https://github.com${account?.type === "Organization" ? `/organizations/${pathPart(account.login)}` : ""}/settings/installations/${id}`,
+      approvalGrants,
+      canApproveAll: missing.every(([name, { level }]) =>
+        isGranted(`${name}=${level}`, configured || {}),
+      ),
+    }),
   };
 }

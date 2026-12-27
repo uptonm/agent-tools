@@ -51,6 +51,24 @@ export const readUsage = cache(async (userId: string) => {
         }
       }
     }
+    const blockedFor = (
+      agent: ConnectorAgent,
+      blocked: ReadonlySet<string>,
+    ) => {
+      const caller = callers.find(({ agent: each }) => each.id === agent.id);
+      if (!caller) return [];
+      return [...blocked].filter((name) => {
+        const tool = names.get(name);
+        return (
+          tool &&
+          mayCall(
+            caller.access,
+            tool.fromApi && api ? api.toolbox : connector,
+            tool,
+          ) !== "refuse"
+        );
+      });
+    };
     return {
       agents: [...withAccess.values()],
       enabledApiTools,
@@ -60,24 +78,11 @@ export const readUsage = cache(async (userId: string) => {
         0,
       ),
       lastUsedAt: lastCalls.find(({ tool }) => names.has(tool))?.lastAt,
+      blockedFor,
       affectedBy(blocked: ReadonlySet<string>) {
-        return [...withAccess.values()].filter((agent) => {
-          const caller = callers.find((caller) => caller.agent.id === agent.id);
-          return (
-            caller &&
-            [...blocked].some((name) => {
-              const tool = names.get(name);
-              return (
-                tool &&
-                mayCall(
-                  caller.access,
-                  tool.fromApi && api ? api.toolbox : connector,
-                  tool,
-                ) !== "refuse"
-              );
-            })
-          );
-        });
+        return [...withAccess.values()].filter(
+          (agent) => blockedFor(agent, blocked).length > 0,
+        );
       },
     };
   });
