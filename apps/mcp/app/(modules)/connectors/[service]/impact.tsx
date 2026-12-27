@@ -304,7 +304,7 @@ function RecentCalls({
                   </time>
                 </div>
                 <div
-                  className={styles.rowNote}
+                  className={`${styles.rowNote} ${styles.callResult}`}
                   data-error={!!errorCode && errorCode !== "unfinished"}
                 >
                   {agent ? (
@@ -390,7 +390,7 @@ function Agents({
           {agents.map(({ id, name, returnsTo, tools }) => (
             <li key={id} data-blocked={tools.length > 0}>
               <AgentMark address={returnsTo} />
-              <div>
+              <div className={styles.agentInfo}>
                 <TextLink href={`/agents/${id}`}>
                   <Name text={name} />
                 </TextLink>

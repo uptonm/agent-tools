@@ -162,6 +162,13 @@
 .caller {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+}
+
+.callResult {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
 }
 
 .agentGroups {
@@ -186,6 +193,14 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-6);
+}
+
+.agentInfo {
+  min-width: 0;
+}
+
+.agents :global(.own-address) {
+  white-space: normal;
 }
 
 .agents li[data-blocked="true"] > span {
