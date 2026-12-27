@@ -4,7 +4,8 @@
 }
 
 :global(.ls-shell .scroll):has(.reader),
-.reader pre {
+.reader pre,
+.rail {
   overscroll-behavior: none;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) var(--bg-base);
@@ -108,6 +109,10 @@
 }
 
 .rail {
+  position: sticky;
+  top: calc(var(--bar) + var(--space-12));
+  max-height: calc(100dvh - var(--bar) - var(--space-24));
+  overflow-y: auto;
   font: var(--text-ui);
 }
 
@@ -228,6 +233,12 @@
 
   .recent {
     display: none;
+  }
+
+  .rail {
+    position: static;
+    max-height: none;
+    overflow: visible;
   }
 
   .document [id],
