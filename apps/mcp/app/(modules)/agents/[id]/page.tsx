@@ -7,7 +7,6 @@ import {
 import { agentNameSchema } from "@agent-tools/internal";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { loadApi } from "../../../../access/api-catalog";
 import { requireOwner } from "../../../../auth/clerk";
 import { countWeek } from "../../../../db/activity";
 import { listAgentAccess } from "../../../../db/agent-access";
@@ -24,7 +23,6 @@ import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { placeRow } from "../../../agent-place";
 import { Name } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
-import { countApiAccess } from "../access-api";
 import { AccessOverview } from "../access-summary";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
@@ -35,10 +33,15 @@ import {
   type ShownPreset,
   showPresets,
 } from "../api-preset";
-import { groupsFor, pathFor, settingFor } from "../api-tools/model";
 import { LetIn } from "../let-in";
 import { AgentState, IndividualPause } from "../pause-controls";
-import { type Agent, isIn, itemsOf, TOOL_LISTS } from "../permissions";
+import {
+  type Agent,
+  agentPermissionItems,
+  isIn,
+  itemsOf,
+  TOOL_LISTS,
+} from "../permissions";
 import { RecentAccess } from "../recent-access";
 import roster from "../roster.module.css";
 import { Section } from "../sections";
@@ -61,7 +64,12 @@ export default async function AgentPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ open?: string; tool?: string; problem?: string }>;
+  searchParams: Promise<{
+    open?: string;
+    tool?: string;
+    q?: string;
+    problem?: string;
+  }>;
 }) {
   const userId = await requireOwner();
   const { data: id } = z.uuid().safeParse((await params).id);
@@ -186,55 +194,36 @@ async function Allowed({
   entries,
   presets,
   userId,
-  wanted: { open, tool },
-}: Known & { userId: string; wanted: { open?: string; tool?: string } }) {
+  wanted: { open, tool, q },
+}: Known & {
+  userId: string;
+  wanted: { open?: string; tool?: string; q?: string };
+}) {
   const { id, returnsTo, allowedAt, lastSeenAt, permissions, pausedAt } = agent;
-  const [week, combinedSince, signInsSince, [lastChange], { lines, snapshot }] =
-    await Promise.all([
-      countWeek(userId, id),
-      readPause(userId),
-      readSignInPause(userId),
-      listAgentAccess(userId, id, true),
-      apiPresetOf(
-        entries.map(({ connector }) => connector),
-        permissions,
-      ),
-    ]);
+  const [
+    week,
+    combinedSince,
+    signInsSince,
+    [lastChange],
+    { lines, snapshot },
+    tools,
+  ] = await Promise.all([
+    countWeek(userId, id),
+    readPause(userId),
+    readSignInPause(userId),
+    listAgentAccess(userId, id, true),
+    apiPresetOf(
+      entries.map(({ connector }) => connector),
+      permissions,
+    ),
+    agentPermissionItems(entries),
+  ]);
   const allPaused = !!combinedSince || !!signInsSince;
   const isPaused = allPaused || !!pausedAt;
   const workerCanCall = !combinedSince && isPaused && isCliPlace(returnsTo);
-  const apiItems = await Promise.all(
-    entries.map(async ({ connector }) => {
-      const loaded = await loadApi(connector)?.catch(() => undefined);
-      if (!loaded) return undefined;
-      const groups = groupsFor(loaded, permissions);
-      return {
-        service: connector.service,
-        href: pathFor(id, connector.service),
-        tools: loaded.tools.length,
-        groups: groups.length,
-        on: groups.filter((group) =>
-          group.calls.some(
-            (call) => settingFor(permissions, call, group.mostIs) !== "off",
-          ),
-        ).length,
-        pending: groups.reduce((sum, { pending }) => sum + pending.length, 0),
-        access: countApiAccess(loaded, permissions),
-      };
-    }),
-  );
-  const items = itemsOf(entries).map((item) => ({
-    ...item,
-    api:
-      item.id === item.service
-        ? apiItems.find((api) => api?.service === item.service)
-        : undefined,
-  }));
+  const items = itemsOf(entries);
   const status = <AgentState agent={agent} allPaused={allPaused} />;
-  const api = Object.fromEntries(
-    apiItems.flatMap((item) => (item ? [[item.service, item.access]] : [])),
-  );
-  const first = [...items].sort(
+  const first = tools.sort(
     (one, other) =>
       Number(other.isAvailable === true) - Number(one.isAvailable === true),
   );
@@ -263,7 +252,6 @@ async function Allowed({
                   )}
                   permissions={permissions}
                   paused={isPaused}
-                  api={api}
                 />
                 {workerCanCall && (
                   <p className="ls-help">
@@ -286,7 +274,7 @@ async function Allowed({
                   )?.id
                 }
                 chosen={tool}
-                api={api}
+                query={typeof q === "string" ? q : undefined}
               />
             </Section>
           </div>

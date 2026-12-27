@@ -1,6 +1,7 @@
 import type { Column, Setting } from "@agent-tools/internal";
 import type { Place } from "../../../access/permissions";
 import type { Option } from "../../../design/choice";
+import type { PermissionItem, ToolItem } from "./permission-rows";
 
 /** What each setting means for a tool, from the least to the most. */
 export const SETTINGS: (Option & { value: Setting })[] = [
@@ -24,6 +25,16 @@ export const COLUMNS: { column: Column; label: string }[] = [
  */
 export const columnsWith = (tools: readonly { readonly column: Column }[]) =>
   COLUMNS.filter(({ column }) => tools.some((tool) => tool.column === column));
+
+export const toolMatches = (
+  { label, service }: PermissionItem,
+  { name, title, fromApi, careful }: ToolItem,
+  words: readonly string[],
+) => {
+  const text =
+    `${label} ${service} ${name} ${title} ${fromApi?.group ?? ""} ${careful ?? ""}`.toLowerCase();
+  return words.every((word) => text.includes(word));
+};
 
 /** What a form calls it: "reads:github", or "tool:github_merge_pr". */
 export const fieldOf = (place: Place) =>

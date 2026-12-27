@@ -140,15 +140,14 @@ From now on, every new tool starts Off, also one made by hand. Claude decided th
 
 ### The Agents page
 
-Never one list of thousands. The most that a page shows is about 60 rows.
-
-- **In an open connector,** under its tools made by hand: "From the API: 1,261 more in 36 groups. All off." It leads to a page of its own for that agent and connector.
-- **That page** has a search field at the top, and one row for each group: its name, "35 tools: 10 look, 25 change", the careful words that are in it, and the rights that it needs and doesn't have. Next to it, Reads and Writes, each on Off, Ask or Allow, with the same control as a connector's row. Several groups can be ticked and set at once.
+- **An open service shows its full catalog.** API tools and tools made by hand share the same Reads and Writes lists, with a setting on each row.
+- **Search the agent's permissions** by tool name, title or service, with 60 tool rows per results page.
+- **API group settings** has a search field and one row for each group. The row gives its name, counts, careful words and missing rights, and has Off, Ask and Allow switches for Reads and Writes. Several groups can be set at once.
 - **A group opens** to its tools, 50 to a page. Each has its title, its name, its careful words and its own Off, Ask and Allow. One that's set there is custom, as today, and **Reset** lets it follow its group again.
-- **The search** looks through titles and names of that connector's API tools, on the server, 30 to a page.
+- **The group settings search** looks through titles and names of that connector's API tools, on the server, 30 to a page.
 - **Three filters:** On, New or changed, Needs a right.
 - **New or changed calls** in a group that's on: the row says "3 new, off" in the color of a warning, shows them, and has one button, **Turn on these 3**. That sets `up_to`.
-- **The closed connector row** says "API: 2 groups on", and "3 new, off" when that's so. When its two columns are off and a group isn't, it says "API: 2 groups still on", as it does for custom tools.
+- **The closed service row** counts effective Off, Ask and Allow settings across the full catalog.
 - **Where Allow means more than it looks,** the group's row says so, as the rows for Specs and T3 Code do.
 - **A group can be without Allow:** `mostIs: "ask"` where the group is declared. "A repo's rules" on GitHub is the only one. `mayCall` reads an Allow there as Ask, for the group's setting, a tool's own setting and a preset alike, so what's saved never decides more than the row shows. **Always allow** isn't offered for its tools. Its row has Off and Ask, and says: "No Allow here. These calls can turn off what protects `main`."
 

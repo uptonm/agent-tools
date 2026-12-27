@@ -28,6 +28,20 @@
   container-type: inline-size;
 }
 
+.permissionSearch {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-8);
+  scroll-margin-top: calc(var(--bar) + var(--space-8));
+}
+
+.permissionPages {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+}
+
 .names,
 .line {
   display: grid;
@@ -285,6 +299,10 @@
   border-top: var(--hairline) solid var(--border-panel);
   /* A link from a request leads here. */
   scroll-margin-top: calc(var(--bar) + 40px);
+}
+
+.tool > form {
+  flex: none;
 }
 
 .careful::before {

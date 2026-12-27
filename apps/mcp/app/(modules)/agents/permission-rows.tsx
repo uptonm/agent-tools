@@ -4,10 +4,12 @@ import {
   Badge,
   Card,
   Icon,
+  InlineCode,
   SearchField,
   TextLink,
 } from "@agent-tools/design-kit";
 import type {
+  ApiToolAccess,
   Column,
   Connector,
   OwnPart,
@@ -25,13 +27,20 @@ import {
 import { useIsPhone } from "../../../design/use-is-phone";
 import { GROUPS } from "../../../services/groups";
 import { ServiceTile } from "../../../services/service-tile";
-import { customIn, isOff } from "./differences";
+import { customIn, isCustomTool, isOff } from "./differences";
 import styles from "./permission-rows.module.css";
-import { COLUMNS, columnsWith, SETTINGS, turnOff } from "./permission-words";
+import {
+  COLUMNS,
+  columnsWith,
+  SETTINGS,
+  toolMatches,
+  turnOff,
+} from "./permission-words";
 
 export interface ToolItem {
   readonly name: string;
   readonly startsOff?: true | undefined;
+  readonly fromApi?: ApiToolAccess | undefined;
   readonly mostIs?: "ask" | undefined;
   /** Its name as a person says it. */
   readonly title: string;
@@ -54,13 +63,7 @@ export interface PermissionItem extends Pick<Part, "id" | "label"> {
   readonly isAvailable?: boolean;
   readonly machineOnly?: boolean;
   readonly tools: readonly ToolItem[];
-  readonly api?: {
-    readonly href: string;
-    readonly tools: number;
-    readonly groups: number;
-    readonly on: number;
-    readonly pending: number;
-  };
+  readonly apiVersion?: number;
 }
 
 /** How a page sets something: at once, or together with the rest of a form. */
@@ -75,6 +78,7 @@ export interface Controls {
   readonly enableNew: (
     tools: readonly { tool: string; setting: Setting }[],
   ) => ReactNode;
+  readonly resetApi?: (tool: string) => ReactNode;
   /** A button that sets all of these tools. Without a setting, they follow their column again. */
   readonly buttonFor: (what: {
     tools: readonly string[];
@@ -195,18 +199,27 @@ export function PermissionRow({
     open: boolean;
     toggle: () => void;
     posture: ReactNode;
+    results?: readonly ToolItem[] | undefined;
+    groupSettings?: string | undefined;
   };
 }) {
-  const { id, service, icon, label, notes, tools, api } = item;
+  const { id, service, icon, label, notes, tools } = item;
   const listId = useId();
   const [localOpen, setLocalOpen] = useState(startsOpen);
   const isOpen = roster?.open ?? localOpen;
   const toggle = roster?.toggle ?? (() => setLocalOpen(!isOpen));
   const columns = permissions.columns.get(id) ?? OFF;
-  const { custom, stillOn } = customIn(item, permissions);
-  const others = custom.length - stillOn.length;
-  const shown = columnsWith(tools);
-  const newTools = tools.filter(
+  const defaultTools = tools.filter((tool) => !tool.fromApi);
+  const { custom, stillOn } = customIn(
+    { ...item, tools: defaultTools },
+    permissions,
+  );
+  const apiCustom = tools.filter(
+    (tool) => tool.fromApi && isCustomTool(tool, permissions),
+  );
+  const others = custom.length - stillOn.length + apiCustom.length;
+  const shown = columnsWith(defaultTools);
+  const newTools = defaultTools.filter(
     ({ name, startsOff }) => startsOff && !permissions.tools.has(name),
   );
   const about = [...(whyNew ? [whyNew] : []), ...notes].join(". ");
@@ -229,17 +242,6 @@ export function PermissionRow({
             {title ?? label}
             {whyNew && <Badge tone="info">New</Badge>}
           </div>
-          {api && api.on > 0 && (
-            <Badge tone="info">
-              API: {api.on} {api.on === 1 ? "group" : "groups"}{" "}
-              {columns.reads === "off" && columns.writes === "off"
-                ? "still on"
-                : "on"}
-            </Badge>
-          )}
-          {api && api.pending > 0 && (
-            <Badge tone="warning">{api.pending} new, off</Badge>
-          )}
           {newTools.length > 0 && (
             <Badge tone="warning">{newTools.length} new, off</Badge>
           )}
@@ -256,7 +258,7 @@ export function PermissionRow({
           )}
         </div>
         {roster && <div className={styles.rosterPosture}>{roster.posture}</div>}
-        {(!roster || isOpen) && (
+        {(!roster || (isOpen && !roster.results)) && (
           <div className={styles.switches}>
             {/* One without a switch keeps its place, so the others stay below their name. */}
             {COLUMNS.map((each) => (
@@ -265,7 +267,11 @@ export function PermissionRow({
                 className={`${styles.switch} ${styles[each.column]}`}
               >
                 {roster && shown.includes(each) && (
-                  <span className={styles.note}>{each.label}</span>
+                  <span className={styles.note}>
+                    {item.apiVersion
+                      ? `Default ${each.label.toLowerCase()}`
+                      : each.label}
+                  </span>
                 )}
                 {shown.includes(each) &&
                   controls.switchFor({
@@ -293,23 +299,19 @@ export function PermissionRow({
       </div>
       {isOpen && (
         <div id={listId}>
-          {newTools.length > 0 &&
+          {!roster?.results &&
+            newTools.length > 0 &&
             controls.enableNew(
               newTools.map(({ name, column }) => ({
                 tool: name,
                 setting: columns[column],
               })),
             )}
-          <Tools {...{ item, permissions, controls, chosen }} />
-          {api && (
-            <div className={styles.tools}>
-              <TextLink href={api.href}>
-                From the API: {api.tools} more in {api.groups}{" "}
-                {api.groups === 1 ? "group" : "groups"}.
-                {api.on === 0 ? " All off." : ""}
-              </TextLink>
-            </div>
-          )}
+          <Tools
+            {...{ item, permissions, controls, chosen, roster }}
+            defaultTools={defaultTools}
+            {...{ custom, stillOn }}
+          />
         </div>
       )}
     </div>
@@ -322,62 +324,92 @@ function Tools({
   permissions,
   controls,
   chosen,
+  roster,
+  defaultTools,
+  custom,
+  stillOn,
 }: {
   item: PermissionItem;
   permissions: Permissions;
   controls: Controls;
   /** The tool that a link leads to. */
   chosen?: string | undefined;
+  roster?:
+    | {
+        results?: readonly ToolItem[] | undefined;
+        groupSettings?: string | undefined;
+      }
+    | undefined;
+  defaultTools: readonly ToolItem[];
+  custom: readonly string[];
+  stillOn: readonly string[];
 }) {
   const { id, label, tools } = item;
   const [wanted, setWanted] = useState("");
   const isPhone = useIsPhone();
-  const { custom, stillOn } = customIn(item, permissions);
-  const words = wanted.trim().toLowerCase();
-  const found = tools.filter(({ title, careful = "" }) =>
-    `${title} ${careful}`.toLowerCase().includes(words),
-  );
+  const words = wanted.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found =
+    roster?.results ??
+    (words.length
+      ? tools.filter((tool) => toolMatches(item, tool, words))
+      : tools);
   const isSet = (column: Column, ...settings: Setting[]) =>
-    tools.some(
+    defaultTools.some(
       (tool) =>
         tool.column === column &&
         settings.includes(settingOf(permissions, id, column, tool)),
     );
   const isKeptOut =
     isSet("writes", "ask", "allow") &&
-    tools.some(
+    defaultTools.some(
       (tool) =>
         tool.column === "reads" &&
         (!tool.startsOff || permissions.tools.has(tool.name)) &&
         settingOf(permissions, id, "reads", tool) !== "allow",
     );
+  const showSearch = !roster && tools.length > MANY;
+  const showDefaults = !roster?.results;
   return (
     <div className={styles.tools}>
-      {isKeptOut && (
+      {showDefaults && isKeptOut && (
         <p className={styles.hint}>
           It only hears whether a write worked, and nothing else about it,
           because not every read is on Allow.
         </p>
       )}
-      {(tools.length > MANY || custom.length > 1 || stillOn.length > 0) && (
-        <div className={styles.bar}>
-          {tools.length > MANY && (
-            <SearchField
-              value={wanted}
-              onChange={setWanted}
-              placeholder={`Find one of ${tools.length} tools`}
-            />
-          )}
-          {stillOn.length > 0
-            ? controls.buttonFor({
-                tools: stillOn,
-                setting: "off",
-                label: turnOff(stillOn.length),
-              })
-            : custom.length > 1 &&
-              controls.buttonFor({ tools: custom, label: "Reset all" })}
-        </div>
-      )}
+      {showDefaults &&
+        (showSearch ||
+          custom.length > 1 ||
+          stillOn.length > 0 ||
+          roster?.groupSettings) && (
+          <div className={styles.bar}>
+            {showSearch && (
+              <SearchField
+                value={wanted}
+                onChange={setWanted}
+                placeholder={`Find one of ${tools.length} tools`}
+              />
+            )}
+            {roster?.groupSettings && (
+              <TextLink href={roster.groupSettings}>
+                API group settings
+              </TextLink>
+            )}
+            {stillOn.length > 0
+              ? controls.buttonFor({
+                  tools: stillOn,
+                  setting: "off",
+                  label: turnOff(stillOn.length),
+                })
+              : custom.length > 1 &&
+                controls.buttonFor({
+                  tools: custom,
+                  label: roster?.groupSettings
+                    ? "Reset column overrides"
+                    : "Reset all",
+                })}
+          </div>
+        )}
       {found.length === 0 && (
         <p className={styles.nothing}>No tool of {label} is called that.</p>
       )}
@@ -387,16 +419,18 @@ function Tools({
           if (members.length === 0) return null;
           // On a phone they're above the writes, and those are what somebody looks for.
           const isInTheWay =
+            !roster &&
             column === "reads" &&
             isPhone &&
             members.length > MANY &&
-            words === "" &&
+            words.length === 0 &&
             !members.some(({ name }) => name === chosen);
           return (
             <ToolsOfColumn
               key={`${column} ${isInTheWay}`}
               title={title}
               many={members.length}
+              column={column}
               isFolded={isInTheWay}
             >
               {members.map((tool) => (
@@ -404,8 +438,9 @@ function Tools({
                   key={tool.name}
                   {...{ tool, controls }}
                   setting={settingOf(permissions, id, column, tool)}
-                  isCustom={permissions.tools.has(tool.name)}
+                  isCustom={isCustomTool(tool, permissions)}
                   isChosen={tool.name === chosen}
+                  showName={Boolean(roster)}
                 />
               ))}
             </ToolsOfColumn>
@@ -419,11 +454,13 @@ function Tools({
 function ToolsOfColumn({
   title,
   many,
+  column,
   isFolded,
   children,
 }: {
   title: string;
   many: number;
+  column: Column;
   /** Whether only its title shows at first. */
   isFolded: boolean;
   children: ReactNode;
@@ -435,7 +472,7 @@ function ToolsOfColumn({
     </>
   );
   return (
-    <section>
+    <section data-permission-column={column}>
       <h4>
         {isFolded ? (
           <button
@@ -457,34 +494,41 @@ function ToolsOfColumn({
 }
 
 const ToolRow = ({
-  tool: { name, title, careful, mostIs },
+  tool: { name, title, careful, mostIs, fromApi },
   setting,
   isCustom,
   isChosen,
-  controls: { switchFor, buttonFor },
+  showName,
+  controls: { switchFor, buttonFor, resetApi },
 }: {
   tool: ToolItem;
   setting: Setting;
   /** Whether it has a setting of its own, so its column doesn't count. */
   isCustom: boolean;
   isChosen: boolean;
+  showName: boolean;
   controls: Controls;
 }) => (
   <div
     id={isChosen ? name : undefined}
+    data-permission-tool={name}
     className={`${styles.tool} ${isChosen ? styles.isChosen : ""}`}
   >
     <div className={styles.about}>
       <span>{title}</span>
+      {showName && <InlineCode>{name}</InlineCode>}
       {careful && <span className={styles.careful}>{careful}</span>}
       {isCustom && (
         <span className={styles.custom}>
-          Custom {buttonFor({ tools: [name], label: "Reset" })}
+          Custom{" "}
+          {fromApi
+            ? resetApi?.(name)
+            : buttonFor({ tools: [name], label: "Reset" })}
         </span>
       )}
     </div>
     {switchFor({
-      place: { tool: name },
+      place: { tool: name, ...(fromApi && { since: fromApi.since }) },
       label: title,
       chosen: setting,
       mostIs,

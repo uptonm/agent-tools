@@ -1,0 +1,115 @@
+import { expect, test } from "bun:test";
+import { connectors } from "@agent-tools/catalog";
+import { columnOf } from "@agent-tools/internal";
+import { renderToStaticMarkup } from "react-dom/server";
+import { loadApi } from "../apps/mcp/access/api-catalog";
+import { change, NOTHING } from "../apps/mcp/access/permissions";
+import { AgentPermissions } from "../apps/mcp/app/(modules)/agents/agent-permissions";
+import { toolMatches } from "../apps/mcp/app/(modules)/agents/permission-words";
+import { agentPermissionItems } from "../apps/mcp/app/(modules)/agents/permissions";
+
+const entries = connectors.map((connector) => ({
+  connector,
+  isConnected: true,
+  hasSaved: true,
+}));
+const items = await agentPermissionItems(entries);
+const agentId = "ab0a0000-0000-4000-8000-000000000001";
+const rowsIn = (html: string) =>
+  [...html.matchAll(/data-permission-tool="([^"]+)"/g)].map((row) => row[1]);
+
+test.each(connectors)(
+  "all catalog rows and counts agree for $service",
+  async (connector) => {
+    const api = await loadApi(connector);
+    const expected = [...connector.tools, ...(api?.tools ?? [])];
+    const rows = [];
+    for (const item of items.filter(
+      ({ service }) => service === connector.service,
+    )) {
+      const html = renderToStaticMarkup(
+        <AgentPermissions
+          agentId={agentId}
+          permissions={NOTHING}
+          items={[item]}
+          open={item.id}
+        />,
+      );
+      expect(html).not.toMatch(
+        /from the api:|more from the api|more in \d+ groups/i,
+      );
+      expect(html.match(/aria-expanded=/g)).toHaveLength(1);
+      const names = rowsIn(html);
+      rows.push(...names);
+      for (const [column, label] of [
+        ["reads", "Reads"],
+        ["writes", "Writes"],
+      ] as const) {
+        const count = expected.filter(
+          (tool) => names.includes(tool.name) && columnOf(tool) === column,
+        ).length;
+        if (count)
+          expect(html).toContain(
+            `data-permission-column="${column}"><h4>${label} <span>${count}</span></h4>`,
+          );
+      }
+      for (const tool of item.tools) {
+        expect(toolMatches(item, tool, [tool.name])).toBe(true);
+      }
+    }
+    expect(rows.sort()).toEqual(expected.map(({ name }) => name).sort());
+  },
+);
+
+test.each([
+  ["github create issue", "github_create_issue"],
+  ["builds delete artifact", "github_api_actions_delete_artifact"],
+  ["github_api_actions_delete_artifact", "github_api_actions_delete_artifact"],
+])(
+  "search %s shows the tool on the agent's page with its own choices",
+  (query, name) => {
+    const html = renderToStaticMarkup(
+      <AgentPermissions
+        agentId={agentId}
+        permissions={NOTHING}
+        items={items}
+        query={query}
+      />,
+    );
+    const row = html
+      .split(`data-permission-tool="${name}"`)[1]
+      ?.split("data-permission-tool=")[0];
+    expect(row).toBeDefined();
+    for (const setting of ["off", "ask", "allow"]) {
+      expect(row).toContain(
+        `value="${setting}" role="radio" aria-checked="${setting === "off"}"`,
+      );
+    }
+  },
+);
+
+test("flattened API rows still use the saved group, version, and Ask cap", async () => {
+  const github = (await Promise.all(connectors.map(loadApi))).find(
+    (api) => api?.toolbox.service === "github",
+  );
+  const tool = github?.tools.find((tool) => tool.fromApi?.mostIs === "ask");
+  if (!tool?.fromApi) throw new Error("The GitHub Ask-only tool is missing.");
+  const { group, since } = tool.fromApi;
+  const permissions = change(
+    NOTHING,
+    { group, setting: { reads: "allow", writes: "allow", upTo: since } },
+    { tool: tool.name, since: since + 1, setting: "off" },
+  );
+  const html = renderToStaticMarkup(
+    <AgentPermissions
+      agentId={agentId}
+      permissions={permissions}
+      items={items}
+      query={tool.name}
+    />,
+  );
+  expect(rowsIn(html)).toEqual([tool.name]);
+  expect(html).toContain('value="off" role="radio" aria-checked="true"');
+  expect(html).toContain('value="ask" role="radio" aria-checked="false"');
+  expect(html).not.toContain('value="allow" role="radio"');
+});
