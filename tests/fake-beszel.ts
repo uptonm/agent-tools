@@ -200,8 +200,31 @@ const COLLECTION_RULES: Record<string, string[]> = {
   quiet_hours: ["user", "type", "start", "end"],
 };
 
-export function startFakeBeszel(at = { hostname: "127.0.0.1", port: 0 }) {
+export function startFakeBeszel(
+  at = { hostname: "127.0.0.1", port: 0 },
+  history: Readonly<
+    Record<
+      string,
+      readonly (readonly [memory: number, cpu: number, disk: number])[]
+    >
+  > = {},
+) {
   const records = createRecords();
+  for (const [name, readings] of Object.entries(history)) {
+    const id = `sample-system-${name}`;
+    records.systems?.push(system(id, name, "up", null));
+    for (const [index, [mp, cpu, dp]] of readings.entries()) {
+      records.system_stats?.push({
+        id: `${id}-${index}`,
+        system: id,
+        type: "1m",
+        created: pocketBaseDate(
+          Date.now() - (readings.length - index) * MINUTE,
+        ),
+        stats: { mp, cpu, dp },
+      });
+    }
+  }
   const tokens = new Set<string>();
   const state = {
     passwordSignIn: true,

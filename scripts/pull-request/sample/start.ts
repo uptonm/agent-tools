@@ -6,6 +6,11 @@ import { Pool } from "pg";
 import { startServe } from "../../../tests/cli-binary";
 import { createClients } from "../../../tests/clients";
 import { appsOfCases, CONNECTOR_CASES } from "../../../tests/connector-cases";
+import {
+  BESZEL_EMAIL,
+  BESZEL_PASSWORD,
+  startFakeBeszel,
+} from "../../../tests/fake-beszel";
 import { OWNER } from "../../../tests/fake-clerk";
 import { type Clock, clockSettings } from "../../../tests/fake-clock";
 import { startFakeCloudflare } from "../../../tests/fake-cloudflare";
@@ -28,7 +33,7 @@ import {
   sampleUsageHistory,
 } from "./data";
 import type { State } from "./states";
-import { addTasks } from "./tasks";
+import { addTasks, machineHistory } from "./tasks";
 
 /**
  * Runs one version of Agent Tools, built, on the fakes that the tests use.
@@ -212,6 +217,15 @@ export async function startSample(repo: string) {
   }
 
   const connectDevice = async (service: string) => {
+    if (service === "beszel") {
+      const { address, stop } = startFakeBeszel(undefined, machineHistory);
+      stops.push(stop);
+      await connect({
+        service,
+        fields: { address, email: BESZEL_EMAIL, password: BESZEL_PASSWORD },
+      });
+      return;
+    }
     const device = HOME_LAB_CASES.find((each) => each.service === service);
     const started = await device?.start();
     if (!started) return;

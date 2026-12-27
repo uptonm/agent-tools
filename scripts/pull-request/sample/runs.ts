@@ -10,11 +10,20 @@ import {
 } from "../../../apps/mcp/queue/runs";
 import { foundByEach, stamp } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
-import { ago, insert, type Place } from "./data";
+import { ENVIRONMENT } from "../../../tests/fake-t3-code-data";
+import { ago, insert, type Place, id as sampleId } from "./data";
 
 /** An invented commit. */
 const COMMIT = "4be1d0c27f6a95e83b21c04d7a9f5e6832d1b0ca";
 export const GROK_OPUS = "grok-build/claude-opus-5-6";
+export const BUILD_MACHINE = {
+  environmentId: sampleId(93),
+  label: "Build workstation",
+};
+export const DEV_MACHINE = {
+  environmentId: sampleId(94),
+  label: "Development VM",
+};
 
 /** An issue that the owner said yes to, and that has had a run. */
 export interface Started {
@@ -219,6 +228,8 @@ export async function addRuns(
   await add({
     ...about(browser),
     state: "works",
+    worker_run: `${BUILD_MACHINE.environmentId}/sample-reader`,
+    text: `${browser.name} Check browser support`,
     reads: author.id,
     model: "codex/gpt-6.2-sol",
     routing: {
@@ -275,6 +286,9 @@ export async function addRuns(
     await add({
       ...watched,
       state: "works",
+      worker_run: `${ENVIRONMENT}/three`,
+      model: GROK_OPUS,
+      text: `${watched.task} Check onboarding links`,
       asked: "20 minutes",
       report: progress,
       worker_turn: { kind: "watching", id: "sample-watch" },
