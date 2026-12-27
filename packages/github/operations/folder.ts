@@ -196,16 +196,31 @@ export async function findLastChange(
   path: string,
   commit: string,
 ): Promise<LastChange | undefined> {
+  const [last] = await listFileChanges(client, repoName, path, commit, 1);
+  return last;
+}
+
+/** Commits for one file, up to the same commit as the reader's copy. */
+export async function listFileChanges(
+  client: GithubClient,
+  repoName: string,
+  path: string,
+  commit: string,
+  limit: number,
+) {
   const repo = parseRepo(repoName);
   const { commits } = await listCommits(client, repo, {
-    ...{ ref: commit, path, limit: 1 },
+    ref: commit,
+    path,
+    limit,
   });
-  const [last] = commits;
-  return (
-    last && {
-      by: last.author,
-      at: last.committedAt === null ? null : new Date(last.committedAt),
-      commit: last.sha,
-    }
-  );
+  return commits.map(({ author, committedAt, sha, message }) => {
+    const at = committedAt === null ? null : new Date(committedAt);
+    return {
+      by: author,
+      at: at && Number.isFinite(at.getTime()) ? at : null,
+      commit: sha,
+      message,
+    };
+  });
 }

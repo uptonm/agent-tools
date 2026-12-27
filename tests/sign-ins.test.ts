@@ -1941,6 +1941,7 @@ test("what an agent says about itself never stands where a proven address does, 
     "(modules)/approvals/request.tsx",
     "(modules)/connectors/[service]/who-may-use-it.tsx",
     "(modules)/machines/one/page.tsx",
+    "(modules)/specs/[...place]/reader.tsx",
     "(modules)/specs/decision-queue.tsx",
   ]);
 });

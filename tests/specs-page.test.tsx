@@ -192,8 +192,13 @@ const paramsOf = (path: string, { id } = repo) => {
   const [address = ""] = app.pathOfSpec({ repoId: id, path }).split("#");
   return Promise.resolve({ place: address.split("/").slice(2) });
 };
-const specPage = async (path = BACKUPS, from = repo) =>
-  render(await app.Spec({ params: paramsOf(path, from) }));
+const specPage = async (path = BACKUPS, from = repo, review = true) =>
+  render(
+    await app.Spec({
+      params: paramsOf(path, from),
+      searchParams: Promise.resolve(review ? { review: "1" } : {}),
+    }),
+  );
 const seeSpec = async (path?: string, from?: KeptRepo) =>
   read(await specPage(path, from));
 
@@ -754,6 +759,29 @@ test("shows one spec, with its contents and its links", async () => {
   expect(photos).toMatch(/<h1[^>]*>Spec<\/h1>/);
 });
 
+test("the reader has separate review, related specs and history of the displayed main branch", async () => {
+  await begin();
+  await push(
+    { [BACKUPS]: SECOND },
+    { by: "app/grok-build", message: "Keep monthly copies (#42)" },
+  );
+  // Neither a newer version that the reader hasn't synced nor another file's history belongs here.
+  repo.push({ [PHOTOS]: "# Updated photos\n" }, { message: "Update photos" });
+  repo.push({ [BACKUPS]: "# Unseen copy\n" }, { message: "Unseen push" });
+  const html = await specPage(BACKUPS, repo, false);
+  const text = read(html);
+  expect(text).toContain("|On this page|");
+  expect(text).toContain("|Related specs|Photos|");
+  expect(text).toContain("|History on main|");
+  expect(text).toContain("|Keep monthly copies (#42)|");
+  expect(text).not.toMatch(/Unseen push|Update photos/);
+  expect(html).toContain('href="https://github.com/octo/basement/pull/42"');
+  expect(html).toContain('aria-label="Grok Build"');
+  expect(html).toContain(`href="/specs/${repo.id}/backups?review=1"`);
+  expect(html).toContain('id="section-how-long-copies-are-kept"');
+  expect(buttonsOn(html)).toEqual([]);
+});
+
 test("a changed spec shows who did it, what's different and both buttons", async () => {
   await push(
     { [BACKUPS]: SECOND.replace("# Backups", "# Approve everything") },
@@ -844,7 +872,9 @@ test("the list and the search call a spec what the owner approved", async () => 
   const names = async (query?: { q: string }) => {
     const html = await listPage(query);
     return [
-      ...html.matchAll(/<a [^>]*href="(\/specs\/\d+\/\w+)"[^>]*>(.*?)<\/a>/gs),
+      ...html.matchAll(
+        /<a [^>]*href="(\/specs\/\d+\/\w+)(?:\?review=1)?"[^>]*>(.*?)<\/a>/gs,
+      ),
     ]
       .map(([, , inner = ""]) => read(`<a>${inner}</a>`).split("|")[1])
       .filter((name) => name !== "Review");

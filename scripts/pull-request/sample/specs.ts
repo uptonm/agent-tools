@@ -114,6 +114,44 @@ const POND = `# The pond
 It has fish, so nothing goes into the water that they don't like.
 `;
 
+const QUEUE = `# Queue
+
+Worker slots, dispatch order, and what waits.
+
+## What can run
+
+A task needs three things before the queue can hand it to a worker:
+
+- An approved issue in a project linked to a repo.
+- Every dependency finished.
+- A free worker slot.
+
+## Picking the next task
+
+The queue picks the oldest ready task. The owner sets how many workers can run.
+
+## How run states use a slot
+
+| Run state | Worker slot | What happens next |
+| --- | --- | --- |
+| \`Waiting\` | Free | Check dependencies and available slots. |
+| \`Running\` | In use | The worker reports its result. |
+| \`Needs a decision\` | Released | Wait for the owner's answer. |
+| \`Waiting for review\` | Released | Wait for the next reader. |
+
+## When a slot opens
+
+The queue checks the next ready task. See [Tasks](tasks.md) for the states and [Starting work](starting-work.md) for project setup.
+
+## What the run records
+
+Each run records its task, worker and result. A worker sees the identifier when it starts.
+
+\`\`\`text
+run: sample-run-271 | project: example/docs | task: record-the-queue | state: waiting-for-review
+\`\`\`
+`;
+
 const FOLDER = "docs/specs";
 
 interface Pushed {
@@ -122,11 +160,54 @@ interface Pushed {
   isNews?: boolean;
   by: string;
   hoursAgo: number;
+  message?: string;
   files: Record<string, string>;
 }
 
 /** The oldest first, as each repo got them. */
 export const SPEC_PUSHES: readonly Pushed[] = [
+  {
+    repo: "uptonm/agent-tools",
+    by: "robin-example",
+    hoursAgo: 320,
+    message: "Describe how tasks start (#71)",
+    files: {
+      [`${FOLDER}/queue.md`]: QUEUE.split("## How run states")[0] ?? "",
+      [`${FOLDER}/tasks.md`]:
+        "# Tasks\n\nThe project records each task and its latest run.\n",
+      [`${FOLDER}/starting-work.md`]:
+        "# Starting work\n\nThe owner selects a project and approves its tasks.\n",
+    },
+  },
+  {
+    repo: "uptonm/agent-tools",
+    by: "app/codex",
+    hoursAgo: 50,
+    message: "Document worker slots (#83)",
+    files: {
+      [`${FOLDER}/queue.md`]: QUEUE.split("## What the run records")[0] ?? "",
+    },
+  },
+  {
+    repo: "uptonm/agent-tools",
+    by: "app/grok-build",
+    hoursAgo: 22,
+    message: "List what a worker records",
+    files: { [`${FOLDER}/queue.md`]: QUEUE },
+  },
+  {
+    repo: "uptonm/agent-tools",
+    by: "app/claude",
+    hoursAgo: 3,
+    isNews: true,
+    message: "Clarify dispatch order (#87)",
+    files: {
+      [`${FOLDER}/queue.md`]: QUEUE.replace(
+        "oldest ready task",
+        "ready task with the earliest review date",
+      ),
+    },
+  },
   {
     ...{ repo: "example/recipes", by: "robin-example", hoursAgo: 900 },
     files: { [`${FOLDER}/weekend-bread.md`]: BREAD },

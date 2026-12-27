@@ -422,21 +422,34 @@ export function Markdown({
   text,
   linkTo,
   isInRequest,
+  className,
+  from = 0,
+  until = Infinity,
 }: {
   text: string;
   linkTo?: LinkTo;
   /** Where the owner decides about something: a link only says where it would go, and everything wraps, so they see all of it. */
   isInRequest?: boolean;
+  className?: string;
+  /** A reader can lay out its introduction separately. Parse the whole text for links and heading IDs. */
+  from?: number;
+  until?: number;
 }) {
   const start = text.slice(0, MOST_CHARACTERS);
   const missing = text.length - start.length;
   const paragraphs = paragraphsOf(start);
   const page = { linkTo, isInRequest, names: namesIn(paragraphs) };
+  const shown = paragraphs.filter(
+    ({ start }) => start >= from && start < until,
+  );
   return (
-    <div className={styles.text} dir="auto">
+    <div
+      className={className ? `${styles.text} ${className}` : styles.text}
+      dir="auto"
+    >
       {paragraphs.length === 0 && <mark>[empty]</mark>}
-      {showParagraphs(start, paragraphs, page)}
-      {missing > 0 && (
+      {showParagraphs(start, shown, page)}
+      {missing > 0 && until === Infinity && (
         <p>
           <mark>[{count(missing, "more character")}, too long to show]</mark>
         </p>

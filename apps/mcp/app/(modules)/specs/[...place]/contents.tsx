@@ -98,8 +98,22 @@ const Links = ({
 );
 
 /** Next to the text, where there's room for it. */
-export const Contents = ({ headings }: { headings: readonly Heading[] }) => {
+export const Contents = ({
+  headings,
+  reader,
+}: {
+  headings: readonly Heading[];
+  reader?: boolean;
+}) => {
   const at = useWhere(headings);
+  if (reader) {
+    return (
+      <nav aria-label="On this page" className={styles.readerContents}>
+        <h2>On this page</h2>
+        <Links headings={headings} at={Math.max(at, 0)} />
+      </nav>
+    );
+  }
   return (
     <nav aria-label="Contents" className={styles.contents}>
       <TitledCard title="Contents" flush>
@@ -110,7 +124,13 @@ export const Contents = ({ headings }: { headings: readonly Heading[] }) => {
 };
 
 /** One line under the header everywhere else. It says where the reader is, and opens the same. */
-export function Where({ headings }: { headings: readonly Heading[] }) {
+export function Where({
+  headings,
+  reader,
+}: {
+  headings: readonly Heading[];
+  reader?: boolean;
+}) {
   const at = useWhere(headings);
   const [isOpen, setIsOpen] = useState(false);
   const box = useRef<HTMLDetailsElement>(null);
@@ -131,7 +151,12 @@ export function Where({ headings }: { headings: readonly Heading[] }) {
     };
   }, [isOpen]);
   return (
-    <nav aria-label="Contents" className={styles.where}>
+    <nav
+      aria-label={reader ? "On this page" : "Contents"}
+      className={
+        reader ? `${styles.where} ${styles.readerWhere}` : styles.where
+      }
+    >
       <details
         ref={box}
         open={isOpen}
@@ -139,7 +164,9 @@ export function Where({ headings }: { headings: readonly Heading[] }) {
       >
         <summary>
           <Icon name="menu" size={16} />
-          <strong dir="auto">{headings[at]?.title ?? "Contents"}</strong>
+          <strong dir="auto">
+            {headings[at]?.title ?? (reader ? "On this page" : "Contents")}
+          </strong>
           <span className={styles.many}>
             {at < 0
               ? `${headings.length} sections`

@@ -5,12 +5,12 @@ import {
   UNREADABLE,
   type Unreadable,
 } from "../../../decisions/look";
-import { pathOfSpec } from "../../../repo-texts/address";
 import type { Listed } from "../../../repo-texts/read";
 import type { Waiting } from "../../../repo-texts/waiting";
 import { count, markUp } from "../../../texts/hidden";
 import { FromAgent } from "../../agent-place";
 import { AcceptAll } from "./accept-all";
+import { reviewOfSpec } from "./address";
 import { CommitAuthor } from "./author";
 import styles from "./page.module.css";
 import { DateLabel } from "./spec-index";
@@ -44,7 +44,7 @@ interface Entry {
 function outOf({ spec, places, problem }: Waiting): Entry {
   return {
     id: spec.place,
-    href: pathOfSpec(spec),
+    href: reviewOfSpec(spec),
     title: spec.title,
     kind: spec.mark ? CHANGES[spec.mark] : "GitHub change",
     at: spec.changedAt,
