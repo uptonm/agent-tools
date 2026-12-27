@@ -1,4 +1,16 @@
+import { useState } from "react";
+import type * as DesignKit from "../../../attributes";
+import * as builtKit from "../../../built/kit";
 import {
+  type Event,
+  events,
+  type Reason,
+  reasons,
+  type Sender,
+  senders,
+} from "./events";
+
+const {
   AppShell,
   BackLink,
   Badge,
@@ -15,16 +27,7 @@ import {
   Sidebar,
   SkeletonRows,
   Switch,
-} from "@agent-tools/design-kit";
-import { useState } from "react";
-import {
-  type Event,
-  events,
-  type Reason,
-  reasons,
-  type Sender,
-  senders,
-} from "./events";
+} = builtKit as typeof DesignKit;
 
 const reasonNames = Object.keys(reasons) as Reason[];
 const devices = [
