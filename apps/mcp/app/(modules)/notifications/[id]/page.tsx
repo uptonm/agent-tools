@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
 import { readNotification } from "../../../../db/notifications";
+import { answeredDecisionIds } from "../../../../decisions/look";
 import { PageHeader } from "../../../../design/page-header";
 import { pushKeys } from "../../../../notify/keys";
 import { quoted } from "../../../../notify/quoted";
@@ -28,7 +29,13 @@ export default async function NotificationDetail({
   ]);
   if (!entry) notFound();
 
-  const { outcome, count, sounded } = deliveryOf(entry);
+  const answered =
+    entry.answered ||
+    (entry.requestId !== null &&
+      (await answeredDecisionIds(userId, [entry.requestId])).has(
+        entry.requestId,
+      ));
+  const { outcome, count, sounded } = deliveryOf({ ...entry, answered });
   const title = titleOf(entry);
   const sentAt = new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",

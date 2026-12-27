@@ -3,7 +3,6 @@ import { z } from "zod";
 import { note } from "../server/note";
 import { db } from "./client";
 import { approvals } from "./schema/approvals";
-import { decisions } from "./schema/decisions";
 import { type NotificationReason, notifications } from "./schema/notifications";
 import { openValues, sealValues } from "./sealed-values";
 
@@ -93,12 +92,12 @@ const logRows = () =>
       id: notifications.id,
       userId: notifications.userId,
       reason: notifications.reason,
+      requestId: notifications.requestId,
       content: notifications.content,
       deliveries: notifications.deliveries,
       createdAt: notifications.createdAt,
       openedAt: notifications.openedAt,
       approvalStatus: approvals.status,
-      decisionAnswer: decisions.answer,
     })
     .from(notifications)
     .leftJoin(
@@ -106,13 +105,6 @@ const logRows = () =>
       and(
         eq(approvals.userId, notifications.userId),
         eq(approvals.id, notifications.requestId),
-      ),
-    )
-    .leftJoin(
-      decisions,
-      and(
-        eq(decisions.userId, notifications.userId),
-        eq(decisions.id, notifications.requestId),
       ),
     );
 
@@ -128,6 +120,7 @@ function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
     );
   return {
     id: row.id,
+    requestId: row.requestId,
     reason: row.reason,
     createdAt: row.createdAt,
     openedAt: row.openedAt,
@@ -135,10 +128,7 @@ function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
       row.approvalStatus === "denied" ||
       row.approvalStatus === "running" ||
       row.approvalStatus === "done" ||
-      row.approvalStatus === "unknown" ||
-      row.decisionAnswer === "yes" ||
-      row.decisionAnswer === "no" ||
-      row.decisionAnswer === "choice",
+      row.approvalStatus === "unknown",
     ...content,
     deliveries,
   };

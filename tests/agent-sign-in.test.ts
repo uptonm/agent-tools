@@ -910,6 +910,7 @@ test.each(["jwt", "opaque"] as const)(
         "approvals/[id]/file/[name]",
         "connectors/[service]/callback",
         "home-box/cloudflare/callback",
+        "notifications/[id]/open",
       ].sort(),
     );
 
@@ -939,6 +940,7 @@ test.each(["jwt", "opaque"] as const)(
       "activity",
       "approvals",
       file,
+      "notifications/00000000-0000-4000-8000-000000000001/open",
       "home-box",
       "home-box/cloudflare",
       "home-box/cloudflare/callback?code=x&state=x",

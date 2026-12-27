@@ -35,6 +35,25 @@ import { machines } from "./schema/machines";
 const DAYS_LISTED = 30;
 const DAY_MS = 24 * 60 * 60_000;
 
+/** Which requests have an actual reply, without reading the words or choices. */
+export async function answeredDecisionIds(
+  userId: string,
+  ids: string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db()
+    .select({ id: decisions.id })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        inArray(decisions.id, ids),
+        inArray(decisions.answer, ["yes", "no", "choice"]),
+      ),
+    );
+  return new Set(rows.map(({ id }) => id));
+}
+
 /** For whoever saves something together with a decision. */
 export type Transaction = Parameters<
   Parameters<ReturnType<typeof db>["transaction"]>[0]

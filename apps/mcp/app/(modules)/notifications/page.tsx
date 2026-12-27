@@ -5,6 +5,7 @@ import { LOG_SIZE, listNotifications } from "../../../db/notifications";
 import { PageHeader } from "../../../design/page-header";
 import { pushKeys } from "../../../notify/keys";
 import { activityTimeZone } from "../activity/load";
+import { withDecisionAnswers } from "./answers";
 import { Health } from "./controls";
 import { deviceRows } from "./device-rows";
 import { selectedFilters } from "./entries";
@@ -30,7 +31,7 @@ export default async function Notifications({
     <>
       <PageHeader title="Notifications" />
       <NotificationLog
-        entries={entries}
+        entries={await withDecisionAnswers(userId, entries)}
         initial={selectedFilters(params)}
         health={
           <Health
