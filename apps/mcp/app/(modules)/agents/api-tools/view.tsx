@@ -17,10 +17,16 @@ import { Page, PageTitle, Stack } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { Name } from "../../../untrusted";
-import { ASK_MOST, COLUMNS, NO_ALLOW, SETTINGS } from "../permission-words";
+import {
+  ASK_MOST,
+  apiGroupsPath,
+  COLUMNS,
+  NO_ALLOW,
+  SETTINGS,
+} from "../permission-words";
 import { setApiPermission } from "./action";
 import { ApiBulk } from "./bulk";
-import { customFor, pathFor, settingFor, toolsFor, type Wanted } from "./model";
+import { customFor, settingFor, toolsFor, type Wanted } from "./model";
 import styles from "./view.module.css";
 
 interface Props {
@@ -39,7 +45,7 @@ export function ApiToolsView({
   wanted,
 }: Props) {
   const { service, label } = loaded.toolbox;
-  const base = pathFor(agent, service);
+  const base = apiGroupsPath(agent, service);
   const result = toolsFor(loaded, permissions, wanted);
   const title = result.selected?.label ?? `${label} API tools`;
   const url = (next: Wanted) => {

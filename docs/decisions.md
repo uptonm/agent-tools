@@ -10,6 +10,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ## December 26, 2026
 
+- **Show every API tool in the agent's normal permissions list** ([UPT-432](https://linear.app/uptonm/issue/UPT-432)). Mike said, “I just wanted them to show normally.” Opening a service shows every tool with its own setting, and the agent's page can search across services. See [API tool permissions](specs/all-api-tools.md#off-until-you-turn-one-on).
 - **Run the Tasks project heading background to the card edges** ([UPT-428](https://linear.app/uptonm/issue/UPT-428)). Mike said, “Tasks page the lighter gray color behind the project should expand to the edges and be clipped by the border radius.” See [Tasks](specs/tasks.md#what-you-open-it-for).
 - **Start Tasks projects collapsed** ([UPT-428](https://linear.app/uptonm/issue/UPT-428)). Mike said, “it might be good if all these project sections defaulted to collapsed.” Project headings still show their progress. Search opens matching projects, and the link back from a task opens its project. See [Tasks](specs/tasks.md#what-you-open-it-for).
 

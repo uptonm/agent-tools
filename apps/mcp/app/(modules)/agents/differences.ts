@@ -1,6 +1,6 @@
 import type { Setting } from "@agent-tools/internal";
 import { OFF, type Permissions, settingOf } from "../../../access/permissions";
-import type { PermissionItem } from "./permission-rows";
+import type { PermissionItem, ToolItem } from "./permission-rows";
 import { columnsWith } from "./permission-words";
 
 export interface Differences {
@@ -44,6 +44,30 @@ export function customIn(
   );
   const names = (some: typeof tools) => some.map(({ name }) => name);
   return { custom: names(custom), stillOn: names(stillOn) };
+}
+
+/** An old API grant no longer overrides its group. Off still does. */
+export function isCustomTool(
+  { name, fromApi }: ToolItem,
+  { tools, toolVersions }: Permissions,
+) {
+  const setting = tools.get(name);
+  return (
+    setting !== undefined &&
+    (!fromApi || setting === "off" || toolVersions?.get(name) === fromApi.since)
+  );
+}
+
+/** A version the owner has yet to accept for an enabled API group. */
+export function isPendingApiTool(tool: ToolItem, permissions: Permissions) {
+  if (!tool.fromApi) return false;
+  const group = permissions.groups?.get(tool.fromApi.group);
+  return Boolean(
+    group &&
+      (group.reads !== "off" || group.writes !== "off") &&
+      tool.fromApi.since > group.upTo &&
+      !isCustomTool(tool, permissions),
+  );
 }
 
 /** Whether there's nothing of it that the agent gets. */
