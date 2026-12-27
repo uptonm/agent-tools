@@ -38,15 +38,14 @@ export async function askedOf(
   await tidyRequests();
   const found = await findAsked(userId, request, forRun);
   if (!found) return undefined;
-  const { unscopedSpec, individuallyPaused, ...asked } = found;
+  const { unscopedSpec, signInPaused, ...asked } = found;
   const unscopedCliSpec =
     unscopedSpec && (await findSignInOf(userId, asked.agentId)) !== undefined;
   return {
     ...asked,
     retrySpecWithRun:
       unscopedCliSpec &&
-      (asked.status === "waiting" ||
-        (asked.status === "done" && individuallyPaused)),
+      (asked.status === "waiting" || (asked.status === "done" && signInPaused)),
     unscopedSpecIsRunning: unscopedCliSpec && asked.status === "running",
   };
 }

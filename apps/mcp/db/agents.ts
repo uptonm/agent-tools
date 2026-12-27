@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { type PartId, partsOf } from "@agent-tools/internal";
 import {
   and,
@@ -34,6 +35,7 @@ import type { ToolList } from "../access/tool-list";
 import type { AgentCaller } from "../auth/caller";
 import type { AgentIdentity } from "../auth/clerk";
 import { toolboxes } from "../toolboxes";
+import { recordAgentAccess } from "./agent-access";
 import { apiPermissionsOf, savedApiGroups } from "./api-permissions";
 import { cancelRequests, recoverWorkerApprovals } from "./approvals";
 import { db } from "./client";
@@ -53,6 +55,7 @@ import {
   agentTools,
   pauses,
   refusedAgents,
+  signInPauses,
 } from "./schema/agents";
 import { approvals } from "./schema/approvals";
 import { forgetSeparateOn } from "./separate";
@@ -287,12 +290,17 @@ export async function findAgentWithName(
   agentId: string,
 ): Promise<(AgentCaller & { name: string; returnsTo: string }) | undefined> {
   const [found] = await db()
-    .select({ agent: agents, pausedSince: pauses.since })
+    .select({
+      agent: agents,
+      pausedSince: pauses.since,
+      signInsPausedSince: signInPauses.since,
+    })
     .from(agents)
     .leftJoin(pauses, eq(pauses.userId, agents.userId))
+    .leftJoin(signInPauses, eq(signInPauses.userId, agents.userId))
     .where(connected(userId, agentId));
   if (!found) return undefined;
-  const { agent, pausedSince } = found;
+  const { agent, pausedSince, signInsPausedSince } = found;
   const isWaiting = agent.allowedAt === null;
   const permissions = isWaiting
     ? undefined
@@ -302,9 +310,13 @@ export async function findAgentWithName(
     userId,
     agentId,
     isWaiting,
-    isPaused: pausedSince !== null || agent.pausedAt !== null,
+    isPaused:
+      pausedSince !== null ||
+      signInsPausedSince !== null ||
+      agent.pausedAt !== null,
     ...(agent.pausedAt !== null && { isIndividuallyPaused: true }),
     ...(pausedSince !== null && { isGloballyPaused: true }),
+    ...(signInsPausedSince !== null && { isSignInPaused: true }),
     permissions: permissions ?? NOTHING,
     toolList: agent.toolList,
     name: agent.name,
@@ -441,6 +453,7 @@ export async function allowAgent(
     // A version from before messages leaves them when it disconnects an agent.
     const ended = await cancelMessages(transaction, agentId);
     await replacePermissions(transaction, agentId, permissions);
+    await recordAgentAccess(transaction, { userId, agentId, kind: "allowed" });
     return ended;
   });
 }
@@ -464,6 +477,11 @@ async function letInFromCli(
     allowedAt: new Date(),
   });
   await replacePermissions(transaction, id, permissions);
+  await recordAgentAccess(transaction, {
+    userId,
+    agentId: id,
+    kind: "allowed",
+  });
   return id;
 }
 
@@ -677,7 +695,16 @@ export async function editPermissions(
 ): Promise<OneRequest[]> {
   return db().transaction(async (transaction) => {
     const now = await holdPermissions(transaction, userId, agentId);
-    return now ? replacePermissions(transaction, agentId, next(now)) : [];
+    if (!now) return [];
+    const updated = next(now);
+    if (!isDeepStrictEqual(now, updated)) {
+      await recordAgentAccess(transaction, {
+        userId,
+        agentId,
+        kind: "permissions",
+      });
+    }
+    return replacePermissions(transaction, agentId, updated);
   });
 }
 
@@ -758,8 +785,14 @@ export async function setAgentPaused(
         ),
       )
       .returning({ id: agents.id });
-    if (paused && changed)
-      await recoverWorkerApprovals(userId, agentId, transaction);
+    if (changed) {
+      if (paused) await recoverWorkerApprovals(userId, agentId, transaction);
+      await recordAgentAccess(transaction, {
+        userId,
+        agentId,
+        kind: paused ? "paused" : "resumed",
+      });
+    }
   });
 }
 
@@ -777,7 +810,7 @@ async function disconnectIn(
   agentId: string,
 ): Promise<OneRequest[]> {
   const [theirs] = await transaction
-    .select({ id: agents.id })
+    .select({ id: agents.id, allowedAt: agents.allowedAt })
     .from(agents)
     .where(one(userId, agentId));
   if (!theirs) return [];
@@ -788,6 +821,11 @@ async function disconnectIn(
     .where(connected(userId, agentId))
     .returning({ id: agents.id });
   if (disconnected.length === 0) return [];
+  await recordAgentAccess(transaction, {
+    userId,
+    agentId,
+    kind: theirs.allowedAt ? "disconnected" : "declined",
+  });
   await cancelRequests(transaction, agentId);
   return [
     ...(await cancelSuggestions(transaction, agentId)),

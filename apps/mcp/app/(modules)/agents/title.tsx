@@ -1,6 +1,6 @@
-import { Avatar } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import { Name } from "../../untrusted";
+import { IdentityMark } from "./identity";
 import type { Agent } from "./permissions";
 import { ReturnsTo } from "./returns-to";
 import styles from "./title.module.css";
@@ -17,7 +17,7 @@ export const Title = ({
   children?: ReactNode;
 }) => (
   <header className={styles.title}>
-    <Avatar name="Agent" bot size={48} />
+    <IdentityMark origin={returnsTo} />
     <h1 className="ls-h1">
       <Name text={name} />
     </h1>

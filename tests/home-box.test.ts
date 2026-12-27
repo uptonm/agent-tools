@@ -1025,9 +1025,9 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
   const askMcp = (name: string, input: Record<string, unknown>) =>
     clients.callMcp(agentToken, name, input);
   const name = "t3_usage_limits";
-  const page = `/agents/${row.id}`;
+  const open = `/agents/${row.id}?open=t3-code`;
   cloudflare.seen.length = 0;
-  await owner.submit(page, 'name="reads:t3-code"', {
+  await owner.submit(open, 'name="reads:t3-code"', {
     "reads:t3-code": "allow",
   });
   const call = (input: Record<string, unknown> = {}) =>
@@ -1103,7 +1103,6 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
   if (!address || typeof address === "string") throw new Error("No usage port");
   const usageAddress = `127.0.0.1:${address.port}`;
   try {
-    const open = `${page}?open=t3-code`;
     const html = await readPage(open);
     expect(html).toContain("Shows remaining quota");
     await owner.submit(open, `name="tool:${name}"`, {
