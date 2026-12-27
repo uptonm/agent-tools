@@ -5,6 +5,7 @@ import { drainActivity, progressOf } from "../../../db/drains";
 import { PageHeader } from "../../../design/page-header";
 import { TitledCard } from "../../../design/titled-card";
 import { shortDayOf } from "../../../server/time";
+import { spelledOut } from "../../../texts/hidden";
 import { toolboxes } from "../../../toolboxes";
 import { Name } from "../../untrusted";
 import { DrainReport } from "../machines/drain-report";
@@ -24,6 +25,8 @@ import { readChosen, views } from "./selection";
 
 export const metadata = { title: "Activity" };
 
+const SOURCE = { cli: "over the CLI", mcp: "over MCP" };
+
 const READS = toolboxes
   .flatMap(({ tools }) => tools)
   .filter(({ effect }) => effect === "read")
@@ -38,7 +41,7 @@ function options(
   const all = isActor ? "Agent" : "Connector";
   const known = breakdown(entries, key).map(([value, group]) => ({
     value,
-    label: `${(isActor ? group[0]?.actorName : group[0]?.connectorName) ?? all} · ${group.length}`,
+    label: `${spelledOut(((isActor ? group[0]?.actorName : group[0]?.connectorName) ?? all).slice(0, 80))} · ${group.length}`,
   }));
   if (chosen && !known.some(({ value }) => value === chosen))
     known.push({ value: chosen, label: `Selected ${all.toLowerCase()} · 0` });
@@ -138,7 +141,11 @@ export default async function Activity({
             ) : (
               <EmptyState
                 icon="activity"
-                title={wasFiltered ? "No matching calls" : "No calls yet"}
+                title={
+                  actor || connector || q || (view && view !== "all")
+                    ? "No matching calls"
+                    : `No ${show ?? "calls"} ${via ? SOURCE[via] : "yet"}`
+                }
               >
                 {wasFiltered
                   ? "Try a different search or filter."

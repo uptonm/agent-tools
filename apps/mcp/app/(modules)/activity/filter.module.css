@@ -35,6 +35,10 @@
   max-width: 12rem;
 }
 
+.facets > :last-child {
+  min-width: 8.5rem;
+}
+
 .facets :global(.ls-select-btn),
 .sheetFacets :global(.ls-select-btn) {
   max-width: 100%;
@@ -58,6 +62,10 @@
 
   .mobile {
     display: block;
+  }
+
+  .mobile :global(.ls-btn) {
+    border-radius: var(--radius-8);
   }
 
   .search :global(.ls-search) {

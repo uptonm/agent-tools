@@ -123,10 +123,23 @@ async function loadApp() {
     "../apps/mcp/app/(modules)/activity/page"
   );
   const { Inbox } = await import("../apps/mcp/app/(modules)/approvals/inbox");
+  const { AppRouterContext } = await import(
+    Bun.resolveSync(
+      "next/dist/shared/lib/app-router-context.shared-runtime",
+      HOSTED_APP,
+    )
+  );
   return {
     ...{ ...agents, ...presets, ...decide, ...requests, ...pause },
     ...{ changeFields, firstPresets, mayCall, callTool, getAnswer },
-    ...{ listTools: tools.GET, actions, AgentPage, ActivityPage, Inbox },
+    ...{
+      listTools: tools.GET,
+      actions,
+      AgentPage,
+      ActivityPage,
+      Inbox,
+      AppRouterContext,
+    },
     ...{ changedTitle, Paused, generateMetadata },
     /** The names that MCP takes before any tool. */
     ownNames: [FIND_TOOLS, CALL_TOOL, ANSWER_TOOL.name],
@@ -272,7 +285,11 @@ const verdicts = (permissions: Permissions) =>
   );
 
 async function render(page: React.ReactNode) {
-  const stream = await renderToReadableStream(page);
+  const stream = await renderToReadableStream(
+    <app.AppRouterContext.Provider value={{}}>
+      {page}
+    </app.AppRouterContext.Provider>,
+  );
   await stream.allReady;
   return visible(await new Response(stream).text());
 }
@@ -1186,8 +1203,8 @@ test("Approvals and Activity show its calls like any other", async () => {
     await render(await app.ActivityPage({ searchParams: Promise.resolve({}) })),
   );
   // A tile with its icon, and the words that every tool gets from its name.
-  expect(activity).toContain("|Muse|asked to delete|note|");
-  expect(activity).toContain("|Muse|listed|notes|");
+  expect(activity).toMatch(/\|Muse\|.*?\|asked to delete\|note\|/);
+  expect(activity).toMatch(/\|Muse\|.*?\|listed\|notes\|/);
   expect(activity).not.toContain("an unknown tool");
   const changes = read(
     await render(
@@ -1196,8 +1213,8 @@ test("Approvals and Activity show its calls like any other", async () => {
       }),
     ),
   );
-  expect(changes).toContain("|Muse|asked to delete|note|");
-  expect(changes).not.toContain("|Muse|listed|notes|");
+  expect(changes).toMatch(/\|Muse\|.*?\|asked to delete\|note\|/);
+  expect(changes).not.toContain("|listed|notes|");
 });
 
 test("the words about it are its own: the list, the title, the note on the phone, a pause", async () => {

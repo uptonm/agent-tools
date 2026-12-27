@@ -152,11 +152,12 @@ export function Rail({
               const href = pending
                 ? `/approvals/${call.approvalId}`
                 : callHref(call, chosen);
+              const { verb, what } = entry.operation;
               const action = pending
-                ? "Review approval"
+                ? `Review request to ${verb} ${what}`
                 : kind === "failed"
-                  ? "Open failed call"
-                  : "Check open call";
+                  ? `Inspect failed call to ${verb} ${what}`
+                  : `Check call to ${verb} ${what}`;
               const at = pending
                 ? (call.approvalCreatedAt ?? call.createdAt)
                 : call.createdAt;
@@ -169,10 +170,6 @@ export function Rail({
                   <TextLink href={href}>
                     {action}
                     <Icon name="arrow-right" size={12} />
-                    <span className="ls-sr">
-                      {" "}
-                      · {entry.operation.verb} {entry.operation.what}
-                    </span>
                   </TextLink>
                 </li>
               );

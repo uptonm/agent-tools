@@ -10671,9 +10671,9 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
     expect(activity.replace(/<!--.*?-->|<[^>]*>/gs, "")).toContain(
       record.answer,
     );
-    expect(activity.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain(
-      "Akira answered for you",
-    );
+    const ledgerWords = activity.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    expect(ledgerWords).toContain("Akira");
+    expect(ledgerWords).toContain("answered for you");
     expect(activity).not.toMatch(/You (approved|wrote|started)/);
   }
 });

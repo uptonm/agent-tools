@@ -200,16 +200,22 @@ test("Activity shows only one way in on request, and never guesses one", async (
   await machine.run("linear", "list-my-issues");
   const see = async (path: string) =>
     (await createBrowser(OWNER).open(path)).text();
-  expect(waysOn(await see("/activity"))).toEqual(["CLI", "CLI", "MCP"]);
+  const ledger = await see("/activity");
+  expect(waysOn(ledger)).toEqual(["CLI", "MCP"]);
+  expect(ledger).toContain("3 calls");
+  expect(ledger).toContain("2 reads · my issues");
+  const burst = ledger.match(/href="(\/activity\/[^"]+\?burst=[^"]+)"/)?.[1];
+  expect(burst).toBeDefined();
+  expect(waysOn(await see(burst ?? ""))).toEqual(["CLI", "CLI"]);
   expect(waysOn(await see("/activity?via=mcp"))).toEqual(["MCP"]);
-  expect(waysOn(await see("/activity?via=cli"))).toEqual(["CLI", "CLI"]);
-  expect(waysOn(await see("/activity?via=other"))).toHaveLength(3);
+  expect(waysOn(await see("/activity?via=cli"))).toEqual(["CLI"]);
+  expect(waysOn(await see("/activity?via=other"))).toHaveLength(2);
 
   // From before it was kept.
   await database.query("update activity set via = null where via = 'mcp'");
   const all = await see("/activity");
-  expect(visible(all).match(/listed<\/span> my issues/g)).toHaveLength(3);
-  expect(waysOn(all)).toEqual(["CLI", "CLI"]);
+  expect(visible(all).match(/listed<\/span> my issues/g)).toHaveLength(1);
+  expect(waysOn(all)).toEqual(["CLI"]);
   expect(await see("/activity?via=mcp")).toContain("No calls over MCP");
 });
 
@@ -232,6 +238,14 @@ test("Activity finds what a machine changed behind any number of reads, and says
   const see = async (path: string) =>
     visible(await (await createBrowser(OWNER).open(path)).text());
   expect(await see("/activity")).not.toContain("commented");
+  const { rows } = await database.query(
+    "select id from activity where tool = 'linear_comment_on_issue' and error_code is null",
+  );
+  const detail = await see(`/activity/${rows[0].id}`);
+  expect(detail).toContain("Recorded inputs");
+  expect(detail).toContain("ENG-18");
+  expect(detail).toContain("(9 characters)");
+  expect(detail).not.toContain("Privately");
   for (const path of [
     "/activity?show=changes",
     "/activity?show=changes&via=cli",
@@ -239,7 +253,7 @@ test("Activity finds what a machine changed behind any number of reads, and says
     const page = await see(path);
     // The one that only heard what would happen isn't a change.
     expect(page.match(/commented/g)).toHaveLength(1);
-    expect(page).toContain("Issue: ENG-18, Body: (9 characters)");
+    expect(page).toContain("ENG-18");
     expect(page).toContain("The last 100 changes.");
     expect(page).not.toContain("Privately");
   }
@@ -938,13 +952,24 @@ test("the log keeps no long, private or misplaced text", async () => {
 test("a page shows what an agent wrote as text, and what could fool a reader as a mark", async () => {
   const token = await (await createSignedInMachine()).token();
   await callMcp(token, {}, "x".repeat(5_000));
-  const { rows } = await database.query("select tool from activity");
-  expect(rows).toContainEqual({ tool: "x".repeat(100) });
+  const { rows } = await database.query(
+    "select id, tool from activity where tool = $1",
+    ["x".repeat(100)],
+  );
+  expect(rows).toHaveLength(1);
+  const id = rows[0].id;
   /** As the name of a tool, in the log. */
   const shown = async (text: string) => {
-    await database.query("update activity set tool = $1", [text]);
-    const page = await (await createBrowser(OWNER).open("/activity")).text();
-    const [box = ""] = page.match(/<div class="untrusted".*?<\/div>/s) ?? [];
+    await database.query("update activity set tool = $1 where id = $2", [
+      text,
+      id,
+    ]);
+    const page = await (
+      await createBrowser(OWNER).open(`/activity/${id}`)
+    ).text();
+    const box =
+      [...page.matchAll(/<div class="untrusted".*?<\/div>/gs)].at(-1)?.[0] ??
+      "";
     return box
       .replaceAll("<!-- -->", "")
       .replace(/^<div class="untrusted" dir="auto">|<\/div>$/g, "");

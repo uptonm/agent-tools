@@ -231,7 +231,7 @@ test.each(["registers", "describes itself in a document"])(
     // Of each agent so far, four calls while it waited and two after that.
     expect(waysOn(activity)).toEqual(Array(isMuse ? 6 : 12).fill("MCP"));
     expect(visible(activity)).toMatch(
-      new RegExp(`>${name}</[^/]*tried to create</span> issue`),
+      new RegExp(`>${name}</span>.*?tried to create</span> issue`, "s"),
     );
   },
 );

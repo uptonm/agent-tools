@@ -1,6 +1,7 @@
 import { Button, Card, TextLink } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import { NO_END } from "../../../db/activity";
+import { HOURS_TO_DECIDE } from "../../../db/approvals";
 import { taskModelName } from "../../../design/worker-provider";
 import { durationOf, lengthOf } from "../../../server/time";
 import { titleOf, wordsOf } from "../../../services/words";
@@ -90,10 +91,13 @@ function eventsOf(entry: Entry) {
     lifecycle.push({
       title: verdict[outcome],
       outcome,
-      ...((outcome === "expired" || outcome === "cancelled") &&
-      call.approvalChangedAt
-        ? { at: call.approvalChangedAt }
-        : {}),
+      ...(outcome === "expired" && call.approvalCreatedAt
+        ? {
+            at: new Date(+call.approvalCreatedAt + HOURS_TO_DECIDE * 3_600_000),
+          }
+        : outcome === "cancelled" && call.approvalChangedAt
+          ? { at: call.approvalChangedAt }
+          : {}),
     });
   }
   return lifecycle;
@@ -165,12 +169,10 @@ export function Detail({
           </div>
         )}
         <div className={styles.facts}>
-          <Actor entry={entry} />
+          <Actor entry={entry} isWhole />
           {call.model && <Name text={taskModelName(call.model)} />}
           <TaskReference entry={entry} />
-          <code dir="ltr">
-            {entry.found ? call.tool : <Name text={call.tool} />}
-          </code>
+          {entry.found && <code dir="ltr">{call.tool}</code>}
           {call.via && (
             <span>
               {VIA[call.via].label}
@@ -190,6 +192,7 @@ export function Detail({
             <TextLink href={approvalHref}>Approval record</TextLink>
           )}
         </div>
+        {!entry.found && <Untrusted text={call.tool} />}
       </section>
       <div className={styles.grid}>
         <Card title="Call lifecycle" flush>

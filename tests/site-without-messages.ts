@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createElement } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { OWNER } from "./fake-clerk";
 
@@ -59,6 +61,12 @@ const { Inbox } = await import("../apps/mcp/app/(modules)/approvals/inbox");
 const { default: ActivityPage } = await import(
   "../apps/mcp/app/(modules)/activity/page"
 );
+const { AppRouterContext } = await import(
+  Bun.resolveSync(
+    "next/dist/shared/lib/app-router-context.shared-runtime",
+    join(import.meta.dir, "../apps/mcp"),
+  )
+);
 const decide = await import("../apps/mcp/decisions/decide");
 const { findAgent } = await import("../apps/mcp/db/agents");
 const { callTool } = await import("../apps/mcp/calls/call-tool");
@@ -91,7 +99,11 @@ const result = {
     textOf(await Inbox({ userId: OWNER, chosen: id, notSaved: undefined })),
   ),
   activity: await textOf(
-    await ActivityPage({ searchParams: Promise.resolve({}) }),
+    createElement(
+      AppRouterContext.Provider,
+      { value: {} },
+      await ActivityPage({ searchParams: Promise.resolve({}) }),
+    ),
   ),
   answers: [
     await tried(() => decide.answer(OWNER, id, "", { answer: "yes" })),

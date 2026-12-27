@@ -14,6 +14,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { statusNow } from "./approvals";
 import { db } from "./client";
 import { activity, type Via } from "./schema/activity";
 import { agents } from "./schema/agents";
@@ -136,7 +137,7 @@ export function listCalls(
       errorCode: activity.errorCode,
       errorMessage: activity.errorMessage,
       approvalId: activity.approvalId,
-      approval: approvals.status,
+      approval: statusNow,
       approvalCreatedAt: approvals.createdAt,
       approvalChangedAt: approvals.changedAt,
       delegatedActivityId: approvals.delegatedActivityId,

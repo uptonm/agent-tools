@@ -53,7 +53,9 @@ export default async function ActivityRecord({
       ...who,
       tool: call.tool,
       from: last.createdAt,
-      through: call.createdAt,
+      // Postgres stores finer timestamps than JavaScript dates. The IDs below
+      // trim the query back to the selected rows within each millisecond.
+      through: new Date(+call.createdAt + 1),
     });
     const entries = await ledgerOf(calls, new Map(), now);
     // The UUID tie-break keeps the same boundaries when two calls share a timestamp.

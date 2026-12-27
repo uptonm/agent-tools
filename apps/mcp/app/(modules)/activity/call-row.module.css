@@ -49,6 +49,14 @@
   font: var(--text-caption);
 }
 
+.clock {
+  white-space: nowrap;
+}
+
+.outcome[data-tone="waiting"] :global(.ls-badge) {
+  color: var(--info-text);
+}
+
 .node {
   position: relative;
 }
@@ -87,11 +95,15 @@
   flex: none;
 }
 
-.place {
+.place,
+.fullPlace {
   display: inline-flex;
-  max-width: 15ch;
   color: var(--text-muted);
   font: var(--text-caption);
+}
+
+.place {
+  max-width: 15ch;
 }
 
 .title {
@@ -198,6 +210,20 @@
   .node :global(.ls-app-icon) {
     transform: scale(0.875);
     transform-origin: left top;
+  }
+
+  .main {
+    display: block;
+    line-height: 1.35;
+  }
+
+  .main > :is(.actor, .title, .attribution, .outcome) {
+    margin-inline-end: var(--space-4);
+  }
+
+  .main > .actor {
+    display: inline-flex;
+    vertical-align: middle;
   }
 
   .meta {

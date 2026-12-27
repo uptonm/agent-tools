@@ -39,11 +39,13 @@ const tone = {
 
 export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
   return (
-    <Badge
-      tone={outcome in tone ? tone[outcome as keyof typeof tone] : "neutral"}
-    >
-      {verdict[outcome]}
-    </Badge>
+    <span className={styles.outcome} data-tone={outcome}>
+      <Badge
+        tone={outcome in tone ? tone[outcome as keyof typeof tone] : "neutral"}
+      >
+        {verdict[outcome]}
+      </Badge>
+    </span>
   );
 }
 
@@ -112,7 +114,13 @@ export function ConnectorMark({
   );
 }
 
-export function Actor({ entry }: { entry: Entry }) {
+export function Actor({
+  entry,
+  isWhole = false,
+}: {
+  entry: Entry;
+  isWhole?: boolean;
+}) {
   const { call, answered, actorName } = entry;
   const place = answered?.agentPlace ?? call.agentReturnsTo;
   return (
@@ -123,10 +131,13 @@ export function Actor({ entry }: { entry: Entry }) {
         <Icon name={call.machineId ? "terminal" : "activity"} size={14} />
       )}
       {call.machineId && <span className="own-says">You, on</span>}
-      <Name text={actorName} />
+      <Name text={actorName} isWhole={isWhole} />
       {place && (
-        <span className={styles.place}>
-          <AgentPlace text={place} />
+        <span
+          className={isWhole ? styles.fullPlace : styles.place}
+          title={place}
+        >
+          <AgentPlace text={place} isWhole={isWhole} />
         </span>
       )}
     </span>
@@ -172,10 +183,10 @@ export function answeredItem({ context, itemId }: DelegatedAnswer) {
 
 export function AnswerAttribution({ entry }: { entry: Entry }) {
   const { call, delegated } = entry;
-  if (delegated && isAnswered(call)) return <DelegatedBy answer={delegated} />;
+  if (delegated) return <DelegatedBy answer={delegated} />;
   if (call.approval === "denied") return "You denied";
+  if (call.approval === "unknown") return "You approved, and it may have run";
   if (isAnswered(call)) return "You approved";
-  if (entry.outcome === "waiting") return "Waits for your approval";
 }
 
 export function operationWords(entry: Entry) {
@@ -244,7 +255,7 @@ export function LedgerRow({
           ) : (
             outcome !== "done" && <OutcomeBadge outcome={outcome} />
           )}
-          {call.approval && (
+          {(entry.delegated || isAnswered(call)) && (
             <span className={styles.attribution}>
               <AnswerAttribution entry={entry} />
             </span>

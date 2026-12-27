@@ -526,12 +526,18 @@ const CALLS = [
 export const FAILED_CALL = id(389);
 
 /** The reads of one PR, its approval, and a merge that the checks held. */
-async function activityExample(place: Place) {
-  const agent = CODER;
+async function activityExample(place: Place, hasMachines: boolean) {
+  const agent = hasMachines ? IN_CONTAINER : CODER;
+  const via = hasMachines ? "cli" : "mcp";
   const repo = "uptonm/agent-tools";
   const pr = 347;
   const request = id(390);
   const run = id(391);
+  // The actions used to set up the sample belong to the preceding work session.
+  await place.database.query(
+    "update activity set created_at = created_at - interval '20 minutes' where user_id = $1 and created_at > now() - interval '30 seconds'",
+    [OWNER],
+  );
   await insert(place, "runs", [
     {
       id: run,
@@ -552,7 +558,7 @@ async function activityExample(place: Place) {
   const merged = {
     user_id: OWNER,
     agent_id: agent,
-    via: "cli",
+    via,
     tool: "github_merge_pr",
     approval_id: request,
     input: JSON.stringify({ repo, pr, method: "merge", confirm: true }),
@@ -592,7 +598,7 @@ async function activityExample(place: Place) {
       user_id: OWNER,
       agent_id: agent,
       created_at: ago(`${6 * 60 + index * 50} seconds`),
-      via: "cli",
+      via,
       tool: "github_get_pr_checks",
       input: JSON.stringify({ repo, pr }),
       duration_ms: 110 + index * 36,
@@ -610,6 +616,13 @@ async function activityExample(place: Place) {
         260,
       ],
       ["5 minutes", "github_list_pr_reviews", { repo, pr }, null, 650],
+      [
+        "4 minutes",
+        "linear_update_issue",
+        { issue: "UPT-347" },
+        "unfinished",
+        0,
+      ],
       ["8 minutes", "github_get_pr", { repo, pr }, null, 710],
       ["9 minutes", "linear_get_issue", { issue: "UPT-347" }, null, 290],
       [
@@ -630,7 +643,7 @@ async function activityExample(place: Place) {
       user_id: OWNER,
       agent_id: agent,
       created_at: ago(String(at)),
-      via: "cli",
+      via,
       tool,
       input: JSON.stringify(input),
       error_code: error,
@@ -853,7 +866,7 @@ async function answerExample(place: Place) {
   });
   if (answered.isFailure) throw new Error(answered.text);
   await place.database.query(
-    "update approval_answers set answered_at = now() - interval '3 minutes' where item_id = $1",
+    "update approval_answers set answered_at = now() - interval '20 minutes' where item_id = $1",
     [id],
   );
 
@@ -882,12 +895,12 @@ async function answerExample(place: Place) {
     throw new Error(`Gmail didn't follow up: ${approved.text}`);
   }
   const waiting = await place.database.query(
-    "update approvals set created_at = now() - interval '4 minutes' where id = $1 and status = 'waiting' and encrypted_question is not null",
+    "update approvals set created_at = now() - interval '21 minutes' where id = $1 and status = 'waiting' and encrypted_question is not null",
     [request],
   );
   if (!waiting.rowCount) throw new Error("Gmail didn't ask a follow-up.");
   await place.database.query(
-    "update approval_answers set answered_at = now() - interval '4 minutes' where item_id = $1",
+    "update approval_answers set answered_at = now() - interval '20 minutes' where item_id = $1",
     [request],
   );
 }
@@ -1054,7 +1067,7 @@ export async function fillWithData(place: Place) {
   await askForChanges(place, hasMachines);
   await askTheOwner(place);
   await answerExample(place);
-  await activityExample(place);
+  await activityExample(place, hasMachines);
   await copySpecs(place);
   await seenAsBefore(place);
 }
