@@ -111,10 +111,16 @@ export function ConnectionHealth({
   history: Availability;
   now: number;
 }) {
-  const { box, isOnline, isStarting, roundTrip, health, at } = home;
+  const { box, isOnline, isStarting, isUnfinished, roundTrip, health, at } =
+    home;
+  const isOffline = !isOnline && !isStarting && !isUnfinished;
   const current = health?.observations.at(-1);
   const downSince =
-    !isOnline && current?.online === false ? current.since : null;
+    isOffline && !box.machine.revokedAt
+      ? current?.online === false
+        ? current.since
+        : at
+      : null;
   const handshake = isOnline ? at : health?.lastHandshakeAt;
   const tone = isOnline ? "success" : isStarting ? "neutral" : "danger";
 
@@ -232,7 +238,7 @@ export function ConnectionHealth({
       <HealthTimeline
         history={history}
         now={now}
-        showCurrentOutage={!isOnline && !isStarting && downSince !== null}
+        showCurrentOutage={downSince !== null}
       />
     </section>
   );

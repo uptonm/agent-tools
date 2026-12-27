@@ -25,7 +25,13 @@ import { startLocalStack, toSettings } from "../../../tests/local-stack";
 import { freePort } from "../../../tests/postgres";
 import { withoutPaths } from "../chance";
 import { CLOCK } from "./clock";
-import { fillWithData, samplePlanLimits, sampleUsageHistory } from "./data";
+import {
+  ASSISTANT,
+  callAs,
+  fillWithData,
+  samplePlanLimits,
+  sampleUsageHistory,
+} from "./data";
 import type { State } from "./states";
 import { addTasks, machineHistory } from "./tasks";
 
@@ -178,6 +184,38 @@ export async function startSample(repo: string) {
   }
 
   let tunnel: ReturnType<typeof startFakeCloudflare> | undefined;
+  const homeRequests: string[] = [];
+
+  async function addHomeRequests() {
+    const calls = [
+      { tool: "sonos_pause", input: { room: "Kitchen" } },
+      {
+        tool: "assistant_trigger_automation",
+        input: { entity: "automation.morning" },
+      },
+    ];
+    for (const { tool, input } of calls) {
+      await database.query(
+        "insert into agent_tools (agent_id, tool, setting) values ($1, $2, 'ask')",
+        [ASSISTANT, tool],
+      );
+      try {
+        const { text } = await callAs({ clients, stack }, ASSISTANT, tool, {
+          ...input,
+          confirm: true,
+        });
+        const [id] = text.match(/[0-9a-f-]{36}/) ?? [];
+        if (!id) throw new Error(`${tool} didn't ask: ${text}`);
+        homeRequests.push(id);
+      } finally {
+        await database.query(
+          "delete from agent_tools where agent_id = $1 and tool = $2",
+          [ASSISTANT, tool],
+        );
+      }
+    }
+  }
+
   const connectDevice = async (service: string) => {
     if (service === "beszel") {
       const { address, stop } = startFakeBeszel(undefined, machineHistory);
@@ -288,6 +326,7 @@ export async function startSample(repo: string) {
       await attempt("Adding connection history", () => connectionHistory());
     },
     async "in trouble"() {
+      await attempt("Adding requests for local tools", addHomeRequests);
       if (tunnel) tunnel.state.tunnel = "down";
       await database.query(
         "update home_boxes set last_seen_at = now() - interval '12 minutes'",
@@ -303,6 +342,10 @@ export async function startSample(repo: string) {
   /** Puts right what the last state broke. */
   async function repair() {
     if (tunnel) tunnel.state.tunnel = "up";
+    await database.query("delete from approvals where id = any($1::uuid[])", [
+      homeRequests,
+    ]);
+    homeRequests.length = 0;
     await attempt("Restoring connection history", () => connectionHistory());
     await database.query("delete from connections where service = 'linear'");
     await clients.connectLinear(newBrowser());

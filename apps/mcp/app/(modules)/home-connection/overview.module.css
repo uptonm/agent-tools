@@ -526,6 +526,7 @@
     align-self: stretch;
     position: relative;
     padding-inline: var(--space-4);
+    text-align: center;
   }
 
   .node :global(.ls-icon),
@@ -533,8 +534,8 @@
     display: none;
   }
 
-  /* The grid and its rail share the same width. The drops are centered
-     over the two service columns and the server joins the rail above them. */
+  /* The server is centered in the last of three columns. The two devices
+     sit at the quarter points of the same width, directly below their drops. */
   .topology:has(.device) .machine::after {
     content: "";
     position: absolute;
@@ -564,8 +565,9 @@
 
   .device {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, max-content);
     grid-template-rows: auto auto;
+    justify-content: center;
     column-gap: var(--space-8);
     row-gap: 0;
     min-height: var(--touch);
@@ -589,8 +591,6 @@
 
   .device:only-child {
     grid-column: 1 / -1;
-    justify-content: center;
-    grid-template-columns: auto auto;
   }
 
   .device > span:first-child {
