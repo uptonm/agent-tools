@@ -13,10 +13,8 @@ const y = (value: number) => 30 - value * 0.28;
 
 export function Resources({
   readings,
-  history = false,
 }: {
   readings: readonly Reading[] | undefined;
-  history?: boolean;
 }) {
   const latest = readings?.at(-1);
   if (!latest || !readings)
@@ -25,7 +23,7 @@ export function Resources({
     ? ago(new Date(latest.timestamp))
     : undefined;
   return (
-    <div className={styles.resources} data-history={history || undefined}>
+    <div className={styles.resources} title={updated && `Sampled ${updated}`}>
       {METRICS.map(([label, key]) => {
         const value = latest[key];
         const points = readings
@@ -52,34 +50,19 @@ export function Resources({
               optimum={0}
               aria-label={label}
             />
-            {(history || readings.length > 1) && (
+            {readings.length > 1 && (
               <svg
                 viewBox="0 0 100 32"
                 preserveAspectRatio="none"
                 aria-hidden="true"
                 className={styles.trend}
               >
-                {history && (
-                  <line
-                    x1="0"
-                    x2="100"
-                    y1={y(PRESSURE)}
-                    y2={y(PRESSURE)}
-                    vectorEffect="non-scaling-stroke"
-                    className={styles.threshold}
-                  />
-                )}
                 <polyline points={points} vectorEffect="non-scaling-stroke" />
               </svg>
             )}
           </div>
         );
       })}
-      {history && (
-        <p className={styles.meta}>
-          Past hour · 85% pressure line{updated && ` · Updated ${updated}`}
-        </p>
-      )}
     </div>
   );
 }

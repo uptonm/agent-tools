@@ -35,67 +35,70 @@ export default async function Machines() {
       <Page isWide>
         <div className={fleet.board}>
           <Fleet machines={workers} userId={userId} />
-          {signedIn.length > 0 && (
-            <details className={fleet.utility} open={workers.length === 0}>
+          <div className={fleet.utilities}>
+            {signedIn.length > 0 && (
+              <details className={fleet.utility} open={workers.length === 0}>
+                <summary>
+                  Other signed-in machines{" "}
+                  <CountBadge count={signedIn.length} />
+                </summary>
+                <Card flush>
+                  {signedIn.map((machine) => (
+                    <SignedIn key={machine.name} machine={machine} />
+                  ))}
+                </Card>
+                <SectionHeader title="What the words mean" />
+                <dl className={styles.words}>
+                  {Object.values(KIND).map(({ label, tone, means }) => (
+                    <div key={label}>
+                      <dt>
+                        <Badge tone={tone}>{label}</Badge>
+                      </dt>
+                      <dd>{means}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            )}
+            <details className={fleet.utility} open={machines.length === 0}>
               <summary>
-                Other signed-in machines <CountBadge count={signedIn.length} />
+                <Icon name="plus" size={14} /> Add a machine
               </summary>
-              <Card flush>
-                {signedIn.map((machine) => (
-                  <SignedIn key={machine.name} machine={machine} />
-                ))}
-              </Card>
-              <SectionHeader title="What the words mean" />
-              <dl className={styles.words}>
-                {Object.values(KIND).map(({ label, tone, means }) => (
-                  <div key={label}>
-                    <dt>
-                      <Badge tone={tone}>{label}</Badge>
-                    </dt>
-                    <dd>{means}</dd>
-                  </div>
-                ))}
-              </dl>
-            </details>
-          )}
-          <details className={fleet.utility} open={machines.length === 0}>
-            <summary>
-              <Icon name="plus" size={14} /> Add a machine
-            </summary>
-            <Card className={styles.add}>
-              <p>
-                The command installs the CLI in{" "}
-                <InlineCode>~/.local/bin</InlineCode>, on Linux or a Mac with
-                Apple silicon. Then it prints a link: open it, check the code
-                and press Connect. If the CLI is there already, run{" "}
-                <InlineCode>agent-tools login</InlineCode>.
-              </p>
-              <InstallCommand minutes={INSTALL_CODE_MINUTES} />
-            </Card>
-          </details>
-          {revoked.length > 0 && (
-            <details className={fleet.utility}>
-              <summary>
-                <Icon name="history" size={14} /> Revoked{" "}
-                <CountBadge count={revoked.length} />
-              </summary>
-              <Card flush>
-                {revoked.map(({ id, name, system, revokedAt }) => (
-                  <ListRow
-                    key={id}
-                    lead={<AppIconTile name={name} icon="laptop" size={28} />}
-                    title={<Name text={name} />}
-                    subtitle={systemName(system)}
-                    trail={
-                      <span className="ls-time">
-                        {revokedAt && ago(revokedAt)}
-                      </span>
-                    }
-                  />
-                ))}
+              <Card className={styles.add}>
+                <p>
+                  The command installs the CLI in{" "}
+                  <InlineCode>~/.local/bin</InlineCode>, on Linux or a Mac with
+                  Apple silicon. Then it prints a link: open it, check the code
+                  and press Connect. If the CLI is there already, run{" "}
+                  <InlineCode>agent-tools login</InlineCode>.
+                </p>
+                <InstallCommand minutes={INSTALL_CODE_MINUTES} />
               </Card>
             </details>
-          )}
+            {revoked.length > 0 && (
+              <details className={fleet.utility}>
+                <summary>
+                  <Icon name="history" size={14} /> Revoked{" "}
+                  <CountBadge count={revoked.length} />
+                </summary>
+                <Card flush>
+                  {revoked.map(({ id, name, system, revokedAt }) => (
+                    <ListRow
+                      key={id}
+                      lead={<AppIconTile name={name} icon="laptop" size={28} />}
+                      title={<Name text={name} />}
+                      subtitle={systemName(system)}
+                      trail={
+                        <span className="ls-time">
+                          {revokedAt && ago(revokedAt)}
+                        </span>
+                      }
+                    />
+                  ))}
+                </Card>
+              </details>
+            )}
+          </div>
         </div>
       </Page>
     </>

@@ -116,7 +116,8 @@ export async function workerPlaces(
         capacity: id === primary ? settings.workers : configured?.capacity,
         online: observed?.online ?? observed?.canStart ?? false,
         canStart: observed?.canStart ?? false,
-        draining: Boolean(cordon?.drainAt) || powerState === "draining",
+        draining:
+          Boolean(drain || cordon?.drainAt) || powerState === "draining",
         powerManaged: powerState !== undefined,
         powerMissing: powerState === "missing",
         powerPaired: Boolean(configured?.powerTokenHash),

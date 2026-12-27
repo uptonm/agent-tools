@@ -291,7 +291,9 @@ function WorkerRow({
               : machine.cordoned &&
                   (state === "timed-out" || state === "drained")
                 ? ["Undrain"]
-                : []
+                : state === "unavailable" && machine.capacity !== undefined
+                  ? ["Cordon"]
+                  : []
         }
       />
     </article>

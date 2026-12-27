@@ -3,6 +3,11 @@
   padding: var(--space-16);
 }
 
+:global(.ls-shell .scroll):has(.board) {
+  scrollbar-color: var(--border-strong) var(--bg-base);
+  scrollbar-width: thin;
+}
+
 .board {
   display: grid;
   gap: var(--space-12);
@@ -15,8 +20,8 @@
   min-width: 0;
 }
 
-.capacity,
-.attention {
+.capacity > :global(.bd),
+.attention > :global(.bd) {
   display: grid;
   align-content: start;
   gap: var(--space-6);
@@ -192,7 +197,7 @@
   font: var(--text-caption);
 }
 
-.group > :where(.worker + .worker) {
+.group > :global(.bd) > :where(.worker + .worker) {
   border-top: var(--hairline) solid var(--border-panel);
 }
 
@@ -314,19 +319,6 @@
   stroke: var(--load-fill);
 }
 
-.threshold {
-  stroke: var(--text-muted);
-  stroke-dasharray: 3 3;
-}
-
-.resources[data-history] .trend {
-  height: 56px;
-}
-
-.resources > .meta {
-  grid-column: 1 / -1;
-}
-
 .utility summary {
   display: flex;
   width: fit-content;
@@ -336,6 +328,16 @@
   border: var(--hairline) solid var(--border-panel);
   border-radius: var(--radius-8);
   cursor: pointer;
+}
+
+.utilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.utility[open] {
+  flex-basis: 100%;
 }
 
 .utility summary::after {
@@ -385,10 +387,6 @@
     grid-column: auto;
     grid-row: 1;
   }
-
-  .utility:not([open]) {
-    justify-self: start;
-  }
 }
 
 @media (width <= 768px) {
@@ -400,8 +398,9 @@
     gap: var(--space-8);
   }
 
-  .capacity,
-  .attention {
+  .capacity > :global(.bd),
+  .attention > :global(.bd) {
+    gap: var(--space-4);
     padding: var(--space-8) var(--space-12);
   }
 
