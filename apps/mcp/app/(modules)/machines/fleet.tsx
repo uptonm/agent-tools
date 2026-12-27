@@ -16,9 +16,8 @@ import {
   availability,
   type WorkerPlaces,
 } from "../../../machines/worker-machines";
+import { taskRunModels } from "../../../queue/task-detail";
 import { systemName } from "../../../server/system-name";
-import { workersOf } from "../../../workers";
-import type { WorkerModel } from "../../../workers/workers";
 import { Name } from "../../untrusted";
 import styles from "./fleet.module.css";
 import { pageOf } from "./on-machines";
@@ -26,7 +25,10 @@ import { type Reading, resourceReadings } from "./resource-readings";
 import { Resources } from "./resources";
 import { WorkControls } from "./work-controls";
 
-type Models = ReadonlyMap<string, WorkerModel>;
+type Models = ReadonlyMap<
+  string,
+  Awaited<ReturnType<typeof taskRunModels>>[number]
+>;
 type State =
   | "accepting"
   | "cordoned"
@@ -333,11 +335,7 @@ export async function Fleet({
   ];
   const [readings, offered] = await Promise.all([
     resourceReadings(userId, machines),
-    ids.length > 0
-      ? workersOf(userId)
-          .models(ids)
-          .catch(() => [])
-      : [],
+    taskRunModels(userId, ids),
   ]);
   const models = new Map(offered.map((model) => [model.id, model]));
   return (
