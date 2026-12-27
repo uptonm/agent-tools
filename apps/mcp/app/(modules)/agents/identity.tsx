@@ -8,13 +8,11 @@ import { ReturnsTo } from "./returns-to";
 import styles from "./roster.module.css";
 
 /** Use the approved callback, never the self-chosen agent name, to pick a brand. */
-function providerOf(returnsTo: string) {
+function callbackProvider(returnsTo: string) {
   const url = URL.canParse(returnsTo) ? new URL(returnsTo) : undefined;
   if (url?.protocol !== "https:") return;
   const host = url.hostname;
   if (host === "claude.ai" || host.endsWith(".claude.ai")) return "claude";
-  if (host === "chatgpt.com" || host.endsWith(".chatgpt.com")) return "codex";
-  if (host === "grok.com" || host.endsWith(".grok.com")) return "grok";
 }
 
 export function IdentityMark({
@@ -28,7 +26,7 @@ export function IdentityMark({
   owner?: boolean;
   small?: boolean;
 }) {
-  const driver = model ?? (origin && providerOf(origin));
+  const driver = model ?? (origin && callbackProvider(origin));
   const provider = driver ? taskModelProvider(driver) : undefined;
   return (
     <span
