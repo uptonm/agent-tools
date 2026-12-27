@@ -24,6 +24,7 @@ import { connectAs } from "./mcp-caller";
 // The pages run in this process, on a real Postgres.
 
 const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
+const background: Promise<unknown>[] = [];
 
 /** What the owner's browser has. */
 const cookies = new Map<string, string>();
@@ -34,6 +35,12 @@ let fake: ReturnType<typeof startFakeT3Code>;
 
 /** After the settings are in place. */
 async function loadApp() {
+  const path = Bun.resolveSync("@vercel/functions", HOSTED_APP);
+  const functions = await import(path);
+  await mock.module(path, () => ({
+    ...functions,
+    waitUntil: (work: Promise<unknown>) => void background.push(work),
+  }));
   const clerk = await import("../apps/mcp/auth/clerk");
   await mock.module("../apps/mcp/auth/clerk", () => ({
     ...clerk,
@@ -116,7 +123,15 @@ beforeEach(async () => {
     "delete from connections; delete from connector_fields; delete from machine_cordons; delete from runs; delete from queue_settings",
   );
 });
-afterEach(() => fake.stop());
+afterEach(async () => {
+  // Uncordoning wakes the queue. Finish that pass before another test
+  // replaces the same owner's waiting runs and T3 Code connection.
+  try {
+    while (background.length) await Promise.all(background.splice(0));
+  } finally {
+    await fake.stop();
+  }
+});
 
 async function render(page: Promise<React.ReactNode>) {
   const stream = await renderToReadableStream(
@@ -512,14 +527,18 @@ test("T3 Code API tools are Off until the owner turns them on", async () => {
     "t3_environment_read",
   ]);
   const text = await render(
-    app.Agent({ params: Promise.resolve({ id }), searchParams }),
+    app.Agent({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve({ open: "t3-code" }),
+    }),
   );
+  expect(text).toMatch(/\|T3 Code\|1 Allow, 0 Ask, [1-9]\d* Off\|/);
   expect(text).toContain("T3 Code has one sign-in");
-  expect(text).toContain("1 API tool still on");
+  expect(text).toContain("|Read environment|Custom|Reset|");
 });
 
 test("the connector explains how its tools can be used", async () => {
-  await addAgent(database, "Example agent");
+  const id = await addAgent(database, "New example agent");
   expect(
     await render(app.Add({ searchParams: Promise.resolve({ q: "t3" }) })),
   ).toContain("|T3 Code|Starts agents on your machine.|");
@@ -530,11 +549,21 @@ test("the connector explains how its tools can be used", async () => {
   expect(before).toContain("Pick Auto.");
 
   await app.connectT3Code(fake.signIn());
-  const after = await showOne("t3-code");
+  const after = await render(
+    app.One({
+      params: Promise.resolve({ service: "t3-code" }),
+      searchParams: Promise.resolve({ open: `${id}:t3-code` }),
+    }),
+  );
   expect(after).toContain("|workshop|");
   expect(after).toContain("Last success");
-  expect(after).toContain("Example agent");
-  expect(after).toContain("1 new, off");
+  expect(after).toMatch(
+    /\|New example agent\|at\|https:\/\/agent\.example\|0 Allow, 0 Ask, [1-9]\d* Off\|/,
+  );
+  expect(after).toContain("|Standard tools|0 Allow, 0 Ask, 1 Off|");
+  expect(after).toContain(
+    "|Read cached usage limits|Shows remaining quota|Starts off|",
+  );
 });
 
 test("the list shows whether agents use the connector", async () => {

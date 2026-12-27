@@ -71,6 +71,13 @@ async function choose(clientId: string, fields: Record<string, string>) {
   if (!first) throw new Error("No setting to choose.");
   const page = await agentPage(clientId);
   const [column, name] = first.split(":");
+  // Reproduce previously saved columns via the existing choose action. The
+  // individual editor no longer offers a control for the whole column.
+  if (column === "reads" || column === "writes")
+    return owner().submit(page, 'name="toolList"', {
+      toolList: undefined,
+      ...fields,
+    });
   const query = name
     ? new URLSearchParams({ [column === "tool" ? "tool" : "open"]: name })
     : undefined;
@@ -314,10 +321,18 @@ test("an agent stays signed in when its token expires", async () => {
   expect(rowCount).toBe(1);
 });
 
-/** Linear's tools follow their columns again, on the open row as the owner sees it. */
+/** Start with an inherited fixture, before exercising individual changes. */
 async function resetTools(clientId: string) {
-  const page = `${await agentPage(clientId)}?open=linear`;
-  await owner().submit(page, "Reset column overrides<");
+  const { id } = await agentRow(clientId);
+  const { rows } = await database.query(
+    "select tool from agent_tools where agent_id=$1 and starts_with(tool,'linear_')",
+    [id],
+  );
+  if (rows.length)
+    await owner().submit(await agentPage(clientId), 'name="toolList"', {
+      toolList: undefined,
+      ...Object.fromEntries(rows.map(({ tool }) => [`tool:${tool}`, ""])),
+    });
 }
 
 test("each setting counts from the next call, for the list and for a call by name", async () => {
@@ -350,46 +365,47 @@ test("each setting counts from the next call, for the list and for a call by nam
   expect((await read()).text).toStartWith("approval_required:");
 });
 
-/** Linear's row on an agent's page, while its list of tools is closed. */
+/** Linear's row on an agent's page, with all its editable controls. */
 async function linearRow(clientId: string) {
-  const page = await readPage(await agentPage(clientId));
+  const page = await readPage(`${await agentPage(clientId)}?open=linear`);
   const row = page
-    .split(/(?=<div class="[^"]*" data-permission-part=)/)
+    .split(/(?=<div(?: class="[^"]*")? data-permission-part=)/)
     .find((each) => each.includes('data-permission-part="linear"'));
   if (!row) throw new Error("No row for Linear.");
   return row;
 }
 
-/** A row that steps back, because the agent gets nothing of it. */
-const GRAY = /^<div class="[-\w]+_off /;
+// Each individual override has its own Reset control. Counts in the
+// header now describe effective access instead of listing exceptions.
+const overrides = (row: string) => row.match(/>Reset</g)?.length ?? 0;
 
 test("a custom tool doesn't follow its column until it's reset", async () => {
   const agent = await signInAndAllow();
   await resetTools(agent.clientId);
   const write = () => agent.call("linear_create_issue", CHANGE);
-  const open = `${await agentPage(agent.clientId)}?open=linear`;
+  const open = `${await agentPage(agent.clientId)}?tool=linear_create_issue`;
   const field = "tool:linear_create_issue";
   await owner().submit(open, `name="${field}"`, { [field]: "allow" });
-  expect(await linearRow(agent.clientId)).toContain("1 custom");
+  expect(overrides(await linearRow(agent.clientId))).toBe(1);
 
   await choose(agent.clientId, { "writes:linear": "ask" });
   expect((await write()).isError).toBe(false);
   await owner().submit(open, ">Reset<");
-  expect(await linearRow(agent.clientId)).not.toContain("custom");
+  expect(overrides(await linearRow(agent.clientId))).toBe(0);
   expect((await write()).text).toStartWith("approval_required:");
 });
 
-test("a column that's off says which custom tools are still on, and one press turns them off", async () => {
+test("a column that's off keeps its individual exceptions until each is explicitly switched off", async () => {
   const agent = await signInAndAllow();
   await resetTools(agent.clientId);
   const row = () => linearRow(agent.clientId);
-  const open = `${await agentPage(agent.clientId)}?open=linear`;
+  const open = `${await agentPage(agent.clientId)}?tool=linear_create_issue`;
   const setTool = (tool: string, setting: string) =>
     owner().submit(open, `name="tool:${tool}"`, { [`tool:${tool}`]: setting });
   await setTool("linear_create_issue", "allow");
   await setTool("linear_delete_issue", "ask");
   await setTool("linear_list_teams", "off");
-  expect(await row()).toContain("3 custom");
+  expect(overrides(await row())).toBe(3);
 
   await choose(agent.clientId, both("linear", "off"));
   expect(await agent.toolNames()).toEqual([
@@ -397,15 +413,17 @@ test("a column that's off says which custom tools are still on, and one press tu
     "linear_create_issue",
     "linear_delete_issue",
   ]);
-  expect(await row()).toContain("2 still on");
-  expect(await row()).toContain("1 custom");
-  expect(await row()).not.toMatch(GRAY);
+  expect(await row()).toContain("1 Allow, 1 Ask,");
+  expect(await row()).not.toContain("Turn both off<");
+  expect(overrides(await row())).toBe(3);
 
-  await owner().submit(open, "Turn both off<");
+  await setTool("linear_create_issue", "off");
+  expect(await agent.toolNames()).toEqual([ANSWER, "linear_delete_issue"]);
+  await setTool("linear_delete_issue", "off");
   expect(await agent.toolNames()).toEqual([]);
-  expect(await row()).toMatch(GRAY);
-  expect(await row()).toContain("3 custom");
-  expect(await row()).not.toContain("still on");
+  expect(await row()).toContain("0 Allow, 0 Ask,");
+  expect(overrides(await row())).toBe(3);
+  expect(await row()).not.toContain("Turn both off<");
   // Nobody asked for them back.
   await choose(agent.clientId, { "writes:linear": "allow" });
   const names = await agent.toolNames();
@@ -422,9 +440,9 @@ test("a connector's page says who may use it, and changes that", async () => {
   expect(page).not.toContain("Not let in yet");
 
   const { id } = await agentRow(agent.clientId);
-  const form = [`value="${id}"`, 'name="writes:linear"'];
-  const asks = { "writes:linear": "ask" };
-  await owner().submit("/connectors/linear", form, asks);
+  const form = [`value="${id}"`, 'name="tool:linear_create_issue"'];
+  const asks = { "tool:linear_create_issue": "ask" };
+  await owner().submit(`/connectors/linear?open=${id}:linear`, form, asks);
   const asked = await agent.call("linear_create_issue", CHANGE);
   expect(asked.text).toStartWith("approval_required:");
   await agent.call("linear_list_teams");
@@ -440,7 +458,7 @@ test("a connector's page says who may use it, and changes that", async () => {
   expect(await approvalText()).toContain(
     `${tool} Ask for Allowed already. Change it`,
   );
-  await choose(agent.clientId, { "writes:linear": "allow" });
+  await choose(agent.clientId, { "tool:linear_create_issue": "allow" });
   expect(await approvalText()).toContain(
     `${tool} Allow for Allowed already now. Change it`,
   );

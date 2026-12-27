@@ -4,6 +4,11 @@ import type { ComponentProps } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { QueueSettings } from "../apps/mcp/app/(modules)/tasks/settings/settings";
 import {
+  conditionsOf,
+  defaultAddress,
+  filterQuery,
+} from "../apps/mcp/app/(modules)/tasks/task-filters";
+import {
   shortcutsOf,
   TaskModel,
   taskCursors,
@@ -130,6 +135,7 @@ async function see(
     | "find"
     | "list"
     | "after"
+    | "extra"
     | "showNow"
     | "press"
     | "searchShortened"
@@ -156,32 +162,27 @@ test("an empty queue says what to do first and the Now switch has no waiting cou
   const { html, text } = await see(EMPTY);
   expect(text).toContain("Nothing waits for you");
   expect(text).toContain("No plan yet");
-  expect(html).toMatch(/href="\/tasks\?view=now"[^>]*>Now\s*<\/a>/);
+  expect(html).toContain('aria-label="Now"');
+  expect(html).toContain('data-expanded="false"');
   expect(text).toContain("Ask an agent to start a plan.");
   expect(text).not.toContain("At once");
 });
 
-test("the Tasks and Now links retain the filter, query and cursor, and clear resets the search page", async () => {
+test("a Now deep link opens the disclosure and keeps the filtered list visible", async () => {
   const { html } = await see(IN_USE, false, {
     filter: "ideas",
     find: "release notes",
     after: { search: "250" },
     showNow: true,
   });
-  expect(html).toMatch(
-    /href="\/tasks\?show=ideas&find=release\+notes&searchAfter=250"[^>]*>Tasks<\/a>/,
-  );
-  expect(html).toMatch(
-    /aria-current="page"[^>]*href="\/tasks\?show=ideas&find=release\+notes&view=now&searchAfter=250"[^>]*>Now/,
-  );
-  expect(html).toContain(
-    'href="/tasks?show=done&find=release+notes&searchAfter=250"',
-  );
-  expect(html).toMatch(
-    /aria-label="Clear task search"[^>]*href="\/tasks\?show=ideas"/,
-  );
-  expect(html).toContain('name="show" value="ideas"');
-  expect(html).toMatch(/aria-label="Find" type="submit"/);
+  expect(html).toContain('data-expanded="true"');
+  expect(html).toContain('aria-label="Tasks list"');
+  expect(html).not.toContain('aria-label="Tasks or Now"');
+  expect(html).toContain('aria-label="Remove Status includes Ideas"');
+  expect(html).toContain('aria-label="Remove release notes"');
+  expect(html).toContain('aria-label="Save current filters as default"');
+  expect(html).toContain('role="combobox"');
+  expect(html).not.toContain('aria-label="Which tasks"');
 });
 
 test("Tasks names the cordoned worker machines when work has to wait", async () => {
@@ -245,9 +246,16 @@ test("a temporarily unavailable worker leaves its place free and shows a retry",
 
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
   const { text, html } = await see(IN_USE);
-  expect(text).toContain("Standard|Sensitive|Raised by scan");
-  expect(section(html, "Tasks list")).not.toContain(">Unlabeled<");
-  expect(html).toContain('<span class="ls-badge warning">Sensitive</span>');
+  const taskList = section(html, "Tasks list");
+  expect(taskList).not.toContain(">Unlabeled<");
+  expect(taskList).not.toContain("done by queue");
+  expect(taskList).not.toContain("open queue task");
+  expect(taskList).not.toContain("Remove from the queue");
+  expect(taskList).not.toContain("and start");
+  for (const label of ["Standard difficulty", "Sensitive", "Raised by scan"]) {
+    expect(taskList).toContain(`role="img" aria-label="${label}"`);
+  }
+  expect(taskList).not.toContain('class="ls-badge warning">Sensitive');
   // A task that failed twice is the owner's too, and so is a merge that only they can make.
   // A run that waits for its merge takes no worker's place.
   expect(text).toContain("5 tasks wait for you");
@@ -255,10 +263,8 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   // The merge and failed task have links to Approvals, as does the panel.
   expect(text).toContain("|Read it|");
   expect(text).toContain("|Failed twice. Try again or leave it.|");
-  expect(html.split('href="/approvals"')).toHaveLength(7);
-  expect(html).toMatch(
-    /aria-label="Now 5 waiting"[^>]*href="\/tasks\?view=now"[^>]*>Now<span class="ls-count accent">5<\/span><\/a>/,
-  );
+  expect(html.split('href="/approvals"')).toHaveLength(6);
+  expect(html).toMatch(/aria-label="Now 5 waiting"/);
   const attention = section(html, "Does anything need you");
   expect(attention).toContain("2 tasks to review");
   expect(attention).toContain("Look at 2 tasks and start");
@@ -315,9 +321,7 @@ test("Now routes a plan-only wait to the same plan review form from every filter
     filter: "done",
     showNow: true,
   });
-  expect(html).toMatch(
-    /aria-label="Now 1 waiting"[^>]*href="\/tasks\?show=done&view=now"[^>]*>Now<span class="ls-count accent">1<\/span><\/a>/,
-  );
+  expect(html).toMatch(/aria-label="Now 1 waiting"/);
   const attention = section(html, "Does anything need you");
   expect(attention).toContain("1 task waits for you");
   expect(attention).toContain("Launch");
@@ -497,6 +501,34 @@ test("Opus served by Grok Build uses the Grok Build mark in the diagram and task
   expect(html.match(/data-tier="Hard"[\s\S]*?<\/button>/)?.[0]).toMatch(
     /data-goes-to="grok"[\s\S]*?\/logos\/providers\/grok-build.svg[\s\S]*?Opus 5.6/,
   );
+  const queued = await see({
+    ...EMPTY,
+    models: available,
+    plans: [
+      {
+        ...LAUNCH,
+        isRepoOff,
+        tasks: [
+          {
+            ...line(1, "Fix the gate", "works"),
+            builder: {
+              pool: "Hard",
+              model: opus.id,
+              family: "claude",
+              effort: "medium",
+              reason: "headroom",
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const list = section(queued.html, "Tasks list");
+  expect(list).toContain("/logos/providers/grok-build.svg");
+  expect(list).toContain(
+    'aria-label="Hard builder · Grok Build · Opus 5.6 · most usage left per day until reset"',
+  );
+  expect(list).not.toContain("/logos/providers/claude.svg");
   // Both the active worker rows and the task detail steps render TaskModel.
   const stream = await renderToReadableStream(
     <TaskModel
@@ -633,7 +665,7 @@ test("an exact issue search keeps hierarchy and skips similar numbers, titles an
   );
   expect(match.text).toContain("|Parent epic|");
   expect(match.text).toContain("|Exact issue|");
-  expect(match.text).toContain("|Open|1|Ideas|0|Done|0|All|1|");
+  expect(match.text).toContain("|1 task|");
   for (const unrelated of others.slice(1)) {
     expect(match.text).not.toContain(unrelated.title);
   }
@@ -833,9 +865,9 @@ test("search paging beyond 250 reconciles filter counts with unique rendered res
       find,
       list: first,
     });
-    expect(pageOne.text).toContain("|Open|249|Ideas|1|Done|1|All|250|");
+    expect(pageOne.text).toContain("|250 tasks|");
     expect(pageOne.text).toContain("|Counts show loaded tasks|");
-    expect(pageOne.html).toContain('aria-label="Open 249 shown"');
+    expect(pageOne.html).toContain('aria-label="All 250 shown"');
     expect(pageOne.text).toContain("Epic for context");
     expect(pageOne.text).not.toContain(unrelatedChild.title);
     expect(pageOne.text).not.toContain("Found from project name");
@@ -847,7 +879,7 @@ test("search paging beyond 250 reconciles filter counts with unique rendered res
       list: rest,
       after,
     });
-    expect(pageTwo.text).toContain("|Open|2|Ideas|0|Done|0|All|2|");
+    expect(pageTwo.text).toContain("|2 tasks|");
     expect(pageTwo.text).toContain("|Counts show loaded tasks|");
     expect(pageTwo.html).toContain('aria-label="All 2 shown"');
     expect(pageTwo.text).not.toContain("Boundary search match 0");
@@ -1036,7 +1068,7 @@ test("Open keeps older plan issues and their start button when the workspace lis
   expect(overlap.text).not.toContain("An older task still waiting");
 });
 
-test("Open keeps the picked project when all its workspace issues are closed", async () => {
+test("Open omits picked projects with no matching tasks even on bare visits", async () => {
   const finished = {
     id: "finished",
     identifier: "ENG-501",
@@ -1049,16 +1081,42 @@ test("Open keeps the picked project when all its workspace issues are closed", a
     closed: true,
     labels: [],
   };
-  const { text } = await see(
-    { ...EMPTY, plans: [{ ...LAUNCH, isRepoOff, tasks: [] }] },
-    false,
-    { list: { hasMore: false, issues: [finished] } },
-  );
-  expect(text).toContain("|Open|0|Ideas|0|Done|1|All|1|");
-  expect(text).toContain(
-    "|Launch|Project|1 of 1 done|It has no open queue tasks.|",
-  );
-  expect(text).not.toContain(finished.title);
+  const picked = { ...EMPTY, plans: [{ ...LAUNCH, isRepoOff, tasks: [] }] };
+  const list = { hasMore: false, issues: [finished] };
+  for (const extra of ["", "show=open"]) {
+    const { text, html } = await see(picked, false, { list, extra });
+    expect(text).toContain("|0 tasks|");
+    expect(html).not.toContain("data-project-header");
+    expect(text).not.toContain(finished.title);
+  }
+  const all = await see(picked, false, { list, filter: "all" });
+  expect(all.html).toContain("data-project-header");
+  expect(all.text).toContain(finished.title);
+  const empty = await see(picked, false, {
+    list: { ...list, issues: [] },
+    filter: "all",
+  });
+  expect(empty.html).not.toContain("data-project-header");
+  const nested = await see(picked, false, {
+    list: {
+      ...list,
+      issues: [
+        finished,
+        {
+          ...finished,
+          id: "child",
+          identifier: "ENG-502",
+          parentId: finished.id,
+          title: "Open child",
+          closed: false,
+          state: "unstarted",
+        },
+      ],
+    },
+  });
+  expect(nested.html).toContain("data-project-header");
+  expect(nested.html).toContain('aria-label="Open 1"');
+  expect(nested.text).toContain("Open child");
 });
 
 const readTaskPage = (
@@ -1314,17 +1372,73 @@ test("Next skips an urgent task when a failed merge holds its plan", async () =>
   expect(next).not.toContain("Held urgent task");
 });
 
-test("the Tasks list itself offers approval links for questions and owner merges", async () => {
+test("the list keeps Answer and opens merge review through task detail", async () => {
   const { html } = await see(IN_USE);
   const list = section(html, "Tasks list");
-  for (const [task, action] of [
-    ["ENG-2", "Answer"],
-    ["ENG-9", "Read it"],
-  ]) {
-    expect(list).toMatch(
-      new RegExp(
-        `<a(?=[^>]*href="/approvals")(?=[^>]*aria-label="${action} for ${task}")[^>]*>${action}</a>`,
-      ),
-    );
+  expect(list).toContain('aria-label="Answer for ENG-2"');
+  expect(list).not.toContain("Read it");
+  expect(list).toContain("/tasks/linear-id-9");
+});
+
+test("bare visits use only saved task filters and explicit links always win", () => {
+  const bare = { search: "", hash: "" };
+  const saved =
+    "show=ideas&tag=Standard&notTag=Private&title=API&view=now&openAfter=old";
+  expect(defaultAddress(bare, saved)).toBe(
+    "/tasks?show=ideas&title=API&tag=Standard&notTag=Private",
+  );
+  expect(
+    defaultAddress({ ...bare, search: "?show=open" }, saved),
+  ).toBeUndefined();
+  expect(defaultAddress({ ...bare, hash: "#task-1" }, saved)).toBeUndefined();
+  expect(defaultAddress(bare, filterQuery([]))).toBe("/tasks?show=all");
+  expect(conditionsOf(new URLSearchParams("show=all"))).toEqual([]);
+  const chips = conditionsOf(
+    new URLSearchParams(
+      "notStatus=done&tag=One&tag=Two&notTitle=old&find=ENG-1",
+    ),
+  );
+  const next = new URLSearchParams(
+    filterQuery(chips, "view=now&other=x&other=y&searchAfter=old&tag=discard"),
+  );
+  expect(conditionsOf(next)).toEqual(chips);
+  expect(next.getAll("other")).toEqual(["x", "y"]);
+  expect(next.get("view")).toBe("now");
+  expect(next.has("searchAfter")).toBe(false);
+});
+test("structured filters count matches and remove empty picked projects", async () => {
+  const found = await see(IN_USE, false, { extra: "title=the&notTitle=gate" });
+  expect(found.html).toContain("data-project-header");
+  expect(found.html).toContain("Paint the fence");
+  expect(found.html.split('aria-label="Tasks list"').at(-1)).not.toContain(
+    "Fix the gate",
+  );
+  const empty = await see(IN_USE, false, { extra: "title=not-a-real-title" });
+  expect(empty.html).not.toContain("data-project-header");
+  expect(empty.text).toContain("No matching tasks");
+});
+
+test("worker marks use the host driver and remote marks require an approved HTTPS origin", async () => {
+  const { agentProvider, taskModelProvider, providerOf } = await import(
+    "../apps/mcp/design/worker-provider"
+  );
+  expect(
+    agentProvider("https://agent.meta.ai/api/hatch/oauth/callback")?.mark,
+  ).toBe("muse");
+  expect(agentProvider("http://agent.meta.ai")).toBeUndefined();
+  expect(agentProvider("https://agent.meta.ai.example")).toBeUndefined();
+  expect(agentProvider("Muse")).toBeUndefined();
+  for (const [name, mark] of [
+    ["claudeCode", "claude"],
+    ["codex-workers", "codex"],
+    ["grokBuild", "grok-build"],
+  ] as const) {
+    expect(providerOf(name).mark).toBe(mark);
+    expect(
+      taskModelProvider("custom/claude", {
+        provider: "Claude",
+        providerDriver: name,
+      }).mark,
+    ).toBe(mark);
   }
 });

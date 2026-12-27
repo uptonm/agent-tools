@@ -1,19 +1,13 @@
-import {
-  Badge,
-  Card,
-  EmptyState,
-  Icon,
-  TextLink,
-} from "@agent-tools/design-kit";
-import { pathOfSpec } from "../../../repo-texts/address";
+import { Badge, EmptyState, Icon, TextLink } from "@agent-tools/design-kit";
+
 import type { Hit, Listed } from "../../../repo-texts/read";
 import { ago } from "../../../server/time";
 import { count, markUp } from "../../../texts/hidden";
 import { CommitAuthor } from "./author";
 import { Found } from "./found";
 import { describeSpec, groupsOf, sourceIsOverdue } from "./index-data";
-import { badgeOf } from "./marks";
 import styles from "./page.module.css";
+import { acceptedPath } from "./spec-links";
 
 export function DateLabel({ date }: { date: Date }) {
   return (
@@ -26,28 +20,29 @@ export function DateLabel({ date }: { date: Date }) {
 interface RowDetails {
   readonly spec: Listed;
   readonly text: string | undefined;
-  readonly proposal: boolean;
+
   readonly now: number;
   readonly hit: Hit | undefined;
   readonly words: string[];
 }
 
-function Row({ spec, text, proposal, now, hit, words }: RowDetails) {
-  const href = pathOfSpec(spec);
+function Row({ spec, text, now, hit, words }: RowDetails) {
+  const href = acceptedPath(spec.place);
   const { purpose, sections } = text === undefined ? {} : describeSpec(text);
-  const { repo, title, changedAt, by } = spec;
+  const { repo, title } = spec;
+  const { changedAt, by } = spec.mark ? { changedAt: null, by: null } : spec;
   const gone = repo.goneSince !== null;
   const overdue = sourceIsOverdue(repo, now);
   return (
     <>
-      <tr className={styles.specRow}>
+      <tr data-list-row className={styles.specRow}>
         <th scope="row" className={styles.specName}>
-          <span className={styles.specTitle}>
+          <Icon name="file" size={15} />
+          <span data-list-title className={styles.specTitle}>
             <TextLink href={href}>
               <span dir="auto">{markUp(title)}</span>
             </TextLink>
-            {badgeOf(spec)}
-            {proposal && <Badge tone="warning">Suggestion</Badge>}
+            {gone && <Badge>Saved copy</Badge>}
           </span>
           {purpose && (
             <span className={styles.purpose} dir="auto">
@@ -76,7 +71,7 @@ function Row({ spec, text, proposal, now, hit, words }: RowDetails) {
                 Overdue
               </Badge>
             ) : (
-              "Checked"
+              <span className="ls-sr">Checked</span>
             ))}
           {!gone && overdue && repo.readAt && <DateLabel date={repo.readAt} />}
         </td>
@@ -95,7 +90,7 @@ function Row({ spec, text, proposal, now, hit, words }: RowDetails) {
 export function SpecIndex({
   specs,
   texts,
-  proposals,
+
   now,
   hits,
   words,
@@ -103,7 +98,7 @@ export function SpecIndex({
 }: {
   specs: readonly Listed[];
   texts: ReadonlyMap<Listed, string | undefined>;
-  proposals: ReadonlySet<string>;
+
   now: number;
   hits: ReadonlyMap<Listed, Hit>;
   words: string[];
@@ -111,57 +106,40 @@ export function SpecIndex({
 }) {
   return (
     <section aria-label={title}>
-      <Card
-        flush
-        title={
-          <h2>
-            <Icon name="branch" size={16} /> {title}{" "}
-            <span>{count(specs.length, "spec")}</span>
-          </h2>
-        }
-        actions={<span className={styles.panelNote}>GitHub sync status</span>}
-      >
-        {specs.length === 0 ? (
-          <EmptyState icon="search" title="No matching specs">
-            Try another search or change the source filter.
-          </EmptyState>
-        ) : (
-          <table className={styles.index} aria-label={title}>
-            <thead>
-              <tr>
-                <th scope="col">Spec</th>
-                <th scope="col">Sections</th>
-                <th scope="col">Last changed</th>
-                <th scope="col">Changed by</th>
-                <th scope="col">Source</th>
+      <h2 className={title === "Accepted specs" ? "ls-sr" : styles.branch}>
+        <Icon name="branch" size={16} /> {title}{" "}
+        <span className="ls-sr">{count(specs.length, "spec")}</span>
+      </h2>
+      {specs.length === 0 ? (
+        <EmptyState icon="search" title="No matching accepted specs">
+          Try another search or change the source filter.
+        </EmptyState>
+      ) : (
+        <table className={styles.index} aria-label={title}>
+          {groupsOf(specs).map(({ title, icon, files }) => (
+            <tbody key={title}>
+              <tr className={styles.group}>
+                <th scope="rowgroup" colSpan={5}>
+                  <div className={styles.groupLabel}>
+                    <Icon name={icon} size={14} /> {title}{" "}
+                    <span>{files.length}</span>
+                  </div>
+                </th>
               </tr>
-            </thead>
-            {groupsOf(specs).map(({ title, icon, files }) => (
-              <tbody key={title}>
-                <tr className={styles.group}>
-                  <th scope="rowgroup" colSpan={5}>
-                    <div className={styles.groupLabel}>
-                      <Icon name={icon} size={14} /> {title}{" "}
-                      <span>{files.length}</span>
-                    </div>
-                  </th>
-                </tr>
-                {files.map((spec) => (
-                  <Row
-                    key={spec.place}
-                    spec={spec}
-                    text={texts.get(spec)}
-                    proposal={proposals.has(spec.place)}
-                    now={now}
-                    hit={hits.get(spec)}
-                    words={words}
-                  />
-                ))}
-              </tbody>
-            ))}
-          </table>
-        )}
-      </Card>
+              {files.map((spec) => (
+                <Row
+                  key={spec.place}
+                  spec={spec}
+                  text={texts.get(spec)}
+                  now={now}
+                  hit={hits.get(spec)}
+                  words={words}
+                />
+              ))}
+            </tbody>
+          ))}
+        </table>
+      )}
     </section>
   );
 }

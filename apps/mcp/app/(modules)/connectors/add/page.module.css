@@ -1,83 +1,111 @@
-.head {
+:global(.ls-page.wide):has(> .catalog) {
+  max-width: none;
+  padding: var(--space-12) var(--space-8) var(--space-32);
+}
+
+.catalog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+  container-type: inline-size;
+}
+
+.catalog > search {
+  margin: 0;
+}
+
+.group h2 {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-16);
-  margin-bottom: var(--space-24);
+  align-items: baseline;
+  gap: var(--space-6);
+  padding: var(--space-8);
+  font: var(--text-ui-strong);
+  color: var(--text-strong);
 }
 
-.head > search {
-  flex: 0 1 280px;
+.group :where(h2) > span,
+.none {
+  font: var(--text-caption);
+  color: var(--text-muted);
 }
 
-.group {
-  margin-bottom: var(--space-24);
+.none {
+  padding: var(--space-12);
 }
 
 .group ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--space-8);
-  margin: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 355px), 1fr));
+  column-gap: var(--space-16);
   padding: 0;
+  margin: 0;
   list-style: none;
+}
+
+.item {
+  border-top: var(--hairline) solid var(--border);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.item :global(.ls-lrow.click) {
+  gap: var(--space-8);
+  height: 100%;
+  border-radius: 0;
+}
+
+.item :global(.ls-lrow.click:hover) {
+  background: transparent;
+}
+
+.item :global(.ls-lrow.click:hover .t) {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.item :global(.ls-lrow.click:focus-visible) {
+  outline: var(--focus-width) solid
+    color-mix(in srgb, var(--focus) 70%, transparent);
+  outline-offset: calc(-1 * var(--space-2));
+}
+
+.item :global(.ls-lrow .trail) {
+  color: var(--text-muted);
 }
 
 .connected {
   display: inline-flex;
-  align-items: center;
   gap: var(--space-4);
+  align-items: center;
 }
 
-.none {
-  margin: 0;
-  color: var(--text-muted);
+.connected > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
-@media (width > 768px) {
-  .connected {
-    justify-content: center;
-    width: var(--control);
-  }
-
-  /* The check says it. Still there for screen readers. */
-  .connected > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
-/* On a phone, they are the rows of a list. */
 @media (width <= 768px) {
-  .head {
-    flex-direction: column;
-    align-items: stretch;
+  :global(.ls-page.wide):has(> .catalog) {
+    padding-block: 0 var(--space-16);
   }
+}
 
-  .head > search {
-    flex: none;
+@container (width > 324px) and (width < 710px) {
+  .connected > span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
   }
+}
 
-  .group ul {
-    gap: 0;
-    margin: 0 calc(var(--space-8) * -1);
-  }
-
-  .item > :global(.ls-card) {
-    border: 0;
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
-  }
-
-  .item + .item {
-    border-top: var(--hairline) solid var(--border);
-  }
-
-  .item > :global(.ls-card.flush > .bd) {
-    padding: 0;
+@media (scripting: none) {
+  .catalog > search {
+    display: none;
   }
 }

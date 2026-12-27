@@ -91,6 +91,30 @@ export const statusNow = sql<ApprovalStatus | null>`case
   else ${approvals.status}
 end`;
 
+/** Only requests attached to a worker run on this exact Linear issue. */
+export function taskRequests(userId: string, issueId: string) {
+  return db()
+    .select({
+      id: approvals.id,
+      tool: approvals.tool,
+      service: approvals.service,
+      status: statusNow,
+      runId: approvals.workerRunId,
+      createdAt: approvals.createdAt,
+    })
+    .from(approvals)
+    .innerJoin(
+      runs,
+      and(
+        eq(runs.id, approvals.workerRunId),
+        eq(runs.userId, userId),
+        eq(runs.issueId, issueId),
+      ),
+    )
+    .where(eq(approvals.userId, userId))
+    .orderBy(desc(approvals.createdAt), desc(approvals.id));
+}
+
 type What = "input" | "result" | "question";
 
 /** The agent and tool are part of it, so a row that somebody changed doesn't open. */

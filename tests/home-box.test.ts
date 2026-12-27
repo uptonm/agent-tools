@@ -1025,9 +1025,11 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
   const askMcp = (name: string, input: Record<string, unknown>) =>
     clients.callMcp(agentToken, name, input);
   const name = "t3_usage_limits";
-  const open = `/agents/${row.id}?open=t3-code`;
+  // A legacy Reads grant must not turn on a tool that starts Off.
+  const open = `/agents/${row.id}?tool=${name}`;
   cloudflare.seen.length = 0;
-  await owner.submit(open, 'name="reads:t3-code"', {
+  await owner.submit(open, 'name="toolList"', {
+    toolList: undefined,
     "reads:t3-code": "allow",
   });
   const call = (input: Record<string, unknown> = {}) =>
@@ -1262,8 +1264,8 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
     expect(usage).toContain("Stale snapshot");
     expect(usage).toContain("Reset time unavailable");
     expect(usage).toContain("0 banked resets");
-    expect(usage).toContain("/logos/providers/claudecode-color.svg");
-    expect(usage).toContain("/logos/providers/codex-color.svg");
+    expect(usage).toContain("/logos/providers/claude.svg");
+    expect(usage).toContain("/logos/providers/codex.svg");
     for (const text of ACCOUNT_TEXT) expect(usage).not.toContain(text);
     expect(usage).not.toContain(usageAddress);
 

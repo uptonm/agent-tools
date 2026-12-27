@@ -3,3 +3,75 @@
   flex-direction: column;
   gap: var(--space-32);
 }
+
+:global(.ls-page):has(> .workspace) {
+  padding: var(--space-16) var(--space-16) var(--space-24);
+}
+
+.workspace {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace .sections {
+  gap: var(--space-16);
+}
+.workspace :global(.ls-sechead) {
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+  padding-top: var(--space-12);
+  border-top: var(--hairline) solid var(--border);
+}
+.workspace :global(.ls-sechead h2) {
+  font: var(--text-ui-strong);
+}
+.workspace :global(.ls-sechead p) {
+  font: var(--text-caption);
+}
+.workspace :global(a.ls-lrow) {
+  min-height: var(--touch);
+  border-radius: 0;
+  padding: var(--space-8) var(--space-4);
+  border-top: var(--hairline) solid var(--border);
+}
+.workspace :global(a.ls-lrow .ls-trunc) {
+  white-space: normal;
+}
+.workspace :global(a.ls-lrow:hover) {
+  background: transparent;
+}
+.workspace :global(a.ls-lrow:hover .t) {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.workspace :global(a.ls-lrow:focus-visible) {
+  outline-offset: calc(-1 * var(--space-2));
+}
+.workspace > :global(.ls-dl) {
+  padding-top: var(--space-12);
+  margin-top: var(--space-12);
+  border-top: var(--hairline) solid var(--border);
+}
+@media (width <= 768px) {
+  :global(.ls-page):has(> .workspace) {
+    padding: var(--space-12);
+  }
+  .workspace :global(.ls-dl) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace :global(.ls-dl dt) {
+    min-height: auto;
+    margin-top: var(--space-4);
+  }
+  .workspace :global(a.ls-lrow) {
+    gap: var(--space-8);
+    flex-wrap: wrap;
+  }
+  .workspace :global(a.ls-lrow .trail) {
+    width: 100%;
+    justify-content: space-between;
+    padding-left: var(--space-24);
+  }
+}

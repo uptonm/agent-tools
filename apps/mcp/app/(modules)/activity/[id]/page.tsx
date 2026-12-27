@@ -1,8 +1,8 @@
-import { BackLink, PageHeader } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
 import { listCalls } from "../../../../db/activity";
+import { PageHeader } from "../../../../design/page-header";
 import { dayOf } from "../../../../server/time";
 import { Burst, Detail } from "../detail";
 import { actorOf, BURST_WINDOW, groupDay, ledgerOf } from "../ledger";
@@ -39,8 +39,11 @@ export default async function ActivityRecord({
     if (!update) notFound();
     return (
       <>
-        <PageHeader breadcrumb={<BackLink href={back}>Activity</BackLink>} />
-        <div className={styles.activity}>
+        <PageHeader
+          title="Recorded update"
+          parents={[{ href: back, label: "Activity" }]}
+        />
+        <div className={styles.activity} data-flat-workspace>
           <RecordedUpdate update={update} now={now} timeZone={timeZone} />
         </div>
       </>
@@ -81,8 +84,11 @@ export default async function ActivityRecord({
     if (!first || !members || members.at(-1)?.call.id !== last.id) notFound();
     return (
       <>
-        <PageHeader breadcrumb={<BackLink href={back}>Activity</BackLink>} />
-        <div className={styles.activity}>
+        <PageHeader
+          title="Grouped reads"
+          parents={[{ href: back, label: "Activity" }]}
+        />
+        <div className={styles.activity} data-flat-workspace>
           <Burst members={members} />
           <Ledger
             entries={members}
@@ -109,8 +115,11 @@ export default async function ActivityRecord({
   if (!entry) notFound();
   return (
     <>
-      <PageHeader breadcrumb={<BackLink href={back}>Activity</BackLink>} />
-      <div className={styles.activity}>
+      <PageHeader
+        title="Call details"
+        parents={[{ href: back, label: "Activity" }]}
+      />
+      <div className={styles.activity} data-flat-workspace>
         <Detail
           entry={entry}
           recent={entries}

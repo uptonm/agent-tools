@@ -1,7 +1,13 @@
+.setup {
+  width: 100%;
+  max-width: 880px;
+  margin-inline: auto;
+}
+
 .legend {
   display: flex;
   gap: var(--space-6);
-  padding: var(--space-12) var(--space-2) 0;
+  padding: 0;
 }
 
 /* In the middle of the first line. */
@@ -12,4 +18,10 @@
 .end {
   display: flex;
   justify-content: flex-end;
+}
+
+@media (width <= 768px) {
+  .end :global(.ls-btn) {
+    min-height: var(--touch);
+  }
 }

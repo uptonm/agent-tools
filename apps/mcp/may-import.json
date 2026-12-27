@@ -5,6 +5,17 @@
     "packages/api-tools",
     "toolboxes"
   ],
+  "agent-tools": [
+    "access/requested",
+    "calls/run-tool",
+    "services/words",
+    "access/api-catalog",
+    "access/may-call",
+    "calls/connected",
+    "db/agent-profiles",
+    "db/agents",
+    "toolboxes"
+  ],
   "approvals": [
     "access",
     "auth/caller",
@@ -100,6 +111,7 @@
     "server"
   ],
   "inbox": [
+    "access/requested",
     "access/may-call",
     "access/permissions",
     "approvals/as-lines",
@@ -189,11 +201,15 @@
     "workers"
   ],
   "repo-texts": [
+    "approvals/connection-version",
     "calls/tool-context",
     "clock/job",
     "clock/tell",
+    "db/queue",
     "db/repo-texts",
     "db/repos-on",
+    "db/sealed-values",
+    "db/spec-pulls",
     "decisions/kind",
     "packages/github",
     "server",
@@ -214,6 +230,9 @@
   ],
   "texts": ["notify/quoted", "server"],
   "toolboxes": [
+    "agent-tools/catalog",
+    "agent-tools/profile",
+    "agent-tools/request",
     "artifacts/tools",
     "inbox/tools",
     "machines/tools",

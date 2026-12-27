@@ -1,4 +1,5 @@
 import { isCliPlace } from "../db/sign-ins";
+import { AgentIcon } from "../design/worker-provider";
 import { Address, Name } from "./untrusted";
 
 const SAYS_IT_IS = "Says it's";
@@ -51,7 +52,7 @@ export const AgentPlace = ({
  */
 export const FromAgent = ({ name, place }: { name: string; place: string }) => (
   <>
-    {!isCliPlace(place) && "From "}
+    <AgentIcon origin={place} /> {!isCliPlace(place) && "From "}
     <Name text={name} /> <AgentPlace text={place} isAfterName />
   </>
 );

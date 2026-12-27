@@ -1,5 +1,6 @@
 import { Button, Card, TextLink } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
+import { REQUEST_ACCESS } from "../../../access/requested";
 import { NO_END } from "../../../db/activity";
 import { HOURS_TO_DECIDE } from "../../../db/approvals";
 import { durationOf, lengthOf } from "../../../server/time";
@@ -217,7 +218,9 @@ export function Detail({
     outcome === "open" || call.errorCode === "unfinished"
       ? NO_END
       : outcome === "waiting"
-        ? "Waits for your approval."
+        ? call.tool === REQUEST_ACCESS
+          ? "Only you can grant or deny this access."
+          : "Waits for your approval."
         : call.errorCode === "approval_required"
           ? null
           : call.errorMessage;
@@ -248,7 +251,11 @@ export function Detail({
         {next && (
           <div className={styles.next}>
             <Button href={next} size="sm" iconEnd="arrow-right">
-              {showsApproval ? "Review approval" : "Find pull request checks"}
+              {showsApproval
+                ? call.tool === REQUEST_ACCESS
+                  ? "Review access request"
+                  : "Review approval"
+                : "Find pull request checks"}
             </Button>
           </div>
         )}

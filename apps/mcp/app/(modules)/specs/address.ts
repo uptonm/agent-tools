@@ -4,11 +4,15 @@ import { pathOfSpec } from "../../../repo-texts/address";
 import type { LinkTo } from "../../../texts/addresses";
 
 /** Links from one spec to others in the same repo, by their files. */
-export function linksIn(from: FilePlace, specs: readonly FilePlace[]): LinkTo {
+export function linksIn(
+  from: FilePlace,
+  specs: readonly FilePlace[],
+  address: (spec: FilePlace) => string = pathOfSpec,
+): LinkTo {
   const pages = new Map(
     specs
       .filter(({ repoId }) => repoId === from.repoId)
-      .map((spec) => [spec.path, pathOfSpec(spec)]),
+      .map((spec) => [spec.path, address(spec)]),
   );
   return (address) => {
     const start = address.startsWith("/")

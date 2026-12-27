@@ -1,0 +1,272 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import type { ToolContext } from "@agent-tools/internal";
+import {
+  MAX_PICTURE,
+  pictureAddress,
+  pictureData,
+  remotePicture,
+} from "../apps/mcp/agent-tools/picture";
+import { startInProcess } from "./app-in-process";
+import { OWNER } from "./fake-clerk";
+
+const file =
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAD0lEQVQImWMInbkqdOYqAAqFAzFkl0HzAAAAAElFTkSuQmCC";
+const pictureUrl = "https://images.example.org/user.png?size=128";
+
+let stack: Awaited<ReturnType<typeof startInProcess>>;
+let app: Awaited<ReturnType<typeof load>>;
+async function load() {
+  const { updateProfile } = await import("../apps/mcp/agent-tools/profile");
+  const { listAgentProfiles } = await import("../apps/mcp/db/agent-profiles");
+  return { updateProfile, listAgentProfiles };
+}
+
+beforeAll(async () => {
+  stack = await startInProcess();
+  app = await load();
+}, 60000);
+afterAll(() => stack.stop());
+
+async function add(name: string, userId = OWNER) {
+  const result = await stack.database.query(
+    "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, $3, 'https://original.example/callback', now()) returning id",
+    [userId, crypto.randomUUID(), name],
+  );
+  return result.rows[0].id as string;
+}
+
+const context = (agentId: string): ToolContext => ({
+  userId: OWNER,
+  calledBy: { agentId },
+  keys: {
+    async read() {
+      throw new Error("No connector credentials");
+    },
+  },
+});
+const run = (id: string, input: object) =>
+  app.updateProfile.run({ confirm: true, ...input }, context(id));
+
+test("profile updates preserve authentication, affect only the caller and retain omitted fields", async () => {
+  const first = await add("first");
+  const second = await add("second");
+  const auth = async () =>
+    (await stack.database.query("select * from agents where id = $1", [first]))
+      .rows[0];
+  const before = await auth();
+  expect(app.updateProfile.startsOff).toBe(true);
+  expect(app.updateProfile.secretInputs).toContain("pictureUrl");
+  expect(app.updateProfile.privateInputs).toContain("file");
+  expect(app.updateProfile.privateInputs).toContain("name");
+  expect(app.updateProfile.inputSchema.properties?.file).toMatchObject({
+    contentEncoding: "base64",
+  });
+  expect(await run(first, { name: "Reading agent" })).toEqual({
+    updated: true,
+  });
+  await run(first, { file });
+  const profiles = await app.listAgentProfiles(OWNER, first);
+  const picture = profiles.get(first)?.picture ?? null;
+  expect(profiles.get(first)?.displayName).toEqual("Reading agent");
+  expect(picture).toStartWith("data:image/webp;base64,");
+  await run(first, { name: "Reader" });
+  expect((await app.listAgentProfiles(OWNER)).get(first)).toEqual({
+    displayName: "Reader",
+    picture,
+  });
+  expect((await app.listAgentProfiles(OWNER, second)).size).toBe(0);
+  expect((await app.listAgentProfiles("user_other", first)).size).toBe(0);
+  expect(await auth()).toEqual(before);
+  await expect(run(second, { name: "READER" })).rejects.toMatchObject({
+    code: "invalid_input",
+  });
+  await expect(run(first, { name: "Second" })).rejects.toMatchObject({
+    code: "invalid_input",
+  });
+  await expect(
+    run(first, { name: "Lost", file: btoa("bad") }),
+  ).rejects.toMatchObject({ code: "invalid_input" });
+  expect((await app.listAgentProfiles(OWNER)).get(first)?.displayName).toBe(
+    "Reader",
+  );
+});
+
+test("MCP gates updates with Off, Ask and Allow, and logs no profile data", async () => {
+  const { changePermissions, findAgent } = await import(
+    "../apps/mcp/db/agents"
+  );
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
+  const id = await add("gate");
+  const tool = app.updateProfile.name;
+  async function call(input: object) {
+    const agent = await findAgent(OWNER, id);
+    if (!agent) throw new Error("Fixture agent missing");
+    return callTool(agent, "mcp", tool, { ...input, confirm: true });
+  }
+  const name = "Fixture profile";
+  expect(await call({ name })).toMatchObject({
+    ok: false,
+    error: { code: "not_allowed" },
+  });
+  await changePermissions(OWNER, id, { tool, setting: "ask" });
+  expect(await call({ pictureUrl })).toMatchObject({
+    ok: false,
+    error: { code: "approval_required" },
+  });
+  expect((await app.listAgentProfiles(OWNER, id)).size).toBe(0);
+  await changePermissions(OWNER, id, { tool, setting: "allow" });
+  expect(await call({ name, file })).toMatchObject({ ok: true });
+  expect((await app.listAgentProfiles(OWNER, id)).get(id)?.displayName).toBe(
+    name,
+  );
+  const log = await stack.database.query(
+    "select input from activity where agent_id = $1",
+    [id],
+  );
+  expect(log.rows.length).toBe(3);
+  for (const value of [name, file, pictureUrl])
+    expect(JSON.stringify(log.rows)).not.toContain(value);
+});
+
+test("neither a machine nor an unnamed, paused, disconnected, waiting or other owner's agent can write", async () => {
+  const id = await add("paused");
+  const change = { confirm: true, name: "Changed" };
+  for (const calledBy of [undefined, { machineId: id }]) {
+    await expect(
+      app.updateProfile.run(change, { ...context(id), calledBy }),
+    ).rejects.toMatchObject({ code: "not_allowed" });
+  }
+  for (const blocked of [
+    await add("Unnamed"),
+    await add("elsewhere", "user_other"),
+  ]) {
+    await expect(run(blocked, change)).rejects.toMatchObject({
+      code: "not_allowed",
+    });
+  }
+  for (const mark of [
+    "paused_at = now()",
+    "paused_at = null, allowed_at = null",
+    "allowed_at = now(), disconnected_at = now()",
+  ]) {
+    await stack.database.query(`update agents set ${mark} where id = $1`, [id]);
+    await expect(run(id, change)).rejects.toMatchObject({
+      code: "not_allowed",
+    });
+  }
+});
+
+test("confirmation and preview never fetch a URL or edit a profile", async () => {
+  const id = await add("preview");
+  const input = { name: "Quiet helper", pictureUrl };
+  await expect(app.updateProfile.run(input, context(id))).rejects.toMatchObject(
+    { code: "confirmation_required" },
+  );
+  const summary = await app.updateProfile.describe?.(input, context(id));
+  expect(summary?.preview).toContain("Quiet helper");
+  expect(summary?.preview).toContain("images.example.org");
+  expect(summary?.preview).not.toContain("user.png");
+  for (const invalid of [
+    {},
+    { name: "uNnAmeD" },
+    { name: "\u202ereal" },
+    { name: "x".repeat(41) },
+    { name: "ok", agentId: id },
+    { file, pictureUrl },
+    { file: "%%%" },
+  ]) {
+    await expect(run(id, invalid)).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+  }
+  expect((await app.listAgentProfiles(OWNER, id)).size).toBe(0);
+});
+
+test("the roster still loads against the schema from before profiles", async () => {
+  await stack.database.query(
+    "alter table agent_profiles rename to future_profiles",
+  );
+  try {
+    expect((await app.listAgentProfiles(OWNER)).size).toBe(0);
+  } finally {
+    await stack.database.query(
+      "alter table future_profiles rename to agent_profiles",
+    );
+  }
+});
+
+test("parallel attempts to take the same name do not race", async () => {
+  const first = await add("one");
+  const second = await add("two");
+  const results = await Promise.allSettled([
+    run(first, { name: "Same alias" }),
+    run(second, { name: "Same alias" }),
+  ]);
+  expect(results.map(({ status }) => status).sort()).toEqual([
+    "fulfilled",
+    "rejected",
+  ]);
+});
+
+test("only validated, size-limited raster images can be stored", async () => {
+  const pixels = Buffer.from(file, "base64");
+  for (const bytes of [
+    Buffer.from("<svg/>"),
+    pixels.subarray(0, 20),
+    Buffer.concat([pixels, Buffer.alloc(MAX_PICTURE)]),
+  ]) {
+    await expect(pictureData(bytes)).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+  }
+});
+
+test("image downloads pin the public address and reject any private result without fetching", async () => {
+  for (const bad of [
+    "http://public.example/a",
+    "https://user:pw@public.example/a",
+    "https://127.1/a",
+    "https://[::1]/a",
+    "https://host.internal/a",
+    "https://host.example:444/a",
+  ]) {
+    expect(() => pictureAddress(bad)).toThrow();
+  }
+  const bytes = Buffer.from(file, "base64");
+  const seen: string[] = [];
+  const read = async (url: URL, address: string) => {
+    seen.push(url.hostname, address);
+    return bytes;
+  };
+  const publicIp = "8.8.8.8";
+  for (const ip of [
+    "127.0.0.1",
+    "172.16.0.1",
+    "10.0.0.1",
+    "192.168.0.1",
+    "169.254.169.254",
+    "198.18.0.1",
+    "::1",
+    "168.63.129.16",
+  ]) {
+    await expect(
+      remotePicture(pictureUrl, async () => [publicIp, ip], read),
+    ).rejects.toMatchObject({ code: "upstream" });
+  }
+  expect(seen).toEqual([]);
+  expect(await remotePicture(pictureUrl, async () => [publicIp], read)).toEqual(
+    bytes,
+  );
+  expect(seen).toEqual(["images.example.org", publicIp]);
+  await expect(
+    remotePicture(
+      pictureUrl,
+      async () => [publicIp],
+      async () => {
+        throw new Error(pictureUrl);
+      },
+    ),
+  ).rejects.toThrow(
+    /^Could not download a public picture up to 256 KiB. Use a direct HTTPS URL or upload a file\.$/,
+  );
+});

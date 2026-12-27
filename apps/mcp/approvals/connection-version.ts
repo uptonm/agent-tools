@@ -36,7 +36,7 @@ export async function connectionVersion(
     return (await artifactConnectionVersion(userId)).version;
   const { versionOf } = await versionParts(userId);
   return JSON.stringify([
-    ...versionOf(service),
+    ...versionOf(service === "specs" ? "github" : service),
     ...(apiVersion === undefined ? [] : [apiVersion]),
   ]);
 }

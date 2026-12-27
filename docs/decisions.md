@@ -2,10 +2,15 @@
 
 One line for each decision, the newest day first. His own words are in quotes. A spec says how something works. This page says why, and what replaced what, so nobody has to look for it in a chat.
 
-**Whoever hears a decision from Mike adds it here the same day,** changes the spec that it touches, and puts it on its Linear issue. Until Agent Tools has its own page for specs, this repo and Linear are the record. If they disagree, the newest line here counts.
+**Whoever hears a decision from Mike adds it here the same day,** changes the spec that it touches, and puts it on its Linear issue. This repo and Linear record the decision. If they disagree, the newest line here counts.
 
 ## December 27, 2026
 
+- **Give each page one main workspace**. Keep navigation and headers aligned, put a useful second pane beside the main surface and use dividers inside it. On a phone, one Menu opens all destinations. Compact tabs underline the current view. See [navigation](specs/agent-identities.md#finding-your-way).
+- **Keep the task list in sight.** On a phone, pull down to reveal search and expand Now above the tasks. Hide projects without matching tasks and link each task to its individual approvals. This replaces the separate phone view for Now. See [Tasks](specs/tasks.md#what-you-open-it-for).
+- **Edit one permission at a time from either direction.** The same editor in Agents and Connectors shows all tools without paging, with access bars for the service and each category. See [tool permissions](specs/all-api-tools.md#off-until-you-turn-one-on).
+- **Let an agent check its own access, edit its own profile and ask for ongoing access.** Each capability starts Off. Only Mike can grant a request for one tool, and granting it never runs the tool. See [agent access](specs/agent-identities.md#an-agents-own-profile-and-access).
+- **Keep accepted specs separate from proposed changes.** Each proposal choice gets its own GitHub draft after approval to publish. **Approve** marks the reviewed draft ready. **Request changes** posts the inline comments together, notifies a linked worker and leaves the decision open. Merge separately on GitHub. See [Specs](specs/specs-and-artifacts.md#until-its-built).
 - **Give the Activity ledger’s left icon more room** ([UPT-352](https://linear.app/uptonm/issue/UPT-352)). Mike approved the [Activity sketch](../packages/design-kit/docs/sketches/activity/README.md) with one change. Each row has 4 px more space to the right of its connector tile on desktop and phone.
 
 ## December 26, 2026

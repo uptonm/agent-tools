@@ -1,10 +1,9 @@
 "use client";
 
-import { AppIconTile, Button } from "@agent-tools/design-kit";
+import { Button } from "@agent-tools/design-kit";
 import { useActionState, useState } from "react";
 import { ActionBar } from "../../../../design/action-bar";
 import { TextField } from "../../../../design/field";
-import { Page } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
 import type { ShownPreset } from "../api-preset";
 import { ApiPresetRows } from "../api-preset-rows";
@@ -16,7 +15,7 @@ import {
 import { Legend, type PermissionItem } from "../permission-rows";
 import { PresetCards } from "../preset-cards";
 import { PresetInputs } from "../preset-inputs";
-import { Section, Sections } from "../sections";
+import { AgentWorkspace, Section, Sections } from "../sections";
 import { savePreset } from "./actions";
 import styles from "./preset-form.module.css";
 import { MOST_IN_ABOUT, MOST_IN_NAME } from "./words";
@@ -50,11 +49,10 @@ export function PresetForm({
       {preset && <input type="hidden" name="id" value={preset.id} />}
       {!preset && <PresetInputs preset={start} />}
       <PermissionInputs chosen={chosen} />
-      <Page>
+      <AgentWorkspace>
         <header className={styles.title}>
-          <AppIconTile name="" icon="layers" size={48} />
           <div>
-            <h1 className="ls-h1">{preset ? preset.name : "New preset"}</h1>
+            {preset && <h1 className="ls-h1">{preset.name}</h1>}
             <p>
               {preset
                 ? "Agents you already allowed keep the settings they have."
@@ -73,7 +71,7 @@ export function PresetForm({
               required
               autoComplete="off"
               error={problem}
-              placeholder="Such as: Researcher"
+              placeholder="Researcher"
             />
             <TextField
               label="What it's for"
@@ -83,7 +81,7 @@ export function PresetForm({
               onChange={({ target }) => setAbout(target.value)}
               maxLength={MOST_IN_ABOUT}
               autoComplete="off"
-              placeholder="Such as: Reads papers and takes notes"
+              placeholder="Reads papers and takes notes"
             />
           </div>
           {!preset && others.length > 0 && (
@@ -110,7 +108,7 @@ export function PresetForm({
           </Section>
           {start && <ApiPresetRows lines={start.api.lines} />}
         </Sections>
-      </Page>
+      </AgentWorkspace>
       {preset && unsaved > 0 && (
         <ActionBar
           note={

@@ -1,6 +1,7 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { getSpec, listSpecs, searchSpecs } from "./for-agents";
+import { getProposal, proposeChange } from "./propose";
 
 const STATUS =
   "status says whether the repo still has the approved text: approved, changed (somebody changed the file since then), or deleted (the file is gone). The approved text counts until a newer version is accepted.";
@@ -68,9 +69,11 @@ const searchSpecsTool = defineTool({
   run: (input, { userId }) => searchSpecs(userId, input),
 });
 
-/** They only read approved text. */
+/** Proposals never change the approved text on submission. */
 export const specTools: readonly Tool[] = [
   listSpecsTool,
   getSpecTool,
   searchSpecsTool,
+  proposeChange,
+  getProposal,
 ];

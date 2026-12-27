@@ -18,17 +18,10 @@
   overflow-wrap: anywhere;
 }
 
-.bar {
-  position: sticky;
-  top: 0;
-  z-index: var(--layer-header);
-  background: var(--bg-base);
-}
-
 .review h1 {
   margin-block: var(--space-8);
   color: var(--text-strong);
-  font-size: clamp(26px, 4vw, 36px);
+  font: var(--text-title);
   line-height: 1.15;
   letter-spacing: -0.03em;
 }
@@ -71,15 +64,6 @@
   font: var(--text-code);
 }
 
-.stats {
-  font: var(--text-code);
-  color: var(--success-text);
-}
-
-.stats span + span {
-  color: var(--danger-text);
-}
-
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -92,9 +76,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-12);
   margin: 0;
-  padding: var(--space-12);
-  border-block: var(--hairline) solid var(--border);
-  background: var(--bg-panel);
+  padding-block: var(--space-4);
 }
 
 .impact dt,
@@ -134,7 +116,7 @@
 }
 
 .decision > :global(.ls-card) {
-  border-block-start: 3px solid var(--accent);
+  border-block-start: var(--hairline) solid var(--border);
 }
 
 .rail p {
@@ -156,14 +138,49 @@
   margin-block-start: var(--space-8);
 }
 
-@media (width >= 1000px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 28%);
-  }
-}
-
 @media (width < 520px) {
   .impact {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.affected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6) var(--space-12);
+  font: var(--text-ui);
+  padding-block: var(--space-8);
+}
+.affected ul {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  margin: 0;
+  padding: 0;
+}
+.affected li + li::before {
+  content: "· ";
+  color: var(--text-muted);
+}
+.key span:first-child {
+  color: var(--danger-text);
+}
+.key span:last-child {
+  color: var(--success-text);
+}
+@media (width <= 768px) {
+  :global(.ls-page.wide):has(> .review) {
+    padding: var(--space-12);
+  }
+  .review {
+    gap: var(--space-8);
+  }
+  .meta {
+    overflow-wrap: anywhere;
+  }
+  .diff :global(.ls-card .hd) {
+    flex-wrap: wrap;
+    gap: var(--space-4);
   }
 }

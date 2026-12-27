@@ -1,4 +1,9 @@
-import { columnOf, partsOf, type Tool } from "@agent-tools/internal";
+import {
+  columnOf,
+  type OwnPart,
+  partsOf,
+  type Tool,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import { loadApi } from "../../../access/api-catalog";
 import {
@@ -9,6 +14,7 @@ import {
 import { MANY_TOOLS, type ToolList } from "../../../access/tool-list";
 import type { listAgents } from "../../../db/agents";
 import type { Option } from "../../../design/choice";
+import { AGENTS, MODULES, NOTIFICATIONS } from "../../../frame/modules";
 import { GROUPS } from "../../../services/groups";
 import { titleOf } from "../../../services/words";
 import { machineToolboxes, ownToolboxes, toolboxes } from "../../../toolboxes";
@@ -91,7 +97,7 @@ export const readToolList = (form: FormData) =>
     ? z.enum(["auto", "all", "search"]).parse(form.get("toolList"))
     : undefined;
 
-const toolItems = (
+export const toolItems = (
   service: PermissionItem["service"],
   tools: readonly Tool[],
 ): PermissionItem["tools"] =>
@@ -99,6 +105,7 @@ const toolItems = (
     name: tool.name,
     startsOff: tool.startsOff,
     fromApi: tool.fromApi,
+    groupLabel: tool.apiDetails?.groupLabel,
     mostIs: tool.fromApi?.mostIs ?? tool.mostIs,
     title: tool.title ?? titleOf(service, tool.name),
     column: columnOf(tool),
@@ -129,54 +136,84 @@ export const itemsFor = ({
   }));
 };
 
+/** Match the sidebar without changing service IDs, tool names or where tools run. */
+const navigation = [...MODULES, NOTIFICATIONS];
+function destination(service: OwnPart) {
+  if (service === "self") return AGENTS;
+  if (service === "messages") return NOTIFICATIONS;
+  return navigation.find(({ path }) => path === `/${service}`);
+}
+
+const placement: Partial<
+  Record<
+    OwnPart,
+    {
+      group: PermissionItem["group"];
+      icon?: string;
+      label?: string;
+    }
+  >
+> = {
+  graphite: { group: "work" },
+  artifacts: {
+    group: "infrastructure",
+    label: "Artifact storage",
+    icon: "database",
+  },
+  tts: { group: "home", icon: "mic" },
+};
+
 /** The parts of Agent Tools itself. They're always there, so none has to be connected. */
 const ownItems = (): PermissionItem[] =>
-  [...ownToolboxes, ...machineToolboxes].flatMap((toolbox) => {
-    const { service, icon, readsShow, writesChange } = toolbox;
-    return partsOf(toolbox).map((part) => ({
-      ...{
-        id: part.id,
-        label: part.label,
-        service,
-        icon,
-        machineOnly: machineToolboxes.includes(toolbox),
-      },
-      group: "own" as const,
-      notes: [
-        ...(readsShow ? [`Reads show ${readsShow}`] : []),
-        ...(writesChange ? [`Writes change ${writesChange}`] : []),
-      ],
-      tools: toolItems(service, part.tools),
-    }));
-  });
+  [...ownToolboxes, ...machineToolboxes]
+    .map((toolbox) => {
+      const page = destination(toolbox.service);
+      return {
+        toolbox,
+        page,
+        order: page ? navigation.indexOf(page) : navigation.length,
+      };
+    })
+    .sort((a, b) => a.order - b.order)
+    .flatMap(({ toolbox, page }) => {
+      const { service, readsShow, writesChange } = toolbox;
+      const override = placement[service];
+      return partsOf(toolbox).map((part) => ({
+        ...{
+          id: part.id,
+          label: override?.label ?? page?.label ?? part.label,
+          service,
+          icon: override?.icon ?? page?.icon ?? toolbox.icon,
+          machineOnly: machineToolboxes.includes(toolbox),
+        },
+        group: override?.group ?? "own",
+        notes: [
+          ...(readsShow ? [`Reads show ${readsShow}`] : []),
+          ...(writesChange ? [`Writes change ${writesChange}`] : []),
+        ],
+        tools: toolItems(service, part.tools),
+      }));
+    });
 
-/** Everything with two columns of its own, in the order of the pages. */
-export const itemsOf = (entries: readonly Entry[]): PermissionItem[] => [
-  ...ownItems(),
-  ...Object.keys(GROUPS).flatMap((group) =>
+const connectorsInOrder = (entries: readonly Entry[]) =>
+  Object.keys(GROUPS).flatMap((group) =>
     entries
       .filter(({ connector }) => connector.group === group)
-      .filter(({ connector }) => connector.tools.length > 0 || connector.api)
-      .flatMap(itemsFor),
-  ),
+      .filter(({ connector }) => connector.tools.length > 0 || connector.api),
+  );
+
+/** Presets only set the standard tool columns. */
+export const itemsOf = (entries: readonly Entry[]): PermissionItem[] => [
+  ...ownItems(),
+  ...connectorsInOrder(entries).flatMap(itemsFor),
 ];
 
-/** The saved permissions page shows both catalogs in the same tool rows. */
-export async function agentPermissionItems(entries: readonly Entry[]) {
-  const catalogs = new Map<string, Awaited<ReturnType<typeof loadApi>> | null>(
-    await Promise.all(
-      entries.map(
-        async ({ connector }) =>
-          [
-            connector.service,
-            await loadApi(connector)?.catch(() => null),
-          ] as const,
-      ),
-    ),
-  );
-  return itemsOf(entries).map((item): PermissionItem => {
-    if (item.group === "own") return item;
-    const loaded = catalogs.get(item.service);
+/** Both sides of a saved agent–connector pair show the same catalog. */
+export async function connectorPermissionItems(
+  entry: Pick<Entry, "connector" | "isConnected">,
+): Promise<PermissionItem[]> {
+  const loaded = await loadApi(entry.connector)?.catch(() => null);
+  return itemsFor(entry).map((item) => {
     if (loaded === null) return { ...item, apiUnavailable: true };
     if (!loaded) return item;
     const generated = loaded.tools.filter((tool) =>
@@ -188,4 +225,11 @@ export async function agentPermissionItems(entries: readonly Entry[]) {
       tools: [...item.tools, ...toolItems(item.service, generated)],
     };
   });
+}
+
+export async function agentPermissionItems(entries: readonly Entry[]) {
+  const rows = await Promise.all(
+    connectorsInOrder(entries).map(connectorPermissionItems),
+  );
+  return [...ownItems(), ...rows.flat()];
 }

@@ -2,7 +2,6 @@ import { Button, InlineAlert } from "@agent-tools/design-kit";
 import { addressFields, type Connector } from "@agent-tools/internal";
 import { Suspense } from "react";
 import type { SharedKey } from "../../../../connect/shared-key";
-import { MainAction } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { connect, save } from "../actions";
@@ -17,31 +16,27 @@ import { LookAgain } from "./look-again";
 export function ConnectButton({ connector }: { connector: Connector }) {
   const { service, label } = connector;
   return (
-    <MainAction>
-      <form action={connect}>
-        <LookAgain />
-        <input type="hidden" name="service" value={service} />
-        <SubmitButton
-          size="lg"
-          variant="primary"
-          iconEnd="external"
-          working="Connecting…"
-        >
-          {`Connect ${label}`}
-        </SubmitButton>
-      </form>
-    </MainAction>
+    <form action={connect}>
+      <LookAgain />
+      <input type="hidden" name="service" value={service} />
+      <SubmitButton
+        size="md"
+        variant="primary"
+        iconEnd="external"
+        working="Connecting…"
+      >
+        {`Connect ${label}`}
+      </SubmitButton>
+    </form>
   );
 }
 
 /** For a local connector without a Home Connection. */
 export function SetUpHome() {
   return (
-    <MainAction>
-      <Button href="/home-connection" size="lg" variant="primary" icon="home">
-        Set up Home Connection
-      </Button>
-    </MainAction>
+    <Button href="/home-connection" size="md" variant="primary" icon="home">
+      Set up Home Connection
+    </Button>
   );
 }
 
@@ -109,7 +104,7 @@ export function ConnectForms({ connector, settings, draft }: Props) {
         ];
   const button = (
     <SubmitButton
-      size="lg"
+      size="md"
       variant="primary"
       {...(connection && !isPlace && { iconEnd: "external" })}
       working={isPlace ? "Saving…" : "Connecting…"}
@@ -128,11 +123,7 @@ export function ConnectForms({ connector, settings, draft }: Props) {
         mayForget={mayForget}
         {...form}
       >
-        {forms.length === 1 ? (
-          <MainAction>{button}</MainAction>
-        ) : (
-          <div className={styles.end}>{button}</div>
-        )}
+        <div className={styles.end}>{button}</div>
       </FieldsForm>
     </TitledCard>
   ));

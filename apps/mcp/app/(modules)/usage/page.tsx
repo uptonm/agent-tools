@@ -1,47 +1,58 @@
 import { Suspense } from "react";
 import { requireOwner } from "../../../auth/clerk";
+import { SidePanel } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
-import { readPageUsageHistory } from "./history";
+import { type PageUsageHistory, readPageUsageHistory } from "./history";
 import { readPageLimits } from "./limits";
 import styles from "./page.module.css";
-import { PlanLimits } from "./plan-limits";
+import { PlanLimits, planSummary } from "./plan-limits";
 import { Providers } from "./providers";
+import { RangePicker } from "./range-picker";
 import type { UsageSelection } from "./selection";
 import { MissingSpend, Spend } from "./spend";
+import { UsagePanel } from "./usage-panel";
 
 export const metadata = { title: "Usage" };
 
-async function PlanReport({ userId }: { userId: string }) {
+type Report = { history: Promise<PageUsageHistory>; selection: UsageSelection };
+
+async function PlanReport({
+  userId,
+  history,
+  selection,
+}: { userId: string } & Report) {
   const result = await readPageLimits(userId);
-  return <PlanLimits result={result} now={Date.now()} />;
+  const now = Date.now();
+  return (
+    <UsagePanel {...planSummary(result, now)}>
+      <PlanLimits result={result} now={now} />
+      <Suspense fallback={<Providers selection={selection} />}>
+        <ProviderReport history={history} selection={selection} />
+      </Suspense>
+    </UsagePanel>
+  );
 }
 
-async function SpendReport({
-  userId,
-  selection,
-}: {
-  userId: string;
-  selection: UsageSelection;
-}) {
-  const result = await readPageUsageHistory(userId, selection.days);
+async function ProviderReport({ history, selection }: Report) {
+  const result = await history;
   return (
-    <>
-      <div className={styles.main}>
-        {result.status === "unavailable" ? (
-          <MissingSpend selection={selection} result={result} />
-        ) : (
-          <Spend
-            snapshot={result.snapshot}
-            selection={selection}
-            stale={result.status === "stale"}
-          />
-        )}
-      </div>
-      <Providers
-        snapshot={result.status === "unavailable" ? undefined : result.snapshot}
-        selection={selection}
-      />
-    </>
+    <Providers
+      snapshot={result.status === "unavailable" ? undefined : result.snapshot}
+      selection={selection}
+    />
+  );
+}
+
+async function SpendReport({ history, selection }: Report) {
+  const result = await history;
+  return result.status === "unavailable" ? (
+    <MissingSpend result={result} />
+  ) : (
+    <Spend
+      snapshot={result.snapshot}
+      selection={selection}
+      stale={result.status === "stale"}
+    />
   );
 }
 
@@ -66,23 +77,28 @@ export default async function Usage({ searchParams }: Props) {
         ? model
         : undefined,
   };
+  // Resolve the same cached report for both surfaces, even if one streams first.
+  const history = readPageUsageHistory(userId, selection.days);
   return (
     <>
-      <PageHeader title="Usage" />
-      <div className={styles.layout}>
-        <Suspense fallback={<PlanLimits now={Date.now()} />}>
-          <PlanReport userId={userId} />
-        </Suspense>
-        <Suspense
-          key={selection.days}
-          fallback={
-            <div className={styles.main}>
-              <MissingSpend selection={selection} />
-            </div>
-          }
-        >
-          <SpendReport userId={userId} selection={selection} />
-        </Suspense>
+      <PageHeader title="Usage">
+        <RangePicker selection={selection} />
+      </PageHeader>
+      <div className={styles.layout} data-flat-workspace>
+        <SidePanel title="Plans and providers">
+          <Suspense fallback={<PlanLimits now={Date.now()} />}>
+            <PlanReport
+              userId={userId}
+              history={history}
+              selection={selection}
+            />
+          </Suspense>
+        </SidePanel>
+        <div className={styles.main}>
+          <Suspense key={selection.days} fallback={<MissingSpend />}>
+            <SpendReport history={history} selection={selection} />
+          </Suspense>
+        </div>
       </div>
     </>
   );

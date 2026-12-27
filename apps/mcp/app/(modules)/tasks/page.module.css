@@ -3,13 +3,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-12);
+  gap: var(--space-8);
   margin-bottom: var(--space-16);
-  padding: var(--space-12) var(--space-16);
-  border-radius: var(--radius-10);
-  background: var(--bg-panel);
-  border: var(--hairline) solid var(--border-panel);
-  box-shadow: var(--shadow-control);
+  padding-bottom: var(--space-12);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .attention {
@@ -17,23 +14,6 @@
   flex-basis: 100%;
   gap: var(--space-4);
   min-width: 0;
-}
-
-.attention :global(.ls-lrow) {
-  background: var(--bg-base);
-}
-
-.planWaiting :global(.ls-lrow) {
-  flex-wrap: wrap;
-  row-gap: var(--space-4);
-}
-
-.planWaiting :global(.main) {
-  flex-basis: 12ch;
-}
-
-.planWaiting :global(.trail) {
-  margin-left: auto;
 }
 
 .attention > :global(.ls-link) {
@@ -45,8 +25,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
 }
 
@@ -65,8 +45,8 @@
 }
 
 .accent {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accent-tint);
+  color: var(--link);
 }
 
 .words {
@@ -97,15 +77,6 @@
 
 .off {
   padding: var(--space-8) var(--space-12);
-}
-
-/* The button under a plan's tasks. */
-.start {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-4) var(--space-12);
 }
 
 /* Plans that are finished: quiet, below the ones that still have work. */
@@ -142,21 +113,12 @@
   cursor: wait;
 }
 
-.switch {
-  margin-bottom: var(--space-6);
-}
-
-:where(.layout[data-now="false"]) .now,
-:where(.layout[data-now="true"]) .list {
-  display: none;
-}
-
 .list,
-.now {
+.layout > aside {
   min-width: 0;
 }
 
-.now {
+.layout > aside {
   overflow-wrap: anywhere;
 }
 
@@ -172,9 +134,70 @@
   font-weight: 600;
 }
 
-.now :global(.ls-lrow .ls-trunc) {
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex-basis: 100%;
+  margin-block: var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.stats span {
+  display: grid;
+  text-align: center;
+}
+
+.stats span + span {
+  border-left: var(--hairline) solid var(--border-panel);
+}
+
+.stats strong {
+  font: var(--text-body);
+  font-weight: 600;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.layout > aside :global(.ls-lrow) {
+  display: grid;
+  grid-template-columns: var(--space-16) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-10) 0;
+  border-top: var(--hairline) solid var(--border-panel);
+  border-radius: 0;
+}
+
+.layout > aside :global(.ls-lrow > :first-child) {
+  margin-top: var(--space-2);
+}
+
+.layout > aside :global(.ls-lrow .main) {
+  grid-column: 2;
+  gap: var(--space-4);
+}
+
+.layout > aside :global(.ls-lrow .trail) {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.layout > aside :global(.ls-lrow .t) {
+  color: var(--text-strong);
+  font: var(--text-ui);
+  font-weight: 600;
+}
+
+.layout > aside :global(.ls-lrow .ls-trunc) {
+  overflow: visible;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+.runInfo {
+  display: grid;
+  gap: var(--space-4);
 }
 
 .checkLine {
@@ -183,10 +206,6 @@
   flex-wrap: wrap;
   gap: var(--space-6);
   font: var(--text-caption);
-}
-
-.note {
-  margin: var(--space-12);
 }
 
 /* The frame owns the scrollbar. Stop the page pulling at either end. */
@@ -201,37 +220,114 @@
   padding: var(--space-12);
 }
 
-@media (min-width: 1200px) {
+@media (width < 1200px) {
   .layout {
-    grid-template-columns: minmax(0, 1fr) 300px;
-  }
-
-  .switch {
-    display: none;
-  }
-
-  :where(.layout[data-now]) .now,
-  :where(.layout[data-now]) .list {
-    display: block;
-  }
-
-  .now {
-    padding-left: var(--space-12);
-    border-left: var(--hairline) solid var(--border-panel);
-  }
-
-  :global(.ls-shell):has(.layout) > :global(.ls-sidebar) {
-    width: calc(var(--sidebar-width) - var(--touch));
+    gap: var(--space-8);
   }
 }
 
 @media (max-width: 768px) {
-  :global(.ls-page.wide):has(> .layout) {
-    padding: var(--space-8);
+  .layout {
+    gap: var(--space-4);
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: var(--tasks-min-height, auto);
   }
 
-  .now :global(.ls-btn),
-  .start :global(.ls-btn) {
+  .list {
+    display: contents;
+  }
+
+  .list > search {
+    order: -1;
+  }
+
+  :global(.ls-page.wide):has(> .layout) {
+    padding: 0 var(--space-8) var(--space-8);
+  }
+
+  .layout > aside :global(.ls-btn) {
     min-height: var(--touch);
+  }
+
+  .first {
+    gap: var(--space-4);
+    padding: 0;
+    margin: 0;
+    border-bottom: 0;
+  }
+
+  .first[data-routine="true"] :is(.mark, h2),
+  .nowGroup:where(:not([aria-label="Next"])) > h2 {
+    display: none;
+  }
+
+  .first[data-routine="true"] .words {
+    padding-left: var(--space-4);
+  }
+
+  .stats {
+    display: flex;
+    gap: var(--space-12);
+    padding-inline: var(--space-4);
+    margin: 0;
+    flex-wrap: wrap;
+  }
+
+  .stats span {
+    display: flex;
+    gap: var(--space-4);
+    align-items: baseline;
+  }
+
+  .stats span + span {
+    border: 0;
+  }
+
+  .stats strong {
+    font: inherit;
+    font-weight: 600;
+  }
+
+  .attention,
+  .nowGroup {
+    margin: 0;
+    gap: 0;
+  }
+
+  .nowGroup h2 {
+    margin: var(--space-4);
+  }
+
+  .attention > :global(.ls-link) {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    min-height: var(--control);
+    justify-self: start;
+  }
+
+  .layout > aside :global(.ls-lrow) {
+    grid-template-columns: var(--space-16) minmax(0, 1fr) auto;
+    padding: var(--space-6) 0;
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  .layout > aside :global(.ls-lrow .main) {
+    gap: var(--space-2);
+  }
+
+  .layout > aside :global(.ls-lrow .trail) {
+    grid-area: 1 / 3;
+    align-self: center;
+  }
+
+  .runInfo {
+    gap: 0;
+  }
+
+  .checkLine {
+    gap: var(--space-4);
   }
 }

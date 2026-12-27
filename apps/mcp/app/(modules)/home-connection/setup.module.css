@@ -32,3 +32,71 @@
   font-size: inherit;
   font-weight: 500;
 }
+
+:global(.ls-page):has(> .setup) {
+  padding: var(--space-16);
+}
+.setup {
+  overflow-wrap: anywhere;
+}
+.setup > div:has(> h1) {
+  margin-bottom: var(--space-12);
+}
+.setup h1:global(.ls-h1) {
+  font: var(--text-heading);
+  margin: 0;
+}
+.setup :global(.ls-lead),
+.text {
+  font: var(--text-ui);
+  margin: var(--space-4) 0 0;
+}
+.setup :global(.ls-lrow .ls-trunc) {
+  white-space: normal;
+}
+.setup :global(.ls-lrow) {
+  padding-inline: var(--space-4);
+  border-radius: 0;
+}
+.setup :global(.ls-lrow + .ls-lrow) {
+  border-top: var(--hairline) solid var(--border);
+}
+.setup :global(.ls-acc) {
+  border: 0;
+  border-top: var(--hairline) solid var(--border);
+  border-radius: 0;
+  background: transparent;
+}
+.setup :global(.ls-acc-head),
+.setup :global(.ls-acc-body) {
+  padding-inline: var(--space-4);
+  border-radius: 0;
+}
+.setup :global(.ls-acc-head > .caret) {
+  order: -1;
+  margin-inline: 0;
+  transform: rotate(-90deg);
+}
+.setup :global(.ls-acc[open] > summary > .caret) {
+  transform: none;
+}
+.fields > p {
+  margin: 0;
+}
+.fields {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (width <= 768px) {
+  :global(.ls-page):has(> .setup) {
+    padding: var(--space-12);
+  }
+  .setup :global(.ls-acc-head),
+  .setup :global(.ls-btn),
+  .action :global(.ls-btn) {
+    min-height: var(--touch);
+  }
+  .fields {
+    gap: var(--space-12);
+  }
+}

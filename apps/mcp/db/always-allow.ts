@@ -7,6 +7,11 @@ import {
   mayAlwaysAllow,
   type Permissions,
 } from "../access/permissions";
+import {
+  confirmedAccess,
+  REQUEST_ACCESS,
+  requestedChange,
+} from "../access/requested";
 import type { Toolbox } from "../toolboxes";
 import { recordAgentAccess } from "./agent-access";
 import {
@@ -33,11 +38,12 @@ export const startIfAllowed = (
   { toolbox, tool }: Found,
   alongside?: (transaction: Transaction, now: Permissions) => Promise<unknown>,
   delegatedActivityId?: string,
+  stillMatches?: (permissions: Permissions) => boolean,
 ): Promise<string | undefined> =>
   db().transaction(async (transaction) => {
     const { userId, agentId } = request;
     const now = await holdPermissions(transaction, userId, agentId);
-    if (!now) return undefined;
+    if (!now || (stillMatches && !stillMatches(now))) return undefined;
     const access = {
       kind: "agent",
       isWaiting: false,
@@ -52,6 +58,45 @@ export const startIfAllowed = (
     if (startedAt) await alongside?.(transaction, now);
     return startedAt;
   });
+
+/** Only the owner's explicit grant. Check the exact state again under the
+ * agent lock before transitioning the request and writing its one override. */
+export async function startAccessGrant(
+  request: SavedRequest,
+  found: Found,
+  target: Found,
+) {
+  if (
+    request.tool !== REQUEST_ACCESS ||
+    found.tool.name !== REQUEST_ACCESS ||
+    request.workerRunId ||
+    request.question
+  )
+    return;
+  const input = confirmedAccess.parse(request.input);
+  const plan = (now: Permissions) => requestedChange(now, target, input);
+  return startIfAllowed(
+    request,
+    found,
+    async (transaction, now) => {
+      const grant = plan(now);
+      if (!grant || grant.version !== request.connection)
+        throw new Error("The requested permission changed.");
+      await recordAgentAccess(transaction, {
+        userId: request.userId,
+        agentId: request.agentId,
+        kind: "permissions",
+      });
+      await replacePermissions(
+        transaction,
+        request.agentId,
+        change(now, grant.change),
+      );
+    },
+    undefined,
+    (now) => plan(now)?.version === request.connection,
+  );
+}
 
 /**
  * The same, and sets its tool to Allow for its agent. Who presses twice does it

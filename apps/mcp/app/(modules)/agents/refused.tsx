@@ -1,8 +1,8 @@
-import { Card, DescriptionList, InlineCode } from "@agent-tools/design-kit";
+import { DescriptionList, InlineCode } from "@agent-tools/design-kit";
 import type { listRefusals } from "../../../db/agents";
 import { ago } from "../../../server/time";
-import { placeRow } from "../../agent-place";
-import { Address, Name } from "../../untrusted";
+import { Address } from "../../untrusted";
+import { Identity } from "./identity";
 
 export type Refusal = Awaited<ReturnType<typeof listRefusals>>[number];
 
@@ -12,12 +12,11 @@ export function Refused({
   refusal: Refusal;
 }) {
   return (
-    <Card>
+    <>
+      <Identity agent={{ name, returnsTo }} />
       <DescriptionList
         labelWidth={88}
         items={[
-          { label: "Name", value: <Name text={name} /> },
-          placeRow(returnsTo),
           { label: "Client ID", value: <Address text={clientId} isWhole /> },
           { label: "Tried", value: ago(lastTriedAt) },
           {
@@ -37,6 +36,6 @@ export function Refused({
           },
         ]}
       />
-    </Card>
+    </>
   );
 }

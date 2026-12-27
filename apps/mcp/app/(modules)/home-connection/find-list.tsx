@@ -24,7 +24,7 @@ export function FindList({ entries }: { entries: Entry[] }) {
           key={service}
           lead={<ServiceTile service={service} size={24} />}
           title={label}
-          trail={<span className={styles.muted}>Not connected</span>}
+          subtitle="Not connected"
           actions={
             <form action={search}>
               <input type="hidden" name="service" value={service} />

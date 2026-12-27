@@ -1,3 +1,4 @@
+import { PageHeader as Bar } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import styles from "./page.module.css";
 
@@ -14,6 +15,24 @@ export function Page({
     <div className={`ls-page ${styles.page} ${isWide ? "wide" : ""}`}>
       {children}
     </div>
+  );
+}
+
+/** A second workspace on wide screens. The page chooses when to show it inline. */
+export function SidePanel({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <aside aria-label={title} className={styles.sidePanel}>
+      <div className={styles.panelHeading}>
+        <Bar breadcrumb={<h2 className="t">{title}</h2>} />
+      </div>
+      <div className={styles.panelBody}>{children}</div>
+    </aside>
   );
 }
 

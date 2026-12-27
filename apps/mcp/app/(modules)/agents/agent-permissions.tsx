@@ -1,12 +1,12 @@
 "use client";
 
-import { Button, SearchField } from "@agent-tools/design-kit";
 import type { PartId } from "@agent-tools/internal";
-import { type ReactNode, useRef, useState } from "react";
-import type { Permissions } from "../../../access/permissions";
+import { type ReactNode, useState } from "react";
+import { type Permissions, settingOf } from "../../../access/permissions";
 import { Choice } from "../../../design/choice";
 import { SubmitButton } from "../../../design/submit-button";
-import { accessFor, Posture } from "./access-summary";
+import { DirectorySearch, useDirectorySearch } from "../directory-search";
+
 import { choose } from "./actions";
 import { setApiPermission } from "./api-tools/action";
 import { isOff } from "./differences";
@@ -17,23 +17,18 @@ import {
   PermissionList,
   PermissionRow,
   PermissionRows,
+  type RosterTools,
 } from "./permission-rows";
 import styles from "./permission-rows.module.css";
-import {
-  ASK_MOST,
-  apiGroupsPath,
-  fieldOf,
-  SETTINGS,
-  toolMatches,
-} from "./permission-words";
+import { ASK_MOST, fieldOf, SETTINGS, toolMatches } from "./permission-words";
 
-const apiFields = (agentId: string, item: PermissionItem, tool: string) => (
+const apiFields = (agentId: string, item: PermissionItem, tool?: string) => (
   <>
     <input type="hidden" name="agent" value={agentId} />
     <input type="hidden" name="service" value={item.service} />
     <input type="hidden" name="version" value={item.apiVersion} />
     <input type="hidden" name="upTo" value={item.apiVersion} />
-    <input type="hidden" name="tool" value={tool} />
+    {tool && <input type="hidden" name="tool" value={tool} />}
   </>
 );
 
@@ -57,46 +52,21 @@ const controlsOf = (agentId: string, item: PermissionItem): Controls => ({
       </form>
     );
   },
-  resetApi: (tool) => (
-    <form action={setApiPermission}>
-      {apiFields(agentId, item, tool)}
-      <input type="hidden" name="setting" value="reset" />
+  resetTool: (tool, api) => (
+    <form action={api ? setApiPermission : choose}>
+      {api ? (
+        <>
+          {apiFields(agentId, item, tool)}
+          <input type="hidden" name="setting" value="reset" />
+        </>
+      ) : (
+        <>
+          <input type="hidden" name="id" value={agentId} />
+          <input type="hidden" name={fieldOf({ tool })} value="" />
+        </>
+      )}
       <SubmitButton size="sm" variant="ghost">
         Reset
-      </SubmitButton>
-    </form>
-  ),
-  enableNew: (tools) => (
-    <form action={choose}>
-      <input type="hidden" name="id" value={agentId} />
-      {tools.map(({ tool, setting }) => (
-        <input
-          key={tool}
-          type="hidden"
-          name={fieldOf({ tool })}
-          value={setting}
-        />
-      ))}
-      <SubmitButton size="sm" variant="secondary">
-        {tools.every(({ setting }) => setting === "off")
-          ? `Keep these ${tools.length} off`
-          : `Turn on these ${tools.length}`}
-      </SubmitButton>
-    </form>
-  ),
-  buttonFor: ({ tools, setting = "", label }) => (
-    <form action={choose}>
-      <input type="hidden" name="id" value={agentId} />
-      {tools.map((tool) => (
-        <input
-          key={tool}
-          type="hidden"
-          name={fieldOf({ tool })}
-          value={setting}
-        />
-      ))}
-      <SubmitButton size="sm" variant={setting ? "secondary" : "ghost"}>
-        {label}
       </SubmitButton>
     </form>
   ),
@@ -105,7 +75,48 @@ const controlsOf = (agentId: string, item: PermissionItem): Controls => ({
 const whyNew = ({ id }: PermissionItem, { columns }: Permissions) =>
   columns.has(id) ? undefined : "Off until you turn it on";
 
-const TOOLS_PER_SEARCH_PAGE = 60;
+export function SavedPermissionRow({
+  agentId,
+  item,
+  permissions,
+  lead,
+  title,
+  open,
+  toggle,
+  results,
+  startsOpen,
+  chosen,
+}: {
+  agentId: string;
+  item: PermissionItem;
+  permissions: Permissions;
+  lead?: ReactNode;
+  title?: ReactNode;
+  startsOpen?: boolean;
+  chosen?: string | undefined;
+} & RosterTools) {
+  const ref = toggle ? item.id : `${agentId}:${item.id}`;
+  return (
+    <PermissionRow
+      {...{ item, permissions, lead, title, chosen }}
+      controls={controlsOf(agentId, item)}
+      whyNew={
+        !item.apiUnavailable && isOff(item, permissions)
+          ? whyNew(item, permissions)
+          : undefined
+      }
+      roster={{
+        open,
+        toggle,
+        results,
+        hasGlobalSearch: Boolean(toggle),
+      }}
+      startsOpen={startsOpen}
+      hrefToOpen={`?open=${encodeURIComponent(ref)}`}
+    />
+  );
+}
+
 const numbers = new Intl.NumberFormat("en");
 
 /** What an agent that's in may do, on its own page. */
@@ -116,7 +127,6 @@ export function AgentPermissions({
   open,
   chosen,
   query = "",
-  catalogPage = 1,
 }: {
   agentId: string;
   permissions: Permissions;
@@ -126,124 +136,101 @@ export function AgentPermissions({
   /** The tool in it that a link leads to. */
   chosen?: string | undefined;
   query?: string | undefined;
-  catalogPage?: number;
 }) {
   const [selected, setSelected] = useState(open);
-  const [wanted, setWanted] = useState(query);
-  const [page, setPage] = useState(0);
-  const [collapsed, setCollapsed] = useState<ReadonlySet<PartId>>(new Set());
-  const search = useRef<HTMLDivElement>(null);
-  const words = wanted.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const searching = words.length > 0;
+  const search = useDirectorySearch(
+    "tool",
+    {
+      service: {
+        label: "Service",
+        choices: Object.fromEntries(items.map(({ id, label }) => [id, label])),
+        single: true,
+      },
+      column: {
+        label: "Column",
+        choices: { reads: "Reads", writes: "Writes" },
+        single: true,
+      },
+      access: {
+        label: "Permission",
+        choices: Object.fromEntries(
+          SETTINGS.map(({ value, label }) => [value, label]),
+        ),
+        single: true,
+      },
+      group: { label: "Group" },
+    },
+    new URLSearchParams({ q: query }).toString(),
+  );
+  const [folds, setFolds] = useState<{ query: string; ids: Set<PartId> }>();
+  const key = JSON.stringify(search.chips);
+  const toggled = folds?.query === key ? folds.ids : new Set<PartId>();
+  const searching = search.active;
+  const onlyServices =
+    searching && search.chips.every(({ field }) => field === "service");
+  // A column or permission filter alone can match the whole catalog. Keep
+  // those services folded until selected, but reveal specific search hits.
+  const revealMatches =
+    search.words.length > 0 ||
+    search.chips.some(
+      ({ field, exclude }) =>
+        !exclude && (field === "group" || field === "service"),
+    );
+  const matches = new Map<PermissionItem, PermissionItem["tools"]>();
   let total = 0;
-  const first = page * TOOLS_PER_SEARCH_PAGE;
-  const matches = searching
-    ? items.flatMap((item) => {
-        const found = item.tools.filter((tool) =>
-          toolMatches(item, tool, words),
-        );
-        const from = Math.max(0, first - total);
-        const to = Math.max(0, first + TOOLS_PER_SEARCH_PAGE - total);
-        total += found.length;
-        const shown = found.slice(from, to);
-        return shown.length ? [{ item, shown }] : [];
-      })
-    : [];
-  const paged = total > TOOLS_PER_SEARCH_PAGE;
-  const changePage = (next: number) => {
-    setPage(next);
-    search.current?.scrollIntoView({ block: "start" });
-  };
+  if (searching) {
+    for (const item of items) {
+      const found = item.tools.filter(
+        (tool) =>
+          (!search.words.length || toolMatches(item, tool, search.words)) &&
+          search.matchesFields({
+            service: item.id,
+            column: tool.column,
+            access: settingOf(permissions, item.id, tool.column, tool),
+            group: tool.groupLabel ?? "Standard tools",
+          }),
+      );
+      if (found.length) matches.set(item, found);
+      total += found.length;
+    }
+  }
 
   return (
     <>
-      <div className={styles.permissionSearch} ref={search}>
-        <SearchField
-          aria-label="Search tool permissions"
-          placeholder="Find a tool or service"
-          value={wanted}
-          onChange={(value) => {
-            setWanted(value);
-            setPage(0);
-            setCollapsed(new Set());
-          }}
-        />
-        {searching && (
+      <div className={styles.permissionSearch}>
+        <DirectorySearch search={search} placeholder="Find a tool or service" />
+        {searching && !onlyServices && (
           <p className={styles.note} role="status">
             {total === 0
               ? "No matching tools"
-              : `${paged ? `${numbers.format(first + 1)}–${numbers.format(Math.min(total, first + TOOLS_PER_SEARCH_PAGE))} of ` : ""}${numbers.format(total)} ${total === 1 ? "tool" : "tools"}`}
+              : `${numbers.format(total)} ${total === 1 ? "tool" : "tools"}`}
           </p>
         )}
       </div>
-      {(!searching || matches.length > 0) && (
-        <PermissionRows
-          items={searching ? matches.map(({ item }) => item) : items}
-          roster
-        >
+      {(!searching || matches.size > 0) && (
+        <PermissionRows items={searching ? [...matches.keys()] : items} roster>
           {(item) => (
-            <PermissionRow
+            <SavedPermissionRow
               key={item.id}
-              item={item}
-              permissions={permissions}
-              controls={controlsOf(agentId, item)}
-              whyNew={
-                !item.apiUnavailable && isOff(item, permissions)
-                  ? whyNew(item, permissions)
-                  : undefined
+              {...{ agentId, item, permissions, chosen }}
+              open={
+                searching
+                  ? revealMatches !== toggled.has(item.id)
+                  : selected === item.id
               }
-              startsOpen={item.id === open}
-              roster={{
-                open: searching
-                  ? !collapsed.has(item.id)
-                  : selected === item.id,
-                toggle: () => {
-                  if (!searching) {
-                    setSelected(selected === item.id ? undefined : item.id);
-                    return;
-                  }
-                  const next = new Set(collapsed);
-                  if (!next.delete(item.id)) next.add(item.id);
-                  setCollapsed(next);
-                },
-                posture: (
-                  <Posture
-                    counts={accessFor(item, permissions).posture}
-                    compact
-                  />
-                ),
-                results: matches.find((result) => result.item === item)?.shown,
-                catalogPage: item.id === open ? catalogPage : 1,
-                groupSettings:
-                  item.apiVersion === undefined
-                    ? undefined
-                    : apiGroupsPath(agentId, item.service),
+              toggle={() => {
+                if (!searching) {
+                  setSelected(selected === item.id ? undefined : item.id);
+                  return;
+                }
+                const next = new Set(toggled);
+                if (!next.delete(item.id)) next.add(item.id);
+                setFolds({ query: key, ids: next });
               }}
-              chosen={chosen}
-              hrefToOpen={`?open=${encodeURIComponent(item.id)}`}
+              results={onlyServices ? undefined : matches.get(item)}
             />
           )}
         </PermissionRows>
-      )}
-      {paged && (
-        <nav className={styles.permissionPages} aria-label="Tool results pages">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!page}
-            onClick={() => changePage(page - 1)}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={first + TOOLS_PER_SEARCH_PAGE >= total}
-            onClick={() => changePage(page + 1)}
-          >
-            Next
-          </Button>
-        </nav>
       )}
     </>
   );
@@ -253,7 +240,9 @@ export function AgentPermissions({
 export const ConnectorPermissions = ({
   items,
   agents,
+  open,
 }: {
+  open?: string;
   items: readonly PermissionItem[];
   agents: readonly {
     id: string;
@@ -261,21 +250,23 @@ export const ConnectorPermissions = ({
     lead: ReactNode;
     title: ReactNode;
   }[];
-}) => (
-  <PermissionList>
-    {agents.map(({ id, permissions, lead, title }) => (
-      <PermissionGroup key={id} title={items.length > 1 && title}>
-        {items.map((item) => (
-          <PermissionRow
-            key={item.id}
-            item={item}
-            permissions={permissions}
-            controls={controlsOf(id, item)}
-            whyNew={whyNew(item, permissions)}
-            {...(items.length === 1 && { lead, title })}
-          />
-        ))}
-      </PermissionGroup>
-    ))}
-  </PermissionList>
-);
+}) => {
+  return (
+    <PermissionList roster>
+      {agents.map(({ id, permissions, lead, title }) => (
+        <PermissionGroup key={id} title={items.length > 1 && title}>
+          {items.map((item) => (
+            <SavedPermissionRow
+              key={item.id}
+              item={item}
+              permissions={permissions}
+              agentId={id}
+              startsOpen={open === `${id}:${item.id}`}
+              {...(items.length === 1 && { lead, title })}
+            />
+          ))}
+        </PermissionGroup>
+      ))}
+    </PermissionList>
+  );
+};

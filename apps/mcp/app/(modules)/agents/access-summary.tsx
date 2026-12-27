@@ -52,6 +52,50 @@ export type PostureCounts = ReturnType<typeof countAccess>["posture"];
 export type Access = ReturnType<typeof countAccess>;
 const numbers = new Intl.NumberFormat("en");
 
+/** One scale and palette for the whole agent, a service, and a tool group. */
+function Track({ counts }: { counts: PostureCounts }) {
+  return (
+    <span className={styles.track} aria-hidden="true">
+      {settings
+        .filter((setting) => counts[setting] > 0)
+        .map((setting) => (
+          <span
+            key={setting}
+            data-setting={setting}
+            style={{ flexGrow: counts[setting] }}
+          />
+        ))}
+    </span>
+  );
+}
+
+export function AccessMeter({
+  descriptionId,
+  item,
+  permissions,
+  tools = item.tools,
+}: {
+  descriptionId: string;
+  item: PermissionItem;
+  permissions: Permissions;
+  tools?: PermissionItem["tools"];
+}) {
+  const { posture } = countAccess(item.id, tools, permissions);
+  return (
+    <span data-access-meter="">
+      <Track counts={posture} />
+      <span id={descriptionId} hidden>
+        {settings
+          .map(
+            (setting) =>
+              `${numbers.format(posture[setting])} ${labels[setting]}`,
+          )
+          .join(", ")}
+      </span>
+    </span>
+  );
+}
+
 export function Posture({
   counts,
   compact = false,
@@ -69,17 +113,7 @@ export function Posture({
           <span>{numbers.format(total)} tools</span>
         </div>
       )}
-      <div className={styles.track} aria-hidden="true">
-        {settings
-          .filter((setting) => counts[setting] > 0)
-          .map((setting) => (
-            <span
-              key={setting}
-              data-setting={setting}
-              style={{ flexGrow: counts[setting] }}
-            />
-          ))}
-      </div>
+      <Track counts={counts} />
       <div className={styles.legend}>
         {settings.map((setting) => (
           <span key={setting}>
@@ -148,38 +182,46 @@ export function AccessOverview({
   return (
     <>
       {paused && <p className={styles.saved}>Saved access when resumed</p>}
-      <dl className={styles.summary}>
-        <div>
-          <dt>Read without asking</dt>
-          <dd>{reads("allow") || "None"}</dd>
-        </div>
-        {reads("ask") && (
+      <Posture counts={totals} compact />
+      <details className={styles.breakdown}>
+        <summary>
+          Access breakdown
+          {totals.allow > 0 && allowed
+            ? " · Writes allowed without asking"
+            : ""}
+        </summary>
+        <dl className={styles.summary}>
           <div>
-            <dt>Reads ask first</dt>
-            <dd>{reads("ask")}</dd>
+            <dt>Read without asking</dt>
+            <dd>{reads("allow") || "None"}</dd>
           </div>
-        )}
-        {allowed || asked ? (
-          <>
+          {reads("ask") && (
             <div>
-              <dt>Writes ask first</dt>
-              <dd>{asked || "None"}</dd>
+              <dt>Reads ask first</dt>
+              <dd>{reads("ask")}</dd>
             </div>
+          )}
+          {allowed || asked ? (
+            <>
+              <div>
+                <dt>Writes ask first</dt>
+                <dd>{asked || "None"}</dd>
+              </div>
+              <div>
+                <dt>Write without asking</dt>
+                <dd className={allowed ? styles.unapproved : undefined}>
+                  {allowed || "None"}
+                </dd>
+              </div>
+            </>
+          ) : (
             <div>
-              <dt>Write without asking</dt>
-              <dd className={allowed ? styles.unapproved : undefined}>
-                {allowed || "None"}
-              </dd>
+              <dt>Writes</dt>
+              <dd>All off</dd>
             </div>
-          </>
-        ) : (
-          <div>
-            <dt>Writes</dt>
-            <dd>All off</dd>
-          </div>
-        )}
-      </dl>
-      <Posture counts={totals} />
+          )}
+        </dl>
+      </details>
     </>
   );
 }

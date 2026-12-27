@@ -292,6 +292,34 @@ test("puts an agent's words in quotes that it can't end", () => {
   expect(quoted("👍🏽".repeat(3), 40)).toBe(`“${"👍🏽".repeat(3)}”`);
 });
 
+test("ongoing access uses the Access channel without revealing the target or reason on the lock screen", async () => {
+  const phone = await addDevice();
+  const { agentId } = await addAgent("Muse");
+  const tool = "self_request_tool_access";
+  await app.changePermissions(OWNER, agentId, { tool, setting: "ask" });
+  const agent = await app.findAgent(OWNER, agentId);
+  if (!agent) throw new Error("Missing fixture agent.");
+  const input = {
+    tool: "linear_comment_on_issue",
+    access: "allow",
+    reason: PRIVATE,
+    confirm: true,
+  };
+  expect(await app.callTool(agent, "mcp", tool, input)).toMatchObject({
+    error: { code: "approval_required" },
+  });
+  await until(() => phone.shown().length === 1);
+  const { rows } = await database.query("select id from approvals");
+  expect(phone.shown()[0]).toMatchObject({
+    title: "Access request",
+    body: "“Muse” requests ongoing access to one tool.",
+    tag: `/approvals/${rows[0].id}`,
+  });
+  expect(
+    (await database.query("select reason from notifications")).rows,
+  ).toEqual([{ reason: "access" }]);
+});
+
 test("tells every device about a new request, and nothing private", async () => {
   const phone = await addDevice();
   const mac = await addDevice("Chrome on a Mac", "fcm.googleapis.com");

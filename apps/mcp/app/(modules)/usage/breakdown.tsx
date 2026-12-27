@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Icon, SegmentedControl } from "@agent-tools/design-kit";
+import { Button, Tabs } from "@agent-tools/design-kit";
 import { useState } from "react";
 import { ProviderMark, providerOf } from "../../../design/worker-provider";
 import styles from "./page.module.css";
@@ -42,15 +42,17 @@ export function Breakdown({
       <header className={styles.sectionHeader}>
         <h2 id="usage-breakdown">{selection.model ? "By day" : "Breakdown"}</h2>
         {!selection.model && (
-          <SegmentedControl
-            label="Group usage by"
-            value={group}
-            options={["Model", "Day"]}
-            onChange={(value) => {
-              setGroup(value);
-              setPage(0);
-            }}
-          />
+          <div data-workspace-tabs>
+            <Tabs
+              label="Group usage by"
+              value={group}
+              items={["Model", "Day"].map((id) => ({ id, label: id }))}
+              onChange={(value) => {
+                setGroup(value);
+                setPage(0);
+              }}
+            />
+          </div>
         )}
       </header>
       {rows.length === 0 ? (
@@ -79,8 +81,8 @@ export function Breakdown({
                   </>
                 );
                 return (
-                  <tr key={row.id}>
-                    <th scope="row">
+                  <tr key={row.id} data-list-row={row.model ? "" : undefined}>
+                    <th scope="row" data-list-title>
                       {row.model ? (
                         <a
                           className={styles.modelLabelLink}
@@ -91,7 +93,6 @@ export function Breakdown({
                           })}
                         >
                           {model}
-                          <Icon name="chevron-right" size={12} />
                         </a>
                       ) : (
                         <span className={styles.modelLabelLink}>

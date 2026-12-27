@@ -1,4 +1,4 @@
-import { Badge, Icon, ListRow } from "@agent-tools/design-kit";
+import { Badge, ListRow } from "@agent-tools/design-kit";
 import { TitledCard } from "../../../design/titled-card";
 import { ServiceTile } from "../../../services/service-tile";
 import { check } from "../connectors/check";
@@ -96,8 +96,6 @@ export function LocalConnectors({
                 {response !== null && (
                   <span className={styles.rowResponse}>{response} ms</span>
                 )}
-                <span className={styles.open}>Open</span>
-                <Icon name="chevron-right" size={12} color="text-muted" />
               </>
             }
           />

@@ -9,23 +9,6 @@
   scrollbar-width: thin;
 }
 
-:global(.ls-shell):has(.overview) {
-  --sidebar-width: 200px;
-}
-
-.header {
-  position: sticky;
-  top: 0;
-  z-index: var(--layer-header);
-  order: -1;
-  background: var(--bg-base);
-  padding-top: env(safe-area-inset-top);
-}
-
-.header h1 {
-  margin: 0;
-}
-
 .pageState,
 .overview :global(.ls-badge) {
   --chip: var(--text-muted);
@@ -89,51 +72,31 @@
   gap: var(--space-12);
 }
 
-.overview :global(.ls-card) {
-  box-shadow: none;
-}
-
 .groups {
   min-width: 0;
-  border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-12);
-  background: var(--bg-panel);
-}
-
-.groups > :global(.ls-card) {
-  border: 0;
-  border-radius: 0;
-}
-
-.groups > :global(.ls-card + .ls-card) {
-  border-top: var(--hairline) solid var(--border-strong);
+  display: grid;
+  align-content: start;
+  gap: var(--space-12);
 }
 
 .overview :global(.ls-card > .hd) {
-  min-height: 32px;
-  padding-inline: var(--space-12);
-  border-bottom: var(--hairline) solid var(--border-panel);
+  min-height: var(--space-32);
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
   background: transparent;
 }
 
-.overview :global(.ls-card.flush > .bd) {
-  padding: var(--space-4);
-}
-
-.groups :global(.ls-row) {
+.groups :global(.ls-lrow) {
   min-height: 36px;
+  padding-inline: var(--space-4);
+  border-radius: 0;
 }
-
-.groups :global(.ls-card:first-child) {
-  border-start-start-radius: var(--radius-12);
-  border-start-end-radius: var(--radius-12);
+.groups :global(.ls-lrow .ls-trunc) {
+  white-space: normal;
 }
-
-.groups :global(.ls-card:last-child) {
-  border-end-start-radius: var(--radius-12);
-  border-end-end-radius: var(--radius-12);
+.groups :global(a.ls-lrow:hover) {
+  background: transparent;
 }
-
 .groups :global(.ls-card > .bd > * + *) {
   border-top: var(--hairline) solid var(--border-panel);
 }
@@ -146,10 +109,7 @@
   --link-state: color-mix(in srgb, var(--success) 45%, var(--border-strong));
   --branch: var(--border-strong);
   min-width: 0;
-  border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-12);
-  overflow: clip;
-  background: var(--bg-panel);
+  border-bottom: var(--hairline) solid var(--border);
   font-variant-numeric: tabular-nums;
 }
 
@@ -162,9 +122,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
   align-items: center;
   gap: var(--space-12);
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-8) var(--space-4);
   border-bottom: var(--hairline) solid var(--border-panel);
-  background: color-mix(in srgb, var(--text-strong) 5%, var(--bg-panel));
 }
 
 .summaryTitle {
@@ -207,7 +166,6 @@
 .tally,
 .muted,
 .rowResponse,
-.open,
 .empty,
 .emptyDevices {
   color: var(--text-muted);
@@ -221,7 +179,7 @@
       1.65fr
     );
   align-items: center;
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-8) var(--space-4);
 }
 
 .node,
@@ -298,10 +256,6 @@
   text-decoration: none;
 }
 
-.device:hover {
-  background: var(--bg-hover);
-}
-
 .device + .device {
   border-top: var(--hairline) solid var(--border-panel);
 }
@@ -349,7 +303,7 @@
   display: grid;
   gap: var(--space-4);
   margin: 0;
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-8) var(--space-4);
   border-top: var(--hairline) solid var(--border-panel);
 }
 
@@ -487,6 +441,7 @@
 
 .dialogActions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-8);
 }
@@ -499,7 +454,7 @@
 
 @media (width <= 768px) {
   .overview {
-    padding: var(--space-8);
+    padding: var(--space-8) var(--space-8) calc(var(--touch) + var(--space-12));
   }
 
   .summary {
@@ -529,8 +484,7 @@
     text-align: center;
   }
 
-  .node :global(.ls-icon),
-  .rowResponse {
+  .node :global(.ls-icon) {
     display: none;
   }
 
@@ -631,13 +585,28 @@
     grid-column: 1 / -1;
   }
 
-  .groups :global(.ls-row) {
+  .groups :global(.ls-lrow .trail) {
+    max-width: 50%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-8);
+  }
+  .groups :global(.ls-lrow),
+  .groups :global(.ls-btn),
+  .dialogActions :global(.ls-btn),
+  .overview .remove {
     min-height: var(--touch);
   }
 }
 
-@media (width <= 360px) {
-  .open {
-    display: none;
-  }
+.groups :global(a.ls-lrow:hover .t),
+.device:hover strong {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.groups :global(a.ls-lrow:focus-visible),
+.device:focus-visible {
+  outline: var(--hairline) solid var(--focus);
+  outline-offset: calc(-1 * var(--space-2));
 }

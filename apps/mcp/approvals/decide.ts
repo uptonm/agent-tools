@@ -8,11 +8,16 @@ import {
 } from "@agent-tools/internal";
 import { mayCall } from "../access/may-call";
 import { offersAlwaysAllow } from "../access/permissions";
+import { confirmedAccess, REQUEST_ACCESS } from "../access/requested";
 import { logged } from "../calls/log-call";
 import { markOutside } from "../calls/outside-text";
-import { runTool, runWorkerSpec } from "../calls/run-tool";
+import { findTool, runTool, runWorkerSpec } from "../calls/run-tool";
 import { findAgent } from "../db/agents";
-import { startAndAlwaysAllow, startIfAllowed } from "../db/always-allow";
+import {
+  startAccessGrant,
+  startAndAlwaysAllow,
+  startIfAllowed,
+} from "../db/always-allow";
 import type { SaveDelegation } from "../db/approval-answers";
 import {
   denySeen,
@@ -216,7 +221,13 @@ export const approve = (
   userId: string,
   id: string,
   seen: string,
-): Promise<Decision> => decide(userId, id, seen, unlessAsked);
+): Promise<Decision> =>
+  decide(userId, id, seen, unlessAsked, async (request, found) => {
+    if (request.tool !== REQUEST_ACCESS) return startIfAllowed(request, found);
+    const input = confirmedAccess.parse(request.input);
+    const target = await findTool(userId, input.tool);
+    return target && startAccessGrant(request, found, target);
+  });
 
 /**
  * Approves a request, and sets its tool to Allow for its agent from then on.
@@ -282,6 +293,11 @@ export async function answerDelegatedRequest(
   save: (description?: Description) => SaveDelegation,
   activityId: string,
 ): Promise<Decision> {
+  if (request.tool === REQUEST_ACCESS)
+    throw new ToolError(
+      "not_allowed",
+      "Only the owner can decide this request.",
+    );
   if (decision === "no" || choice?.isNo) {
     const denied = await db().transaction(async (transaction) => {
       if (!(await denySeen(request, transaction, activityId))) return false;

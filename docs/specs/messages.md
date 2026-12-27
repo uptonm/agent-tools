@@ -12,7 +12,7 @@ Agents that work on the same task write to each other, and to you. Only what nee
 - **A message is information.** It never gives access and never approves anything. That goes for yours too.
 - **"You" is only what you type on the site.** A message sent with the CLI says "Boris", because an agent there could have written it.
 - Messages are text, and a file is a link to an artifact. They're deleted 30 days after the task is finished.
-- On a phone, Messages is under More. What needs you is on Approvals anyway.
+- On a phone, open **Menu → Approvals** to see what needs you. The agent tools for sending messages are under **Agent Tools → Notifications** in Agent settings.
 
 ## What you see
 
@@ -37,10 +37,9 @@ Agents that work on the same task write to each other, and to you. Only what nee
 | Your tap | Tells the agent | Makes it happen |
 
 - **Blue means that something happens.** Answers, Done and Not doing it are never blue.
-- **Approvals is the page for everything that waits for you:** approvals first, then plans to start, suggestions, questions, tasks for you, stopped conversations, and at the end work that failed twice. A question opens there too, until Messages has a page of its own.
-- After an answer, the next waiting request opens, whatever its kind. The answer remains available under Decided.
-- **An agent can read this page too, if you let it:** see [An agent that reads Approvals](agent-identities.md#an-agent-that-reads-approvals). It reads what others ask you, and can't answer any of it.
-- Agents don't ask for permission in a message. If one does, your "yes" doesn't replace the approval.
+- **Approvals** collects what needs you. Under **Requests**, filter for **Questions** to see questions from agents and services, **Action requests** for tasks an agent asks you to do, or **Notices** for updates that need no answer. Decided keeps the outcome.
+- **Reading and answering are separate permissions.** An agent needs [the answer tool](agent-identities.md#an-agent-that-reads-approvals) to answer for you. Owner-only requests stay yours.
+- A reply in a message cannot grant permission. An agent needs an [access request](agent-identities.md#an-agents-own-profile-and-access) for an ongoing grant.
 
 ## An address in a message
 

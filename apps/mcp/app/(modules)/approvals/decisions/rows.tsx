@@ -51,19 +51,21 @@ function Row({
   subtitle,
   from,
   trail,
+  suffix,
   isChosen,
 }: {
   decision: Pick<Decision, "id" | "kind" | "title">;
   subtitle: ReactNode;
   from?: { name: string; returnsTo: string } | undefined;
   trail?: ReactNode;
+  suffix?: string | undefined;
   isChosen: boolean;
 }) {
   const { name, icon } = viewOf(kind);
   return (
     <ListRow
       two
-      href={`/approvals/${id}`}
+      href={`/approvals/${id}${suffix ?? ""}`}
       selected={isChosen}
       title={title}
       subtitle={
@@ -93,10 +95,12 @@ function Row({
 function OpenRow({
   decision,
   trail,
+  suffix,
   isChosen,
 }: {
   decision: LookedUp | Unreadable;
   trail: ReactNode;
+  suffix?: string | undefined;
   isChosen: boolean;
 }) {
   const asked = `Asked ${agoAfter(decision.createdAt)}`;
@@ -105,6 +109,7 @@ function OpenRow({
       <Row
         decision={{ ...decision, title: UNREADABLE }}
         subtitle={asked}
+        suffix={suffix}
         isChosen={isChosen}
       />
     );
@@ -121,6 +126,7 @@ function OpenRow({
       }
       from={from}
       trail={trail}
+      suffix={suffix}
       isChosen={isChosen}
     />
   );
@@ -140,23 +146,30 @@ function Need({ decision }: { decision: LookedUp | Unreadable }) {
 
 export const WaitingRow = ({
   decision,
+  suffix,
   isChosen,
 }: {
   decision: LookedUp | Unreadable;
+  suffix?: string | undefined;
   isChosen: boolean;
 }) => (
-  <OpenRow {...{ decision, isChosen }} trail={<Need decision={decision} />} />
+  <OpenRow
+    {...{ decision, isChosen, suffix }}
+    trail={<Need decision={decision} />}
+  />
 );
 
 export const AnsweredRow = ({
   decision,
+  suffix,
   isChosen,
 }: {
   decision: LookedUp | Unreadable;
+  suffix?: string | undefined;
   isChosen: boolean;
 }) => (
   <OpenRow
-    {...{ decision, isChosen }}
+    {...{ decision, isChosen, suffix }}
     trail={<StatusIndicator busy>Trying</StatusIndicator>}
   />
 );
@@ -164,11 +177,13 @@ export const AnsweredRow = ({
 /** One that's over. What it was about may be gone, so it has the title from when it was asked. */
 export function OverRow({
   decision,
+  suffix,
   isChosen,
   delegated,
 }: {
   decision: Decision;
   delegated?: DelegatedAnswer | undefined;
+  suffix?: string | undefined;
   isChosen: boolean;
 }) {
   const answer = decision.status === "done" && recordedAnswer(decision);
@@ -190,6 +205,7 @@ export function OverRow({
           </>
         )
       }
+      suffix={suffix}
       isChosen={isChosen}
     />
   );
@@ -197,9 +213,11 @@ export function OverRow({
 
 export function UpdateRow({
   decision,
+  suffix,
   isChosen,
 }: {
   decision: Decision;
+  suffix?: string | undefined;
   isChosen: boolean;
 }) {
   const shown = decision.context as Shown | undefined;
@@ -215,6 +233,7 @@ export function UpdateRow({
       }
       from={shown?.from}
       trail={<UpdateRead id={decision.id} row />}
+      suffix={suffix}
       isChosen={isChosen}
     />
   );

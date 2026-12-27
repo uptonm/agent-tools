@@ -1,14 +1,9 @@
-import {
-  Badge,
-  Button,
-  Icon,
-  PageHeader,
-  TextLink,
-} from "@agent-tools/design-kit";
+import { Badge, Button, Icon, TextLink } from "@agent-tools/design-kit";
 import { type ReactNode, Suspense } from "react";
 import { SPECS } from "../../../../db/repo-texts";
 import { listWaiting } from "../../../../decisions/look";
-import { Page } from "../../../../design/page";
+import { Page, SidePanel } from "../../../../design/page";
+import { PageHeader } from "../../../../design/page-header";
 import { pathOfSpec } from "../../../../repo-texts/address";
 import type { Listed, Opened } from "../../../../repo-texts/read";
 import { shortDayOf } from "../../../../server/time";
@@ -21,6 +16,7 @@ import { CommitAuthor } from "../author";
 import { specOf } from "../decision-queue";
 import { sourceIsOverdue } from "../index-data";
 import { badgeOf } from "../marks";
+import { acceptedPath, changePath, proposalPath } from "../spec-links";
 import { Contents, Where } from "./contents";
 import styles from "./reader.module.css";
 import { ReaderBody } from "./reader-body";
@@ -32,6 +28,7 @@ type History = NonNullable<Awaited<ReturnType<typeof historyOf>>>;
 type Revision = History[number];
 
 export function SpecReader({
+  accepted = false,
   spec,
   userId,
   all,
@@ -43,15 +40,19 @@ export function SpecReader({
   all: readonly Listed[];
   name: string;
   children: ReactNode;
+  accepted?: boolean;
 }) {
   const text = spec.text ?? spec.approved ?? "";
   const { area, bodyStart, hasCode, headings, linkTo, related } = readerData(
     spec,
     all,
     name,
+    accepted,
   );
-  const hasHistory = Boolean(spec.repo.commit && !spec.repo.goneSince);
-  const history = historyOf(userId, spec);
+  const hasHistory = Boolean(
+    !accepted && spec.repo.commit && !spec.repo.goneSince,
+  );
+  const history = hasHistory ? historyOf(userId, spec) : Promise.resolve([]);
   const historyTitle = `History on ${spec.repo.branch}`;
   const contents = [
     ...headings.map(({ id, title }) => ({ id, title: markUp(title) })),
@@ -59,11 +60,20 @@ export function SpecReader({
   ];
   return (
     <>
-      <PageHeader breadcrumb={<TextLink href="/specs">← Specs</TextLink>} />
+      <PageHeader
+        title={spec.approvedHeading ?? "Spec"}
+        parents={[{ label: "Specs", href: "/specs", icon: "file" }]}
+      />
       <Page isWide>
         <div className={styles.reader}>
+          {contents.length > 0 && <Where headings={contents} reader />}
+          {children}
+          <Suspense>
+            <Pending spec={spec} userId={userId} accepted={accepted} />
+          </Suspense>
           <header>
             <p className={styles.eyeline}>
+              {accepted && <Badge>Accepted</Badge>}
               <Icon name={area?.icon ?? "file"} size={14} />{" "}
               {spec.repo.name === "uptonm/agent-tools" && area
                 ? area.title
@@ -81,14 +91,28 @@ export function SpecReader({
                 {markUp(name)}
               </h1>
             )}
-            <Metadata spec={spec} sections={headings.length} />
+            {accepted ? (
+              <p className={styles.eyeline}>
+                <code>{markUp(spec.path)}</code>
+                {spec.blob && (
+                  <TextLink href={pathOfSpec(spec)}>
+                    GitHub copy and history
+                  </TextLink>
+                )}
+              </p>
+            ) : (
+              <details className={styles.source}>
+                <summary>
+                  Source and history · {count(headings.length, "section")}
+                </summary>
+                <Metadata spec={spec} sections={headings.length} />
+                {hasHistory && (
+                  <TextLink href={`#${HISTORY_ID}`}>See history</TextLink>
+                )}
+              </details>
+            )}
           </header>
-          {children}
-          <Suspense>
-            <Pending spec={spec} userId={userId} />
-          </Suspense>
           <div className={styles.layout}>
-            {contents.length > 0 && <Where headings={contents} reader />}
             <ReaderBody hasCode={hasCode}>
               <Markdown
                 text={text}
@@ -113,19 +137,27 @@ export function SpecReader({
                 </section>
               )}
             </ReaderBody>
-            <aside className={styles.rail}>
-              {contents.length > 0 && <Contents headings={contents} reader />}
-              {related.length > 0 && <Related specs={related} />}
-              {hasHistory && (
-                <Suspense>
-                  <Recent
-                    history={history}
-                    repo={spec.repo.name}
-                    branch={spec.repo.branch}
-                  />
-                </Suspense>
-              )}
-            </aside>
+            {(contents.length > 0 || related.length > 0) && (
+              <SidePanel title="Spec details">
+                <div className={styles.rail}>
+                  {contents.length > 0 && (
+                    <Contents headings={contents} reader />
+                  )}
+                  {related.length > 0 && (
+                    <Related specs={related} accepted={accepted} />
+                  )}
+                  {hasHistory && (
+                    <Suspense>
+                      <Recent
+                        history={history}
+                        repo={spec.repo.name}
+                        branch={spec.repo.branch}
+                      />
+                    </Suspense>
+                  )}
+                </div>
+              </SidePanel>
+            )}
           </div>
         </div>
       </Page>
@@ -196,7 +228,15 @@ function Metadata({ spec, sections }: { spec: Opened; sections: number }) {
   );
 }
 
-async function Pending({ spec, userId }: { spec: Opened; userId: string }) {
+async function Pending({
+  accepted,
+  spec,
+  userId,
+}: {
+  accepted: boolean;
+  spec: Opened;
+  userId: string;
+}) {
   const decisions = await listWaiting(userId, {
     kind: SPECS.kind,
     onlyLooks: true,
@@ -207,11 +247,23 @@ async function Pending({ spec, userId }: { spec: Opened; userId: string }) {
   );
   return (
     <>
-      {spec.mark && (
+      {spec.mark && !spec.repo.goneSince && (
         <div className={styles.pending}>
           <Icon name="file" size={16} />
-          <div>{badgeOf(spec)}</div>
-          <Button href={reviewOfSpec(spec)} iconEnd="chevron-right">
+          <div>
+            {badgeOf(spec)}
+            <p>
+              {accepted
+                ? "Reading your accepted version."
+                : spec.mark === "new"
+                  ? "No accepted version yet."
+                  : "Reading the GitHub version. These changes are not accepted."}
+            </p>
+          </div>
+          <Button
+            href={accepted ? changePath(spec) : reviewOfSpec(spec)}
+            iconEnd="chevron-right"
+          >
             Review diff
           </Button>
         </div>
@@ -235,7 +287,7 @@ async function Pending({ spec, userId }: { spec: Opened; userId: string }) {
                 </p>
               )}
             </div>
-            <Button href={`/approvals/${proposal.id}`} iconEnd="chevron-right">
+            <Button href={proposalPath(proposal.id)} iconEnd="chevron-right">
               Review diff
             </Button>
           </div>
@@ -245,17 +297,25 @@ async function Pending({ spec, userId }: { spec: Opened; userId: string }) {
   );
 }
 
-function Related({ specs }: { specs: readonly Listed[] }) {
+function Related({
+  specs,
+  accepted,
+}: {
+  specs: readonly Listed[];
+  accepted: boolean;
+}) {
   return (
     <section className={styles.related}>
       <h2>Related specs</h2>
       <ul>
         {specs.map((other) => (
           <li key={other.place}>
-            <TextLink href={pathOfSpec(other)}>
+            <TextLink
+              href={accepted ? acceptedPath(other.place) : pathOfSpec(other)}
+            >
               <span dir="auto">{markUp(other.title)}</span>
             </TextLink>
-            {other.changedAt && <DateOf date={other.changedAt} />}
+            {!accepted && other.changedAt && <DateOf date={other.changedAt} />}
           </li>
         ))}
       </ul>

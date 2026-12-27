@@ -492,12 +492,20 @@ test("when the browser gives up meanwhile, opening the page again shows how it w
     "You approved this already, and it's still running. It started 1 minute ago.",
   );
   expect(meanwhile).toContain("d.example.net");
-  expect(meanwhile).not.toContain("<form");
+  // The read-only request filter is the only form. No decision can be sent.
+  const filterOnly = (page: string) => {
+    expect(page.match(/<form\b[^>]*>/g)).toEqual([
+      '<form action="/approvals">',
+    ]);
+    expect(page).toContain('aria-label="Request type"');
+    expect(page).not.toContain('name="seen"');
+  };
+  filterOnly(visible(meanwhile));
   letGo();
   while ((await statusOf(id)) !== "done") await Bun.sleep(10);
   const after = visible(await see(owner));
   expect(after).toMatch(/>Decided .*Approved, and done\./s);
-  expect(after).not.toContain("<form");
+  filterOnly(after);
   expect(stack.cloudflare.state.changes).toHaveLength(1);
 });
 

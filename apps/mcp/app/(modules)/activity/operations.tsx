@@ -2,12 +2,14 @@ import { EmptyState } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../auth/clerk";
 import { listCalls } from "../../../db/activity";
 import { drainActivity, progressOf } from "../../../db/drains";
+import { SidePanel } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { TitledCard } from "../../../design/titled-card";
 import { shortDayOf } from "../../../server/time";
 import { spelledOut } from "../../../texts/hidden";
 import { toolboxes } from "../../../toolboxes";
 import { Name } from "../../untrusted";
+import { SearchShortcut } from "../guided-search";
 import { DrainReport } from "../machines/drain-report";
 import { Filter } from "./filter";
 import {
@@ -55,13 +57,31 @@ export async function Operations({
 }) {
   const userId = await requireOwner();
   const chosen = readChosen(await searchParams);
-  const { via, show, q, actor, connector, view } = chosen;
+  const {
+    via,
+    show,
+    q,
+    actor,
+    connector,
+    view,
+    notActor,
+    notConnector,
+    notVia,
+  } = chosen;
+  const excluded = Boolean(notActor || notConnector || notVia);
+  const wasFiltered = Boolean(
+    excluded ||
+      via ||
+      show ||
+      q ||
+      actor ||
+      connector ||
+      (view && view !== "all"),
+  );
   const [calls, drains, updates, timeZone] = await Promise.all([
     listCalls(userId, { via, notOf: show && READS }),
-    via ? [] : drainActivity(userId),
-    via || show || q || actor || connector || (view && view !== "all")
-      ? []
-      : activityUpdates(userId),
+    via || notVia ? [] : drainActivity(userId),
+    wasFiltered ? [] : activityUpdates(userId),
     activityTimeZone(),
   ]);
   const now = Date.now();
@@ -70,11 +90,15 @@ export async function Operations({
     show === "changes"
       ? entries.filter(({ read, outcome }) => !read && outcome !== "preview")
       : entries;
-  const searched = searchEntries(searchable, q);
+  const searched = searchEntries(searchable, q).filter(
+    (entry) => !notVia || entry.call.via !== notVia,
+  );
   const filtered = searched.filter(
     (entry) =>
       (!actor || actor === entry.actor) &&
-      (!connector || connector === entry.connector),
+      (!connector || connector === entry.connector) &&
+      entry.actor !== notActor &&
+      entry.connector !== notConnector,
   );
   const matching = filtered.filter((entry) => matchesView(entry, view));
   const totals = totalsOf(matching);
@@ -86,14 +110,6 @@ export async function Operations({
       ),
     ),
   ].join(" – ");
-  const wasFiltered = !!(
-    via ||
-    show ||
-    q ||
-    actor ||
-    connector ||
-    (view && view !== "all")
-  );
   const rail = () => (
     <Rail
       entries={matching}
@@ -105,74 +121,80 @@ export async function Operations({
   );
   return (
     <>
-      <PageHeader title="Activity" />
-      <div className={styles.activity}>
+      <PageHeader title="Activity">
+        <SearchShortcut noun="call" />
+      </PageHeader>
+      <div className={styles.activity} data-search-layout data-flat-workspace>
+        <Filter
+          chosen={chosen}
+          tabs={views.map((tab) => ({ ...tab, count: counts[tab.id] }))}
+          actors={options(
+            searched.filter(
+              (entry) =>
+                entry.connector !== notConnector &&
+                (!connector || entry.connector === connector) &&
+                matchesView(entry, view),
+            ),
+            "actor",
+            actor ?? notActor,
+          )}
+          connectors={options(
+            searched.filter(
+              (entry) =>
+                entry.actor !== notActor &&
+                (!actor || entry.actor === actor) &&
+                matchesView(entry, view),
+            ),
+            "connector",
+            connector ?? notConnector,
+          )}
+          breakdown={
+            matching.length > 0 && (
+              <>
+                <p className={styles.note}>{approvalWords(totals)}</p>
+                {rail()}
+              </>
+            )
+          }
+        />
         <Summary
           totals={totals}
           count={matching.length}
           dateRange={dateRange}
         />
-        <div className={styles.operations}>
-          <section className={styles.ledgerZone} aria-label="Call ledger">
-            <Filter
+        <section className={styles.ledgerZone} aria-label="Call ledger">
+          {matching.length ? (
+            <Ledger
+              entries={matching}
               chosen={chosen}
-              tabs={views.map((tab) => ({ ...tab, count: counts[tab.id] }))}
-              actors={options(
-                searched.filter(
-                  (entry) =>
-                    (!connector || entry.connector === connector) &&
-                    matchesView(entry, view),
-                ),
-                "actor",
-                actor,
-              )}
-              connectors={options(
-                searched.filter(
-                  (entry) =>
-                    (!actor || entry.actor === actor) &&
-                    matchesView(entry, view),
-                ),
-                "connector",
-                connector,
-              )}
-              breakdown={
-                matching.length > 0 && (
-                  <>
-                    <p className={styles.note}>{approvalWords(totals)}</p>
-                    {rail()}
-                  </>
-                )
-              }
+              now={now}
+              timeZone={timeZone}
             />
-            {matching.length ? (
-              <Ledger
-                entries={matching}
-                chosen={chosen}
-                now={now}
-                timeZone={timeZone}
-              />
-            ) : (
-              <EmptyState
-                icon="activity"
-                title={
-                  actor || connector || q || (view && view !== "all")
-                    ? "No matching calls"
-                    : `No ${show ?? "calls"} ${via ? SOURCE[via] : "yet"}`
-                }
-              >
-                {wasFiltered
-                  ? "Try a different search or filter."
-                  : "What agents and machines do with your tools is listed here."}
-              </EmptyState>
-            )}
-            {calls.length > 0 && (
-              <p className={styles.note}>
-                The last 100 {show ?? "calls"}. Calls are kept for 30 days.
-              </p>
-            )}
-          </section>
-          {matching.length > 0 && rail()}
-        </div>
+          ) : (
+            <EmptyState
+              icon="activity"
+              title={
+                excluded || actor || connector || q || (view && view !== "all")
+                  ? "No matching calls"
+                  : `No ${show ?? "calls"} ${via ? SOURCE[via] : "yet"}`
+              }
+            >
+              {wasFiltered
+                ? "Try a different search or filter."
+                : "What agents and machines do with your tools is listed here."}
+            </EmptyState>
+          )}
+          {calls.length > 0 && (
+            <p className={styles.note}>
+              The last 100 {show ?? "calls"}. Calls are kept for 30 days.
+            </p>
+          )}
+        </section>
+        {matching.length > 0 && (
+          <div className={styles.desktopRail}>
+            <SidePanel title="Breakdown">{rail()}</SidePanel>
+          </div>
+        )}
         <RecordedUpdates updates={updates} now={now} timeZone={timeZone} />
         {drains.length > 0 && (
           <TitledCard title="Machine drains">

@@ -1903,16 +1903,35 @@ test("what an agent says about itself never stands where a proven address does, 
     show({ text: proven }),
   );
   // In a list, "From" is only for an address.
+  const { AgentIcon } = await import("../apps/mcp/design/worker-provider");
+  const mark = (origin: string) =>
+    renderToStaticMarkup(createElement(AgentIcon, { origin }));
   const from = (place: string) =>
     renderToStaticMarkup(createElement(FromAgent, { name: "codex", place }));
   expect(from(claim)).toBe(
-    `<span class="own-name" dir="auto">codex</span> ${show({ text: claim, isAfterName: true })}`,
+    `${mark(claim)} <span class="own-name" dir="auto">codex</span> ${show({ text: claim, isAfterName: true })}`,
   );
   expect(from(proven)).toBe(
-    `From <span class="own-name" dir="auto">codex</span> ${show({ text: proven })}`,
+    `${mark(proven)} From <span class="own-name" dir="auto">codex</span> ${show({ text: proven })}`,
   );
   expect(placeRow(claim).label).toBe("Says it's");
   expect(placeRow(proven).label).toBe("Returns to");
+
+  // Refusals now go through the shared identity row, which still labels both origins.
+  const { Refused } = await import("../apps/mcp/app/(modules)/agents/refused");
+  for (const returnsTo of [claim, proven]) {
+    const refusal = {
+      userId: OWNER,
+      clientId: "sample",
+      name: "codex",
+      returnsTo,
+      issuedFor: null,
+      lastTriedAt: new Date(),
+    };
+    expect(renderToStaticMarkup(createElement(Refused, { refusal }))).toContain(
+      show({ text: returnsTo, isLabelled: true, isWhole: true }),
+    );
+  }
 
   // No page shows where an agent is by itself: all take it from that one file.
   const bare = [];
@@ -1932,7 +1951,6 @@ test("what an agent says about itself never stands where a proven address does, 
     "(modules)/activity/recorded-updates.tsx",
     "(modules)/agents/[id]/page.tsx",
     "(modules)/agents/paused.tsx",
-    "(modules)/agents/refused.tsx",
     "(modules)/agents/returns-to.tsx",
     "(modules)/approvals/decisions/one.tsx",
     "(modules)/approvals/decisions/rows.tsx",
@@ -1944,6 +1962,7 @@ test("what an agent says about itself never stands where a proven address does, 
     "(modules)/machines/one/page.tsx",
     "(modules)/specs/[...place]/reader.tsx",
     "(modules)/specs/decision-queue.tsx",
+    "(modules)/specs/diffs/[id]/page.tsx",
   ]);
 });
 

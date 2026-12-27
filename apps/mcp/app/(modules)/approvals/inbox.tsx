@@ -11,6 +11,7 @@ import {
 } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { confirmedAccess, REQUEST_ACCESS } from "../../../access/requested";
 import { actionOf } from "../../../approvals/look";
 import { findShownTool, titleShown } from "../../../calls/run-tool";
 import {
@@ -38,16 +39,20 @@ import { seen } from "../../../notify/notify";
 import { agoAfter } from "../../../server/time";
 import { FromAgent } from "../../agent-place";
 import { UntrustedLine } from "../../untrusted";
+import { reviewInSpecs } from "../specs/linked-review";
+import { proposalPath } from "../specs/spec-links";
 import { OneDecision } from "./decisions/one";
 import type { NotSaved } from "./decisions/outcome";
 import { AnsweredRow, OverRow, UpdateRow, WaitingRow } from "./decisions/rows";
 import { OneUnreadable } from "./decisions/unreadable";
+import { viewOf } from "./decisions/views";
 import { DelegatedSummary, Delegation } from "./delegation";
 import styles from "./inbox.module.css";
 import { NoNotifications } from "./no-notifications";
 import { type NotRun, outcomeOf } from "./outcome";
 import { RailGroup } from "./rail-group";
 import { Request, TimeLeft } from "./request";
+import { RequestFilter } from "./request-filter";
 
 /** As many as the list has of what's over. */
 const MOST_DECIDED = 10;
@@ -56,6 +61,7 @@ const MOST_DECIDED = 10;
 export async function Inbox({
   userId,
   chosen,
+  filter,
   notRun,
   notSaved,
   showRequests = false,
@@ -64,12 +70,13 @@ export async function Inbox({
   userId: string;
   /** The request or the decision that the page is about. Without one, it's the first in the list. */
   chosen?: string;
+  filter?: string | undefined;
   notRun?: NotRun | undefined;
   notSaved?: NotSaved | undefined;
   showRequests?: boolean;
   justAnswered?: string | undefined;
 }) {
-  const [[all, unsure], specAnswers] = await Promise.all([
+  const [[waitingItems, uncertain], specAnswers] = await Promise.all([
     tidyRequests().then(() =>
       Promise.all([
         listWaiting(userId),
@@ -80,6 +87,49 @@ export async function Inbox({
     // The next notification can make a sound once the owner has looked.
     seen(userId),
   ]);
+  const type =
+    filter &&
+    [
+      "access",
+      "calls",
+      "questions",
+      "actions",
+      "notices",
+      "decisions",
+    ].includes(filter)
+      ? filter
+      : "";
+  const suffix = type ? `?type=${type}` : "";
+  const matchesCall = (call: SavedRequest) =>
+    !type ||
+    type ===
+      (call.tool === REQUEST_ACCESS
+        ? "access"
+        : call.question
+          ? "questions"
+          : "calls");
+  const matchesDecision = ({
+    kind,
+    status,
+  }: {
+    kind: string;
+    status: string;
+  }) =>
+    !type ||
+    type ===
+      (status === "recorded" || kind === "message-update"
+        ? "notices"
+        : kind === "message-task"
+          ? "actions"
+          : kind === "message-question" || viewOf(kind).question
+            ? "questions"
+            : "decisions");
+  const all = waitingItems.filter((each) =>
+    "request" in each
+      ? matchesCall(each.request)
+      : matchesDecision(each.decision),
+  );
+  const unsure = uncertain.filter(matchesCall);
   const waiting = all.flatMap((each) =>
     "request" in each ? [each.request] : [],
   );
@@ -87,11 +137,14 @@ export async function Inbox({
     "decision" in each ? [each.decision] : [],
   );
   // Checking what waits can move it into history.
-  const [ended, answered, over] = await Promise.all([
+  const [past, replies, previous] = await Promise.all([
     listEnded(userId),
     listAnswered(userId),
     listOver(userId),
   ]);
+  const ended = past.filter(matchesCall);
+  const answered = replies.filter(matchesDecision);
+  const over = previous.filter(matchesDecision);
   const foundTools = new Map(
     await Promise.all(
       [...waiting, ...unsure, ...ended].map(
@@ -126,20 +179,21 @@ export async function Inbox({
     history.find(
       ({ activityId }) => activityId === request.delegatedActivityId,
     );
-  const acceptedSpecs = specAnswers.length > 0 && (
-    <GroupedList
-      groups={[
-        {
-          title: "Specs accepted for you",
-          count: specAnswers.length,
-          children: specAnswers.map((answer) => (
-            <Delegation key={answer.activityId} answer={answer} />
-          )),
-        },
-      ]}
-    />
-  );
-  if (!request && !decision) {
+  const acceptedSpecs = (!type || type === "decisions") &&
+    specAnswers.length > 0 && (
+      <GroupedList
+        groups={[
+          {
+            title: "Specs accepted for you",
+            count: specAnswers.length,
+            children: specAnswers.map((answer) => (
+              <Delegation key={answer.activityId} answer={answer} />
+            )),
+          },
+        ]}
+      />
+    );
+  if (!type && !request && !decision) {
     return (
       <>
         <PageHeader title="Approvals" />
@@ -161,15 +215,24 @@ export async function Inbox({
     <ListRow
       two
       key={each.id}
-      href={`/approvals/${each.id}`}
+      href={`/approvals/${each.id}${suffix}`}
       selected={each.id === id}
-      title={titles.get(each.tool) ?? each.tool}
+      title={
+        each.tool === REQUEST_ACCESS
+          ? (confirmedAccess.safeParse(each.input).data?.tool ??
+            "Ongoing access")
+          : (titles.get(each.tool) ?? each.tool)
+      }
       subtitle={
         <>
           <span className={`ls-trunc ${styles.about}`}>{subtitle}</span>
           <span className={styles.rowMeta}>
             <Badge tone="info" icon="grid">
-              Tool call
+              {each.tool === REQUEST_ACCESS
+                ? "Access request"
+                : each.question
+                  ? "Question"
+                  : "Tool call"}
             </Badge>
             {trail}
           </span>
@@ -182,6 +245,11 @@ export async function Inbox({
   );
   /** Ten of them can have the same title. */
   const aboutOf = (each: SavedRequest) => {
+    if (each.tool === REQUEST_ACCESS) {
+      const input = confirmedAccess.safeParse(each.input).data;
+      if (input)
+        return `${input.access === "allow" ? "Allow" : "Ask"} until revoked`;
+    }
     const action = actionOf(each, foundTools.get(each.tool));
     return action === undefined ? (
       `Asked ${agoAfter(each.createdAt)}`
@@ -205,13 +273,23 @@ export async function Inbox({
           trail: <TimeLeft request={each.request} />,
         })
       ) : (
-        <WaitingRow decision={each.decision} isChosen={isChosen(each)} />
+        <WaitingRow
+          decision={each.decision}
+          suffix={suffix}
+          isChosen={isChosen(each)}
+        />
       ),
   }));
   const inProgress = [
     ...answered.map((each) => ({
       id: each.id,
-      content: <AnsweredRow decision={each} isChosen={isChosen(each)} />,
+      content: (
+        <AnsweredRow
+          decision={each}
+          suffix={suffix}
+          isChosen={isChosen(each)}
+        />
+      ),
     })),
     ...unsure.map((each) => ({
       id: each.id,
@@ -272,6 +350,7 @@ export async function Inbox({
           content: (
             <OverRow
               decision={item.decision}
+              suffix={suffix}
               isChosen={isChosen(item.decision)}
               delegated={byDecision.get(item.decision.id)}
             />
@@ -299,7 +378,10 @@ export async function Inbox({
       <PageHeader title="Approvals" isRepeated>
         <div className={styles.requestsLink}>
           {!showRequests && (
-            <Button href="/approvals?view=requests" icon="inbox">
+            <Button
+              href={`/approvals?view=requests${type ? `&type=${type}` : ""}`}
+              icon="inbox"
+            >
               Requests <CountBadge count={waitingRows.length} />
             </Button>
           )}
@@ -310,7 +392,7 @@ export async function Inbox({
       >
         <aside className={styles.list} aria-label="Requests">
           <header className={styles.listHeader}>
-            <h2>Requests</h2>
+            <RequestFilter value={type} />
             <span>{waitingRows.length} waiting</span>
           </header>
           <div className={styles.groups}>
@@ -350,14 +432,23 @@ export async function Inbox({
                 rows={updates.map((each) => ({
                   id: each.id,
                   content: (
-                    <UpdateRow decision={each} isChosen={isChosen(each)} />
+                    <UpdateRow
+                      decision={each}
+                      suffix={suffix}
+                      isChosen={isChosen(each)}
+                    />
                   ),
                 }))}
               />
             </div>
           )}
         </aside>
-        <div className={styles.one}>
+        <div className={styles.one} data-flat-workspace>
+          {!request && !decision && (
+            <EmptyState icon="inbox" title="No matching requests">
+              Choose another request type to view more.
+            </EmptyState>
+          )}
           {receipt && (
             <div className={styles.receipt}>
               <InlineAlert
@@ -382,8 +473,22 @@ export async function Inbox({
           {decision &&
             (decision.isUnreadable ? (
               <OneUnreadable {...{ decision, isAlone }} />
+            ) : !notSaved && (await reviewInSpecs(userId, decision)) ? (
+              <InlineAlert
+                tone="neutral"
+                title="Spec proposal"
+                actions={
+                  <TextLink href={proposalPath(decision.id)}>
+                    Review proposal
+                  </TextLink>
+                }
+              >
+                Review the diff to approve or request changes. Approval marks
+                the draft ready for a separate merge on GitHub.
+              </InlineAlert>
             ) : (
               <OneDecision
+                userId={userId}
                 {...{ decision, notSaved, isAlone }}
                 asker={await askerOf(decision)}
                 delegated={decision.status === "gone" ? undefined : last}

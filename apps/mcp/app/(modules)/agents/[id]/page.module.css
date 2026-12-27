@@ -1,49 +1,61 @@
 .alert {
-  margin-bottom: var(--space-32);
+  margin-bottom: var(--space-16);
 }
 
 .tools,
-.access,
-.facts {
+.access {
   display: grid;
-  gap: var(--space-12);
+  gap: var(--space-8);
 }
 
 .tools {
   justify-items: start;
 }
 
+/* The compact bar in the directory has a width limit. The summary here
+   runs the full width of the permissions list. */
+.access > div[data-compact] {
+  max-width: none;
+}
+
 .controls,
-.profile p {
+.facts {
   display: flex;
-  gap: var(--space-12);
+  gap: var(--space-8);
   flex-wrap: wrap;
 }
 
 .profile {
-  padding-bottom: var(--space-12);
-  border-bottom: 1px solid var(--border-panel);
+  min-width: 0;
+  padding-bottom: var(--space-4);
+  border-bottom: var(--hairline) solid var(--border-panel);
 }
 
-.profile p {
+.facts {
   color: var(--text-muted);
-  margin: calc(-1 * var(--space-12)) 0 0;
+  font: var(--text-caption);
+  margin: 0;
+  align-items: center;
+  gap: var(--space-4) var(--space-16);
 }
 
-.profile strong {
+.facts > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.facts strong {
   color: var(--text);
 }
 
+.settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  padding-block: var(--space-8);
+  gap: var(--space-16);
+}
+
 @media (width <= 768px) {
-  .facts :global(.ls-dl) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .facts :global(.ls-dl dt) {
-    margin-top: var(--space-6);
-    min-height: 0;
-  }
-
   .controls :global(.ls-btn) {
     min-height: var(--touch);
   }

@@ -30,6 +30,7 @@ import {
   decisions,
 } from "./schema/decisions";
 import { machines } from "./schema/machines";
+import { runs } from "./schema/queue";
 
 /** How long one that's over stays in the list. As long as a request, and the activity log. */
 const DAYS_LISTED = 30;
@@ -544,6 +545,44 @@ export async function decisionIdAbout(
     .orderBy(desc(decisions.createdAt))
     .limit(1);
   return row?.id;
+}
+
+/** Read all matching decisions in one query, including prior builders and reviewers.
+ * Plan decisions name a project with an optional space and repo. The caller
+ * must check membership in the saved plan before showing one on a task. */
+export async function taskDecisions(
+  userId: string,
+  issueId: string,
+  projectId: string | null | undefined,
+  kinds: { run: string[]; issue: string; plan: string },
+) {
+  const matchingRuns = db()
+    .select({ id: sql<string>`${runs.id}::text` })
+    .from(runs)
+    .where(and(eq(runs.userId, userId), eq(runs.issueId, issueId)));
+  const rows = await db()
+    .select()
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        or(
+          and(
+            inArray(decisions.kind, kinds.run),
+            inArray(decisions.about, matchingRuns),
+          ),
+          and(eq(decisions.kind, kinds.issue), eq(decisions.about, issueId)),
+          projectId
+            ? and(
+                eq(decisions.kind, kinds.plan),
+                sql`split_part(${decisions.about}, ' ', 1) = ${projectId}`,
+              )
+            : undefined,
+        ),
+      ),
+    )
+    .orderBy(desc(decisions.createdAt), desc(decisions.id));
+  return rows.map(tryRow);
 }
 
 /** With these statuses and of these kinds, newest first. */
