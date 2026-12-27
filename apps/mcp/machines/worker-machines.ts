@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { t3Code } from "@agent-tools/t3-code";
 import {
   t3CodeMachines,
@@ -21,6 +22,7 @@ interface DiscoveredMachine {
   readonly canStart: boolean;
   readonly primary?: boolean;
   readonly online?: boolean;
+  readonly system?: string;
 }
 
 /** Worker destinations also appear on Machines when nobody has signed in via the CLI. */
@@ -63,7 +65,7 @@ export async function workerPlaces(
   const primary =
     registered.find((one) => one.primary)?.environment ??
     known.find((one) => one.primary)?.id;
-  const busy = primary ? await occupied(userId, primary) : [];
+  const busy = await occupied(userId, primary ?? "");
   return knownDestinations(known, [...registered, ...cordons]).map(
     ({ id, name }) => {
       const observed = known.find((one) => one.id === id);
@@ -79,6 +81,23 @@ export async function workerPlaces(
       const checkpointed = running.filter(
         ({ state }) => state === "checkpoint",
       );
+      const runsAtMachine = new Map(running.map((run) => [run.id, run]));
+      const progress = drain ? progressOf(drain, now.getTime()) : undefined;
+      const threads = drain?.report?.threads ?? [];
+      const checkpoints = threads.filter(({ state }) => state === "checkpoint");
+      const work = occupants.flatMap(({ id }) => {
+        const run = runsAtMachine.get(id);
+        return run
+          ? [
+              {
+                key: run.id,
+                name: runName(run),
+                model: run.model,
+                starting: !run.workerRun,
+              },
+            ]
+          : [];
+      });
       const automaticDrainTimedOut =
         powerState === "draining" &&
         running.some(
@@ -90,6 +109,7 @@ export async function workerPlaces(
       return {
         id,
         name,
+        system: observed?.system,
         busy: occupants.length,
         cordoned: !!cordon,
         primary: id === primary,
@@ -101,15 +121,33 @@ export async function workerPlaces(
         powerMissing: powerState === "missing",
         powerPaired: Boolean(configured?.powerTokenHash),
         drain,
-        timedOut: drain
-          ? progressOf(drain).timedOut
+        timedOut: progress
+          ? progress.timedOut
           : automaticDrainTimedOut ||
             (!!cordon?.drainAt &&
               occupants.length > 0 &&
               now.getTime() - cordon.drainAt.getTime() >= DRAIN_TIMEOUT_MS),
         active: occupants.flatMap(
-          ({ id }) => running.find((run) => run.id === id)?.task ?? [],
+          ({ id }) => runsAtMachine.get(id)?.task ?? [],
         ),
+        work,
+        stuck: progress?.running.map((thread) => {
+          const run = running.find(
+            ({ workerRun }) => workerRun === `${id}/${thread.id}`,
+          );
+          return {
+            key: createHash("sha256").update(thread.id).digest("hex"),
+            name: run ? runName(run) : thread.name,
+            model: run?.model,
+          };
+        }),
+        checkpoints:
+          progress && !progress.unavailable
+            ? {
+                saved: checkpoints.length,
+                total: checkpoints.length + progress.running.length,
+              }
+            : undefined,
         waiting: running
           .filter(({ state }) => state === "asks")
           .map(({ task }) => task),
@@ -126,6 +164,12 @@ export async function workerPlaces(
 }
 
 export type WorkerPlaces = Awaited<ReturnType<typeof workerPlaces>>[number];
+
+function runName({ text, task }: { text: string; task: string }) {
+  // The builder's saved prompt starts with the task and the title used for that try.
+  const first = text.split("\n", 1)[0];
+  return first?.startsWith(`${task} `) ? first : task;
+}
 
 export function availability(machine: WorkerPlaces): string {
   if (machine.timedOut) return "Drain timed out";

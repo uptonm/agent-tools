@@ -13,7 +13,40 @@ import {
   type Place,
   seenAsBefore,
 } from "./data";
-import { addRuns, GROK_OPUS, type Started } from "./runs";
+import {
+  addRuns,
+  BUILD_MACHINE,
+  DEV_MACHINE,
+  GROK_OPUS,
+  type Started,
+} from "./runs";
+
+export const machineHistory = {
+  workshop: [
+    [58, 46, 71],
+    [70, 51, 77],
+    [72, 76, 82],
+    [81, 69, 87],
+    [91, 62, 93],
+    [92, 67, 95],
+  ],
+  [BUILD_MACHINE.label]: [
+    [42, 18, 49],
+    [50, 35, 50],
+    [48, 32, 50],
+    [58, 49, 51],
+    [53, 33, 52],
+    [62, 38, 52],
+  ],
+  [DEV_MACHINE.label]: [
+    [34, 21, 56],
+    [37, 24, 57],
+    [38, 32, 57],
+    [41, 33, 57],
+    [40, 27, 58],
+    [46, 29, 58],
+  ],
+} as const;
 
 /**
  * What the Tasks page shows: a plan that the owner picked for the queue, with
@@ -137,7 +170,7 @@ export async function addTasks(place: Place) {
             },
             {
               id: "three",
-              name: "Fix the auth page",
+              name: "Check onboarding links",
               state: "running",
               reason: "Waiting for a pushed checkpoint",
             },
@@ -157,6 +190,8 @@ export async function addTasks(place: Place) {
     const laptop = { environmentId: id(92), label: "Studio laptop" };
     stack.t3Code.state.links = [
       { ...laptop, access: "auto", status: "unreachable" },
+      { ...BUILD_MACHINE, access: "auto", status: "reachable" },
+      { ...DEV_MACHINE, access: "auto", status: "reachable" },
     ];
     await insert(place, "queue_machines", [
       {
@@ -174,6 +209,13 @@ export async function addTasks(place: Place) {
         capacity: 3,
         ...(helper.length > 0 && { power_required: true }),
       },
+      ...[BUILD_MACHINE, DEV_MACHINE].map((machine, index) => ({
+        user_id: OWNER,
+        environment: machine.environmentId,
+        name: machine.label,
+        is_primary: false,
+        capacity: 4 - index,
+      })),
     ]);
   }
   const { rows: before } = await database.query("select id from activity");

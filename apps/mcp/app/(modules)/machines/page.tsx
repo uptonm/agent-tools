@@ -2,20 +2,21 @@ import {
   AppIconTile,
   Badge,
   Card,
+  CountBadge,
+  Icon,
   InlineCode,
   ListRow,
   SectionHeader,
-  TextLink,
 } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../auth/clerk";
 import { INSTALL_CODE_MINUTES } from "../../../db/install-codes";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
-import { TitledCard } from "../../../design/titled-card";
-import { availability } from "../../../machines/worker-machines";
 import { systemName } from "../../../server/system-name";
 import { ago } from "../../../server/time";
 import { Name } from "../../untrusted";
+import { Fleet } from "./fleet";
+import fleet from "./fleet.module.css";
 import { InstallCommand } from "./install-command";
 import { badgeOf, KIND } from "./kind-words";
 import { listOnMachines, type OnMachine, pageOf } from "./on-machines";
@@ -24,43 +25,27 @@ import styles from "./page.module.css";
 export const metadata = { title: "Machines" };
 
 export default async function Machines() {
-  const { machines, revoked } = await listOnMachines(await requireOwner());
+  const userId = await requireOwner();
+  const { machines, revoked } = await listOnMachines(userId);
+  const workers = machines.flatMap(({ places }) => (places ? [places] : []));
+  const signedIn = machines.filter(({ places }) => !places);
   return (
     <>
       <PageHeader title="Machines" />
-      <Page>
-        <div className={styles.sections}>
-          <p>
-            Manage machine sign-ins and isolation here. Use Tasks to manage
-            queue runs. To pause an agent’s tool access, go to{" "}
-            <TextLink inline href="/agents">
-              Agents
-            </TextLink>
-            .
-          </p>
-          {machines.length > 0 && (
-            <section>
-              <SectionHeader
-                title="Worker and signed-in machines"
-                count={machines.length}
-                description="Open a machine to manage new work and see who's signed in."
-              />
+      <Page isWide>
+        <div className={fleet.board}>
+          <Fleet machines={workers} userId={userId} />
+          {signedIn.length > 0 && (
+            <details className={fleet.utility} open={workers.length === 0}>
+              <summary>
+                Other signed-in machines <CountBadge count={signedIn.length} />
+              </summary>
               <Card flush>
-                {machines.map((machine) => (
-                  <SignedIn
-                    key={
-                      machine.environment
-                        ? `t3:${machine.environment}`
-                        : `name:${machine.name}`
-                    }
-                    machine={machine}
-                  />
+                {signedIn.map((machine) => (
+                  <SignedIn key={machine.name} machine={machine} />
                 ))}
               </Card>
-            </section>
-          )}
-          {machines.length > 0 && (
-            <TitledCard title="What the words mean">
+              <SectionHeader title="What the words mean" />
               <dl className={styles.words}>
                 {Object.values(KIND).map(({ label, tone, means }) => (
                   <div key={label}>
@@ -71,10 +56,13 @@ export default async function Machines() {
                   </div>
                 ))}
               </dl>
-            </TitledCard>
+            </details>
           )}
-          <TitledCard title="Add a machine">
-            <div className={styles.add}>
+          <details className={fleet.utility} open={machines.length === 0}>
+            <summary>
+              <Icon name="plus" size={14} /> Add a machine
+            </summary>
+            <Card className={styles.add}>
               <p>
                 The command installs the CLI in{" "}
                 <InlineCode>~/.local/bin</InlineCode>, on Linux or a Mac with
@@ -83,11 +71,14 @@ export default async function Machines() {
                 <InlineCode>agent-tools login</InlineCode>.
               </p>
               <InstallCommand minutes={INSTALL_CODE_MINUTES} />
-            </div>
-          </TitledCard>
+            </Card>
+          </details>
           {revoked.length > 0 && (
-            <section>
-              <SectionHeader title="Revoked" count={revoked.length} />
+            <details className={fleet.utility}>
+              <summary>
+                <Icon name="history" size={14} /> Revoked{" "}
+                <CountBadge count={revoked.length} />
+              </summary>
               <Card flush>
                 {revoked.map(({ id, name, system, revokedAt }) => (
                   <ListRow
@@ -103,7 +94,7 @@ export default async function Machines() {
                   />
                 ))}
               </Card>
-            </section>
+            </details>
           )}
         </div>
       </Page>
@@ -135,40 +126,24 @@ function whoIsOn({
 
 /** A machine, by the name that its sign-ins have. Its page has each of them, with a button of its own. */
 function SignedIn({ machine }: { machine: OnMachine }) {
-  const { name, environment, system, kind, lastSeenAt, agents, places } =
-    machine;
+  const { name, system, kind, lastSeenAt, agents } = machine;
   const { label, tone } = badgeOf(kind, agents.length);
   const who = whoIsOn(machine);
   return (
     <ListRow
-      href={pageOf(name, environment ? { environment } : undefined)}
+      href={pageOf(name)}
       lead={<AppIconTile name={name} icon="laptop" size={28} />}
       title={<Name text={name} />}
-      subtitle={
-        places
-          ? places.capacity === undefined
-            ? "T3 Code"
-            : `${places.busy} of ${places.capacity} worker places busy`
-          : [who, systemName(system)].filter(Boolean).join(". ")
-      }
+      subtitle={[who, systemName(system)].filter(Boolean).join(". ")}
       trail={
-        <>
-          {who && (
-            <>
-              <span className="ls-time">
-                {lastSeenAt ? ago(lastSeenAt) : "Never used"}
-              </span>
-              <Badge tone={tone}>{label}</Badge>
-            </>
-          )}
-          {places && (
-            <Badge
-              tone={places.cordoned || !places.online ? "warning" : "info"}
-            >
-              {availability(places)}
-            </Badge>
-          )}
-        </>
+        who && (
+          <>
+            <span className="ls-time">
+              {lastSeenAt ? ago(lastSeenAt) : "Never used"}
+            </span>
+            <Badge tone={tone}>{label}</Badge>
+          </>
+        )
       }
     />
   );

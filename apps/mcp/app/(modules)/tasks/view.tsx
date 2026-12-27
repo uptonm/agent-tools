@@ -17,6 +17,7 @@ import type { ReactNode } from "react";
 import { OneOf } from "../../../design/one-of";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
+import { fleetCapacity } from "../../../machines/capacity";
 import { availability } from "../../../machines/worker-machines";
 import type {
   FinishedPlan,
@@ -227,6 +228,7 @@ function FirstLine({
   children?: ReactNode;
 }) {
   const { settings, isPaused, plans, capacityByMachine } = overview;
+  const { allCordoned } = fleetCapacity(capacityByMachine);
   const unavailable = !plans && settings.projects.length > 0;
   const [tone, icon, title] = isPaused
     ? ([
@@ -259,6 +261,11 @@ function FirstLine({
           {unavailable ? "Next unavailable" : `${next} in line`}, {checks} in
           review and checks, {merges} waiting for your merge
         </p>
+        {allCordoned && (
+          <p className={styles.warning}>
+            <strong>0 places ready</strong> · All worker machines are cordoned
+          </p>
+        )}
         {capacityByMachine.map((machine) => (
           <p key={machine.id}>
             <Name text={machine.name} /> · {machine.busy} of {machine.capacity}{" "}
