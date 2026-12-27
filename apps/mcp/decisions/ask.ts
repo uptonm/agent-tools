@@ -99,17 +99,26 @@ export function record(
     about,
     shown,
     replaces,
+    accepted,
   }: {
     kind: string;
     about: string;
     shown: Shown;
     replaces?: string | undefined;
+    accepted?: true;
   },
   save: (transaction: Transaction, id: string) => Promise<boolean>,
 ): Promise<string | undefined> {
   return recordDecision(
     userId,
-    { kind, about, title: shown.title, context: shown, replaces },
+    {
+      kind,
+      about,
+      title: shown.title,
+      context: shown,
+      replaces,
+      acceptedVersion: accepted ? shown.version : undefined,
+    },
     save,
   );
 }

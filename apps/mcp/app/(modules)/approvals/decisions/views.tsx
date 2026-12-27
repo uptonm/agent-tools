@@ -14,7 +14,9 @@ import {
   START_PLAN,
   WORKER_UPDATE,
 } from "../../../../queue/runs";
+import { SPEC_ACCEPTED, type SpecReview } from "../../../../repo-texts/review";
 import type { SuggestionDetails } from "../../../../suggestions/suggestions";
+import { SpecReviewReceipt } from "../../specs/spec-review-receipt";
 import {
   MergeDetails,
   PausedDetails,
@@ -115,6 +117,13 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
     icon: "file",
     theirs: "the new text after each plus",
     Details: Suggested,
+  }),
+  [SPEC_ACCEPTED]: view<SpecReview>({
+    group: "Specs",
+    name: "Spec change",
+    icon: "file",
+    words: { saidYes: "You accepted the change" },
+    Details: SpecReviewReceipt,
   }),
   "message-question": {
     group: "Questions",

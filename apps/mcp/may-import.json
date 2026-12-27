@@ -74,6 +74,7 @@
     "messages/kinds",
     "queue/kinds",
     "queue/runs",
+    "repo-texts/review",
     "repo-texts/specs"
   ],
   "decisions": [
@@ -193,6 +194,7 @@
     "clock/tell",
     "db/repo-texts",
     "db/repos-on",
+    "decisions/kind",
     "packages/github",
     "server",
     "suggestions",

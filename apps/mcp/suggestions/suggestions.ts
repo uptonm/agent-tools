@@ -649,6 +649,7 @@ export function suggestionsFor(home: Home) {
   }
 
   const decision = {
+    keepHistory: true,
     noWords: "reason",
     async askedByAgent(asked: Asked, agentId: string) {
       return (await listRequest(requestOf(asked, kind))).some(

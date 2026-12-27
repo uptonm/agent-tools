@@ -178,8 +178,8 @@ export async function accept(
   shelf: Shelf,
   place: string,
   blob: string | null,
-  delegated?: Parameters<typeof acceptCopy>[3],
+  review?: Parameters<typeof acceptCopy>[3],
 ): Promise<boolean> {
   const at = readPlace(place, shelf.folder);
-  return at ? acceptCopy(shelf, at, blob, delegated) : false;
+  return at ? acceptCopy(shelf, at, blob, review) : false;
 }

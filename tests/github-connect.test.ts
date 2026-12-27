@@ -326,13 +326,13 @@ test("spec addresses open in the reader and lead to a separate review", async ()
   );
   const reader = await see(changed);
   expect(reader).toContain("With more.");
-  expect(reader).not.toContain(">Accept it<");
+  expect(reader).not.toContain(">Accept change<");
   const review = `${changed}?review=1`;
   expect(reader).toContain(`href="${review}"`);
-  await browser.submit(review, ">Accept it<");
+  await browser.submit(review, ">Accept change<", { read: "yes" });
   const page = await see(changed);
   expect(page).toContain("With more.");
-  expect(page).not.toContain(">Accept it<");
+  expect(page).not.toContain(">Accept change<");
   repos.clear();
 });
 

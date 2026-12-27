@@ -7,6 +7,7 @@ import {
   isNotNull,
   isNull,
   not,
+  notExists,
   notInArray,
   or,
   type SQL,
@@ -707,22 +708,32 @@ export async function acceptCopy(
   shelf: Shelf,
   { repoId, path }: FilePlace,
   blob: string | null,
-  delegated?: {
+  review?: {
     readonly previous: string | null;
     readonly commit: string | null;
-    readonly save: SaveDelegation;
-  },
+  } & (
+    | { readonly save: SaveDelegation }
+    | { readonly transaction: Transaction }
+  ),
 ): Promise<boolean> {
   const isFile = and(
     inRepo(shelf, repoId),
     isOn(repoTexts),
     eq(repoTexts.path, path),
-    delegated &&
-      sql`${repoTexts.approvedBlob} is not distinct from ${delegated.previous}::text`,
-    delegated &&
-      sql`${repoTexts.changedIn} is not distinct from ${delegated.commit}::text`,
-    delegated &&
-      sql`${repoTexts.blob} is distinct from ${repoTexts.approvedBlob}`,
+    review &&
+      sql`${repoTexts.approvedBlob} is not distinct from ${review.previous}::text`,
+    review &&
+      sql`${repoTexts.changedIn} is not distinct from ${review.commit}::text`,
+    review && sql`${repoTexts.blob} is distinct from ${repoTexts.approvedBlob}`,
+    review &&
+      notExists(
+        db()
+          .select({ repoId: repoFolders.repoId })
+          .from(repoFolders)
+          .where(
+            and(isFolder(shelf, repoId), isNotNull(repoFolders.goneSince)),
+          ),
+      ),
   );
   const save = async (
     database: Pick<ReturnType<typeof db>, "delete" | "update">,
@@ -740,10 +751,11 @@ export async function acceptCopy(
             .returning({ path: repoTexts.path });
     return accepted.length > 0;
   };
-  if (!delegated) return save(db());
+  if (!review) return save(db());
+  if ("transaction" in review) return save(review.transaction);
   return db().transaction(async (transaction) => {
     if (!(await save(transaction))) return false;
-    await delegated.save(transaction);
+    await review.save(transaction);
     return true;
   });
 }
