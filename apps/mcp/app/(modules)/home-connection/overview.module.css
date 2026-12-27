@@ -581,6 +581,12 @@
     font: var(--text-micro);
   }
 
+  .health[data-online="false"] .hop :global(.ls-badge) {
+    height: auto;
+    min-height: 20px;
+    padding-block: var(--space-4);
+  }
+
   .device:only-child {
     grid-column: 1 / -1;
     justify-content: center;
