@@ -301,5 +301,6 @@ export async function observeDrain(drain: Drain, drains: Drains) {
     threads,
     monitors: [...monitors],
     unavailable: !inventory,
+    observedAt: new Date().toISOString(),
   });
 }

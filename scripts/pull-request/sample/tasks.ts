@@ -153,6 +153,7 @@ export async function addTasks(place: Place) {
         started_at: ago("6 minutes"),
         report: JSON.stringify({
           unavailable: false,
+          observedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
           threads: [
             {
               id: "one",

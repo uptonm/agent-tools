@@ -15,6 +15,21 @@ export function drainActivity(userId: string) {
     .limit(100);
 }
 
+export async function latestDrain(userId: string, environment: string) {
+  const [drain] = await db()
+    .select()
+    .from(machineDrains)
+    .where(
+      and(
+        eq(machineDrains.userId, userId),
+        eq(machineDrains.environment, environment),
+      ),
+    )
+    .orderBy(desc(machineDrains.startedAt))
+    .limit(1);
+  return drain;
+}
+
 export function currentDrains(userId?: string) {
   return db()
     .select()

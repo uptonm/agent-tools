@@ -21,7 +21,6 @@ import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { LONGEST_MACHINE_NAME } from "../../../../machines/cordon";
-import { availability } from "../../../../machines/worker-machines";
 import { systemName } from "../../../../server/system-name";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { AgentPlace } from "../../../agent-place";
@@ -29,16 +28,12 @@ import { ButtonWords, Name } from "../../../untrusted";
 import {
   callSeparate,
   disconnect,
-  drainWorkerMachine,
   registerWorkerMachine,
-  revoke,
   savePowerHelper,
-  setCordon,
   signOutEverything,
   signOutUnnamed,
   takeBackSeparateFor,
 } from "../actions";
-import { DrainReport } from "../drain-report";
 import { badgeOf } from "../kind-words";
 import {
   type AgentOn,
@@ -52,6 +47,9 @@ import {
   type UnnamedSignIn,
 } from "../on-machines";
 import styles from "../page.module.css";
+import detail from "./detail.module.css";
+import { RevokeSignIn } from "./revoke-sign-in";
+import { WorkerDetail } from "./worker-detail";
 
 export const metadata = { title: "Machine" };
 
@@ -121,8 +119,17 @@ export default async function Machine({
   return (
     <>
       <PageHeader title="Machine" parents={parents} />
-      <Page>
-        {machine ? (
+      <Page isWide={Boolean(machine?.places)}>
+        {machine?.places ? (
+          <div className={detail.detail}>
+            <WorkerDetail
+              machine={machine.places}
+              fleet={machines.flatMap(({ places }) => (places ? [places] : []))}
+              userId={userId}
+            />
+            <WorkerSettings machine={machine} />
+          </div>
+        ) : machine ? (
           <On machine={machine} after={isAfter(after) ? after : undefined} />
         ) : (
           // Without the name: anybody can write a link with any name in it.
@@ -148,16 +155,7 @@ function On({
   machine: OnMachine;
   after: keyof typeof AFTER | undefined;
 }) {
-  const {
-    name,
-    environment,
-    system,
-    yours,
-    homeConnection,
-    agents,
-    unnamed,
-    places,
-  } = machine;
+  const { name, system, yours, homeConnection, agents, unnamed } = machine;
   const count =
     yours.length + homeConnection.length + agents.length + unnamed.length;
   // Anybody can write a link that says "guarded". It's only said while no sign-in here counts as the owner.
@@ -169,15 +167,7 @@ function On({
         <h1 className="ls-h1">
           <Name text={name} />
         </h1>
-        <p className="ls-muted">
-          {systemName(system)}
-          {environment && (
-            <>
-              {" "}
-              · <InlineCode>{environment}</InlineCode>
-            </>
-          )}
-        </p>
+        <p className="ls-muted">{systemName(system)}</p>
       </header>
       {said && (
         <InlineAlert tone={AFTER[said].tone} title={AFTER[said].title}>
@@ -185,117 +175,6 @@ function On({
         </InlineAlert>
       )}
       {count > 0 && <Kind machine={machine} />}
-      {environment && (
-        <TitledCard title={places?.drain ? "Machine drain" : "New work"}>
-          <div className={styles.add}>
-            {places && !places.drain && (
-              <p>
-                {availability(places)}
-                {places.capacity !== undefined &&
-                  ` · ${places.busy} of ${places.capacity} worker places busy`}
-              </p>
-            )}
-            {places && !places.primary && places.canStart && (
-              <form action={registerWorkerMachine}>
-                <input type="hidden" name="environment" value={environment} />
-                <Field label="Worker capacity">
-                  <TextField
-                    name="capacity"
-                    type="number"
-                    defaultValue={String(places.capacity ?? 3)}
-                    required
-                  />
-                </Field>
-                <SubmitButton working="Saving">
-                  {places.capacity === undefined
-                    ? "Register for queue work"
-                    : "Save capacity"}
-                </SubmitButton>
-              </form>
-            )}
-            <p>
-              {machine.cordoned
-                ? "Cordoned. New work waits or goes to another machine until you uncordon this one."
-                : "Drain asks every running thread to push its work and stop. Wait for Drained before disconnecting. Uncordon when the machine is ready again."}
-            </p>
-            {places?.drain && <DrainReport drain={places.drain} live />}
-            {places?.timedOut && !places.drain && (
-              <InlineAlert tone="warning" title="Workers still hold places">
-                {places.active.join(", ")}. Check their threads before
-                disconnecting.
-              </InlineAlert>
-            )}
-            {places && !places.drain && places.waiting.length > 0 && (
-              <p>Waiting for an answer · {places.waiting.join(", ")}</p>
-            )}
-            {places && !places.drain && places.checkpointed.length > 0 && (
-              <ul>
-                {places.checkpointed.map(({ task, branch, commit }) => (
-                  <li key={task}>
-                    {task} saved its checkpoint{" "}
-                    {branch && commit && (
-                      <>
-                        <InlineCode>{branch}</InlineCode> at{" "}
-                        <InlineCode>{commit}</InlineCode>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {(!places?.draining || (places.drain && places.timedOut)) && (
-              <form action={drainWorkerMachine}>
-                <input type="hidden" name="name" value={name} />
-                <input type="hidden" name="environment" value={environment} />
-                <SubmitButton working="Requesting checkpoints">
-                  {places?.drain ? "Check progress" : "Drain machine"}
-                </SubmitButton>
-              </form>
-            )}
-            <form action={setCordon}>
-              <input type="hidden" name="name" value={name} />
-              <input type="hidden" name="environment" value={environment} />
-              <input
-                type="hidden"
-                name="cordoned"
-                value={machine.cordoned ? "no" : "yes"}
-              />
-              <SubmitButton working="Saving">
-                {machine.cordoned ? "Uncordon machine" : "Cordon machine"}
-              </SubmitButton>
-            </form>
-          </div>
-        </TitledCard>
-      )}
-      {environment && places?.powerManaged && (
-        <TitledCard title="Power helper">
-          <div className={styles.add}>
-            <form action={savePowerHelper}>
-              <input type="hidden" name="environment" value={environment} />
-              <Field
-                label="Pairing code"
-                help="The helper prints this at installation."
-              >
-                <TextField name="pairing" required />
-              </Field>
-              <SubmitButton working="Pairing">
-                {places.powerPaired
-                  ? "Replace helper sign-in"
-                  : "Pair power helper"}
-              </SubmitButton>
-            </form>
-            {places.powerPaired && (
-              <form action={savePowerHelper}>
-                <input type="hidden" name="environment" value={environment} />
-                <input type="hidden" name="pairing" value="" />
-                <SubmitButton working="Signing out">
-                  Sign out helper
-                </SubmitButton>
-              </form>
-            )}
-          </div>
-        </TitledCard>
-      )}
       {count > 0 && (
         <section>
           <SectionHeader title="Who's on it" count={count} />
@@ -333,6 +212,69 @@ function On({
       </TitledCard>
       {count > 1 && <Everything machine={machine} />}
     </div>
+  );
+}
+
+function WorkerSettings({
+  machine: { environment, places },
+}: {
+  machine: OnMachine;
+}) {
+  if (!environment || !places) return null;
+  return (
+    <>
+      {!places.primary && places.canStart && (
+        <TitledCard title="Queue capacity">
+          <div className={styles.add}>
+            <form action={registerWorkerMachine}>
+              <input type="hidden" name="environment" value={environment} />
+              <Field label="Worker capacity">
+                <TextField
+                  name="capacity"
+                  type="number"
+                  defaultValue={String(places.capacity ?? 3)}
+                  required
+                />
+              </Field>
+              <SubmitButton working="Saving">
+                {places.capacity === undefined
+                  ? "Register for queue work"
+                  : "Save capacity"}
+              </SubmitButton>
+            </form>
+          </div>
+        </TitledCard>
+      )}
+      {places.powerManaged && (
+        <TitledCard title="Power helper">
+          <div className={styles.add}>
+            <form action={savePowerHelper}>
+              <input type="hidden" name="environment" value={environment} />
+              <Field
+                label="Pairing code"
+                help="The helper prints this at installation."
+              >
+                <TextField name="pairing" required />
+              </Field>
+              <SubmitButton working="Pairing">
+                {places.powerPaired
+                  ? "Replace helper sign-in"
+                  : "Pair power helper"}
+              </SubmitButton>
+            </form>
+            {places.powerPaired && (
+              <form action={savePowerHelper}>
+                <input type="hidden" name="environment" value={environment} />
+                <input type="hidden" name="pairing" value="" />
+                <SubmitButton working="Signing out">
+                  Sign out helper
+                </SubmitButton>
+              </form>
+            )}
+          </div>
+        </TitledCard>
+      )}
+    </>
   );
 }
 
@@ -595,17 +537,11 @@ function Own({
         </span>
       }
       actions={
-        <form action={revoke}>
-          <input type="hidden" name="id" value={id} />
-          <SubmitButton
-            size="sm"
-            variant="danger"
-            working="Revoking…"
-            aria-label={`Revoke ${isHomeConnection ? "Home Connection's sign-in" : "your sign-in"} from ${dayOf(createdAt)}`}
-          >
-            Revoke
-          </SubmitButton>
-        </form>
+        <RevokeSignIn
+          id={id}
+          since={since}
+          isHomeConnection={isHomeConnection}
+        />
       }
     />
   );

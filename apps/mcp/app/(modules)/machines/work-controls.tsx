@@ -15,6 +15,7 @@ const choices = {
     "New work stops here. Running workers are asked to save their work and stop. The machine stays cordoned even if a worker gets stuck.",
   Undrain: "This machine can start new work again when it is available.",
 };
+export type WorkAction = keyof typeof choices;
 
 export function WorkControls({
   environment,
@@ -23,9 +24,9 @@ export function WorkControls({
 }: {
   environment: string;
   name: string;
-  actions: readonly (keyof typeof choices)[];
+  actions: readonly WorkAction[];
 }) {
-  const [open, setOpen] = useState<keyof typeof choices>();
+  const [open, setOpen] = useState<WorkAction>();
   const close = () => setOpen(undefined);
   if (actions.length === 0) return null;
   return (
