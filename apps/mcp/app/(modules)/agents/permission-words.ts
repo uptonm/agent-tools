@@ -14,6 +14,9 @@ export const ASK_MOST = SETTINGS.filter(({ value }) => value !== "allow");
 
 export const NO_ALLOW = "No Allow here.";
 
+export const apiGroupsPath = (id: string, service: string) =>
+  `/agents/${id}/api/${service}`;
+
 export const COLUMNS: { column: Column; label: string }[] = [
   { column: "reads", label: "Reads" },
   { column: "writes", label: "Writes" },

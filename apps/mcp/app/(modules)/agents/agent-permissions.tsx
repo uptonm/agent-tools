@@ -9,7 +9,6 @@ import { SubmitButton } from "../../../design/submit-button";
 import { accessFor, Posture } from "./access-summary";
 import { choose } from "./actions";
 import { setApiPermission } from "./api-tools/action";
-import { pathFor } from "./api-tools/model";
 import { isOff } from "./differences";
 import {
   type Controls,
@@ -20,7 +19,13 @@ import {
   PermissionRows,
 } from "./permission-rows";
 import styles from "./permission-rows.module.css";
-import { ASK_MOST, fieldOf, SETTINGS, toolMatches } from "./permission-words";
+import {
+  ASK_MOST,
+  apiGroupsPath,
+  fieldOf,
+  SETTINGS,
+  toolMatches,
+} from "./permission-words";
 
 const apiFields = (agentId: string, item: PermissionItem, tool: string) => (
   <>
@@ -207,7 +212,7 @@ export function AgentPermissions({
                 groupSettings:
                   item.apiVersion === undefined
                     ? undefined
-                    : pathFor(agentId, item.service),
+                    : apiGroupsPath(agentId, item.service),
               }}
               chosen={chosen}
               hrefToOpen={`?open=${encodeURIComponent(item.id)}`}
