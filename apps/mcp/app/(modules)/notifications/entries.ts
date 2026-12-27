@@ -26,6 +26,12 @@ export const outcomes = [
   "Any failure",
 ] as const;
 
+export const deviceOutcome = {
+  sent: "Delivered",
+  ended: "Subscription expired",
+  failed: "Push unavailable",
+} as const;
+
 export function deliveryOf({
   deliveries,
   openedAt,

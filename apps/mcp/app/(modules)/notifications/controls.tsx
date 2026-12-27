@@ -70,7 +70,7 @@ export function Health({
           </span>
           {broken.length > 0 && (
             <span className={styles.warning}>
-              <Icon name="bell-off" size={14} />
+              <Icon name="alert-triangle" size={14} />
               <span>
                 {broken.length === 1 && broken[0] ? (
                   <>

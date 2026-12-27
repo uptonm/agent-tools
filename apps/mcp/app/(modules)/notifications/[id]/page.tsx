@@ -8,10 +8,9 @@ import { pushKeys } from "../../../../notify/keys";
 import { quoted } from "../../../../notify/quoted";
 import { Name, Untrusted } from "../../../untrusted";
 import { activityTimeZone } from "../../activity/load";
-import { deliveryOf, requestOf, titleOf } from "../entries";
+import { deliveryOf, deviceOutcome, requestOf, titleOf } from "../entries";
 import { Reason, Sender } from "../log";
 import styles from "../log.module.css";
-import { deviceOutcome } from "../test-button";
 
 export const metadata = { title: "Notification" };
 
@@ -69,7 +68,7 @@ export default async function NotificationDetail({
               {outcome} · {count}
             </Badge>
             <span className={styles.soundDecision}>
-              <Icon name={sounded ? "bell" : "bell-off"} size={14} />
+              <Icon name="bell" size={14} />
               {sounded ? "Sent with sound" : "Silent"}
             </span>
           </div>
@@ -117,7 +116,7 @@ export default async function NotificationDetail({
               <Button
                 href={source}
                 variant="raised"
-                icon="arrow-up-right"
+                icon="arrow-right"
                 size="sm"
               >
                 {source === "/tasks" ? "Open Tasks" : "Read request"}

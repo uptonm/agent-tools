@@ -4,13 +4,8 @@ import { Button } from "@agent-tools/design-kit";
 import { useState, useTransition } from "react";
 import { Name } from "../../untrusted";
 import { test } from "./actions";
+import { deviceOutcome } from "./entries";
 import styles from "./log.module.css";
-
-export const deviceOutcome = {
-  sent: "Delivered",
-  ended: "Subscription expired",
-  failed: "Push unavailable",
-} as const;
 
 export function TestButton({ inline = false }: { inline?: boolean }) {
   const [result, setResult] = useState<Awaited<ReturnType<typeof test>>>();
