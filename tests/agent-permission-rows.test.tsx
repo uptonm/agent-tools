@@ -26,6 +26,9 @@ const rowsIn = (html: string) =>
   [...html.matchAll(/data-permission-tool="([^"]+)"/g)].map((row) => row[1]);
 
 function expectIndividualEditor(html: string) {
+  expect(html).not.toMatch(
+    /from the api:|more from the api|more in \d+ groups/i,
+  );
   expect(html).not.toContain("Tool results pages");
   expect(html).not.toContain("&amp;page=");
   expect(html).not.toContain("Edit group defaults");
@@ -34,13 +37,10 @@ function expectIndividualEditor(html: string) {
     /(?:Reads|Writes) default|Keep these [0-9]+ off|Turn on these [0-9]+|Reset column overrides|>Reset all<|>All (?:reads|writes)</i,
   );
   expect(html).not.toContain('name="group"');
-  expect(html).not.toMatch(
-    /from the api:|more from the api|more in \d+ groups/i,
-  );
-  expect(html).not.toContain('data-tool-group="');
-  for (const group of html.split('data-tool-category="').slice(1)) {
-    const heading = group.slice(0, group.indexOf("</h5>"));
-    expect(heading).not.toContain("aria-expanded");
+  for (const group of html.split('data-tool-group="').slice(1)) {
+    const heading = group.slice(0, group.indexOf("</h4>"));
+    expect(heading).toContain('aria-expanded="true"');
+    expect(heading).not.toContain("disabled");
     expect(heading).toContain('data-access-meter=""');
     expect(heading).toContain("aria-describedby=");
   }
@@ -83,9 +83,7 @@ test("the connector and agent show the same tools and inherited group access", a
     />,
   );
   const headings = (html: string) =>
-    [...html.matchAll(/data-tool-category="([^"]+)"/g)].map(
-      (match) => match[1],
-    );
+    [...html.matchAll(/data-tool-group="([^"]+)"/g)].map((match) => match[1]);
   expect(headings(connector)).toEqual(headings(agent));
   expect(headings(connector)).toContain(tool.fromApi.group);
   for (const html of [connector, agent]) {
@@ -98,7 +96,6 @@ test("the connector and agent show the same tools and inherited group access", a
     expect(rowsIn(html).sort()).toEqual(
       item.tools.map(({ name }) => name).sort(),
     );
-    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1);
     const inherited = html
       .split(`data-permission-tool="${tool.name}"`)[1]
       ?.split("data-permission-tool=")[0];
@@ -330,7 +327,7 @@ test("a T3 Code tool link targets its row and keeps the rest of the catalog open
   );
 });
 
-test("a search lists every matching service with only one open", () => {
+test("a search lists every matching service and opens only the first one", () => {
   const names = ["github_list_issues", "linear_list_issues"];
   const matching = items
     .map((item) => ({
@@ -349,7 +346,7 @@ test("a search lists every matching service with only one open", () => {
   expect(html).toContain('data-permission-part="github"');
   expect(html).toContain('data-permission-part="linear"');
   expect(html).toContain("2 tools</p>");
-  expect(html.match(/aria-expanded="true"/g)).toHaveLength(1);
+  expect(html.match(/<a [^>]*aria-expanded="true"/g)).toHaveLength(1);
   expect(rowsIn(html)).toHaveLength(1);
 });
 
@@ -417,7 +414,7 @@ test("the service identifies an API tool still on and a new version still off", 
   );
   expect(html).not.toContain("1 API tool still on");
   expect(html).not.toContain("1 new API tool, off");
-  // The service and its category use the same effective access
+  // The folded service and its one group use the same effective access
   // calculation as the controls, including the newer tool's default Off.
   expect(html.match(/0 Allow, 1 Ask, 1 Off/g)).toHaveLength(2);
   expect(html.match(/data-setting="ask"/g)).toHaveLength(2);
@@ -451,12 +448,13 @@ test("all-Off services and groups keep active controls and scoped accessible bar
   const off = draw(NOTHING);
   expectIndividualEditor(off);
   expect(off).toContain("0 Allow, 0 Ask, 2 Off");
-  expect(off.match(/0 Allow, 0 Ask, 1 Off/g)).toHaveLength(1);
+  expect(off.match(/0 Allow, 0 Ask, 1 Off/g)).toHaveLength(2);
   expect(off).toContain('aria-label="The 2 tools of GitHub"');
   expect(off).not.toContain("aria-disabled");
   const changed = change(NOTHING, { tool: standard.name, setting: "allow" });
   const on = draw(changed);
   expect(on).toContain("1 Allow, 0 Ask, 1 Off");
+  expect(on).toContain("1 Allow, 0 Ask, 0 Off");
   expect(on).toContain("0 Allow, 0 Ask, 1 Off");
   const filtered = draw(changed, api.name);
   expectIndividualEditor(filtered);

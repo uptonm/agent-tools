@@ -38,7 +38,7 @@ The site can show a page's title and loading state while the server gets its dat
 
 - **Reads** only look things up. Everything else is under **Writes**. Google still has separate settings for Gmail, Calendar and Drive.
 - **At sign-in and in presets**, the two columns set defaults. An individual setting takes precedence until you reset it. A new handmade tool follows its column unless it explicitly starts Off. [API tools](all-api-tools.md#off-until-you-turn-one-on) have their own defaults.
-- **After sign-in**, open the service under Agents or the agent under Connectors. Both show the same effective settings. Choose Off, Ask or Allow on one tool to save immediately. **Reset** restores its inherited setting. Neither editor changes a whole column or group in one press.
+- **After sign-in**, open the service under Agents or the agent under Connectors. Both show the same effective settings. On an agent’s page, opening one service closes the previous one, including during search. Choose Off, Ask or Allow on one tool to save immediately. **Reset** restores its inherited setting. Neither editor changes a whole column or group in one press.
 - **Effective access** counts tools on Allow, Ask and Off. Smaller bars give the same breakdown for each service and category. An all-Off section opens like any other. Search reveals matching tools across the catalog, including tools that are off.
 
 ### An agent's own profile and access

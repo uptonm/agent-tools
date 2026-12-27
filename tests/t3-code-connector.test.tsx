@@ -560,6 +560,7 @@ test("the connector explains how its tools can be used", async () => {
   expect(after).toMatch(
     /\|New example agent\|at\|https:\/\/agent\.example\|0 Allow, 0 Ask, [1-9]\d* Off\|/,
   );
+  expect(after).toContain("|Standard tools|0 Allow, 0 Ask, 1 Off|");
   expect(after).toContain(
     "|Read cached usage limits|Shows remaining quota|Starts off|",
   );

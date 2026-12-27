@@ -199,19 +199,36 @@
   gap: var(--space-16) var(--space-24);
 }
 
-.category {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
+.tools :where(section[data-tool-group]) > h4 {
   margin: 0;
-  padding-block: var(--space-8);
-  border-top: var(--hairline) solid var(--border-panel);
-  color: var(--text-muted);
-  font: var(--text-caption);
-  font-weight: 500;
+}
+
+.groupLabel {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
+.toolGroup {
+  display: flex;
+  width: 100%;
+  min-height: var(--touch);
+  align-items: center;
+  gap: var(--space-8);
+  border-top: var(--hairline) solid var(--border-panel);
+  padding-block: var(--space-8);
+  font: var(--text-ui);
+  font-weight: 500;
+  text-align: left;
+}
+
+.toolGroup > :global(svg) {
+  flex: none;
+}
+.toolGroup:enabled:hover .groupLabel {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .tool code {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -414,7 +431,8 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.rosterLine:has(> .arrow:focus-visible) {
+.rosterLine:has(> .arrow:focus-visible),
+.toolGroup:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--space-2));
 }
@@ -426,6 +444,9 @@
 }
 .editor .bar {
   min-height: var(--space-32);
+}
+.editor .toolGroup {
+  padding-inline-start: var(--space-12);
 }
 .editor .columns {
   padding-inline-start: var(--space-24);

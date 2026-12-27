@@ -11,7 +11,6 @@ import type {
   Setting,
 } from "@agent-tools/internal";
 import {
-  Fragment,
   type ReactNode,
   useDeferredValue,
   useId,
@@ -285,7 +284,7 @@ export function PermissionRow({
           <ServiceTile
             service={service}
             icon={icon}
-            part={roster ? id : undefined}
+            part={roster?.hasGlobalSearch ? id : undefined}
             size={24}
           />
         )}
@@ -486,14 +485,92 @@ function Tools({
       {found.length === 0 && (
         <p className={styles.nothing}>No tool of {label} is called that.</p>
       )}
-      <ToolColumns
-        {...{ item, controls, permissions, chosen }}
-        tools={found}
-        saved={Boolean(roster)}
-        searching={words.length > 0}
-      />
+      {roster && item.apiVersion !== undefined ? (
+        <ToolGroups
+          {...{ item, controls, permissions, chosen }}
+          tools={found}
+          searching={Boolean(roster.results || words.length)}
+        />
+      ) : (
+        <ToolColumns
+          {...{ item, controls, permissions, chosen }}
+          tools={found}
+          saved={Boolean(roster)}
+          searching={words.length > 0}
+        />
+      )}
     </div>
   );
+}
+
+interface ToolSection {
+  item: PermissionItem;
+  tools: readonly ToolItem[];
+  controls: Controls;
+  permissions: Permissions;
+  chosen?: string | undefined;
+  searching: boolean;
+}
+
+/** API categories are headings, never an extra step to reach a tool. */
+function ToolGroups(section: ToolSection) {
+  const { tools } = section;
+  const groupId = useId();
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const [filtered, setFiltered] = useState<{
+    results: string;
+    folded: Set<string>;
+  }>();
+  // A fresh search reveals its hits. Manual folds apply only to those
+  // results, leaving the user's unfiltered choices intact.
+  const results = section.searching
+    ? tools.map(({ name }) => name).join(" ")
+    : "";
+  const closed = section.searching
+    ? filtered?.results === results
+      ? filtered.folded
+      : new Set<string>()
+    : folded;
+  const grouped = Map.groupBy(tools, (tool) => tool.fromApi?.group);
+  return [...grouped].map(([group, members]) => {
+    const first = members[0];
+    if (!first) return null;
+    const id = group ?? "standard";
+    const open = !closed.has(id);
+    const descriptionId = `${groupId}-${id}`;
+    return (
+      <section key={id} data-tool-group={id}>
+        <h4>
+          <button
+            type="button"
+            className={`ls-reset ${styles.toolGroup}`}
+            aria-expanded={open}
+            aria-describedby={descriptionId}
+            onClick={() => {
+              const next = new Set(closed);
+              if (!next.delete(id)) next.add(id);
+              if (section.searching) setFiltered({ results, folded: next });
+              else setFolded(next);
+            }}
+          >
+            <Icon name={open ? "chevron-down" : "chevron-right"} size={14} />
+            <span className={styles.groupLabel}>
+              {group
+                ? (first.groupLabel ?? group).split(": ")[0]
+                : "Standard tools"}
+            </span>
+            <AccessMeter
+              descriptionId={descriptionId}
+              item={section.item}
+              tools={members}
+              permissions={section.permissions}
+            />
+          </button>
+        </h4>
+        {open && <ToolColumns {...section} tools={members} saved />}
+      </section>
+    );
+  });
 }
 
 function ToolColumns({
@@ -504,17 +581,8 @@ function ToolColumns({
   chosen,
   saved,
   searching,
-}: {
-  item: PermissionItem;
-  tools: readonly ToolItem[];
-  controls: Controls;
-  permissions: Permissions;
-  chosen?: string | undefined;
-  saved: boolean;
-  searching: boolean;
-}) {
+}: ToolSection & { saved: boolean }) {
   const isPhone = useIsPhone();
-  const categoryId = useId();
   return (
     <div className={styles.columns}>
       {COLUMNS.map(({ column, label }) => {
@@ -535,45 +603,17 @@ function ToolColumns({
             column={column}
             isFolded={fold}
           >
-            {[
-              ...Map.groupBy(members, (tool) =>
-                saved ? tool.fromApi?.group : undefined,
-              ),
-            ].map(([group, categoryTools]) => {
-              const descriptionId = `${categoryId}-${column}-${group}`;
-              return (
-                <Fragment key={group ?? "standard"}>
-                  {group && (
-                    <h5
-                      className={styles.category}
-                      data-tool-category={group}
-                      aria-describedby={descriptionId}
-                    >
-                      <span>
-                        {categoryTools[0]?.groupLabel?.split(": ")[0] ?? group}
-                      </span>
-                      <AccessMeter
-                        descriptionId={descriptionId}
-                        item={item}
-                        tools={categoryTools}
-                        permissions={permissions}
-                      />
-                    </h5>
-                  )}
-                  {categoryTools.map((tool) => (
-                    <ToolRow
-                      key={tool.name}
-                      {...{ tool, controls }}
-                      setting={settingOf(permissions, item.id, column, tool)}
-                      isCustom={isCustomTool(tool, permissions)}
-                      isPending={isPendingApiTool(tool, permissions)}
-                      isChosen={tool.name === chosen}
-                      showName={saved}
-                    />
-                  ))}
-                </Fragment>
-              );
-            })}
+            {members.map((tool) => (
+              <ToolRow
+                key={tool.name}
+                {...{ tool, controls }}
+                setting={settingOf(permissions, item.id, column, tool)}
+                isCustom={isCustomTool(tool, permissions)}
+                isPending={isPendingApiTool(tool, permissions)}
+                isChosen={tool.name === chosen}
+                showName={saved}
+              />
+            ))}
           </ToolsOfColumn>
         );
       })}
