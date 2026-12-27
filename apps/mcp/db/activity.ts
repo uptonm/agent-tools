@@ -110,6 +110,8 @@ export interface Wanted {
   via?: Via | undefined;
   /** Connectors whose recorded calls can appear in the result. */
   connectors?: readonly string[] | undefined;
+  /** Leave out approval requests and confirmation previews. */
+  callsOnly?: boolean | undefined;
   /** Only those of other tools, and none that only heard what would change. For finding changes among many reads. */
   notOf?: readonly string[] | undefined;
   id?: string | undefined;
@@ -126,6 +128,7 @@ export function listCalls(
   {
     via,
     connectors,
+    callsOnly,
     notOf,
     id,
     agentId,
@@ -195,6 +198,7 @@ export function listCalls(
                 ),
               )
             : sql`false`),
+        callsOnly ? wasCalled : undefined,
         notOf?.length ? notInArray(activity.tool, [...notOf]) : undefined,
         notOf &&
           or(
@@ -244,7 +248,15 @@ export async function listLastCalls(
   return rows.flatMap(({ tool, lastAt }) => (lastAt ? [{ tool, lastAt }] : []));
 }
 
-/** Calls made since the start of the day in UTC, by tool. Previews and approval requests are outside this count. */
+const wasCalled = or(
+  isNull(activity.errorCode),
+  notInArray(activity.errorCode, [
+    "approval_required",
+    "confirmation_required",
+  ]),
+);
+
+/** Calls made since the start of the day in UTC, by tool. */
 export async function countCallsToday(userId: string) {
   const midnight = new Date();
   midnight.setUTCHours(0, 0, 0, 0);
@@ -255,13 +267,7 @@ export async function countCallsToday(userId: string) {
       and(
         eq(activity.userId, userId),
         gte(activity.createdAt, midnight),
-        or(
-          isNull(activity.errorCode),
-          notInArray(activity.errorCode, [
-            "approval_required",
-            "confirmation_required",
-          ]),
-        ),
+        wasCalled,
       ),
     )
     .groupBy(activity.tool);

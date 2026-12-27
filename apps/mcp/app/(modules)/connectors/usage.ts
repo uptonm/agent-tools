@@ -29,7 +29,7 @@ export const readUsage = cache(async (userId: string) => {
     }));
   const counts = new Map<string, number>();
   for (const { tool, calls } of today) counts.set(tool, calls);
-  return async (connector: Connector) => {
+  return cache(async (connector: Connector) => {
     const api = await loadApi(connector)?.catch(() => undefined);
     const whoCanUse = (tools: readonly Tool[], toolbox: Connector) =>
       callers.filter(({ access }) =>
@@ -80,7 +80,7 @@ export const readUsage = cache(async (userId: string) => {
         });
       },
     };
-  };
+  });
 });
 
 export type Usage = Awaited<ReturnType<Awaited<ReturnType<typeof readUsage>>>>;

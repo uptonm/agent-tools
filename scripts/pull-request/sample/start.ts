@@ -337,6 +337,10 @@ export async function startSample(repo: string) {
       );
       github.permissions = { ...PERMISSIONS, actions: "read" };
       await database.query(
+        "update agents set returns_to = case when id = $1 then 'https://grok.com/' else 'https://claude.ai/' end where id in ($1, $2)",
+        [CODER, ASSISTANT],
+      );
+      await database.query(
         "insert into agent_tools (agent_id, tool, setting, since) values ($1, 'github_api_repos_list_deployments', 'allow', 1)",
         [CODER],
       );

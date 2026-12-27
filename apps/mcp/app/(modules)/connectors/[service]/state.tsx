@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { hasServerApp } from "../../../../connect/saved";
 import { SubmitButton } from "../../../../design/submit-button";
 import { connect } from "../actions";
+import { notGrantedIn } from "../answer";
 import { CheckState } from "../check-state";
 import { pathOf } from "../draft";
 import { HomeProblem } from "../home";
@@ -42,6 +43,7 @@ export async function Problem({
   // Without its app on this server, only an old key works, and nothing can be connected.
   const connection = hasServerApp(connector) ? connector.connection : undefined;
   if (missing.length > 0) {
+    const summary = result.ok && notGrantedIn(result.output);
     return (
       <div id="permissions">
         <InlineAlert
@@ -62,15 +64,21 @@ export async function Problem({
             )
           }
         >
-          <p>Missing permissions</p>
-          <ul>
-            {missing.map(({ label, level }) => (
-              <li key={label}>
-                {label}
-                {level && ` · ${level}`}
-              </li>
-            ))}
-          </ul>
+          {summary ? (
+            <p>{summary}</p>
+          ) : (
+            <>
+              <p>Missing permissions</p>
+              <ul>
+                {missing.map(({ label, level }) => (
+                  <li key={label}>
+                    {label}
+                    {level && ` · ${level}`}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </InlineAlert>
       </div>
     );

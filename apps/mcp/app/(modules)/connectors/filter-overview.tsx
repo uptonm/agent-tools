@@ -59,7 +59,7 @@ export function FilterOverview({
       {incidents.length > 0 && (
         <section aria-labelledby="needs-you">
           <header className={styles.attentionHeading}>
-            <h1 id="needs-you">Needs you</h1>
+            <h2 id="needs-you">Needs you</h2>
             {count(incidents.length, "issue")}
           </header>
           <div className={styles.incidents}>
@@ -79,7 +79,7 @@ export function FilterOverview({
             onChange={setQuery}
             kbd="/"
           />
-          <label className="sr-only" htmlFor="connector-search">
+          <label className="ls-sr" htmlFor="connector-search">
             Search connectors
           </label>
         </search>

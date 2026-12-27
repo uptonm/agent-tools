@@ -56,7 +56,7 @@ export function ConnectorRow({ row }: { row: Listed }) {
         <span> calls today</span>
       </div>
       <div className={styles.last}>
-        <span className="sr-only">Last success </span>
+        <span className="ls-sr">Last success </span>
         {usage.lastUsedAt ? (
           <time dateTime={usage.lastUsedAt.toISOString()}>
             {timeText(usage.lastUsedAt)}

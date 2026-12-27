@@ -35,7 +35,7 @@
   padding: 0 0 var(--space-8);
 }
 
-.attentionHeading h1 {
+.attentionHeading h2 {
   color: var(--text-strong);
   font: var(--text-title);
 }
@@ -191,12 +191,17 @@
   gap: 3px;
 }
 
-.track span {
+.track a {
   flex: 1;
   min-width: 0;
   height: var(--space-4);
   background: var(--segment);
   border-radius: 1px;
+}
+
+.track a:where(:hover) {
+  outline: var(--hairline) solid var(--border-strong);
+  outline-offset: 2px;
 }
 
 .health [data-state="reauthorize"],
@@ -286,7 +291,8 @@
 }
 
 .calls > span {
-  display: none;
+  position: absolute;
+  clip-path: inset(50%);
 }
 
 .coverage,
@@ -431,7 +437,8 @@
   }
 
   .calls > span {
-    display: inline;
+    position: static;
+    clip-path: none;
   }
 
   .last {

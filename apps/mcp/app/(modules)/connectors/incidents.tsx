@@ -11,7 +11,13 @@ import type { Listed } from "./health-strip";
 import { AgentMarks } from "./marks";
 import { Coverage, StateBadge } from "./signals";
 
-export function RepairIncident({ row }: { row: Listed }) {
+export function RepairIncident({
+  row,
+  lastBlocked,
+}: {
+  row: Listed;
+  lastBlocked?: Date | undefined;
+}) {
   const { connector, result, missing, permissions, usage } = row;
   const { service, label } = connector;
   const href = pathOf(service);
@@ -63,6 +69,11 @@ export function RepairIncident({ row }: { row: Listed }) {
           >
             {needsGrant ? "Reauthorize" : "View connector"}
           </Button>
+          {lastBlocked && (
+            <time dateTime={lastBlocked.toISOString()}>
+              Last blocked call · {agoAfter(lastBlocked)}
+            </time>
+          )}
         </footer>
       </Card>
     </div>

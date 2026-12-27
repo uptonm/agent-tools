@@ -97,6 +97,32 @@ test("Connect finds an App that's installed already, and Disconnect only forgets
   );
 });
 
+test("Connectors puts missing write grants first and takes the owner to reauthorize", async () => {
+  const browser = createBrowser();
+  const { app } = await clients.setUpGithub(browser);
+  app.permissions = { ...PERMISSIONS, actions: "read" };
+
+  const overview = await see("/connectors", browser);
+  expect(overview).toContain("Needs you");
+  expect(overview).toContain("Needs reauthorization");
+  expect(overview).toContain("Actions · read and write");
+  expect(overview).toContain("3 tools blocked");
+  expect(overview).toContain('href="/connectors/github#permissions"');
+  expect(overview).not.toContain('id="working-connectors"');
+
+  const detail = await see(PAGE, browser);
+  expect(detail).toContain('id="permissions"');
+  expect(detail).toContain(
+    `href="https://github.com/settings/installations/${app.id * 10}"`,
+  );
+  expect(stateOn(detail)).not.toBe("Working");
+
+  app.permissions = PERMISSIONS;
+  const restored = await see("/connectors", browser);
+  expect(restored).toContain('id="working-connectors"');
+  expect(restored).not.toContain("Needs reauthorization");
+});
+
 test("without a Setup URL, the page picks up the installation when the user comes back", async () => {
   const { app, pem, appId } = registerApp();
   const browser = createBrowser();

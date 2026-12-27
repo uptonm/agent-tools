@@ -29,6 +29,7 @@ export async function Connected({
     readUsage(userId),
     listCalls(userId, {
       connectors: entries.map(({ connector }) => prefixOf(connector)),
+      callsOnly: true,
     }),
   ]);
   const answers = await Promise.all(
@@ -95,7 +96,18 @@ export async function Connected({
     repairs.map((row) => ({
       id: row.connector.service,
       words: `${searchable(row)} ${row.missing.map(({ label }) => label).join(" ")} needs reauthorization`,
-      content: <RepairIncident row={row} />,
+      content: (
+        <RepairIncident
+          row={row}
+          lastBlocked={
+            recent.find(
+              ({ tool, errorCode }) =>
+                (errorCode === "missing_key" || errorCode === "unauthorized") &&
+                row.missing.some(({ tools }) => tools.includes(tool)),
+            )?.createdAt
+          }
+        />
+      ),
     }));
   if (waiting.length > 0) {
     attention.push({

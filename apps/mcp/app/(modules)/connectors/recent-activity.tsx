@@ -49,23 +49,15 @@ export function RecentActivity({
                   ? "Home Connection offline"
                   : needsGrant
                     ? `${missing.map(({ label }) => label).join(", ")} permission missing`
-                    : code === "approval_required"
-                      ? "Approval requested"
-                      : code === "confirmation_required"
-                        ? "Confirmation requested"
-                        : code === "unfinished"
-                          ? "In progress or interrupted"
-                          : "Failed";
+                    : code === "unfinished"
+                      ? "In progress or interrupted"
+                      : "Failed";
               const tone =
                 code === "home_box_offline"
                   ? "warning"
-                  : [
-                        null,
-                        "approval_required",
-                        "confirmation_required",
-                      ].includes(code)
-                    ? undefined
-                    : "danger";
+                  : code
+                    ? "danger"
+                    : undefined;
               return (
                 <li key={call.id} data-tone={tone}>
                   <TextLink href={`/activity/${call.id}`}>

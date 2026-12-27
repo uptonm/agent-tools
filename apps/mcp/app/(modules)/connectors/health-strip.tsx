@@ -7,6 +7,7 @@ import type {
 import type { HomeBoxState } from "../../../home-box/state";
 import { agoAfter } from "../../../server/time";
 import styles from "./connected.module.css";
+import { pathOf } from "./draft";
 import type { Usage } from "./usage";
 
 export type State = "working" | "reauthorize" | "waiting" | "problem";
@@ -68,22 +69,24 @@ export function HealthStrip({
           Checked {agoAfter(checkedAt)}
         </time>
       </div>
-      <div className={styles.track} aria-hidden="true">
+      <nav className={styles.track} aria-label="Connector status by service">
         {all.map(({ connector, state }) => (
-          <span
+          <a
             key={connector.service}
             data-state={state}
+            href={
+              state === "waiting"
+                ? "/home-connection"
+                : pathOf(connector.service)
+            }
             title={`${connector.label} · ${labels[state]}`}
-          />
+          >
+            <span className="ls-sr">
+              {connector.label} · {labels[state]}
+            </span>
+          </a>
         ))}
-      </div>
-      <ul className="sr-only">
-        {all.map(({ connector, state }) => (
-          <li key={connector.service}>
-            {connector.label} · {labels[state]}
-          </li>
-        ))}
-      </ul>
+      </nav>
     </section>
   );
 }
