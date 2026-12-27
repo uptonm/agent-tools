@@ -23,6 +23,7 @@ import {
   START_PLAN,
   WORKER_UPDATE,
 } from "./queue/runs";
+import { SPEC_ACCEPTED } from "./repo-texts/review";
 import { specs } from "./repo-texts/specs";
 
 /**
@@ -34,6 +35,7 @@ import { specs } from "./repo-texts/specs";
  */
 export const decisionKinds: Readonly<Record<string, DecisionKind>> = {
   specs: specs.decision,
+  [SPEC_ACCEPTED]: { show: async () => undefined },
   [START_PLAN]: startPlan as DecisionKind,
   [QUESTION]: questionKind,
   [TASK]: taskKind,

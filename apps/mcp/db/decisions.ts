@@ -189,12 +189,14 @@ export async function recordDecision(
     title,
     context,
     replaces,
+    acceptedVersion,
   }: {
     kind: string;
     about: string;
     title: string;
     context: unknown;
     replaces?: string | undefined;
+    acceptedVersion?: string | undefined;
   },
   save: (transaction: Transaction, id: string) => Promise<boolean>,
 ): Promise<string | undefined> {
@@ -222,7 +224,18 @@ export async function recordDecision(
       if (!(await save(transaction, row.id))) return undefined;
       const update = {
         kind,
-        status: "recorded" as const,
+        status:
+          acceptedVersion === undefined
+            ? ("recorded" as const)
+            : ("done" as const),
+        ...(acceptedVersion !== undefined && {
+          answer: "yes" as const,
+          encryptedVersion: seal(
+            key(),
+            labelOf(row, "version"),
+            acceptedVersion,
+          ),
+        }),
         encryptedTitle: seal(key(), labelOf(row, "title"), title),
         encryptedContext: seal(
           key(),

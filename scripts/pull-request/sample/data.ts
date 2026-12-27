@@ -1278,7 +1278,7 @@ async function copySpecs({ database, clients, stack, unfit }: Place) {
   await database.query("update repo_texts set approved_blob = blob");
   push(true);
   await switchOn(...added.values());
-  await look("now() + interval '1 year'");
+  await look("now()");
   await database.query(
     "update repo_folders set read_at = now() - interval '2 days' where folder = 'docs/specs' and name = 'example/garden'",
   );

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
+import { SPECS } from "../../../../db/repo-texts";
 import {
   answer,
   drop,
@@ -12,7 +13,9 @@ import {
   type Said,
   tryAgain,
 } from "../../../../decisions/decide";
+import { findKind } from "../../../../decisions/look";
 import { attempt } from "../../../../server/attempt";
+import { nextSpecReview } from "../../specs/review-queue";
 import { nextApproval } from "../next";
 import type { NotSaved } from "./outcome";
 
@@ -34,7 +37,13 @@ async function press(
   }, "An answer to a decision");
   // The frame counts what waits, and otherwise stays as it is.
   revalidatePath("/", "layout");
-  if (advances && saved) redirect(await nextApproval(userId, id));
+  if (advances && saved) {
+    redirect(
+      (await findKind(userId, id)) === SPECS.kind
+        ? await nextSpecReview(userId, id)
+        : await nextApproval(userId, id),
+    );
+  }
   redirect(`/approvals/${id}${notSaved ? `?notSaved=${notSaved}` : ""}`);
 }
 
@@ -48,7 +57,15 @@ const say = (userId: string, form: FormData, said: Said) =>
   press(
     userId,
     form,
-    (userId, id) => answer(userId, id, textIn(form, "seen"), said),
+    async (userId, id) => {
+      if (
+        said.answer !== "no" &&
+        textIn(form, "read") !== "yes" &&
+        (await findKind(userId, id)) === SPECS.kind
+      )
+        return "changed";
+      return answer(userId, id, textIn(form, "seen"), said);
+    },
     true,
   );
 

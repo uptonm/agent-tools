@@ -1,6 +1,7 @@
 import { Avatar, Badge, InlineAlert, TextLink } from "@agent-tools/design-kit";
 import { type ReactNode, useId } from "react";
 import type { DelegatedAnswer } from "../../../../db/approval-answers";
+import { SPECS } from "../../../../db/repo-texts";
 import { linkToGitHub } from "../../../../decisions/ending";
 import { type Choice, LONGEST_SENTENCE } from "../../../../decisions/kind";
 import type { LookedUp } from "../../../../decisions/look";
@@ -14,6 +15,7 @@ import { START_PLAN } from "../../../../queue/runs";
 import { ago } from "../../../../server/time";
 import { AgentPlace } from "../../../agent-place";
 import { ButtonWords, isFolded, Name, Untrusted } from "../../../untrusted";
+import { ReadDiff } from "../../specs/read-diff";
 import { NextRequest } from "../brief";
 import { Decision as Deciding } from "../decision";
 import { Delegation } from "../delegation";
@@ -63,6 +65,7 @@ export function OneDecision({
   const titleId = useId();
   const formId = useId();
   const { id, kind, title, shown, createdAt } = decision;
+  const reviewingSpec = kind === SPECS.kind && decision.status === "waiting";
   const { line, words, choices, details } = shown ?? {};
   const from = shown?.from ?? asker;
   const plan =
@@ -157,6 +160,12 @@ export function OneDecision({
             </div>
           )}
           <WhoseWords decision={decision} />
+          {reviewingSpec && (
+            <p className="ls-help">
+              <strong>Risk</strong> Accepting starts saving this change to
+              GitHub. Agents can build by it once it is in the spec.
+            </p>
+          )}
         </Stack>
         {decision.status === "recorded" && (
           <div className={styles.updateFooter}>
@@ -166,15 +175,23 @@ export function OneDecision({
         )}
         {canPress && (
           <Deciding
-            key={id}
+            key={reviewingSpec ? decision.seen : id}
             title={
               replying
                 ? "Your answer"
                 : planChoice
                   ? "Approve this request?"
-                  : undefined
+                  : reviewingSpec
+                    ? "Your decision"
+                    : undefined
             }
           >
+            {reviewingSpec && (
+              <p>
+                <strong>Recommendation</strong> Accept if the diff matches how
+                the system should work.
+              </p>
+            )}
             {isOutOfSight && (
               <InlineAlert tone="warning">
                 Not shown in full above: {heading.toLowerCase()}. Open it before
@@ -418,6 +435,7 @@ function Buttons({
   const { onlyTells } = viewOf(kind);
   const choices = shown?.choices ?? [];
   const main = onlyTells ? {} : ({ variant: "primary" } as const);
+  const checksDiff = kind === SPECS.kind;
   const own = <input type="hidden" name="id" value={id} />;
   const both = (
     <>
@@ -442,9 +460,13 @@ function Buttons({
       {can.yes && (
         <form action={sayYes}>
           {both}
-          <SubmitButton size="lg" {...main} working="Saving…">
-            {words.yes}
-          </SubmitButton>
+          {checksDiff ? (
+            <ReadDiff />
+          ) : (
+            <SubmitButton size="lg" {...main} working="Saving…">
+              {words.yes}
+            </SubmitButton>
+          )}
         </form>
       )}
       {can.choose &&
@@ -462,9 +484,13 @@ function Buttons({
       {can.choose && !onlyTells && (
         <form action={choose} id={formId}>
           {both}
-          <SubmitButton size="lg" variant="primary" working="Saving…">
-            {words.choose}
-          </SubmitButton>
+          {checksDiff ? (
+            <ReadDiff label="Accept selected change" />
+          ) : (
+            <SubmitButton size="lg" variant="primary" working="Saving…">
+              {words.choose}
+            </SubmitButton>
+          )}
         </form>
       )}
       {can.drop && (
