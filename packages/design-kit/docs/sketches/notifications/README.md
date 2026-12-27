@@ -11,7 +11,7 @@
 | Empty log               | [Desktop](empty-desktop.png)         | [Phone](empty-phone.png)   |
 | Loading                 | [Desktop](loading-desktop.png)       | [Phone](loading-phone.png) |
 
-From the repository root, run `bun packages/design-kit/docs/sketches/notifications/serve.ts` and open http://127.0.0.1:4358/.
+From the repository root, run `bun docs/sketches/notifications/serve.ts` and open http://127.0.0.1:4358/.
 
 The log contains 23 fictional events over three days, including two partial deliveries and one complete failure. Filter by reason or outcome, or search by title, reason, or sender. Select an entry to see its sample message, device trace, sound decision, and source request. Titles wrap when the row needs more room.
 

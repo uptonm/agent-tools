@@ -1,19 +1,26 @@
 import { join } from "node:path";
 
-const kit = join(import.meta.dir, "../../../built");
-const app = join(import.meta.dir, "../../../../../apps/mcp");
+const designKit = join(import.meta.dir, "../../../packages/design-kit");
+const kit = join(designKit, "built");
+const sketch = join(designKit, "docs/sketches/notifications");
+const app = join(import.meta.dir, "../../../apps/mcp");
 const files: Record<string, string> = {
   "/kit.css": join(kit, "kit.css"),
   "/base.css": join(app, "design/base.css"),
   "/mark.svg": join(app, "public/mark.svg"),
-  "/sketch.css": join(import.meta.dir, "sketch.css"),
-  "/providers/muse.png": join(import.meta.dir, "providers/muse.png"),
-  "/providers/claudeAgent.svg": join(
-    import.meta.dir,
-    "providers/claudeAgent.svg",
-  ),
-  "/providers/codex.png": join(import.meta.dir, "providers/codex.png"),
+  "/sketch.css": join(sketch, "sketch.css"),
+  "/providers/muse.png": join(sketch, "providers/muse.png"),
+  "/providers/claudeAgent.svg": join(sketch, "providers/claudeAgent.svg"),
+  "/providers/codex.png": join(sketch, "providers/codex.png"),
 };
+
+const build = await Bun.build({
+  entrypoints: [join(import.meta.dir, "entry.jsx")],
+  target: "browser",
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+const bundle = build.outputs[0];
+if (!bundle) throw new Error("The Notifications sketch did not build.");
 
 const html = `<!doctype html>
 <html lang="en" data-theme="dark">
@@ -34,15 +41,10 @@ const html = `<!doctype html>
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: Number(Bun.argv[2] ?? 4358),
-  async fetch(request) {
+  fetch(request) {
     const { pathname } = new URL(request.url);
     if (pathname === "/sketch.js") {
-      const build = await Bun.build({
-        entrypoints: [join(import.meta.dir, "main.jsx")],
-        target: "browser",
-        define: { "process.env.NODE_ENV": '"production"' },
-      });
-      return new Response(build.outputs[0], {
+      return new Response(bundle, {
         headers: { "content-type": "text/javascript" },
       });
     }

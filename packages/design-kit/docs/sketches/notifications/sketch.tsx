@@ -17,7 +17,6 @@ import {
   Switch,
 } from "@agent-tools/design-kit";
 import { useState } from "react";
-import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
 import {
   type Event,
   events,
@@ -713,7 +712,15 @@ function EventDetail({
   );
 }
 
-export function Notifications() {
+type Module = { path: string; label: string; icon: string };
+
+export function Notifications({
+  sections,
+  tabs,
+}: {
+  sections: readonly { title?: string; modules: readonly Module[] }[];
+  tabs: readonly Module[];
+}) {
   const [, route, id] = location.pathname.split("/");
   const event = events.find((item) => item.id === id);
   const [settings, setSettings] = useState<"devices" | "test" | "repair">();
@@ -737,7 +744,7 @@ export function Notifications() {
                 <Icon name="chevron-down" size={12} color="text-muted" />
               </button>
             }
-            sections={SECTIONS.map(({ title, modules }) => ({
+            sections={sections.map(({ title, modules }) => ({
               title,
               items: modules.map(({ path, label, icon }) => ({
                 id: path,
@@ -807,7 +814,7 @@ export function Notifications() {
         <BottomTabBar
           active="more"
           items={[
-            ...TABS.map(({ path, icon, label }) => ({
+            ...tabs.map(({ path, icon, label }) => ({
               id: path,
               icon,
               label,
