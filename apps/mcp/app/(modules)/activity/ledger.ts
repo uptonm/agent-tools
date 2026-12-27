@@ -1,3 +1,8 @@
+import {
+  nameOf,
+  parseItemRef,
+  parseRepo,
+} from "../../../../../packages/github/refs";
 import { type FoundTool, findShownTool } from "../../../calls/run-tool";
 import type { listCalls } from "../../../db/activity";
 import type { DelegatedAnswer } from "../../../db/approval-answers";
@@ -75,6 +80,23 @@ export function recordedInputs(call: Call): [string, unknown][] {
   )
     return call.input === null ? [] : [["input", call.input]];
   return Object.entries(call.input).filter(([name]) => name !== "confirm");
+}
+
+export function pullRequestOf(call: Call) {
+  const { pr, repo } = Object(call.input);
+  if (
+    !call.tool.startsWith("github_") ||
+    (typeof pr !== "string" && typeof pr !== "number")
+  )
+    return;
+  try {
+    const ref = parseItemRef(String(pr), "pull", () =>
+      parseRepo(typeof repo === "string" ? repo : ""),
+    );
+    return { repo: nameOf(ref.repo), number: ref.number };
+  } catch {
+    // The log can contain a refused call or a call using a default repo.
+  }
 }
 
 function referenceOf(call: Call) {
@@ -277,8 +299,10 @@ export function matchesView(entry: Entry, view: View | undefined) {
 
 export function searchEntries(entries: Entry[], q = "") {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return entries;
   return entries.filter((entry) => {
     const { call, operation } = entry;
+    const pull = pullRequestOf(call);
     const text = [
       entry.actorName,
       entry.connectorName,
@@ -286,6 +310,7 @@ export function searchEntries(entries: Entry[], q = "") {
       entry.target,
       call.tool,
       call.model,
+      pull?.repo,
       operation.verb,
       operation.past,
       operation.what,
@@ -293,7 +318,11 @@ export function searchEntries(entries: Entry[], q = "") {
     ]
       .join(" ")
       .toLowerCase();
-    return words.every((word) => text.includes(word));
+    return words.every((word) =>
+      /^#\d+$/.test(word)
+        ? pull !== undefined && word === `#${pull.number}`
+        : text.includes(word),
+    );
   });
 }
 

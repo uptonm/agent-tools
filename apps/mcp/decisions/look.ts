@@ -276,6 +276,37 @@ export async function listOver(userId: string): Promise<Decision[]> {
   return over.filter((each) => !each.isUnreadable);
 }
 
+/** Recorded updates can be read without looking up or changing an open decision. */
+export async function listRecorded(
+  userId: string,
+  kinds: string[],
+  most: number,
+) {
+  const rows = await listDecisions(
+    userId,
+    kinds,
+    ["recorded"],
+    undefined,
+    most,
+  );
+  return rows.filter((each) => !each.isUnreadable);
+}
+
+export async function findRecorded(
+  userId: string,
+  id: string,
+  kinds: string[],
+) {
+  const row = await readIfPossible(userId, id);
+  if (
+    row &&
+    !row.isUnreadable &&
+    row.status === "recorded" &&
+    kinds.includes(row.kind)
+  )
+    return row;
+}
+
 /** How many need the owner. An answer that's still tried again doesn't. */
 export const countWaiting = (userId: string): Promise<number> =>
   countOpen(userId, kindNames(), new Date());

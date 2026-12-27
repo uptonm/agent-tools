@@ -21,6 +21,7 @@ import {
 import { Ledger, Rail, Summary } from "./ledger-view";
 import { activityTimeZone, answersFor } from "./load";
 import styles from "./page.module.css";
+import { activityUpdates, RecordedUpdates } from "./recorded-updates";
 import { readChosen, views } from "./selection";
 
 export const metadata = { title: "Activity" };
@@ -56,9 +57,12 @@ export default async function Activity({
   const userId = await requireOwner();
   const chosen = readChosen(await searchParams);
   const { via, show, q, actor, connector, view } = chosen;
-  const [calls, drains, timeZone] = await Promise.all([
+  const [calls, drains, updates, timeZone] = await Promise.all([
     listCalls(userId, { via, notOf: show && READS }),
     via ? [] : drainActivity(userId),
+    via || show || q || actor || connector || (view && view !== "all")
+      ? []
+      : activityUpdates(userId),
     activityTimeZone(),
   ]);
   const now = Date.now();
@@ -166,6 +170,7 @@ export default async function Activity({
             timeZone={timeZone}
           />
         </div>
+        <RecordedUpdates updates={updates} now={now} timeZone={timeZone} />
         {drains.length > 0 && (
           <TitledCard title="Machine drains">
             {drains.map((drain) => {
