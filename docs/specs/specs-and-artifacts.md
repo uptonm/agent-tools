@@ -104,11 +104,13 @@ Agent Tools can't always stop it: GitHub takes a push or a merge from whoever ha
 
 ### Until it's built
 
-The site still works the way it did before this text:
+These are the current rules while the rest of this design is in progress.
 
 - It keeps the text of each spec that you accepted last, and agents get that one. When the App can't see a repo any more, you can still read what you accepted of it for 30 days, and agents get none of it. When you turn a repo off and on again, what you had accepted still counts. The queue tells each worker and reader which specs differ in the repo. While it says so, they go by what it says.
 - You accept what changed in the repo one by one. The first time a repo is read, you can accept its starting specs with one press. "Put it back" makes a commit on the main branch.
-- No tool lets an agent suggest or save a change to a spec. So agents change specs in their pull requests, and you get no approval for it.
+- **Propose a change** starts Off. When you turn it on, each `specs_propose_change` asks you to publish a GitHub draft. Only you can approve that publication. The agent supplies the numeric repository ID and path in `spec`, one exact paragraph in `before`, replacement Markdown in `after`, a reason in `why`, and `confirm` set to true. It can name a `section` for a repeated paragraph. An empty replacement removes the paragraph. For a new spec it omits `before` and supplies the full file. Existing files must match the version you accepted. The GitHub App needs permission to write contents and pull requests in that repository.
+- **Each proposal gets its own draft**, even when two agents suggest changes to the same paragraph and you see one decision with two choices. Your first yes publishes the Markdown to GitHub, where other people can read it and checks can start. In the review, **Approve** marks that specific draft ready. Merge it separately on GitHub. A changed revision needs a fresh proposal. A review of a change already on the default branch or an older suggestion without a linked draft keeps its original workflow.
+- **Request changes** posts the comments together as one GitHub review and leaves the proposal waiting. A queue worker can include its own active, already claimed `run` when submitting a proposal so it can hear about the review. An agent with permission for `specs_get_proposal` can poll with the returned `proposal` ID to see the status and links to reviews of its own draft. This tool starts Off and returns no other agent’s proposals or review text. As for other writes, a caller needs the corresponding Reads allowed to receive the full publication result.
 
 All of that goes when this is built. Nobody builds the earlier plan any more, in which a change on Allow was saved at once and counted as approved by you.
 

@@ -72,7 +72,7 @@ From its next call, the sign-in is Unnamed's, with the same file on the machine.
 
 - **Your scripts there are Unnamed.** Whatever runs `agent-tools` there without an agent's name may do what Unnamed may. A tool on Ask waits for you in Approvals. A tool that's off is refused, and the refusal names the page where you change it.
 - **So are you, when you type there.** Nothing gets past what's off for Unnamed, and nothing that you type there says "this is me". You change what Unnamed may do on the site, on its page under [Agents](https://tools.uptonm.dev/agents).
-- **Pause all agents stops Unnamed too.**
+- **Pause all sign-ins** stops Unnamed too.
 - **Four things are only for a sign-in that counts as you,** so they stop working from that machine: answering a tool's question in the terminal, which comes to Approvals instead. `agent-tools status`. Running `agent-tools serve` by hand. And `agent-tools home-connection`, to install, check or remove Home Connection. Home Connection that's installed there already has a sign-in of its own, and goes on. `agent-tools upgrade` and `agent-tools agent add` still work.
 
 **No button takes this back.** A sign-in that counts as Unnamed never counts as you again. To count as you on that machine again, run `agent-tools login` there and pick **Count it as me**. That makes a new sign-in, and the machine is Open again.
@@ -111,7 +111,7 @@ After that the command saves the agent's sign-in, and the agent is on the [Agent
 - **An agent that runs as your own user can read the machine's own sign-in.** The command says so, the page warns you before you allow it, and the machine's page names it. While that sign-in counts as you, so does the agent. To change that, [guard the machine](#a-machine-where-nothing-counts-as-you).
 - **The agent's app can name it for every command.** For an agent called `claude-code`, the command adds one line to Claude Code's settings once you've allowed it, and shows the line before it asks. For one called `codex`, it prints the lines for Codex's settings. See [Make the agent's app name it](#make-the-agents-app-name-it).
 - **The same name on the same machine again is a new agent.** The page says that there is one already. When you allow the new one, the old one is disconnected and you pick again what it may do. Until then, the old one works as before.
-- **To end it,** select **Disconnect** on the agent's page or on its machine's page. Its sign-in is deleted, it counts from its next call, and what it asked for is cancelled. It can't be let back in: to come back, it runs `agent-tools agent add` again. **Pause all agents** stops these agents too.
+- **To end it,** select **Disconnect** on the agent's page or on its machine's page. Its sign-in is deleted, it counts from its next call, and what it asked for is cancelled. It can't be let back in: to come back, it runs `agent-tools agent add` again. **Pause all sign-ins** stops these agents too.
 
 ### Make the agent's app name it
 
@@ -394,7 +394,9 @@ If one is missing, the tools that need it say which, and the others go on workin
 
 **Tasks** use Contents, Pull requests and Actions too. Workers merge their own pull requests once the required checks pass. The queue watches main and may take back a merge if its main branch checks fail twice. You merge pull requests that touch `.github` or come from a worker-added task or a standing security plan. If a merge that touched `.github` needs taking back, you do that too: see [Tasks](specs/tasks.md#from-a-pull-request-to-the-main-branch).
 
-**Specs** use Contents and Pull requests too. When you say yes to a change, the site makes one commit on the main branch of that repo. If GitHub doesn't take that, mostly because of a rule of the repo, it opens a pull request, and you merge it on GitHub. Look at its changes there before you do: an agent with Writes for GitHub can add to it, and to its text, after the site has looked. This way always needs your yes. The GitHub tools below have their own settings: an agent with Writes on **Allow** can change a file in `docs/specs` with them too, and then nothing asks you. A spec that changed like that gets a mark in the list, until you accept it or put it back. Other agents keep getting what you approved last, and never a word of the change. They only hear how many specs are new. Only an agent with Reads for **Approvals** on Allow gets both, as things that wait for you. Nothing counts as approved because it was there first: you accept what's in a repo when you connect it.
+**Specs** uses the GitHub App’s Contents and Pull requests permissions. Under **Agent Tools → Specs**, the agent tools for publishing a draft and checking its status start Off. Set `specs_propose_change` to **Ask** to let an agent propose a change. Your first approval publishes one draft per proposal on GitHub, where people with repo access can read it and checks can run. Review the exact diff in **Specs → Changes**. **Request changes** posts your inline comments together and leaves the proposal open. **Approve** marks the reviewed draft ready. Check the latest revision before merging separately on GitHub. See [how drafts work](specs/specs-and-artifacts.md#until-its-built).
+
+The GitHub tools have their own permissions. An agent allowed to write files can change a spec outside this workflow. **Specs → Accepted** keeps the last text you accepted. Review changes on the default branch before accepting them or putting the previous version back. At first connection, review the starting specs too.
 
 **What asks you:** a new agent starts with Writes on **Ask**, so every change does. The preset **Builder** has Writes on **Allow**. With it, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. In Builder, these are custom, on **Ask**:
 
@@ -581,7 +583,7 @@ For the first two, the server has to know its own address. In the Vercel project
 1. In Cloudflare, open **Manage account**, **OAuth clients**, and the Agent Tools client. Add **Account API Tokens Edit** (`account-api-tokens.write`) and **Workers R2 Storage Bucket Item Edit** (`workers-r2-bucket-item.write`). Leave **Required** off for both. The Cloudflare account role needs to allow account token provisioning.
 2. On the Agent Tools **Cloudflare** connector page, turn on **Artifact token provisioning** in **Settings**, save, and choose **Connect again**. In Cloudflare's consent screen, choose the account with `agent-tools-artifacts` and approve both scopes. Keep **Workers R2 Storage Read** granted so Agent Tools can find the bucket.
 3. In Vercel, give the Agent Tools integration access to the `agent-tools` project, with **Read and write** for **Project Environment Variables**. Enable access to **System Environment Variables** in that project's settings so the deployment can verify its own project ID.
-4. In Agent Tools, open Akira's permissions and set **Provision artifact storage** under **Artifacts** to **Ask**. Approve its request in **Approvals**. Check the four variable names, environments and lengths there or in **Activity**. The values take effect with the next Vercel deployment.
+4. In Agent Tools, open Akira's permissions and set **Provision artifact storage** under **Infrastructure → Artifact storage** to **Ask**. Approve its request in **Approvals**. Check the four variable names, environments and lengths there or in **Activity**. The values take effect with the next Vercel deployment.
 5. After the call succeeds, return to the **Cloudflare** connector page. Turn off **Artifact token provisioning** and save. Select **Disconnect Cloudflare** to revoke the sign-in that can create tokens, then connect Cloudflare again with its regular permissions.
 
 If a run is interrupted, Agent Tools checks for its token and variables and retries cleanup. Keep the Cloudflare sign-in that started the run and keep both connectors' provisioning permissions until cleanup finishes. If a variable already exists, the tool refuses to replace it. Vercel keeps existing Secret values write-only.
@@ -948,27 +950,35 @@ bit rates before setting the encoding, bit rate or quality with
 
 An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you let it in there: select **Choose settings**, pick a preset, change what you like, and select **Allow**. It works from its next call.
 
-Each connector has a row with two settings: **Reads**, for the tools that only look something up, and **Writes**, for all others. Google has three rows: Gmail, Calendar and Drive.
+When you let an agent in or edit a preset, choose defaults for **Reads** and **Writes**. Reads only look things up. Writes cover everything else. Gmail, Calendar and Drive have separate settings.
 
-- **Off:** the agent doesn't see these tools.
-- **Ask:** each call waits at https://tools.uptonm.dev/approvals until you approve it.
-- **Allow:** they run at once.
+| Setting | What happens |
+| --- | --- |
+| **Off** | The agent cannot use the tool. |
+| **Ask** | Each use waits in [Approvals](https://tools.uptonm.dev/approvals). |
+| **Allow** | The agent may use the tool without asking each time. |
 
-**The arrow opens a connector and shows every tool it has,** each with its own Off, Ask and Allow. A tool that you set there is custom: it stays that way when you change Reads or Writes. The closed row says how many are, such as "2 custom". **Reset** lets one follow its row again, and **Reset all** does that for all of them. If you turn Reads or Writes off and custom tools in it are still on, the row says "2 still on", and the open row has a button that turns them off too. A few words next to a tool say when to be careful, such as "Sends to other people" or "Can't be undone". They change nothing: a tool on Allow never asks.
+After sign-in, open a service in **Agents** or an agent in **Connectors**. Use search to find a tool or expand the service and its categories. The bars count effective settings, including individual overrides. Select a setting on one tool to save immediately. **Reset** returns it to its inherited setting. Some tools only offer Off and Ask.
 
-**On a request, Always allow** approves this one, and gives that agent a custom setting: that one tool on Allow.
+Under **Agent Tools → Agents**, these three tools start Off. Enable each separately for an active agent. The profile and access request tools also require a named sign-in.
+
+- **Check its access to every tool** (`self_list_tools`) lists even the tools the agent cannot call, grouped by service. `service` filters by service ID and `tool` by exact name. Pass `nextCursor` back as `cursor` until it is absent. The default is 100 tools and `limit` accepts 1 to 200. The result distinguishes Off, Ask and Allow from missing connections, missing declared API rights and CLI-only tools. It uses saved settings, so it cannot confirm live grants or service health. It never calls a listed tool or changes access.
+- **Request ongoing access to one tool** (`self_request_tool_access`) works only on Ask. Pass the exact `tool` name from `self_list_tools`, `access` of `ask` or `allow`, a `reason` of 1–1,000 characters and `confirm: true`. Only the owner can choose **Grant access** or **Deny** in [Approvals → Access requests](https://tools.uptonm.dev/approvals?view=requests&type=access). Ask requires approval for each use. Allow permits use within the existing policy and service limits. A grant lasts until changed or revoked in Agents and affects only this agent and tool. It never runs the tool. Poll `get_approval_result` with the returned request ID. Repeating a pending request reuses it. A changed permission can invalidate the request.
+- **Edit its own display name or picture** (`self_update_profile`) accepts a `name` of 1 to 40 characters, one picture, or both, with `confirm` set to true. Supply a direct public HTTPS `pictureUrl` reachable over IPv4 without redirects or a raw base64 `file`. JPEG, PNG and WebP pictures must fit within 256 KiB and 4,194,304 pixels. Agent Tools stores a 128-pixel square WebP. A named agent can edit only its own appearance in Agents. Its original sign-in name, address, permissions and history remain intact.
+
+Where a tool call offers **Always allow**, this approves the call and sets that tool to Allow for that agent.
 
 **If Reads aren't all on Allow, a write only says whether it worked.** The agent doesn't hear what's there now, why something was refused, or the ID of what it made. You see all of it, on the request and in Activity.
 
-On an agent's page you can change a setting at any time, or disconnect it. All of that counts from its next call, and what it asked for and may no longer do is cancelled. A connector that comes later is off for every agent that's already in, and marked as new until you choose something. When a connector gets a new tool, it follows the connector's Reads or Writes.
+On an agent's page you can change a setting at any time, or disconnect it. All of that counts from its next call, and what it asked for and may no longer do is cancelled. New connectors start Off for existing agents. New tools follow the appropriate column unless they explicitly start Off. API tools have [separate defaults](specs/all-api-tools.md#off-until-you-turn-one-on).
 
 **Presets** are settings to start an agent with. Where this page says how a new agent starts, that's the preset Standard. Four come with Agent Tools: Standard, Look only, Assistant and Builder. You can change, add and delete them on the Agents page. An agent gets a copy, so changing a preset changes no agent. On an agent's page, **Save as preset** keeps the settings it has now, and **Start over** replaces them with those of a preset.
 
-**Pause agent** beside an agent on the Agents page stops its tool access. **Resume agent** brings back access with its saved settings. A change that already started can finish. You can deny a waiting request during the pause, or approve it after resuming if it hasn’t expired. Other agents, your own CLI sign-in, workers and scheduled runs continue. A queue worker using the paused CLI sign-in can still finish and report its run with the queue’s tools. You can approve requests for those calls during the pause.
+**Pause agent** in **Sign-in settings and activity** stops its tool access. **Resume agent** brings back access with its saved settings. A change that already started can finish. You can deny a waiting request during the pause, or approve it after resuming if it hasn’t expired. Other agents, your own CLI sign-in, workers and scheduled runs continue. A queue worker using the paused CLI sign-in can still finish and report its run with the queue’s tools. You can approve requests for those calls during the pause.
 
-**Pause all agents** stops every agent at once and holds the task queue. **Resume all agents** lifts that shared pause. Agents marked **Individually paused** stay paused until you resume them separately. Manage machine sign-ins under [Machines](https://tools.uptonm.dev/machines) and queue runs under [Tasks](https://tools.uptonm.dev/tasks).
+**Pause all sign-ins** pauses regular agent calls while queue workers continue. **Pause agents and queue** holds both. Resuming a shared pause keeps individual pauses in effect. See [the pause controls](specs/agent-identities.md#pause-an-agent).
 
-None of this is about your own sign-in on a machine: with it, the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines). An agent that got a sign-in of its own there, with `agent-tools agent add`, is an agent like the others: see [An agent on a machine](#an-agent-on-a-machine).
+A [machine sign-in](#machines) that counts as you can send, merge and delete without approval. Agent-only tools and generated API tools require [an agent sign-in](#an-agent-on-a-machine).
 
 ### Let agents sign in
 
@@ -988,11 +998,11 @@ Give the agent this address: `https://tools.uptonm.dev/api/mcp`. It opens Clerk'
 - **Claude:** on the [Agents page](https://tools.uptonm.dev/agents), select **Add to Claude**. Claude opens with the name and the address filled in. Check that the address is the one above, select **Continue**, keep what Claude found, then **Add**.
 - **ChatGPT:** at https://chatgpt.com/plugins, select the plus button, then **Add custom MCP server**. Enter a name and the address, choose **OAuth**, then **Create as a plugin**.
 
-Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Choose settings**, and then **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
+Then open https://tools.uptonm.dev/agents. Look for **Waiting for your decision**, with the address you just checked. Select **Choose settings**, and then **Allow**. If there's one you didn't connect yourself, select **Decline**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
 
-An agent that may use more than 50 tools gets two instead: one that finds the right tool, and one that calls it. With hundreds in its list it would be slower and pick the wrong one more often. To give an agent every tool, or the search, whatever the number, open the agent on the Agents page and choose so under **Its list of tools**.
+In **Agents**, open the agent, then **Sign-in settings and activity → Tool discovery**. **Automatic** switches to search above 50 tools. Choose **Every tool** or **A search** to override that choice. These settings change how the agent finds its available tools and leave its permissions alone.
 
-If an agent can't connect although you approved it, the Agents page says why, under **Couldn't connect**.
+If an agent can't connect although you approved it, filter the Agents list by **Status → Sign-in failed** and open the sign-in to see why.
 
 A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on its page is the only way back, and it then starts over with a preset. One that signed in from a machine has no such button: its sign-in is gone, and it asks again with `agent-tools agent add`.
 
