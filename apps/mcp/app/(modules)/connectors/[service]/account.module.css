@@ -9,3 +9,46 @@
   gap: var(--space-8);
   margin-top: var(--space-12);
 }
+
+.account,
+.facts,
+.disconnect {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+}
+
+.account {
+  justify-content: space-between;
+}
+
+.facts :global(.ls-dl) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font: var(--text-caption);
+}
+
+.facts :global(.ls-dl) dd {
+  min-width: 0;
+}
+
+.disconnect {
+  margin-inline-start: auto;
+}
+
+.account > .more {
+  flex-basis: 100%;
+  order: 1;
+}
+
+@media (width <= 768px) {
+  .disconnect {
+    margin-inline-start: 0;
+  }
+
+  .disconnect :global(.ls-btn) {
+    min-height: var(--touch);
+  }
+}
