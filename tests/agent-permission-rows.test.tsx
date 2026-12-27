@@ -27,19 +27,30 @@ test.each(connectors)(
     for (const item of items.filter(
       ({ service }) => service === connector.service,
     )) {
-      const html = renderToStaticMarkup(
-        <AgentPermissions
-          agentId={agentId}
-          permissions={NOTHING}
-          items={[item]}
-          open={item.id}
-        />,
-      );
-      expect(html).not.toMatch(
-        /from the api:|more from the api|more in \d+ groups/i,
-      );
-      expect(html.match(/aria-expanded=/g)).toHaveLength(1);
-      const names = rowsIn(html);
+      const pages: string[] = [];
+      // Follow the real Next links. Any row missed or repeated by paging fails below.
+      for (let page = 1; page <= expected.length + 1; page += 1) {
+        const html = renderToStaticMarkup(
+          <AgentPermissions
+            agentId={agentId}
+            permissions={NOTHING}
+            items={[item]}
+            open={item.id}
+            catalogPage={page}
+          />,
+        );
+        expect(html).not.toMatch(
+          /from the api:|more from the api|more in \d+ groups/i,
+        );
+        expect(html.match(/aria-expanded=/g)).toHaveLength(1);
+        pages.push(html);
+        const next = html.match(
+          /href="[^"]+&amp;page=(\d+)"[^>]*>Next<\/a>/,
+        )?.[1];
+        if (!next) break;
+        expect(Number(next)).toBe(page + 1);
+      }
+      const names = pages.flatMap(rowsIn);
       rows.push(...names);
       for (const [column, label] of [
         ["reads", "Reads"],
@@ -48,10 +59,12 @@ test.each(connectors)(
         const count = expected.filter(
           (tool) => names.includes(tool.name) && columnOf(tool) === column,
         ).length;
-        if (count)
-          expect(html).toContain(
-            `data-permission-column="${column}"><h4>${label} <span>${count}</span></h4>`,
-          );
+        for (const html of pages) {
+          if (count)
+            expect(html).toContain(
+              `data-permission-column="${column}"><h4>${label} <span>${count}</span></h4>`,
+            );
+        }
       }
       for (const tool of item.tools) {
         expect(toolMatches(item, tool, [tool.name])).toBe(true);
@@ -112,6 +125,22 @@ test("flattened API rows still use the saved group, version, and Ask cap", async
   expect(html).toContain('value="off" role="radio" aria-checked="true"');
   expect(html).toContain('value="ask" role="radio" aria-checked="false"');
   expect(html).not.toContain('value="allow" role="radio"');
+});
+
+test("a tool link opens the page that contains it in a large catalog", () => {
+  const part = items.find(({ id }) => id === "cloudflare");
+  const tool = part?.tools.at(-1);
+  if (!part || !tool) throw new Error("The Cloudflare catalog is missing.");
+  const html = renderToStaticMarkup(
+    <AgentPermissions
+      agentId={agentId}
+      permissions={NOTHING}
+      items={[part]}
+      open={part.id}
+      chosen={tool.name}
+    />,
+  );
+  expect(rowsIn(html)).toContain(tool.name);
 });
 
 test("a broken API catalog keeps individual permissions visible and names what could not load", async () => {

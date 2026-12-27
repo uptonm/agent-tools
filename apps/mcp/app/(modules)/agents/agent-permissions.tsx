@@ -116,6 +116,7 @@ export function AgentPermissions({
   open,
   chosen,
   query = "",
+  catalogPage = 1,
 }: {
   agentId: string;
   permissions: Permissions;
@@ -125,6 +126,7 @@ export function AgentPermissions({
   /** The tool in it that a link leads to. */
   chosen?: string | undefined;
   query?: string | undefined;
+  catalogPage?: number;
 }) {
   const [selected, setSelected] = useState(open);
   const [wanted, setWanted] = useState(query);
@@ -211,6 +213,7 @@ export function AgentPermissions({
                   />
                 ),
                 results: matches.find((result) => result.item === item)?.shown,
+                catalogPage: item.id === open ? catalogPage : 1,
                 groupSettings:
                   item.apiVersion === undefined
                     ? undefined

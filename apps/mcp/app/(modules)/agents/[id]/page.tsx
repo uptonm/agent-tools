@@ -68,6 +68,7 @@ export default async function AgentPage({
     open?: string;
     tool?: string;
     q?: string;
+    page?: string;
     problem?: string;
   }>;
 }) {
@@ -196,11 +197,11 @@ async function Allowed({
   entries,
   presets,
   userId,
-  wanted: { open, tool, q },
+  wanted: { open, tool, q, page },
 }: Known & {
   presets: Preset[];
   userId: string;
-  wanted: { open?: string; tool?: string; q?: string };
+  wanted: { open?: string; tool?: string; q?: string; page?: string };
 }) {
   const { id, returnsTo, allowedAt, lastSeenAt, permissions, pausedAt } = agent;
   const offered = entries.map(({ connector }) => connector);
@@ -285,6 +286,7 @@ async function Allowed({
                 }
                 chosen={tool}
                 query={typeof q === "string" ? q : undefined}
+                catalogPage={Number(page)}
               />
             </Section>
           </div>

@@ -140,7 +140,7 @@ From now on, every new tool starts Off, also one made by hand. Claude decided th
 
 ### The Agents page
 
-- **An open service shows its full catalog.** API tools and tools made by hand share the same Reads and Writes lists, with a setting on each row.
+- **An open service shows its full catalog.** API tools and tools made by hand share the same Reads and Writes lists, with a setting on each row. Large catalogs use pages and count the full list in the Reads and Writes headings.
 - **Search the agent's permissions** by tool name, title or service, with 60 tool rows per results page.
 - **API group settings** has a search field and one row for each group. The row gives its name, counts, careful words and missing rights, and has Off, Ask and Allow switches for Reads and Writes. Several groups can be set at once.
 - **A group opens** to its tools, 50 to a page. Each has its title, its name, its careful words and its own Off, Ask and Allow. One that's set there is custom, as today, and **Reset** lets it follow its group again.

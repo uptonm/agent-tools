@@ -2,6 +2,7 @@
 
 import {
   Badge,
+  Button,
   Card,
   Icon,
   InlineCode,
@@ -17,7 +18,13 @@ import type {
   Service,
   Setting,
 } from "@agent-tools/internal";
-import { type ReactNode, useId, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import {
   OFF,
   type Permissions,
@@ -88,8 +95,16 @@ export interface Controls {
   }) => ReactNode;
 }
 
+interface RosterTools {
+  results?: readonly ToolItem[] | undefined;
+  groupSettings?: string | undefined;
+  catalogPage: number;
+}
+
 /** With more tools than this, a list has a field to find one. */
 const MANY = 12;
+const LARGE_CATALOG = 1_000;
+const TOOLS_PER_COLUMN_PAGE = 40;
 
 /** What each setting means. */
 export const Legend = () => (
@@ -196,12 +211,10 @@ export function PermissionRow({
   chosen?: string | undefined;
   /** Where the row is open from the start, for a browser without scripts. */
   hrefToOpen?: string;
-  roster?: {
+  roster?: RosterTools & {
     open: boolean;
     toggle: () => void;
     posture: ReactNode;
-    results?: readonly ToolItem[] | undefined;
-    groupSettings?: string | undefined;
   };
 }) {
   const { id, service, icon, label, notes, tools } = item;
@@ -360,12 +373,7 @@ function Tools({
   controls: Controls;
   /** The tool that a link leads to. */
   chosen?: string | undefined;
-  roster?:
-    | {
-        results?: readonly ToolItem[] | undefined;
-        groupSettings?: string | undefined;
-      }
-    | undefined;
+  roster?: RosterTools | undefined;
   defaultTools: readonly ToolItem[];
   custom: readonly string[];
   stillOn: readonly string[];
@@ -379,6 +387,38 @@ function Tools({
     (words.length
       ? tools.filter((tool) => toolMatches(item, tool, words))
       : tools);
+  const columns = COLUMNS.map((column) => ({
+    ...column,
+    members: found.filter((tool) => tool.column === column.column),
+  }));
+  const pageSize =
+    roster && !roster.results && tools.length > LARGE_CATALOG
+      ? TOOLS_PER_COLUMN_PAGE
+      : Math.max(1, found.length);
+  const pageCount = Math.max(
+    1,
+    ...columns.map(({ members }) => Math.ceil(members.length / pageSize)),
+  );
+  const chosenIndex = columns.reduce(
+    (index, { members }) =>
+      Math.max(
+        index,
+        members.findIndex(({ name }) => name === chosen),
+      ),
+    -1,
+  );
+  const [catalogPage, setCatalogPage] = useState(
+    chosenIndex >= 0
+      ? Math.floor(chosenIndex / pageSize) + 1
+      : (roster?.catalogPage ?? 1),
+  );
+  const page = Number.isSafeInteger(catalogPage)
+    ? Math.min(pageCount, Math.max(1, catalogPage))
+    : 1;
+  const pageStart = (page - 1) * pageSize;
+  const list = useRef<HTMLDivElement>(null);
+  const catalogHref = (next: number) =>
+    `?open=${encodeURIComponent(id)}&page=${next}`;
   const isSet = (column: Column, ...settings: Setting[]) =>
     defaultTools.some(
       (tool) =>
@@ -396,7 +436,7 @@ function Tools({
   const showSearch = !roster && tools.length > MANY;
   const showDefaults = !roster?.results;
   return (
-    <div className={styles.tools}>
+    <div className={styles.tools} ref={list}>
       {showDefaults && isKeptOut && (
         <p className={styles.hint}>
           It only hears whether a write worked, and nothing else about it,
@@ -439,9 +479,45 @@ function Tools({
       {found.length === 0 && (
         <p className={styles.nothing}>No tool of {label} is called that.</p>
       )}
+      {pageCount > 1 && (
+        <nav className={styles.catalogPages} aria-label={`${label} tool pages`}>
+          <span role="status">
+            Page {page} of {pageCount}
+          </span>
+          {[
+            { step: -1, text: "Previous" },
+            { step: 1, text: "Next" },
+          ].map(({ step, text }) => {
+            const next = page + step;
+            const available = next >= 1 && next <= pageCount;
+            return (
+              <Button
+                key={step}
+                variant="secondary"
+                size={isPhone ? "touch" : "sm"}
+                disabled={!available}
+                href={available ? catalogHref(next) : undefined}
+                onClick={(event: MouseEvent) => {
+                  if (
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  setCatalogPage(next);
+                  list.current?.scrollIntoView({ block: "start" });
+                }}
+              >
+                {text}
+              </Button>
+            );
+          })}
+        </nav>
+      )}
       <div className={styles.columns}>
-        {COLUMNS.map(({ column, label: title }) => {
-          const members = found.filter((tool) => tool.column === column);
+        {columns.map(({ column, label: title, members }) => {
           if (members.length === 0) return null;
           // On a phone they're above the writes, and those are what somebody looks for.
           const isInTheWay =
@@ -459,7 +535,7 @@ function Tools({
               column={column}
               isFolded={isInTheWay}
             >
-              {members.map((tool) => (
+              {members.slice(pageStart, pageStart + pageSize).map((tool) => (
                 <ToolRow
                   key={tool.name}
                   {...{ tool, controls }}
