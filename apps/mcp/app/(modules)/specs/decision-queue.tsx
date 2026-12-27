@@ -19,12 +19,9 @@ type Suggestion = LookedUp | Unreadable;
 
 export function specOf(decision: Suggestion) {
   if (decision.isUnreadable) return undefined;
-  const details = decision.shown?.details;
-  return details &&
-    typeof details === "object" &&
-    "place" in details &&
-    typeof details.place === "string"
-    ? details.place
+  const shown = decision.shown;
+  return shown && "place" in shown && typeof shown.place === "string"
+    ? shown.place
     : undefined;
 }
 

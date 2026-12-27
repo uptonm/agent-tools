@@ -66,8 +66,6 @@ import { withdrawEmpty } from "./withdraw";
 
 /** What the page shows. The owner's answer counts for exactly this. */
 export interface SuggestionDetails {
-  /** Which text the suggestion is for. Older saved answers may omit it. */
-  readonly place?: string;
   /** What the text is called, when the owner hasn't approved that name: such as a new one's. The page shows it as an agent's words. */
   readonly theirName?: string;
   /** The whole text as it is now, or only the paragraph once the owner answered. Empty when there's none yet. */
@@ -80,6 +78,9 @@ export interface SuggestionDetails {
     readonly after: string;
   }[];
 }
+
+/** The owner can find the affected spec in the index by its place. */
+type ShownSuggestion = Shown<SuggestionDetails> & { readonly place: string };
 
 /** What came of a suggestion, for the agent that made it. */
 const OUTCOMES = {
@@ -486,7 +487,7 @@ export function suggestionsFor(home: Home) {
   async function show(
     asked: Asked,
     { onlyLooks = false } = {},
-  ): Promise<Shown<SuggestionDetails> | undefined> {
+  ): Promise<ShownSuggestion | undefined> {
     const { said } = asked;
     // They dropped what they answered, so nothing is left to decide.
     if (asked.version !== undefined && !said) return undefined;
@@ -512,8 +513,8 @@ export function suggestionsFor(home: Home) {
       title: isNew ? `Add a ${ours}` : `Change ${ours}`,
       version:
         version ?? idsOf(fits.map(({ suggestion }) => suggestion)).join(" "),
+      place,
       details: {
-        place,
         ...(theirs !== undefined && { theirName: theirs }),
         before,
         suggestions: fits.map(({ suggestion: { id }, after }) => ({
