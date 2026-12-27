@@ -18,7 +18,7 @@ export function linksIn(from: FilePlace, specs: readonly FilePlace[]): LinkTo {
   };
 }
 
-const onGithub = (path: string) =>
+export const onGithub = (path: string) =>
   `https://github.com/${path.split("/").map(encodeURIComponent).join("/")}`;
 
 /** The file on GitHub, or what became of it when it's deleted. */
@@ -29,3 +29,6 @@ export const githubPageOf = (
   onGithub(
     `${repo.name}/${blob === null ? "commits" : "blob"}/${repo.branch}/${path}`,
   );
+
+/** The owner's review for a change already on GitHub. */
+export const reviewOfSpec = (spec: FilePlace) => `${pathOfSpec(spec)}?review=1`;

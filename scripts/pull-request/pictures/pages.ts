@@ -98,13 +98,17 @@ async function setup(database: Pool) {
 }
 
 /** The page of an invented spec. A version without that table fails to read it. */
-const spec = (name: string) => async (database: Pool) => {
-  const { rows } = await database.query(
-    "select repo_id from repo_texts where path = $1",
-    [`docs/specs/${name}.md`],
-  );
-  return rows[0] && `/specs/${rows[0].repo_id}/${name}`;
-};
+const spec =
+  (name: string, review = false) =>
+  async (database: Pool) => {
+    const { rows } = await database.query(
+      "select repo_id from repo_texts where path = $1",
+      [`docs/specs/${name}.md`],
+    );
+    return (
+      rows[0] && `/specs/${rows[0].repo_id}/${name}${review ? "?review=1" : ""}`
+    );
+  };
 
 /** The connectors with a page that's unlike the others', once they're connected. */
 const CONNECTED = {
@@ -367,14 +371,15 @@ export const PAGES: readonly PagePlan[] = [
   { name: "Specs", path: "/specs", state: "in use" },
   { name: "Specs, searched", path: "/specs?q=nightly", state: "in use" },
   { name: "A spec", path: spec("alerts"), state: "in use" },
+  { name: "Queue spec reader", path: spec("queue"), state: "in use" },
   {
     name: "A spec that changed in the repo",
-    path: spec("backups"),
+    path: spec("backups", true),
     state: "in use",
   },
   {
     name: "A spec that's new in the repo",
-    path: spec("watering"),
+    path: spec("watering", true),
     state: "in use",
   },
   { name: "Connectors", path: "/connectors", state: "in use" },

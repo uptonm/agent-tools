@@ -283,7 +283,7 @@ test("a way back from GitHub that this browser didn't start is refused", async (
   ).toBe(JSON.stringify({ installationId: String(app.id * 10) }));
 });
 
-test("a spec opens at its address, whatever its file is called, and its buttons work", async () => {
+test("spec addresses open in the reader and lead to a separate review", async () => {
   const browser = createBrowser();
   await clients.setUpGithub(browser);
   const names = ["plain", "home/v1.2", "100% ~2E & #1", "Küche/notes.md"];
@@ -324,7 +324,12 @@ test("a spec opens at its address, whatever its file is called, and its buttons 
   expect(await see("/specs")).toMatch(
     /<a [^>]*aria-label="Review Spec 2"[^>]*>/,
   );
-  await browser.submit(changed, ">Accept it<");
+  const reader = await see(changed);
+  expect(reader).toContain("With more.");
+  expect(reader).not.toContain(">Accept it<");
+  const review = `${changed}?review=1`;
+  expect(reader).toContain(`href="${review}"`);
+  await browser.submit(review, ">Accept it<");
   const page = await see(changed);
   expect(page).toContain("With more.");
   expect(page).not.toContain(">Accept it<");
