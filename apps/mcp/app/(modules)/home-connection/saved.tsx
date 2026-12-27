@@ -28,6 +28,7 @@ import { ConnectionEvents, ConnectionHealth } from "./health";
 import { ConnectionChange, Locks, RemoveConnection } from "./locks";
 import styles from "./overview.module.css";
 import { UNGUARDED } from "./texts";
+import { readWaitingWork, WaitingWork } from "./waiting-work";
 
 /** How Home Connection is doing, once there is one. */
 export async function Saved({
@@ -50,9 +51,13 @@ export async function Saved({
 
   const { box, sent, isOnline, isStarting, isUnfinished } = home;
   const problem = "problem" in sent ? sent.problem : null;
+  const isOffline = !isOnline && !isStarting && !isUnfinished;
   const noConnection =
     problem === "no-answer" || problem === "tunnel" || problem === "serve";
-  const devices = await readDevices(userId, entries, isOnline);
+  const [devices, work] = await Promise.all([
+    readDevices(userId, entries, isOnline),
+    isOffline ? readWaitingWork(userId) : [],
+  ]);
   const now = Date.now();
   const history = availability(home.health?.observations ?? [], now);
   const name = <Name text={box.machine.name} />;
@@ -141,14 +146,15 @@ export async function Saved({
                 {problem === "serve" &&
                   "Agent Tools isn't running on the machine at home. "}
                 {!noConnection && `${EXPLANATIONS[problem].message} `}
-                Cloud connectors still work.
+                {work.length > 0 && "Local requests are waiting for approval. "}
+                Cloud connectors still work.{" "}
+                {noConnection && (
+                  <>
+                    Check that {name} is on and its Cloudflare Tunnel is
+                    running, then use Check now.
+                  </>
+                )}
               </p>
-              {noConnection && (
-                <p>
-                  Check that {name} is on and its Cloudflare Tunnel is running,
-                  then use Check now.
-                </p>
-              )}
             </InlineAlert>
           )
         )}
@@ -168,7 +174,11 @@ export async function Saved({
         )}
         <div className={styles.lower}>
           <div className={styles.groups}>
-            <LocalConnectors devices={devices} online={isOnline} />
+            {isOffline ? (
+              <WaitingWork work={work} />
+            ) : (
+              <LocalConnectors devices={devices} online={isOnline} />
+            )}
             {isOnline && <FindList entries={entries} />}
           </div>
           <div className={styles.stack}>

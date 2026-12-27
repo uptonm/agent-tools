@@ -590,6 +590,26 @@ export async function listRequests(
 export const countWaiting = (userId: string): Promise<number> =>
   db().$count(approvals, and(eq(approvals.userId, userId), isWaiting));
 
+/** The offline overview only needs the identity and time of each pending call. */
+export function listWaitingCallNames(userId: string) {
+  return db()
+    .select({
+      id: approvals.id,
+      service: approvals.service,
+      tool: approvals.tool,
+      createdAt: approvals.createdAt,
+    })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.userId, userId),
+        isWaiting,
+        isNotNull(approvals.encryptedInput),
+      ),
+    )
+    .orderBy(desc(approvals.createdAt));
+}
+
 /** What ended in the last day, newest first. */
 export async function listEnded(userId: string): Promise<SavedRequest[]> {
   const rows = await withAgent()
