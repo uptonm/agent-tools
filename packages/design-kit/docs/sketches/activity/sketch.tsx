@@ -1,4 +1,22 @@
+import { useState } from "react";
+import type * as DesignKit from "../../../attributes";
+import * as builtKit from "../../../built/kit";
 import {
+  type Agent,
+  agents,
+  type Call,
+  type Connector,
+  calls,
+  connectors,
+  duration,
+  matches,
+  stamp,
+  stateLabels,
+  tabs,
+  taskHref,
+} from "./calls";
+
+const {
   AppIconTile,
   AppShell,
   BackLink,
@@ -16,23 +34,38 @@ import {
   Sidebar,
   SkeletonRows,
   Tabs,
-} from "@agent-tools/design-kit";
-import { useState } from "react";
-import { SECTIONS, TABS } from "../../../../../apps/mcp/frame/modules";
-import {
-  type Agent,
-  agents,
-  type Call,
-  type Connector,
-  calls,
-  connectors,
-  duration,
-  matches,
-  stamp,
-  stateLabels,
-  tabs,
-  taskHref,
-} from "./calls";
+} = builtKit as typeof DesignKit;
+
+const approvals = { path: "/approvals", icon: "inbox", label: "Approvals" };
+const activity = { path: "/activity", icon: "activity", label: "Activity" };
+const tasks = { path: "/tasks", icon: "checklist", label: "Tasks" };
+const agentNav = { path: "/agents", icon: "bot", label: "Agents" };
+const bottomTabs = [approvals, tasks, agentNav, activity];
+const sections = [
+  {
+    modules: [
+      approvals,
+      activity,
+      { path: "/usage", icon: "clock", label: "Usage" },
+    ],
+  },
+  {
+    title: "Workspace",
+    modules: [
+      tasks,
+      { path: "/specs", icon: "file", label: "Specs" },
+      { path: "/connectors", icon: "grid", label: "Connectors" },
+      agentNav,
+    ],
+  },
+  {
+    title: "Infrastructure",
+    modules: [
+      { path: "/home-connection", icon: "home", label: "Home Connection" },
+      { path: "/machines", icon: "laptop", label: "Machines" },
+    ],
+  },
+];
 
 const params = new URLSearchParams(location.search);
 const longestCall = Math.max(...calls.map((call) => call.ms ?? 0));
@@ -798,7 +831,7 @@ export function Sketch() {
                 Agent Tools <Icon name="chevron-down" size={12} />
               </span>
             }
-            sections={SECTIONS.map(({ title, modules }) => ({
+            sections={sections.map(({ title, modules }) => ({
               title,
               items: modules.map(({ path, icon, label }) => ({
                 id: path,
@@ -841,7 +874,7 @@ export function Sketch() {
         <BottomTabBar
           active="/activity"
           items={[
-            ...TABS.map(({ path, icon, label }) => ({
+            ...bottomTabs.map(({ path, icon, label }) => ({
               id: path,
               icon,
               label,
