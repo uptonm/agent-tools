@@ -128,9 +128,7 @@ test("the owner sees who asks for what, approves it, and the agent gets the answ
   // In the navigation of every page.
   expect(page).toContain('aria-label="1 waiting"');
   expect(text).not.toContain("confirm");
-  expect(visible(await see(owner, "/activity"))).toContain(
-    "Waits for your approval",
-  );
+  expect(visible(await see(owner, "/activity"))).toContain("Needs approval");
 
   const after = await press(owner, page, "Approve", id);
   expect(after).toContain("Approved, and done.");
@@ -141,9 +139,12 @@ test("the owner sees who asks for what, approves it, and the agent gets the answ
     ok: true,
     output: { issue: { identifier: "ENG-18" } },
   });
-  const activity = visible(await see(owner, "/activity"));
+  const activity = visible(await see(owner, `/activity?q=${COMMENT}`));
   expect(activity).toMatch(/asked to comment\b.*?You approved/s);
   expect(activity).toMatch(/commented\b.*?You approved/s);
+  expect(activity).toContain("2 calls");
+  expect(activity).toContain("0 reads / 2 writes");
+  expect(activity).toContain("1 approval request · 1 answered · 0 denied");
   expect(activity).not.toContain("Hello Ada");
 });
 
@@ -226,16 +227,21 @@ test("a delegated Ask runs once and both pages show who answered, when, and how"
   const list = visible(await see(owner));
   expect(list).toMatch(/>Decided[\s<]/);
   const activity = visible(await see(owner, "/activity"));
-  for (const [page, byline] of [
-    [list, `Answered by ${name} for you`],
-    [activity, `${name} answered for you`],
-  ] as const) {
-    const row = page.match(link)?.[0] ?? "";
-    expect(row.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain(byline);
-    expect(row).toContain(`dateTime="${at}"`);
-    expect(row).toContain(">Yes<");
-    expect(row).not.toContain("You approved");
-  }
+  const row = list.match(link)?.[0] ?? "";
+  expect(row.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain(
+    `Answered by ${name} for you`,
+  );
+  expect(row).toContain(`dateTime="${at}"`);
+  expect(row).toContain(">Yes<");
+  expect(row).not.toContain("You approved");
+  const answerRow =
+    [...activity.matchAll(/<li[^>]+data-outcome[^>]*>.*?<\/li>/gs)].find(
+      ([row]) => row.includes("answered</span> for you"),
+    )?.[0] ?? "";
+  expect(answerRow).toContain(`dateTime="${at}"`);
+  expect(answerRow).toMatch(link);
+  expect(answerRow).toContain(">Yes<");
+  expect(answerRow).toContain(name);
   // The original call and the execution rows must credit the delegate as well.
   expect(activity).not.toContain("You approved");
 

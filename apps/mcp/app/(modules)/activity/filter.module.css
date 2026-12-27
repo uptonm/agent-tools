@@ -1,36 +1,80 @@
-.filters {
+.controls {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-8);
+  gap: var(--space-6);
+  min-width: 0;
 }
 
-/* On a phone, as wide as the page and easier to hit. */
+.tabs :global(.ls-tabs),
+.sheet :global(.ls-tabs) {
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.search {
+  flex: 1 1 10rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.search :global(input) {
+  min-width: 0;
+}
+
+.facets,
+.sheetFacets {
+  display: flex;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.facets > *,
+.sheetFacets > * {
+  min-width: 0;
+  max-width: 12rem;
+}
+
+.facets > :last-child {
+  min-width: 8.5rem;
+}
+
+.facets :global(.ls-select-btn),
+.sheetFacets :global(.ls-select-btn) {
+  max-width: 100%;
+}
+
+.sheet {
+  display: grid;
+  gap: var(--space-12);
+  overscroll-behavior: none;
+}
+
+:global(.ls-sheet .bd):has(.sheet) {
+  overscroll-behavior: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-control) var(--bg-panel);
+}
+
+.mobile {
+  display: none;
+}
+
 @media (width <= 768px) {
-  .filters {
-    flex-direction: column;
-    /* What can be hit is taller than what's drawn. */
-    gap: calc(var(--touch) - 36px + var(--space-4));
+  .tabs,
+  .facets {
+    display: none;
   }
 
-  .filter {
-    display: flex;
+  .mobile {
+    display: block;
   }
 
-  .filter > form {
-    flex: 1;
-    display: flex;
+  .mobile :global(.ls-btn) {
+    border-radius: var(--radius-8);
   }
 
-  .filter button {
-    position: relative;
-    flex: 1;
-    justify-content: center;
-    height: 36px;
-  }
-
-  .filter button::after {
-    content: "";
-    position: absolute;
-    inset: calc((36px - var(--touch)) / 2) 0;
+  .search :global(.ls-search) {
+    min-height: var(--touch);
   }
 }

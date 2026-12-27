@@ -1,63 +1,169 @@
-import {
-  AppIconTile,
-  Badge,
-  ListRow,
-  StatusIndicator,
-} from "@agent-tools/design-kit";
-import { findShownTool } from "../../../calls/run-tool";
-import { type listCalls, NO_END } from "../../../db/activity";
+import { AppIconTile, Badge, Icon, TextLink } from "@agent-tools/design-kit";
 import type { DelegatedAnswer } from "../../../db/approval-answers";
 import type { Via } from "../../../db/schema/activity";
-import type { ApprovalStatus } from "../../../db/schema/approvals";
-import { ago, durationOf } from "../../../server/time";
+import {
+  ProviderMark,
+  taskModelProvider,
+} from "../../../design/worker-provider";
+import { durationOf, shortDayOf } from "../../../server/time";
 import { ToolboxTile } from "../../../services/toolbox-tile";
-import { deedOf, wordsOf } from "../../../services/words";
 import { AgentPlace } from "../../agent-place";
-import { Name, Untrusted } from "../../untrusted";
+import { Name, UntrustedLine } from "../../untrusted";
 import { DelegatedBy } from "../approvals/delegation";
+import { taskAddress } from "../tasks/task-address";
 import styles from "./call-row.module.css";
+import {
+  type Call,
+  type Entry,
+  isAnswered,
+  ledgerOf,
+  type Outcome,
+  verdict,
+} from "./ledger";
+import { activityQuery, type Chosen } from "./selection";
 
-export type Call = Awaited<ReturnType<typeof listCalls>>[number];
+export type { Call } from "./ledger";
 
-const VIA: Record<Via, { label: string; icon: string }> = {
+export const VIA: Record<Via, { label: string; icon: string }> = {
   cli: { label: "CLI", icon: "terminal" },
   mcp: { label: "MCP", icon: "link" },
 };
 
-/** What came of a call that needed the owner's approval. */
-const ASKED: Record<ApprovalStatus, string> = {
-  waiting: "Waits for your approval",
-  denied: "You denied",
-  expired: "Ran out of time",
-  cancelled: "Couldn't run any more",
-  running: "You approved, and it's running",
-  done: "You approved",
-  unknown: "You approved, and it may have run",
-};
+const tone = {
+  waiting: "info",
+  failed: "danger",
+  open: "warning",
+  running: "warning",
+  done: "success",
+} as const;
 
-/** Of an error or of what it was called with, before the rest is folded. */
-const SHOWN_CHARACTERS = 160;
-/** Up to here all of it is there. A few more characters aren't worth a press. */
-const UNFOLDED_CHARACTERS = 240;
+export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
+  return (
+    <span className={styles.outcome} data-tone={outcome}>
+      <Badge
+        tone={outcome in tone ? tone[outcome as keyof typeof tone] : "neutral"}
+      >
+        {verdict[outcome]}
+      </Badge>
+    </span>
+  );
+}
 
-const Text = ({ text }: { text: string }) => (
-  <Untrusted
-    text={text}
-    shown={
-      text.length > UNFOLDED_CHARACTERS ? SHOWN_CHARACTERS : UNFOLDED_CHARACTERS
-    }
-  />
-);
+export function Relative({
+  date,
+  now,
+  timeZone,
+}: {
+  date: Date;
+  now: number;
+  timeZone: string;
+}) {
+  const minutes = Math.max(0, Math.floor((now - +date) / 60_000));
+  const age =
+    minutes < 1
+      ? "Now"
+      : minutes < 60
+        ? `${minutes}m`
+        : minutes < 1440
+          ? `${Math.floor(minutes / 60)}h`
+          : minutes < 10_080
+            ? `${Math.floor(minutes / 1440)}d`
+            : shortDayOf(date, timeZone);
+  return (
+    <time
+      dateTime={date.toISOString()}
+      title={date.toLocaleString("en-US", {
+        timeZone,
+        dateStyle: "medium",
+        timeStyle: "long",
+      })}
+    >
+      {age}
+    </time>
+  );
+}
 
-/** "Repo: example/app, Number: 12". What was private is only a length in the log. */
-const describeInput = (input: unknown): string =>
-  Object.entries(Object(input))
-    .filter(([name]) => name !== "confirm")
-    .map(([name, value]) => `${wordsOf(name)}: ${value}`)
-    .join(", ");
+export function Bar({ value, total }: { value: number; total: number }) {
+  return (
+    <span className={styles.track} aria-hidden="true">
+      <span style={{ width: `${total > 0 ? (value / total) * 100 : 0}%` }} />
+    </span>
+  );
+}
 
-/** The stored call can have private inputs. Use only its tool name as the label. */
-function answeredItem({ context, itemId }: DelegatedAnswer) {
+export function Duration({ ms, longest }: { ms: number; longest: number }) {
+  return (
+    <span className={styles.duration}>
+      <Bar value={ms} total={longest} />
+      <span>{durationOf(ms)}</span>
+    </span>
+  );
+}
+
+export function ConnectorMark({
+  entry,
+  size = 24,
+}: {
+  entry: Entry;
+  size?: number;
+}) {
+  return entry.found ? (
+    <ToolboxTile service={entry.found.toolbox.service} size={size} />
+  ) : (
+    <AppIconTile name="Unknown tool" icon="activity" size={size} />
+  );
+}
+
+export function Actor({
+  entry,
+  isWhole = false,
+}: {
+  entry: Entry;
+  isWhole?: boolean;
+}) {
+  const { call, answered, actorName } = entry;
+  const place = answered?.agentPlace ?? call.agentReturnsTo;
+  return (
+    <span className={styles.actor}>
+      {call.model ? (
+        <ProviderMark provider={taskModelProvider(call.model)} named />
+      ) : (
+        <Icon name={call.machineId ? "terminal" : "activity"} size={14} />
+      )}
+      {call.machineId && <span className="own-says">You, on</span>}
+      <Name text={actorName} isWhole={isWhole} />
+      {place && (
+        <span
+          className={isWhole ? styles.fullPlace : styles.place}
+          title={place}
+        >
+          <AgentPlace text={place} isWhole={isWhole} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function TaskReference({ entry }: { entry: Entry }) {
+  const { call, reference } = entry;
+  if (!reference) return null;
+  return call.taskIssueId ? (
+    <TextLink href={taskAddress(call.taskIssueId)}>
+      <Name text={reference} />
+    </TextLink>
+  ) : (
+    <Name text={reference} />
+  );
+}
+
+export function callHref(call: Call, chosen: Chosen = {}, oldest?: Call) {
+  const query = activityQuery(chosen);
+  if (oldest) query.set("burst", oldest.id);
+  return `/activity/${call.id}${query.size ? `?${query}` : ""}`;
+}
+
+/** A delegated answer describes an approval or spec. The stored tool arguments stay out of its label. */
+export function answeredItem({ context, itemId }: DelegatedAnswer) {
   const snapshot = Object(context && JSON.parse(context));
   const spec = itemId.includes("/");
   const label: unknown = spec
@@ -75,7 +181,131 @@ function answeredItem({ context, itemId }: DelegatedAnswer) {
   return { href, text: typeof label === "string" && label ? label : itemId };
 }
 
-/** Who did what, which way it came in, and how it went. */
+export function AnswerAttribution({ entry }: { entry: Entry }) {
+  const { call, delegated } = entry;
+  if (delegated) return <DelegatedBy answer={delegated} />;
+  if (call.approval === "denied") return "You denied";
+  if (call.approval === "unknown") return "You approved, and it may have run";
+  if (isAnswered(call)) return "You approved";
+}
+
+export function operationWords(entry: Entry) {
+  const { call, outcome, operation, found } = entry;
+  const verb =
+    call.errorCode === "approval_required"
+      ? `asked to ${operation.verb}`
+      : outcome === "failed" || outcome === "preview"
+        ? `tried to ${operation.verb}`
+        : outcome === "open" || outcome === "running"
+          ? `started to ${operation.verb}`
+          : found?.tool.onCallingMachine
+            ? `was allowed to ${operation.verb}`
+            : operation.past;
+  return { verb, what: operation.what };
+}
+
+export function LedgerRow({
+  members,
+  chosen = {},
+  now,
+  timeZone,
+  longest,
+}: {
+  members: Entry[];
+  chosen?: Chosen;
+  now: number;
+  timeZone: string;
+  longest: number;
+}) {
+  const entry = members[0];
+  if (!entry) return null;
+  const { call, outcome, target, answered } = entry;
+  const oldest = members.length > 1 ? members.at(-1)?.call : undefined;
+  const span = oldest
+    ? Math.ceil((+call.createdAt - +oldest.createdAt) / 60_000)
+    : 0;
+  const { verb, what } = operationWords(entry);
+  const at = answered?.answeredAt ?? call.createdAt;
+  const approval = call.errorCode === "approval_required";
+  const timeable =
+    !oldest && !approval && outcome !== "open" && outcome !== "running";
+  const related = answered && answeredItem(answered);
+  return (
+    <li className={styles.row} data-outcome={outcome}>
+      <span className={styles.clock}>
+        <Relative date={at} now={now} timeZone={timeZone} />
+      </span>
+      <span className={styles.node}>
+        <ConnectorMark entry={entry} />
+      </span>
+      <div className={styles.body}>
+        <div className={styles.main}>
+          <Actor entry={entry} />
+          <a className={styles.title} href={callHref(call, chosen, oldest)}>
+            {oldest ? (
+              `${members.length} reads · ${entry.operation.what}`
+            ) : (
+              <>
+                <span>{verb}</span> {what}
+              </>
+            )}
+          </a>
+          {oldest ? (
+            <Badge>{span > 0 ? `${span} min burst` : "Burst"}</Badge>
+          ) : (
+            outcome !== "done" && <OutcomeBadge outcome={outcome} />
+          )}
+          {(entry.delegated || isAnswered(call)) && (
+            <span className={styles.attribution}>
+              <AnswerAttribution entry={entry} />
+            </span>
+          )}
+          {related && (
+            <span className={styles.attribution}>
+              {related.href ? (
+                <TextLink href={related.href}>
+                  <Name text={related.text} />
+                </TextLink>
+              ) : (
+                <Name text={related.text} />
+              )}
+              {" · "}
+              <UntrustedLine text={answered.answer} />
+            </span>
+          )}
+        </div>
+        <div className={styles.meta}>
+          {entry.reference && (
+            <span className={styles.reference}>
+              <TaskReference entry={entry} />
+            </span>
+          )}
+          <code className={styles.tool} dir="ltr">
+            {entry.found ? call.tool : <Name text={call.tool} />}
+          </code>
+          {target && (
+            <span className={styles.target}>
+              <Name text={target} />
+            </span>
+          )}
+          <span className={styles.source}>
+            {call.via && (
+              <Badge icon={VIA[call.via].icon}>{VIA[call.via].label}</Badge>
+            )}
+            {call.approvalId && <span>Ask</span>}
+          </span>
+          {timeable && (
+            <span className={styles.elapsed}>
+              <Duration ms={call.durationMs} longest={longest} />
+            </span>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** A standalone row for callers which display one call at a time. */
 export async function CallRow({
   call,
   answered,
@@ -85,119 +315,17 @@ export async function CallRow({
   answered?: DelegatedAnswer | undefined;
   delegated?: DelegatedAnswer | undefined;
 }) {
-  const { via, approvalId, approval, createdAt, errorCode, errorMessage } =
-    call;
-  const at = answered?.answeredAt ?? createdAt;
-  const asked = errorCode === "approval_required" ? approval : null;
-  const failure = asked ? null : errorMessage;
-  const isUnfinished = errorCode === "unfinished";
-  const target = answered && answeredItem(answered);
-  const { toolbox, tool } = (await findShownTool(call.tool)) ?? {};
-  // Which one was read says little, and which one was changed says it all.
-  const given = tool && tool.effect !== "read" ? describeInput(call.input) : "";
-  const deed = answered
-    ? { verb: "answer", past: "answered", what: "for you" }
-    : toolbox
-      ? tool?.fromApi
-        ? { verb: "call", past: "called", what: tool.title }
-        : deedOf(toolbox.service, call.tool)
-      : { verb: "call", past: "called", what: "an unknown tool" };
+  const answers = new Map<string, DelegatedAnswer>();
+  if (answered) answers.set(call.id, answered);
+  if (delegated && call.delegatedActivityId)
+    answers.set(call.delegatedActivityId, delegated);
+  const now = Date.now();
   return (
-    <ListRow
-      {...(target?.href
-        ? { href: target.href }
-        : asked === "waiting" && { href: `/approvals/${approvalId}` })}
-      lead={
-        toolbox ? (
-          <ToolboxTile service={toolbox.service} size={32} />
-        ) : (
-          <AppIconTile name="Unknown" icon="activity" size={32} />
-        )
-      }
-      title={
-        <span className={styles.line}>
-          {/* The owner's own call says so. So every name that stands alone is an agent's, also one that's called like a machine. */}
-          {call.machine === null ? (
-            <Name text={answered?.agentName ?? call.agent ?? ""} />
-          ) : (
-            <>
-              <span className="own-says">You, on</span>{" "}
-              <Name text={call.machine} />
-            </>
-          )}{" "}
-          <span className="ls-trunc">
-            <span className="ls-muted">
-              {asked
-                ? `asked to ${deed.verb}`
-                : failure === null
-                  ? tool?.onCallingMachine
-                    ? `was allowed to ${deed.verb}`
-                    : deed.past
-                  : `tried to ${deed.verb}`}
-            </span>{" "}
-            {deed.what}
-          </span>
-        </span>
-      }
-      subtitle={
-        <span className={styles.notes}>
-          <span className={styles.line}>
-            {call.agentReturnsTo !== null && (
-              <>
-                <AgentPlace
-                  text={answered?.agentPlace ?? call.agentReturnsTo}
-                />{" "}
-              </>
-            )}
-            {via && <Badge icon={VIA[via].icon}>{VIA[via].label}</Badge>}
-            {asked && (
-              <span className="ls-trunc">
-                {delegated ? <DelegatedBy answer={delegated} /> : ASKED[asked]}
-              </span>
-            )}
-            {!asked && approval && (
-              <span className="ls-trunc">
-                {delegated ? (
-                  <DelegatedBy answer={delegated} />
-                ) : (
-                  "You approved"
-                )}
-              </span>
-            )}
-            {!asked && failure === null && durationOf(call.durationMs)}
-          </span>
-          {!toolbox && <Untrusted text={call.tool} />}
-          {answered ? (
-            <>
-              {target && <Text text={target.text} />}
-              <Text text={answered.answer} />
-            </>
-          ) : (
-            given && <Text text={given} />
-          )}
-          {failure !== null && (
-            <span className={styles.failure}>
-              {isUnfinished ? NO_END : <Text text={failure} />}
-            </span>
-          )}
-        </span>
-      }
-      trail={
-        <>
-          {failure !== null && (
-            <StatusIndicator tone={isUnfinished ? "warning" : "danger"}>
-              {isUnfinished ? "No end yet" : "Failed"}
-            </StatusIndicator>
-          )}
-          <time
-            className="ls-time"
-            dateTime={at.toISOString()}
-            title={at.toUTCString()}
-          >
-            {ago(at)}
-          </time>
-        </>
-      }
+    <LedgerRow
+      members={await ledgerOf([call], answers, now)}
+      now={now}
+      timeZone="UTC"
+      longest={call.durationMs}
     />
   );
 }
