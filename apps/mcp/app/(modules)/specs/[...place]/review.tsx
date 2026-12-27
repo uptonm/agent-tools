@@ -134,7 +134,9 @@ export function Review({
   const changes = diff?.steps.filter((step) => !isSame(step));
   return (
     <>
-      <PageHeader breadcrumb={<TextLink href="/specs">← Specs</TextLink>} />
+      <div className={styles.bar}>
+        <PageHeader breadcrumb={<TextLink href="/specs">← Specs</TextLink>} />
+      </div>
       <Page isWide>
         <div className={styles.review}>
           <header>
@@ -202,7 +204,7 @@ export function Review({
                     version={version}
                     canPutBack={canPutBack}
                     canAccept={canAccept}
-                    next={next?.href ?? "/specs"}
+                    next={queue[position]?.href ?? "/specs"}
                   />
                 </Card>
               </section>

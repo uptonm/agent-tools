@@ -18,6 +18,13 @@
   overflow-wrap: anywhere;
 }
 
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-header);
+  background: var(--bg-base);
+}
+
 .review h1 {
   margin-block: var(--space-8);
   color: var(--text-strong);
