@@ -109,7 +109,9 @@ export async function WorkerDetail({
           <div>
             <h2>Machine access</h2>
             <p className={styles.meta}>
-              This destination is connected through T3 Code.
+              {machine.primary
+                ? "Manage this sign-in from the T3 Code connector."
+                : "To remove this linked destination, unlink it in T3 Code."}
             </p>
           </div>
           <Button href="/connectors/t3-code" size="sm">

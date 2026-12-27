@@ -47,6 +47,7 @@ export function Resources({
           const points = samples
             .map(({ reading, x }) => `${x},${y(reading[key])}`)
             .join(" ");
+          const gradient = `resource-pressure-${key}`;
           return (
             <div
               key={key}
@@ -74,16 +75,43 @@ export function Resources({
                   data-history={showHistory || undefined}
                 >
                   {showHistory && (
-                    <line
-                      className={styles.pressureLine}
-                      x1="0"
-                      x2="100"
-                      y1={y(PRESSURE)}
-                      y2={y(PRESSURE)}
-                      vectorEffect="non-scaling-stroke"
-                    />
+                    <>
+                      <defs>
+                        <linearGradient
+                          id={gradient}
+                          gradientUnits="userSpaceOnUse"
+                          x1="0"
+                          x2="0"
+                          y1="0"
+                          y2="32"
+                        >
+                          <stop
+                            offset={y(PRESSURE) / 32}
+                            stopColor="var(--danger)"
+                          />
+                          <stop
+                            offset={y(PRESSURE) / 32}
+                            stopColor="var(--text-muted)"
+                          />
+                        </linearGradient>
+                      </defs>
+                      <line
+                        className={styles.pressureLine}
+                        x1="0"
+                        x2="100"
+                        y1={y(PRESSURE)}
+                        y2={y(PRESSURE)}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </>
                   )}
-                  <polyline points={points} vectorEffect="non-scaling-stroke" />
+                  <polyline
+                    points={points}
+                    vectorEffect="non-scaling-stroke"
+                    style={
+                      showHistory ? { stroke: `url(#${gradient})` } : undefined
+                    }
+                  />
                 </svg>
               )}
             </div>
