@@ -99,7 +99,7 @@ beforeEach(async () => {
   push.deliveries.length = 0;
   for (const table of [
     ...["activity", "approvals", "messages_to_owner", "decisions"],
-    ...["devices", "presets", "given_presets"],
+    ...["devices", "presets", "given_presets", "notifications"],
   ]) {
     await database.query(`delete from ${table}`);
   }
@@ -246,6 +246,33 @@ const UPDATES = [
   "Thanks, I’ll proceed.",
   "Thanks for approving.",
 ];
+
+test("a test request is logged as a test and an acknowledgment sends nothing", async () => {
+  await addPhone();
+  const agent = await agentWith();
+  const testRequest = outputOf(
+    await agent.ask({
+      text: "Try the preview on your spare phone",
+      reason: "test",
+    }),
+  );
+  const ack = outputOf(
+    await agent.ask({ text: "Thanks, noted.", reason: "test" }),
+  );
+  expect(ack.state).toBe("recorded");
+  await until(
+    async () =>
+      (
+        await database.query(
+          "select id from notifications where request_id = $1 and deliveries is not null",
+          [testRequest.id],
+        )
+      ).rowCount === 1,
+  );
+  expect(
+    (await database.query("select request_id, reason from notifications")).rows,
+  ).toEqual([{ request_id: testRequest.id, reason: "test" }]);
+});
 
 test.each(UPDATES)(
   "a bare update goes to Decided without a notification: %s",

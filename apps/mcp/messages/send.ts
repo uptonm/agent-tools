@@ -49,7 +49,10 @@ const shownUpdate = (
  * Puts what an agent needs in front of the owner, and tells their devices. The
  * same words again, while they still wait, are the same message.
  */
-export async function askOwner(sender: Sender, given: GivenWords) {
+export async function askOwner(
+  sender: Sender,
+  given: GivenWords & { readonly reason?: "test" | "access" | undefined },
+) {
   const words = wordsIn(given);
   const { userId } = sender;
   const kind = words.answers.length > 0 ? QUESTION : TASK;
@@ -81,7 +84,7 @@ export async function askOwner(sender: Sender, given: GivenWords) {
   // Once it's over, the page only has this. So it also says whose words they are.
   const named = `${shortOf(from.name)}: ${words.text}`;
   const notice = {
-    reason: kind === QUESTION ? "question" : "access",
+    reason: kind === QUESTION ? "question" : (given.reason ?? "access"),
     title: TITLES[kind],
     from: from.name,
     text: `asks: ${quoted(words.text, LONGEST_TEXT)}`,
