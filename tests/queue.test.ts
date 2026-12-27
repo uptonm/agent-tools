@@ -6692,7 +6692,9 @@ test("a worker cannot drain either destination even with an accidental CLI grant
 });
 
 test("one proxy drain fences dispatch, steers only live turns and keeps checkpoints and monitors in Activity", async () => {
-  const { drainActivity, progressOf } = await import("../apps/mcp/db/drains");
+  const { drainActivity, latestDrain, progressOf } = await import(
+    "../apps/mcp/db/drains"
+  );
   const { dispatchOnMachine, isCordoned } = await import(
     "../apps/mcp/db/cordons"
   );
@@ -6827,6 +6829,13 @@ test("one proxy drain fences dispatch, steers only live turns and keeps checkpoi
     report: done?.report,
     releasedAt: expect.any(Date),
   });
+  expect(await latestDrain(OWNER, target.id)).toMatchObject({
+    id: first?.id,
+    releasedAt: expect.any(Date),
+    report: { observedAt: expect.any(String) },
+  });
+  expect(await latestDrain("someone-else", target.id)).toBeUndefined();
+  expect(await latestDrain(OWNER, "another-machine")).toBeUndefined();
 });
 
 test("one drain call follows more live threads than the connection pool to verified zero", async () => {

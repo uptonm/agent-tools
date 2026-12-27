@@ -1,0 +1,209 @@
+:global(.ls-page.wide):has(> .detail) {
+  max-width: 1280px;
+  padding: var(--space-16);
+}
+
+:global(.ls-shell .scroll):has(.detail) {
+  overscroll-behavior: none;
+  scrollbar-color: var(--border-strong) var(--bg-base);
+  scrollbar-width: thin;
+}
+
+.detail {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.heading,
+.controls,
+.summary,
+.resourceTitle,
+.targets li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.heading,
+.resourceTitle,
+.targets li {
+  justify-content: space-between;
+}
+
+.heading h1,
+.label,
+.places,
+.meta,
+.access h2 {
+  margin: 0;
+}
+
+.heading h1 {
+  margin-bottom: var(--space-4);
+}
+
+.meta,
+.targets,
+.timeline :is(time, li > span, p),
+.monitors {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.label {
+  color: var(--text-muted);
+  font: var(--text-ui-strong);
+}
+
+.places {
+  color: var(--text-strong);
+  font: var(--text-title);
+}
+
+.impact,
+.records {
+  display: grid;
+  align-items: start;
+  gap: var(--space-12);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.panel > :global(.bd) {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+}
+
+.targets,
+.timeline,
+.monitors ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.targets li {
+  flex-wrap: nowrap;
+  padding-block: var(--space-4);
+  border-bottom: var(--hairline) solid var(--border-panel);
+}
+
+.targets strong {
+  color: var(--success-text);
+  white-space: nowrap;
+}
+
+.workers :global(.ls-lrow .ls-trunc) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.workers :global(.ls-lrow + .ls-lrow) {
+  border-top: var(--hairline) solid var(--border-panel);
+}
+
+.workerNotes {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.monitors {
+  margin: var(--space-8) var(--space-4) 0;
+}
+
+.monitors h3 {
+  color: var(--text);
+  font: var(--text-ui-strong);
+  margin: 0;
+}
+
+.timeline li {
+  display: grid;
+  position: relative;
+  grid-template-columns: 9ch minmax(0, 1fr);
+  padding: 0 0 var(--space-12) var(--space-16);
+  gap: var(--space-8);
+}
+
+.timeline li:last-child {
+  padding-bottom: 0;
+}
+
+.timeline li::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 3px;
+  border-inline-start: var(--hairline) solid var(--border-strong);
+}
+
+.timeline li:first-child::before {
+  top: var(--space-8);
+}
+
+.timeline li:last-child::before {
+  bottom: auto;
+  height: var(--space-8);
+}
+
+.timeline li::after {
+  content: "";
+  position: absolute;
+  inset: 4px auto auto 0;
+  width: var(--space-8);
+  height: var(--space-8);
+  border: 2px solid var(--text-muted);
+  background: var(--bg-panel);
+  border-radius: var(--radius-full);
+}
+
+.timeline strong,
+.access h2 {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.timeline li[data-timed-out] strong {
+  color: var(--danger-text);
+}
+
+.timeline li[data-timed-out]::after {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.timeline p {
+  margin: var(--space-4) 0 0;
+}
+
+.checkProgress {
+  margin-top: var(--space-12);
+}
+
+.access > :global(.bd) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+@media (min-width: 900px) {
+  .impact {
+    align-items: stretch;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  }
+
+  .records {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-16);
+  }
+}
+
+@media (max-width: 600px) {
+  :global(.ls-page.wide):has(> .detail) {
+    padding: var(--space-12);
+  }
+}

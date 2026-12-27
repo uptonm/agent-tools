@@ -195,7 +195,7 @@ export async function listOnMachines(userId: string): Promise<{
       name: place.name,
       environment: place.id,
       places: place,
-      system: "T3 Code",
+      system: place.system || "T3 Code",
       cordoned: place.cordoned,
       yours: [],
       homeConnection: [],
@@ -218,6 +218,9 @@ export async function listOnMachines(userId: string): Promise<{
 /** The address of a machine's page. Its name is anything, so it's never a part of the path. */
 export const pageOf = (name: string, more: Record<string, string> = {}) =>
   `/machines/one?${new URLSearchParams({ name, ...more })}`;
+
+export const workerMachinePage = ({ id, name }: WorkerPlaces) =>
+  pageOf(name, { environment: id });
 
 /** Where the owner makes their sign-ins on a machine count as "Unnamed", after reading what that changes. */
 export const guardPageOf = (name: string, more: Record<string, string> = {}) =>

@@ -147,6 +147,7 @@ export interface DrainReport {
   threads: DrainThread[];
   monitors: string[];
   unavailable: boolean;
+  observedAt?: string;
 }
 
 /** Activity for an owner or proxy drain survives uncordoning the destination. */

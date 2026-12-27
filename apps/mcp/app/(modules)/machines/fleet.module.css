@@ -4,6 +4,7 @@
 }
 
 :global(.ls-shell .scroll):has(.board) {
+  overscroll-behavior: none;
   scrollbar-color: var(--border-strong) var(--bg-base);
   scrollbar-width: thin;
 }
@@ -317,6 +318,30 @@
   height: 12px;
   fill: none;
   stroke: var(--load-fill);
+}
+
+.trend[data-history] {
+  height: 64px;
+  margin-block: var(--space-8) var(--space-4);
+  border-block: var(--hairline) solid var(--border-panel);
+}
+
+.pressureLine {
+  stroke: var(--danger);
+  stroke-dasharray: 4 4;
+}
+
+.historyAxis {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.historyAxis > :nth-child(2) {
+  color: var(--danger-text);
 }
 
 .utility summary {

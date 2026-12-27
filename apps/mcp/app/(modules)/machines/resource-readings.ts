@@ -16,11 +16,13 @@ const point = z.object({
 });
 const history = z.object({ points: z.array(point) });
 export type Reading = z.output<typeof point>;
+export const HISTORY_MINUTES = 30;
 
 /** The owner sees their existing Beszel readings. Match only a shared, unique machine name. */
 export async function resourceReadings(
   userId: string,
   machines: readonly WorkerPlaces[],
+  minutes = 60,
 ) {
   const readings = new Map<string, Reading[]>();
   if (!machines.length) return readings;
@@ -54,8 +56,8 @@ export async function resourceReadings(
       const samples = history.safeParse(
         await callOnHomeBox(userId, beszel, getMetricsTool, {
           system: system.id,
-          since: "60m",
-          max: 60,
+          since: `${minutes}m`,
+          max: minutes,
         }).catch(() => undefined),
       );
       if (samples.success) readings.set(id, samples.data.points);
