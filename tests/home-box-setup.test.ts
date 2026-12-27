@@ -205,7 +205,7 @@ test("one action: from an empty page to a call through the new tunnel", async ()
   const locked = await checkNow(browser);
   expect(stateOn(locked)).toBe("Starting");
   expect(locked).toContain("to open the tunnel");
-  expect(locked).not.toContain("offline");
+  expect(locked).not.toContain("Tunnel offline");
 
   await serve.waitFor("fake cloudflared: connected", 20_000);
   const online = await checkNow(browser);
@@ -455,7 +455,10 @@ test("an address in use stays as it is", async () => {
   // The command's link, and saving something else.
   const led = await browser.open(`/home-connection?machine=${boxId}`);
   expect(led.headers.get("location")).toBeNull();
-  await browser.submit("/home-connection", ">Replace Agent Tools&#x27; own<");
+  await browser.submit(
+    "/home-connection?change=agent-tools",
+    "Replace Agent Tools key",
+  );
   // A plan from before it was there.
   expect(stack.cloudflare.approve(await agree(browser)).pathname).toBe(
     "/home-box/cloudflare/callback",
@@ -961,7 +964,10 @@ test("what was set up under the old name is named so, and deleted by the next se
   await database.query("update home_box_setups set made = $1", [
     JSON.stringify({ ...made, tag }),
   ]);
-  await browser.submit("/home-connection", "Remove Home Connection");
+  await browser.submit(
+    "/home-connection?change=remove",
+    ">Remove Home Connection<",
+  );
   expect(await seeAt(browser)).toContain(old);
   expect(await seeAt(browser, pathOfPlan())).toContain(old);
   expect(await setUp(browser)).toContain(EVERYTHING);
@@ -995,7 +1001,10 @@ test("removing the home box and setting it up again, at the same address", async
 
   // While there's a home box, no setup is offered, and one that was planned before is refused.
   expect(await seeAt(browser)).not.toContain("Show what it will make");
-  await browser.submit("/home-connection", "Remove Home Connection");
+  await browser.submit(
+    "/home-connection?change=remove",
+    ">Remove Home Connection<",
+  );
   expect(await tokensOf(box)).toEqual({ token: null });
   expect(await seeAt(browser)).toContain(`${nameOf(first.made.tag)}`);
 
@@ -1014,7 +1023,10 @@ test("removing the home box and setting it up again, at the same address", async
   expect(stack.cloudflare.state.everOpen).toEqual([]);
 
   // Somebody built on the old one: then nothing is deleted, and nothing new is made.
-  await browser.submit("/home-connection", "Remove Home Connection");
+  await browser.submit(
+    "/home-connection?change=remove",
+    ">Remove Home Connection<",
+  );
   const [record] = stack.cloudflare.state.records[idOf("example.com")] ?? [];
   if (!record) throw new Error("No records.");
   const content = `${second.made.ids.tunnel}.cfargotunnel.com`;
@@ -1060,7 +1072,10 @@ test("the same running box opens the new tunnel after a second setup", async () 
   const first = await savedSetup();
 
   // The old cloudflared is still connected, and connects again whenever it's cut off.
-  await browser.submit("/home-connection", "Remove Home Connection");
+  await browser.submit(
+    "/home-connection?change=remove",
+    ">Remove Home Connection<",
+  );
   expect(await setUp(browser)).toContain(EVERYTHING);
   expect(JSON.stringify(everything())).not.toContain(nameOf(first.made.tag));
   await waitUntilOnline();
@@ -1096,7 +1111,10 @@ test("a connected box keeps its tunnel when it's removed, and closes it when it'
     (await fetch(`http://${status}/ready`).catch(() => undefined))?.ok ?? false;
 
   // The next setup deletes this tunnel, and that's how the box notices.
-  await browser.submit("/home-connection", "Remove Home Connection");
+  await browser.submit(
+    "/home-connection?change=remove",
+    ">Remove Home Connection<",
+  );
   await Bun.sleep(1_500);
   expect(await isOpen()).toBe(true);
   expect(serve.output()).not.toContain("Looking again.");

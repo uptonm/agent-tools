@@ -4,27 +4,31 @@ import { TitledCard } from "../../../design/titled-card";
 import { canFind } from "../../../home-box/find";
 import { ServiceTile } from "../../../services/service-tile";
 import { search } from "../connectors/actions";
-import { listEntries } from "../connectors/entries";
+import type { Entry } from "../connectors/entries";
+import styles from "./overview.module.css";
 
 /** What the box can look for and isn't connected yet. What it finds is on the connector's page. */
-export async function FindList({ userId }: { userId: string }) {
-  const entries = await listEntries(userId);
+export function FindList({ entries }: { entries: Entry[] }) {
   const missing = entries.filter(
     ({ connector, isConnected }) => !isConnected && canFind(connector),
   );
   if (missing.length === 0) return null;
   return (
-    <TitledCard title="Find on your network" flush>
+    <TitledCard
+      title="Find on your network"
+      actions={<span className={styles.muted}>Up to 10 seconds</span>}
+      flush
+    >
       {missing.map(({ connector: { service, label } }) => (
         <ListRow
           key={service}
-          lead={<ServiceTile service={service} size={32} />}
+          lead={<ServiceTile service={service} size={24} />}
           title={label}
-          subtitle="Looks for up to 10 seconds"
+          trail={<span className={styles.muted}>Not connected</span>}
           actions={
             <form action={search}>
               <input type="hidden" name="service" value={service} />
-              <SubmitButton working="Looking…">
+              <SubmitButton size="sm" working="Looking…">
                 Find
                 <span className="ls-sr">{` ${label} on my network`}</span>
               </SubmitButton>

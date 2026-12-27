@@ -8,6 +8,7 @@ import { tidyDrains } from "./db/drains";
 import { tidyMachineRequests } from "./db/machine-requests";
 import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
+import { homeBoxHealthJob } from "./home-box/health";
 import { tidyOwnerMessages } from "./messages/send";
 import { dailyLook, queueJob } from "./queue/look";
 import { lookAtAll } from "./repo-texts/daily";
@@ -28,6 +29,7 @@ const cleanUp = (name: string, run: () => Promise<unknown>): Job => ({
  */
 export const jobs: readonly Job[] = [
   artifactCleanup,
+  homeBoxHealthJob,
   // Requests are also tidied whenever one is used. This is for when nobody does.
   cleanUp("tidy-drains", tidyDrains),
   cleanUp("tidy-requests", tidyRequests),

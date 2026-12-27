@@ -207,6 +207,53 @@ export async function startSample(repo: string) {
     await connectDevice("sonos");
   }
 
+  /** A day of synthetic checks, with one past outage and an optional outage in progress. */
+  async function connectionHistory(offline = false) {
+    const { rowCount } = await database.query(`
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'home_boxes' and column_name = 'health'
+    `);
+    if (!rowCount) return;
+    const minute = 60_000;
+    const now = Date.now();
+    const from = now - 1440 * minute;
+    const outage = now - 18 * minute;
+    const recent = [
+      { at: from + 1002 * minute, online: false },
+      { at: from + 1010 * minute, online: true },
+    ];
+    const checks = Array.from(
+      { length: 97 },
+      (_, index) => from + index * 15 * minute,
+    )
+      .filter((at) => at < (offline ? outage : now))
+      .map((at) => ({ at, online: true }));
+    if (offline) recent.push({ at: outage, online: false });
+    let last: { online: boolean; since: number } | undefined;
+    const observations = [...checks, ...recent]
+      .sort((a, b) => a.at - b.at)
+      .map((check) => {
+        const since = last?.online === check.online ? last.since : check.at;
+        last = { online: check.online, since };
+        return { ...check, since };
+      });
+    const lastHandshakeAt =
+      observations.findLast(({ online }) => online)?.at ?? now;
+    await database.query(
+      `update home_boxes set health = $1, last_seen_at = $2, health_checked_at = $3, access_expires_on = $4, token_saved_at = $5`,
+      [
+        { observations, lastHandshakeAt },
+        new Date(lastHandshakeAt),
+        new Date(now),
+        new Date(now + 24 * 1440 * minute).toISOString().slice(0, 10),
+        new Date(from - 11 * 1440 * minute),
+      ],
+    );
+    await database.query(
+      "update machines set name = 'Studio server' where id in (select machine_id from home_boxes)",
+    );
+  }
+
   const states: Record<State, () => Promise<void>> = {
     async new() {},
     "home only": () => attempt("Setting up Home Connection", connectHome),
@@ -221,11 +268,15 @@ export async function startSample(repo: string) {
       await attempt("Adding the tasks", () =>
         addTasks({ repo, database, clients, stack, unfit }),
       );
+      await attempt("Adding connection history", () => connectionHistory());
     },
     async "in trouble"() {
       if (tunnel) tunnel.state.tunnel = "down";
       await database.query(
         "update home_boxes set last_seen_at = now() - interval '12 minutes'",
+      );
+      await attempt("Adding the current connection outage", () =>
+        connectionHistory(true),
       );
       await database.query("delete from connections where service = 'linear'");
       await clients.connectLinear(newBrowser(), { isRemoved: true });
@@ -235,6 +286,7 @@ export async function startSample(repo: string) {
   /** Puts right what the last state broke. */
   async function repair() {
     if (tunnel) tunnel.state.tunnel = "up";
+    await attempt("Restoring connection history", () => connectionHistory());
     await database.query("delete from connections where service = 'linear'");
     await clients.connectLinear(newBrowser());
   }
