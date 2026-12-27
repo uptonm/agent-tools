@@ -9,7 +9,7 @@ Two places for things to read that live longer than a chat.
 | Changes when | The system does, in the same pull request | An agent saves it again |
 | Goes away | Never by itself | When you delete it |
 
-Both are rows on an agent's page, with Reads and Writes like a connector. On a phone, both are under More.
+On a phone, open Specs from Menu. Agents have individual tool permissions for specs and artifact storage.
 
 ## Specs
 
@@ -106,6 +106,7 @@ Agent Tools can't always stop it: GitHub takes a push or a merge from whoever ha
 
 These are the current rules while the rest of this design is in progress.
 
+- **Accepted** opens the specs you last accepted. **Changes** lists proposed edits and changes found on GitHub separately from those texts. Open a change to compare lines in **Diff** or read the proposed Markdown in **Rendered**. On a phone, scroll back to the top or tap Search to reveal the filters.
 - It keeps the text of each spec that you accepted last, and agents get that one. When the App can't see a repo any more, you can still read what you accepted of it for 30 days, and agents get none of it. When you turn a repo off and on again, what you had accepted still counts. The queue tells each worker and reader which specs differ in the repo. While it says so, they go by what it says.
 - You accept what changed in the repo one by one. The first time a repo is read, you can accept its starting specs with one press. "Put it back" makes a commit on the main branch.
 - **Propose a change** starts Off. When you turn it on, each `specs_propose_change` asks you to publish a GitHub draft. Only you can approve that publication. The agent supplies the numeric repository ID and path in `spec`, one exact paragraph in `before`, replacement Markdown in `after`, a reason in `why`, and `confirm` set to true. It can name a `section` for a repeated paragraph. An empty replacement removes the paragraph. For a new spec it omits `before` and supplies the full file. Existing files must match the version you accepted. The GitHub App needs permission to write contents and pull requests in that repository.
