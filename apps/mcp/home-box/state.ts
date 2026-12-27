@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { findHomeBox } from "../db/home-box";
-import { ask } from "./send";
+import { observeHomeBox } from "./health";
 
 /** `serve` asks for its tunnel every 15 seconds, and opens it within one or two minutes. */
 const IN_TOUCH_MS = 3 * 60_000;
@@ -9,9 +9,8 @@ const IN_TOUCH_MS = 3 * 60_000;
 export const readHomeBox = cache(async (userId: string) => {
   const box = await findHomeBox(userId);
   if (!box) return undefined;
-  const sent = box.machine.revokedAt
-    ? ({ problem: "revoked" } as const)
-    : await ask(box, { kind: "hello" });
+  const observation = await observeHomeBox(userId, box);
+  const { sent } = observation;
   const wasNeverOpen =
     box.isOurTunnel &&
     !box.lastSeenAt &&
@@ -21,7 +20,7 @@ export const readHomeBox = cache(async (userId: string) => {
   const isInTouch = Date.now() - seenAt < IN_TOUCH_MS;
   return {
     box,
-    sent,
+    ...observation,
     isOnline: "reply" in sent,
     /** The setup was just now. Any other problem isn't solved by waiting. */
     isStarting: wasNeverOpen && isInTouch,

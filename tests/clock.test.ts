@@ -1172,6 +1172,7 @@ test("no two jobs have the same name, because the database knows a job by it", (
 test("the site's jobs include artifact recovery, which only runs when due", async () => {
   expect(clock.jobs.map(({ name }) => name)).toEqual([
     "clean-up-artifact-provisioning",
+    "home-connection-health",
     "tidy-drains",
     "tidy-requests",
     "tidy-approval-answers",
@@ -1186,10 +1187,11 @@ test("the site's jobs include artifact recovery, which only runs when due", asyn
     "queue",
     "queue-daily",
   ]);
-  // Whatever is in this list can wait until tomorrow. A sign-in that ends can't.
+  // These jobs share the wake-up budget. A sign-in that ends gets its time.
   expect(
     clock.jobs.filter(({ isOurs }) => isOurs).map(({ name }) => name),
   ).toEqual([
+    "home-connection-health",
     "tidy-drains",
     "tidy-requests",
     "tidy-approval-answers",
@@ -1246,7 +1248,7 @@ test("both addresses answer nothing, to anybody, and do the same", async () => {
       expect([refused.status, await refused.text()]).toEqual([204, ""]);
       expect(await ran()).toBe(0);
 
-      // Something is due: the daily ones run, once. No decision waits, and the queue has nothing to look at.
+      // The daily ones run once. Only they have work in this fixture.
       await cache.set("note", due, { ttl: 60 });
       const answer = await route.GET();
       expect([answer.status, await answer.text()]).toEqual([204, ""]);
@@ -1255,6 +1257,7 @@ test("both addresses answer nothing, to anybody, and do the same", async () => {
           ![
             "clean-up-artifact-provisioning",
             "decisions",
+            "home-connection-health",
             "queue",
             "settle-specs",
           ].includes(name),

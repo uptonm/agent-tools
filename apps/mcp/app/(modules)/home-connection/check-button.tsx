@@ -7,14 +7,20 @@ import { useRepeatedCheck } from "./repeated-check";
 export function CheckButton({
   check,
   isWaiting,
+  compact,
 }: {
   check(): Promise<void>;
   isWaiting: boolean;
+  compact?: boolean;
 }) {
   useRepeatedCheck(check, isWaiting);
   return (
     <form action={check}>
-      <SubmitButton icon="refresh" working="Checking…">
+      <SubmitButton
+        size={compact ? "sm" : undefined}
+        icon="refresh"
+        working="Checking…"
+      >
         Check now
       </SubmitButton>
     </form>

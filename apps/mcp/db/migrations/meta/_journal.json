@@ -295,6 +295,13 @@
       "when": 1798320777368,
       "tag": "0041_machine_drain_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798329262853,
+      "tag": "0042_home-connection-health",
+      "breakpoints": true
     }
   ]
 }

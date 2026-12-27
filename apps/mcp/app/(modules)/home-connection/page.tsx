@@ -77,7 +77,12 @@ export default async function HomeBoxPage(props: {
           </>
         }
       >
-        <Saved userId={userId} address={address} alerts={alerts} />
+        <Saved
+          userId={userId}
+          address={address}
+          alerts={alerts}
+          change={textIn(search.change)}
+        />
       </Suspense>
     );
   }

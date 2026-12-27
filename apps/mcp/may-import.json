@@ -133,6 +133,7 @@
     "db",
     "db/decisions",
     "decisions/carry-out",
+    "home-box/health",
     "messages/send",
     "queue/look",
     "repo-texts/daily",
