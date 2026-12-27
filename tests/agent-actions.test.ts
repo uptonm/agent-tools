@@ -125,7 +125,7 @@ const names = async () => (await app.listPresets(me())).map(({ name }) => name);
 /** Next's way to go to another page is an error. */
 const goesBack = (action: Promise<unknown>) =>
   expect(action).rejects.toMatchObject({
-    digest: expect.stringContaining(";/agents;"),
+    digest: expect.stringContaining(";/agents/connect;"),
   });
 
 test("no button does anything for somebody who isn't the owner", async () => {

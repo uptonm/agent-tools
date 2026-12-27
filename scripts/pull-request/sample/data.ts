@@ -274,7 +274,7 @@ const AGENTS = [
   {
     id: ASSISTANT,
     name: "Muse (Akira)",
-    returns_to: "https://agent.meta.ai/oauth/callback",
+    returns_to: "https://agent.meta.ai",
     approved_at: ago("12 days"),
     allowed_at: ago("2 days"),
     last_seen_at: ago("2 minutes 20 seconds"),
@@ -282,7 +282,7 @@ const AGENTS = [
   {
     id: CODER,
     name: "Claude · desktop app",
-    returns_to: "https://claude.ai/api/mcp/auth_callback",
+    returns_to: "https://claude.ai",
     approved_at: ago("9 days"),
     allowed_at: ago("9 days"),
     last_seen_at: ago("1 hour 5 minutes"),
@@ -290,13 +290,13 @@ const AGENTS = [
   {
     id: NEWCOMER,
     name: "Claude · web browser",
-    returns_to: "https://claude.ai/api/mcp/auth_callback",
+    returns_to: "https://claude.ai",
     approved_at: ago("4 minutes 20 seconds"),
   },
   {
     id: FORMER,
     name: "Claude · laptop browser",
-    returns_to: "https://claude.ai/api/mcp/auth_callback",
+    returns_to: "https://claude.ai",
     approved_at: ago("30 days"),
     allowed_at: ago("30 days"),
     last_seen_at: ago("5 days"),
@@ -439,7 +439,7 @@ const REFUSED = [
     user_id: OWNER,
     client_id: "client-refused",
     name: "Claude · mobile browser",
-    returns_to: "https://claude.ai/api/mcp/auth_callback",
+    returns_to: "https://claude.ai",
     issued_for: "https://other.example.com/mcp",
     last_tried_at: ago("2 hours 5 minutes"),
   },

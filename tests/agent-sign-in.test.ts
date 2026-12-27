@@ -69,7 +69,15 @@ async function press(button: string, clientId: string) {
 async function choose(clientId: string, fields: Record<string, string>) {
   const [first] = Object.keys(fields);
   const page = await agentPage(clientId);
-  return owner().submit(page, `name="${first}"`, fields);
+  const [column, name] = first.split(":");
+  const query = name
+    ? new URLSearchParams({ [column === "tool" ? "tool" : "open"]: name })
+    : undefined;
+  return owner().submit(
+    query ? `${page}?${query}` : page,
+    `name="${first}"`,
+    fields,
+  );
 }
 
 /** Both columns of a connector. */

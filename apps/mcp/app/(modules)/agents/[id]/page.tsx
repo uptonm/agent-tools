@@ -16,7 +16,7 @@ import { readPause, readSignInPause } from "../../../../db/pause";
 import { listPresets } from "../../../../db/presets";
 import { isCliPlace } from "../../../../db/sign-ins";
 import { Choice } from "../../../../design/choice";
-import { Page, PageWithRail } from "../../../../design/page";
+import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
@@ -40,7 +40,8 @@ import { LetIn } from "../let-in";
 import { AgentState, IndividualPause } from "../pause-controls";
 import { type Agent, isIn, itemsOf, TOOL_LISTS } from "../permissions";
 import { RecentAccess } from "../recent-access";
-import { Section, Sections } from "../sections";
+import roster from "../roster.module.css";
+import { Section } from "../sections";
 import { Title } from "../title";
 import styles from "./page.module.css";
 
@@ -80,7 +81,7 @@ export default async function AgentPage({
   return (
     <>
       <PageHeader
-        title="Agent"
+        title="Agent settings"
         parents={[{ label: "Agents", href: "/agents", icon: "bot" }]}
       />
       {isIn(agent) ? (
@@ -233,49 +234,52 @@ async function Allowed({
   const api = Object.fromEntries(
     apiItems.flatMap((item) => (item ? [[item.service, item.access]] : [])),
   );
+  const first = [...items].sort(
+    (one, other) =>
+      Number(other.isAvailable === true) - Number(one.isAvailable === true),
+  );
   return (
-    <PageWithRail
-      top={
-        <>
-          <Title
-            agent={agent}
-            // The facts beside it say it where there's room for them.
-            status={<span className={styles.narrow}>{status}</span>}
-          >
-            {!allPaused && <IndividualPause agent={agent} />}
-          </Title>
-          <Sections>
-            <Section
-              title="Effective access"
-              description={
-                workerCanCall
-                  ? "Permission changes apply on the next queue worker call from this sign-in, even during the pause."
-                  : isPaused
-                    ? "You can change it now. It counts once you resume."
-                    : "A change counts from its next call."
-              }
-            >
-              <Card>
-                <div className={styles.access}>
-                  <AccessOverview
-                    items={items.filter(
-                      (item) =>
-                        !item.machineOnly || isCliClient(agent.clientId),
-                    )}
-                    permissions={permissions}
-                    paused={isPaused}
-                    api={api}
-                  />
-                </div>
-              </Card>
-            </Section>
+    <Page isWide>
+      <div className={roster.page}>
+        <header className={styles.profile}>
+          <Title agent={agent} status={status} />
+          <p>
+            <span>
+              Signed in <strong>{dayOf(agent.approvedAt)}</strong>
+            </span>
+            <span>
+              Last used{" "}
+              <strong>{lastSeenAt ? ago(lastSeenAt) : "Never"}</strong>
+            </span>
+          </p>
+        </header>
+        <div className={roster.layout}>
+          <div className={roster.stack}>
+            <TitledCard title="Effective access">
+              <div className={styles.access}>
+                <AccessOverview
+                  items={first.filter(
+                    (item) => !item.machineOnly || isCliClient(agent.clientId),
+                  )}
+                  permissions={permissions}
+                  paused={isPaused}
+                  api={api}
+                />
+                {workerCanCall && (
+                  <p className="ls-help">
+                    A queue worker using this sign-in can still make calls for
+                    its run.
+                  </p>
+                )}
+              </div>
+            </TitledCard>
             <Section title="Permissions by service">
               <AgentPermissions
                 agentId={id}
                 permissions={permissions}
-                items={items}
+                items={first}
                 open={
-                  items.find(
+                  first.find(
                     (item) =>
                       item.id === open ||
                       item.tools.some(({ name }) => name === tool),
@@ -285,82 +289,82 @@ async function Allowed({
                 api={api}
               />
             </Section>
-            <Section
-              title="Presets"
-              description="A preset is copied. Changing one later doesn't change this agent."
-            >
-              <Card flush>
-                <SaveAsPreset agentId={id} />
-                <StartOver
-                  agentId={id}
-                  permissions={permissions}
-                  items={items}
-                  presets={presets}
-                  apiBefore={{ lines, snapshot }}
-                />
-              </Card>
-            </Section>
-          </Sections>
-        </>
-      }
-      rail={
-        <>
-          <TitledCard title="Connection">
-            <DescriptionList
-              labelWidth={88}
-              items={[
-                { label: "Status", value: status },
-                placeRow(returnsTo),
-                { label: "Signed in", value: dayOf(agent.approvedAt) },
-                {
-                  label: "Allowed",
-                  value: allowedAt ? dayOf(allowedAt) : "Never",
-                },
-                {
-                  label: "Last used",
-                  value: lastSeenAt ? ago(lastSeenAt) : "Never",
-                },
-                {
-                  label: "Permissions last changed by",
-                  value: lastChange ? (
-                    <span>
-                      {lastChange.actor ? (
-                        <Name text={lastChange.actor} />
+          </div>
+          <aside className={roster.rail}>
+            <RecentAccess userId={userId} agentId={id} />
+            <TitledCard title="Sign-in details">
+              <div className={styles.facts}>
+                <DescriptionList
+                  items={[
+                    placeRow(returnsTo),
+                    {
+                      label: "Allowed",
+                      value: allowedAt ? dayOf(allowedAt) : "Never",
+                    },
+                    {
+                      label: "Permissions last changed by",
+                      value: lastChange ? (
+                        <span>
+                          {lastChange.actor ? (
+                            <Name text={lastChange.actor} />
+                          ) : (
+                            "You"
+                          )}{" "}
+                          · {ago(lastChange.createdAt)}
+                        </span>
                       ) : (
-                        "You"
-                      )}{" "}
-                      · {ago(lastChange.createdAt)}
-                    </span>
-                  ) : (
-                    "No recorded change"
-                  ),
-                },
-              ]}
-            />
-          </TitledCard>
-          <TitledCard title="This week">
-            <DescriptionList
-              labelWidth={88}
-              items={[
-                { label: "Calls", value: week.calls.toLocaleString("en") },
-                { label: "Asked you", value: week.asked.toLocaleString("en") },
-                { label: "Denied", value: week.denied.toLocaleString("en") },
-              ]}
-            />
-          </TitledCard>
-          <Tools agent={agent} />
-          <RecentAccess userId={userId} agentId={id} />
-          <TitledCard title="Disconnect">
-            <form action={disconnect}>
-              <input type="hidden" name="id" value={id} />
-              <SubmitButton variant="danger" working="Disconnecting…">
-                Disconnect
-              </SubmitButton>
-            </form>
-          </TitledCard>
-        </>
-      }
-    />
+                        "No recorded change"
+                      ),
+                    },
+                  ]}
+                />
+                <p className="ls-help">
+                  A preset sets the starting permissions for this sign-in.
+                </p>
+                <Card flush>
+                  <StartOver
+                    agentId={id}
+                    permissions={permissions}
+                    items={items}
+                    presets={presets}
+                    apiBefore={{ lines, snapshot }}
+                  />
+                  <SaveAsPreset agentId={id} />
+                </Card>
+              </div>
+            </TitledCard>
+            <TitledCard title="Access controls">
+              <div className={styles.controls}>
+                {!allPaused && <IndividualPause agent={agent} />}
+                <form action={disconnect}>
+                  <input type="hidden" name="id" value={id} />
+                  <SubmitButton
+                    variant="danger"
+                    size="sm"
+                    working="Disconnecting…"
+                  >
+                    Disconnect
+                  </SubmitButton>
+                </form>
+              </div>
+            </TitledCard>
+            <TitledCard title="This week">
+              <DescriptionList
+                items={[
+                  { label: "Calls", value: week.calls.toLocaleString("en") },
+                  {
+                    label: "Asked you",
+                    value: week.asked.toLocaleString("en"),
+                  },
+                  { label: "Denied", value: week.denied.toLocaleString("en") },
+                ]}
+              />
+            </TitledCard>
+            <Tools agent={agent} />
+          </aside>
+        </div>
+      </div>
+    </Page>
   );
 }
 

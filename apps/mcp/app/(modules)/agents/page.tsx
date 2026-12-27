@@ -45,10 +45,16 @@ export default async function Agents() {
   const allowed = agents.filter(isIn);
   const web = allowed.filter((agent) => !isCliClient(agent.clientId));
   const cli = allowed.filter((agent) => isCliClient(agent.clientId));
-  const disconnected = agents.filter(({ disconnectedAt }) => disconnectedAt);
+  const disconnected = agents.filter(
+    (agent) => agent.disconnectedAt && !isCliClient(agent.clientId),
+  );
+  const disconnectedCli = agents.filter(
+    (agent) => agent.disconnectedAt && isCliClient(agent.clientId),
+  );
+  const roster = web.length ? web : cli;
   const paused = allPaused
-    ? allowed.length
-    : allowed.filter(({ pausedAt }) => pausedAt).length;
+    ? roster.length
+    : roster.filter(({ pausedAt }) => pausedAt).length;
   const items = itemsOf(entries);
   const apis = (
     await Promise.all(
@@ -76,7 +82,7 @@ export default async function Agents() {
               <h1 className="ls-h1">Agent access</h1>
               <p>
                 {waiting.length > 0 && `${waiting.length} waiting · `}
-                {allowed.length - paused} active · {paused} paused
+                {roster.length - paused} active · {paused} paused
               </p>
             </div>
             <div className={styles.actions}>
@@ -192,11 +198,11 @@ export default async function Agents() {
                   </Card>
                 </section>
               )}
-              {cli.length > 0 && (
+              {cli.length + disconnectedCli.length > 0 && (
                 <section className={styles.stack}>
                   <h2>Agents signed in from machines</h2>
                   <Card flush>
-                    {cli.map((agent) => (
+                    {[...cli, ...disconnectedCli].map((agent) => (
                       <ListRow
                         key={agent.id}
                         href={`/agents/${agent.id}`}
@@ -206,7 +212,11 @@ export default async function Agents() {
                         }
                         lead={<IdentityMark origin={agent.returnsTo} />}
                         trail={
-                          <AgentState agent={agent} allPaused={allPaused} />
+                          agent.disconnectedAt ? (
+                            `Disconnected ${agoAfter(agent.disconnectedAt)}`
+                          ) : (
+                            <AgentState agent={agent} allPaused={allPaused} />
+                          )
                         }
                       />
                     ))}

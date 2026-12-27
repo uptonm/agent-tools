@@ -111,11 +111,11 @@ async function signIn(): Promise<string> {
   return rows[0].id;
 }
 
-const agentPage = async (id: string) =>
+const agentPage = async (id: string, open?: PartId) =>
   render(
     await app.AgentPage({
       params: Promise.resolve({ id }),
-      searchParams: Promise.resolve({}),
+      searchParams: Promise.resolve({ open }),
     }),
   );
 
@@ -155,8 +155,16 @@ async function permissionsOf(id: string) {
   return agent.permissions;
 }
 
-test("an agent's page has a switch for each column that has a tool, and for no other", async () => {
-  const html = await agentPage(await addAgent(database, "Muse"));
+test("an open service only has switches for columns with tools", async () => {
+  const id = await addAgent(database, "Muse");
+  expect(switchesIn(await agentPage(id))).toEqual([]);
+  const html = (
+    await Promise.all(
+      (["specs", "t3-code", "tasks", "approvals"] as const).map((part) =>
+        agentPage(id, part),
+      ),
+    )
+  ).join("");
   const switches = switchesIn(html);
   expect(switches).toEqual(withTools(switches));
   expect(switches).toContain("reads:specs");
@@ -175,7 +183,7 @@ test("an agent's page has a switch for each column that has a tool, and for no o
     expect(row).toMatch(/<div class="[^"]*writes[^"]*"><\/div>/);
   }
   const others = rows.filter((row) => !onlyLooks.test(row));
-  expect(others.length).toBeGreaterThan(5);
+  expect(others).toHaveLength(2);
   for (const row of others) {
     expect(row).not.toMatch(/<div class="[^"]*writes[^"]*"><\/div>/);
   }

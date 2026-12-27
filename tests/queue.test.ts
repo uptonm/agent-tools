@@ -400,7 +400,14 @@ beforeEach(async () => {
   destinations = [];
   discoverMachines = () => destinations;
   for (const table of [
-    ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
+    ...[
+      "runs",
+      "tasks",
+      "queue_settings",
+      "decisions",
+      "pauses",
+      "sign_in_pauses",
+    ],
     ...[
       "activity",
       "approvals",
