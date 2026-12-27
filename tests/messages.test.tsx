@@ -311,7 +311,7 @@ test.each(UPDATES)(
     expect(
       phone
         .shown()
-        .map(({ navigate }) => navigate.split("/").at(-1))
+        .map(({ tag }) => tag.split("/").at(-1))
         .sort(),
     ).toEqual([mixed.id, question.id, steps.id].sort());
   },
