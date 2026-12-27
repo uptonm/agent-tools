@@ -601,6 +601,10 @@ Agent Tools only takes an address like that one: no IP address, no other port, a
 
 **Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker can then change files, run commands, push code and open pull requests on that machine without asking you. A check that comes with its model stops most of what looks dangerous, but not everything: see [how T3 Code does it](specs/starting-work.md#how-t3-code-does-it). If that machine is signed in to GitHub, workers can merge approved work after its required checks pass. Owner-only changes still wait for you. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
 
+### Scheduled tasks during a cordon
+
+An Agent Tools machine cordon holds starts from its queue and its T3 Code launch and send tools. T3 Code's own scheduled tasks can still start on a cordoned machine. T3 Code 0.1.18 offers a gate script on each timed task. A script that exits nonzero advances the next run and logs the skip in the server log. The Scheduled tasks list keeps the previous run status. A machine-wide dispatch gate and visible skip status are tracked in [T3 Code Ideas](https://github.com/pingdotgg/t3code/discussions/66917) and [UPT-404](https://linear.app/uptonm/issue/UPT-404).
+
 ### Entries for workers
 
 Workers don't run on your own entry for Claude or Codex, because that one brings the connectors of your account there, such as Gmail. They need one of their own next to it, once on each machine. Your threads keep yours.
