@@ -163,17 +163,21 @@ export const itemsOf = (entries: readonly Entry[]): PermissionItem[] => [
 
 /** The saved permissions page shows both catalogs in the same tool rows. */
 export async function agentPermissionItems(entries: readonly Entry[]) {
-  const catalogs = new Map<string, Awaited<ReturnType<typeof loadApi>>>(
+  const catalogs = new Map<string, Awaited<ReturnType<typeof loadApi>> | null>(
     await Promise.all(
       entries.map(
         async ({ connector }) =>
-          [connector.service, await loadApi(connector)] as const,
+          [
+            connector.service,
+            await loadApi(connector)?.catch(() => null),
+          ] as const,
       ),
     ),
   );
   return itemsOf(entries).map((item): PermissionItem => {
     if (item.group === "own") return item;
     const loaded = catalogs.get(item.service);
+    if (loaded === null) return { ...item, apiUnavailable: true };
     if (!loaded) return item;
     const generated = loaded.tools.filter((tool) =>
       tool.fromApi?.group.startsWith(`${item.id}/`),

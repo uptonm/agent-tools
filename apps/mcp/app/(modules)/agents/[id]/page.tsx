@@ -12,7 +12,7 @@ import { countWeek } from "../../../../db/activity";
 import { listAgentAccess } from "../../../../db/agent-access";
 import { isCliClient, listAgents } from "../../../../db/agents";
 import { readPause, readSignInPause } from "../../../../db/pause";
-import { listPresets } from "../../../../db/presets";
+import { listPresets, type Preset } from "../../../../db/presets";
 import { isCliPlace } from "../../../../db/sign-ins";
 import { Choice } from "../../../../design/choice";
 import { Page } from "../../../../design/page";
@@ -79,12 +79,6 @@ export default async function AgentPage({
     listEntries(userId),
     listPresets(userId),
   ]);
-  const offered = entries.map(({ connector }) => connector);
-  const known = {
-    agent,
-    entries,
-    presets: await showPresets(offered, presets),
-  };
   const wanted = await searchParams;
   return (
     <>
@@ -93,11 +87,20 @@ export default async function AgentPage({
         parents={[{ label: "Agents", href: "/agents", icon: "bot" }]}
       />
       {isIn(agent) ? (
-        <Allowed {...known} userId={userId} wanted={wanted} />
+        <Allowed {...{ agent, entries, presets, userId, wanted }} />
       ) : isCliClient(agent.clientId) ? (
         <OutOfItsMachine agent={agent} />
       ) : (
-        <NotIn {...known} problem={wanted.problem} />
+        <NotIn
+          {...{ agent, entries }}
+          presets={
+            await showPresets(
+              entries.map(({ connector }) => connector),
+              presets,
+            )
+          }
+          problem={wanted.problem}
+        />
       )}
     </>
   );
@@ -106,7 +109,6 @@ export default async function AgentPage({
 interface Known {
   agent: Agent;
   entries: Entry[];
-  presets: ShownPreset[];
 }
 
 /**
@@ -146,7 +148,7 @@ function NotIn({
   entries,
   presets,
   problem,
-}: Known & { problem?: string | undefined }) {
+}: Known & { presets: ShownPreset[]; problem?: string | undefined }) {
   const { id, approvedAt, disconnectedAt } = agent;
   return (
     <LetIn
@@ -196,26 +198,28 @@ async function Allowed({
   userId,
   wanted: { open, tool, q },
 }: Known & {
+  presets: Preset[];
   userId: string;
   wanted: { open?: string; tool?: string; q?: string };
 }) {
   const { id, returnsTo, allowedAt, lastSeenAt, permissions, pausedAt } = agent;
+  const offered = entries.map(({ connector }) => connector);
   const [
     week,
     combinedSince,
     signInsSince,
     [lastChange],
-    { lines, snapshot },
+    presetPreview,
     tools,
   ] = await Promise.all([
     countWeek(userId, id),
     readPause(userId),
     readSignInPause(userId),
     listAgentAccess(userId, id, true),
-    apiPresetOf(
-      entries.map(({ connector }) => connector),
-      permissions,
-    ),
+    Promise.all([
+      apiPresetOf(offered, permissions),
+      showPresets(offered, presets),
+    ]).catch(() => undefined),
     agentPermissionItems(entries),
   ]);
   const allPaused = !!combinedSince || !!signInsSince;
@@ -227,6 +231,7 @@ async function Allowed({
     (one, other) =>
       Number(other.isAvailable === true) - Number(one.isAvailable === true),
   );
+  const incomplete = first.some((item) => item.apiUnavailable);
   return (
     <Page isWide>
       <div className={roster.page}>
@@ -253,6 +258,11 @@ async function Allowed({
                   permissions={permissions}
                   paused={isPaused}
                 />
+                {incomplete && (
+                  <p className="ls-help">
+                    Some API tools could not load. The totals are incomplete.
+                  </p>
+                )}
                 {workerCanCall && (
                   <p className="ls-help">
                     A queue worker using this sign-in can still make calls for
@@ -310,13 +320,20 @@ async function Allowed({
                   A preset sets the starting permissions for this sign-in.
                 </p>
                 <Card flush>
-                  <StartOver
-                    agentId={id}
-                    permissions={permissions}
-                    items={items}
-                    presets={presets}
-                    apiBefore={{ lines, snapshot }}
-                  />
+                  {presetPreview && !incomplete ? (
+                    <StartOver
+                      agentId={id}
+                      permissions={permissions}
+                      items={items}
+                      presets={presetPreview[1]}
+                      apiBefore={presetPreview[0]}
+                    />
+                  ) : (
+                    <InlineAlert tone="warning">
+                      The preset preview could not load. Reload before replacing
+                      these settings.
+                    </InlineAlert>
+                  )}
                   <SaveAsPreset agentId={id} />
                 </Card>
               </div>

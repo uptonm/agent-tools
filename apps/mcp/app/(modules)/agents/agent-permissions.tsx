@@ -186,7 +186,9 @@ export function AgentPermissions({
               permissions={permissions}
               controls={controlsOf(agentId, item)}
               whyNew={
-                isOff(item, permissions) ? whyNew(item, permissions) : undefined
+                !item.apiUnavailable && isOff(item, permissions)
+                  ? whyNew(item, permissions)
+                  : undefined
               }
               startsOpen={item.id === open}
               roster={{

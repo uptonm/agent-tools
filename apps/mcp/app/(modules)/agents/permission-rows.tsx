@@ -27,7 +27,7 @@ import {
 import { useIsPhone } from "../../../design/use-is-phone";
 import { GROUPS } from "../../../services/groups";
 import { ServiceTile } from "../../../services/service-tile";
-import { customIn, isCustomTool, isOff } from "./differences";
+import { customIn, isCustomTool, isOff, isPendingApiTool } from "./differences";
 import styles from "./permission-rows.module.css";
 import {
   COLUMNS,
@@ -64,6 +64,7 @@ export interface PermissionItem extends Pick<Part, "id" | "label"> {
   readonly machineOnly?: boolean;
   readonly tools: readonly ToolItem[];
   readonly apiVersion?: number;
+  readonly apiUnavailable?: true;
 }
 
 /** How a page sets something: at once, or together with the rest of a form. */
@@ -217,6 +218,15 @@ export function PermissionRow({
   const apiCustom = tools.filter(
     (tool) => tool.fromApi && isCustomTool(tool, permissions),
   );
+  const apiPending = tools.filter((tool) =>
+    isPendingApiTool(tool, permissions),
+  );
+  const apiStillOn = tools.filter(
+    (tool) =>
+      tool.fromApi &&
+      columns[tool.column] === "off" &&
+      settingOf(permissions, id, tool.column, tool) !== "off",
+  ).length;
   const others = custom.length - stillOn.length + apiCustom.length;
   const shown = columnsWith(defaultTools);
   const newTools = defaultTools.filter(
@@ -227,12 +237,14 @@ export function PermissionRow({
     className: `ls-reset ${styles.arrow}`,
     "aria-expanded": isOpen,
     "aria-controls": listId,
-    "aria-label": `The ${tools.length} tools of ${label}`,
+    "aria-label": item.apiUnavailable
+      ? `The available tools of ${label}`
+      : `The ${tools.length} tools of ${label}`,
     children: <Icon name="chevron-down" size={16} />,
   };
   return (
     <div
-      className={`${isOff(item, permissions) ? styles.off : ""} ${isOpen ? styles.open : ""}`}
+      className={`${!item.apiUnavailable && isOff(item, permissions) ? styles.off : ""} ${isOpen ? styles.open : ""}`}
       data-permission-part={id}
     >
       <div className={`${styles.line} ${roster ? styles.rosterLine : ""}`}>
@@ -244,6 +256,20 @@ export function PermissionRow({
           </div>
           {newTools.length > 0 && (
             <Badge tone="warning">{newTools.length} new, off</Badge>
+          )}
+          {item.apiUnavailable && (
+            <Badge tone="warning">API tools could not load</Badge>
+          )}
+          {apiPending.length > 0 && (
+            <Badge tone="warning">
+              {apiPending.length} new API{" "}
+              {apiPending.length === 1 ? "tool" : "tools"}, off
+            </Badge>
+          )}
+          {apiStillOn > 0 && (
+            <Badge tone="warning">
+              {apiStillOn} API {apiStillOn === 1 ? "tool" : "tools"} still on
+            </Badge>
           )}
           {stillOn.length > 0 && (
             <Badge tone="warning">{`${stillOn.length} still on`}</Badge>
@@ -268,7 +294,7 @@ export function PermissionRow({
               >
                 {roster && shown.includes(each) && (
                   <span className={styles.note}>
-                    {item.apiVersion
+                    {item.apiVersion || item.apiUnavailable
                       ? `Default ${each.label.toLowerCase()}`
                       : each.label}
                   </span>
@@ -439,6 +465,7 @@ function Tools({
                   {...{ tool, controls }}
                   setting={settingOf(permissions, id, column, tool)}
                   isCustom={isCustomTool(tool, permissions)}
+                  isPending={isPendingApiTool(tool, permissions)}
                   isChosen={tool.name === chosen}
                   showName={Boolean(roster)}
                 />
@@ -498,6 +525,7 @@ const ToolRow = ({
   setting,
   isCustom,
   isChosen,
+  isPending,
   showName,
   controls: { switchFor, buttonFor, resetApi },
 }: {
@@ -506,6 +534,7 @@ const ToolRow = ({
   /** Whether it has a setting of its own, so its column doesn't count. */
   isCustom: boolean;
   isChosen: boolean;
+  isPending: boolean;
   showName: boolean;
   controls: Controls;
 }) => (
@@ -518,6 +547,7 @@ const ToolRow = ({
       <span>{title}</span>
       {showName && <InlineCode>{name}</InlineCode>}
       {careful && <span className={styles.careful}>{careful}</span>}
+      {isPending && <Badge tone="warning">New, off</Badge>}
       {isCustom && (
         <span className={styles.custom}>
           Custom{" "}

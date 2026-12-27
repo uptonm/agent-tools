@@ -58,6 +58,18 @@ export function isCustomTool(
   );
 }
 
+/** A version the owner has yet to accept for an enabled API group. */
+export function isPendingApiTool(tool: ToolItem, permissions: Permissions) {
+  if (!tool.fromApi) return false;
+  const group = permissions.groups?.get(tool.fromApi.group);
+  return Boolean(
+    group &&
+      (group.reads !== "off" || group.writes !== "off") &&
+      tool.fromApi.since > group.upTo &&
+      !isCustomTool(tool, permissions),
+  );
+}
+
 /** Whether there's nothing of it that the agent gets. */
 export const isOff = (
   { id, tools }: PermissionItem,

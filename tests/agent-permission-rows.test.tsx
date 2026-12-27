@@ -113,3 +113,71 @@ test("flattened API rows still use the saved group, version, and Ask cap", async
   expect(html).toContain('value="ask" role="radio" aria-checked="false"');
   expect(html).not.toContain('value="allow" role="radio"');
 });
+
+test("a broken API catalog keeps individual permissions visible and names what could not load", async () => {
+  const github = connectors.find(({ service }) => service === "github");
+  if (!github) throw new Error("GitHub is missing.");
+  const available = await agentPermissionItems(
+    entries.map((entry) =>
+      entry.connector === github
+        ? {
+            ...entry,
+            connector: {
+              ...github,
+              api: async () => {
+                throw new Error("Could not load the fake catalog.");
+              },
+            },
+          }
+        : entry,
+    ),
+  );
+  const html = renderToStaticMarkup(
+    <AgentPermissions
+      agentId={agentId}
+      permissions={NOTHING}
+      items={available}
+      open="github"
+    />,
+  );
+  expect(html).toContain("API tools could not load");
+  expect(html).toContain('aria-label="The available tools of GitHub"');
+  expect(rowsIn(html).sort()).toEqual(
+    github.tools.map(({ name }) => name).sort(),
+  );
+  expect(
+    available
+      .find(({ service }) => service === "spotify")
+      ?.tools.some((tool) => tool.fromApi),
+  ).toBe(true);
+});
+
+test("the service identifies an API tool still on and a new version still off", () => {
+  const github = items.find(({ id }) => id === "github");
+  const tool = github?.tools.find(
+    ({ name }) => name === "github_api_actions_delete_artifact",
+  );
+  if (!github || !tool?.fromApi)
+    throw new Error("The GitHub Builds tool is missing.");
+  const { group, since } = tool.fromApi;
+  const newer = {
+    ...tool,
+    name: "github_api_example_new_tool",
+    fromApi: { ...tool.fromApi, since: since + 1 },
+  };
+  const html = renderToStaticMarkup(
+    <AgentPermissions
+      agentId={agentId}
+      permissions={change(NOTHING, {
+        group,
+        setting: { reads: "off", writes: "ask", upTo: since },
+      })}
+      items={[{ ...github, tools: [tool, newer] }]}
+      open="github"
+    />,
+  );
+  expect(html).toContain("1 API tool still on");
+  expect(html).toContain("1 new API tool, off");
+  expect(html).toContain("New, off");
+  expect(rowsIn(html)).toEqual([tool.name, newer.name]);
+});
