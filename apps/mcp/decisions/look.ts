@@ -241,9 +241,9 @@ async function lookUpIfPossible(
  */
 export async function listWaiting(
   userId: string,
-  how?: HowToLook,
+  how?: HowToLook & { readonly kind?: string },
 ): Promise<(LookedUp | Unreadable)[]> {
-  const kinds = kindNames();
+  const kinds = kindNames().filter((kind) => !how?.kind || how.kind === kind);
   const open = await listDecisions(userId, kinds, ["waiting", "stuck"]);
   const lookedUp = await Promise.all(
     open.map((each) => lookUpIfPossible(each, how)),

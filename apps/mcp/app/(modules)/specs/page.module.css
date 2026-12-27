@@ -1,131 +1,394 @@
-/* A field for text is a little taller than a Select, so that one fills the row. */
-.search {
-  display: flex;
-  gap: var(--space-8);
-  margin-bottom: var(--space-16);
-}
-
-.search > form {
-  flex: 1;
-  min-width: 0;
-}
-
-.repo {
-  display: flex;
-  flex: 0 1 200px;
-  min-width: 0;
-}
-
-.problem:not(:empty) {
-  margin-bottom: var(--space-16);
-}
-
-.one {
-  margin: 0;
-}
-
-/* A row has room of its own. */
-.list {
-  margin: 0 calc(var(--space-8) * -1);
-}
-
-.note {
-  margin: 0 0 var(--space-12);
-  color: var(--text-muted);
-}
-
-.found {
-  display: flex;
-  flex-direction: column;
+.home {
+  --inset: var(--space-12);
+  display: grid;
   gap: var(--space-12);
 }
 
-/* A long name is cut off, and never pushes the mark out of the card. */
-.found h2 {
+:global(.ls-shell .scroll):has(.home) {
+  scrollbar-color: var(--border-strong) var(--bg-base);
+  scrollbar-width: thin;
+}
+
+.home :global(.ls-card.flush > .bd) {
+  padding: 0;
+}
+
+.home p {
+  margin: 0;
+}
+
+.intro {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: var(--space-12);
   min-width: 0;
 }
 
-.title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-width: 0;
-  color: inherit;
-  text-decoration: none;
+.intro h1 {
+  margin: var(--space-4) 0;
 }
 
-.title:hover {
-  text-decoration: underline;
-}
-
-.about {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.from {
-  max-width: 320px;
-}
-
-.hit {
-  display: block;
-  padding: var(--space-8) var(--space-12);
+.intro p,
+.repoName,
+.explained,
+.panelNote {
   color: var(--text-muted);
-  text-decoration: none;
+  font: var(--text-caption);
+}
+
+.repoName,
+.explained {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.repoName {
   overflow-wrap: anywhere;
 }
 
-.hit:hover {
-  background: var(--bg-hover);
+.search {
+  flex: 0 1 245px;
+  min-width: 0;
 }
 
-/* The card's own header has room below it. */
-.hit:first-of-type {
-  padding-top: 0;
+.freshness {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--inset);
+  background: var(--bg-panel);
+  border-block: var(--hairline) solid var(--border);
 }
 
-.hit:last-child {
-  padding-bottom: var(--space-12);
+.explained {
+  align-items: baseline;
+  flex-wrap: nowrap;
+  color: var(--text);
 }
 
-.hit > * {
+.explained svg,
+.repoName svg {
+  flex: none;
+  align-self: center;
+  color: var(--text-muted);
+}
+
+.explained code {
+  font: var(--text-code);
+}
+
+.overdueNote,
+.lastSync {
+  color: var(--text-muted);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  justify-content: end;
+}
+
+.filters :global(.ls-tabs) {
+  flex-wrap: wrap;
+}
+
+.home h2 {
+  display: flex;
+  gap: var(--space-6);
+  align-items: center;
+  margin: 0;
+  font: var(--text-ui-strong);
+  color: var(--text-strong);
+}
+
+.group svg {
+  vertical-align: -0.17em;
+  margin-inline-end: var(--space-4);
+}
+
+.group span,
+.home h2 > span {
+  color: var(--text-muted);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.group th > span {
+  margin-inline-start: var(--space-4);
+}
+
+.queue[data-waiting="true"] :global(.ls-card) {
+  border-top-color: var(--warning);
+}
+
+.queue[data-waiting="true"] h2 > svg {
+  color: var(--warning-text);
+}
+
+.decisions,
+.hits {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.decisions > li {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1.4fr) auto;
+  gap: var(--space-8) var(--space-16);
+  align-items: center;
+  padding: var(--space-8) var(--inset);
+  border-top: var(--hairline) solid var(--border);
+}
+
+.decisionTitle,
+.decisionMeta,
+.specName,
+.changedBy,
+.hits {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.decisionTitle,
+.decisionMeta,
+.queueClear {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.decisionTitle > a,
+.specTitle > a {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.decisionTitle > a {
+  display: inline-block;
+  margin-bottom: var(--space-2);
+}
+
+.author,
+.queueClear,
+.group th {
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.author,
+.queueClear {
+  display: flex;
+}
+
+.queueClear {
+  padding: var(--space-12) var(--inset);
+  border-top: var(--hairline) solid var(--border);
+}
+
+.initial {
+  padding: var(--space-8) var(--inset);
+}
+
+.index {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font: var(--text-caption);
+  color: var(--text-muted);
+}
+
+.index th,
+.index td {
+  border-top: var(--hairline) solid var(--border);
+  padding: var(--space-6) var(--inset);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.index :is(thead, .group) th {
+  font: var(--text-caption);
+}
+
+.index .group th {
+  background: var(--bg-base);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.index thead th:first-child {
+  width: 49%;
+}
+
+.index thead th:nth-child(2) {
+  width: 10%;
+}
+
+.index thead th:nth-child(3) {
+  width: 13%;
+}
+
+.index thead th:nth-child(4) {
+  width: 16%;
+}
+
+.specTitle {
+  display: flex;
+  gap: var(--space-4) var(--space-8);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.specTitle > a {
+  padding-block: var(--space-2);
+}
+
+.purpose {
+  display: block;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.source > time {
   display: block;
 }
 
-.hit strong {
-  color: var(--text-strong);
-  font-weight: 500;
+.mobileSections {
+  display: none;
 }
 
-/* What was looked for. One in the text itself, for something hidden, stays as it is. */
-.hit > * > mark {
-  padding: 1px 2px;
+.hits li + li {
+  margin-top: var(--space-4);
+}
+
+.hits strong {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+  margin-inline-end: var(--space-6);
+}
+
+.hits mark {
   border-radius: var(--radius-4);
   background: var(--accent-tint);
   color: var(--link);
 }
 
 @media (width <= 768px) {
-  .search {
-    margin-top: calc(var(--space-12) * -1);
+  .home {
+    --inset: var(--space-8);
   }
 
-  .problem:not(:empty) ~ .search {
-    margin-top: 0;
-  }
-
-  .repo {
-    flex-basis: 132px;
-  }
-
-  .about {
+  .intro,
+  .freshness {
+    align-items: stretch;
     flex-direction: column;
-    align-items: flex-end;
-    gap: 0;
   }
 
-  .from {
-    max-width: 160px;
+  .search {
+    flex: auto;
+  }
+
+  .filters {
+    justify-content: start;
+  }
+
+  .lastSync,
+  .panelNote {
+    display: none;
+  }
+
+  .decisions > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: var(--space-8);
+  }
+
+  .decisionTitle {
+    grid-column: 1 / -1;
+  }
+
+  .decisionMeta {
+    align-self: end;
+  }
+
+  .decisions :global(.ls-btn) {
+    min-height: var(--touch);
+  }
+
+  .index,
+  .index tbody,
+  .index .group,
+  .index .group th,
+  .index .hitRow,
+  .index .hitRow td {
+    display: block;
+  }
+
+  .index thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+
+  .index .specRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "name name source" "changed author sections";
+    gap: var(--space-4) var(--space-6);
+    border-top: var(--hairline) solid var(--border);
+    padding: var(--space-8) var(--inset);
+  }
+
+  .index .specRow > * {
+    padding: 0;
+    border: 0;
+    align-self: baseline;
+    min-width: 0;
+  }
+
+  .index .specName {
+    grid-area: name;
+  }
+
+  .source {
+    grid-area: source;
+    text-align: end;
+  }
+
+  .changed {
+    grid-area: changed;
+  }
+
+  .changedBy {
+    grid-area: author;
+  }
+
+  .sectionCount {
+    grid-area: sections;
+    white-space: nowrap;
+  }
+
+  .mobileSections {
+    display: inline;
+  }
+
+  .specTitle > a,
+  .decisionTitle > a {
+    position: relative;
+  }
+
+  .specTitle > a::after,
+  .decisionTitle > a::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    min-width: var(--touch);
+    height: var(--touch);
+    transform: translateY(-50%);
   }
 }

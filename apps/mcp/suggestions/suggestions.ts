@@ -66,6 +66,8 @@ import { withdrawEmpty } from "./withdraw";
 
 /** What the page shows. The owner's answer counts for exactly this. */
 export interface SuggestionDetails {
+  /** Which text the suggestion is for. Older saved answers may omit it. */
+  readonly place?: string;
   /** What the text is called, when the owner hasn't approved that name: such as a new one's. The page shows it as an agent's words. */
   readonly theirName?: string;
   /** The whole text as it is now, or only the paragraph once the owner answered. Empty when there's none yet. */
@@ -511,6 +513,7 @@ export function suggestionsFor(home: Home) {
       version:
         version ?? idsOf(fits.map(({ suggestion }) => suggestion)).join(" "),
       details: {
+        place,
         ...(theirs !== undefined && { theirName: theirs }),
         before,
         suggestions: fits.map(({ suggestion: { id }, after }) => ({

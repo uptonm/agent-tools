@@ -481,7 +481,9 @@ export class KeptRepo {
             return {
               sha,
               html_url: `https://github.com/${this.name}/commit/${sha}`,
-              author: { login: by, type: "User" },
+              author: by.startsWith("app/")
+                ? { login: `${by.slice(4)}[bot]`, type: "Bot" }
+                : { login: by, type: "User" },
               commit: { message, author: signature, committer: signature },
             };
           }),
