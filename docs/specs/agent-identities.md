@@ -30,7 +30,7 @@ The site can show a page's title and loading state while the server gets its dat
 
 ### Two columns for each connector
 
-- **Reads and Writes.** A tool that only looks is under Reads, and every other one is under Writes. Setting a column sets all of its tools, such as Reads on Allow and Writes on Ask. Google counts as three connectors, Gmail, Calendar and Drive, because an agent that plans your day has no need for your mail.
+- **Reads and Writes.** A tool that only looks is under Reads, and every other one is under Writes. Every tool has its own row, and you can find a tool by name, title, or service. The column switches set defaults for the tools made by hand, such as Reads on Allow and Writes on Ask. Google counts as three connectors, Gmail, Calendar and Drive, because an agent that plans your day has no need for your mail.
 - **Each tool can have its own.** An arrow opens the connector and shows every tool it has, each with its own Off, Ask and Allow.
 - **A tool you set there is custom, and stays that way** when you change its column. The closed row says how many are, such as "2 custom", so nothing is hidden behind the arrow. **Reset** lets a tool follow its column again, and **Reset all** does that for all of them.
 - **Off has to feel like off.** Custom tools can still be on while their column is off, because "all off except this one" is useful. The row then isn't gray, and says "2 still on" in the color of a warning, also while it's closed. In the open row, one press turns them off too. They stay off if you turn the column on again.

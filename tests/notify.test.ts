@@ -93,7 +93,13 @@ beforeEach(async () => {
   Object.assign(process.env, keys);
   owner = OWNER;
   push.deliveries.length = 0;
-  for (const table of ["activity", "approvals", "devices", "notifications"]) {
+  for (const table of [
+    "activity",
+    "approvals",
+    "devices",
+    "notifications",
+    "notification_sounds",
+  ]) {
     await database.query(`delete from ${table}`);
   }
   await app.changeFields(OWNER, "linear", () => ({ apiKey: FAKE_KEY }));
@@ -388,6 +394,61 @@ test("makes a sound again after some hours, even if the owner never looked", asy
   // All of them are still news.
   const { rows } = await database.query("select unseen from devices");
   expect(rows).toEqual([{ unseen: 4 }]);
+});
+
+test("muting a reason or device keeps delivery and leaves the sound timer alone", async () => {
+  const phone = await addDevice();
+  const mac = await addDevice("Chrome on a Mac");
+  const off = await addDevice("iPad");
+  await app.actions.switchTo((await readDevice("iPad")).id, false);
+  const { id } = await readDevice();
+  const agent = await addAgent();
+  owner = "user_other";
+  await app.actions.muteDevice(id, true);
+  await app.actions.muteReason("approval", true);
+  owner = OWNER;
+  expect((await readDevice()).soundMuted).toBe(false);
+  await expect(app.actions.muteReason("finished", true)).rejects.toThrow();
+  await app.actions.muteReason("approval", true);
+  await ask(agent, "Silent by reason");
+  await until(() => push.deliveries.length === 2);
+  expect(phone.shown().at(-1)?.silent).toBe(true);
+  expect(mac.shown().at(-1)?.silent).toBe(true);
+
+  await app.actions.muteReason("approval", false);
+  await app.actions.muteDevice(id, true);
+  await ask(agent, "Silent on one device");
+  await until(() => push.deliveries.length === 4);
+  expect(phone.shown().at(-1)?.silent).toBe(true);
+  expect(mac.shown().at(-1)?.silent).toBe(false);
+
+  await app.actions.muteReason("test", true);
+  const silentTest = await app.actions.test();
+  expect(silentTest.deliveries).toHaveLength(2);
+  expect(silentTest.deliveries.every(({ loud }) => !loud)).toBe(true);
+  await app.actions.muteReason("test", false);
+  const test = await app.actions.test();
+  expect(test.deliveries).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        name: "iPhone",
+        result: "sent",
+        silence: "muted",
+        loud: false,
+      }),
+      expect.objectContaining({
+        name: "Chrome on a Mac",
+        result: "sent",
+        loud: true,
+        elapsedMs: expect.any(Number),
+      }),
+    ]),
+  );
+  expect(off.shown()).toHaveLength(0);
+
+  const { subscription } = push.addBrowser();
+  await app.turnOn(OWNER, { name: "iPhone", ...subscription, replaces: id });
+  expect((await readDevice()).soundMuted).toBe(true);
 });
 
 test("an agent's messages never make an approval silent", async () => {

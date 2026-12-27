@@ -515,7 +515,7 @@ test("T3 Code API tools are Off until the owner turns them on", async () => {
     app.Agent({ params: Promise.resolve({ id }), searchParams }),
   );
   expect(text).toContain("T3 Code has one sign-in");
-  expect(text).toContain("API: 1 group still on");
+  expect(text).toContain("1 API tool still on");
 });
 
 test("the connector explains how its tools can be used", async () => {

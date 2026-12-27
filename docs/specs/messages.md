@@ -97,13 +97,15 @@ There are four kinds, and each title starts with what it is:
 | **Alert,** later | Something is wrong | |
 
 - **None says that something is finished.** You don't have to follow along.
-- Set it up once: put Agent Tools on the iPhone's Home Screen, sign in there and turn it on. Each device has one switch.
+- Set it up once: put Agent Tools on the iPhone's Home Screen, sign in there and turn it on. Turn delivery on separately on each device.
 - One comes for each new thing on Approvals. The first makes a sound. Until you've looked, more come without one, for four hours at most. A task or a question never makes an approval silent.
 - The title is from Agent Tools. An agent's name and its words are in quotes.
 - **It has no buttons.** An iPhone doesn't show them for a website. Approving from the lock screen needs your own app.
 - If they stop getting through, Approvals says so.
 - The Notifications page shows what was sent, when, who it was from, and the request it belongs to. The four log reasons are question, approval, test, and access. An agent uses `reason: "test"` when asking the owner to try something. Other tasks use access.
 - The log shows how many enabled devices the push services accepted it for. Partial means some succeeded and failed means none did. The log also shows when the owner opened a fully delivered push or its request was answered. Each entry opens its own page with the delivery results and a link to the source request.
+- The entry shows the message sent, the sound decision, and which devices were on or off at send time. The delivery trace shows each push service's result and how long it took when timing was recorded.
+- Devices & sound opens a dialog on desktop and a page on a phone. Turn sound off for a reason or device to keep receiving those notifications silently. Each device keeps its own timer. Send a test to see the result for each enabled device. A test skips the timer and follows the sound switches. Repair an expired subscription from the device it belongs to.
 
 **Not Discord:** agents post there with the same bot, so a post that looks like an approval could be from one of them. Its links also open a browser, not the app on your Home Screen.
 

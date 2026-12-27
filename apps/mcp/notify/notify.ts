@@ -8,6 +8,7 @@ import {
   recordFailure,
   type Target,
 } from "../db/devices";
+import { mutedNotificationReasons } from "../db/notification-sounds";
 import {
   type Delivery,
   finishNotification,
@@ -80,8 +81,10 @@ async function sendTo(
     navigate,
   }: { notice: Notice; keys: PushKeys; navigate: string },
   { isSilent, isCounted }: { isSilent: boolean; isCounted: boolean },
-): Promise<Pushed> {
+): Promise<Pick<Delivery, "result" | "attemptedAt" | "elapsedMs">> {
   let pushed: Pushed = "failed";
+  const attemptedAt = new Date().toISOString();
+  const started = performance.now();
   try {
     const { address = "", key = "", secret = "" } = subscription();
     pushed = await push(
@@ -93,6 +96,7 @@ async function sendTo(
   } catch (error) {
     console.error(`Notification not sent to a device: ${traceOf(error)}`);
   }
+  const elapsedMs = Math.round(performance.now() - started);
   await note("how a notification went", () =>
     pushed === "sent"
       ? recordArrival(userId, id)
@@ -103,7 +107,7 @@ async function sendTo(
           isMessage: notice.isMessage === true,
         }),
   );
-  return pushed;
+  return { result: pushed, attemptedAt, elapsedMs };
 }
 
 async function sendToAll(
@@ -114,8 +118,11 @@ async function sendToAll(
   const notice = await write();
   if (!notice) return;
   const { path, isMessage = false } = notice;
-  const targets = await countUnseen(userId, path, isMessage);
-  await deliver(userId, notice, keys, targets, true);
+  const reasonMuted = (await mutedNotificationReasons(userId)).includes(
+    notice.reason,
+  );
+  const targets = await countUnseen(userId, path, isMessage, reasonMuted);
+  await deliver(userId, notice, keys, targets, true, reasonMuted);
 }
 
 async function deliver(
@@ -124,9 +131,13 @@ async function deliver(
   keys: PushKeys,
   targets: (Target & { isLoud: boolean })[],
   isCounted: boolean,
+  reasonMuted: boolean,
 ): Promise<Delivery[]> {
   const attempted = new Set(targets.map((target) => target.id));
   const devices = await listDevices(userId).catch(() => []);
+  const disabled = devices
+    .filter(({ id, isOn }) => !isOn && !attempted.has(id))
+    .map(({ id, name }) => ({ id, name }));
   const expired: Delivery[] = devices
     .filter(({ id, isOn, hasEnded }) => isOn && hasEnded && !attempted.has(id))
     .map(({ id, name }) => ({ id, name, result: "ended", loud: false }));
@@ -152,7 +163,7 @@ async function deliver(
       async (target): Promise<Delivery> => ({
         id: target.id,
         name: target.name,
-        result: await sendTo(
+        ...(await sendTo(
           userId,
           target,
           { notice, keys, navigate },
@@ -160,14 +171,19 @@ async function deliver(
             isSilent: !target.isLoud,
             isCounted,
           },
-        ),
+        )),
         loud: target.isLoud,
+        silence: target.isLoud
+          ? undefined
+          : reasonMuted || target.soundMuted
+            ? "muted"
+            : "recent",
       }),
     ),
   );
   const deliveries = [...results, ...expired];
   await note("the notification delivery results", () =>
-    finishNotification(key, deliveries),
+    finishNotification(key, deliveries, disabled),
   );
   return deliveries;
 }
@@ -199,7 +215,7 @@ export function notify(
   }
 }
 
-/** Sends one to every device that is on, with a sound, and says how many got it. */
+/** Sends one to every device that is on, skipping the timer but honoring sound settings. */
 export async function sendTest(
   userId: string,
 ): Promise<{ sent: number; failed: number; deliveries: Delivery[] }> {
@@ -211,13 +227,21 @@ export async function sendTest(
     text: "Notifications get here.",
     path: "/notifications",
   };
-  const targets = await listTargets(userId);
+  const [targets, mutedReasons] = await Promise.all([
+    listTargets(userId),
+    mutedNotificationReasons(userId),
+  ]);
+  const reasonMuted = mutedReasons.includes(notice.reason);
   const deliveries = await deliver(
     userId,
     notice,
     keys,
-    targets.map((target) => ({ ...target, isLoud: true })),
+    targets.map((target) => ({
+      ...target,
+      isLoud: !reasonMuted && !target.soundMuted,
+    })),
     false,
+    reasonMuted,
   );
   const sent = deliveries.filter(({ result }) => result === "sent").length;
   return { sent, failed: deliveries.length - sent, deliveries };

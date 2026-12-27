@@ -703,9 +703,9 @@ const REQUESTS = [
 
 const LOG_EVENTS = [
   [
-    "5 minutes",
+    "12 minutes 20 seconds",
     "question",
-    "Which builds still need the old installer?",
+    "When may I restart the build server?",
     "Build tools",
     "Worker · DEMO-24",
     "codex",
@@ -899,28 +899,27 @@ export async function notificationHistory(place: Place) {
   const { stack, database } = place;
   const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
   const names = ["Chrome on a Mac", "iPad", "iPhone", "Firefox"];
-  await insert(
-    place,
-    "devices",
-    names.map((name, index) => {
-      const { subscription } = stack.push.addBrowser();
-      const id = createHash("sha256")
-        .update(subscription.address)
-        .digest("hex");
-      const expired = name === "iPhone";
-      return {
-        id,
-        user_id: OWNER,
-        name,
-        is_on: name !== "Firefox",
-        added_at: ago(`${12 - index} days`),
-        last_at: ago(expired ? "2 hours" : "5 minutes"),
-        failed_since: expired ? ago("5 minutes") : null,
-        encrypted_subscription: expired
-          ? null
-          : seal(key, `${OWNER}/device/${id}`, JSON.stringify(subscription)),
-      };
-    }),
+  const devices = names.map((name, index) => {
+    const { subscription } = stack.push.addBrowser();
+    const id = createHash("sha256").update(subscription.address).digest("hex");
+    const expired = name === "iPhone";
+    return {
+      id,
+      user_id: OWNER,
+      name,
+      is_on: name !== "Firefox",
+      added_at: ago(`${12 - index} days`),
+      last_at: ago(expired ? "2 hours" : "5 minutes"),
+      failed_since: expired ? ago("5 minutes") : null,
+      encrypted_subscription: expired
+        ? null
+        : seal(key, `${OWNER}/device/${id}`, JSON.stringify(subscription)),
+    };
+  });
+  await insert(place, "devices", devices);
+  const { rows: sendTimes } = await database.query<{ sent: Date }>(
+    "select now() - lag::interval as sent from unnest($1::text[]) with ordinality as times(lag, seq) order by seq",
+    [LOG_EVENTS.map(([at]) => at)],
   );
   const { rows: approved } = await database.query(
     "select id from decisions where user_id = $1 and answer in ('yes', 'no', 'choice') order by id limit 1",
@@ -928,6 +927,10 @@ export async function notificationHistory(place: Place) {
   );
   const { rows: pending } = await database.query(
     "select id from approvals where user_id = $1 and status = 'waiting' order by id limit 1",
+    [OWNER],
+  );
+  const { rows: questions } = await database.query(
+    "select id from decisions where user_id = $1 and kind = 'message-question' and status = 'waiting' order by created_at desc limit 1",
     [OWNER],
   );
   await insert(
@@ -940,25 +943,37 @@ export async function notificationHistory(place: Place) {
         const request =
           outcome === "answered"
             ? approved[0]?.id
-            : index === 0 || reason === "approval"
-              ? pending[0]?.id
-              : undefined;
+            : index === 0
+              ? questions[0]?.id
+              : reason === "approval"
+                ? pending[0]?.id
+                : undefined;
         const path = request
           ? `/approvals/${request}`
           : reason === "test"
             ? "/notifications"
             : "/tasks";
-        const results = names.slice(0, 3).map((name) => ({
-          id: name,
-          name,
-          result:
-            outcome === "failed"
-              ? "failed"
-              : outcome === "partial" && name === "iPhone"
-                ? "ended"
-                : "sent",
-          loud: index % 3 !== 0,
-        }));
+        const sentAt = sendTimes[index]?.sent;
+        const attemptedAt = sentAt?.toISOString();
+        const results = devices
+          .slice(0, 3)
+          .map(({ id, name }, deviceIndex) => ({
+            id,
+            name,
+            result:
+              outcome === "failed"
+                ? "failed"
+                : outcome === "partial" && name === "iPhone"
+                  ? "ended"
+                  : "sent",
+            loud: index % 3 !== 0,
+            silence: index % 3 === 0 ? "recent" : undefined,
+            attemptedAt,
+            elapsedMs: [1000, 1400, 800][deviceIndex],
+          }));
+        const disabled = devices
+          .filter(({ is_on }) => !is_on)
+          .map(({ id, name }) => ({ id, name }));
         return {
           id: notificationId,
           user_id: OWNER,
@@ -967,14 +982,24 @@ export async function notificationHistory(place: Place) {
           content: seal(
             key,
             label,
-            JSON.stringify({ title, context, from, model, path, text: title }),
+            JSON.stringify({
+              title,
+              context,
+              from,
+              model,
+              path,
+              text: reason === "question" ? `asks: “${title}”` : title,
+            }),
           ),
           deliveries: seal(
             key,
             `${label}/deliveries`,
-            JSON.stringify({ results: JSON.stringify(results) }),
+            JSON.stringify({
+              results: JSON.stringify(results),
+              disabled: JSON.stringify(disabled),
+            }),
           ),
-          created_at: ago(at),
+          created_at: sentAt ?? ago(at),
           opened_at: outcome === "opened" ? ago(at) : null,
         };
       },
