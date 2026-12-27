@@ -10,6 +10,7 @@ import { actorOf, BURST_WINDOW, groupDay, ledgerOf } from "../ledger";
 import { Ledger } from "../ledger-view";
 import { activityTimeZone, answersFor } from "../load";
 import styles from "../page.module.css";
+import { activityUpdate, RecordedUpdate } from "../recorded-updates";
 import { activityHref, readChosen } from "../selection";
 
 export const metadata = { title: "Activity record" };
@@ -25,20 +26,32 @@ export default async function ActivityRecord({
   const id = z.uuid().safeParse((await params).id).data;
   if (!id) notFound();
   const [call] = await listCalls(userId, { id });
-  if (!call) notFound();
 
   const query = await searchParams;
   const chosen = readChosen(query);
   const burst = z.uuid().safeParse(query.burst).data;
   if (query.burst !== undefined && !burst) notFound();
-  const who = {
-    agentId: call.agentId ?? undefined,
-    machineId: call.machineId ?? undefined,
-  };
   const now = Date.now();
   const timeZone = await activityTimeZone();
   const back = activityHref(chosen);
 
+  if (!call) {
+    const update = !burst && (await activityUpdate(userId, id));
+    if (!update) notFound();
+    return (
+      <>
+        <PageHeader breadcrumb={<BackLink href={back}>Activity</BackLink>} />
+        <div className={styles.activity}>
+          <RecordedUpdate update={update} now={now} timeZone={timeZone} />
+        </div>
+      </>
+    );
+  }
+
+  const who = {
+    agentId: call.agentId ?? undefined,
+    machineId: call.machineId ?? undefined,
+  };
   if (burst) {
     const [last] = await listCalls(userId, { id: burst, ...who });
     if (

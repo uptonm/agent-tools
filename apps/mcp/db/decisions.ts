@@ -507,8 +507,9 @@ export async function listDecisions(
   kinds: string[],
   statuses: DecisionStatus[],
   changedSince?: Date,
+  most?: number,
 ): Promise<(Decision | Unreadable)[]> {
-  const rows = await db()
+  const query = db()
     .select()
     .from(decisions)
     .where(
@@ -520,6 +521,7 @@ export async function listDecisions(
       ),
     )
     .orderBy(desc(decisions.createdAt));
+  const rows = await (most === undefined ? query : query.limit(most));
   return rows.map(tryRow);
 }
 

@@ -6,10 +6,10 @@ import { durationOf, lengthOf } from "../../../server/time";
 import { titleOf, wordsOf } from "../../../services/words";
 import { Name, Untrusted } from "../../untrusted";
 import { TaskModel } from "../tasks/task-list";
+import { AnswerRecord } from "./answer-record";
 import {
   Actor,
   AnswerAttribution,
-  answeredItem,
   ConnectorMark,
   callHref,
   Duration,
@@ -19,8 +19,14 @@ import {
   VIA,
 } from "./call-row";
 import styles from "./detail.module.css";
-import { type Entry, isAnswered, recordedInputs, verdict } from "./ledger";
-import type { Chosen } from "./selection";
+import {
+  type Entry,
+  isAnswered,
+  pullRequestOf,
+  recordedInputs,
+  verdict,
+} from "./ledger";
+import { activityHref, type Chosen } from "./selection";
 
 function detailTitle({ call, found, answered }: Entry) {
   if (answered) return "Answered for you";
@@ -51,20 +57,21 @@ function eventsOf(entry: Entry) {
   const { call, outcome, delegated, answered, connectorName } = entry;
   const lifecycle: Event[] = [];
   const asked = call.errorCode === "approval_required";
+  const approvedAt =
+    delegated?.answeredAt ??
+    (call.approval === "denied" || call.approval === "running"
+      ? call.approvalChangedAt
+      : null);
   if (call.approvalCreatedAt) {
-    lifecycle.push({ title: "Approval requested", at: call.approvalCreatedAt });
+    lifecycle.push({
+      title: "Approval requested",
+      at: call.approvalCreatedAt,
+      what: <Actor entry={entry} isWhole />,
+    });
     if (isAnswered(call)) {
       lifecycle.push({
         title: call.approval === "denied" ? "Denied" : "Approved",
-        ...((delegated?.answeredAt ??
-          (call.approval !== "done" && call.approval !== "unknown"
-            ? call.approvalChangedAt
-            : null)) && {
-          at:
-            delegated?.answeredAt ??
-            call.approvalChangedAt ??
-            call.approvalCreatedAt,
-        }),
+        ...(approvedAt && { at: approvedAt }),
         what: <AnswerAttribution entry={entry} />,
       });
     }
@@ -72,9 +79,17 @@ function eventsOf(entry: Entry) {
   if (!asked) {
     const unfinished = call.errorCode === "unfinished";
     lifecycle.push({
-      title: unfinished ? "Call started" : "Call recorded",
+      title: answered
+        ? "Answer recorded"
+        : unfinished
+          ? "Call started"
+          : "Call recorded",
       at: answered?.answeredAt ?? call.createdAt,
-      what: [connectorName, call.via && VIA[call.via].label]
+      what: [
+        connectorName,
+        call.via && VIA[call.via].label,
+        call.approvalId && "Ask",
+      ]
         .filter(Boolean)
         .join(" · "),
     });
@@ -87,7 +102,10 @@ function eventsOf(entry: Entry) {
           <Name text={call.errorCode} />
         ) : undefined,
     });
-  } else if (!isAnswered(call) || outcome === "running" || outcome === "open") {
+  } else if (
+    outcome !== "requested" &&
+    (!isAnswered(call) || outcome === "running" || outcome === "open")
+  ) {
     lifecycle.push({
       title: verdict[outcome],
       outcome,
@@ -101,6 +119,18 @@ function eventsOf(entry: Entry) {
     });
   }
   return lifecycle;
+}
+
+function checksHref(entry: Entry) {
+  if (entry.outcome !== "failed" || entry.call.tool !== "github_merge_pr")
+    return;
+  const pull = pullRequestOf(entry.call);
+  if (pull) {
+    return activityHref({
+      connector: "github",
+      q: `github_get_pr_checks ${pull.repo} #${pull.number}`,
+    });
+  }
 }
 
 export function Detail({
@@ -121,7 +151,10 @@ export function Detail({
   const approvalHref = call.approvalId
     ? `/approvals/${call.approvalId}`
     : undefined;
-  const related = answered && answeredItem(answered);
+  const showsApproval = outcome === "waiting" && approvalHref;
+  const checks = checksHref(entry);
+  const next = showsApproval || checks;
+  const answer = answered ?? entry.delegated;
   const inputs = recordedInputs(call);
   const events = eventsOf(entry);
   const verdictText =
@@ -137,7 +170,7 @@ export function Detail({
   return (
     <>
       <section className={styles.verdict} aria-label="Call verdict">
-        <div className={styles.verdictTop}>
+        <div className={styles.lead}>
           <div className={styles.facts}>
             <ConnectorMark entry={entry} />
             <strong>{connectorName}</strong>
@@ -145,31 +178,36 @@ export function Detail({
             <time dateTime={at.toISOString()}>
               {at.toLocaleString("en-US", {
                 timeZone,
-                dateStyle: "medium",
-                timeStyle: "short",
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+                timeZoneName: "short",
               })}
             </time>
           </div>
-          {outcome === "waiting" && approvalHref && (
-            <Button href={approvalHref} iconEnd="arrow-right">
-              Review approval
-            </Button>
-          )}
+          <h1 className="ls-h1">{detailTitle(entry)}</h1>
         </div>
-        <h1 className="ls-h1">{detailTitle(entry)}</h1>
-        {verdictText && <Untrusted text={verdictText} />}
-        {answered && (
-          <div className={styles.answer}>
-            {related?.href && (
-              <TextLink href={related.href}>
-                <Name text={related.text} />
-              </TextLink>
-            )}
-            <Untrusted text={answered.answer} />
+        {next && (
+          <div className={styles.next}>
+            <Button href={next} size="sm" iconEnd="arrow-right">
+              {showsApproval ? "Review approval" : "Find pull request checks"}
+            </Button>
           </div>
         )}
-        <div className={styles.facts}>
-          <Actor entry={entry} isWhole />
+        {verdictText && (
+          <div className={styles.note}>
+            <Untrusted text={verdictText} />
+          </div>
+        )}
+        {!entry.found && (
+          <div className={styles.note}>
+            <Untrusted text={call.tool} />
+          </div>
+        )}
+        <div className={`${styles.facts} ${styles.metadata}`}>
+          <Actor entry={entry} isWhole showProvider={!call.model} />
           {call.model && <TaskModel model={call.model} />}
           <TaskReference entry={entry} />
           {entry.found && <code dir="ltr">{call.tool}</code>}
@@ -188,11 +226,10 @@ export function Detail({
               )}
             />
           )}
-          {approvalHref && (
+          {approvalHref && !showsApproval && (
             <TextLink href={approvalHref}>Approval record</TextLink>
           )}
         </div>
-        {!entry.found && <Untrusted text={call.tool} />}
       </section>
       <div className={styles.grid}>
         <Card title="Call lifecycle" flush>
@@ -218,7 +255,7 @@ export function Detail({
                   <span className={styles.dot} aria-hidden="true" />
                   <div>
                     <strong>{title}</strong>
-                    {what && <p>{what}</p>}
+                    {what && <div className={styles.eventNote}>{what}</div>}
                   </div>
                 </li>
               );
@@ -250,6 +287,7 @@ export function Detail({
           )}
         </Card>
       </div>
+      {answer && <AnswerRecord answer={answer} />}
       {recent.length > 0 && (
         <Card
           title={

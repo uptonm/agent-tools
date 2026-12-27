@@ -117,19 +117,21 @@ export function ConnectorMark({
 export function Actor({
   entry,
   isWhole = false,
+  showProvider = true,
 }: {
   entry: Entry;
   isWhole?: boolean;
+  showProvider?: boolean;
 }) {
   const { call, answered, actorName } = entry;
   const place = answered?.agentPlace ?? call.agentReturnsTo;
   return (
     <span className={styles.actor}>
-      {call.model ? (
+      {call.model && showProvider ? (
         <ProviderMark provider={taskModelProvider(call.model)} named />
-      ) : (
+      ) : !call.model ? (
         <Icon name={call.machineId ? "terminal" : "activity"} size={14} />
-      )}
+      ) : null}
       {call.machineId && <span className="own-says">You, on</span>}
       <Name text={actorName} isWhole={isWhole} />
       {place && (
@@ -162,9 +164,20 @@ export function callHref(call: Call, chosen: Chosen = {}, oldest?: Call) {
   return `/activity/${call.id}${query.size ? `?${query}` : ""}`;
 }
 
+export function answerSnapshot(context: string): Record<string, unknown> {
+  try {
+    const snapshot = JSON.parse(context);
+    if (snapshot && typeof snapshot === "object" && !Array.isArray(snapshot))
+      return snapshot;
+  } catch {
+    // Older records can be missing the saved context.
+  }
+  return {};
+}
+
 /** A delegated answer describes an approval or spec. The stored tool arguments stay out of its label. */
 export function answeredItem({ context, itemId }: DelegatedAnswer) {
-  const snapshot = Object(context && JSON.parse(context));
+  const snapshot = answerSnapshot(context);
   const spec = itemId.includes("/");
   const label: unknown = spec
     ? Object(snapshot.spec).path
