@@ -34,7 +34,7 @@ afterAll(async () => {
 }, 20_000);
 
 beforeEach(async () => {
-  for (const table of ["activity", "approvals", "devices"]) {
+  for (const table of ["activity", "approvals", "devices", "notifications"]) {
     await database.query(`delete from ${table}`);
   }
 });
@@ -74,9 +74,11 @@ test("only the owner opens the page, and it has the public key alone", async () 
   const response = await owner.open("/notifications");
   expect(response.status).toBe(200);
   const page = await response.text();
-  expect(page).toContain(keys.WEB_PUSH_PUBLIC_KEY);
+  expect(await (await owner.open("/notifications/settings")).text()).toContain(
+    keys.WEB_PUSH_PUBLIC_KEY,
+  );
   expect(page).not.toContain(keys.WEB_PUSH_PRIVATE_KEY);
-  expect(visible(page)).toContain("Where they go");
+  expect(visible(page)).toContain("Nothing sent yet");
   for (const stranger of [undefined, "user_stranger"]) {
     const browser = clients.createBrowser(stranger);
     const { status, headers } = await browser.open("/notifications");
@@ -96,17 +98,86 @@ test("the page says how each device is doing", async () => {
     "Chrome on a Mac",
     "failures = 2, failed_since = '2026-12-02T12:00:00Z'",
   );
-  const page = visible(await (await owner.open("/notifications")).text());
+  const page = visible(
+    await (await owner.open("/notifications/settings")).text(),
+  );
   const text = page.replace(/<[^>]*>/g, "|").replace(/\|+/g, "|");
   expect(text).toContain("|iPhone|Last one 5 min ago|");
   expect(text).toContain("|iPad|Off|");
   expect(text).toContain("|Edge on Windows|On|");
   expect(text).toContain("|Chrome on a Mac|None got there since Dec 2");
   expect(text).toContain("|Send a test|");
-  expect(text).toMatch(/After \|?4\|? hours, the next one makes a sound again/);
+  expect(text).toMatch(/4\|? hours pass/);
   // So that a browser can tell which of them it is.
   expect(page).not.toContain(id);
-  expect(await (await owner.open("/notifications")).text()).toContain(id);
+  expect(await (await owner.open("/notifications/settings")).text()).toContain(
+    id,
+  );
+});
+
+test("the log keeps delivery failures distinct from opening and answering a request", async () => {
+  const chrome = stack.push.addBrowser();
+  const phone = stack.push.addBrowser();
+  const { turnOn } = await import("../apps/mcp/notify/turn-on");
+  Object.assign(process.env, keys);
+  await turnOn(OWNER, { name: "Chrome on a Mac", ...chrome.subscription });
+  await turnOn(OWNER, { name: "iPhone", ...phone.subscription });
+
+  const agent = await addAgent(["linear"]);
+  const send = async (body: string) => {
+    const request = await agent.ask("linear_comment_on_issue", {
+      issue: "ENG-18",
+      body,
+    });
+    for (let tryAt = 0; tryAt < 150; tryAt++) {
+      const { rows } = await database.query(
+        "select id from notifications where request_id = $1 and deliveries is not null",
+        [request],
+      );
+      if (rows[0]) return { request, detail: `/notifications/${rows[0].id}` };
+      await Bun.sleep(20);
+    }
+    throw new Error("The notification did not finish.");
+  };
+
+  const delivered = await send("A private comment");
+  const browserNotice = chrome.shown().at(-1);
+  expect(browserNotice?.navigate).toEndWith(`${delivered.detail}/open`);
+  const tap = await owner.open(`${delivered.detail}/open`);
+  expect(tap.status).toBe(307);
+  expect(tap.headers.get("location")).toBe(`/approvals/${delivered.request}`);
+  expect(await see("/notifications?outcome=Opened")).toContain(
+    "Comment on issue",
+  );
+  await database.query("update approvals set status = 'denied' where id = $1", [
+    delivered.request,
+  ]);
+  expect(await see("/notifications?outcome=Answered")).toContain(
+    "Comment on issue",
+  );
+
+  phone.answer(() => new Response(null, { status: 410 }));
+  const partial = await send("Another private comment");
+  const failedOnly = await see("/notifications?outcome=Failed");
+  expect(failedOnly).toContain("No matching notifications");
+  const partialOnly = await see(
+    "/notifications?reason=approval&outcome=Partial&q=linear",
+  );
+  expect(partialOnly).toContain("1/2");
+  expect(partialOnly).toContain("iPhone expired");
+  expect(partialOnly).toContain("1 of 2");
+  expect(partialOnly).not.toContain("A private comment");
+  expect(await see(partial.detail)).toContain("Subscription expired");
+
+  chrome.answer(() => new Response(null, { status: 400 }));
+  await send("A failed delivery");
+  const failure = await see("/notifications?outcome=Failed");
+  expect(failure).toContain("0/2");
+  expect(failure).toContain("Push unavailable");
+  expect(await see("/notifications?outcome=Any+failure")).toContain("2 of 3");
+  expect(
+    (await clients.createBrowser("user_stranger").open(partial.detail)).status,
+  ).toBe(307);
 });
 
 test("Approvals says when a device gets none, whether something waits or not", async () => {

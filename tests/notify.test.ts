@@ -93,7 +93,7 @@ beforeEach(async () => {
   Object.assign(process.env, keys);
   owner = OWNER;
   push.deliveries.length = 0;
-  for (const table of ["activity", "approvals", "devices"]) {
+  for (const table of ["activity", "approvals", "devices", "notifications"]) {
     await database.query(`delete from ${table}`);
   }
   await app.changeFields(OWNER, "linear", () => ({ apiKey: FAKE_KEY }));
@@ -302,7 +302,9 @@ test("tells every device about a new request, and nothing private", async () => 
   const notification = {
     title: "Approval: Comment on issue",
     body: "“T3 Code” asks, in Linear.",
-    navigate: `https://tools.example.com/approvals/${rows[0].id}`,
+    navigate: expect.stringMatching(
+      /^https:\/\/tools\.example\.com\/notifications\/[0-9a-f-]{36}\/open$/,
+    ),
     // A second copy of it takes its place.
     tag: `/approvals/${rows[0].id}`,
     renotify: true,
@@ -403,6 +405,7 @@ test("an agent's messages never make an approval silent", async () => {
     next(() =>
       app.notify(OWNER, async () => ({
         ...{ title: "Task", text: "asks.", isMessage: true },
+        reason: "access",
         path: `/approvals/${randomUUID()}`,
       })),
     );
@@ -443,6 +446,7 @@ test("a message that doesn't get there leaves its sound to the next one, and an 
   const message = () =>
     app.notify(OWNER, async () => ({
       ...{ title: "Task", text: "asks.", isMessage: true },
+      reason: "access",
       path: "/approvals/a",
     }));
   const failed = async () => (await sounds()).unseen === 0;
@@ -502,7 +506,7 @@ test("a device that can't be read doesn't stop the others", async () => {
   await until(
     async () => (await readDevice("Chrome on a Mac")).failsSince !== undefined,
   );
-  expect(await app.sendTest(OWNER)).toEqual({ sent: 1, failed: 1 });
+  expect(await app.sendTest(OWNER)).toMatchObject({ sent: 1, failed: 1 });
   const { rows } = await database.query(
     "select encrypted_subscription from devices where name <> 'iPhone'",
   );
@@ -637,12 +641,12 @@ test("a test goes to every device with a sound, and counts for nothing", async (
   const phone = await addDevice();
   const mac = await addDevice("Chrome on a Mac");
   mac.answer(() => new Response(null, { status: 410 }));
-  expect(await app.sendTest(OWNER)).toEqual({ sent: 1, failed: 1 });
+  expect(await app.sendTest(OWNER)).toMatchObject({ sent: 1, failed: 1 });
   expect(phone.shown()).toMatchObject([
     {
       title: "Test",
       silent: false,
-      navigate: expect.stringMatching(/\/notifications$/),
+      navigate: expect.stringMatching(/\/notifications\/[0-9a-f-]{36}\/open$/),
     },
   ]);
   await ask(await addAgent());
@@ -727,7 +731,7 @@ test("the page's buttons only work for the owner", async () => {
   expect(await turnOnHere(elsewhere)).toBe(false);
   expect(await turnOnHere(browser)).toBe(true);
   expect(await readDevice()).toMatchObject({ id, isOn: true });
-  expect(await sendTest()).toBe("Sent to 1 device.");
+  expect(await sendTest()).toMatchObject({ summary: "Sent to 1 device." });
   await switchTo(id, false);
   expect(await readDevice()).toMatchObject({ id, isOn: false });
   await switchTo(id, true);

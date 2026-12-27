@@ -147,6 +147,7 @@ async function giveUp(
   if (!(await markStuck(decision, problem))) return statusNow(decision);
   if (!isOwnerHere) {
     notify(userId, async () => ({
+      reason: "approval",
       title: "This didn't finish",
       // An agent's words in it are in quotes.
       text: title,

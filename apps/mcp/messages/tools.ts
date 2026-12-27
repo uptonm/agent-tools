@@ -49,6 +49,12 @@ const askTool = defineTool({
       .describe(
         `Makes it a question: two to four answers to tap, one on each line, up to ${LONGEST_ANSWER} characters each. They can also write something else. Without it, it's a task, with the buttons Done and Not doing it.`,
       ),
+    reason: z
+      .enum(["test", "access"])
+      .optional()
+      .describe(
+        "How to group a task in the owner's Notifications log. Use test when they need to try something. Other tasks use access. A message with answers is always a question.",
+      ),
   }),
   privateInputs: ["text", "steps", "answers"],
   action: ({ answers }) =>

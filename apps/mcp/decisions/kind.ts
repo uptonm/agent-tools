@@ -281,7 +281,8 @@ export interface NewDecision {
    * notes or rules, leaves the name out: "Approval: a note". `Shown.title`
    * can have it, because only the page shows that.
    */
-  readonly notice: Pick<Notice, "title" | "from" | "text" | "isMessage">;
+  readonly notice: Omit<Notice, "path" | "endsAt" | "reason"> &
+    Partial<Pick<Notice, "reason">>;
   /**
    * What an agent called it, such as the name of a new text. On the page, it
    * stands after that title in quotes. It isn't in this notification, but it's

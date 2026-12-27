@@ -1,5 +1,6 @@
 import { titleShown } from "../calls/run-tool";
 import { readRequest } from "../db/approvals";
+import { findRun } from "../db/queue";
 import { notify } from "../notify/notify";
 import type { AnyToolbox } from "../toolboxes";
 
@@ -15,11 +16,17 @@ export function tellOwner(
   notify(userId, async () => {
     const request = await readRequest(userId, id);
     if (request?.status !== "waiting") return undefined;
-    const { service, tool, agentName, expiresAt } = request;
+    const { service, tool, agentName, expiresAt, workerRunId } = request;
+    const worker = workerRunId
+      ? await findRun(userId, workerRunId).catch(() => undefined)
+      : undefined;
     return {
+      reason: "approval",
       title: `Approval: ${await titleShown(service, tool)}`,
       from: agentName,
       text: `asks, in ${label}.`,
+      context: worker ? `${worker.task} · ${label}` : label,
+      model: worker?.model ?? undefined,
       path: `/approvals/${id}`,
       endsAt: expiresAt,
     };

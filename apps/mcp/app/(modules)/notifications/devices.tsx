@@ -9,8 +9,9 @@ import {
 } from "@agent-tools/design-kit";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { TitledCard } from "../../../design/titled-card";
-import { switchTo, test, turnOnHere } from "./actions";
+import { switchTo, turnOnHere } from "./actions";
 import styles from "./page.module.css";
+import { TestButton } from "./test-button";
 import { type Here, lookHere, subscribe } from "./this-browser";
 
 /** A device as the page shows it. */
@@ -22,6 +23,7 @@ export interface Row {
   readonly about: string;
   /** Whether nothing gets there any more. */
   readonly isFailing: boolean;
+  readonly hasEnded: boolean;
 }
 
 /** Said when something broke on the way, here or on the server. */
@@ -97,6 +99,7 @@ export function Devices({
         {here && isOnHomeScreen && (
           <OwnRow
             {...{ here, own, isBusy }}
+            onRepair={turnOn}
             onSwitch={(isOn) =>
               isOn || !own ? turnOn() : switchOther(own.id, false)
             }
@@ -122,11 +125,7 @@ export function Devices({
           </Line>
         ))}
         <div className={styles.test}>
-          {rows.some(({ isOn }) => isOn) && (
-            <Button size="lg" loading={isBusy} onClick={() => change(test)}>
-              Send a test
-            </Button>
-          )}
+          {rows.some(({ isOn }) => isOn) && <TestButton />}
           <p role="status" className="ls-help">
             {message}
           </p>
@@ -142,11 +141,13 @@ function OwnRow({
   own,
   isBusy,
   onSwitch,
+  onRepair,
 }: {
   here: Here;
   own: Row | undefined;
   isBusy: boolean;
   onSwitch: (isOn: boolean) => void;
+  onRepair: () => void;
 }) {
   const { name, can } = here;
   const title = /^iP/.test(name) ? `This ${name}` : `This browser, ${name}`;
@@ -184,6 +185,11 @@ function OwnRow({
           : (own?.about ?? "Off")
       }
     >
+      {own?.isFailing && (
+        <Button size="sm" loading={isBusy} onClick={onRepair}>
+          Register again
+        </Button>
+      )}
       <Switch
         aria-label={title}
         checked={own?.isOn ?? false}
@@ -229,7 +235,7 @@ const STEPS = [
     icon: "bell",
     title: "Open Agent Tools from there",
     detail:
-      "Sign in if it asks. Then open Notifications, under More, and turn it on.",
+      "Sign in if it asks. Then open Notifications under More, choose Devices & sound and turn it on.",
   },
 ];
 

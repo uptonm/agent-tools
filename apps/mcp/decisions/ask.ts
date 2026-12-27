@@ -82,7 +82,12 @@ function tell(userId: string, { notice, endsAt }: NewDecision, id: string) {
     const decision = await readDecision(userId, id);
     if (decision?.status !== "waiting") return undefined;
     const path = `/approvals/${id}`;
-    return { ...notice, path, ...(endsAt && { endsAt }) };
+    return {
+      ...notice,
+      reason: notice.reason ?? "approval",
+      path,
+      ...(endsAt && { endsAt }),
+    };
   });
 }
 
