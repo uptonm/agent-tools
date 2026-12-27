@@ -237,21 +237,34 @@ test("a spec opens at its address, whatever its file is called, and its buttons 
   expect(await see("/specs")).toContain("No repo is on");
   await switchReposOn(database, OWNER, repo);
   await database.query("update repo_looks set looked_at = '2026-01-01'");
-  const linksIn = (page: string) =>
-    [...page.matchAll(/href="(\/specs\/[^"]+)"/g)].map(([, link = ""]) => link);
-  const links = linksIn(await see("/specs"));
+  const index = (await see("/specs")).match(
+    /<table\b[^>]*aria-label="Main branch"[^>]*>[\s\S]*?<\/table>/,
+  )?.[0];
+  expect(index).toBeDefined();
+  const links = [...(index ?? "").matchAll(/href="(\/specs\/[^"]+)"/g)].map(
+    ([, link = ""]) => link,
+  );
   expect(links).toHaveLength(names.length);
-  const titles = [];
+  const byTitle = new Map<string, string>();
   for (const link of links) {
     const page = await see(link);
-    titles.push(page.match(/<h1[^>]*>(Spec \d)<\/h1>/)?.[1]);
+    const title = page.match(/<h1[^>]*>(Spec \d)<\/h1>/)?.[1] ?? "";
+    byTitle.set(title, link);
   }
-  expect(titles.toSorted()).toEqual(["Spec 0", "Spec 1", "Spec 2", "Spec 3"]);
+  expect([...byTitle.keys()].toSorted()).toEqual([
+    "Spec 0",
+    "Spec 1",
+    "Spec 2",
+    "Spec 3",
+  ]);
 
   repo.push({ [files[2]?.[0] ?? ""]: "# Spec 2\n\nWith more.\n" });
   await database.query("update repo_looks set looked_at = '2026-01-01'");
   await see("/specs");
-  const [changed = ""] = linksIn(await see("/specs"));
+  const changed = byTitle.get("Spec 2") ?? "";
+  expect(await see("/specs")).toMatch(
+    /<a [^>]*aria-label="Review Spec 2"[^>]*>/,
+  );
   await browser.submit(changed, ">Accept it<");
   const page = await see(changed);
   expect(page).toContain("With more.");

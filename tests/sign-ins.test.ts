@@ -1925,7 +1925,7 @@ test("what an agent says about itself never stands where a proven address does, 
     if (/<(AgentPlace|FromAgent)\b|\bplaceRow\(/.test(code)) users.push(file);
   }
   expect(bare).toEqual([]);
-  // Approvals, a request, a decision, Activity, who may use a connector, a machine, and the agents' own pages.
+  // Pages that show an agent address use the same distinction between a proven address and a claim.
   expect(users.sort()).toEqual([
     "(modules)/activity/answer-record.tsx",
     "(modules)/activity/call-row.tsx",
@@ -1941,6 +1941,7 @@ test("what an agent says about itself never stands where a proven address does, 
     "(modules)/approvals/request.tsx",
     "(modules)/connectors/[service]/who-may-use-it.tsx",
     "(modules)/machines/one/page.tsx",
+    "(modules)/specs/decision-queue.tsx",
   ]);
 });
 

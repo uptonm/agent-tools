@@ -29,6 +29,7 @@ import {
 import { traceOf } from "../server/trace";
 import { isTooLong, MOST_CHARACTERS } from "../texts/paragraphs";
 import { eachOf } from "./each-of";
+import { isOverdue } from "./freshness";
 import { differences, type FileNow, type Fresh, merge } from "./merge";
 import { isPathIn } from "./place";
 import { headingOf } from "./title";
@@ -300,7 +301,10 @@ export async function look(
       .filter((repo) => {
         if (isPartial) return repo.id === only;
         const before = noted.before.get(repo.id);
-        return isBehind(repo, before) || (isThorough && before?.tree);
+        return (
+          isBehind(repo, before) ||
+          (before?.tree && (isThorough || isOverdue(before.readAt, startedAt)))
+        );
       })
       .toSorted(byTurn(noted.before));
 
@@ -319,6 +323,9 @@ export async function look(
         changed.push(...paths.map((path) => ({ repoId: repo.id, path })));
         hasNews ||=
           paths.length > 0 ||
+          (before !== undefined &&
+            isOverdue(before.readAt, startedAt) &&
+            problem === null) ||
           !!before?.skippedAt ||
           orNull(before?.problem) !== problem;
       } catch (error) {

@@ -235,6 +235,7 @@ test("the owner sees a suggestion, says yes, and it's saved once", async () => {
     version: suggested.id,
     from: { name: "Atlas", returnsTo: "https://agent.example/callback" },
     words: "It overlaps.",
+    place: PLACE,
     details: {
       before: TEXT,
       suggestions: [

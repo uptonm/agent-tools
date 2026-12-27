@@ -25,7 +25,7 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 
 ### Reading
 
-- All repos that are on are in one list. When you turn one off, its specs leave the list, and they come back when you turn it on again. What waits for you is on top, then the latest change. Search looks through the whole text and opens the right section.
+- Specs opens with what needs your decision, then a grouped index of the specs on GitHub. Each row shows its purpose, last change, author and source check. Checked means the copy was verified against GitHub in the last 24 hours. Overdue means the check is older or couldn't finish. Search looks through the whole text and opens the right section. When you switch a repo off, its specs leave the index until you turn it on again.
 - On a phone, a bar on top says which section you're in. Tap it for the contents.
 - Every section has its own link, for a task or a message.
 - **A diagram written in Mermaid is drawn,** in its place in the text. **Not built yet:** today you see how it's written.
@@ -107,7 +107,7 @@ Agent Tools can't always stop it: GitHub takes a push or a merge from whoever ha
 The site still works the way it did before this text:
 
 - It keeps the text of each spec that you accepted last, and agents get that one. When the App can't see a repo any more, you can still read what you accepted of it for 30 days, and agents get none of it. When you turn a repo off and on again, what you had accepted still counts. The queue tells each worker and reader which specs differ in the repo. While it says so, they go by what it says.
-- You accept what changed in the repo, one by one or a whole repo with one press. "Put it back" makes a commit on the main branch.
+- You accept what changed in the repo one by one. The first time a repo is read, you can accept its starting specs with one press. "Put it back" makes a commit on the main branch.
 - No tool lets an agent suggest or save a change to a spec. So agents change specs in their pull requests, and you get no approval for it.
 
 All of that goes when this is built. Nobody builds the earlier plan any more, in which a change on Allow was saved at once and counted as approved by you.

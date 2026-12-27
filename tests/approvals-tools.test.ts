@@ -472,10 +472,12 @@ test("specs that wait to be accepted, and a suggested change to one", async () =
     summary:
       "Change Backups in octo/basement. 1 paragraph changed: “Nobody checks it.” becomes “Dana checks it.”. Why: “Somebody has to.”",
   });
-  expect((await get(suggested?.id)).details).toMatchObject({
+  const details = (await get(suggested?.id)).details;
+  expect(details).toMatchObject({
     before: SECOND,
     suggestions: [{ after: SECOND.replace("Nobody", "Dana") }],
   });
+  expect(details).not.toHaveProperty("place");
   const askedBy = [
     { name: "dana-dev", address: "https://github.com/octo/basement" },
   ];
