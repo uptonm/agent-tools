@@ -512,14 +512,18 @@ test("T3 Code API tools are Off until the owner turns them on", async () => {
     "t3_environment_read",
   ]);
   const text = await render(
-    app.Agent({ params: Promise.resolve({ id }), searchParams }),
+    app.Agent({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve({ open: "t3-code" }),
+    }),
   );
+  expect(text).toMatch(/\|T3 Code\|1 Allow, 0 Ask, [1-9]\d* Off\|/);
   expect(text).toContain("T3 Code has one sign-in");
-  expect(text).toContain("1 API tool still on");
+  expect(text).toContain("|Read environment|Custom|Reset|");
 });
 
 test("the connector explains how its tools can be used", async () => {
-  await addAgent(database, "Example agent");
+  const id = await addAgent(database, "New example agent");
   expect(
     await render(app.Add({ searchParams: Promise.resolve({ q: "t3" }) })),
   ).toContain("|T3 Code|Starts agents on your machine.|");
@@ -530,11 +534,21 @@ test("the connector explains how its tools can be used", async () => {
   expect(before).toContain("Pick Auto.");
 
   await app.connectT3Code(fake.signIn());
-  const after = await showOne("t3-code");
+  const after = await render(
+    app.One({
+      params: Promise.resolve({ service: "t3-code" }),
+      searchParams: Promise.resolve({ open: `${id}:t3-code` }),
+    }),
+  );
   expect(after).toContain("|workshop|");
   expect(after).toContain("Last success");
-  expect(after).toContain("Example agent");
-  expect(after).toContain("1 new, off");
+  expect(after).toMatch(
+    /\|New example agent\|at\|https:\/\/agent\.example\|0 Allow, 0 Ask, [1-9]\d* Off\|/,
+  );
+  expect(after).toContain("|Standard tools|0 Allow, 0 Ask, 1 Off|");
+  expect(after).toContain(
+    "|Read cached usage limits|Shows remaining quota|Starts off|",
+  );
 });
 
 test("the list shows whether agents use the connector", async () => {
