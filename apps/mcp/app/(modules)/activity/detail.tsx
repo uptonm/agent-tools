@@ -2,10 +2,10 @@ import { Button, Card, TextLink } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import { NO_END } from "../../../db/activity";
 import { HOURS_TO_DECIDE } from "../../../db/approvals";
-import { taskModelName } from "../../../design/worker-provider";
 import { durationOf, lengthOf } from "../../../server/time";
 import { titleOf, wordsOf } from "../../../services/words";
 import { Name, Untrusted } from "../../untrusted";
+import { TaskModel } from "../tasks/task-list";
 import {
   Actor,
   AnswerAttribution,
@@ -170,7 +170,7 @@ export function Detail({
         )}
         <div className={styles.facts}>
           <Actor entry={entry} isWhole />
-          {call.model && <Name text={taskModelName(call.model)} />}
+          {call.model && <TaskModel model={call.model} />}
           <TaskReference entry={entry} />
           {entry.found && <code dir="ltr">{call.tool}</code>}
           {call.via && (
