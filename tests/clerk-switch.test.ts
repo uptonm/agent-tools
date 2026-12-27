@@ -98,6 +98,10 @@ beforeAll(async () => {
     "insert into queue_machines (user_id, environment, name, is_primary, capacity) values ($1, $2, 'workshop', true, 0), ($1, 'studio-laptop', 'Studio laptop', false, 3)",
     [OWNER, ENVIRONMENT],
   );
+  await database.query(
+    "insert into notification_sounds (user_id, reason, muted) values ($1, 'test', true)",
+    [OWNER],
+  );
   await clients.connectLinear(browser);
   await clients.saveSettings(browser, "vercel", {
     token: FAKE_VERCEL_TOKEN,
@@ -211,9 +215,10 @@ async function checkEverythingWorks() {
   expect(names).toContain("queue_machines");
   expect(names).toContain("machine_drains");
   expect(names).toContain("notifications");
+  expect(names).toContain("notification_sounds");
   expect(names).toContain("agent_access_events");
   expect(names).toContain("sign_in_pauses");
-  expect(tables).toHaveLength(36);
+  expect(tables).toHaveLength(37);
   const { rows: cordons } = await database.query(
     "select user_id, environment from machine_cordons",
   );

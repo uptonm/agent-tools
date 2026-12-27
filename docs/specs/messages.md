@@ -97,7 +97,7 @@ There are four kinds, and each title starts with what it is:
 | **Alert,** later | Something is wrong | |
 
 - **None says that something is finished.** You don't have to follow along.
-- Set it up once: put Agent Tools on the iPhone's Home Screen, sign in there and turn it on. Each device has one switch.
+- Set it up once: put Agent Tools on the iPhone's Home Screen, sign in there and turn it on. Turn delivery on separately on each device.
 - One comes for each new thing on Approvals. The first makes a sound. Until you've looked, more come without one, for four hours at most. A task or a question never makes an approval silent.
 - The title is from Agent Tools. An agent's name and its words are in quotes.
 - **It has no buttons.** An iPhone doesn't show them for a website. Approving from the lock screen needs your own app.
