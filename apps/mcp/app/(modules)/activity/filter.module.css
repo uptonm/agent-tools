@@ -50,6 +50,12 @@
   overscroll-behavior: none;
 }
 
+:global(.ls-sheet .bd):has(.sheet) {
+  overscroll-behavior: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-control) var(--bg-panel);
+}
+
 .mobile {
   display: none;
 }

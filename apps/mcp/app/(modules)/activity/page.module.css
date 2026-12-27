@@ -156,6 +156,14 @@
   padding: var(--space-6) var(--space-8);
 }
 
+.attention {
+  max-block-size: 14rem;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-control) var(--bg-panel);
+}
+
 .attention li + li,
 .breakdown li + li {
   border-top: var(--hairline) solid var(--border-panel);
@@ -177,7 +185,7 @@
 
 .attention :global(.ls-link) {
   justify-self: start;
-  min-height: 22px;
+  min-height: var(--space-24);
 }
 
 .breakdown :global(.ls-btn) {
