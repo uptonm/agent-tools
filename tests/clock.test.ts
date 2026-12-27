@@ -1248,7 +1248,7 @@ test("both addresses answer nothing, to anybody, and do the same", async () => {
       expect([refused.status, await refused.text()]).toEqual([204, ""]);
       expect(await ran()).toBe(0);
 
-      // Something is due: the daily ones run, once. No decision waits, and the queue has nothing to look at.
+      // The daily ones run once. Only they have work in this fixture.
       await cache.set("note", due, { ttl: 60 });
       const answer = await route.GET();
       expect([answer.status, await answer.text()]).toEqual([204, ""]);
@@ -1257,6 +1257,7 @@ test("both addresses answer nothing, to anybody, and do the same", async () => {
           ![
             "clean-up-artifact-provisioning",
             "decisions",
+            "home-connection-health",
             "queue",
             "settle-specs",
           ].includes(name),
