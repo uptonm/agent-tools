@@ -220,6 +220,7 @@ export function PermissionRow({
   return (
     <div
       className={`${isOff(item, permissions) ? styles.off : ""} ${isOpen ? styles.open : ""}`}
+      data-permission-part={id}
     >
       <div className={`${styles.line} ${roster ? styles.rosterLine : ""}`}>
         {lead ?? <ServiceTile service={service} icon={icon} size={24} />}

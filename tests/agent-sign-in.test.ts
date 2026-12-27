@@ -68,6 +68,7 @@ async function press(button: string, clientId: string) {
 /** Changes a setting, or how the agent gets to its tools. Each is a form of its own, which can say more. */
 async function choose(clientId: string, fields: Record<string, string>) {
   const [first] = Object.keys(fields);
+  if (!first) throw new Error("No setting to choose.");
   const page = await agentPage(clientId);
   const [column, name] = first.split(":");
   const query = name
@@ -353,14 +354,14 @@ test("each setting counts from the next call, for the list and for a call by nam
 async function linearRow(clientId: string) {
   const page = await readPage(await agentPage(clientId));
   const row = page
-    .split(/(?=<div class="[^"]*"><div class="\w+_line")/)
-    .find((each) => each.includes('tools of Linear"'));
+    .split(/(?=<div class="[^"]*" data-permission-part=)/)
+    .find((each) => each.includes('data-permission-part="linear"'));
   if (!row) throw new Error("No row for Linear.");
   return row;
 }
 
 /** A row that steps back, because the agent gets nothing of it. */
-const GRAY = /^<div class="\w+_off /;
+const GRAY = /^<div class="[-\w]+_off /;
 
 test("a custom tool doesn't follow its column until it's reset", async () => {
   const agent = await signInAndAllow();
