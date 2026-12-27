@@ -60,11 +60,7 @@ import {
   pausedPlans,
   SETTLING,
 } from "./runs";
-import {
-  remainingUsage,
-  type SelectionInputs,
-  type WaitingForModel,
-} from "./selection";
+import type { SelectionInputs, WaitingForModel } from "./selection";
 import {
   approvalVersion,
   couldStart,
@@ -389,11 +385,12 @@ export async function overview(userId: string) {
   const orNothing = <Value>(read: Promise<Value>) =>
     read.catch(() => undefined);
   const done = await doneByPlan(userId);
-  const inputs = routingInputs(
-    userId,
-    now,
-    settings,
-    SEED_MODELS.map(({ id }) => id),
+  const runRead = listRuns(userId, now);
+  const inputs = runRead.then((runs) =>
+    routingInputs(userId, now, settings, [
+      ...SEED_MODELS.map(({ id }) => id),
+      ...new Set(runs.map(({ model }) => model)),
+    ]),
   );
   const [
     isPaused,
@@ -408,7 +405,7 @@ export async function overview(userId: string) {
     readPause(userId).then((since) => since !== undefined),
     orNothing(planLines(userId, true, inputs)),
     inputs,
-    listRuns(userId, now),
+    runRead,
     orNothing(finishedPlans(userId, settings.projects, done, now)),
     orNothing(workersOf(userId).blockedMachines()),
     pausedPlans(userId),
@@ -463,7 +460,6 @@ export async function overview(userId: string) {
     ),
     /** The models that are out of usage, each with when it has some again. */
     out: selection.out,
-    remaining: remainingUsage(selection),
     selection,
     /** How many tasks of each picked project are done. */
     done: new Map(

@@ -223,6 +223,10 @@
   background: currentColor;
 }
 
+.meter :global(.ls-progress .track) {
+  height: var(--space-8);
+}
+
 .rows {
   min-width: 0;
   margin: 0;

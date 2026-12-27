@@ -5,6 +5,7 @@ import { renderToReadableStream } from "react-dom/server";
 import { QueueSettings } from "../apps/mcp/app/(modules)/tasks/settings/settings";
 import {
   shortcutsOf,
+  TaskModel,
   taskCursors,
 } from "../apps/mcp/app/(modules)/tasks/task-list";
 import { type Presses, TasksView } from "../apps/mcp/app/(modules)/tasks/view";
@@ -61,7 +62,6 @@ const EMPTY: Overview = {
   selection: { available: [], out: new Map(), usage: [], now: new Date() },
   runs: [],
   out: new Map(),
-  remaining: new Map(),
   done: new Map(),
   finished: [],
 };
@@ -362,8 +362,8 @@ test("Queue settings shows five tiers and opens only the Standard order by defau
   expect(html).toContain('href="/usage"');
 });
 
-test("Queue settings shows the live next model and marks exhausted choices", async () => {
-  const now = new Date();
+test("Queue settings uses the live rule and previews reviews for the selected builder", async () => {
+  const now = new Date("2026-12-26T12:00:00Z");
   const available = [
     {
       id: SONNET,
@@ -378,26 +378,137 @@ test("Queue settings shows the live next model and marks exhausted choices", asy
       efforts: ["medium"],
     },
   ];
-  const standard = DEFAULT_POOLS.Standard.toReversed().map((entry) =>
+  const standard = DEFAULT_POOLS.Standard.map((entry) =>
     entry.model === SONNET ? { ...entry, effort: "xhigh" } : entry,
   );
-  const out = new Map([[SONNET, new Date(now.getTime() + 1e7)]]);
-  const html = await seeSettings({
+  const overview = {
     ...EMPTY,
     settings: {
       ...EMPTY.settings,
       pools: { ...DEFAULT_POOLS, Standard: standard },
     },
     models: available,
-    selection: { available, out, now, usage: [] },
-    remaining: new Map([["claude", 32]]),
-  });
+    selection: {
+      available,
+      out: new Map<string, Date>(),
+      now,
+      usage: [
+        {
+          provider: "claude",
+          checkedAt: now.toISOString(),
+          windows: [
+            {
+              remainingPercent: 90,
+              resetsAt: "2027-01-01T12:00:00Z",
+              windowDurationMins: 7 * 1440,
+            },
+            {
+              remainingPercent: 92,
+              resetsAt: "2027-01-01T12:00:00Z",
+              windowDurationMins: 7 * 1440,
+            },
+          ],
+        },
+        {
+          provider: "codex",
+          checkedAt: now.toISOString(),
+          windows: [
+            {
+              remainingPercent: 40,
+              resetsAt: "2026-12-27T12:00:00Z",
+              windowDurationMins: 2 * 1440,
+            },
+          ],
+        },
+      ],
+    },
+  };
+  const html = await seeSettings(overview);
+  // The proposal would pick Sonnet, first in order and behind pace. The live
+  // queue picks Sol (40% per day versus 15%), and excludes Sol from its review.
   expect(html).not.toContain("Use these pools");
   expect(html).toMatch(/data-tier="Standard"[^>]*data-goes-to="codex"/);
+  expect(html).toMatch(/data-tier="Routine"[^>]*data-goes-to="claude"/);
   expect(html).toMatch(/GPT-6.2 Sol<\/span><span[^>]*>Next<\/span>/);
-  expect(html).toMatch(/Sonnet 5.6<\/span><span[^>]*>Waits<\/span>/);
-  expect(html).toContain("Claude Code · Extra high");
-  expect(html).toContain("32% left");
+  expect(html).toContain(
+    "Reviews assume the Standard model shown did the build",
+  );
+  expect(html).toContain("most usage left per day until reset");
+  expect(html).toContain("A proposed change");
+  expect(html).toContain("Claude · Extra high");
+  expect(html).toContain("90% left");
+  expect(html).toMatch(
+    /data-provider="claude"[^>]*>[\s\S]*?Behind pace · 2 tiers/,
+  );
+  expect(html).toMatch(
+    /data-provider="codex"[^>]*>[\s\S]*?Ahead of pace · 1 tier/,
+  );
+  expect(html).toContain("Usage unavailable");
+
+  const exhausted = await seeSettings({
+    ...overview,
+    selection: {
+      ...overview.selection,
+      out: new Map([[SONNET, new Date(now.getTime() + 1e7)]]),
+    },
+  });
+  expect(exhausted).toMatch(/Sonnet 5.6<\/span><span[^>]*>Waits<\/span>/);
+  expect(exhausted).not.toMatch(/data-tier="Routine"[^>]*data-goes-to=/);
+
+  const stale = await seeSettings({
+    ...overview,
+    selection: {
+      ...overview.selection,
+      now: new Date(now.getTime() + 31 * 60_000),
+    },
+  });
+  expect(stale).toContain("Usage is out of date");
+  expect(stale).not.toContain("90% left");
+  expect(stale).not.toContain("40% left");
+  expect(stale).not.toMatch(/data-tier="Standard"[^>]*data-goes-to=/);
+});
+
+test("Opus served by Grok Build uses the Grok Build mark in the diagram and task model", async () => {
+  const opus = {
+    id: "grok-build-workers/claude-opus-5-6",
+    name: "Opus 5.6",
+    provider: "Claude",
+    efforts: ["medium"],
+  };
+  const sol = {
+    id: "codex/gpt-6.2-sol",
+    name: "GPT-6.2 Sol",
+    provider: "Codex",
+    efforts: ["medium"],
+  };
+  const available = [opus, sol];
+  const html = await seeSettings({
+    ...EMPTY,
+    settings: {
+      ...EMPTY.settings,
+      pools: {
+        ...DEFAULT_POOLS,
+        Hard: [{ model: opus.id, effort: "medium" }, ...DEFAULT_POOLS.Hard],
+      },
+    },
+    models: available,
+    selection: { ...EMPTY.selection, available },
+  });
+  expect(html.match(/data-tier="Hard"[\s\S]*?<\/button>/)?.[0]).toMatch(
+    /data-goes-to="grok"[\s\S]*?\/logos\/providers\/grok-build.svg[\s\S]*?Opus 5.6/,
+  );
+  // Both the active worker rows and the task detail steps render TaskModel.
+  const stream = await renderToReadableStream(
+    <TaskModel
+      model="custom/claude-opus-5-6"
+      offered={{ ...opus, providerDriver: "grokBuild" }}
+    />,
+  );
+  const task = await new Response(stream).text();
+  expect(task).toContain("/logos/providers/grok-build.svg");
+  expect(task).toContain("Grok Build");
+  expect(task).toContain("Opus 5.6");
+  expect(task).not.toContain("/logos/providers/claude.svg");
 });
 
 test("a finished plan appears in Done with how many tasks were done and a link to Linear", async () => {

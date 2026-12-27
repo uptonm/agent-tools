@@ -16,14 +16,18 @@ import {
   taskIdentifierPrefix,
 } from "@agent-tools/linear/tasks";
 import { type CSSProperties, Fragment, type ReactNode } from "react";
-import { ProviderMark, providerOf } from "../../../design/worker-provider";
+import {
+  ProviderMark,
+  taskModelName,
+  taskModelProvider,
+} from "../../../design/worker-provider";
 import type {
+  Overview,
   PlanLine,
   RunLine,
   Standing,
   TaskLine,
 } from "../../../queue/overview";
-import { providerOf as modelProvider } from "../../../queue/selection";
 import { shortDayOf } from "../../../server/time";
 import { TaskLabels } from "../../task-labels";
 import { Name } from "../../untrusted";
@@ -189,28 +193,48 @@ const reasons = {
   retry: "different provider for the retry",
 };
 
-export function TaskModel({ model }: { model: string }) {
+export type TaskModelInfo = Overview["models"][number];
+
+export function TaskModel({
+  model,
+  offered,
+}: {
+  model: string;
+  offered?: TaskModelInfo;
+}) {
   return (
     <span className={styles.model}>
-      <ProviderMark provider={providerOf(modelProvider(model))} />
-      <Name text={model} />
+      <ProviderMark provider={taskModelProvider(model, offered)} named />
+      <Name text={taskModelName(model, offered?.name)} isWhole />
     </span>
   );
 }
 
-function ModelChoices({ builder, reviewer }: RowStatus) {
+function ModelChoices({
+  builder,
+  reviewer,
+  models,
+}: RowStatus & { models: ReadonlyMap<string, TaskModelInfo> }) {
   return (
     <>
       {builder && (
         <span className={styles.modelChoice}>
-          {builder.pool} builder · <TaskModel model={builder.model} /> ·{" "}
-          {reasons[builder.reason]}
+          {builder.pool} builder ·{" "}
+          <TaskModel
+            model={builder.model}
+            offered={models.get(builder.model)}
+          />{" "}
+          · {reasons[builder.reason]}
         </span>
       )}
       {reviewer && (
         <span className={styles.modelChoice}>
-          {reviewer.pool} reviewer · <TaskModel model={reviewer.model} /> ·{" "}
-          {reasons[reviewer.reason]}
+          {reviewer.pool} reviewer ·{" "}
+          <TaskModel
+            model={reviewer.model}
+            offered={models.get(reviewer.model)}
+          />{" "}
+          · {reasons[reviewer.reason]}
         </span>
       )}
     </>
@@ -220,12 +244,14 @@ function ModelChoices({ builder, reviewer }: RowStatus) {
 function Row({
   branch,
   line,
+  models,
   partial,
   listAddress,
 }: {
   branch: Branch;
   listAddress: string;
   line?: RowStatus;
+  models: ReadonlyMap<string, TaskModelInfo>;
   partial: boolean;
 }) {
   const { issue, kind, progress } = branch;
@@ -328,7 +354,7 @@ function Row({
           </Button>
         )}
       </span>
-      {line && kind !== "Epic" && <ModelChoices {...line} />}
+      {line && kind !== "Epic" && <ModelChoices {...line} models={models} />}
     </span>
   );
 }
@@ -336,6 +362,7 @@ function Row({
 function Branches({
   branches,
   queued,
+  models,
   depth,
   partial,
   listAddress,
@@ -343,6 +370,7 @@ function Branches({
   listAddress: string;
   branches: readonly Branch[];
   queued: ReadonlyMap<string, RowStatus>;
+  models: ReadonlyMap<string, TaskModelInfo>;
   depth: number;
   partial: boolean;
 }) {
@@ -367,6 +395,7 @@ function Branches({
                   <Row
                     branch={branch}
                     line={line}
+                    models={models}
                     partial={partial}
                     listAddress={listAddress}
                   />
@@ -375,6 +404,7 @@ function Branches({
                   branches={children}
                   listAddress={listAddress}
                   queued={queued}
+                  models={models}
                   depth={depth + 1}
                   partial={partial}
                 />
@@ -391,6 +421,7 @@ function Branches({
                 <Row
                   branch={branch}
                   line={line}
+                  models={models}
                   partial={partial}
                   listAddress={listAddress}
                 />
@@ -424,6 +455,7 @@ export function TaskList({
   list,
   plans,
   runs,
+  models,
   filter,
   find,
   after,
@@ -434,6 +466,7 @@ export function TaskList({
   list?: TaskListResult;
   plans: readonly PlanLine[];
   runs: readonly RunLine[];
+  models: ReadonlyMap<string, TaskModelInfo>;
   filter: Filter;
   find: string;
   after: TaskListCursors;
@@ -682,6 +715,7 @@ export function TaskList({
                   listAddress={tasksAddress(filter, find, false, after)}
                   branches={branches}
                   queued={queued}
+                  models={models}
                   depth={1}
                   partial={partial}
                 />
