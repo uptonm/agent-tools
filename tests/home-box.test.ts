@@ -1025,7 +1025,7 @@ test("an agent only gets cached T3 usage over MCP after its own Allow", async ()
   const askMcp = (name: string, input: Record<string, unknown>) =>
     clients.callMcp(agentToken, name, input);
   const name = "t3_usage_limits";
-  const page = `/agents/${row.id}`;
+  const page = `/agents/${row.id}?open=t3-code`;
   cloudflare.seen.length = 0;
   await owner.submit(page, 'name="reads:t3-code"', {
     "reads:t3-code": "allow",
