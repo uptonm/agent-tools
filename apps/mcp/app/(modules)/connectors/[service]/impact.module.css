@@ -23,6 +23,14 @@
   margin: 0;
 }
 
+.title :global(.ls-ihead .ls-grow) {
+  flex: 0 1 auto;
+}
+
+.title :global(.ls-ihead p) {
+  margin-bottom: 0;
+}
+
 .title :global(.ls-status) {
   color: var(--text-muted);
 }
@@ -200,6 +208,11 @@
   width: fit-content;
   cursor: pointer;
   color: var(--link);
+}
+
+.more:not([open]) {
+  display: inline-block;
+  margin-inline-start: var(--space-6);
 }
 
 @container (width <= 680px) {

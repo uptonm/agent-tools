@@ -349,10 +349,10 @@ export async function startSample(repo: string) {
         `insert into activity (user_id, agent_id, tool, via, error_code, error_message, duration_ms, created_at) values
         ($1, $2, 'github_rerun_workflow', 'mcp', 'missing_key', 'The GitHub App is missing a permission: Actions (write).', 120, $3::timestamptz - interval '1 minute'),
         ($1, $2, 'linear_list_issues', 'mcp', null, null, 96, $3::timestamptz - interval '2 minutes'),
-        ($1, $2, 'github_api_repos_list_deployments', 'mcp', 'missing_key', 'The GitHub App is missing a permission: Deployments (read).', 134, $3::timestamptz - interval '3 minutes'),
-        ($1, $2, 'github_get_pr', 'mcp', null, null, 115, $3::timestamptz - interval '4 minutes'),
+        ($1, $2, 'github_api_repos_list_deployments', 'mcp', 'missing_key', 'The GitHub App is missing a permission: Deployments (read).', 134, $3::timestamptz - interval '1 minute 15 seconds'),
+        ($1, $2, 'github_get_pr', 'mcp', null, null, 115, $3::timestamptz - interval '1 minute 30 seconds'),
         ($1, $4, 'assistant_get_state', 'mcp', 'home_box_offline', null, 85, $3::timestamptz - interval '5 minutes'),
-        ($1, $2, 'github_get_file', 'mcp', null, null, 140, $3::timestamptz - interval '6 minutes')`,
+        ($1, $2, 'github_get_file', 'mcp', null, null, 140, $3::timestamptz - interval '1 minute 45 seconds')`,
         [OWNER, CODER, new Date(CLOCK.shows), ASSISTANT],
       );
     },

@@ -115,9 +115,15 @@ test("Connectors puts missing write grants first and takes the owner to reauthor
   const release = await addAgent(database, "Release agent");
   const reviewer = await addAgent(database, "Reviews agent");
   await database.query(
-    `insert into agent_columns (agent_id, part, reads, writes, level) values
-     ($1, 'github', 'allow', 'ask', 'ask'),
-     ($2, 'github', 'allow', 'off', 'read')`,
+    `with saved as (
+       insert into agent_columns (agent_id, part, reads, writes, level) values
+       ($1, 'github', 'allow', 'ask', 'ask'),
+       ($2, 'github', 'allow', 'off', 'read') returning agent_id, part, level
+     ), parts as (
+       insert into agent_part_levels (agent_id, part, level, service_level)
+       select agent_id, part, level, level from saved
+     )
+     insert into agent_levels (agent_id, service, level) select agent_id, part, level from saved`,
     [release, reviewer],
   );
   await database.query(

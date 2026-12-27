@@ -88,13 +88,20 @@ export const connection: OAuthSignIn = {
       ]);
       const scope = await grantedScopes(answer.access_token);
       const access = accessIn(scope);
+      const before = accessIn(previous);
       if (
         scope.split(/\s+/).some((each) => !allowed.has(each)) ||
-        accessIn(previous).some((each) => !access.includes(each))
+        before.some((each) => !access.includes(each))
       ) {
         throw new ToolError(
           "unauthorized",
           "Google returned a different set of permissions. The existing connection is still in use.",
+        );
+      }
+      if (!access.some((each) => !before.includes(each))) {
+        throw new ToolError(
+          "unauthorized",
+          "Google granted no additional permissions. The existing connection is still in use.",
         );
       }
     }

@@ -38,6 +38,11 @@
   margin-inline-start: auto;
 }
 
+.account > .more {
+  flex-basis: 100%;
+  order: 1;
+}
+
 @media (width <= 768px) {
   .disconnect {
     margin-inline-start: 0;

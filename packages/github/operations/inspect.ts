@@ -141,7 +141,7 @@ export async function inspectInstallation(
   );
   const configured =
     missing.length > 0 &&
-    (await client.getApp().catch(() => undefined))?.permissions;
+    (await client.getAppPermissions().catch(() => undefined));
   const approvalGrants = configured
     ? Object.entries(configured)
         .filter(
