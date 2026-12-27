@@ -27,6 +27,7 @@ interface App {
   slug: string;
   publicKey: string;
   permissions: Permissions;
+  requestedPermissions?: Permissions;
   setupUrl?: string;
   isPublic: boolean;
   isInstalled: boolean;
@@ -473,7 +474,11 @@ export function startFakeGithub() {
         const app = appOf(request);
         if (!app) return json({ message: "SECRET-DETAIL" }, 401);
         if (pathname === "/app")
-          return json({ slug: app.slug, owner: data.OWNER });
+          return json({
+            slug: app.slug,
+            owner: data.OWNER,
+            permissions: app.requestedPermissions ?? app.permissions,
+          });
         if (pathname === "/app/installations") {
           // A stranger's comes first, as it could if the App were public.
           const stranger = {

@@ -336,6 +336,7 @@ export async function startSample(repo: string) {
         connectionHistory(true),
       );
       github.permissions = { ...PERMISSIONS, actions: "read" };
+      github.requestedPermissions = { ...PERMISSIONS, deployments: "read" };
       await database.query(
         "update agents set returns_to = case when id = $1 then 'https://grok.com/' else 'https://claude.ai/' end where id in ($1, $2)",
         [CODER, ASSISTANT],
@@ -345,11 +346,13 @@ export async function startSample(repo: string) {
         [CODER],
       );
       await database.query(
-        `insert into activity (user_id, agent_id, tool, via, error_code, duration_ms, created_at) values
-        ($1, $2, 'github_rerun_workflow', 'mcp', 'missing_key', 120, $3::timestamptz - interval '1 minute'),
-        ($1, $2, 'linear_list_issues', 'mcp', null, 96, $3::timestamptz - interval '2 minutes'),
-        ($1, $2, 'github_api_repos_list_deployments', 'mcp', 'missing_key', 134, $3::timestamptz - interval '3 minutes'),
-        ($1, $4, 'assistant_get_state', 'mcp', 'home_box_offline', 85, $3::timestamptz - interval '5 minutes')`,
+        `insert into activity (user_id, agent_id, tool, via, error_code, error_message, duration_ms, created_at) values
+        ($1, $2, 'github_rerun_workflow', 'mcp', 'missing_key', 'The GitHub App is missing a permission: Actions (write).', 120, $3::timestamptz - interval '1 minute'),
+        ($1, $2, 'linear_list_issues', 'mcp', null, null, 96, $3::timestamptz - interval '2 minutes'),
+        ($1, $2, 'github_api_repos_list_deployments', 'mcp', 'missing_key', 'The GitHub App is missing a permission: Deployments (read).', 134, $3::timestamptz - interval '1 minute 15 seconds'),
+        ($1, $2, 'github_get_pr', 'mcp', null, null, 115, $3::timestamptz - interval '1 minute 30 seconds'),
+        ($1, $4, 'assistant_get_state', 'mcp', 'home_box_offline', null, 85, $3::timestamptz - interval '5 minutes'),
+        ($1, $2, 'github_get_file', 'mcp', null, null, 140, $3::timestamptz - interval '1 minute 45 seconds')`,
         [OWNER, CODER, new Date(CLOCK.shows), ASSISTANT],
       );
     },
@@ -363,6 +366,7 @@ export async function startSample(repo: string) {
   async function repair() {
     if (tunnel) tunnel.state.tunnel = "up";
     github.permissions = PERMISSIONS;
+    delete github.requestedPermissions;
     await database.query("delete from approvals where id = any($1::uuid[])", [
       homeRequests,
     ]);

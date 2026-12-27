@@ -1,6 +1,6 @@
 import { DescriptionList, TextLink } from "@agent-tools/design-kit";
 import type { Connector } from "@agent-tools/internal";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { listRequests } from "../../../../db/approvals";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
@@ -18,16 +18,35 @@ interface Props {
   lastUsedAt: Date | undefined;
   /** Another service at the same address, whose key may work here too. */
   sharedFrom?: string | undefined;
+  disconnect?: ReactNode;
 }
 
 /** Whose account it is. What the service says about it comes once it has answered. */
 export function Account(props: Props) {
   const { label, connection } = props.connector;
+  const kind =
+    connection?.kind === "installed"
+      ? `${label} App`
+      : connection
+        ? "Sign-in"
+        : props.connector.runsOn === "home-box"
+          ? "Home Connection"
+          : "Saved settings";
   return (
     <TitledCard title="Account">
-      <Suspense fallback={<Known {...props} />}>
-        <Answered {...props} />
-      </Suspense>
+      <div className={styles.account}>
+        <Suspense fallback={<Known {...props} kind={kind} />}>
+          <Answered {...props} kind={kind} />
+        </Suspense>
+        {props.disconnect && (
+          <div className={styles.disconnect}>
+            <span className="ls-help">
+              Stops all {label} calls from Agent Tools.
+            </span>
+            {props.disconnect}
+          </div>
+        )}
+      </div>
       {props.sharedFrom && (
         <form action={shareKey} className={styles.more}>
           <input type="hidden" name="service" value={props.connector.service} />
@@ -51,7 +70,12 @@ export function Account(props: Props) {
   );
 }
 
-async function Answered({ connector, userId, ...known }: Props) {
+async function Answered({
+  connector,
+  userId,
+  kind,
+  ...known
+}: Props & { kind: string }) {
   const inspection = await inspect(connector, userId);
   const { result } = inspection;
   // When it doesn't work, the page says so with a button of its own. Without an
@@ -64,7 +88,7 @@ async function Answered({ connector, userId, ...known }: Props) {
     known.connectedAt !== undefined;
   return (
     <>
-      <Known {...known} answer={result.ok ? result.output : {}} />
+      <Known {...known} kind={kind} answer={result.ok ? result.output : {}} />
       {mayAgain && (
         <MorePermissions
           connector={connector}
@@ -104,25 +128,30 @@ function Known({
   answer,
   connectedAt,
   lastUsedAt,
+  kind,
 }: Pick<Props, "connectedAt" | "lastUsedAt"> & {
   answer?: unknown;
+  kind: string;
 }) {
   const facts = factsOf(answer).map(([name, value]) => ({
     label: `${name.charAt(0).toUpperCase()}${name.slice(1)}`,
     value,
   }));
   return (
-    <DescriptionList
-      items={[
+    <div className={styles.facts}>
+      {[
         ...facts,
+        { label: "Connection", value: kind },
         ...(connectedAt
           ? [{ label: "Connected", value: dayOf(connectedAt) }]
           : []),
         {
-          label: "Last used",
+          label: "Last success",
           value: lastUsedAt ? ago(lastUsedAt) : "Not lately",
         },
-      ]}
-    />
+      ].map((item) => (
+        <DescriptionList key={item.label} items={[item]} />
+      ))}
+    </div>
   );
 }

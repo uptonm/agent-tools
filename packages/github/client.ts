@@ -87,10 +87,18 @@ const appSchema = z.object({
   owner: z.object({ id: z.int() }),
 });
 
+const appPermissionsSchema = z.object({
+  permissions: z
+    .record(z.string(), z.enum(["none", "read", "write", "admin"]))
+    .optional(),
+});
+
 const installationSchema = z.object({
   id: z.int(),
   app_slug: z.string(),
-  account: z.object({ id: z.int(), login: z.string() }).nullable(),
+  account: z
+    .object({ id: z.int(), login: z.string(), type: z.string().optional() })
+    .nullable(),
   suspended_at: z.string().nullable(),
   permissions: z.record(z.string(), z.string()).default({}),
 });
@@ -274,6 +282,9 @@ export function createAppClient(
 
   return {
     getApp: async () => read(await ask("/app"), appSchema),
+    async getAppPermissions() {
+      return (await read(await ask("/app"), appPermissionsSchema)).permissions;
+    },
     listInstallations: async () =>
       read(
         await ask("/app/installations?per_page=100"),
@@ -575,6 +586,7 @@ export function createGithubClient(
 
   return {
     getInstallation,
+    getAppPermissions: app.getAppPermissions,
 
     /** How many repos the owner switched on. */
     countOn: () => reposOn.length,

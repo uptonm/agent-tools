@@ -13,18 +13,3 @@
   display: flex;
   justify-content: flex-end;
 }
-
-.narrow {
-  display: none;
-}
-
-@media (width <= 768px) {
-  .wide,
-  :global(.ls-ihead .a):has(> .wide) {
-    display: none;
-  }
-
-  .narrow {
-    display: revert;
-  }
-}
