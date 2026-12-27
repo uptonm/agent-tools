@@ -4,7 +4,7 @@
   padding: var(--space-20) var(--space-12);
   margin-inline: auto;
   width: 100%;
-  max-width: 1280px;
+  max-width: 840px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -25,7 +25,8 @@
   margin: 0 0 var(--space-12);
 }
 
-.layout h2 {
+.rail h2,
+.layout article h2 {
   margin: 0 0 var(--space-8);
   font: var(--text-body);
   font-weight: 600;
@@ -66,8 +67,13 @@
   min-width: 0;
 }
 
-.taskText > :global(.untrusted) {
-  padding: var(--space-12);
+.taskText > :global(.untrusted.markdown) {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .taskText :global(pre) {
@@ -99,6 +105,43 @@
   margin-top: var(--space-24);
 }
 
+.children,
+.children > section + section,
+.rail > section + section {
+  border-top: var(--hairline) solid var(--border);
+  padding-top: var(--space-16);
+}
+
+.children li {
+  padding-block: var(--space-4);
+}
+
+.rail :global(.ls-desc) {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+}
+
+.related {
+  display: grid;
+  gap: var(--space-8);
+  font: var(--text-ui);
+}
+
+.record {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.record > span {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.related,
 .steps,
 .history,
 .children ul {
@@ -131,15 +174,26 @@
   font: var(--text-caption);
 }
 
-@media (width >= 1040px) {
-  .layout {
-    grid-template-columns: minmax(0, 720px) minmax(220px, 300px);
-    justify-content: space-between;
-    padding-inline: clamp(24px, 6vw - 25px, 88px) var(--space-24);
+@media (width >= 1200px) {
+  .context,
+  .about {
+    display: none;
   }
 
-  .context {
-    display: none;
+  .layout {
+    padding-inline: var(--space-24);
+  }
+
+  .rail h2 {
+    font: var(--text-ui);
+    font-weight: 600;
+  }
+}
+
+@media (width < 1200px) {
+  .rail {
+    padding-top: var(--space-16);
+    border-top: var(--hairline) solid var(--border);
   }
 }
 
@@ -155,4 +209,23 @@
   .settings span:not(:global(.ls-icon)) {
     display: none;
   }
+}
+
+.rail .more {
+  margin-top: var(--space-16);
+}
+
+.record strong {
+  font-weight: 500;
+}
+
+.record strong[data-open="true"] {
+  color: var(--warning-text);
+}
+
+.routing {
+  display: block;
+  font: var(--text-caption);
+  color: var(--text-muted);
+  margin-top: var(--space-2);
 }

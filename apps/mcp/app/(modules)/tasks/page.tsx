@@ -8,6 +8,7 @@ import * as press from "./actions";
 import { QueueShortcut } from "./queue-shortcut";
 import * as settingsPress from "./settings/actions";
 import { QueueSettings } from "./settings/settings";
+import { extraQuery, MAX_TASK_SEARCH } from "./task-filters";
 import { shortcutsOf } from "./task-list";
 import type { Filter } from "./task-tree";
 import { TasksView } from "./view";
@@ -35,6 +36,19 @@ async function TaskResults({
   userId: string;
   params: Awaited<Props["searchParams"]>;
 }) {
+  async function lookup(term: string) {
+    "use server";
+    const owner = await requireOwner();
+    if (
+      typeof term !== "string" ||
+      !term.trim() ||
+      term.length > MAX_TASK_SEARCH
+    )
+      return;
+    return readTaskList(owner, { find: term, queuedIds: [] }).catch(
+      () => undefined,
+    );
+  }
   const { notSaved, show, view } = params;
   const { after, find, searchShortened, cursorInvalid } = shortcutsOf(params);
   const filter: Filter =
@@ -66,6 +80,8 @@ async function TaskResults({
         notSaved={notSaved !== undefined}
         list={list}
         listUnavailable={list === undefined}
+        lookup={lookup}
+        extra={extraQuery(params)}
         filter={filter}
         find={find}
         searchShortened={searchShortened}

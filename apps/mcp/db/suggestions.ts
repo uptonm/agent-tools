@@ -6,6 +6,7 @@ import { db } from "./client";
 import { agents } from "./schema/agents";
 import { type SuggestionStatus, suggestions } from "./schema/suggestions";
 import { digestOf, openValues, sealValues } from "./sealed-values";
+import { type SpecPullInput, saveSpecPull } from "./spec-pulls";
 
 /** For each agent. */
 const MOST_WAITING = 10;
@@ -41,10 +42,13 @@ export interface SavedChange {
 export interface NewSuggestion extends TextPlace {
   readonly agentId: string;
   readonly change: SavedChange;
+  readonly pull?: SpecPullInput;
 }
 
 /** One that's open: it waits, or the owner said yes and it isn't in the text yet. */
 export interface OpenSuggestion extends NewSuggestion {
+  /** Never fall back to a direct write if a bound draft can't be loaded. */
+  readonly hasPull?: true;
   readonly id: string;
   readonly request: string;
   readonly textDigest: string;
@@ -77,19 +81,27 @@ type Over = "outdated" | "gone";
 const now = sql`now()`;
 const daysAgo = (days: number) => sql`now() - ${`${days} days`}::interval`;
 
+// A rollback must never treat a draft as a direct-save suggestion. The
+// prefix selects the reader. The label also binds the format if the prefix
+// is removed, so the legacy reader cannot open the payload either way.
+const DRAFT_CHANGE = "spec-pull-v1";
+const DRAFT_PREFIX = `${DRAFT_CHANGE}:`;
+type Contents = "change" | "answer" | typeof DRAFT_CHANGE;
+
 /** The agent and the text are part of it, so a row that somebody changed doesn't open. */
 const labelOf = (
   { userId, id, agentId, kind, textDigest }: Names,
-  what: "change" | "answer",
+  what: Contents,
 ) => `${userId}/suggestion/${id}/${agentId}/${kind}/${textDigest}/${what}`;
 
 /** A new text's name is an agent's own words too, so the place is as private as the change. */
 function sealChange(
   names: Names,
   { place, change }: Pick<NewSuggestion, "place" | "change">,
+  hasPull = false,
 ): string {
   const { before, after, section, why, base } = change;
-  return sealValues(labelOf(names, "change"), {
+  const sealed = sealValues(labelOf(names, hasPull ? DRAFT_CHANGE : "change"), {
     place,
     ...(before !== undefined && { before }),
     after,
@@ -97,10 +109,11 @@ function sealChange(
     why,
     ...(base !== undefined && { base }),
   });
+  return hasPull ? DRAFT_PREFIX + sealed : sealed;
 }
 
 /** Undefined for what nobody can read any more, such as after a change by hand or with another key. */
-function open(row: Names, what: "change" | "answer", sealed: string) {
+function open(row: Names, what: Contents, sealed: string) {
   try {
     return openValues(labelOf(row, what), sealed);
   } catch (error) {
@@ -112,17 +125,29 @@ function open(row: Names, what: "change" | "answer", sealed: string) {
 }
 
 function openChange(row: Names, sealed: string) {
-  const values = open(row, "change", sealed);
+  const draft = sealed.startsWith(DRAFT_PREFIX);
+  const values = draft
+    ? open(row, DRAFT_CHANGE, sealed.slice(DRAFT_PREFIX.length))
+    : open(row, "change", sealed);
   if (!values) return undefined;
   const { place = "", before, after = "", section = "", why = "" } = values;
-  return { place, change: { before, after, section, why, base: values.base } };
+  return {
+    place,
+    change: { before, after, section, why, base: values.base },
+    ...((draft || values.hasPull === "yes") && { hasPull: true as const }),
+  };
 }
 
 const textDigestOf = ({ userId, kind, place }: TextPlace): string =>
   digestOf("suggestions for", userId, kind, place);
 
 /** The same for the same change by the same agent, whatever its reason. */
-const changeDigestOf = ({ agentId, change, ...text }: NewSuggestion): string =>
+const changeDigestOf = ({
+  agentId,
+  change,
+  pull,
+  ...text
+}: NewSuggestion): string =>
   digestOf(
     "suggestion",
     agentId,
@@ -130,6 +155,9 @@ const changeDigestOf = ({ agentId, change, ...text }: NewSuggestion): string =>
     change.section,
     change.before ?? null,
     change.after,
+    ...(pull
+      ? [String(pull.number), pull.baseSha, pull.headSha, pull.runId ?? null]
+      : []),
   );
 
 /** With what's in them. What was decided has nothing in it any more. One that can't be read is left out, so it never stops the others. */
@@ -314,8 +342,14 @@ export async function addSuggestion(
     ...names,
     request,
     digest,
-    encryptedChange: sealChange(names, suggestion),
+    encryptedChange: sealChange(names, suggestion, !!suggestion.pull),
   });
+  if (suggestion.pull) {
+    await saveSpecPull(
+      { ...suggestion.pull, userId, agentId, suggestionId: names.id },
+      transaction,
+    );
+  }
   return { id: names.id, status: "waiting", isNew: true };
 }
 
@@ -359,7 +393,7 @@ export async function moveWaiting(
  * dropped it meanwhile.
  */
 export const noteSaving = (
-  chosen: Names,
+  chosen: Names & Pick<OpenSuggestion, "hasPull">,
   next?: Pick<NewSuggestion, "place" | "change">,
 ): Promise<Date | undefined> =>
   db().transaction(async (transaction) => {
@@ -368,7 +402,9 @@ export const noteSaving = (
       .update(suggestions)
       .set({
         status: "saving",
-        ...(next && { encryptedChange: sealChange(chosen, next) }),
+        ...(next && {
+          encryptedChange: sealChange(chosen, next, chosen.hasPull),
+        }),
         lookedAt: null,
         approvedAt: sql`coalesce(${suggestions.approvedAt}, now())`,
         changedAt: now,

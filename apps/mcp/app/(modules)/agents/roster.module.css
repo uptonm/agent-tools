@@ -1,13 +1,14 @@
 .page {
   display: grid;
-  gap: var(--space-20);
+  gap: var(--space-12);
   min-width: 0;
   padding-bottom: var(--space-24);
   overflow-wrap: anywhere;
 }
 
 :global(.ls-page.wide):has(> .page) {
-  max-width: 1216px;
+  max-width: none;
+  padding: var(--space-12) var(--space-8) var(--space-24);
 }
 
 :global(.scroll):has(.page) {
@@ -52,12 +53,13 @@
 
 .masthead p {
   color: var(--text-muted);
-  margin: var(--space-4) 0 0;
+  margin: 0;
+  font: var(--text-caption);
 }
 
 .masthead {
-  padding-bottom: var(--space-12);
-  border-bottom: 1px solid var(--border-panel);
+  padding: var(--space-4) var(--space-8);
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .actions {
@@ -66,7 +68,7 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(250px, 0.41fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--space-16);
 }
@@ -136,7 +138,7 @@
 .identity strong {
   display: block;
   color: var(--text-strong);
-  font: var(--text-heading);
+  font: var(--text-ui-strong);
 }
 
 .mark {
@@ -155,33 +157,79 @@
   height: 24px;
 }
 
-.cards {
+.directory {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-12);
-}
-
-.cards > :global(.ls-card) {
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+  row-gap: var(--space-4);
 }
-
-.cards > :global(.ls-card > .bd) {
-  height: 100%;
+.directory > search {
+  margin-bottom: 0;
 }
-
+.directoryGroup > .sectionHead {
+  padding: var(--space-8);
+  justify-content: start;
+}
+.directoryGroup > :global(.ls-lrow) {
+  border-radius: 0;
+  border-top: var(--hairline) solid var(--border);
+  padding-block: var(--space-8);
+  min-height: var(--touch);
+}
+.directoryGroup > :global(.ls-lrow:hover) {
+  background: transparent;
+}
+.directoryGroup > :global(.ls-lrow:focus-visible) {
+  outline-offset: calc(-1 * var(--space-2));
+}
+.directoryGroup :global(.ls-lrow .ls-trunc) {
+  white-space: normal;
+}
 .profile {
-  grid-template-rows: auto 1fr auto auto;
-  height: 100%;
+  padding: var(--space-8);
+  gap: var(--space-8);
+  border-top: var(--hairline) solid var(--border);
 }
-
+.breakdown summary {
+  font: var(--text-caption);
+  color: var(--text-muted);
+  cursor: pointer;
+  padding-block: var(--space-6);
+}
+.breakdown[open] summary {
+  color: var(--text-strong);
+}
+.jump {
+  display: none;
+}
+@media (width < 1200px) {
+  .jump {
+    display: inline-block;
+    color: var(--link);
+  }
+}
+.rail {
+  scroll-margin-top: var(--bar);
+}
 .profile header > a {
   flex: 1;
   min-width: 0;
 }
 
 .profile footer {
-  border-top: 1px solid var(--border-panel);
-  padding-top: var(--space-8);
+  justify-content: flex-end;
+}
+.lastUsed {
+  display: grid;
+  justify-items: end;
+  color: var(--text-muted);
+  font: var(--text-caption);
+  text-align: end;
+  max-width: 46%;
+}
+.lastUsed :global(.ls-status) {
+  white-space: normal;
 }
 
 .summary {
@@ -200,10 +248,6 @@
 .saved {
   margin: 0;
   grid-row: 2;
-}
-
-.profile:has(.saved) {
-  grid-template-rows: auto auto 1fr auto auto;
 }
 
 .summary dd {
@@ -293,19 +337,30 @@
   padding: var(--space-12);
 }
 
-@media (width <= 1100px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (width <= 768px) {
   .page {
     padding-bottom: calc(var(--space-24) + var(--touch));
   }
 
-  .cards {
-    grid-template-columns: minmax(0, 1fr);
+  :global(.ls-page.wide):has(> .page) {
+    padding: var(--space-12) var(--space-8);
+  }
+  :global(.ls-page.wide):has(.directory > search) {
+    padding-top: 0;
+  }
+  .breakdown summary {
+    min-height: var(--touch);
+    line-height: 1.6;
+    padding-block: var(--space-10);
+  }
+  .profile header > a {
+    min-height: var(--touch);
+  }
+  .page {
+    gap: var(--space-12);
+  }
+  .actions {
+    gap: var(--space-4);
   }
 
   .decision .sectionHead {
@@ -314,11 +369,80 @@
   }
 
   .masthead {
-    align-items: flex-start;
+    padding: 0 var(--space-4);
   }
 
-  .actions :global(.ls-btn),
-  .profile footer :global(.ls-btn) {
+  .masthead,
+  .decision .actions :global(.ls-btn) {
     min-height: var(--touch);
   }
+}
+
+.profile {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.profile > header,
+.profile > .saved,
+.profile > .posture,
+.profile > .breakdown[open],
+.profile:where(:not(:has(footer))) > .breakdown {
+  grid-column: 1 / -1;
+}
+.profile > footer {
+  grid-column: 2;
+}
+.profile header > a {
+  display: flex;
+  align-items: center;
+}
+.profile > .posture[data-compact] {
+  max-width: none;
+}
+.profile > .breakdown {
+  min-width: 0;
+}
+@media (min-width: 960px) {
+  .profile {
+    grid-template-columns: minmax(0, 1fr) minmax(210px, 38%);
+    column-gap: var(--space-16);
+  }
+  .profile > header {
+    grid-column: 1;
+  }
+  .profile > .posture {
+    grid-area: 1 / 2;
+  }
+  .profile > .breakdown {
+    grid-column: 1;
+  }
+}
+@media (width <= 768px) {
+  .profile {
+    row-gap: var(--space-4);
+  }
+  .profile footer :global(.ls-btn) {
+    box-shadow: none;
+    background: transparent;
+  }
+  .profile .breakdown summary {
+    padding-block: var(--space-6);
+    align-content: center;
+  }
+  .directoryGroup > :global(.ls-lrow .trail) {
+    white-space: normal;
+    max-width: 37%;
+    text-align: end;
+  }
+}
+
+.profile header > a:hover {
+  text-decoration: none;
+}
+
+.directoryGroup > :global(.ls-lrow:hover .t),
+.profile:hover .identity strong {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

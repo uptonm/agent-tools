@@ -24,6 +24,8 @@ export const mayMachineCall = ({
     >
   >) =>
   !onCallingMachine &&
+  !name.startsWith("self_") &&
+  name !== "specs_get_proposal" &&
   !apiServiceOf(name) &&
   !fromApi &&
   !mostIs &&

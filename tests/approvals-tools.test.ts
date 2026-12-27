@@ -568,6 +568,12 @@ test("page by page the last of 501 can be found and opened", async () => {
       all.push(saved?.id ?? "none");
     }
   }
+  // The cursor breaks same-millisecond ties by ID, not insertion order.
+  // Give the request we expect on the last page a distinct oldest time.
+  await database.query(
+    "update approvals set created_at = created_at - interval '1 second' where id = $1",
+    [all[0]],
+  );
   const first = await list({ limit: 500 });
   expect(first).toMatchObject({ total: 501, hasMore: true });
   // Something new on top moves nothing on the next page.

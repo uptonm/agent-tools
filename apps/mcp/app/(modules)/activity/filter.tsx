@@ -1,19 +1,30 @@
 "use client";
 
-import {
-  BottomSheet,
-  Button,
-  IconButton,
-  SearchField,
-  Select,
-  Tabs,
-} from "@agent-tools/design-kit";
+import { BottomSheet, Button, IconButton, Tabs } from "@agent-tools/design-kit";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { directoryFilters, directoryQuery } from "../directory-filters";
+import { GuidedSearch } from "../guided-search";
 import styles from "./filter.module.css";
-import { activityHref, type Chosen, type View } from "./selection";
+import { activityQuery, type Chosen, readChosen, type View } from "./selection";
 
 type Option = { value: string; label: string };
+const preference = "agent-tools.activity.filters.v1";
+const choices = (options: Option[]) =>
+  Object.fromEntries(
+    options
+      .filter(({ value }) => value)
+      .map(({ value, label }) => [value, label]),
+  );
+function address(target: string) {
+  return `/activity?${target || "filters=all"}`;
+}
 
 export function Filter({
   chosen,
@@ -26,140 +37,157 @@ export function Filter({
   tabs: { id: View; label: string; count: number }[];
   actors: Option[];
   connectors: Option[];
-  /** The rail, for a window that's too narrow to show it beside the ledger. */
   breakdown: ReactNode;
 }) {
   const router = useRouter();
-  const [query, setQuery] = useState(chosen.q ?? "");
-  const [open, setOpen] = useState<"filters" | "breakdown">();
-  const typing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(typing.current), []);
+  const [open, setOpen] = useState(false);
+  const facets = {
+    actor: { label: "Agent", choices: choices(actors), single: true },
+    connector: {
+      label: "Connector",
+      choices: choices(connectors),
+      single: true,
+    },
+    via: { label: "Source", choices: { cli: "CLI", mcp: "MCP" }, single: true },
+    find: { label: "Search", single: true },
+  };
+  const query = activityQuery(chosen).toString();
+  // Keep the typed query in the input until Enter turns it into a chip.
+  // Matching is server-side because the ledger and its counts share one snapshot.
+  const [base, setBase] = useState<string>();
+  const draft = useRef<string | undefined>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const onPreview = useCallback(
+    (next?: string) => {
+      clearTimeout(timer.current);
+      if (next) {
+        const original = window.location.search.slice(1);
+        setBase((current) => current ?? original);
+        draft.current = next;
+        timer.current = setTimeout(
+          () => router.replace(address(next), { scroll: false }),
+          250,
+        );
+        return;
+      }
+      // Backspacing to an empty input must remove a live preview too.
+      // A submitted value, in contrast, stays in the URL as a committed chip.
+      if (
+        draft.current &&
+        document.activeElement instanceof HTMLInputElement &&
+        !document.activeElement.value.trim()
+      ) {
+        const params = new URLSearchParams(window.location.search);
+        params.delete("q");
+        router.replace(address(params.toString()), { scroll: false });
+      }
+      draft.current = undefined;
+      setBase(undefined);
+    },
+    [router],
+  );
+
   useEffect(() => {
-    if (typing.current === undefined) setQuery(chosen.q ?? "");
-  }, [chosen.q]);
+    if (window.location.search || window.location.hash) return;
+    try {
+      const saved = localStorage.getItem(preference);
+      if (saved) {
+        const filters = readChosen(
+          Object.fromEntries(new URLSearchParams(saved)),
+        );
+        const next = activityQuery(filters).toString();
+        if (next) router.replace(address(next), { scroll: false });
+      }
+    } catch {
+      /* Storage is optional. */
+    }
+  }, [router]);
 
-  function navigate(next: Chosen, replace = false) {
-    clearTimeout(typing.current);
-    typing.current = undefined;
-    const href = activityHref({ ...chosen, q: query, ...next });
-    if (replace) router.replace(href, { scroll: false });
-    else router.push(href, { scroll: false });
+  function navigate(next: string) {
+    clearTimeout(timer.current);
+    draft.current = undefined;
+    setBase(undefined);
+    router.push(address(next), { scroll: false });
   }
-
-  function search(value: string) {
-    setQuery(value);
-    clearTimeout(typing.current);
-    typing.current = setTimeout(() => navigate({ q: value }, true), 250);
+  function selectView(view?: View) {
+    const params = new URLSearchParams(draft.current ?? window.location.search);
+    params.delete("show");
+    if (view && view !== "all") params.set("view", view);
+    else params.delete("view");
+    navigate(params.toString());
   }
-
-  const tabControl = (
-    <Tabs
-      label="Call type"
-      value={chosen.view ?? "all"}
-      onChange={(view) => navigate({ view: view as View, show: undefined })}
-      items={tabs}
-    />
-  );
-  const facets = (
-    <>
-      <Select
-        value={chosen.actor ?? ""}
-        options={actors}
-        onChange={(actor) => navigate({ actor })}
-        placeholder="Agent"
-      />
-      <Select
-        value={chosen.connector ?? ""}
-        options={connectors}
-        onChange={(connector) => navigate({ connector })}
-        placeholder="Connector"
-      />
-    </>
-  );
-  const filtered = chosen.view && chosen.view !== "all";
+  const filters = base ?? query;
   return (
-    <div className={styles.controls}>
-      <div className={styles.tabs}>{tabControl}</div>
-      <search className={styles.search}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            navigate({ q: query }, true);
-          }}
-        >
-          <SearchField
-            value={query}
-            onChange={search}
-            placeholder="Search calls"
+    <>
+      <GuidedSearch<string>
+        key={chosen.show ?? chosen.view ?? "all"}
+        noun="call"
+        hideCount
+        fold
+        query={filters}
+        count={0}
+        maxLength={200}
+        placeholder="Search calls"
+        chips={directoryFilters(facets, filters)}
+        facets={facets}
+        preferenceKey={preference}
+        filterQuery={(chips, previous) =>
+          directoryQuery(facets, chips, previous)
+        }
+        commit={navigate}
+        onPreview={onPreview}
+      />
+      <div className={styles.controls}>
+        <div className={styles.tabs} data-workspace-tabs>
+          <Tabs
+            label="Call type"
+            value={chosen.view ?? "all"}
+            onChange={(view) => selectView(view as View)}
+            items={tabs}
           />
-        </form>
-      </search>
-      <div className={styles.facets}>{facets}</div>
-      <div className={styles.mobile}>
-        <Button size="touch" icon="sliders" onClick={() => setOpen("filters")}>
-          Filters
-          {(filtered ||
-            chosen.actor ||
-            chosen.connector ||
-            chosen.via ||
-            chosen.show) &&
-            " · On"}
-        </Button>
+        </div>
         {breakdown && (
           <IconButton
+            className={styles.breakdown}
             icon="panel"
             label="Activity breakdown"
-            size="touch"
-            variant="secondary"
-            onClick={() => setOpen("breakdown")}
+            size="sm"
+            variant="ghost"
+            onClick={() => setOpen(true)}
           />
         )}
       </div>
-      <BottomSheet
-        open={open === "filters"}
-        title="Filter activity"
-        onClose={() => setOpen(undefined)}
-        footer={
-          <Button size="touch" onClick={() => setOpen(undefined)}>
-            Done
+      {chosen.show && (
+        <div>
+          <Button
+            size="sm"
+            variant="ghost"
+            iconEnd="x"
+            onClick={() => selectView(chosen.view)}
+          >
+            Changes only
           </Button>
-        }
-      >
-        <div className={styles.sheet}>
-          {tabControl}
-          <div className={styles.sheetFacets}>{facets}</div>
-          <Select
-            value={chosen.via ?? ""}
-            onChange={(via) =>
-              navigate({
-                via: via === "mcp" || via === "cli" ? via : undefined,
-              })
-            }
-            options={[
-              { value: "", label: "All sources" },
-              { value: "mcp", label: "MCP" },
-              { value: "cli", label: "CLI" },
-            ]}
-          />
         </div>
-      </BottomSheet>
+      )}
       <BottomSheet
-        open={open === "breakdown"}
+        open={open}
         title="Activity breakdown"
-        onClose={() => setOpen(undefined)}
+        onClose={() => setOpen(false)}
       >
         {/* A link in here changes the ledger behind the sheet. */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: A link sends a click when Enter is pressed. */}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: It only listens to the links in it. */}
         <div
           className={styles.sheet}
+          data-flat-workspace
           onClick={({ target }) => {
-            if ((target as Element).closest("a")) setOpen(undefined);
+            if ((target as Element).closest("a")) setOpen(false);
           }}
         >
           {breakdown}
         </div>
       </BottomSheet>
-    </div>
+    </>
   );
 }

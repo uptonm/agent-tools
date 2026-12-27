@@ -31,11 +31,13 @@
 }
 
 .links a:hover {
-  background: var(--bg-hover);
+  color: var(--link);
+  text-decoration: underline;
 }
 
 .links a[aria-current] {
-  background: var(--bg-selected);
+  font-weight: 600;
+  color: var(--link);
 }
 
 /* Next to the text, and it stays there while that scrolls. */
@@ -131,16 +133,19 @@
 }
 
 .readerWhere {
-  border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-8);
-  background: var(--bg-panel);
+  border-top: var(--hairline) solid var(--border);
+}
+@media (1100px <= width < 1200px) {
+  .readerWhere {
+    display: block;
+  }
 }
 
 .readerWhere summary {
   padding-inline: var(--space-10);
 }
 
-@media (width < 1100px) {
+@media (width < 1200px) {
   .readerContents {
     display: none;
   }

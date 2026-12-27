@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { MORE, SECTIONS, TABS } from "../apps/mcp/frame/modules";
+import { MODULES, SECTIONS } from "../apps/mcp/frame/modules";
 
 const PAGES = `${import.meta.dir}/../apps/mcp/app/(modules)`;
 
@@ -8,17 +8,16 @@ test("every module has a page, and phones reach each of them once", async () => 
   for (const { path } of modules) {
     expect(await Bun.file(`${PAGES}${path}/page.tsx`).exists()).toBe(true);
   }
-  expect(new Set([...TABS, ...MORE])).toEqual(new Set(modules));
-  expect(TABS.length + MORE.length).toBe(modules.length);
+  expect(MODULES).toEqual(modules);
+  expect(new Set(modules.map((m) => m.path)).size).toBe(modules.length);
 });
 
-test("Tasks comes first under Workspace, and a phone keeps Approvals, Tasks, Agents and Activity in reach", () => {
+test("Desktop and mobile use the same navigation groups", () => {
   const labels = (modules: readonly { label: string }[]) =>
     modules.map(({ label }) => label);
-  expect(labels(TABS)).toEqual(["Approvals", "Tasks", "Agents", "Activity"]);
-  expect(labels(MORE)).toEqual([
-    ...["Usage", "Specs", "Connectors"],
-    ...["Home Connection", "Machines"],
+  expect(labels(SECTIONS[2]?.modules ?? [])).toEqual([
+    "Home Connection",
+    "Machines",
   ]);
   expect(labels(SECTIONS[0]?.modules ?? [])).toEqual([
     "Approvals",

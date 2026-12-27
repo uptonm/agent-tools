@@ -31,11 +31,11 @@ export const columnsWith = (tools: readonly { readonly column: Column }[]) =>
 
 export const toolMatches = (
   { label, service }: PermissionItem,
-  { name, title, fromApi, careful }: ToolItem,
+  { name, title, fromApi, groupLabel, careful }: ToolItem,
   words: readonly string[],
 ) => {
   const text =
-    `${label} ${service} ${name} ${title} ${fromApi?.group ?? ""} ${careful ?? ""}`.toLowerCase();
+    `${label} ${service} ${name} ${title} ${fromApi?.group ?? ""} ${groupLabel ?? ""} ${careful ?? ""}`.toLowerCase();
   return words.every((word) => text.includes(word));
 };
 

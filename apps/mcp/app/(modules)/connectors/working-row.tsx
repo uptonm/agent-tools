@@ -24,10 +24,10 @@ export function ConnectorRow({ row }: { row: Listed }) {
   const { connector, account, usage, permissions } = row;
   const { service, label, runsOn } = connector;
   return (
-    <div className={styles.connector}>
+    <div data-list-row className={styles.connector}>
       <div className={styles.name}>
         <ServiceTile service={service} size={24} />
-        <div>
+        <div data-list-title>
           <TextLink href={pathOf(service)}>{label}</TextLink>
           {runsOn === "home-box" && <HomeMark />}
           {account && (
@@ -45,6 +45,7 @@ export function ConnectorRow({ row }: { row: Listed }) {
         )}
       </div>
       <div className={styles.grants}>
+        <span className={styles.grantLabel}>Grants </span>
         {permissions?.grants.length ? (
           <Coverage grants={permissions.grants} />
         ) : (
@@ -56,7 +57,7 @@ export function ConnectorRow({ row }: { row: Listed }) {
         <span> calls today</span>
       </div>
       <div className={styles.last}>
-        <span className="ls-sr">Last success </span>
+        <span className={styles.lastLabel}>Last success </span>
         {usage.lastUsedAt ? (
           <time dateTime={usage.lastUsedAt.toISOString()}>
             {timeText(usage.lastUsedAt)}

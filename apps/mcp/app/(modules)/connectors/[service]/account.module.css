@@ -11,44 +11,74 @@
 }
 
 .account,
-.facts,
-.disconnect {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-8) var(--space-16);
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
 }
 
-.account {
-  justify-content: space-between;
+.facts {
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .facts :global(.ls-dl) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: var(--space-8);
   font: var(--text-caption);
 }
 
-.facts :global(.ls-dl) dd {
+.facts :global(.ls-dl dt),
+.facts :global(.ls-dl dd) {
   min-width: 0;
+  min-height: var(--space-24);
 }
 
 .disconnect {
-  margin-inline-start: auto;
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  border-top: var(--hairline) solid var(--border);
+  padding-top: var(--space-12);
+  margin-top: var(--space-4);
 }
 
 .account > .more {
-  flex-basis: 100%;
-  order: 1;
+  margin-top: 0;
 }
 
-@media (width <= 768px) {
-  .disconnect {
-    margin-inline-start: 0;
-  }
+.panel > :global(.ls-btn) {
+  display: none;
+}
 
-  .disconnect :global(.ls-btn) {
+@media (width < 1200px) and (scripting: enabled) {
+  .panel {
+    border-bottom: var(--hairline) solid var(--border);
+  }
+  .panel > :global(.ls-btn) {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: start;
+    width: 100%;
+    padding-inline: 0 var(--space-8);
     min-height: var(--touch);
+    gap: var(--space-8);
+    font: var(--text-ui-strong);
+    color: var(--text-strong);
+    border-radius: 0;
+    background: transparent;
+  }
+  .summary {
+    margin-inline-start: auto;
+    font: var(--text-caption);
+    color: var(--text-muted);
+  }
+  .content {
+    padding-block: var(--space-4) var(--space-16);
+  }
+  .content[data-expanded="false"] {
+    display: none;
   }
 }

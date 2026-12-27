@@ -1,5 +1,5 @@
-import { BrandMark, Icon } from "@agent-tools/design-kit";
-import { providerOf } from "../../../../design/worker-provider";
+import { Icon } from "@agent-tools/design-kit";
+import { ProviderMark, providerOf } from "../../../../design/worker-provider";
 import { Name } from "../../../untrusted";
 import styles from "./one.module.css";
 
@@ -24,12 +24,7 @@ export function ProviderModel({
   return (
     <span className={styles.model}>
       {source.mark ? (
-        <BrandMark
-          src={`/logos/providers/${source.mark}.svg`}
-          name={source.name}
-          size={14}
-          mono={source.mono}
-        />
+        <ProviderMark provider={source} named />
       ) : (
         <Icon name="bot" size={14} />
       )}

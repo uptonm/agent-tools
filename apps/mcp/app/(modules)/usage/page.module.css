@@ -9,44 +9,69 @@
   scrollbar-width: thin;
 }
 
-:global(.ls-shell):has(.layout) {
-  --sidebar-width: 200px;
-}
-
 .layout {
-  display: grid;
-  grid-template: "main limits" auto "main providers" 1fr / minmax(0, 1fr) 300px;
-  flex: 1;
   min-width: 0;
+  padding: var(--space-8) var(--space-16) var(--space-24);
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
-
-.main {
-  grid-area: main;
-  align-self: start;
-  min-width: 0;
-  margin: var(--space-12) var(--space-16) var(--space-12) var(--space-12);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-12);
-  overflow: clip;
-  background: var(--bg-panel);
-}
-
-.limits {
-  grid-area: limits;
-}
-
-.providers {
-  grid-area: providers;
-}
-
+.main,
 .limits,
 .providers {
   min-width: 0;
-  padding: var(--space-12) var(--space-8);
-  border-inline-start: var(--hairline) solid var(--border);
 }
-
+.disclosure:global(.ls-btn) {
+  display: none;
+}
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+.warningText {
+  font: var(--text-caption);
+  color: var(--warning-text);
+}
+.providers {
+  padding-top: var(--space-8);
+  border-top: var(--hairline) solid var(--border);
+}
+@media (width < 1200px) {
+  .disclosure:global(.ls-btn) {
+    display: flex;
+    width: 100%;
+    min-height: var(--touch);
+    height: auto;
+    padding-inline: var(--space-4);
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-8);
+    font: var(--text-ui-strong);
+    white-space: normal;
+  }
+  .disclosure > span:last-child {
+    margin-inline-start: auto;
+  }
+  .panel[data-expanded="false"] {
+    display: none;
+  }
+  .layout > aside {
+    border-bottom: var(--hairline) solid var(--border);
+  }
+  .panel {
+    padding-block: var(--space-4) var(--space-12);
+  }
+}
+@media (768px < width < 1200px) {
+  .panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-24);
+  }
+  .providers {
+    border: none;
+    padding: 0;
+  }
+}
 .railHeader,
 .sectionHeader {
   display: flex;
@@ -55,14 +80,13 @@
   justify-content: space-between;
   min-height: calc(var(--control-lg) + var(--space-4));
   gap: var(--space-4) var(--space-8);
-  padding: var(--space-4) var(--space-12);
+  padding: var(--space-4) 0;
 }
 
 .railHeader {
   padding-inline: var(--space-4);
 }
 
-.sectionHeader,
 .limitKey {
   border-bottom: var(--hairline) solid var(--border);
 }
@@ -74,7 +98,6 @@
 .layout h2 {
   color: var(--text);
   font: var(--text-ui-strong);
-  font-size: 14px;
 }
 
 .note {
@@ -151,9 +174,8 @@
   text-decoration: none;
 }
 
-a.providerRow:hover,
-a.modelLabelLink:hover {
-  background: var(--bg-hover);
+.providerRow:focus-visible {
+  outline-offset: calc(-1 * var(--space-2));
 }
 
 .providerRow > svg,
@@ -298,7 +320,7 @@ a.modelLabelLink:hover {
 }
 
 .near {
-  background: color-mix(in srgb, var(--info-tint) 45%, transparent);
+  color: var(--warning-text);
 }
 
 .near .meter {
@@ -315,15 +337,11 @@ a.modelLabelLink:hover {
   gap: var(--space-4);
 }
 
-.spend {
-  grid-area: spend;
-}
-
 .selection,
 .overview,
 .daily {
   margin: 0;
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-4) 0 var(--space-12);
 }
 
 .selection,
@@ -339,7 +357,7 @@ a.modelLabelLink:hover {
 .totalCost {
   margin: 0 0 var(--space-4);
   color: var(--text-strong);
-  font-size: clamp(36px, 5vw, 64px);
+  font-size: clamp(32px, 4vw, 44px);
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.055em;
@@ -348,7 +366,7 @@ a.modelLabelLink:hover {
 
 .period {
   gap: var(--space-4) var(--space-12);
-  margin-bottom: var(--space-8);
+  margin-bottom: var(--space-4);
   color: var(--text-muted);
 }
 
@@ -416,7 +434,7 @@ a.modelLabelLink:hover {
 .plot svg {
   display: block;
   width: 100%;
-  height: 124px;
+  height: clamp(92px, 14vh, 132px);
   overflow: visible;
 }
 
@@ -501,12 +519,8 @@ a.modelLabelLink:hover {
   font: var(--text-ui-strong);
 }
 
-.breakdown {
-  grid-area: breakdown;
-}
-
 .breakdown .sectionHeader {
-  border-bottom: 0;
+  padding-block: var(--space-4);
 }
 
 .table {
@@ -514,17 +528,18 @@ a.modelLabelLink:hover {
   border-collapse: collapse;
   table-layout: fixed;
   font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
   text-align: end;
 }
 
 .table th,
 .table td {
-  padding: var(--space-6) var(--space-12);
+  padding: var(--space-6) var(--space-8);
   overflow-wrap: anywhere;
 }
 
 .table thead {
-  background: var(--bg-control);
+  border-bottom: var(--hairline) solid var(--border-panel);
 }
 
 .table th {
@@ -547,6 +562,12 @@ a.modelLabelLink:hover {
   width: 12%;
 }
 
+.table tbody tr:hover :where(a) :where(strong) {
+  color: var(--link);
+}
+.table tbody tr {
+  position: relative;
+}
 .table tbody tr + tr {
   border-top: var(--hairline) solid var(--border-panel);
 }
@@ -563,14 +584,17 @@ a.modelLabelLink:hover {
   padding-block: var(--space-4);
   color: var(--text);
   text-decoration: none;
+  font: var(--text-ui);
 }
 
-.modelLabelLink > svg {
+a.modelLabelLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.modelLabelLink :global(.ls-brand) {
   flex: none;
-  margin-inline-start: auto;
-  color: var(--text-muted);
 }
-
 .modelLabel {
   display: flex;
   flex-wrap: wrap;
@@ -612,103 +636,97 @@ a.modelLabelLink:hover {
   justify-content: flex-end;
   align-items: center;
   gap: var(--space-6);
-  padding: var(--space-4) var(--space-12);
+  padding: var(--space-4) 0;
   border-top: var(--hairline) solid var(--border);
 }
 
+.rangeOptions :global(.ls-btn) {
+  justify-content: start;
+  min-height: var(--space-32);
+}
 @media (width <= 768px) {
   .layout {
-    grid-template: "limits" auto "spend" auto "providers" auto "breakdown" 1fr / minmax(
-        0,
-        1fr
-      );
-    reading-flow: grid-rows;
+    padding: 0 var(--space-8) var(--space-16);
   }
-
-  .main {
-    display: contents;
-  }
-
-  .limits,
-  .providers {
-    border: 0;
-    border-radius: 0;
-    margin: 0;
-    background: var(--bg-base);
-  }
-
-  .spend,
-  .providers {
-    border-top: var(--hairline) solid var(--border);
-  }
-
-  .railHeader,
-  .note {
-    padding-inline: var(--space-8);
-  }
-
   .sectionHeader,
   .selection,
   .overview,
   .daily,
   .main .note {
-    padding-inline: var(--space-16);
+    padding-inline: var(--space-4);
   }
-
+  .selection a,
+  .rangeOptions :global(.ls-btn),
+  .pager :global(.ls-btn),
+  .providerRow,
+  .modelLabelLink {
+    min-height: var(--touch);
+  }
+  .selection a {
+    display: inline-flex;
+    align-items: center;
+  }
   .totalCost {
-    font-size: clamp(36px, 11vw, 44px);
+    font-size: 32px;
   }
-
+  .period {
+    font: var(--text-caption);
+  }
   .tokenTotals {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    padding-inline: var(--space-8);
+    display: flex;
+    flex-direction: column;
+    padding-block: var(--space-6);
   }
-
   .tokenTotals div {
-    grid-column: span 2;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: var(--space-2) var(--space-4);
   }
-
-  .tokenTotals div:nth-child(-n + 2) {
-    grid-column: span 3;
-    border-bottom: var(--hairline) solid var(--border);
+  .tokenTotals div + div {
+    border: 0;
   }
-
-  .tokenTotals div:nth-child(3) {
-    border-inline-start: 0;
-  }
-
-  .tableWrap {
-    padding-inline: var(--space-8);
-  }
-
   .table th,
   .table td {
-    padding-inline: var(--space-6);
+    padding-inline: var(--space-4);
   }
-
   .table thead :where(th:first-child) {
-    width: 45%;
+    width: 40%;
   }
-
   .table thead :where(th:nth-child(3)) {
-    width: 15%;
+    width: 18%;
   }
-
   .table thead :where(th:last-child) {
-    width: 16%;
+    width: 18%;
   }
-
-  .modelLabelLink > svg {
-    display: none;
-  }
-
   .shareCell {
     flex-direction: column-reverse;
     align-items: flex-end;
     gap: var(--space-2);
   }
-
   .shareMeter {
     width: 4ch;
   }
+  .modelLabelLink {
+    gap: var(--space-6);
+    font: var(--text-caption);
+  }
+  .modelLabel {
+    flex-direction: column;
+  }
+  .breakdown .sectionHeader {
+    padding-block: 0;
+  }
+  .legend {
+    gap: var(--space-4) var(--space-8);
+  }
+}
+
+.providerRow[aria-current="true"] .providerInfo strong {
+  color: var(--link);
+}
+a.providerRow:hover .providerInfo strong {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

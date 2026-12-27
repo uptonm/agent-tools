@@ -144,11 +144,17 @@ beforeAll(async () => {
     await agent.call("linear_list_teams");
     await press("Allow", agent.clientId);
     const { id } = await agentRow(agent.clientId);
-    const page = `/agents/${id}?open=linear`;
-    // Some of its writes are custom, on Ask.
-    await owner().submit(page, "Reset column overrides<");
-    const off = { "writes:linear": "off" };
-    await owner().submit(page, 'name="writes:linear"', off);
+    // Set up a read-only legacy inheritance fixture. Saved agents now
+    // expose individual tools, but still honor their earlier columns.
+    const { rows } = await database.query(
+      "select tool from agent_tools where agent_id=$1 and starts_with(tool,'linear_')",
+      [id],
+    );
+    await owner().submit(`/agents/${id}`, 'name="toolList"', {
+      toolList: undefined,
+      "writes:linear": "off",
+      ...Object.fromEntries(rows.map(({ tool }) => [`tool:${tool}`, ""])),
+    });
     expect((await agent.call("linear_list_teams")).isError).toBeFalsy();
     await expectNoChange(agent);
   }

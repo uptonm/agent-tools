@@ -7,3 +7,12 @@
 .guide > :has(> :global(.ls-alert)):first-child + * {
   display: none;
 }
+
+@media (width <= 768px) {
+  .end :global(.ls-btn) {
+    min-height: var(--touch);
+    height: auto;
+    white-space: normal;
+    max-width: 100%;
+  }
+}

@@ -1,5 +1,14 @@
-/* The kit has them below each other, where four would push the settings out of sight. */
 .cards > :global(.ls-stack) {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 0 var(--space-16);
+}
+.cards :global(.ls-choice) {
+  padding: var(--space-8) 0;
+  min-height: var(--touch);
+  min-width: 0;
+  border-top: var(--hairline) solid var(--border);
+}
+.cards :global(.ls-choice .ls-help) {
+  font: var(--text-caption);
 }

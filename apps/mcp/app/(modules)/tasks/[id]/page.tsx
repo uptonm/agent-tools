@@ -8,8 +8,12 @@ import {
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { requireOwner } from "../../../../auth/clerk";
+import { titleShown } from "../../../../calls/run-tool";
+import { listCalls } from "../../../../db/activity";
+import { SidePanel } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
+import { taskModelProvider } from "../../../../design/worker-provider";
 import { repoOf } from "../../../../queue/github";
 import { labelChips, poolsOf } from "../../../../queue/labels";
 import { standOf } from "../../../../queue/overview";
@@ -18,24 +22,51 @@ import { taskDetailOf, taskRunModels } from "../../../../queue/task-detail";
 import { MOST_TEXT } from "../../../../queue/text";
 import { ago } from "../../../../server/time";
 import { TaskLabels } from "../../../task-labels";
-import { Name, UntrustedMarkdown } from "../../../untrusted";
+import { Name, UntrustedLine, UntrustedMarkdown } from "../../../untrusted";
 import { listAddress, taskAddress } from "../task-address";
-import { LinearNumber, statusText, TaskModel, TypeChip } from "../task-list";
+import {
+  LinearNumber,
+  routingReasons,
+  statusText,
+  TaskModel,
+  TypeChip,
+} from "../task-list";
 import { pressNow, stopFromTask } from "./actions";
 import styles from "./page.module.css";
+import { taskApprovals } from "./task-approvals";
 import { TaskText } from "./task-text";
 
 export const metadata = { title: "Task" };
 
 type Detail = NonNullable<Awaited<ReturnType<typeof taskDetailOf>>>;
 
-async function Steps({ detail, userId }: { detail: Detail; userId: string }) {
+async function Steps({
+  detail,
+  userId,
+  approvalHref,
+}: {
+  detail: Detail;
+  userId: string;
+  approvalHref: string;
+}) {
   const { kind, author, reader, routing } = detail;
   const ids = [author, reader].flatMap((run) => (run ? [run.model] : []));
   const offered = await taskRunModels(userId, ids);
-  const modelName = (id: string) => (
-    <TaskModel model={id} offered={offered.find((model) => model.id === id)} />
-  );
+  const modelName = (run: NonNullable<Detail["author"]>) => {
+    const model = offered.find((each) => each.id === run.model);
+    const provider = taskModelProvider(run.model, model);
+    const choice = run.routing?.choice;
+    return (
+      <>
+        <TaskModel model={run.model} offered={model} />
+        <span className={styles.routing}>
+          <Name text={provider.name} isWhole />
+          {choice &&
+            ` · ${choice.pool} pool · ${routingReasons[choice.reason]}`}
+        </span>
+      </>
+    );
+  };
   const research = kind === "Spike" || kind === "Idea";
   const state = author?.state;
   const { builderPool, reviewerPool } = poolsOf(routing);
@@ -57,7 +88,7 @@ async function Steps({ detail, userId }: { detail: Detail; userId: string }) {
   }[] = [
     {
       name: research ? "Research" : "Build",
-      who: author ? modelName(author.model) : `The ${builderPool} pool`,
+      who: author ? modelName(author) : `The ${builderPool} pool`,
       status:
         state === "failed" || state === "stopped"
           ? "canceled"
@@ -72,7 +103,7 @@ async function Steps({ detail, userId }: { detail: Detail; userId: string }) {
     steps.push(
       {
         name: "Review",
-        who: reader ? modelName(reader.model) : `The ${reviewerPool} pool`,
+        who: reader ? modelName(reader) : `The ${reviewerPool} pool`,
         status: reviewed ? "done" : state === "read" ? "progress" : "todo",
       },
       {
@@ -97,7 +128,7 @@ async function Steps({ detail, userId }: { detail: Detail; userId: string }) {
         who: merged ? (
           "Merged"
         ) : yours ? (
-          <TextLink href="/approvals">Needs your merge</TextLink>
+          <TextLink href={approvalHref}>Needs your merge</TextLink>
         ) : routing.risk === "Sensitive" || author?.addedBy ? (
           "After you've read it"
         ) : (
@@ -137,6 +168,86 @@ function Text({ description }: { description: string }) {
         </p>
       )}
     </TaskText>
+  );
+}
+
+async function Related({
+  userId,
+  detail,
+  requests,
+}: {
+  userId: string;
+  detail: Detail;
+  requests: Awaited<ReturnType<typeof taskApprovals>>;
+}) {
+  const { task, author } = detail;
+  const calls = author
+    ? await listCalls(userId, { issueId: task.id, callsOnly: true, limit: 3 })
+    : [];
+  const pull = author?.pullRequest;
+  return (
+    <section>
+      <h2>Related approvals</h2>
+      {requests.length ? (
+        <ul className={styles.related}>
+          {requests.map(({ id, title, summary, status, open, createdAt }) => (
+            <li key={id} className={styles.record}>
+              <TextLink href={`/approvals/${id}`}>{title}</TextLink>
+              {summary && <UntrustedLine text={summary} />}
+              <span>
+                <strong data-open={open}>{open ? "Open" : "Closed"}</strong>
+                {status && ` · ${status}`} ·{" "}
+                <time
+                  dateTime={createdAt.toISOString()}
+                  title={createdAt.toUTCString()}
+                >
+                  {ago(createdAt)} · {createdAt.toISOString().slice(11, 16)} UTC
+                </time>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={styles.help}>No approvals linked to this task.</p>
+      )}
+      <h2 className={styles.more}>Related</h2>
+      <ul className={styles.related}>
+        <li>
+          Linear · <LinearNumber task={task.identifier} url={task.url} />
+        </li>
+        {pull && repoOf(pull) && (
+          <li>
+            <TextLink href={pull}>
+              Pull request #{pull.split("/").at(-1)}
+            </TextLink>
+          </li>
+        )}
+        <li>
+          <TextLink
+            href={`/specs?${new URLSearchParams({ q: task.identifier })}`}
+          >
+            Search specs for {task.identifier}
+          </TextLink>
+        </li>
+        {
+          await Promise.all(
+            calls.map(async ({ id, createdAt, tool }) => (
+              <li key={id} className={styles.record}>
+                <TextLink href={`/activity/${id}`}>
+                  {(await titleShown(tool.split("_")[0] ?? "", tool)) ?? tool}
+                </TextLink>
+                <span>
+                  Activity ·{" "}
+                  <time dateTime={createdAt.toISOString()}>
+                    {ago(createdAt)}
+                  </time>
+                </span>
+              </li>
+            )),
+          )
+        }
+      </ul>
+    </section>
   );
 }
 
@@ -187,22 +298,22 @@ export default async function TaskPage({
   if (id.length > 200) notFound();
   const detail = await taskDetailOf(userId, id);
   if (!detail) notFound();
-  const {
-    task,
-    kind,
-    descendants,
-    open,
-    author,
-    plan,
-    approved,
-    priority,
-    action,
-  } = detail;
+  const { task, kind, descendants, open, plan, approved, priority, action } =
+    detail;
   const back = listAddress(query.list);
   const project = task.project?.name ?? "Without a project";
   const epicHref = task.parent ? taskAddress(task.parent.id, back) : undefined;
   const asEpic = kind === "Epic";
   const standing = open && standOf(open);
+  const requests = await taskApprovals(
+    userId,
+    task,
+    detail.needsPlanApproval,
+    open,
+  );
+  const decision =
+    open && requests.find((row) => row.open && row.runId === open.id)?.id;
+  const approvalHref = decision ? `/approvals/${decision}` : "/approvals";
   const status = asEpic
     ? `${descendants.filter((child) => child.state === "completed").length} of ${descendants.length} done`
     : standing
@@ -222,7 +333,6 @@ export default async function TaskPage({
                   : kind === "Task" && task.state === "unstarted"
                     ? "Not approved"
                     : "Backlog";
-  const pull = author?.pullRequest;
   const help = asEpic
     ? "This approves the exact text and priority of each task shown under Tasks to start. They take the next free slots as they become ready."
     : kind === "Spike" || kind === "Idea"
@@ -327,7 +437,7 @@ export default async function TaskPage({
             </p>
           )}
           {standing === "asks" && (
-            <TextLink href="/approvals">Answer in Approvals</TextLink>
+            <TextLink href={approvalHref}>Answer in Approvals</TextLink>
           )}
           <Text description={task.description} />
           {asEpic && action && (
@@ -360,66 +470,59 @@ export default async function TaskPage({
             </section>
           )}
         </article>
-        <aside className={styles.rail}>
-          {!asEpic && <Steps detail={detail} userId={userId} />}
-          <section>
-            <h2>Details</h2>
-            <DescriptionList
-              items={[
-                { label: "Project", value: <Name text={project} isWhole /> },
-                ...(task.parent
-                  ? [
-                      {
-                        label: "Epic",
-                        value: (
-                          <TextLink href={epicHref}>
-                            <Name text={task.parent.title} isWhole />
-                          </TextLink>
-                        ),
-                      },
-                    ]
-                  : []),
-                ...(!asEpic
-                  ? [
-                      { label: "Difficulty", value: labels.difficulty },
-                      { label: "Risk", value: labels.risk },
-                    ]
-                  : []),
-                ...(task.waitsFor.length
-                  ? [{ label: "Blocked by", value: task.waitsFor.join(", ") }]
-                  : []),
-                {
-                  label: "Repo",
-                  value: plan ? (
-                    <Name
-                      text={plan.repo.replace(/^github\.com\//, "")}
-                      isWhole
-                    />
-                  ) : (
-                    "Not picked yet"
-                  ),
-                },
-                {
-                  label: "In Linear",
-                  value: <LinearNumber task={task.identifier} url={task.url} />,
-                },
-                ...(pull && repoOf(pull)
-                  ? [
-                      {
-                        label: "Pull request",
-                        value: (
-                          <TextLink href={pull}>
-                            #{pull.split("/").at(-1)}
-                          </TextLink>
-                        ),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </section>
-          <History detail={detail} />
-        </aside>
+        <SidePanel title="Details">
+          <div className={styles.rail}>
+            {!asEpic && (
+              <Steps
+                detail={detail}
+                userId={userId}
+                approvalHref={approvalHref}
+              />
+            )}
+            <section>
+              <h2 className={styles.about}>Task details</h2>
+              <DescriptionList
+                items={[
+                  { label: "Project", value: <Name text={project} isWhole /> },
+                  ...(task.parent
+                    ? [
+                        {
+                          label: "Epic",
+                          value: (
+                            <TextLink href={epicHref}>
+                              <Name text={task.parent.title} isWhole />
+                            </TextLink>
+                          ),
+                        },
+                      ]
+                    : []),
+                  ...(!asEpic
+                    ? [
+                        { label: "Difficulty", value: labels.difficulty },
+                        { label: "Risk", value: labels.risk },
+                      ]
+                    : []),
+                  ...(task.waitsFor.length
+                    ? [{ label: "Blocked by", value: task.waitsFor.join(", ") }]
+                    : []),
+                  {
+                    label: "Repo",
+                    value: plan ? (
+                      <Name
+                        text={plan.repo.replace(/^github\.com\//, "")}
+                        isWhole
+                      />
+                    ) : (
+                      "Not picked yet"
+                    ),
+                  },
+                ]}
+              />
+            </section>
+            <Related detail={detail} userId={userId} requests={requests} />
+            <History detail={detail} />
+          </div>
+        </SidePanel>
       </div>
     </>
   );

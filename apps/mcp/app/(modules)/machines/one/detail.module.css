@@ -1,5 +1,5 @@
 :global(.ls-page.wide):has(> .detail) {
-  max-width: 1280px;
+  max-width: none;
   padding: var(--space-16);
 }
 
@@ -11,7 +11,7 @@
 
 .detail {
   display: grid;
-  gap: var(--space-16);
+  gap: var(--space-12);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -42,7 +42,8 @@
 }
 
 .heading h1 {
-  margin-bottom: var(--space-4);
+  font: var(--text-heading);
+  margin-bottom: var(--space-2);
 }
 
 .meta,
@@ -60,7 +61,7 @@
 
 .places {
   color: var(--text-strong);
-  font: var(--text-title);
+  font: var(--text-heading);
 }
 
 .impact,
@@ -155,7 +156,7 @@
   width: var(--space-8);
   height: var(--space-8);
   border: 2px solid var(--text-muted);
-  background: var(--bg-panel);
+  background: var(--bg-base);
   border-radius: var(--radius-full);
 }
 
@@ -205,5 +206,44 @@
 @media (max-width: 600px) {
   :global(.ls-page.wide):has(> .detail) {
     padding: var(--space-12);
+  }
+}
+
+.heading > div,
+.records > *,
+.impact > * {
+  min-width: 0;
+}
+.detail :global(.ls-sechead) {
+  margin-bottom: var(--space-6);
+}
+.detail :global(.ls-sechead h2) {
+  font: var(--text-ui-strong);
+}
+.records > *,
+.impact {
+  border-top: var(--hairline) solid var(--border);
+  padding-block-start: var(--space-8);
+}
+.detail :global(.ls-code) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workers :global(.ls-lrow) {
+  padding-inline: var(--space-4);
+}
+@media (width <= 768px) {
+  .detail :global(.ls-btn) {
+    min-height: var(--touch);
+  }
+  .controls {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .panel + .panel {
+    border-top: var(--hairline) solid var(--border);
+  }
+  .timeline li {
+    gap: var(--space-4);
   }
 }

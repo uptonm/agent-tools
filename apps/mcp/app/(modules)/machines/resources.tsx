@@ -41,7 +41,7 @@ export function Resources({
   const showHistory = history && samples.length > 1;
   return (
     <>
-      <div className={styles.resources} title={updated && `Sampled ${updated}`}>
+      <div className={styles.resources}>
         {METRICS.map(([label, key]) => {
           const value = latest[key];
           const points = samples
@@ -117,6 +117,9 @@ export function Resources({
             </div>
           );
         })}
+        {updated && (
+          <span className={styles.sampleTime}>Sampled {updated}</span>
+        )}
       </div>
       {showHistory && (
         <div className={styles.historyAxis}>

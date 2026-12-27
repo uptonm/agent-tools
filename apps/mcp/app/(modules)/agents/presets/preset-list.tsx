@@ -1,5 +1,4 @@
 import {
-  AppIconTile,
   Button,
   Card,
   EmptyState,
@@ -87,7 +86,7 @@ export const PresetList = ({
         <ListRow
           key={preset.id}
           href={`/agents/presets/${preset.id}`}
-          lead={<AppIconTile name="" icon="layers" size={32} />}
+          lead={<Icon name="layers" size={16} color="text-muted" />}
           title={preset.name}
           subtitle={preset.about}
           trail={

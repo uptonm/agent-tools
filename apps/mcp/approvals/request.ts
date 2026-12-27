@@ -5,8 +5,13 @@ import {
   type ToolContext,
   ToolError,
 } from "@agent-tools/internal";
+import {
+  confirmedAccess,
+  REQUEST_ACCESS,
+  requestedChange,
+} from "../access/requested";
 import type { AgentCaller } from "../auth/caller";
-import { type FoundTool, runTool } from "../calls/run-tool";
+import { type FoundTool, findTool, runTool } from "../calls/run-tool";
 import { toolContext } from "../calls/tool-context";
 import {
   type AskedCall,
@@ -120,6 +125,17 @@ export async function requestApproval(
   }
   const found = { toolbox, tool };
   if (!isForOwnerFirst(found)) await describeCall(agent, found, input);
+  if (tool.name === REQUEST_ACCESS) {
+    const values = confirmedAccess.parse(input);
+    const target = await findTool(userId, values.tool);
+    const plan = target && requestedChange(agent.permissions, target, values);
+    if (!plan)
+      throw new ToolError(
+        "invalid_input",
+        "Choose a higher permitted access level.",
+      );
+    return save({ ...call, connection: plan.version }, toolbox);
+  }
   return save(call, toolbox);
 }
 

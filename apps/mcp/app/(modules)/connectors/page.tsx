@@ -5,6 +5,7 @@ import { pickUpConnection } from "../../../connect/installed";
 import { PageHeader } from "../../../design/page-header";
 import { PageSkeleton } from "../../../design/page-skeleton";
 import { StreamOnOpen } from "../../../design/stream-on-open";
+import { SearchShortcut } from "../guided-search";
 import { Connected } from "./connected";
 import { listEntries } from "./entries";
 import { readNotice } from "./notice";
@@ -24,6 +25,7 @@ export default async function Connectors({
   return (
     <>
       <PageHeader title="Connectors">
+        <SearchShortcut noun="connector" />
         <Button href="/connectors/add" icon="plus" size="sm">
           Add connector
         </Button>

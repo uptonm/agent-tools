@@ -1,5 +1,4 @@
 import {
-  Avatar,
   Badge,
   CountdownLabel,
   DescriptionList,
@@ -10,6 +9,7 @@ import {
 import { type ReactNode, useId } from "react";
 import { mayCall } from "../../../access/may-call";
 import { offersAlwaysAllow } from "../../../access/permissions";
+import { confirmedAccess, REQUEST_ACCESS } from "../../../access/requested";
 import { describeRequest } from "../../../approvals/decide";
 import { actionOf, pausesRequest } from "../../../approvals/look";
 import {
@@ -30,6 +30,7 @@ import { OneOf } from "../../../design/one-of";
 import { Stack } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
+import { AgentIcon } from "../../../design/worker-provider";
 import { attempt } from "../../../server/attempt";
 import { ago, lengthOf } from "../../../server/time";
 import { iconOf, ToolboxTile } from "../../../services/toolbox-tile";
@@ -96,6 +97,13 @@ export async function Request({ request, notRun, isAlone, delegated }: Props) {
   const agent = await findAgent(request.userId, request.agentId);
   const setting = settingFor(agent, found);
   const isPaused = agent && (await pausesRequest(agent, request.workerRunId));
+  if (request.tool === REQUEST_ACCESS)
+    return (
+      <AccessRequest
+        {...{ request, isAlone, preview, seen, notRun }}
+        paused={Boolean(isPaused)}
+      />
+    );
   const action = actionOf(request, found.tool);
   const outOfSight = [
     ...(question && isFolded(question.title)
@@ -306,7 +314,15 @@ const Decide = ({
 
 /** Who asks for what, around the rest. */
 function Frame({
-  request: { id: requestId, service, tool, status, agentName, agentReturnsTo },
+  request: {
+    id: requestId,
+    service,
+    tool,
+    status,
+    agentName,
+    agentReturnsTo,
+    question,
+  },
   action,
   apiTitle,
   isAlone,
@@ -337,11 +353,15 @@ function Frame({
         </Title>
         <div className={styles.by}>
           <Badge tone="info" icon="grid">
-            Tool call
+            {tool === REQUEST_ACCESS
+              ? "Access request"
+              : question
+                ? "Question"
+                : "Tool call"}
           </Badge>
           <div className={styles.end}>{end}</div>
           <div className={styles.agent}>
-            <Avatar name="Agent" bot size={18} />
+            <AgentIcon origin={agentReturnsTo} />
             <Name text={agentName} />
             <AgentPlace text={agentReturnsTo} isWhole isAfterName />
           </div>
@@ -507,6 +527,8 @@ async function Ended({
 }) {
   const { service, tool, userId, input, status, ending, createdAt, changedAt } =
     request;
+  if (tool === REQUEST_ACCESS)
+    return <AccessRequest {...{ request, isAlone }} ended />;
   const { text, tone } = outcomeOf(request);
   const wasDelegated = Boolean(request.delegatedActivityId || delegated);
   const label = found?.toolbox.label ?? service;
@@ -601,6 +623,120 @@ async function Ended({
           </p>
         </TitledCard>
       )}
+    </Frame>
+  );
+}
+
+/** One durable permission, never a request to run the target. The preview is
+ * the exact, signed-off description rechecked when submitting the grant. */
+function AccessRequest({
+  request,
+  isAlone,
+  preview,
+  seen,
+  paused,
+  ended,
+  notRun,
+}: Pick<Props, "request" | "isAlone"> & {
+  preview?: string | undefined;
+  seen?: string | undefined;
+  paused?: boolean;
+  ended?: boolean;
+  notRun?: NotRun | undefined;
+}) {
+  const { id, status, ending } = request;
+  const input = confirmedAccess.safeParse(request.input).data;
+  const ready = !paused && input && preview && seen;
+  const granted = status === "done" && ending?.ok;
+  const outcome = granted
+    ? "Access granted."
+    : status === "denied"
+      ? "Denied. Access stayed unchanged."
+      : status === "expired"
+        ? "This request expired without a grant."
+        : status === "waiting" || status === "cancelled"
+          ? "This request is no longer current. No access was granted."
+          : "The grant could not be confirmed here. Check the current permission in Agents.";
+  return (
+    <Frame
+      request={request}
+      isAlone={isAlone}
+      action={undefined}
+      apiTitle={
+        input
+          ? `Ongoing ${input.access === "allow" ? "Allow" : "Ask"} access`
+          : "Ongoing tool access"
+      }
+      end={
+        ended ? (
+          <span>{ago(request.changedAt)}</span>
+        ) : (
+          <TimeLeft request={request} prefix="Expires in" />
+        )
+      }
+      responseTitle="Your decision"
+      decision={
+        !ended && (
+          <>
+            <OneOf>
+              <div className={styles.buttons}>
+                {ready && (
+                  <form action={approveRequest}>
+                    <input type="hidden" name="id" value={id} />
+                    <input type="hidden" name="seen" value={seen} />
+                    <SubmitButton
+                      size="md"
+                      variant="primary"
+                      working="Granting…"
+                    >
+                      Grant access
+                    </SubmitButton>
+                  </form>
+                )}
+                <Deny id={id} />
+              </div>
+            </OneOf>
+            <NextRequest />
+          </>
+        )
+      }
+    >
+      {ended ? (
+        <InlineAlert tone={granted ? "success" : "neutral"}>
+          {outcome}
+        </InlineAlert>
+      ) : paused ? (
+        <InlineAlert tone="warning">
+          Resume the agent before granting access. You can still deny this
+          request.
+        </InlineAlert>
+      ) : !ready || notRun ? (
+        <InlineAlert tone="warning">
+          Access has not been granted. Check the current request before trying
+          again.
+        </InlineAlert>
+      ) : null}
+      {preview ? (
+        <div className={styles.scope}>{preview}</div>
+      ) : (
+        input && <InlineCode>{input.tool}</InlineCode>
+      )}
+      {!ended && input && (
+        <p>
+          {input.access === "ask"
+            ? "Each use will still need your approval."
+            : "This agent can use the tool without asking each time, subject to existing restrictions."}
+        </p>
+      )}
+      {input && (
+        <div className={styles.text}>
+          <h2 className={styles.sectionLabel}>Reason from the agent</h2>
+          <Untrusted text={input.reason} />
+        </div>
+      )}
+      <TextLink href={`/agents/${request.agentId}`}>
+        Review agent permissions
+      </TextLink>
     </Frame>
   );
 }

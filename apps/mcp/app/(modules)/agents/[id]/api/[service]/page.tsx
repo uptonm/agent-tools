@@ -31,6 +31,7 @@ export default async function ApiToolsPage({
     <ApiToolsView
       agent={id}
       agentName={agent.name}
+      returnsTo={agent.returnsTo}
       loaded={loaded}
       permissions={agent.permissions}
       wanted={await searchParams}

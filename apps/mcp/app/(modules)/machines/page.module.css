@@ -1,7 +1,8 @@
 .sections {
   display: flex;
   flex-direction: column;
-  gap: var(--space-32);
+  gap: var(--space-12);
+  overflow-wrap: anywhere;
 }
 
 /* A machine is told from another by its name, so that's always there in full. */
@@ -10,7 +11,7 @@
   overflow-wrap: anywhere;
 }
 
-.add > p {
+.add p {
   margin: 0 0 var(--space-12);
 }
 
@@ -26,7 +27,7 @@
 .title {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-16);
+  column-gap: var(--space-8);
   align-items: center;
 }
 
@@ -36,10 +37,6 @@
 
 .title > * {
   margin: 0;
-}
-
-.title h1 {
-  overflow-wrap: anywhere;
 }
 
 /* The word for its kind, and when that was found out. */
@@ -105,15 +102,17 @@
 .guard {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
-  margin-bottom: var(--space-32);
+  gap: var(--space-12);
+  margin-bottom: var(--space-16);
 }
 
 .guard :is(h1, h2, p, ul) {
   margin: 0;
 }
 
-.guard h1 {
+.guard h1,
+.title h1 {
+  font: var(--text-heading);
   overflow-wrap: anywhere;
 }
 
@@ -134,4 +133,63 @@
 /* Under a form's question, before its buttons. */
 .pick {
   margin: var(--space-16) 0 0;
+}
+
+:global(.ls-page):has(> .sections) {
+  padding: var(--space-16);
+}
+.sections :global(.ls-lrow) {
+  padding: var(--space-8) var(--space-4);
+  border-top: var(--hairline) solid var(--border);
+  border-radius: 0;
+}
+.sections :global(.ls-sechead) {
+  margin-bottom: var(--space-4);
+}
+.sections :global(.ls-sechead h2),
+.guard h2 {
+  font: var(--text-ui-strong);
+}
+.sections :global(.ls-muted),
+.words {
+  font: var(--text-caption);
+}
+.sections :global(.ls-btn) {
+  white-space: normal;
+  height: auto;
+  min-height: var(--space-32);
+}
+.add,
+.add form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.add form > :global(.ls-field) {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (width <= 768px) {
+  :global(.ls-page):has(> .sections) {
+    padding: var(--space-12);
+  }
+  .sections :global(.ls-lrow) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-4) var(--space-8);
+    align-items: start;
+  }
+  .sections :global(.ls-lrow .trail) {
+    grid-column: 2 / -1;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .sections :global(.ls-lrow .main) {
+    grid-column: 2 / -1;
+  }
+  .sections :global(.ls-btn),
+  .add :global(.ls-btn) {
+    min-height: var(--touch);
+  }
 }

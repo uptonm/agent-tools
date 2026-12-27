@@ -1,6 +1,6 @@
 :global(.ls-page.wide):has(> .board) {
-  max-width: 1280px;
-  padding: var(--space-16);
+  max-width: none;
+  padding: var(--space-12) var(--space-8) var(--space-24);
 }
 
 :global(.ls-shell .scroll):has(.board) {
@@ -11,6 +11,8 @@
 
 .board {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--space-12);
   overflow-wrap: anywhere;
 }
@@ -46,11 +48,11 @@
 
 .ready {
   color: var(--text-strong);
-  font: var(--text-title);
+  font: var(--text-ui);
 }
 
 .ready strong {
-  font-size: 1.45em;
+  font: var(--text-heading);
   font-variant-numeric: tabular-nums;
 }
 
@@ -87,12 +89,13 @@
 }
 
 .slotGroup {
-  flex: 1 0 auto;
+  flex: 1 1 auto;
+  max-width: 100%;
 }
 
 .slotGroup i {
   flex: 1 0 var(--space-12);
-  height: var(--space-20);
+  height: var(--space-12);
 }
 
 .slots i {
@@ -162,9 +165,9 @@
   height: var(--space-8);
 }
 
-.attention {
-  border-color: var(--danger);
-  border-inline-start-width: 3px;
+.board .attention {
+  border-inline-start: 2px solid var(--danger);
+  padding-inline-start: var(--space-12);
 }
 
 .attention .eyebrow,
@@ -198,22 +201,34 @@
   font: var(--text-caption);
 }
 
-.group > :global(.bd) > :where(.worker + .worker) {
+.group :global(.ls-sechead),
+.utility :global(.ls-sechead) {
+  margin: 0 var(--space-4) var(--space-6);
+}
+.group :global(.ls-sechead h2),
+.utility :global(.ls-sechead h2) {
+  font: var(--text-ui-strong);
+}
+.worker,
+.utility,
+.utility > :global(.ls-lrow) {
   border-top: var(--hairline) solid var(--border-panel);
 }
 
 .worker {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-6) var(--space-12);
   min-width: 0;
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-8) var(--space-4);
 }
 
 :where(.worker) .identity,
 :where(.worker) .work,
-:where(.worker) .resources {
+:where(.worker) .resources,
+.worker > .meta {
   grid-column: 1 / -1;
 }
 
@@ -254,11 +269,17 @@
 }
 
 .resources {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4) var(--space-8);
 }
 
+.sampleTime {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font: var(--text-micro);
+}
 .metric {
   display: flex;
   justify-content: space-between;
@@ -266,6 +287,13 @@
   color: var(--text-muted);
   font: var(--text-micro);
   white-space: nowrap;
+  flex-wrap: wrap;
+}
+
+@container (width < 280px) {
+  .metric {
+    flex-direction: column;
+  }
 }
 
 .metric strong {
@@ -344,46 +372,84 @@
   color: var(--danger-text);
 }
 
+.board > search {
+  margin-bottom: 0;
+}
+.utility {
+  min-width: 0;
+}
 .utility summary {
   display: flex;
-  width: fit-content;
+  min-height: var(--space-32);
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-6) var(--space-12);
-  border: var(--hairline) solid var(--border-panel);
-  border-radius: var(--radius-8);
+  font: var(--text-ui-strong);
+  color: var(--text);
+  padding: var(--space-6) var(--space-4);
   cursor: pointer;
 }
-
-.utilities {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
+.utility summary::-webkit-details-marker {
+  display: none;
 }
-
-.utility[open] {
-  flex-basis: 100%;
-}
-
-.utility summary::after {
+.utility summary::before {
   content: "";
   border: solid var(--text-muted);
   border-width: 0 var(--hairline) var(--hairline) 0;
-  padding: 2px;
+  padding: 3px;
   transform: rotate(-45deg);
+  margin-inline: var(--space-4);
 }
-
-.utility[open] summary {
-  margin-bottom: var(--space-8);
-}
-
-.utility[open] summary::after {
+.utility[open] summary::before {
   transform: rotate(45deg);
 }
-
-.utility summary:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+.utility[open] {
+  padding-bottom: var(--space-8);
+}
+.utility > :global(.ls-lrow) {
+  border-radius: 0;
+  padding: var(--space-8) var(--space-4);
+}
+.utility :global(.ls-lrow .ls-trunc) {
+  white-space: normal;
+}
+.utility :global(a.ls-lrow:hover) {
+  background: transparent;
+}
+.utility summary:hover,
+.utility :global(a.ls-lrow:hover .t),
+.worker:where(:hover):not(:has(.actions:hover)) .identity a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.utility summary:focus-visible,
+.utility :global(a.ls-lrow:focus-visible),
+.worker:has(.identity a:focus-visible) {
+  outline: var(--hairline) solid var(--focus);
+  outline-offset: calc(-1 * var(--space-2));
+}
+.worker:has(.identity a:focus-visible) .identity a {
+  outline: none;
+}
+.worker .identity a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.worker .actions {
+  position: relative;
+}
+.utility :global(.ls-sechead) {
+  margin-top: var(--space-12);
+}
+.capacity > :global(.bd) {
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: var(--space-12);
+}
+.track,
+.legend {
+  grid-column: 1 / -1;
 }
 
 @media (width >= 1180px) {
@@ -398,7 +464,7 @@
   .worker {
     grid-template-columns:
       minmax(0, 1.2fr) minmax(0, 0.85fr) minmax(0, 1.45fr)
-      minmax(0, 1.25fr) 115px;
+      minmax(0, 1.25fr) 135px;
   }
 
   .worker > * {
@@ -408,6 +474,7 @@
   :where(.worker) .identity,
   :where(.worker) .work,
   :where(.worker) .resources,
+  .worker > .meta,
   .worker .actions {
     grid-column: auto;
     grid-row: 1;
@@ -416,7 +483,35 @@
 
 @media (width <= 768px) {
   :global(.ls-page.wide):has(> .board) {
-    padding: var(--space-12) var(--space-12) var(--space-24);
+    padding: var(--space-12) var(--space-8) calc(var(--space-24) + var(--touch));
+  }
+  :global(.ls-page.wide):has(> .board > search) {
+    padding-top: 0;
+  }
+  .utility summary {
+    min-height: var(--touch);
+  }
+  .utility :global(.ls-lrow .trail) {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-4);
+    max-width: 35%;
+  }
+  .capacity > :global(.bd) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .capacity .meta {
+    grid-column: 1 / -1;
+  }
+  .worker .actions {
+    align-self: start;
+    grid-row: 1;
+  }
+  .worker .identity {
+    grid-column: 1;
+  }
+  .worker .places {
+    grid-column: 1 / -1;
   }
 
   .lead {
@@ -426,11 +521,11 @@
   .capacity > :global(.bd),
   .attention > :global(.bd) {
     gap: var(--space-4);
-    padding: var(--space-8) var(--space-12);
+    padding-block: var(--space-4);
   }
 
   .slotGroup i {
-    height: var(--space-16);
+    height: var(--space-8);
     flex-basis: var(--space-8);
   }
 

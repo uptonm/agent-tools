@@ -1,38 +1,54 @@
-/* The same as the kit's, which only styles buttons. */
-.tab {
-  position: relative;
-  flex: 1;
-  min-height: var(--touch);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  border-radius: var(--radius-10);
-  font: var(--text-micro);
-  text-align: center;
-  text-decoration: none;
-  color: var(--text-muted);
+.bar {
+  display: none;
 }
-
-.tab[aria-current] {
-  color: var(--text-strong);
-}
-
-.tab:focus-visible {
-  outline: 1px solid var(--focus);
-  outline-offset: -1px;
-}
-
-@media (width > 768px) {
-  .bar {
-    display: none;
-  }
-}
-
-/* A page with a decision has its own bar there. */
 @media (width <= 768px) {
-  :global(.ls-shell):has([data-action-bar]) + .bar {
-    display: none;
+  .bar {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-top: var(--hairline) solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--bg-base);
   }
+  .bar > :global(.ls-btn) {
+    min-height: var(--touch);
+    min-width: 9rem;
+    gap: var(--space-8);
+    color: var(--text-strong);
+  }
+}
+.routes section + section {
+  border-top: var(--hairline) solid var(--border);
+  margin-top: var(--space-8);
+}
+.routes h3 {
+  font: var(--text-caption);
+  color: var(--text-muted);
+  margin: var(--space-8) var(--space-12) var(--space-4);
+}
+.routes a,
+.routes :global(.ls-btn) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  gap: var(--space-12);
+  min-height: var(--touch);
+  padding-inline: var(--space-12);
+  text-decoration: none;
+  color: var(--text);
+  font: var(--text-ui);
+  border-radius: var(--radius-8);
+}
+.routes [aria-current] {
+  color: var(--text-strong);
+  background: var(--bg-selected);
+  font-weight: 600;
+}
+.routes [aria-current] > svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.routes a:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: -2px;
 }

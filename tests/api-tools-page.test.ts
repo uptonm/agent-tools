@@ -58,15 +58,13 @@ const loaded = {
   toolbox: { service: "spotify", label: "Spotify", apiTools: [] },
 } as unknown as LoadedApi;
 
-test("the API tools page never shows more than 60 rows", () => {
+test("group and search results include all matching tools", () => {
   const overview = toolsFor(loaded, NOTHING, {});
-  expect(overview.groups.length).toBeLessThanOrEqual(60);
   expect(overview.groups.length).toBe(36);
   const group = toolsFor(loaded, NOTHING, { group: "spotify/g0" });
-  expect(group.tools.length).toBe(50);
-  expect(group.pages).toBe(4);
+  expect(group.tools.length).toBe(200);
   const search = toolsFor(loaded, NOTHING, { q: "Tool 1" });
-  expect(search.tools.length).toBeLessThanOrEqual(30);
+  expect(search.tools.length).toBe(111);
 });
 
 test("new calls in a group that is on stay off until the owner turns them on", () => {

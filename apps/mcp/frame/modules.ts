@@ -48,7 +48,7 @@ export const NOTIFICATIONS: Module = {
   icon: "bell",
 };
 
-/** Add a new module here. The sidebar shows it, and phones do under More. */
+/** Add a new module here. The sidebar shows it, and phones use the same groups. */
 export const SECTIONS: readonly {
   title?: string;
   modules: readonly Module[];
@@ -58,15 +58,8 @@ export const SECTIONS: readonly {
   { title: "Infrastructure", modules: [homeConnection, machines] },
 ];
 
-/** The ones a phone keeps in reach. With More, five is the most that fits. */
-export const TABS: readonly Module[] = [approvals, TASKS, AGENTS, activity];
-
 export const MODULES: readonly Module[] = SECTIONS.flatMap(
   ({ modules }) => modules,
-);
-
-export const MORE: readonly Module[] = MODULES.filter(
-  (module) => !TABS.includes(module),
 );
 
 /** The module whose waiting requests the navigation counts. */

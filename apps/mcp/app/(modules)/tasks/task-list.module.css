@@ -14,29 +14,26 @@
 
 .project {
   overflow: clip;
-  margin-bottom: var(--space-12);
-}
-
-.project:global(.ls-card.flush) > :global(.bd) {
-  padding: 0;
+  border-bottom: var(--hairline) solid var(--border);
 }
 
 .projectHeader,
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
   align-items: center;
   min-height: var(--row);
   padding: var(--space-6) var(--space-12);
   border-bottom: var(--hairline) solid var(--border);
 }
 
-:where(details:not([open])) > .projectHeader {
-  border-bottom-color: transparent;
+.branches .row {
+  padding-inline-start: var(--indent);
 }
 
-.row[data-attention="true"] {
-  background: color-mix(in srgb, var(--info-tint), var(--bg-panel) 35%);
+:where(details:not([open])) > .projectHeader {
+  border-bottom-color: transparent;
 }
 
 .projectHeader,
@@ -44,7 +41,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: var(--space-6);
   min-height: var(--touch);
-  background: var(--bg-overlay);
+  background: var(--bg-base);
   list-style: none;
   cursor: pointer;
 }
@@ -54,15 +51,12 @@
   display: none;
 }
 
-.projectHeader:hover,
-.epic:hover {
-  background: var(--bg-overlay-hover);
-}
-
 .projectHeader:focus-visible,
-.epic:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(-1 * var(--focus-width));
+.epic:focus-visible,
+.row:has([data-task-title] > a:focus-visible) {
+  outline: var(--focus-width) solid
+    color-mix(in srgb, var(--focus) 70%, transparent);
+  outline-offset: calc(-1 * var(--space-2));
 }
 
 .caret {
@@ -83,6 +77,10 @@ details[open] > summary > .caret {
   min-width: 0;
 }
 
+.title :global(.ls-link):focus-visible {
+  outline: none;
+}
+
 .title :global(.ls-link) {
   display: block;
 }
@@ -100,6 +98,12 @@ details[open] > summary > .caret {
 
 .projectHeader .title :global(.own-name) {
   font-weight: 600;
+}
+
+:is(.projectHeader, .row):hover .title :global(.own-name) {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .meta {
@@ -140,10 +144,40 @@ details[open] > summary > .caret {
   font-variant-numeric: tabular-nums;
 }
 
-.modelChoice {
+.content:has(.assignments) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-8);
+}
+
+.assignments {
+  grid-area: 1 / 2 / 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
   color: var(--text-muted);
-  font: var(--text-caption);
+}
+
+.mark,
+.mark :global(.ls-tip) > [aria-hidden] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mark {
+  cursor: help;
+}
+
+.assignments :global(.ls-tip > .bubble) {
+  left: auto;
+  right: 0;
+  transform: none;
+  white-space: normal;
   overflow-wrap: anywhere;
+  width: max-content;
+  max-width: min(240px, 70vw);
+  height: auto;
+  padding-block: var(--space-4);
 }
 
 .model {
@@ -201,34 +235,26 @@ details[open] > summary > .caret {
   white-space: nowrap;
 }
 
-.labels :global(.ls-badge) {
-  border-radius: var(--radius-4);
-  height: auto;
-  padding: var(--space-2) var(--space-6);
-}
-
-.labels:empty {
-  display: none;
-}
-
-.labels > :first-child {
-  margin: 0;
-}
-
 .branches {
-  --indent: var(--space-20);
+  --indent: calc(var(--space-32) + var(--space-16));
+  --step: var(--space-24);
   --guide: var(--border-strong);
   list-style: none;
   margin: 0;
-  padding: 0 0 0 var(--indent);
+  padding: 0;
 }
 
 .nested {
   --guide: color-mix(in srgb, var(--info), var(--border-strong) 65%);
+  --indent: calc(var(--space-32) + var(--space-16) + var(--step));
 }
 
-.deep {
-  --indent: 0px;
+.project[data-ungrouped="true"] .branches:not(.nested) {
+  --indent: var(--space-12);
+}
+
+.project[data-ungrouped="true"] .nested {
+  --indent: calc(var(--space-12) + var(--step));
 }
 
 .branches > li {
@@ -242,7 +268,7 @@ details[open] > summary > .caret {
 .branches > li::before {
   content: "";
   position: absolute;
-  inset: 0 auto 0 calc(var(--indent) * -0.45);
+  inset: 0 auto 0 calc(var(--indent) - var(--step));
   border-left: var(--hairline) solid var(--guide);
   pointer-events: none;
 }
@@ -250,8 +276,8 @@ details[open] > summary > .caret {
 .branches > li::after {
   content: "";
   position: absolute;
-  inset: 0 auto auto calc(var(--indent) * -0.45);
-  width: calc(var(--indent) * 0.5);
+  inset: 0 auto auto calc(var(--indent) - var(--step));
+  width: calc(var(--step) - var(--space-6));
   height: var(--space-20);
   border-bottom: var(--hairline) solid var(--guide);
   border-left: var(--hairline) solid var(--guide);
@@ -261,7 +287,9 @@ details[open] > summary > .caret {
 
 .deep > li::before,
 .deep > li::after,
-.branches > li:last-child::before {
+.branches > li:last-child::before,
+.project[data-ungrouped="true"] .branches:not(.nested) > li::before,
+.project[data-ungrouped="true"] .branches:not(.nested) > li::after {
   display: none;
 }
 
@@ -306,11 +334,17 @@ details[open] > summary > .caret {
   }
 
   .row {
-    padding-inline: var(--space-8);
+    padding-inline-end: var(--space-8);
   }
 
-  .meta .type[data-kind="Task"] {
-    display: none;
+  .labels :global(.ls-tip > .bubble) {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+
+  .row .meta {
+    column-gap: var(--space-4);
   }
 
   .row .number :global(.ls-link) {
@@ -329,11 +363,19 @@ details[open] > summary > .caret {
     transform: translateY(-50%);
   }
 
-  .branches {
-    --indent: var(--space-12);
+  .branches:not(.nested) {
+    --indent: calc(var(--space-32) + var(--space-12));
   }
 
-  .deep {
-    --indent: 0px;
+  .project[data-ungrouped="true"] .branches:not(.nested) {
+    --indent: var(--space-8);
+  }
+
+  .content:has(.assignments) > .meta {
+    grid-column: 1 / -1;
+  }
+
+  .assignments {
+    grid-row: 1;
   }
 }

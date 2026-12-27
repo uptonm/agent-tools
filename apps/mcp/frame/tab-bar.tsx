@@ -1,15 +1,17 @@
 "use client";
 
-import { BottomSheet, Icon } from "@agent-tools/design-kit";
-import { type ReactNode, useState } from "react";
+import { BottomSheet, Button, Icon } from "@agent-tools/design-kit";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useAccountItems } from "./account-actions";
-import { COUNTED, MORE, type Module, TABS } from "./modules";
+import { COUNTED, type Module, NOTIFICATIONS, SECTIONS } from "./modules";
 import styles from "./tab-bar.module.css";
 
-/**
- * The navigation on a phone. The kit's BottomTabBar only has buttons, which do
- * nothing before the script is there. This one has links, until the kit does.
- */
 export function TabBar({
   open,
   count,
@@ -23,48 +25,109 @@ export function TabBar({
   navigate: (href: string) => void;
 }) {
   const accountItems = useAccountItems(hasNotifications, navigate);
-  const [isMoreOpen, setIsMoreOpen] = useState(false);
-  const isMore = open !== undefined && !TABS.includes(open);
+  const [isOpen, setIsOpen] = useState(false);
+
+  const pending = useRef<(() => void) | undefined>(undefined);
+  const trigger = useRef<HTMLDivElement>(null);
+  const dismiss = useCallback((after?: () => void) => {
+    if (!history.state?.navigationSheet) {
+      setIsOpen(false);
+      after?.();
+      return;
+    }
+    pending.current = after;
+    history.back();
+  }, []);
+  useEffect(() => {
+    const phone = matchMedia("(width<=768px)");
+    const sync = () => {
+      const showing = !!history.state?.navigationSheet && phone.matches;
+      setIsOpen(showing);
+      if (showing) return;
+      const action = pending.current;
+      pending.current = undefined;
+      if (action) action();
+      else if (isOpen)
+        trigger.current
+          ?.querySelector("button")
+          ?.focus({ preventScroll: true });
+    };
+    const resized = () => {
+      if (!phone.matches && isOpen) dismiss();
+    };
+    if (history.state?.navigationSheet && phone.matches) setIsOpen(true);
+    window.addEventListener("popstate", sync);
+    phone.addEventListener("change", resized);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      phone.removeEventListener("change", resized);
+    };
+  }, [dismiss, isOpen]);
   return (
-    <div className={styles.bar}>
-      <nav aria-label="Main" className="ls-tabbar">
-        {TABS.map((module) => (
-          <a
-            key={module.path}
-            href={module.path}
-            className={styles.tab}
-            aria-current={module === open ? "page" : undefined}
-          >
-            <Icon name={module.icon} size={20} />
-            {module.label}
-            {module === COUNTED && count}
-          </a>
-        ))}
-        <button
-          type="button"
-          className={`ls-reset ${styles.tab}`}
-          aria-current={isMore ? "true" : undefined}
-          aria-haspopup="dialog"
-          onClick={() => setIsMoreOpen(true)}
-        >
-          <Icon name="more" size={20} />
-          More
-        </button>
-      </nav>
-      <BottomSheet
-        open={isMoreOpen}
-        onClose={() => setIsMoreOpen(false)}
-        title="More"
-        items={[
-          ...MORE.map(({ path, icon, label }) => ({
-            icon,
-            label,
-            onSelect: () => navigate(path),
-          })),
-          "sep",
-          ...accountItems,
-        ]}
-      />
+    <div className={styles.bar} ref={trigger}>
+      <Button
+        variant="ghost"
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        onClick={() => {
+          if (!history.state?.navigationSheet)
+            history.pushState({ navigationSheet: true }, "", location.href);
+          setIsOpen(true);
+        }}
+      >
+        <Icon name="menu" size={16} /> Menu {count}
+      </Button>
+      <BottomSheet title="Navigation" open={isOpen} onClose={() => dismiss()}>
+        <nav className={styles.routes} aria-label="Main">
+          {SECTIONS.map(({ title, modules }) => (
+            <section key={title ?? "Overview"}>
+              <h3>{title ?? "Overview"}</h3>
+              {modules.map((module) => (
+                <a
+                  key={module.path}
+                  href={module.path}
+                  aria-current={module === open ? "page" : undefined}
+                  onClick={(event) => {
+                    if (
+                      event.ctrlKey ||
+                      event.metaKey ||
+                      event.shiftKey ||
+                      event.altKey ||
+                      event.button !== 0
+                    )
+                      return;
+                    event.preventDefault();
+                    dismiss(() => navigate(module.path));
+                  }}
+                >
+                  <Icon name={module.icon} size={16} />
+                  {module.label}
+                  {module === COUNTED && count}
+                  {module === open && <Icon name="check" size={16} />}
+                </a>
+              ))}
+            </section>
+          ))}
+          <section>
+            <h3>Account</h3>
+            {accountItems.map(({ label, icon, onSelect }) => (
+              <Button
+                variant="ghost"
+                key={label}
+                icon={icon}
+                aria-current={
+                  open === NOTIFICATIONS && label === NOTIFICATIONS.label
+                    ? "page"
+                    : undefined
+                }
+                onClick={() => dismiss(onSelect)}
+              >
+                {label}
+              </Button>
+            ))}
+          </section>
+        </nav>
+      </BottomSheet>
     </div>
   );
 }

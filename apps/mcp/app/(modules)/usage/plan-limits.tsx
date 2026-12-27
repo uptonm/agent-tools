@@ -221,6 +221,25 @@ function MissingLimits({
   }
 }
 
+/** Never bury a stale reading or near-limit warning in a closed panel. */
+export function planSummary(result: Limits, now: number) {
+  if (result.status !== "available")
+    return { summary: "Limits unavailable", warning: true };
+  const near = result.plans.filter((plan) =>
+    plan.windows.some((window) => window.remainingPercent <= NEAR_LIMIT),
+  ).length;
+  const stale = result.plans.some((plan) => isStale(plan, now));
+  const notes = [near && `${near} near limit`, stale && "Stale"].filter(
+    Boolean,
+  );
+  return {
+    summary:
+      notes.join(" · ") ||
+      `${result.plans.length} plan${result.plans.length === 1 ? "" : "s"}`,
+    warning: Boolean(notes.length),
+  };
+}
+
 export function PlanLimits({ result, now }: { result?: Limits; now: number }) {
   const plans = result?.status === "available" ? result.plans : [];
   const stamps = new Set(plans.map(({ checkedAt }) => checkedAt));

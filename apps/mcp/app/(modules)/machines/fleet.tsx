@@ -3,7 +3,6 @@ import {
   Card,
   Icon,
   InlineAlert,
-  SectionHeader,
   TextLink,
 } from "@agent-tools/design-kit";
 import { fleetCapacity, machineSlots } from "../../../machines/capacity";
@@ -14,6 +13,7 @@ import {
 import { taskRunModels } from "../../../queue/task-detail";
 import { systemName } from "../../../server/system-name";
 import { Name } from "../../untrusted";
+import type { MachineEntry } from "./directory";
 import styles from "./fleet.module.css";
 import {
   actionsFor,
@@ -62,7 +62,7 @@ function Capacity({
         <strong>{ready}</strong> {ready === 1 ? "place" : "places"} ready
       </p>
       <p className={styles.meta}>
-        {ready} free of {accepting} accepting places · {total} total
+        {accepting} accepting · {total} total
       </p>
       {total > 0 && (
         <>
@@ -162,7 +162,7 @@ function WorkerRow({
 }) {
   const state = stateOf(machine);
   const [label, tone] = status[state];
-  const { extra } = machineSlots(machine);
+  const { extra, free, total } = machineSlots(machine);
   return (
     <article className={styles.worker}>
       <div className={styles.identity}>
@@ -179,6 +179,11 @@ function WorkerRow({
             </Badge>
           )}
           <Slots machine={machine} />
+          {total > 0 && (
+            <span className={styles.meta}>
+              {free} free of {total}
+            </span>
+          )}
         </div>
         {extra > 0 && (
           <p className={styles.meta}>
@@ -211,14 +216,14 @@ function WorkerRow({
   );
 }
 
-export async function Fleet({
+export async function fleetOf({
   machines,
   userId,
 }: {
   machines: WorkerPlaces[];
   userId: string;
 }) {
-  if (machines.length === 0) return null;
+  if (machines.length === 0) return { summary: null, entries: [] };
   const accepting = machines.filter(
     (machine) => stateOf(machine) === "accepting",
   );
@@ -247,7 +252,7 @@ export async function Fleet({
     taskRunModels(userId, ids),
   ]);
   const models = new Map(offered.map((model) => [model.id, model]));
-  return (
+  const summary = (
     <>
       {capacity.allCordoned && (
         <InlineAlert tone="warning" title="All worker machines are cordoned">
@@ -268,30 +273,33 @@ export async function Fleet({
           />
         ))}
       </div>
-      {(
-        [
-          ["Accepting work", accepting],
-          ["Cordoned & draining", closed],
-          ["Unavailable for work", unavailable],
-        ] as const
-      ).map(
-        ([title, group]) =>
-          group.length > 0 && (
-            <section key={title} aria-label={title}>
-              <SectionHeader title={title} count={group.length} />
-              <Card flush className={styles.group}>
-                {group.map((machine) => (
-                  <WorkerRow
-                    key={machine.id}
-                    machine={machine}
-                    readings={readings.get(machine.id)}
-                    models={models}
-                  />
-                ))}
-              </Card>
-            </section>
-          ),
-      )}
     </>
   );
+  const entries: MachineEntry[] = (
+    [
+      ["Accepting work", accepting],
+      ["Cordoned & draining", closed],
+      ["Unavailable for work", unavailable],
+    ] as const
+  ).flatMap(([group, members]) =>
+    members.map((machine) => ({
+      group,
+      type: "worker" as const,
+      name: machine.name,
+      system: machine.system ? systemName(machine.system) : "T3 Code",
+      status:
+        stateOf(machine) === "unavailable"
+          ? `Unavailable ${availability(machine)}`
+          : status[stateOf(machine)][0],
+      row: (
+        <WorkerRow
+          key={machine.id}
+          machine={machine}
+          readings={readings.get(machine.id)}
+          models={models}
+        />
+      ),
+    })),
+  );
+  return { entries, summary };
 }

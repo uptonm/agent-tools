@@ -1,13 +1,15 @@
 "use client";
 
-import { Card, SearchField } from "@agent-tools/design-kit";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { GROUPS } from "../../../services/groups";
 import { count } from "../../../texts/hidden";
+import type { Values } from "../directory-filters";
+import { DirectorySearch, useDirectorySearch } from "../directory-search";
 import styles from "./connected.module.css";
 
-interface Item {
+export interface Item {
   id: string;
-  words: string;
+  services: { words: string; fields: Values }[];
   content: ReactNode;
 }
 
@@ -24,38 +26,33 @@ export function FilterOverview({
   columns: ReactNode;
   children: ReactNode;
 }) {
-  const [query, setQuery] = useState("");
-  const search = useRef<HTMLElement>(null);
-  useEffect(() => {
-    function focusSearch(event: KeyboardEvent) {
-      if (
-        event.key !== "/" ||
-        event.defaultPrevented ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey
-      )
-        return;
-      if (
-        event.target instanceof HTMLElement &&
-        event.target.closest("input, textarea, select, [contenteditable]")
-      )
-        return;
-      const input = search.current?.querySelector("input");
-      if (!input) return;
-      event.preventDefault();
-      input.focus();
-    }
-    window.addEventListener("keydown", focusSearch);
-    return () => window.removeEventListener("keydown", focusSearch);
-  }, []);
-  const terms = query.trim().toLowerCase().split(/\s+/);
-  const matches = ({ words }: Item) =>
-    terms.every((term) => words.toLowerCase().includes(term));
+  const search = useDirectorySearch("connector", {
+    status: {
+      label: "Status",
+      choices: {
+        working: "Working",
+        attention: "Needs you",
+        reauthorize: "Needs reauthorization",
+        waiting: "Waiting for Home Connection",
+        problem: "Needs attention",
+      },
+    },
+    category: { label: "Category", choices: GROUPS },
+    location: {
+      label: "Location",
+      choices: { hosted: "Hosted", "home-box": "Local" },
+    },
+    name: { label: "Name" },
+    agent: { label: "Agent" },
+  });
+  const matches = ({ services }: Item) =>
+    services.some(({ words, fields }) => search.matches(words, fields));
   const incidents = attention.filter(matches);
   const rows = working.filter(matches);
   return (
     <>
+      <DirectorySearch search={search} placeholder="Search connectors" fold />
+      {!search.active && health}
       {incidents.length > 0 && (
         <section aria-labelledby="needs-you">
           <header className={styles.attentionHeading}>
@@ -69,21 +66,6 @@ export function FilterOverview({
           </div>
         </section>
       )}
-      <div className={styles.overview}>
-        {health}
-        <search ref={search} aria-label="Connectors">
-          <SearchField
-            id="connector-search"
-            placeholder="Search connectors"
-            value={query}
-            onChange={setQuery}
-            kbd="/"
-          />
-          <label className="ls-sr" htmlFor="connector-search">
-            Search connectors
-          </label>
-        </search>
-      </div>
       {incidents.length + rows.length === 0 && (
         <p className={styles.empty} role="status">
           No connectors match your search.
@@ -91,21 +73,19 @@ export function FilterOverview({
       )}
       {rows.length > 0 && (
         <section aria-labelledby="working-connectors">
-          <Card flush>
-            <header className={styles.heading}>
-              <h2 id="working-connectors">Working</h2>
-              <span>{count(rows.length, "connector")}</span>
-            </header>
-            {columns}
-            <ul className={styles.rows}>
-              {rows.map(({ id, content }) => (
-                <li key={id}>{content}</li>
-              ))}
-            </ul>
-          </Card>
+          <header className={styles.heading}>
+            <h2 id="working-connectors">Working</h2>
+            <span>{count(rows.length, "connector")}</span>
+          </header>
+          {columns}
+          <ul className={styles.rows}>
+            {rows.map(({ id, content }) => (
+              <li key={id}>{content}</li>
+            ))}
+          </ul>
         </section>
       )}
-      {children}
+      {!search.active && children}
     </>
   );
 }

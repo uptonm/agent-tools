@@ -4,13 +4,9 @@
   overscroll-behavior: none;
 }
 
-:global(.ls-shell):has(.split) {
-  --sidebar-width: 192px;
-}
-
 .split {
   display: grid;
-  grid-template-columns: 278px minmax(0, 1fr);
+  grid-template-columns: clamp(278px, 24vw, 334px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   flex: 1 1 0;
   min-height: 0;
@@ -32,7 +28,7 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  background: var(--bg-sidebar);
+
   border-inline-end: var(--hairline) solid var(--border-panel);
 }
 
@@ -54,11 +50,16 @@
   border-top: var(--hairline) solid var(--border-panel);
 }
 
-.listHeader h2 {
-  font: var(--text-ui-strong);
+.listHeader > form {
+  flex: 1;
+  min-width: 0;
 }
 
-.listHeader span,
+.listHeader > span {
+  white-space: nowrap;
+}
+
+.listHeader > span,
 .updates h3 span {
   color: var(--text-muted);
   font: var(--text-caption);
@@ -82,7 +83,7 @@
 }
 
 .group .waiting {
-  background: color-mix(in srgb, var(--accent) 9%, var(--bg-panel));
+  color: var(--text-strong);
 }
 
 .group :global(.ls-lrow) {
@@ -92,8 +93,23 @@
 }
 
 .group :global(.ls-lrow.selected) {
-  background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+  background: transparent;
   box-shadow: inset 2px 0 var(--accent);
+}
+
+.group :global(.ls-lrow):hover {
+  background: transparent;
+}
+
+.group
+  :global(.ls-lrow):is(:hover, :focus-visible, :global(.selected))
+  :global(.main .t) {
+  color: var(--accent);
+}
+
+.group :global(.ls-lrow):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .group :global(.ls-lrow .main .t) {

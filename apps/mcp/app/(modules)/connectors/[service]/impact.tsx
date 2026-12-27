@@ -1,4 +1,4 @@
-import { Badge, Button, Card, TextLink } from "@agent-tools/design-kit";
+import { Badge, Button, Card, Icon, TextLink } from "@agent-tools/design-kit";
 import type {
   Connector,
   ConnectorGrant,
@@ -29,6 +29,29 @@ const grantNames = (grants: readonly { label: string; level?: string }[]) =>
     grants.map(({ label, level }) => (level ? `${label} (${level})` : label)),
   );
 
+/** Keep a failed grant and its repair action visible even when the owner has
+ * expanded a long tool list. Inspection is shared with State and Account. */
+export async function ConnectorRepair({
+  connector,
+  userId,
+}: {
+  connector: Connector;
+  userId: string;
+}) {
+  const inspection = await inspect(connector, userId);
+  const { permissions } = inspection;
+  const missing = missingGrants(inspection);
+  if (!permissions || !missing.length) return null;
+  return (
+    <Repair
+      connector={connector}
+      permissions={permissions}
+      missing={missing}
+      blocked={new Set(missing.flatMap(({ tools }) => tools)).size}
+    />
+  );
+}
+
 export async function ConnectorImpact({
   connector,
   userId,
@@ -53,25 +76,15 @@ export async function ConnectorImpact({
     usage.names.get(name)?.title ?? titleOf(connector.service, name);
   return (
     <>
-      {permissions && missing.length > 0 && (
-        <Repair
-          connector={connector}
-          permissions={permissions}
+      {permissions && permissions.grants.length > 0 && (
+        <PermissionDiff
+          grants={permissions.grants}
           missing={missing}
-          blocked={blocked.size}
+          blocked={blocked}
+          toolTitle={title}
         />
       )}
-      <div className={styles.columns}>
-        {permissions && permissions.grants.length > 0 && (
-          <PermissionDiff
-            grants={permissions.grants}
-            missing={missing}
-            blocked={blocked}
-            toolTitle={title}
-          />
-        )}
-        <RecentCalls calls={calls} missing={missing} toolTitle={title} />
-      </div>
+      <RecentCalls calls={calls} missing={missing} toolTitle={title} />
       <AgentAccess usage={usage} blocked={blocked} toolTitle={title} />
     </>
   );
@@ -205,11 +218,12 @@ function PermissionDiff({
   toolTitle: (tool: string) => string;
 }) {
   return (
-    <TitledCard
-      title={missing.length ? "Permission changes" : "Permissions"}
-      flush
-      actions={<Coverage grants={grants} />}
-    >
+    <details className={styles.section} open={missing.length > 0}>
+      <summary>
+        <h2>{missing.length ? "Permission changes" : "Service permissions"}</h2>
+        <Coverage grants={grants} />
+        <Icon name="chevron-down" size={14} />
+      </summary>
       <ul className={styles.rows}>
         {[...missing, ...grants.filter(({ granted }) => granted)].map(
           ({ label, level, granted, purpose, tools }) => {
@@ -242,7 +256,7 @@ function PermissionDiff({
           },
         )}
       </ul>
-    </TitledCard>
+    </details>
   );
 }
 
@@ -289,9 +303,9 @@ function RecentCalls({
                     ? `${grant.label} grant missing`
                     : "Failed";
             return (
-              <li key={call.id}>
+              <li key={call.id} className={styles.call} data-list-row>
                 <div className={styles.rowLine}>
-                  <strong>
+                  <strong data-list-title>
                     <TextLink href={`/activity/${call.id}`}>
                       {toolTitle(call.tool)}
                     </TextLink>
@@ -309,7 +323,11 @@ function RecentCalls({
                 >
                   {agent ? (
                     <span className={styles.caller}>
-                      <AgentMark model={call.model} address={agentReturnsTo} />
+                      <AgentMark
+                        model={call.model}
+                        address={agentReturnsTo}
+                        decorative={!call.model}
+                      />
                       <Name text={agent} />
                       {agentReturnsTo && (
                         <AgentPlace text={agentReturnsTo} isAfterName />
@@ -345,10 +363,12 @@ function AgentAccess({
   const affected = agents.filter(({ tools }) => tools.length > 0);
   const unaffected = agents.filter(({ tools }) => tools.length === 0);
   return (
-    <TitledCard
-      title="Agent access"
-      actions={<span className="ls-help">{count(agents.length, "agent")}</span>}
-    >
+    <details className={styles.section} open={blocked.size > 0}>
+      <summary>
+        <h2>Agent access summary</h2>
+        <span>{count(agents.length, "agent")}</span>
+        <Icon name="chevron-down" size={14} />
+      </summary>
       {agents.length === 0 ? (
         <p className="ls-help">No agents may use this connector.</p>
       ) : (
@@ -367,7 +387,7 @@ function AgentAccess({
           />
         </div>
       )}
-    </TitledCard>
+    </details>
   );
 }
 
@@ -388,9 +408,9 @@ function Agents({
       ) : (
         <ul className={styles.agents}>
           {agents.map(({ id, name, returnsTo, tools }) => (
-            <li key={id} data-blocked={tools.length > 0}>
-              <AgentMark address={returnsTo} />
-              <div className={styles.agentInfo}>
+            <li key={id} data-list-row data-blocked={tools.length > 0}>
+              <AgentMark address={returnsTo} decorative />
+              <div className={styles.agentInfo} data-list-title>
                 <TextLink href={`/agents/${id}`}>
                   <Name text={name} />
                 </TextLink>

@@ -1,4 +1,3 @@
-import { Icon } from "@agent-tools/design-kit";
 import {
   type Provider,
   ProviderMark,
@@ -74,6 +73,9 @@ export function Providers({
               {entry ? (
                 <a
                   className={styles.providerRow}
+                  aria-current={
+                    selection.provider === provider.id ? "true" : undefined
+                  }
                   href={usageHref({
                     days: selection.days,
                     provider: provider.id,
@@ -89,7 +91,6 @@ export function Providers({
                         : "No records reported"}
                     </span>
                   </span>
-                  <Icon name="chevron-right" size={12} />
                 </a>
               ) : (
                 <div className={styles.providerRow}>{info}</div>

@@ -1,5 +1,6 @@
 import { type Tool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
+import { REQUEST_ACCESS } from "../access/requested";
 import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
 import { maySeeApprovalPreview } from "../approvals/describe-access";
 import {
@@ -105,7 +106,11 @@ async function requestItem(
   const asks =
     question && quoted(`${question.title} ${question.message}`, MOST_ACTION);
   return {
-    ...{ id, kind: "tool-call", state: "waiting" },
+    ...{
+      id,
+      kind: request.tool === REQUEST_ACCESS ? "access-request" : "tool-call",
+      state: "waiting",
+    },
     askedBy: question ? [{ name: question.from }, agent] : [agent],
     summary: question ? `${question.from} asks: ${asks} About: ${call}` : call,
     ...waitingSince(question ? changedAt : createdAt),
@@ -424,6 +429,13 @@ export async function getApproval(
     );
   }
   const { approval, seen } = found;
+  if (found.source === "call" && found.request.tool === REQUEST_ACCESS)
+    return {
+      approval: {
+        ...approval,
+        previewProblem: "Only the owner can grant or deny ongoing access.",
+      },
+    };
   if (
     found.source !== "call" ||
     !(await maySeeApprovalPreview(userId, agentId))

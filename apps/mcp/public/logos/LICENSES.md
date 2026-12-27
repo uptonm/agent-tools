@@ -13,4 +13,6 @@ The logos are trademarks of their owners. They're here to say which service is m
 
 The provider marks `providers/claude.svg`, `providers/codex.svg`, and `providers/grok-build.svg` are from [T3 Code](https://github.com/pingdotgg/t3code), under the MIT license in `t3-code-LICENSE.txt`.
 
+The Muse mark in `providers/muse.png` is the original image supplied by the project owner for identifying the agent. No separate license was supplied.
+
 The other provider marks in `providers/` are from [Lobe Icons](https://github.com/lobehub/lobe-icons), version 1.107.0 of its static SVG package. The MIT license is in `providers/LICENSE`.

@@ -26,6 +26,11 @@ body {
   font: inherit;
 }
 
+.ls-shell .ls-pagehead > .t {
+  font: var(--text-body);
+  font-weight: 600;
+}
+
 :where(a) {
   color: var(--link);
 }
@@ -150,4 +155,115 @@ body {
   .ls-check::after {
     content: none;
   }
+}
+
+/* Use the same indicator for client tabs and server-rendered peer links.
+ * The kit keeps its own centered pseudo-element for the hit area. */
+[data-workspace-tabs] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+[data-workspace-tabs],
+[data-workspace-tabs] [role="tablist"] {
+  min-width: 0;
+  gap: var(--space-4);
+}
+[data-workspace-tabs] a,
+[data-workspace-tabs] [role="tablist"] button[role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  min-height: var(--workspace-tab-height, var(--space-32));
+  padding-inline: var(--space-8);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font: var(--text-ui);
+  color: var(--text-muted);
+}
+[data-workspace-tabs] a[aria-current="page"],
+[data-workspace-tabs] [role="tablist"] button[aria-selected="true"] {
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+  background:
+    linear-gradient(currentColor, currentColor) center bottom var(--space-4) /
+    calc(100% - 2 * var(--space-8)) 2px no-repeat;
+}
+[data-workspace-tabs] a:focus-visible,
+[data-workspace-tabs] button[role="tab"]:focus-visible {
+  outline: 2px solid var(--text-strong);
+  outline-offset: -2px;
+}
+
+@media (width <= 768px) {
+  [data-workspace-tabs] {
+    --workspace-tab-height: var(--touch);
+  }
+  [data-search-layout] {
+    min-height: var(--tasks-min-height, auto);
+  }
+}
+@media (forced-colors: active) {
+  [data-workspace-tabs] :is([aria-current="page"], [aria-selected="true"]) {
+    text-decoration: underline;
+    text-underline-offset: var(--space-4);
+  }
+}
+
+/* Primary list links use one inset keyboard outline. Secondary controls keep
+   the kit's independent focus treatment. */
+[data-list-row]:has([data-list-title] > a:focus-visible) {
+  outline: var(--focus-width) solid
+    color-mix(in srgb, var(--focus) 70%, transparent);
+  outline-offset: calc(-1 * var(--space-2));
+}
+[data-list-title] > a:focus-visible {
+  outline: none;
+}
+[data-list-row]:hover [data-list-title] > a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.own-muse {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  color: var(--text-strong);
+  background-color: currentColor;
+  mask: url("/logos/providers/muse.png") center / contain no-repeat;
+}
+
+@media (forced-colors: active) {
+  .own-muse {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+}
+
+/* Sections share the workspace surface. Keep warnings and form controls distinct. */
+[data-flat-workspace] .ls-card {
+  min-width: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+[data-flat-workspace] .ls-card > :is(.hd, .bd) {
+  padding-inline: 0;
+}
+[data-flat-workspace] .ls-card > .bd {
+  padding-block: var(--space-8);
+}
+[data-flat-workspace] .ls-card.flush > .bd {
+  padding: 0;
+}
+[data-flat-workspace] .ls-card > .hd {
+  border-bottom: var(--hairline) solid var(--border);
+  padding-block: var(--space-8);
 }

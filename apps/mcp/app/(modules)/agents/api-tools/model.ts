@@ -75,7 +75,6 @@ export interface Wanted {
   readonly group?: string;
   readonly q?: string;
   readonly filter?: string;
-  readonly page?: string;
 }
 
 export function toolsFor(
@@ -109,21 +108,11 @@ export function toolsFor(
       return loaded.byName.get(call.name)?.apiDetails?.missing.length;
     return true;
   });
-  const pageSize = inTools ? (selected && !query ? 50 : 30) : 36;
-  const total = inTools ? tools.length : groups.length;
-  const pages = Math.max(1, Math.ceil(total / pageSize));
-  const page = Math.min(
-    pages,
-    Math.max(1, Number.parseInt(wanted.page ?? "1", 10) || 1),
-  );
-  const range = [(page - 1) * pageSize, page * pageSize] as const;
   return {
-    groups: inTools ? [] : groups.slice(...range),
-    tools: inTools ? tools.slice(...range) : [],
+    groups: inTools ? [] : groups,
+    tools: inTools ? tools : [],
     selected,
-    page,
-    pages,
-    total,
+    total: inTools ? tools.length : groups.length,
     showingTools: Boolean(inTools),
     pending,
   };

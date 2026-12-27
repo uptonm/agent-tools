@@ -1,45 +1,62 @@
-import { Icon } from "@agent-tools/design-kit";
-import {
-  ProviderMark,
-  taskModelProvider,
-} from "../../../design/worker-provider";
+import { Avatar, Icon } from "@agent-tools/design-kit";
+import { AgentIcon } from "../../../design/worker-provider";
 import { Name } from "../../untrusted";
 import { ReturnsTo } from "./returns-to";
 import styles from "./roster.module.css";
 
-/** Use the approved callback, never the self-chosen agent name, to pick a brand. */
-function callbackProvider(returnsTo: string) {
-  const url = URL.canParse(returnsTo) ? new URL(returnsTo) : undefined;
-  if (url?.protocol !== "https:") return;
-  const host = url.hostname;
-  if (host === "claude.ai" || host.endsWith(".claude.ai")) return "claude";
+export interface AgentProfile {
+  displayName: string | null;
+  picture: string | null;
+}
+
+/** The original sign-in stays visible even after an agent renames itself. */
+export function ProfileName({
+  name,
+  profile,
+}: {
+  name: string;
+  profile?: AgentProfile | undefined;
+}) {
+  const alias = profile?.displayName;
+  return alias && alias !== name ? (
+    <>
+      <Name text={alias} isWhole />{" "}
+      <span className="ls-help">
+        (signed in as <Name text={name} isWhole />)
+      </span>
+    </>
+  ) : (
+    <Name text={name} isWhole />
+  );
 }
 
 export function IdentityMark({
   origin,
+  picture,
   model,
   owner,
   small,
+  decorative,
 }: {
+  picture?: string | null | undefined;
   origin?: string | undefined;
   model?: string | undefined;
   owner?: boolean;
   small?: boolean;
+  decorative?: boolean;
 }) {
-  const driver = model ?? (origin && callbackProvider(origin));
-  const provider = driver ? taskModelProvider(driver) : undefined;
   return (
     <span
+      aria-hidden={decorative}
       className={styles.mark}
       data-small={small || undefined}
-      aria-hidden="true"
     >
       {owner ? (
         <Icon name="user" size={small ? 14 : 18} />
-      ) : provider?.mark ? (
-        <ProviderMark provider={provider} />
+      ) : picture?.startsWith("data:image/webp;base64,") ? (
+        <Avatar name="Agent" src={picture} size={small ? 24 : 32} square />
       ) : (
-        <Icon name="compass" size={small ? 14 : 19} />
+        <AgentIcon origin={origin} model={model} fallback="compass" />
       )}
     </span>
   );
@@ -47,15 +64,21 @@ export function IdentityMark({
 
 export function Identity({
   agent,
+  profile,
 }: {
+  profile?: AgentProfile | undefined;
   agent: { name: string; returnsTo: string };
 }) {
   return (
     <div className={styles.identity}>
-      <IdentityMark origin={agent.returnsTo} />
+      <IdentityMark
+        decorative
+        origin={agent.returnsTo}
+        picture={profile?.picture}
+      />
       <div>
         <strong>
-          <Name text={agent.name} isWhole />
+          <ProfileName name={agent.name} profile={profile} />
         </strong>
         <ReturnsTo address={agent.returnsTo} isWhole />
       </div>

@@ -266,14 +266,28 @@ export function suggestionsFor(home: Home) {
     { userId, agentId }: { readonly userId: string; readonly agentId: string },
     place: string,
     change: Change,
+    pull?: NewSuggestion["pull"],
   ): Promise<Outcome> {
-    const reading = readingOf((await home.read(userId, place)).text);
+    const current = await home.read(userId, place);
+    if (pull && current.version !== pull.baseSha)
+      throw new ToolError(
+        "not_allowed",
+        "The repository changed while the draft was opening. Check the draft on GitHub.",
+      );
+    const reading = readingOf(current.text);
     const checked = checkChange(reading, place, change);
     const spot = placeOf(reading, checked);
     if (!spot) throw new Error("A change that was just found doesn't fit.");
     checkResult(reading, applyChange(reading, spot, checked));
 
-    const suggestion = { userId, agentId, kind, place, change: checked };
+    const suggestion = {
+      userId,
+      agentId,
+      kind,
+      place,
+      change: checked,
+      ...(pull && { pull }),
+    };
     // Or they'd count for this agent's limit forever.
     await withdrawEmpty(await endUnreadable({ agentId }));
     const name = await readAgentName(userId, agentId);
@@ -315,7 +329,15 @@ export function suggestionsFor(home: Home) {
     const { userId, place, id, createdAt, approvedAt } = chosen;
     const change = approvedOf(chosen.change);
     const since = approvedAt ?? createdAt;
-    const maybe = { id, since, change, version };
+    const maybe = {
+      id,
+      since,
+      change,
+      version,
+      ...(chosen.hasPull && {
+        pull: { agentId: chosen.agentId, request: chosen.request },
+      }),
+    };
     const found = await home.find(userId, place, maybe);
     if (found.state === "saved") {
       await noteInText(chosen);
@@ -585,7 +607,11 @@ export function suggestionsFor(home: Home) {
       // In this order: a save that comes after the look makes another version,
       // and then the one below saves nothing.
       const { text: before, version } = await home.read(userId, place);
-      const found = await findOut({ ...chosen, change }, version);
+      // A draft was already published for this specific choice. The home
+      // verifies that exact PR and revision, never attempts a direct save.
+      const found = chosen.hasPull
+        ? { state: "proposed" as const }
+        : await findOut({ ...chosen, change }, version);
       if (found.state === "saved") return undefined;
       if (found.state === "reworded" || found.state === "closed") return found;
       const reading = readingOf(before);
@@ -602,6 +628,9 @@ export function suggestionsFor(home: Home) {
         ...{ id, version, change: approvedOf(change) },
         text: applyChange(reading, spot, change),
         isProposed: found.state === "proposed",
+        ...(chosen.hasPull && {
+          pull: { agentId: chosen.agentId, request: chosen.request },
+        }),
       });
       if (saved === false) continue;
       if (saved === true) {
@@ -634,7 +663,12 @@ export function suggestionsFor(home: Home) {
       // The text is as it was, so the owner still decides about the others.
       if (!proposed) return undefined;
       await askAboutRest(asked);
-      return endingOf(proposed);
+      return chosen.hasPull
+        ? {
+            line: "Ready for review on GitHub. Merge it there.",
+            link: proposed.link,
+          }
+        : endingOf(proposed);
     } catch (error) {
       if (!(error instanceof NotAgain)) throw error;
       const { status, link } = (await readResult(request, id)) ?? {};

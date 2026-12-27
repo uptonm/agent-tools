@@ -6,7 +6,7 @@ import { homeBoxAddress } from "../../../db/home-box";
 import { readSetup } from "../../../db/home-box-setups";
 import { listMachines } from "../../../db/machines";
 import { Fold } from "../../../design/fold";
-import { Page, PageTitle, Stack } from "../../../design/page";
+import { PageTitle, Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { EXPLANATIONS } from "../../../home-box/problems";
 import { waitingIn } from "../../../home-box/setup/lock";
@@ -18,6 +18,7 @@ import { CheckButton } from "./check-button";
 import { OpenSignIn } from "./open-sign-in";
 import { Saved } from "./saved";
 import { Setup } from "./setup";
+import { SetupPage } from "./setup-page";
 import { UNGUARDED, UNKNOWN_GUARD } from "./texts";
 
 /** What an action found, from its redirect. Unknown words show nothing. */
@@ -62,18 +63,18 @@ export default async function HomeBoxPage(props: {
       <Suspense
         fallback={
           <>
-            <PageHeader title="Home Connection" isRepeated />
-            <Page>
-              <PageTitle title="Home Connection">
-                <StatusIndicator busy>Checking…</StatusIndicator>
-              </PageTitle>
+            <PageHeader
+              title="Home Connection"
+              meta={<StatusIndicator busy>Checking…</StatusIndicator>}
+            />
+            <SetupPage>
               <noscript>
                 <InlineAlert title="This page needs JavaScript.">
                   It asks the machine at home how it's doing, and shows the
                   answer once it's there.
                 </InlineAlert>
               </noscript>
-            </Page>
+            </SetupPage>
           </>
         }
       >
@@ -122,7 +123,7 @@ export default async function HomeBoxPage(props: {
       <PageHeader title="Home Connection" isRepeated>
         {last?.isBusy && <CheckButton check={checkBox} isWaiting />}
       </PageHeader>
-      <Page>
+      <SetupPage>
         <PageTitle
           title="Set up Home Connection"
           lead="A private tunnel from Agent Tools to one machine at home. Local connectors go through it."
@@ -131,7 +132,7 @@ export default async function HomeBoxPage(props: {
           {alerts}
           {setup}
         </Stack>
-      </Page>
+      </SetupPage>
     </>
   );
 }
@@ -146,13 +147,13 @@ function Waiting(props: {
   const { hostname, finding, alerts, children } = props;
   return (
     <>
-      <PageHeader title="Home Connection" isRepeated>
-        <CheckButton check={checkLock} isWaiting />
+      <PageHeader
+        title="Home Connection"
+        meta={<StatusIndicator busy>Checking the lock</StatusIndicator>}
+      >
+        <CheckButton compact check={checkLock} isWaiting />
       </PageHeader>
-      <Page>
-        <PageTitle title="Home Connection">
-          <StatusIndicator busy>Checking the lock</StatusIndicator>
-        </PageTitle>
+      <SetupPage>
         <Stack>
           {alerts}
           <InlineAlert title="Everything is on Cloudflare">
@@ -166,7 +167,7 @@ function Waiting(props: {
           </InlineAlert>
           <Fold title="Start again">{children}</Fold>
         </Stack>
-      </Page>
+      </SetupPage>
     </>
   );
 }

@@ -4,7 +4,7 @@ import { Breakdown, type BreakdownRow } from "./breakdown";
 import { DailyCost } from "./daily-cost";
 import type { PageUsageHistory } from "./history";
 import styles from "./page.module.css";
-import { RangePicker } from "./range-picker";
+
 import { type UsageSelection, usageHref } from "./selection";
 import {
   type Bucket,
@@ -62,25 +62,22 @@ const missing = {
   scanning: "T3 Code is still scanning usage history for this period.",
 };
 
-function CostHeader({ selection }: { selection: UsageSelection }) {
+function CostHeader() {
   return (
     <header className={styles.sectionHeader}>
       <h2 id="usage-cost">Estimated cost</h2>
-      <RangePicker selection={selection} />
     </header>
   );
 }
 
 export function MissingSpend({
-  selection,
   result,
 }: {
-  selection: UsageSelection;
   result?: Extract<PageUsageHistory, { status: "unavailable" }>;
 }) {
   return (
     <section aria-labelledby="usage-cost" className={styles.spend}>
-      <CostHeader selection={selection} />
+      <CostHeader />
       <EmptyState
         icon="activity"
         title={result ? "Usage history unavailable" : "Loading usage history"}
@@ -244,7 +241,7 @@ export function Spend({
   return (
     <>
       <section aria-labelledby="usage-cost" className={styles.spend}>
-        <CostHeader selection={selection} />
+        <CostHeader />
         {scope && (
           <div className={styles.selection}>
             <a href={usageHref({ days: selection.days })}>All usage</a>

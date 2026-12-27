@@ -3,10 +3,11 @@ import type { ReactNode } from "react";
 import { listCalls } from "../../../db/activity";
 import { Page } from "../../../design/page";
 import { readHomeBox } from "../../../home-box/state";
+import { GROUPS } from "../../../services/groups";
 import { headlineOf } from "./answer";
 import styles from "./connected.module.css";
 import type { Entry } from "./entries";
-import { FilterOverview } from "./filter-overview";
+import { FilterOverview, type Item } from "./filter-overview";
 import { HealthStrip, type Listed } from "./health-strip";
 import { HomeIncident, RepairIncident } from "./incidents";
 import { inspect, missingGrants } from "./inspection";
@@ -92,45 +93,46 @@ export async function Connected({
   const working = listed.filter(({ state }) => state === "working");
   const home = waiting.length > 0 ? await readHomeBox(userId) : undefined;
   const checkedAt = new Date();
-  const attention: { id: string; words: string; content: ReactNode }[] =
-    repairs.map((row) => ({
-      id: row.connector.service,
-      words: `${searchable(row)} ${row.missing.map(({ label }) => label).join(" ")} needs reauthorization`,
-      content: (
-        <RepairIncident
-          row={row}
-          lastBlocked={
-            recent.find(
-              ({ tool, errorCode }) =>
-                (errorCode === "missing_key" || errorCode === "unauthorized") &&
-                row.missing.some(({ tools }) => tools.includes(tool)),
-            )?.createdAt
-          }
-        />
-      ),
-    }));
+  const attention: Item[] = repairs.map((row) => ({
+    id: row.connector.service,
+    services: [searchable(row, "needs reauthorization")],
+    content: (
+      <RepairIncident
+        row={row}
+        lastBlocked={
+          recent.find(
+            ({ tool, errorCode }) =>
+              (errorCode === "missing_key" || errorCode === "unauthorized") &&
+              row.missing.some(({ tools }) => tools.includes(tool)),
+          )?.createdAt
+        }
+      />
+    ),
+  }));
   if (waiting.length > 0) {
     attention.push({
       id: "home-connection",
-      words: `Home Connection offline waiting ${waiting.map(searchable).join(" ")}`,
+      services: waiting.map((row) =>
+        searchable(row, "Home Connection offline waiting"),
+      ),
       content: <HomeIncident rows={waiting} home={home} />,
     });
   }
   for (const row of problems) {
     attention.push({
       id: row.connector.service,
-      words: `${searchable(row)} needs attention`,
+      services: [searchable(row, "needs attention")],
       content: <RepairIncident row={row} />,
     });
   }
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-search-layout data-flat-workspace>
       {notice}
       <FilterOverview
         attention={attention}
         working={working.map((row) => ({
           id: row.connector.service,
-          words: searchable(row),
+          services: [searchable(row, "working")],
           content: <ConnectorRow row={row} />,
         }))}
         columns={<WorkingColumns />}
@@ -153,10 +155,30 @@ export async function Connected({
   );
 }
 
-function searchable({ connector, account, usage }: Listed) {
-  return [
-    connector.label,
-    account,
-    ...usage.agents.map(({ name }) => name),
-  ].join(" ");
+// One incident can represent several offline services. All filters must
+// match the same service, including when searching by agent and name.
+function searchable(
+  { connector, account, usage, state, missing }: Listed,
+  status: string,
+) {
+  const { group, label, runsOn } = connector;
+  const agent = usage.agents.map(({ name }) => name);
+  return {
+    words: [
+      label,
+      account,
+      GROUPS[group],
+      runsOn === "home-box" ? "local" : "hosted",
+      status,
+      ...agent,
+      ...missing.map(({ label }) => label),
+    ].join(" "),
+    fields: {
+      status: state === "working" ? [state] : [state, "attention"],
+      category: group,
+      location: runsOn,
+      name: label,
+      agent,
+    },
+  };
 }

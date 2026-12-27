@@ -1,19 +1,18 @@
 import {
   Badge,
   Button,
-  Card,
   EmptyState,
   Icon,
   InlineAlert,
+  PriorityIcon,
   StatusIcon,
-  TextField,
   TextLink,
+  Tooltip,
 } from "@agent-tools/design-kit";
-import {
-  type TaskListCursors,
-  type TaskListIssue,
-  type TaskListResult,
-  taskIdentifierPrefix,
+import type {
+  TaskListCursors,
+  TaskListIssue,
+  TaskListResult,
 } from "@agent-tools/linear/tasks";
 import { type CSSProperties, Fragment, type ReactNode } from "react";
 import {
@@ -29,18 +28,20 @@ import type {
   TaskLine,
 } from "../../../queue/overview";
 import { shortDayOf } from "../../../server/time";
-import { TaskLabels } from "../../task-labels";
 import { Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import { taskAddress } from "./task-address";
-import { TaskTab } from "./task-controls";
-import controls from "./task-controls.module.css";
+import {
+  conditionsOf,
+  MAX_TASK_SEARCH,
+  matchesConditions,
+} from "./task-filters";
 import { TaskHeaders } from "./task-headers";
 import styles from "./task-list.module.css";
+import { TaskSearch } from "./task-search";
 import {
   type Branch,
   type Filter,
-  filters,
   type ListedIssue,
   matching,
   matchingCount,
@@ -187,7 +188,7 @@ export function CordonedDestinations({
   );
 }
 
-const reasons = {
+export const routingReasons = {
   order: "first eligible in the pool",
   headroom: "most usage left per day until reset",
   retry: "different provider for the retry",
@@ -210,34 +211,94 @@ export function TaskModel({
   );
 }
 
+/** The outer name describes the task, not the kit icon's priority scale. */
+function Mark({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className={styles.mark} role="img" aria-label={label}>
+      <Tooltip label={label}>
+        <span aria-hidden="true">{children}</span>
+      </Tooltip>
+    </span>
+  );
+}
+
+function TaskMarks({
+  labels,
+  issue,
+}: {
+  labels: RowStatus["labels"];
+  issue: ListedIssue;
+}) {
+  const difficulty = labels?.difficulty ?? difficultyOf(issue.labels);
+  const sensitive = labels
+    ? labels.risk === "Sensitive"
+    : issue.labels.some(
+        ({ name, parent }) => name === "Sensitive" && parent === null,
+      );
+  if (!difficulty && !sensitive)
+    return issue.detailsUnavailable || issue.labelsUnavailable ? (
+      <Mark label="Labels unavailable">
+        <Icon name="help" size={14} />
+      </Mark>
+    ) : null;
+  const level = difficulty ?? "Standard";
+  return (
+    <span className={styles.labels}>
+      <Mark label={`${level} difficulty`}>
+        <PriorityIcon
+          level={level === "Light" ? 4 : level === "Hard" ? 2 : 3}
+          size={14}
+        />
+      </Mark>
+      <Mark label={sensitive ? "Sensitive" : "Routine"}>
+        <Icon
+          name={sensitive ? "alert" : "shield"}
+          size={14}
+          color={sensitive ? "var(--warning-text)" : "currentColor"}
+        />
+      </Mark>
+      {labels?.raisedByScan && (
+        <Mark label="Raised by scan">
+          <Icon name="search" size={14} color="var(--warning-text)" />
+        </Mark>
+      )}
+      {labels && labels.builderPool !== level && (
+        <Mark label={`Builds as ${labels.builderPool}`}>
+          <Icon name="arrow-up" size={14} />
+        </Mark>
+      )}
+    </span>
+  );
+}
+
 function ModelChoices({
   builder,
   reviewer,
   models,
 }: RowStatus & { models: ReadonlyMap<string, TaskModelInfo> }) {
+  if (!builder && !reviewer) return null;
   return (
-    <>
-      {builder && (
-        <span className={styles.modelChoice}>
-          {builder.pool} builder ·{" "}
-          <TaskModel
-            model={builder.model}
-            offered={models.get(builder.model)}
-          />{" "}
-          · {reasons[builder.reason]}
-        </span>
-      )}
-      {reviewer && (
-        <span className={styles.modelChoice}>
-          {reviewer.pool} reviewer ·{" "}
-          <TaskModel
-            model={reviewer.model}
-            offered={models.get(reviewer.model)}
-          />{" "}
-          · {reasons[reviewer.reason]}
-        </span>
-      )}
-    </>
+    <span className={styles.assignments}>
+      {(
+        [
+          ["builder", builder],
+          ["reviewer", reviewer],
+        ] as const
+      ).map(([role, choice]) => {
+        if (!choice) return null;
+        const offered = models.get(choice.model);
+        const provider = taskModelProvider(choice.model, offered);
+        const name = taskModelName(choice.model, offered?.name);
+        return (
+          <Mark
+            key={role}
+            label={`${choice.pool} ${role} · ${provider.name} · ${name} · ${routingReasons[choice.reason]}`}
+          >
+            <ProviderMark provider={provider} />
+          </Mark>
+        );
+      })}
+    </span>
   );
 }
 
@@ -287,19 +348,9 @@ function Row({
               : issue.state === "unstarted"
                 ? "To do"
                 : "Backlog";
-  const difficulty = difficultyOf(issue.labels);
-  const sensitive = issue.labels.some(
-    ({ name, parent }) => name === "Sensitive" && parent === null,
-  );
-  const approval =
-    state === "asks"
-      ? "Answer"
-      : state === "your merge"
-        ? "Read it"
-        : undefined;
   return (
     <span className={styles.content}>
-      <span className={styles.title} title={issue.title}>
+      <span className={styles.title} data-task-title>
         <TextLink href={taskAddress(issue.id, listAddress)} tone="quiet">
           <Name text={issue.title} isWhole />
         </TextLink>
@@ -327,30 +378,15 @@ function Row({
             </span>
           </span>
         )}
-        {kind !== "Epic" && (
-          <span className={styles.labels}>
-            {line?.labels ? (
-              <TaskLabels labels={line.labels} showUnlabeled={false} />
-            ) : difficulty || sensitive ? (
-              <>
-                <Badge>{difficulty ?? "Standard"}</Badge>
-                <Badge tone={sensitive ? "danger" : "neutral"}>
-                  {sensitive ? "Sensitive" : "Routine"}
-                </Badge>
-              </>
-            ) : issue.detailsUnavailable || issue.labelsUnavailable ? (
-              <Badge>Labels unavailable</Badge>
-            ) : null}
-          </span>
-        )}
-        {approval && (
+        {kind !== "Epic" && <TaskMarks issue={issue} labels={line?.labels} />}
+        {state === "asks" && (
           <Button
             href="/approvals"
             size="sm"
             variant="ghost"
-            aria-label={`${approval} for ${issue.identifier}`}
+            aria-label={`Answer for ${issue.identifier}`}
           >
-            {approval}
+            Answer
           </Button>
         )}
       </span>
@@ -410,14 +446,7 @@ function Branches({
                 />
               </details>
             ) : (
-              <div
-                className={styles.row}
-                data-attention={
-                  line?.is === "asks" ||
-                  line?.is === "your merge" ||
-                  line?.is === "failed twice"
-                }
-              >
+              <div className={styles.row}>
                 <Row
                   branch={branch}
                   line={line}
@@ -459,20 +488,32 @@ export function TaskList({
   filter,
   find,
   after,
+  extra = "",
   searchShortened,
   cursorInvalid,
-  planNotice,
+  notices,
+  committed,
+  onPreview,
+  onToggle,
+  expanded,
+  localOnly,
 }: {
   list?: TaskListResult;
   plans: readonly PlanLine[];
-  runs: readonly RunLine[];
+  runs: readonly Pick<RunLine, "task" | "state" | "issueId">[];
   models: ReadonlyMap<string, TaskModelInfo>;
   filter: Filter;
   find: string;
   after: TaskListCursors;
+  extra?: string;
   searchShortened?: boolean;
   cursorInvalid?: boolean;
-  planNotice: (plan: PlanLine) => ReactNode;
+  notices: ReadonlyMap<string, ReactNode>;
+  committed: string;
+  onPreview: (query?: string) => void;
+  onToggle: (key: string, open: boolean) => void;
+  expanded: ReadonlyMap<string, boolean>;
+  localOnly?: boolean;
 }) {
   const recent = list?.issues ?? [];
   const listed = new Set(recent.map(({ identifier }) => identifier));
@@ -516,49 +557,50 @@ export function TaskList({
     groups.set(key, group);
   }
 
+  const address = (cursors: TaskListCursors = {}) =>
+    tasksAddress(filter, find, false, cursors, extra);
+  const search = address(after).split("?")[1] ?? "";
+  const conditions = conditionsOf(new URLSearchParams(search)).filter(
+    (chip) =>
+      chip.field !== "find" && (chip.field !== "status" || chip.exclude),
+  );
   const query = find.toLowerCase();
+  const narrowed = !!query || conditions.length > 0;
   const exact = list?.exactIssueId;
+  const numbered = /^[a-z][a-z0-9]*-\d+$/i.test(query);
   const numberUnavailable =
-    list?.numberLookupUnavailable || (!list && !!taskIdentifierPrefix(query));
-  const matchesIssue = ({ id, identifier, title }: TaskListIssue) => {
+    list?.numberLookupUnavailable || (!list && numbered);
+  const matchesIssue = ({ id, identifier, title, project }: TaskListIssue) => {
     if (exact !== undefined) return id === exact;
-    if (numberUnavailable) return identifier.toLowerCase() === query;
+    if (numberUnavailable || (localOnly && numbered))
+      return identifier.toLowerCase() === query;
     if (list?.searchIds) return list.searchIds.has(id);
-    return `${identifier} ${title}`.toLowerCase().includes(query);
+    return (
+      `${identifier} ${title}`.toLowerCase().includes(query) ||
+      (project?.name ?? "Without a project").toLowerCase().includes(query)
+    );
   };
   const trees = [...groups]
     .toSorted(([a, first], [b, second]) =>
       a === null ? 1 : b === null ? -1 : first.name.localeCompare(second.name),
     )
     .map(([key, group]) => ({ ...group, key, tree: treeOf(group.issues) }));
-  const branchesFor = ({ tree, name }: (typeof trees)[number], value: Filter) =>
-    matching(
-      tree,
-      value,
-      matchesIssue,
-      exact === undefined &&
-        !numberUnavailable &&
-        !list?.searchIds &&
-        name.toLowerCase().includes(query),
-    );
+  const filtering =
+    narrowed || filter !== "open" || new URLSearchParams(search).has("show");
   const shown = trees.flatMap((group) => {
-    const branches = branchesFor(group, filter);
-    const keepPlan = group.plan && filter === "open" && !query;
-    return branches.length || keepPlan
-      ? [{ ...group, branches, progress: sumProgress(group.tree) }]
+    const branches = matching(
+      group.tree,
+      filter,
+      (issue) => matchesIssue(issue) && matchesConditions(issue, conditions),
+      false,
+    );
+    // Count matching descendants before applying the disclosure state.
+    const count = matchingCount(branches);
+    return count
+      ? [{ ...group, count, branches, progress: sumProgress(group.tree) }]
       : [];
   });
-  const shownCount = shown.reduce(
-    (sum, { branches }) => sum + matchingCount(branches),
-    0,
-  );
-  const countOf = (value: Filter) =>
-    value === filter
-      ? shownCount
-      : trees.reduce(
-          (sum, group) => sum + matchingCount(branchesFor(group, value)),
-          0,
-        );
+  const shownCount = shown.reduce((sum, group) => sum + group.count, 0);
   const next = list?.next;
   const laterPage = Object.values(after).some(Boolean);
   const partial =
@@ -589,61 +631,17 @@ export function TaskList({
   ];
   return (
     <>
-      <div className={controls.tools}>
-        <nav aria-label="Which tasks" className={controls.segments}>
-          {Object.entries(filters).map(([key, label]) => (
-            <TaskTab
-              key={key}
-              href={tasksAddress(key as Filter, find, false, after)}
-              current={key === filter}
-              count={countOf(key as Filter)}
-              countLabel={countsArePartial ? "shown" : undefined}
-            >
-              {label}
-            </TaskTab>
-          ))}
-        </nav>
-        <search>
-          <form className={controls.search} action="/tasks">
-            <input type="hidden" name="show" value={filter} />
-            <label className="ls-sr" htmlFor="task-search">
-              Find a task
-            </label>
-            <TextField
-              key={find}
-              id="task-search"
-              type="search"
-              placeholder="Find a task"
-              name="find"
-              defaultValue={find}
-              maxLength={MAX_TASK_SEARCH}
-              suffix={
-                <>
-                  {find && (
-                    <Button
-                      href={tasksAddress(filter, "")}
-                      size="sm"
-                      variant="ghost"
-                      icon="x"
-                      aria-label="Clear task search"
-                    />
-                  )}
-                  <Button
-                    size="sm"
-                    type="submit"
-                    variant="ghost"
-                    icon="search"
-                    aria-label="Find"
-                  />
-                </>
-              }
-            />
-          </form>
-        </search>
-        {countsArePartial && (
-          <p className={controls.countsNote}>Counts show loaded tasks</p>
-        )}
-      </div>
+      <TaskSearch
+        query={committed}
+        onPreview={onPreview}
+        count={shownCount}
+        partial={countsArePartial}
+        tags={[
+          ...new Set(
+            issues.flatMap((issue) => issue.labels.map((label) => label.name)),
+          ),
+        ].sort()}
+      />
       {searchShortened && (
         <InlineAlert tone="warning">
           Search uses the first {MAX_TASK_SEARCH} characters.
@@ -657,7 +655,7 @@ export function TaskList({
       {(pages.length > 0 || laterPage) && (
         <nav aria-label="Task pages" className={styles.pages}>
           {laterPage && (
-            <Button size="sm" href={tasksAddress(filter, find)}>
+            <Button size="sm" href={address()}>
               First page
             </Button>
           )}
@@ -665,7 +663,7 @@ export function TaskList({
             <Button
               key={kind}
               size="sm"
-              href={tasksAddress(filter, find, false, {
+              href={address({
                 ...after,
                 [kind]: token,
               })}
@@ -689,14 +687,23 @@ export function TaskList({
       {shown.length ? (
         <TaskHeaders>
           {shown.map(({ name, plan, key, branches, progress }) => (
-            <Card key={key ?? "unprojected"} flush className={styles.project}>
-              <details open={Boolean(query)}>
+            <div
+              key={key ?? "unprojected"}
+              className={styles.project}
+              data-ungrouped={key === null}
+            >
+              <details
+                open={expanded.get(`${narrowed}:${key}`) ?? narrowed}
+                onToggle={(event) =>
+                  onToggle(`${narrowed}:${key}`, event.currentTarget.open)
+                }
+              >
                 <summary className={styles.projectHeader} data-project-header>
                   <span className={styles.caret}>
                     <Icon name="chevron-right" size={14} />
                   </span>
                   <span className={styles.content}>
-                    <span className={styles.title} title={name}>
+                    <span className={styles.title}>
                       <Name text={name} isWhole />
                     </span>
                     <span className={styles.meta}>
@@ -705,32 +712,32 @@ export function TaskList({
                         {key !== null && !partial && <Ring {...progress} />}
                         {progressText(progress, partial)}
                       </span>
-                      {plan?.isRepoOff && filter === "open" && !find && (
+                      {plan?.isRepoOff && filter === "open" && !narrowed && (
                         <Badge tone="warning">Repo off</Badge>
                       )}
                     </span>
                   </span>
                 </summary>
                 <Branches
-                  listAddress={tasksAddress(filter, find, false, after)}
+                  listAddress={address(after)}
                   branches={branches}
                   queued={queued}
                   models={models}
                   depth={1}
                   partial={partial}
                 />
-                {plan && filter === "open" && !find && planNotice(plan)}
+                {plan && filter === "open" && !narrowed && notices.get(plan.id)}
               </details>
-            </Card>
+            </div>
           ))}
         </TaskHeaders>
       ) : (
         <EmptyState
           icon="checklist"
           title={
-            numberUnavailable || (find && (partial || next?.search))
+            numberUnavailable || (filtering && (partial || next?.search))
               ? "No matching tasks on this page"
-              : find
+              : filtering
                 ? "No matching tasks"
                 : "No tasks here"
           }
@@ -739,7 +746,7 @@ export function TaskList({
             ? "Try again to search all of Linear."
             : pages.length > 0
               ? "Look on another page for more tasks."
-              : find
+              : filtering
                 ? "Try a task number or different words."
                 : "Switch lists to see other tasks."}
         </EmptyState>
@@ -753,8 +760,9 @@ export function tasksAddress(
   find: string,
   now = false,
   after: TaskListCursors = {},
+  extra = "",
 ): string {
-  const query = new URLSearchParams();
+  const query = new URLSearchParams(extra);
   if (filter !== "open") query.set("show", filter);
   if (find) query.set("find", find);
   if (now) query.set("view", "now");
@@ -771,7 +779,6 @@ const cursorKeys = {
   search: "searchAfter",
 } as const;
 
-export const MAX_TASK_SEARCH = 120;
 const MAX_CURSOR = 2048;
 
 export const shortcutsOf = (

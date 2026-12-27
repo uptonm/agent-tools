@@ -1,6 +1,5 @@
 import {
   Button,
-  Card,
   EmptyState,
   Icon,
   InlineAlert,
@@ -15,7 +14,7 @@ import type {
 } from "@agent-tools/linear/tasks";
 import type { ReactNode } from "react";
 import { OneOf } from "../../../design/one-of";
-import { Page } from "../../../design/page";
+import { Page, SidePanel } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { fleetCapacity } from "../../../machines/capacity";
 import { availability } from "../../../machines/worker-machines";
@@ -31,17 +30,14 @@ import { ago, agoAfter } from "../../../server/time";
 import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
-import { RemoveProject } from "./remove-project";
-import { TaskTab } from "./task-controls";
-import controls from "./task-controls.module.css";
+import { FinishedWhen, type Lookup, TaskBrowser } from "./task-browser";
+import { NowDisclosure } from "./task-controls";
 import {
   CordonedDestinations,
   LinearNumber,
   MachineNames,
-  TaskList,
   TaskModel,
   type TaskModelInfo,
-  tasksAddress,
 } from "./task-list";
 import type { Filter } from "./task-tree";
 
@@ -62,7 +58,9 @@ interface Props {
   readonly list?: TaskListResult;
   readonly filter?: Filter;
   readonly find?: string;
+  readonly lookup?: Lookup;
   readonly after?: TaskListCursors;
+  readonly extra?: string;
   readonly searchShortened?: boolean;
   readonly cursorInvalid?: boolean;
   readonly showNow?: boolean;
@@ -150,42 +148,37 @@ function RunRow({
   return (
     <ListRow
       lead={ICONS[state]}
-      title={
-        checks ? (
-          <span className={styles.checkLine}>
-            {task ? <LinearNumber task={run.task} url={task.url} /> : run.task}
-            <span>{words}</span>
-          </span>
-        ) : task ? (
-          <>
-            <LinearNumber task={run.task} url={task.url} />{" "}
-            <Name text={task.title} isWhole />
-          </>
-        ) : (
-          run.task
-        )
-      }
+      title={task ? <Name text={task.title} isWhole /> : run.task}
       subtitle={
-        checks ? undefined : (
-          <>
-            {role} ·{" "}
-            {waitsForOwner ? (
+        <span className={styles.runInfo}>
+          <span className={styles.checkLine}>
+            {task && <LinearNumber task={run.task} url={task.url} />}
+            {checks ? (
+              words
+            ) : waitsForOwner ? (
               <TextLink href="/approvals">
                 {state === "asks" ? "Answer" : "Read it"}
               </TextLink>
             ) : state === "cordoned" ? (
               <CordonedDestinations machines={run.cordonedMachines} />
             ) : (
-              <TaskModel model={model} offered={offered} />
+              standing
             )}
-            {" · "}
-            {ago(since).toLowerCase()}
-            {!waitsForOwner && state !== "cordoned" && (
-              <span> · {standing}</span>
-            )}
-            {update && <Untrusted text={update} />}
-          </>
-        )
+            <span>{ago(since).toLowerCase()}</span>
+          </span>
+          {!checks && (
+            <span className={styles.checkLine}>
+              {role}
+              {state !== "cordoned" && (
+                <>
+                  {" "}
+                  · <TaskModel model={model} offered={offered} />
+                </>
+              )}
+            </span>
+          )}
+          {update && <Untrusted text={update} />}
+        </span>
       }
       actions={
         press &&
@@ -245,13 +238,17 @@ function FirstLine({
           ] as const)
         : (["success", "check", "Nothing waits for you"] as const);
   return (
-    <section className={styles.first} aria-label="Does anything need you">
+    <section
+      className={styles.first}
+      data-routine={!isPaused && !unavailable}
+      aria-label="Does anything need you"
+    >
       <span className={`${styles.mark} ${styles[tone]}`}>
         <Icon name={icon} size={16} />
       </span>
       <div className={styles.words}>
         <h2>{title}</h2>
-        <p>
+        <p className="ls-sr">
           {capacityByMachine.length === 0 && (
             <>
               {busy} of {count(settings.workers, "worker")} busy,{" "}
@@ -260,12 +257,28 @@ function FirstLine({
           {unavailable ? "Next unavailable" : `${next} in line`}, {checks} in
           review and checks, {merges} waiting for your merge
         </p>
+        {capacityByMachine.length === 0 && (
+          <p aria-hidden>
+            {busy} of {count(settings.workers, "worker")} busy
+          </p>
+        )}
         {capacityByMachine.map((machine) => (
           <p key={machine.id}>
             <Name text={machine.name} /> · {machine.busy} of {machine.capacity}{" "}
             busy · {availability(machine)}
           </p>
         ))}
+      </div>
+      <div className={styles.stats} aria-hidden>
+        <span>
+          <strong>{unavailable ? "–" : next}</strong>In line
+        </span>
+        <span>
+          <strong>{checks}</strong>In review
+        </span>
+        <span>
+          <strong>{merges}</strong>To merge
+        </span>
       </div>
       {yours > 0 && <div className={styles.attention}>{children}</div>}
     </section>
@@ -296,46 +309,24 @@ function PlanReview({
   );
 }
 
-/** A plan's tasks in the queue's order. What waits for a yes goes to Approvals, where every text is. */
-function planNotice(plan: PlanLine, done: number, press: Presses | undefined) {
-  const { id, name, tasks, repo, isRepoOff } = plan;
-  const waiting = waitingForApproval(plan).length;
+function planNotice({ isRepoOff, repo }: PlanLine) {
+  if (!isRepoOff) return null;
   return (
-    <>
-      {isRepoOff && (
-        <div className={styles.off}>
-          <InlineAlert
-            tone="warning"
-            title="Its repo is off"
-            actions={
-              <Button size="sm" href="/connectors/github">
-                Open GitHub's page
-              </Button>
-            }
-          >
-            The queue starts and merges nothing in <Address text={repo} /> until
-            you turn that repo on. A worker that's on a task goes on, and its
-            pull request waits.
-          </InlineAlert>
-        </div>
-      )}
-      {tasks.length === 0 && (
-        <p className={`ls-help ${styles.note}`}>It has no open queue tasks.</p>
-      )}
-      {(done > 0 || tasks.length > 0) && (
-        <p className={`ls-help ${styles.note}`}>
-          {done} done by queue, {count(tasks.length, "open queue task")}
-        </p>
-      )}
-      {press && (
-        <div className={styles.start}>
-          {waiting > 0 && !isRepoOff && (
-            <PlanReview id={id} waiting={waiting} action={press.lookAtPlan} />
-          )}
-          <RemoveProject id={id} name={name} press={press.unpickProject} />
-        </div>
-      )}
-    </>
+    <div className={styles.off}>
+      <InlineAlert
+        tone="warning"
+        title="Its repo is off"
+        actions={
+          <Button size="sm" href="/connectors/github">
+            Open GitHub's page
+          </Button>
+        }
+      >
+        The queue starts and merges nothing in <Address text={repo} /> until you
+        turn that repo on. A worker that's on a task goes on, and its pull
+        request waits.
+      </InlineAlert>
+    </div>
   );
 }
 
@@ -482,21 +473,19 @@ function Now({
           <ListRow
             key={task}
             lead={ICONS["failed twice"]}
-            title={
-              <>
-                <LinearNumber task={task} url={url} />{" "}
-                <Name text={title} isWhole />
-              </>
-            }
+            title={<Name text={title} isWhole />}
             subtitle={
-              <TextLink href="/approvals">
-                Failed twice. Try again or leave it.
-              </TextLink>
+              <span className={styles.checkLine}>
+                <LinearNumber task={task} url={url} />
+                <TextLink href="/approvals">
+                  Failed twice. Try again or leave it.
+                </TextLink>
+              </span>
             }
           />
         ))}
         {toReview.map(({ plan: { id, name, isRepoOff }, waiting }) => (
-          <div key={id} className={styles.planWaiting}>
+          <div key={id}>
             <ListRow
               lead={ICONS["no yes"]}
               title={<Name text={name} isWhole />}
@@ -525,14 +514,13 @@ function Now({
           <section key={label} aria-label={label} className={styles.nowGroup}>
             <h2>{label}</h2>
             {members.map((run) => (
-              <Card flush key={run.id}>
-                <RunRow
-                  run={run}
-                  press={press}
-                  task={tasks.get(keyOf(run))}
-                  offered={models.get(run.model)}
-                />
-              </Card>
+              <RunRow
+                key={run.id}
+                run={run}
+                press={press}
+                task={tasks.get(keyOf(run))}
+                offered={models.get(run.model)}
+              />
             ))}
           </section>
         ))}
@@ -566,12 +554,8 @@ function Now({
             <ListRow
               key={task}
               lead={ICONS["in line"]}
-              title={
-                <>
-                  <LinearNumber task={task} url={url} />{" "}
-                  <Name text={title} isWhole />
-                </>
-              }
+              title={<Name text={title} isWhole />}
+              subtitle={<LinearNumber task={task} url={url} />}
             />
           ))}
         </section>
@@ -588,7 +572,9 @@ export function TasksView({
   list,
   filter = "open",
   find = "",
+  lookup,
   after = {},
+  extra = "",
   searchShortened,
   cursorInvalid,
   showNow = false,
@@ -641,45 +627,51 @@ export function TasksView({
           </InlineAlert>
         </div>
       )}
-      <nav className={styles.switch} aria-label="Tasks or Now">
-        <div className={controls.segments}>
-          <TaskTab
-            href={tasksAddress(filter, find, false, after)}
-            current={!showNow}
-          >
-            Tasks
-          </TaskTab>
-          <TaskTab
-            href={tasksAddress(filter, find, true, after)}
-            current={showNow}
-            count={attention.yours || undefined}
-            countLabel={
-              !plans && settings.projects.length > 0
-                ? "known waiting"
-                : "waiting"
-            }
-            attention
-          >
-            Now
-          </TaskTab>
-        </div>
-      </nav>
       <OneOf>
-        <div className={styles.layout} data-now={showNow}>
+        <div className={styles.layout}>
+          <SidePanel title="Now">
+            <NowDisclosure
+              initial={showNow}
+              waiting={attention.yours}
+              running={
+                overview.runs.filter(
+                  (run) => run.state !== "asks" && run.state !== "your merge",
+                ).length
+              }
+              paused={overview.isPaused}
+              partial={!plans && settings.projects.length > 0}
+            >
+              <Now
+                overview={overview}
+                press={press}
+                issues={list?.issues ?? []}
+                attention={attention}
+                models={models}
+              />
+            </NowDisclosure>
+          </SidePanel>
           <section aria-label="Tasks list" className={styles.list}>
             {list || plans?.length || find || cursorInvalid ? (
-              <TaskList
+              <TaskBrowser
+                lookup={lookup}
                 list={list}
                 plans={plans ?? []}
-                runs={overview.runs}
+                runs={overview.runs.map(({ issueId, task, state }) => ({
+                  issueId,
+                  task,
+                  state,
+                }))}
                 models={models}
                 filter={filter}
                 find={find}
                 after={after}
+                extra={extra}
                 searchShortened={searchShortened}
                 cursorInvalid={cursorInvalid}
-                planNotice={(plan) =>
-                  planNotice(plan, overview.done.get(plan.id) ?? 0, press)
+                notices={
+                  new Map(
+                    (plans ?? []).map((plan) => [plan.id, planNotice(plan)]),
+                  )
                 }
               />
             ) : listUnavailable ? (
@@ -691,24 +683,16 @@ export function TasksView({
                 Ask an agent to start a plan. Its tasks wait for your approval.
               </EmptyState>
             )}
-            {(filter === "done" || filter === "all") &&
-              (overview.finishedUnavailable ? (
+            <FinishedWhen filter={filter}>
+              {overview.finishedUnavailable ? (
                 <InlineAlert tone="warning">
                   Finished plans could not be checked in Linear.
                 </InlineAlert>
               ) : (
                 <Finished plans={finished} />
-              ))}
+              )}
+            </FinishedWhen>
           </section>
-          <aside aria-label="Now" className={styles.now}>
-            <Now
-              overview={overview}
-              press={press}
-              issues={list?.issues ?? []}
-              attention={attention}
-              models={models}
-            />
-          </aside>
         </div>
       </OneOf>
     </Page>
