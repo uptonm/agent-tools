@@ -76,6 +76,10 @@ On a request in Approvals, next to Approve and Deny, **Always allow** approves t
 - **A write tells the agent nothing that its Reads don't.** A request shows you what's there now and what would change. The agent only gets to see that if it may read it.
 - **A service can ask you something itself,** as Google does for some changes. That waits in Approvals too, and says who asks.
 
+## The Agents roster
+
+The roster shows each sign-in’s origin, state, last use, and access. It lists what the agent reads or writes without asking, and what it asks about before writing. An agent’s page has its saved permissions by service, its sign-in details, and recent access. A waiting sign-in gets access only when you choose its settings. Other sign-ins keep theirs.
+
 ## Pause an agent
 
 - **Pause agent** on the Agents page stops that agent’s tool calls from its next call. This includes finding tools and getting approval results, over MCP or with that agent’s CLI sign-in. The refusal says that you paused it, nothing changed, and it should wait for you to resume it.

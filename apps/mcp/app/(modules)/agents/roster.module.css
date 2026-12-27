@@ -228,7 +228,7 @@
 }
 
 .track [data-setting="allow"] {
-  background: var(--teal);
+  background: var(--accent);
 }
 
 .track [data-setting="ask"] {

@@ -122,7 +122,6 @@ export interface Wanted {
   tool?: string | undefined;
   from?: Date | undefined;
   through?: Date | undefined;
-  limit?: number;
 }
 
 /** The last 100 calls that are wanted. */
@@ -140,7 +139,6 @@ export function listCalls(
     tool,
     from,
     through,
-    limit = 100,
   }: Wanted = {},
 ) {
   return db()
