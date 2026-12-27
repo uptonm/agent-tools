@@ -26,6 +26,9 @@ const rowsIn = (html: string) =>
   [...html.matchAll(/data-permission-tool="([^"]+)"/g)].map((row) => row[1]);
 
 function expectIndividualEditor(html: string) {
+  expect(html).not.toMatch(
+    /from the api:|more from the api|more in \d+ groups/i,
+  );
   expect(html).not.toContain("Tool results pages");
   expect(html).not.toContain("&amp;page=");
   expect(html).not.toContain("Edit group defaults");
@@ -322,6 +325,29 @@ test("a T3 Code tool link targets its row and keeps the rest of the catalog open
   expect(rowsIn(html).sort()).toEqual(
     part.tools.map(({ name }) => name).sort(),
   );
+});
+
+test("a search lists every matching service and opens only the first one", () => {
+  const names = ["github_list_issues", "linear_list_issues"];
+  const matching = items
+    .map((item) => ({
+      ...item,
+      tools: item.tools.filter(({ name }) => names.includes(name)),
+    }))
+    .filter(({ tools }) => tools.length > 0);
+  const html = renderToStaticMarkup(
+    <AgentPermissions
+      agentId={agentId}
+      permissions={NOTHING}
+      items={matching}
+      query="issues"
+    />,
+  );
+  expect(html).toContain('data-permission-part="github"');
+  expect(html).toContain('data-permission-part="linear"');
+  expect(html).toContain("2 tools</p>");
+  expect(html.match(/<a [^>]*aria-expanded="true"/g)).toHaveLength(1);
+  expect(rowsIn(html)).toHaveLength(1);
 });
 
 test("a broken API catalog keeps individual permissions visible and names what could not load", async () => {

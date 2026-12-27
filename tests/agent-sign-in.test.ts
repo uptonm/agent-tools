@@ -379,6 +379,26 @@ async function linearRow(clientId: string) {
 // header now describe effective access instead of listing exceptions.
 const overrides = (row: string) => row.match(/>Reset</g)?.length ?? 0;
 
+test("agent details show effective access and open one service at a time", async () => {
+  const agent = await signInAndAllow();
+  const path = await agentPage(agent.clientId);
+  await resetTools(agent.clientId);
+  await choose(agent.clientId, both("linear", "allow", "ask"));
+
+  const page = await readPage(path);
+  expect(page).toContain("Effective access");
+  expect(page).toContain("Read without asking");
+  expect(page).toContain('name="tool:linear_list_teams"');
+  expect(page).not.toContain('name="tool:approvals_get_approval"');
+
+  const linked = await readPage(`${path}?tool=approvals_get_approval`);
+  expect(linked).toContain('id="approvals_get_approval"');
+  expect(linked).not.toContain('name="tool:linear_list_teams"');
+  expect(await readPage(`${path}?open=`)).not.toContain(
+    'name="tool:linear_list_teams"',
+  );
+});
+
 test("a custom tool doesn't follow its column until it's reset", async () => {
   const agent = await signInAndAllow();
   await resetTools(agent.clientId);
