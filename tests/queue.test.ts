@@ -4919,7 +4919,7 @@ test("an approval answer followed by a worker acknowledgment sends no new approv
     "../apps/mcp/app/(modules)/activity/recorded-updates"
   );
   expect((await activityUpdates(OWNER)).map(({ id }) => id)).toContain(
-    update?.id,
+    update?.id ?? "",
   );
   expect(
     await activityUpdate("someone-else", update?.id ?? ""),

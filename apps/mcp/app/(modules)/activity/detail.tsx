@@ -31,6 +31,10 @@ import { activityHref, type Chosen } from "./selection";
 function detailTitle({ call, found, answered }: Entry) {
   if (answered) return "Answered for you";
   if (!found) return "Unknown tool";
+  if (call.tool === "github_merge_pr") {
+    const pull = pullRequestOf(call);
+    if (pull) return `Merge pull request #${pull.number}`;
+  }
   return found.tool.fromApi
     ? found.tool.title
     : titleOf(found.toolbox.service, call.tool);
@@ -68,11 +72,19 @@ function eventsOf(entry: Entry) {
       at: call.approvalCreatedAt,
       what: <Actor entry={entry} isWhole />,
     });
-    if (isAnswered(call)) {
+    if (!asked || isAnswered(call)) {
+      const denied = asked && call.approval === "denied";
+      const attribution =
+        !asked && (call.approval === "denied" || !isAnswered(call)) ? (
+          "The call used an approval."
+        ) : (
+          <AnswerAttribution entry={entry} />
+        );
       lifecycle.push({
-        title: call.approval === "denied" ? "Denied" : "Approved",
-        ...(approvedAt && { at: approvedAt }),
-        what: <AnswerAttribution entry={entry} />,
+        title: denied ? "Denied" : "Approved",
+        ...(approvedAt &&
+          (asked || approvedAt <= call.createdAt) && { at: approvedAt }),
+        what: attribution,
       });
     }
   }
@@ -103,7 +115,7 @@ function eventsOf(entry: Entry) {
         ) : undefined,
     });
   } else if (
-    outcome !== "requested" &&
+    (outcome !== "requested" || !call.approvalCreatedAt) &&
     (!isAnswered(call) || outcome === "running" || outcome === "open")
   ) {
     lifecycle.push({
@@ -154,9 +166,25 @@ export function Detail({
   const showsApproval = outcome === "waiting" && approvalHref;
   const checks = checksHref(entry);
   const next = showsApproval || checks;
-  const answer = answered ?? entry.delegated;
+  // A service can reopen the same approval with a follow-up question. A
+  // later answer belongs to that question, rather than this recorded execution.
+  const delegated =
+    entry.delegated &&
+    (call.errorCode === "approval_required" ||
+      entry.delegated.answeredAt <= call.createdAt)
+      ? entry.delegated
+      : undefined;
+  const answer = answered ?? delegated;
   const inputs = recordedInputs(call);
-  const events = eventsOf(entry);
+  const events = eventsOf({
+    ...entry,
+    delegated,
+    ...(entry.delegated &&
+      !delegated && {
+        // The later response can't establish who approved this execution.
+        call: { ...call, approval: null },
+      }),
+  });
   const verdictText =
     outcome === "open" || call.errorCode === "unfinished"
       ? NO_END

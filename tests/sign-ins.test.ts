@@ -1927,7 +1927,9 @@ test("what an agent says about itself never stands where a proven address does, 
   expect(bare).toEqual([]);
   // Approvals, a request, a decision, Activity, who may use a connector, a machine, and the agents' own pages.
   expect(users.sort()).toEqual([
+    "(modules)/activity/answer-record.tsx",
     "(modules)/activity/call-row.tsx",
+    "(modules)/activity/recorded-updates.tsx",
     "(modules)/agents/[id]/page.tsx",
     "(modules)/agents/page.tsx",
     "(modules)/agents/paused.tsx",
