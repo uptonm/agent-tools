@@ -6,13 +6,14 @@ import {
   type Unreadable,
 } from "../../../decisions/look";
 import type { Listed } from "../../../repo-texts/read";
-import type { Waiting } from "../../../repo-texts/waiting";
+import { isStartingSpec, type Waiting } from "../../../repo-texts/waiting";
 import { count, markUp } from "../../../texts/hidden";
 import { FromAgent } from "../../agent-place";
 import { AcceptAll } from "./accept-all";
 import { reviewOfSpec } from "./address";
 import { CommitAuthor } from "./author";
 import styles from "./page.module.css";
+import { byReviewTime } from "./review-queue";
 import { DateLabel } from "./spec-index";
 
 type Suggestion = LookedUp | Unreadable;
@@ -85,7 +86,7 @@ export function DecisionQueue({
   all: readonly Listed[];
 }) {
   const entries = [...waiting.map(outOf), ...suggestions.map(suggested)].sort(
-    (a, b) => Number(b.at) - Number(a.at),
+    byReviewTime,
   );
   const byRepo = Map.groupBy(waiting, ({ spec }) => spec.repoId);
   const withApprovals = new Set(
@@ -150,9 +151,7 @@ export function DecisionQueue({
         )}
         {[...byRepo].map(([id, inRepo]) => {
           if (withApprovals.has(id)) return null;
-          const initial = inRepo.filter(
-            ({ spec }) => spec.blob !== null && spec.firstBlob === spec.blob,
-          );
+          const initial = inRepo.filter(({ spec }) => isStartingSpec(spec));
           const ready = initial.filter(({ problem }) => !problem);
           const first = ready[0];
           if (!first) return null;

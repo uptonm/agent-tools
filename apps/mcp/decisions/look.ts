@@ -282,14 +282,9 @@ export async function listRecorded(
   userId: string,
   kinds: string[],
   most: number,
+  status: "recorded" | "done" = "recorded",
 ) {
-  const rows = await listDecisions(
-    userId,
-    kinds,
-    ["recorded"],
-    undefined,
-    most,
-  );
+  const rows = await listDecisions(userId, kinds, [status], undefined, most);
   return rows.filter((each) => !each.isUnreadable);
 }
 
@@ -297,12 +292,13 @@ export async function findRecorded(
   userId: string,
   id: string,
   kinds: string[],
+  status: "recorded" | "done" = "recorded",
 ) {
   const row = await readIfPossible(userId, id);
   if (
     row &&
     !row.isUnreadable &&
-    row.status === "recorded" &&
+    row.status === status &&
     kinds.includes(row.kind)
   )
     return row;
@@ -332,4 +328,9 @@ export async function findTitle(
   const decision = await readIfPossible(userId, id);
   if (!decision || !kindOf(decision)) return undefined;
   return decision.isUnreadable ? UNREADABLE : decision.title;
+}
+
+/** The kind of one decision, without looking up its current contents. */
+export async function findKind(userId: string, id: string) {
+  return (await readIfPossible(userId, id))?.kind;
 }

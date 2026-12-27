@@ -8,8 +8,10 @@ import {
 } from "../../../decisions/look";
 import { MESSAGE_UPDATE } from "../../../messages/kinds";
 import { WORKER_UPDATE } from "../../../queue/runs";
+import { SPEC_ACCEPTED, type SpecReview } from "../../../repo-texts/review";
 import { AgentPlace } from "../../agent-place";
 import { Name, Untrusted } from "../../untrusted";
+import { SpecReviewReceipt } from "../specs/spec-review-receipt";
 import { taskAddress } from "../tasks/task-address";
 import { TaskModel } from "../tasks/task-list";
 import { Relative } from "./call-row";
@@ -17,7 +19,11 @@ import styles from "./detail.module.css";
 
 const kinds = [MESSAGE_UPDATE, WORKER_UPDATE];
 const label = (kind: string) =>
-  kind === WORKER_UPDATE ? "Worker update" : "Message update";
+  kind === SPEC_ACCEPTED
+    ? "Spec change accepted"
+    : kind === WORKER_UPDATE
+      ? "Worker update"
+      : "Message update";
 
 const contextSchema = z.object({
   words: z.string().optional(),
@@ -33,10 +39,18 @@ const contextSchema = z.object({
     .optional(),
 });
 
-export const activityUpdates = (userId: string) =>
-  listRecorded(userId, kinds, 20);
-export const activityUpdate = (userId: string, id: string) =>
-  findRecorded(userId, id, kinds);
+export const activityUpdates = async (userId: string) => {
+  const [updates, accepted] = await Promise.all([
+    listRecorded(userId, kinds, 20),
+    listRecorded(userId, [SPEC_ACCEPTED], 20, "done"),
+  ]);
+  return [...updates, ...accepted]
+    .sort((one, other) => Number(other.createdAt) - Number(one.createdAt))
+    .slice(0, 20);
+};
+export const activityUpdate = async (userId: string, id: string) =>
+  (await findRecorded(userId, id, [...kinds, SPEC_ACCEPTED])) ??
+  findRecorded(userId, id, [SPEC_ACCEPTED], "done");
 
 export function RecordedUpdates({
   updates,
@@ -60,6 +74,11 @@ export function RecordedUpdates({
                 <TextLink href={`/activity/${id}`}>
                   {label(kind)}
                   {saved?.details && <Name text={saved.details.task} />}
+                  {kind === SPEC_ACCEPTED && (
+                    <Name
+                      text={(context as { details: SpecReview }).details.path}
+                    />
+                  )}
                 </TextLink>
                 {worker?.model && <TaskModel model={worker.model} />}
                 {saved?.from && (
@@ -88,6 +107,20 @@ export async function RecordedUpdate({
   timeZone: string;
 }) {
   const { context, userId, about, kind, createdAt } = update;
+  if (kind === SPEC_ACCEPTED) {
+    return (
+      <Card
+        title={label(kind)}
+        actions={
+          <TextLink href={`/approvals/${update.id}`}>Decision record</TextLink>
+        }
+      >
+        <SpecReviewReceipt
+          details={(context as { details: SpecReview }).details}
+        />
+      </Card>
+    );
+  }
   const saved = contextSchema.safeParse(context).data;
   const detail = saved?.details;
   const worker = detail?.tries.at(-1);

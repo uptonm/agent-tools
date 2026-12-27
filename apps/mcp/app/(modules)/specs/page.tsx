@@ -9,7 +9,6 @@ import { Suspense } from "react";
 import { requireOwner } from "../../../auth/clerk";
 import { type Folder, SPECS } from "../../../db/repo-texts";
 import { listReposOn } from "../../../db/repos-on";
-import { listWaiting as listDecisions } from "../../../decisions/look";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { openTexts } from "../../../repo-texts/opened";
@@ -23,6 +22,7 @@ import { type Filters, IndexFilters, SearchSpecs } from "./filters";
 import { sourceIsOverdue } from "./index-data";
 import { LookAgain, lookNow } from "./look-again";
 import styles from "./page.module.css";
+import { specSuggestions } from "./review-queue";
 import { DateLabel, SpecIndex } from "./spec-index";
 
 const GITHUB_PAGE = "/connectors/github";
@@ -62,11 +62,10 @@ async function All({ userId, filters }: { userId: string; filters: Filters }) {
   const first = repos.length === 0 ? await lookNow(userId) : undefined;
   if (first) repos = await listRepos(shelf, "owner");
   const all = await list(shelf, "owner");
-  const [waiting, decisions] = await Promise.all([
+  const [waiting, suggestions] = await Promise.all([
     listWaiting(shelf, all),
-    listDecisions(userId, { kind: SPECS.kind }),
+    specSuggestions(userId),
   ]);
-  const suggestions = decisions.filter(({ status }) => status === "waiting");
   const proposals = new Set(suggestions.flatMap((each) => specOf(each) ?? []));
   const scoped = all.filter(
     ({ repoId }) => filters.repoId === undefined || filters.repoId === repoId,
