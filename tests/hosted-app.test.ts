@@ -17,6 +17,7 @@ import {
   waysOn,
 } from "./clients";
 import { appsOfCases, CONNECTOR_CASES } from "./connector-cases";
+import { addAgent } from "./discord-agent";
 import { EVERY_MACHINE_TOOL } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
@@ -261,6 +262,70 @@ test("Activity finds what a machine changed behind any number of reads, and says
     "No changes over MCP",
   );
   expect(await see("/activity?show=other")).toContain("The last 100 calls.");
+});
+
+test("Activity opens a failed merge and takes the owner to its approval and checks", async () => {
+  await database.query("delete from activity");
+  const agent = await addAgent(database, "Queue worker");
+  const approval = crypto.randomUUID();
+  const failed = crypto.randomUUID();
+  const older = crypto.randomUUID();
+  const other = crypto.randomUUID();
+  const repo = "uptonm/agent-tools";
+  await database.query(
+    `insert into approvals (id, user_id, agent_id, service, tool, digest, connection, status, created_at)
+     values ($1, $2, $3, 'github', 'github_merge_pr', 'sample', 'github', 'done', now() - interval '2 minutes')`,
+    [approval, OWNER, agent],
+  );
+  await database.query(
+    `insert into activity (id, user_id, agent_id, via, tool, approval_id, input, duration_ms, created_at, error_code, error_message)
+     values ($1, $4, $5, 'mcp', 'github_merge_pr', $6, $7, 2200, now() - interval '1 minute', 'upstream', 'A required browser check was still pending.'),
+            ($2, $4, $5, 'mcp', 'github_get_pr_checks', null, $7, 120, now() - interval '3 minutes', null, null),
+            ($3, $4, $5, 'mcp', 'github_get_pr_checks', null, $8, 130, now() - interval '4 minutes', null, null)`,
+    [
+      failed,
+      older,
+      other,
+      OWNER,
+      agent,
+      approval,
+      { repo, pr: "347" },
+      { repo, pr: "3470" },
+    ],
+  );
+  const browser = createBrowser(OWNER);
+  const detail = await (await browser.open(`/activity/${failed}`)).text();
+  expect(visible(detail)).toContain(
+    "A required browser check was still pending.",
+  );
+  expect(visible(detail)).toContain("+2.2 s");
+  expect(detail).toContain(`href="/approvals/${approval}"`);
+  const checks = detail.match(
+    /href="(\/activity\?connector=github[^"]+)"/,
+  )?.[1];
+  expect(checks).toBeDefined();
+  const matches = await (
+    await browser.open(checks?.replaceAll("&amp;", "&") ?? "")
+  ).text();
+  expect(matches).toContain(`href="/activity/${older}?`);
+  expect(matches).not.toContain(`href="/activity/${other}?`);
+
+  const waiting = crypto.randomUUID();
+  const request = crypto.randomUUID();
+  await database.query(
+    `insert into approvals (id, user_id, agent_id, service, tool, digest, connection)
+     values ($1, $2, $3, 'github', 'github_merge_pr', 'another sample', 'github')`,
+    [request, OWNER, agent],
+  );
+  await database.query(
+    `insert into activity (id, user_id, agent_id, via, tool, approval_id, duration_ms, error_code)
+     values ($1, $2, $3, 'mcp', 'github_merge_pr', $4, 60, 'approval_required')`,
+    [waiting, OWNER, agent, request],
+  );
+  const pending = await (await browser.open(`/activity/${waiting}`)).text();
+  expect(visible(pending)).toContain("Review approval");
+  expect(pending).toContain(`href="/approvals/${request}"`);
+  expect(visible(pending)).not.toContain("Call recorded");
 });
 
 test("today's MCP clients get the same tools and answers as older ones", async () => {

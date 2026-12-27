@@ -4915,6 +4915,26 @@ test("an approval answer followed by a worker acknowledgment sends no new approv
     },
     can: { no: false, yes: false, choose: false },
   });
+  const { activityUpdate, activityUpdates, RecordedUpdate } = await import(
+    "../apps/mcp/app/(modules)/activity/recorded-updates"
+  );
+  expect((await activityUpdates(OWNER)).map(({ id }) => id)).toContain(
+    update?.id ?? "",
+  );
+  expect(
+    await activityUpdate("someone-else", update?.id ?? ""),
+  ).toBeUndefined();
+  const record = await activityUpdate(OWNER, update?.id ?? "");
+  if (!record) throw new Error("No Activity record for the acknowledgment.");
+  const html = await renderToReadableStream(
+    await RecordedUpdate({ update: record, now: Date.now(), timeZone: "UTC" }),
+  );
+  await html.allReady;
+  const activity = await new Response(html).text();
+  expect(activity).toContain(lastMessage);
+  expect(activity).toContain(gate.identifier);
+  expect(activity).toContain(`href="/approvals/${request}"`);
+  expect(activity).not.toContain("Review approval");
   expect(await app.answer(OWNER, update?.id ?? "", "", { answer: "no" })).toBe(
     "recorded",
   );
@@ -10806,6 +10826,21 @@ test("a delegated agent resumes a worker with the original question, task, and e
   const [audit] = await delegatedAnswers(OWNER, id);
   expect(audit?.itemId).toBe(id);
   expect(audit?.answer).toBe(input.text);
+  if (!audit) throw new Error("No record of the delegated answer.");
+  const { AnswerRecord } = await import(
+    "../apps/mcp/app/(modules)/activity/answer-record"
+  );
+  const html = await renderToReadableStream(
+    createElement(AnswerRecord, { answer: audit }),
+  );
+  await html.allReady;
+  const activity = await new Response(html).text();
+  expect(activity).toContain("Answered by");
+  expect(activity).toContain(">Muse<");
+  expect(activity).toContain(question);
+  expect(activity).toContain(taskOf(run));
+  expect(activity).toContain("Use the existing hinge.");
+  expect(activity).toContain(`href="/approvals/${id}"`);
   expect(written).toEqual([
     expect.stringContaining(`answered:\n\n${audit?.answer}\n\n`),
   ]);

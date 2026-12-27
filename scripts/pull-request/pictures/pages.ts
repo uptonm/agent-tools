@@ -350,6 +350,16 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   {
+    name: "Activity answered question",
+    path: async (database) => {
+      const { rows } = await database.query(
+        "select activity_id from approval_answers join decisions on decisions.id::text = approval_answers.item_id where kind = 'message-question' order by answered_at desc limit 1",
+      );
+      return rows[0] && `/activity/${rows[0].activity_id}`;
+    },
+    state: "in use",
+  },
+  {
     name: "Activity, only agents",
     path: "/activity?via=mcp",
     state: "in use",
