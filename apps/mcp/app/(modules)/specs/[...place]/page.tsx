@@ -5,7 +5,7 @@ import { requireOwner } from "../../../../auth/clerk";
 import { DAYS_GONE } from "../../../../db/repo-texts";
 import { PageTitle, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
-import { placeFrom } from "../../../../repo-texts/address";
+import { pathOfSpec, placeFrom } from "../../../../repo-texts/address";
 import {
   type Listed,
   list,
@@ -25,12 +25,13 @@ import { count, markUp } from "../../../../texts/hidden";
 import { Markdown } from "../../../../texts/markdown";
 import { MOST_CHARACTERS } from "../../../../texts/paragraphs";
 import { sectionsOf } from "../../../../texts/sections";
-import { Name } from "../../../untrusted";
 import { githubPageOf, linksIn } from "../address";
+import { CommitAuthor } from "../author";
 import { LookAgain, lookNow } from "../look-again";
 import { Contents, type Heading, Where } from "./contents";
 import { Decide } from "./decide";
 import styles from "./page.module.css";
+import { SpecReader } from "./reader";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** With fewer, the whole page is as short as its contents would be. */
@@ -38,6 +39,7 @@ const FEWEST_HEADINGS = 3;
 
 interface Props {
   params: Promise<{ place: string[] }>;
+  searchParams?: Promise<{ review?: string }>;
 }
 
 /** Once for the page and its title. */
@@ -56,7 +58,7 @@ export async function generateMetadata({ params }: Props) {
 }
 
 /** One spec, to read. When it isn't what the owner last approved, also what's different, and what they can do about that. */
-export default async function SpecPage({ params }: Props) {
+export default async function SpecPage({ params, searchParams }: Props) {
   const userId = await requireOwner();
   const place = placeFrom((await params).place);
   let spec = await find(userId, place);
@@ -68,19 +70,40 @@ export default async function SpecPage({ params }: Props) {
   }
   if (!spec) notFound();
   const all = await list(specsOf(userId), "owner");
+  const name = nameOf(spec);
+  const review = (await searchParams)?.review === "1";
+  if (!review && spec.text !== undefined && !spec.repo.goneSince) {
+    return (
+      <SpecReader
+        spec={spec}
+        userId={userId}
+        all={all}
+        name={spec.approvedHeading ?? spec.title}
+      >
+        {!isNew && (
+          <Suspense>
+            <LookAgain userId={userId} />
+          </Suspense>
+        )}
+      </SpecReader>
+    );
+  }
   const linkTo = linksIn(spec, all);
   const { text, approved, mark } = spec;
   const difference = differenceIn(spec);
   const shown = text ?? (mark === "deleted" ? approved : undefined);
   const headings = shown === undefined ? [] : headingsIn(shown);
   const hasContents = headings.length >= FEWEST_HEADINGS;
-  const name = nameOf(spec);
   return (
     <>
       <PageHeader
         title={name}
         parents={[{ label: "Specs", href: "/specs", icon: "file" }]}
-      />
+      >
+        {review && spec.text !== undefined && !spec.repo.goneSince && (
+          <TextLink href={pathOfSpec(spec)}>Read spec</TextLink>
+        )}
+      </PageHeader>
       {hasContents && <Where headings={headings} />}
       <PageWithRail
         top={
@@ -186,7 +209,7 @@ function Happened({
       </p>
       {by && (
         <p className={styles.line}>
-          Author in the commit: <Name text={by} />
+          Author in the commit: <CommitAuthor by={by} />
         </p>
       )}
     </>

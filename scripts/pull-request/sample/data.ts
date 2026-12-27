@@ -960,11 +960,15 @@ async function copySpecs({ database, clients, stack, unfit }: Place) {
   // By the clock of the sample, as everything here.
   const now = Date.now();
   const push = (isNews: boolean) => {
-    for (const { repo, files, by, hoursAgo, ...rest } of SPEC_PUSHES) {
+    for (const { repo, files, by, hoursAgo, message, ...rest } of SPEC_PUSHES) {
       if (Boolean(rest.isNews) !== isNews) continue;
       const own = added.get(repo) ?? repos.add(repo);
       added.set(repo, own);
-      own.push(files, { by, at: new Date(now - hoursAgo * 3_600_000) });
+      own.push(files, {
+        by,
+        message,
+        at: new Date(now - hoursAgo * 3_600_000),
+      });
     }
   };
   const look = async (lookedAt: string) => {

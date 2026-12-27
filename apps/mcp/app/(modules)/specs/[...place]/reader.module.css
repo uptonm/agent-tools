@@ -1,0 +1,251 @@
+:global(.ls-page.wide):has(> .reader) {
+  max-width: 1200px;
+  padding-block-start: var(--space-16);
+}
+
+:global(.ls-shell .scroll):has(.reader),
+.reader pre {
+  overscroll-behavior: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) var(--bg-base);
+}
+
+.reader {
+  display: grid;
+  gap: var(--space-12);
+  overflow-wrap: anywhere;
+}
+
+.eyeline,
+.metadata,
+.changed,
+.pending {
+  display: flex;
+  align-items: center;
+}
+
+.eyeline,
+.metadata,
+.changed {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.eyeline {
+  gap: var(--space-6);
+  margin: 0 0 var(--space-8);
+}
+
+.reader header h1 {
+  margin-block: 0 var(--space-8);
+  color: var(--text-strong);
+  font-size: 36px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.reader .intro {
+  max-width: 72ch;
+  font: var(--text-body);
+}
+
+.metadata {
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+  margin-block-start: var(--space-8);
+  padding-block: var(--space-8);
+  border-block: var(--hairline) solid var(--border);
+}
+
+.metadata code {
+  font: var(--text-code);
+}
+
+.changed {
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.pending {
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  background: var(--bg-panel);
+  border: var(--hairline) solid var(--border-panel);
+  border-inline-start: 3px solid var(--warning);
+  border-radius: var(--radius-8);
+}
+
+.pending > svg {
+  flex: none;
+}
+
+.pending > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.pending strong {
+  color: var(--warning-text);
+  font: var(--text-ui-strong);
+}
+
+.pending p {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-ui);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 25%);
+  align-items: start;
+  gap: var(--space-24);
+}
+
+.article,
+.rail {
+  min-width: 0;
+}
+
+.rail {
+  font: var(--text-ui);
+}
+
+.rail h2 {
+  margin: 0 0 var(--space-8);
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.related,
+.recent,
+.history {
+  margin-block-start: var(--space-12);
+  padding-block-start: var(--space-12);
+  border-block-start: var(--hairline) solid var(--border);
+}
+
+.rail ul,
+.history ul {
+  padding: 0;
+  list-style: none;
+}
+
+.related ul,
+.recent ul {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-8);
+}
+
+.related li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.related time {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.recent li > div {
+  margin-top: var(--space-2);
+}
+
+.reader .document {
+  max-width: none;
+  font: var(--text-body);
+}
+
+.document h2,
+.history h2 {
+  color: var(--text-strong);
+  font: var(--text-heading);
+}
+
+.history h2 {
+  margin: 0;
+}
+
+.document > h2:not(:first-child) {
+  margin-block-start: var(--space-16);
+  padding-block-start: var(--space-12);
+  border-block-start: var(--hairline) solid var(--border);
+}
+
+.document :is(th, td) {
+  min-width: 0;
+  font: var(--text-ui);
+}
+
+.document table {
+  table-layout: fixed;
+}
+
+.document pre {
+  overflow-x: auto;
+}
+
+.article[data-wrap="false"] pre {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.codeControls {
+  display: flex;
+  justify-content: end;
+  margin: 0 0 var(--space-4);
+}
+
+.history {
+  scroll-margin-top: calc(var(--bar) + var(--space-12));
+}
+
+.history ul {
+  margin-block: var(--space-8);
+}
+
+.history li {
+  display: grid;
+  grid-template-columns: 8ch minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-12);
+  padding-block: var(--space-8);
+  border-block-end: var(--hairline) solid var(--border);
+}
+
+.history li time {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+@media (width < 1100px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+  }
+
+  .recent {
+    display: none;
+  }
+
+  .document [id],
+  .history {
+    scroll-margin-top: calc(var(--bar) + var(--touch) + var(--space-12));
+  }
+}
+
+@media (width <= 768px) {
+  :global(.ls-page.wide):has(> .reader) {
+    padding-inline: var(--space-10);
+  }
+
+  .reader header h1 {
+    font: var(--text-title);
+  }
+
+  .pending {
+    flex-wrap: wrap;
+  }
+}
