@@ -197,9 +197,9 @@
 }
 
 .stats dt,
-.node > div > span,
+.node :where(div > span),
 .device > :where(span:last-child),
-.timeline figcaption > span,
+.timeline :where(figcaption > span),
 .axis,
 .legend,
 .events p,
@@ -238,7 +238,7 @@
 }
 
 .node strong,
-.node > div > span {
+.node :where(div > span) {
   display: block;
 }
 
@@ -385,6 +385,7 @@
 .track .offline,
 .currentOutage {
   min-width: 2px;
+  z-index: 1;
 }
 
 .currentOutage {
@@ -522,6 +523,7 @@
     justify-content: center;
     align-self: stretch;
     position: relative;
+    padding-inline: var(--space-4);
   }
 
   .node :global(.ls-icon),
@@ -564,7 +566,17 @@
     grid-template-rows: auto auto;
     column-gap: var(--space-8);
     row-gap: 0;
-    padding-block: var(--space-8);
+    min-height: var(--touch);
+  }
+
+  .node strong,
+  .device strong {
+    font: var(--text-caption);
+    font-weight: 500;
+  }
+
+  .node :where(div > span) {
+    font: var(--text-micro);
   }
 
   .device:only-child {

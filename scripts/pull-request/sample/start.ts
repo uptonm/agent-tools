@@ -218,15 +218,18 @@ export async function startSample(repo: string) {
     const now = Date.now();
     const from = now - 1440 * minute;
     const outage = now - 18 * minute;
+    const stoppedAt = from + 1002 * minute;
+    const recoveredAt = from + 1010 * minute;
     const recent = [
-      { at: from + 1002 * minute, online: false },
-      { at: from + 1010 * minute, online: true },
+      { at: stoppedAt, online: false },
+      { at: recoveredAt, online: true },
     ];
     const checks = Array.from(
       { length: 97 },
       (_, index) => from + index * 15 * minute,
     )
       .filter((at) => at < (offline ? outage : now))
+      .filter((at) => at < stoppedAt || at > recoveredAt)
       .map((at) => ({ at, online: true }));
     if (offline) recent.push({ at: outage, online: false });
     let last: { online: boolean; since: number } | undefined;

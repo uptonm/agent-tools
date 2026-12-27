@@ -26,7 +26,7 @@ export async function recordHomeBoxHealth(
   );
   return db().transaction(async (tx) => {
     const [row] = await tx
-      .select({ health: homeBoxes.health })
+      .select({ health: homeBoxes.health, lastSeenAt: homeBoxes.lastSeenAt })
       .from(homeBoxes)
       .where(where)
       .for("update");
@@ -51,7 +51,14 @@ export async function recordHomeBoxHealth(
     };
     await tx
       .update(homeBoxes)
-      .set({ health, healthCheckedAt: new Date(at) })
+      .set({
+        health,
+        healthCheckedAt: new Date(at),
+        lastSeenAt:
+          online && at - (row.lastSeenAt?.getTime() ?? 0) >= 60_000
+            ? new Date(at)
+            : row.lastSeenAt,
+      })
       .where(where);
     return health;
   });

@@ -1,4 +1,4 @@
-import { findHomeBox, markHomeBoxSeen } from "../db/home-box";
+import { findHomeBox } from "../db/home-box";
 import {
   homeBoxesDueForHealthCheck,
   nextHomeBoxHealthCheck,
@@ -27,7 +27,6 @@ export async function observeHomeBox(userId: string, box: Box) {
   if (!box.machine.revokedAt && !beforeFirstOpening) {
     await note("Home Connection availability", async () => {
       health = await recordHomeBoxHealth(userId, box.revision, at, online);
-      if (online) await markHomeBoxSeen(userId);
     });
   }
   return { sent, at, roundTrip, health };

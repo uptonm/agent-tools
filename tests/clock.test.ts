@@ -1172,6 +1172,7 @@ test("no two jobs have the same name, because the database knows a job by it", (
 test("the site's jobs include artifact recovery, which only runs when due", async () => {
   expect(clock.jobs.map(({ name }) => name)).toEqual([
     "clean-up-artifact-provisioning",
+    "home-connection-health",
     "tidy-drains",
     "tidy-requests",
     "tidy-approval-answers",
@@ -1186,10 +1187,11 @@ test("the site's jobs include artifact recovery, which only runs when due", asyn
     "queue",
     "queue-daily",
   ]);
-  // Whatever is in this list can wait until tomorrow. A sign-in that ends can't.
+  // These jobs share the wake-up budget. A sign-in that ends gets its time.
   expect(
     clock.jobs.filter(({ isOurs }) => isOurs).map(({ name }) => name),
   ).toEqual([
+    "home-connection-health",
     "tidy-drains",
     "tidy-requests",
     "tidy-approval-answers",
