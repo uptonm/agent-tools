@@ -8,11 +8,12 @@ import {
   Sidebar,
 } from "@agent-tools/design-kit";
 import { usePathname } from "next/navigation";
-import { type ReactNode, Suspense, use } from "react";
+import { type ReactNode, Suspense, use, useRef } from "react";
 import { LoadingPage } from "../design/page-skeleton";
 import { AccountMenu } from "./account-actions";
-import { Live, useFreshness } from "./freshness";
+import { FreshnessNotice, Live, useFreshness } from "./freshness";
 import { AGENTS, COUNTED, MODULES, NOTIFICATIONS, SECTIONS } from "./modules";
+import { PullToRefresh, type RefreshControl } from "./pull-to-refresh-view";
 import styles from "./shell.module.css";
 import { TabBar } from "./tab-bar";
 import { useFastLinks } from "./use-fast-links";
@@ -37,6 +38,7 @@ export function Shell({
   const { navigate, opening } = useFastLinks();
   const path = usePathname();
   const live = useFreshness({ appBadge: hasNotifications });
+  const pull = useRef<RefreshControl>(null);
   const open = [...MODULES, NOTIFICATIONS].find(
     (module) => path === module.path || path.startsWith(`${module.path}/`),
   );
@@ -80,20 +82,22 @@ export function Shell({
           />
         }
       >
-        <div id={CONTENT} tabIndex={-1} className={styles.content}>
-          {/* That page says it itself, with the button to resume. */}
-          {path !== AGENTS.path && (
-            <Suspense>
-              <PausedStrip isPaused={isPaused} current={live.paused} />
-            </Suspense>
-          )}
-          {opening && <LoadingPage title={opening.label} />}
-          <div className={styles.page} hidden={opening !== undefined}>
-            <Live value={live.controls}>{children}</Live>
+        <PullToRefresh ref={pull} onRefresh={live.refresh}>
+          <div id={CONTENT} tabIndex={-1} className={styles.content}>
+            {/* That page says it itself, with the button to resume. */}
+            {path !== AGENTS.path && (
+              <Suspense>
+                <PausedStrip isPaused={isPaused} current={live.paused} />
+              </Suspense>
+            )}
+            {opening && <LoadingPage title={opening.label} />}
+            <div className={styles.page} hidden={opening !== undefined}>
+              <Live value={live.controls}>{children}</Live>
+            </div>
           </div>
-        </div>
+        </PullToRefresh>
       </AppShell>
-      {live.banner}
+      <FreshnessNotice live={live} refresh={() => pull.current?.refresh()} />
       <TabBar
         open={open}
         count={count("accent")}

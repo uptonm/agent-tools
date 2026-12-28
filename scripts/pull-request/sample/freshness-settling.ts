@@ -36,7 +36,8 @@ async function session(
 }
 
 const isRender = (request: Request, path: string) =>
-  request.headers().rsc === "1" && new URL(request.url()).pathname === path;
+  (request.headers().rsc === "1" || !!request.headers()["next-action"]) &&
+  new URL(request.url()).pathname === path;
 
 function watchRenders(page: Page, path: string) {
   let renders = 0;
@@ -146,7 +147,8 @@ async function approvals(
             .press("Enter"),
     ]);
     await idle(page);
-    await nextPoll(page, "approvals");
+    for (let i = 0; i < 3; i++) await nextPoll(page, "approvals");
+    assert(!(await status()).includes(RECONNECTING));
     assert.equal(renders(), 2, "The owner can still refresh once on demand");
   } finally {
     await page.close();
@@ -202,7 +204,7 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
     assert.equal(checks, 9, "Re-renders must keep just one poll cadence");
     assert(await page.getByText(STALE, { exact: true }).isVisible());
     assert(!(await page.getByText(RECONNECTING, { exact: true }).isVisible()));
-    assert.deepEqual(await status(), [REFRESHING, STALE]);
+    assert.deepEqual(await status(), [STALE]);
 
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", {
@@ -236,7 +238,7 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
     await page.getByText(STALE, { exact: true }).waitFor({ state: "hidden" });
     await advance(1000);
     assert.equal(renders(), 1, "Unchanged data after recovery must stay idle");
-    assert.deepEqual(await status(), [REFRESHING, STALE, RECONNECTING]);
+    assert.deepEqual(await status(), [STALE, RECONNECTING]);
     console.log(
       "Agents: one render for a persistent mismatch, one poll cadence, hidden suspension and offline recovery",
     );

@@ -1,123 +1,223 @@
-import { useEffect } from "react";
-
 export const PAGE_SCROLLER = ".ls-shell > .frame > .scroll";
-const STANDALONE = "[data-standalone-page]";
-const DIALOG = '[role="dialog"], [role="alertdialog"], [aria-modal="true"]';
-const EXCLUDED = `dialog, ${DIALOG}, pre, code, .ls-code, .ls-code-input, input, select, textarea, button, a, label, [contenteditable]`;
-const DISTANCE = 90;
+const DIALOG =
+  'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
+const EXCLUDED = `dialog, ${DIALOG}, [role="menu"], [role="listbox"],
+  pre, code, .ls-code, .ls-code-input, input, select, textarea, button, a,
+  label, [contenteditable], [data-no-pull-refresh]`;
 
 export function dialogOpen() {
-  const dialogs = document.querySelectorAll(`dialog[open], ${DIALOG}`);
-  return Array.from(dialogs).some(
+  return Array.from(document.querySelectorAll(DIALOG)).some(
     (dialog) => dialog.getClientRects().length > 0,
   );
 }
 
-function scrollerForPull(target: EventTarget | null) {
-  if (!(target instanceof Element) || target.closest(EXCLUDED)) return;
-  const outer = target.closest(PAGE_SCROLLER);
-  const page = outer ?? target.closest(STANDALONE);
-  const scroller = outer ?? document.scrollingElement;
-  if (!page || !scroller || !atTop(scroller)) return;
+function hasSelection() {
+  return window.getSelection()?.isCollapsed === false;
+}
+
+const THRESHOLD = 90;
+const MAX_PULL = 84;
+const REST = 48;
+const SLOP = 8;
+
+export type RefreshPage = (started: () => void) => Promise<void>;
+
+export type PullView = {
+  phase: "idle" | "pulling" | "ready" | "refreshing" | "error";
+  offset: number;
+  announcement?: string;
+};
+
+export const IDLE: PullView = { phase: "idle", offset: 0 };
+export const REFRESH_FAILED = "Page couldn’t refresh.";
+
+interface Finger {
+  id: number;
+  x: number;
+  y: number;
+}
+
+export function pullInteraction({
+  atTop,
+  refresh,
+  show,
+}: {
+  atTop: () => boolean;
+  refresh: RefreshPage;
+  show: (view: PullView) => void;
+}) {
+  let origin: Finger | undefined;
+  let phase: "pulling" | "ready" | undefined;
+  let pending = false;
+  let disposed = false;
+
+  function cancel() {
+    origin = undefined;
+    if (phase) show(IDLE);
+    phase = undefined;
+  }
+
+  async function request() {
+    if (pending || disposed) return;
+    pending = true;
+    origin = undefined;
+    const pulled = phase !== undefined;
+    phase = undefined;
+    let started = false;
+    try {
+      const result = refresh(() => {
+        if (disposed) return;
+        started = true;
+        show({
+          phase: "refreshing",
+          offset: atTop() ? REST : 0,
+          announcement: "Refreshing page.",
+        });
+      });
+      // A draft or dialog can defer the refresh. Close the pull while it waits.
+      if (pulled && !started) show(IDLE);
+      await result;
+      if (!disposed) show({ ...IDLE, announcement: "Page refreshed." });
+    } catch {
+      if (!disposed)
+        show({ phase: "error", offset: 0, announcement: REFRESH_FAILED });
+    } finally {
+      pending = false;
+    }
+  }
+
+  return {
+    start(finger: Finger) {
+      cancel();
+      if (!pending && atTop()) origin = finger;
+    },
+    move(finger: Finger, cancelable: boolean) {
+      if (!origin) return false;
+      const y = finger.y - origin.y;
+      const x = Math.abs(finger.x - origin.x);
+      if (
+        finger.id !== origin.id ||
+        y <= -SLOP ||
+        (x >= SLOP && x >= y) ||
+        (phase && y <= 0) ||
+        !atTop()
+      ) {
+        cancel();
+        return false;
+      }
+      if (!phase && (y < SLOP || y < 2 * x)) return false;
+      if (!cancelable) {
+        cancel();
+        return false;
+      }
+      phase = y >= THRESHOLD ? "ready" : "pulling";
+      show({ phase, offset: (MAX_PULL * y) / (y + 68) });
+      return true;
+    },
+    end(finger: Finger) {
+      if (
+        phase === "ready" &&
+        origin &&
+        finger.id === origin.id &&
+        finger.y - origin.y >= THRESHOLD &&
+        atTop()
+      )
+        return request();
+      cancel();
+    },
+    cancel,
+    request,
+    dispose() {
+      disposed = true;
+      origin = undefined;
+      phase = undefined;
+    },
+  };
+}
+
+function allowsPull(target: EventTarget | null, area: HTMLElement) {
+  if (
+    !(target instanceof Element) ||
+    !area.contains(target) ||
+    target.closest(EXCLUDED) ||
+    hasSelection()
+  )
+    return false;
   for (
     let node: Element | null = target;
-    node && node !== page;
+    node && node !== area;
     node = node.parentElement
   ) {
     const { overflowX, overflowY } = getComputedStyle(node);
-    if (/auto|scroll/.test(overflowY) && node.scrollHeight > node.clientHeight)
-      return;
-    if (/auto|scroll/.test(overflowX) && node.scrollWidth > node.clientWidth)
-      return;
+    if (
+      (/auto|scroll/.test(overflowY) &&
+        node.scrollHeight > node.clientHeight) ||
+      (/auto|scroll/.test(overflowX) && node.scrollWidth > node.clientWidth)
+    )
+      return false;
   }
-  return scroller;
+  return true;
 }
 
-function atTop(scroller: Element) {
-  return scroller.isConnected && scroller.scrollTop <= 0 && !dialogOpen();
+function finger({ identifier: id, clientX: x, clientY: y }: Touch): Finger {
+  return { id, x, y };
 }
 
-export type PullProgress = "pulling" | "ready" | undefined;
-
-/** Pull from the top of the page while the content stays in place. */
-export function usePullToRefresh(
-  refresh: () => void,
-  show: (value: PullProgress) => void,
-  busy: boolean,
-  path: string,
+/** Non-passive touchmove lets Safari keep native scrolling until a pull claims the gesture. */
+export function listenForPull(
+  area: HTMLElement,
+  pull: ReturnType<typeof pullInteraction>,
 ) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Navigation ends a pull in the shared frame.
-  useEffect(() => {
-    if (busy) return;
-    let origin:
-      | { id: number; x: number; y: number; scroller: Element }
-      | undefined;
-    let progress: PullProgress;
-    function indicate(next: PullProgress) {
-      if (progress !== next) show(next);
-      progress = next;
-    }
-    function cancel() {
-      origin = undefined;
-      indicate(undefined);
-    }
-    function start(event: TouchEvent) {
-      cancel();
-      const t = event.touches[0];
-      if (t && event.touches.length === 1) {
-        const scroller = scrollerForPull(event.target);
-        if (!scroller) return;
-        origin = {
-          id: t.identifier,
-          x: t.clientX,
-          y: t.clientY,
-          scroller,
-        };
-      }
-    }
-    function move(event: TouchEvent) {
-      const t = event.touches[0];
-      if (!origin || !t) return;
-      if (event.touches.length !== 1 || t.identifier !== origin.id)
-        return cancel();
-      const y = t.clientY - origin.y;
-      const x = Math.abs(t.clientX - origin.x);
-      if (y < -8 || (x > 20 && x > y / 2)) return cancel();
-      if (y <= 0 || y <= 2 * x) {
-        indicate(undefined);
-        return;
-      }
-      if (!atTop(origin.scroller)) return cancel();
-      if (event.cancelable) event.preventDefault();
-      indicate(y >= DISTANCE ? "ready" : y >= 16 ? "pulling" : undefined);
-    }
-    function end(event: TouchEvent) {
-      const t = event.changedTouches[0];
-      const pulled =
-        origin &&
-        progress === "ready" &&
-        t?.identifier === origin.id &&
-        t.clientY - origin.y >= DISTANCE &&
-        atTop(origin.scroller);
-      cancel();
-      if (pulled) refresh();
-    }
-    const options = { passive: true, capture: true };
-    document.addEventListener("touchstart", start, options);
-    document.addEventListener("touchmove", move, {
-      capture: true,
-      passive: false,
-    });
-    document.addEventListener("touchend", end, options);
-    document.addEventListener("touchcancel", cancel, options);
-    document.addEventListener("visibilitychange", cancel);
-    return () => {
-      cancel();
-      document.removeEventListener("touchstart", start, true);
-      document.removeEventListener("touchmove", move, true);
-      document.removeEventListener("touchend", end, true);
-      document.removeEventListener("touchcancel", cancel, true);
-      document.removeEventListener("visibilitychange", cancel);
-    };
-  }, [busy, path, refresh, show]);
+  const events = new AbortController();
+  const capture = { capture: true, signal: events.signal };
+  const passive = { ...capture, passive: true };
+  document.addEventListener(
+    "touchstart",
+    (event) => {
+      const touch = event.touches[0];
+      if (touch && event.touches.length === 1 && allowsPull(event.target, area))
+        pull.start(finger(touch));
+      else pull.cancel();
+    },
+    passive,
+  );
+  document.addEventListener(
+    "touchmove",
+    (event) => {
+      const touch = event.touches[0];
+      if (!touch || event.touches.length !== 1) pull.cancel();
+      else if (pull.move(finger(touch), event.cancelable))
+        event.preventDefault();
+    },
+    { ...capture, passive: false },
+  );
+  document.addEventListener(
+    "touchend",
+    (event) => {
+      const touch = event.changedTouches[0];
+      if (touch && event.touches.length === 0) void pull.end(finger(touch));
+      else pull.cancel();
+    },
+    passive,
+  );
+  document.addEventListener("touchcancel", pull.cancel, passive);
+  document.addEventListener(
+    "pointercancel",
+    (event) => {
+      if (event.pointerType === "touch") pull.cancel();
+    },
+    capture,
+  );
+  document.addEventListener("visibilitychange", pull.cancel, capture);
+  document.addEventListener(
+    "selectionchange",
+    () => {
+      if (hasSelection()) pull.cancel();
+    },
+    capture,
+  );
+  return () => {
+    events.abort();
+    pull.dispose();
+  };
 }
