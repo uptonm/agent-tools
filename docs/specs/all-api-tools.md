@@ -51,9 +51,11 @@ Nothing is cut. A request that's too long to read doesn't run.
 
 ### GitHub repository notifications
 
-Only **List repository notifications for the authenticated user** uses a personal access token. The owner supplies a classic token with only `notifications` and an expiry within 30 days. The owner confirms the account. The App checks that the repo belongs to its installation and that its ID is switched on. Every other GitHub tool stays on the App. Neither credential substitutes for the other.
+**List repository notifications for the authenticated user** is the only live personal-token route. The owner supplies a classic token with the `notifications` scope. They may leave the expiry date blank or enter a date within the next 30 days. Agent Tools shows whether a date was saved and blocks the token when that date arrives. GitHub still decides whether the token is valid. The App checks that the repo belongs to its installation and that its ID is switched on. Every other GitHub tool stays on the App. Neither credential substitutes for the other.
 
 The agent’s access still decides first. Ask needs a current token before it creates a request. Replacing or disconnecting the token invalidates that approval. Approvals show which credential the tool will use and Activity records which it used alongside the caller.
+
+The dual-auth expansion covers notification changes, user Codespaces, user Projects, Packages, user Billing reports, and repository stargazer and subscriber lists. The expansion is tracked in [UPT-501](https://linear.app/uptonm/issue/UPT-501), with enrollment scope verification in [UPT-502](https://linear.app/uptonm/issue/UPT-502) and rollout verification in [UPT-503](https://linear.app/uptonm/issue/UPT-503). GitHub retired the Source Imports endpoints.
 
 ## Secrets
 

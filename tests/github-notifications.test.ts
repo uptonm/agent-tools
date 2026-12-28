@@ -172,9 +172,12 @@ test("permission gates, credential isolation and rotation during an approved not
     process.env.GITHUB_APP_ID = String(installed.id);
     process.env.GITHUB_PRIVATE_KEY = pem;
     const { saveConnection } = await import("../apps/mcp/db/connections");
-    const { changePersonalToken, personalVersion, expiryRange } = await import(
-      "../apps/mcp/db/github-personal"
-    );
+    const {
+      changePersonalToken,
+      personalMetadata,
+      personalVersion,
+      expiryRange,
+    } = await import("../apps/mcp/db/github-personal");
     const { findAgent, changePermissions } = await import(
       "../apps/mcp/db/agents"
     );
@@ -295,13 +298,23 @@ test("permission gates, credential isolation and rotation during an approved not
     expect(
       (await database.query("select id from approvals")).rows,
     ).toHaveLength(0);
-    const values = { token, name: "Inbox", expiry: expiryRange().max };
-    expect(await changePersonalToken(OWNER, undefined, values)).toBe(true);
+    const values = { token, name: "Inbox" };
+    const expiry = expiryRange().max;
+    expect(
+      await changePersonalToken(OWNER, undefined, {
+        ...values,
+        expiry: "invalid",
+      }),
+    ).toBe(false);
+    expect(
+      await changePersonalToken(OWNER, undefined, { ...values, expiry }),
+    ).toBe(true);
     await set("allow");
     await discover("allow", "unchecked", "Token saved");
     try {
-      setSystemTime(new Date(`${values.expiry}T00:00:00Z`));
+      setSystemTime(new Date(`${expiry}T00:00:00Z`));
       await discover("allow", "blocked", "Replace token");
+      expect(await form()).toContain(`Expired ${expiry} (entered by you)`);
       expect(await call()).toMatchObject({
         ok: false,
         error: {
@@ -316,7 +329,14 @@ test("permission gates, credential isolation and rotation during an approved not
     const savedForm = await form();
     expect(savedForm).toContain("Replace token");
     expect(savedForm).toContain("Inbox");
+    expect(savedForm).toContain(`Expires ${expiry} (entered by you)`);
     scan(savedForm);
+    expect(
+      await changePersonalToken(OWNER, await personalVersion(OWNER), values),
+    ).toBe(true);
+    expect(await personalMetadata(OWNER)).toMatchObject({ expiry: null });
+    expect(await form()).toContain("No expiry date saved");
+    await discover("allow", "unchecked", "Token saved");
     for (const other of [
       { ...input, Authorization: "fake" },
       { ...input, headers: { authorization: "fake" } },

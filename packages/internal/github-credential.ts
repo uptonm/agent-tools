@@ -9,10 +9,10 @@ export const githubCredentialSchema = z.object({
 export type GitHubCredential = z.output<typeof githubCredentialSchema>;
 
 export const NEEDS_GITHUB_PAT =
-  "Needs GitHub PAT. In GitHub Settings → Developer settings → Personal access tokens → Tokens (classic), choose Generate new token (classic). Set the token to expire in 30 days or less and select only notifications. Then open Connectors → GitHub → Personal access token → Add token.";
+  "Needs GitHub PAT. In GitHub Settings → Developer settings → Personal access tokens → Tokens (classic), choose Generate new token (classic) and select notifications. Then open Connectors → GitHub → Personal access token → Add token. The expiry date field is optional.";
 
 export const REPLACE_GITHUB_PAT =
-  "Open Connectors → GitHub → Personal access token → Replace token. Use a new classic token with only notifications and an expiry of 30 days or less.";
+  "Open Connectors → GitHub → Personal access token → Replace token. Use a new classic token with the notifications scope. The expiry date field is optional.";
 
 export const githubTokenObservation = z.enum([
   "accepted",
