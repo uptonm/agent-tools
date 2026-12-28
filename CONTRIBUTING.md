@@ -44,6 +44,12 @@ A spec says how something is, and the code does it. When they differ, one of the
 - **Before each go-live,** the implementer checks the affected parts of the spec against the code. Each difference is fixed in the code or in the spec, or it gets an issue.
 - **A spec for something that isn't built says so at the top.** Then nobody takes a plan for what's live.
 
+## Keep the README map current
+
+When you add a package, page or connector bin, or change a workflow, update the affected [README map](README.md#find-your-way-around-the-repo) in the same pull request. Link to repository paths and to the [specs](docs/specs), [decisions](docs/decisions.md) or [roadmap](docs/roadmap.md) for details.
+
+Run `bun run check:docs` for a quick check of the required README maps, their repository links and Markdown anchors, and the root Bun scripts and built-in CLI commands in their examples. CI runs it through `bun run check:code`.
+
 ## Test it without waiting twice
 
 GitHub runs the full suite on the pull request's merge checkout and again on `main` before deployment. Its parallel parts use the test file durations in `tests/timings.json`. Refresh those timings from successful GitHub runs when the parts drift apart. The shared hosted test build belongs to one part of one run. A small task should take under 40 minutes from its start to the merge.
