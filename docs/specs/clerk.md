@@ -1,13 +1,13 @@
 # Clerk
 
-**Agreed December 27, 2026. Not built yet.** No key has been tried. [The notes for builders](../clerk-connector.md) say how it's made.
+**Agreed December 27, 2026. Development went live December 28 in [#175](https://github.com/uptonm/agent-tools/pull/175).** The five Step 1 tools were tested with synthetic data. Production and invitations are still planned. [The notes for builders](../clerk-connector.md) say how it's made.
 
-Clerk signs people in to your sites. With this, agents can see why a sign-in failed and who signed up, clear away test users, and invite somebody.
+Clerk signs people in to your sites. With this, agents can see why a sign-in failed and who signed up, and clear away test users in Development.
 
 **Clerk also signs you in to Agent Tools, and that protects every approval.** So it comes in two steps:
 
 1. **Development,** where only tests sign in.
-2. **Production,** with real people. Only once Agent Tools refuses a sign-in that somebody else made in your name, which is being fixed now, and once [the CLI has identities](cli-identities.md).
+2. **Production,** with real people. This step needs your separate approval, protection against delegated sign-ins and [CLI identities](cli-identities.md).
 
 ## What it takes off you
 
@@ -43,7 +43,7 @@ New Clerk apps, their keys, and how people sign in stay yours.
 
 **Clerk has no small key.** Whoever has one can do anything in its half of Clerk. The one for Development only reaches test users. The one for Production could sign in as you.
 
-- **Our code knows twelve of Clerk's calls and can't send another.** None of them deletes anybody in Production.
+- **The connector allows nine Clerk calls in Development.** Step 2 would add three calls for invitations. None of the twelve allows deleting anybody in Production.
 - **The key stays on the site,** encrypted. No agent and no machine gets it.
 - **It's a key of its own.** Delete it in Clerk at any time, and your sites go on.
 

@@ -1,7 +1,14 @@
-import type { ToolContext } from "@agent-tools/internal";
+import { type ToolContext, ToolError } from "@agent-tools/internal";
+import { z } from "zod";
 import { connect } from "./connect";
-
-import { commentOnIssue, listComments } from "./operations/comments";
+import {
+  commentOnIssue,
+  createComment,
+  findThread,
+  listComments,
+  readComment,
+  updateComment,
+} from "./operations/comments";
 import {
   findPlanIssue,
   listOpenProjects,
@@ -109,3 +116,41 @@ export async function saveResearchFindings(
 
 export const pickupIssue = async (context: ToolContext, id: string) =>
   findPlanIssue(await clientOf(context), id);
+
+const commentIssue = z.object({
+  issue: z.object({ id: z.string(), identifier: z.string() }).nullable(),
+});
+
+export async function taskCommentIssue(context: ToolContext, id: string) {
+  const { issue } = await (await clientOf(context)).query(
+    `query TaskCommentIssue($id: String!) { issue(id: $id) { id identifier } }`,
+    { id },
+    commentIssue,
+  );
+  if (!issue) throw new ToolError("not_found", "There is no such task.");
+  return issue;
+}
+
+export const listTaskComments = async (
+  context: ToolContext,
+  input: Parameters<typeof listComments>[1],
+) => listComments(await clientOf(context), input);
+
+export const taskCommentThread = async (
+  context: ToolContext,
+  input: Parameters<typeof findThread>[1],
+) => findThread(await clientOf(context), input);
+
+export const createTaskComment = async (
+  context: ToolContext,
+  input: Parameters<typeof createComment>[1],
+) => createComment(await clientOf(context), input);
+
+export const readTaskComment = async (context: ToolContext, id: string) =>
+  readComment(await clientOf(context), id);
+
+export const updateTaskComment = async (
+  context: ToolContext,
+  id: string,
+  body: string,
+) => updateComment(await clientOf(context), id, body);
