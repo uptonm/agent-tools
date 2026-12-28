@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { github } from "@agent-tools/github";
+import { GITHUB_PAT_SCOPES } from "@agent-tools/internal";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
@@ -95,7 +96,7 @@ test("personal token versions isolate App settings and invalidate only personal-
       name: "Agent Tools dual auth",
       length: "40",
       expiry: new Date(fake.personal.expiry).toISOString(),
-      scopes: fake.personal.scopes,
+      scopes: GITHUB_PAT_SCOPES,
     });
     expect(await readNotificationsToken(OWNER, first)).toBe(values.token);
     expect(await readNotificationsToken("another", first)).toBeUndefined();
