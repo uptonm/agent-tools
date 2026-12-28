@@ -144,6 +144,10 @@ async function session(
       timeout: 15000,
     });
     await page.locator("[data-page-loading]").waitFor({ state: "hidden" });
+    await page.getByText("Loading…", { exact: true }).waitFor({
+      state: "hidden",
+      timeout: 25000,
+    });
     if (path === "/home-connection") {
       await page
         .locator(".ls-pagehead")
