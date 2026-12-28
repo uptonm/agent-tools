@@ -6,6 +6,16 @@
     "packages/api-tools",
     "toolboxes"
   ],
+  "activity": [
+    "calls/run-tool",
+    "db/activity",
+    "db/approval-answers",
+    "db/schema/activity",
+    "../../packages/github/refs",
+    "server/time",
+    "services/words",
+    "toolboxes"
+  ],
   "agent-tools": [
     "access/requested",
     "calls/run-tool",
@@ -240,6 +250,7 @@
   ],
   "texts": ["notify/quoted", "server"],
   "toolboxes": [
+    "activity/tools",
     "agent-tools/catalog",
     "agent-tools/profile",
     "agent-tools/request",
@@ -252,7 +263,14 @@
     "queue/comments",
     "queue/tool-names",
     "queue/tools",
-    "repo-texts/tools"
+    "repo-texts/tools",
+    "usage/tools"
+  ],
+  "usage": [
+    "connect/saved",
+    "design/worker-provider",
+    "home-box/call",
+    "packages/t3-code"
   ],
   "workers": [
     "calls/tool-context",

@@ -1,11 +1,15 @@
 import { Icon } from "@agent-tools/design-kit";
 import type { CSSProperties } from "react";
 import { ProviderMark, providerOf } from "../../../design/worker-provider";
-import type { Limits, Plan, PlanWindow } from "./limits";
+import {
+  type Limits,
+  type Plan,
+  type PlanWindow,
+  planIsStale,
+} from "../../../usage/limits";
 import styles from "./page.module.css";
 
 const MINUTE = 60_000;
-const STALE_AFTER = 30 * MINUTE;
 const NEAR_LIMIT = 15;
 const easternTime = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York",
@@ -90,13 +94,6 @@ function PlanWindowRow({
   );
 }
 
-function isStale(plan: Plan, now: number) {
-  return (
-    now - Date.parse(plan.checkedAt) >= STALE_AFTER ||
-    plan.windows.some(({ resetsAt }) => resetsAt && Date.parse(resetsAt) <= now)
-  );
-}
-
 function CheckedAt({ at }: { at: string }) {
   return (
     <time dateTime={at} className={styles.checked}>
@@ -122,7 +119,7 @@ function PlanRow({
   const left = Math.min(
     ...windows.map(({ remainingPercent }) => remainingPercent),
   );
-  const stale = isStale(plan, now);
+  const stale = planIsStale(plan, now);
   const reset =
     provider.id === "claude" || provider.id === "codex"
       ? "banked reset"
@@ -228,7 +225,7 @@ export function planSummary(result: Limits, now: number) {
   const near = result.plans.filter((plan) =>
     plan.windows.some((window) => window.remainingPercent <= NEAR_LIMIT),
   ).length;
-  const stale = result.plans.some((plan) => isStale(plan, now));
+  const stale = result.plans.some((plan) => planIsStale(plan, now));
   const notes = [near && `${near} near limit`, stale && "Stale"].filter(
     Boolean,
   );

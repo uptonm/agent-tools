@@ -3,8 +3,7 @@ import {
   ProviderMark,
   providers,
 } from "../../../design/worker-provider";
-import styles from "./page.module.css";
-import { type UsageSelection, usageHref } from "./selection";
+import { type UsageSelection, usageHref } from "../../../usage/selection";
 import {
   dollars,
   processed,
@@ -13,7 +12,8 @@ import {
   share,
   sum,
   tokens,
-} from "./totals";
+} from "../../../usage/totals";
+import styles from "./page.module.css";
 
 export function Providers({
   snapshot,

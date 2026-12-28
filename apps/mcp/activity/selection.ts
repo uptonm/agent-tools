@@ -1,4 +1,4 @@
-import type { Via } from "../../../db/schema/activity";
+import type { Via } from "../db/schema/activity";
 
 export const views = [
   { id: "all", label: "All" },
@@ -7,6 +7,22 @@ export const views = [
   { id: "failed", label: "Failures" },
   { id: "open", label: "Open" },
 ] as const;
+
+export const verdict = {
+  running: "Running",
+  open: "No end yet",
+  waiting: "Needs approval",
+  approved: "Approved",
+  requested: "Approval requested",
+  denied: "Denied",
+  expired: "Expired",
+  cancelled: "Cancelled",
+  failed: "Failed",
+  preview: "Previewed",
+  done: "Succeeded",
+} as const;
+
+export type Outcome = keyof typeof verdict;
 
 export type View = (typeof views)[number]["id"];
 

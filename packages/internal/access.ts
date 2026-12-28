@@ -20,6 +20,7 @@ export const columnOf = ({ effect }: Pick<Tool, "effect">): Column =>
  * keeps their permissions in its `toolboxes.ts`, including those that run in the CLI.
  */
 export type OwnPart =
+  | "activity"
   | "approvals"
   | "artifacts"
   | "graphite"
@@ -29,7 +30,8 @@ export type OwnPart =
   | "self"
   | "specs"
   | "tasks"
-  | "tts";
+  | "tts"
+  | "usage";
 
 /**
  * An agent's columns are saved under it. A new one is off for every agent

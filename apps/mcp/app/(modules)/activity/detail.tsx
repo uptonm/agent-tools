@@ -1,6 +1,17 @@
 import { Button, Card, TextLink } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import { REQUEST_ACCESS } from "../../../access/requested";
+import {
+  type Entry,
+  isAnswered,
+  pullRequestOf,
+  recordedInputs,
+} from "../../../activity/ledger";
+import {
+  activityHref,
+  type Chosen,
+  verdict,
+} from "../../../activity/selection";
 import { NO_END } from "../../../db/activity";
 import { HOURS_TO_DECIDE } from "../../../db/approvals";
 import { durationOf, lengthOf } from "../../../server/time";
@@ -20,14 +31,6 @@ import {
   VIA,
 } from "./call-row";
 import styles from "./detail.module.css";
-import {
-  type Entry,
-  isAnswered,
-  pullRequestOf,
-  recordedInputs,
-  verdict,
-} from "./ledger";
-import { activityHref, type Chosen } from "./selection";
 
 function detailTitle({ call, found, answered }: Entry) {
   if (answered) return "Answered for you";

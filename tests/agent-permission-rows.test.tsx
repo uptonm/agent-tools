@@ -467,6 +467,8 @@ test("internal permissions follow the sidebar labels, icons and order while reta
   const destinations = [...MODULES, NOTIFICATIONS].filter(({ path }) =>
     [
       "/approvals",
+      "/activity",
+      "/usage",
       "/tasks",
       "/specs",
       "/agents",
@@ -476,6 +478,8 @@ test("internal permissions follow the sidebar labels, icons and order while reta
   );
   expect(own.map(({ service }) => service)).toEqual([
     "approvals",
+    "activity",
+    "usage",
     "tasks",
     "specs",
     "self",
