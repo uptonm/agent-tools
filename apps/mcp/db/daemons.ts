@@ -7,6 +7,8 @@ import {
 import { and, eq, isNull } from "drizzle-orm";
 import { serveCodeId } from "../server/settings";
 import { db } from "./client";
+import { protectTunnel, readTunnel, type Tunnel } from "./daemon-tunnel";
+import { homeBoxTokensFor } from "./home-box";
 import { daemons } from "./schema/daemons";
 import { homeBoxes } from "./schema/home-box";
 import { machines } from "./schema/machines";
@@ -19,15 +21,14 @@ export async function enroll(
   userId: string,
   id: string,
   allowed: Capability[],
+  peer?: { environment: string; tunnel: Tunnel },
 ) {
   return db().transaction(async (tx) => {
     const [machine] = await tx
       .select({ id: machines.id })
       .from(machines)
-      .innerJoin(homeBoxes, eq(homeBoxes.machineId, machines.id))
       .where(
         and(
-          eq(homeBoxes.userId, userId),
           eq(machines.userId, userId),
           eq(machines.id, id),
           eq(machines.isHomeConnection, true),
@@ -36,12 +37,38 @@ export async function enroll(
       )
       .for("update");
     if (!machine) return false;
+    const [home] = await tx
+      .select({ id: homeBoxes.machineId })
+      .from(homeBoxes)
+      .where(eq(homeBoxes.userId, userId))
+      .for("update");
+    if (peer ? home?.id === id : home?.id !== id) return false;
+    const transport = peer
+      ? {
+          environment: peer.environment,
+          encryptedTunnel: protectTunnel(userId, id, peer.tunnel),
+        }
+      : { environment: null, encryptedTunnel: null };
+    if (peer) {
+      const [existing] = await tx
+        .select({ id: daemons.id })
+        .from(daemons)
+        .where(
+          and(
+            eq(daemons.userId, userId),
+            eq(daemons.environment, peer.environment),
+            eq(daemons.legacy, false),
+            isNull(daemons.revoked),
+          ),
+        );
+      if (existing) return false;
+    }
     const saved = await tx
       .insert(daemons)
-      .values({ id, userId, allowed })
+      .values({ id, userId, allowed, ...transport })
       .onConflictDoUpdate({
         target: daemons.id,
-        set: { legacy: false, allowed, report: null, seen: null },
+        set: { legacy: false, allowed, report: null, seen: null, ...transport },
         setWhere: and(
           binding(userId, id),
           eq(daemons.legacy, true),
@@ -110,7 +137,12 @@ export async function registry(userId: string) {
     const online =
       !revoked && !!daemon.seen && Date.now() - daemon.seen.getTime() < 180_000;
     return {
-      ...daemon,
+      id: daemon.id,
+      allowed: daemon.allowed,
+      report: daemon.report,
+      seen: daemon.seen,
+      environment: daemon.environment,
+      legacy: daemon.legacy,
       revoked,
       online,
       updateAvailable:
@@ -124,13 +156,9 @@ export async function registry(userId: string) {
 export async function declare(userId: string, id: string, report: Heartbeat) {
   return db().transaction(async (tx) => {
     const [row] = await tx
-      .select({ allowed: daemons.allowed })
+      .select({ allowed: daemons.allowed, tunnel: daemons.encryptedTunnel })
       .from(daemons)
       .innerJoin(machines, eq(machines.id, daemons.id))
-      .innerJoin(
-        homeBoxes,
-        and(eq(homeBoxes.machineId, daemons.id), eq(homeBoxes.userId, userId)),
-      )
       .where(
         and(
           binding(userId, id),
@@ -144,12 +172,30 @@ export async function declare(userId: string, id: string, report: Heartbeat) {
       .for("update");
     if (!row || report.capabilities.some((c) => !row.allowed.includes(c)))
       return false;
+    const tokens = row.tunnel
+      ? { token: readTunnel(userId, id, row.tunnel).token, tunnelToken: null }
+      : await homeBoxTokensFor(userId, id, tx);
+    if (!tokens) return false;
     await tx
       .update(daemons)
       .set({ report, seen: new Date() })
       .where(binding(userId, id));
-    return true;
+    return tokens;
   });
+}
+
+export async function peerTunnel(userId: string, id: string) {
+  const [row] = await db()
+    .select({ tunnel: daemons.encryptedTunnel })
+    .from(daemons)
+    .where(
+      and(
+        binding(userId, id),
+        eq(daemons.legacy, false),
+        isNull(daemons.revoked),
+      ),
+    );
+  return row?.tunnel ? readTunnel(userId, id, row.tunnel) : undefined;
 }
 
 export async function permits(userId: string, id: string, ask: HomeBoxAsk) {

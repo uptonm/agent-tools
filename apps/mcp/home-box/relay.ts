@@ -1,6 +1,6 @@
 import { seal, ToolError, unseal } from "@agent-tools/internal";
 import { z } from "zod";
-import { registry } from "../db/daemons";
+import { peerTunnel, registry } from "../db/daemons";
 import { settings } from "../server/settings";
 import { askHomeBox, openHomeBox } from "./request";
 
@@ -11,8 +11,17 @@ export const relayFor =
   (userId: string) =>
   async (tool: string, input: Readonly<Record<string, unknown>>) => {
     const enrolled = await registry(userId);
-    if (!enrolled.some((d) => !d.legacy)) return undefined;
-    const box = await openHomeBox(userId);
+    const routes = enrolled.filter((d) => !d.legacy);
+    const peers = routes.filter(
+      (d) => d.environment !== null && d.environment === input.environmentId,
+    );
+    const peer = peers.find((d) => !d.revoked) ?? peers[0];
+    if (!peer && !routes.some((d) => d.environment === null)) return undefined;
+    const box = peer
+      ? await peerTunnel(userId, peer.id)
+      : await openHomeBox(userId);
+    if (!box)
+      throw new ToolError("unauthorized", "This daemon is unavailable.");
     const label = JSON.stringify(["daemon relay", userId, tool]);
     const key = settings().KEY_ENCRYPTION_KEY;
     const payload = seal(key, label, JSON.stringify(input));

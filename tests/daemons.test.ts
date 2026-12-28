@@ -1,8 +1,13 @@
-import { expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { needs, sealRequest } from "@agent-tools/internal";
+import {
+  needs,
+  openRequest,
+  sealReply,
+  sealRequest,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import { loginFileIn } from "../apps/cli/saved-login";
 import { hashOf } from "../apps/mcp/db/hash";
@@ -13,8 +18,19 @@ import { OWNER } from "./fake-clerk";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import { freePort } from "./postgres";
 
+let stack: Awaited<ReturnType<typeof startInProcess>>;
+beforeAll(async () => {
+  stack = await startInProcess();
+}, 30000);
+beforeEach(async () => {
+  await stack.database.query("truncate machines cascade");
+});
+afterAll(async () => {
+  await stack.stop();
+});
+
 test("a scoped daemon carries queue and home requests only within its live enrollment", async () => {
-  const { database, stop } = await startInProcess();
+  const { database } = stack;
   const { POST: manage } = await import("../apps/mcp/app/api/daemons/route");
   const { POST: beat } = await import(
     "../apps/mcp/app/api/daemons/heartbeat/route"
@@ -225,7 +241,103 @@ test("a scoped daemon carries queue and home requests only within its live enrol
     await daemon?.stop();
     await assistant.stop();
     await app.stop(true);
-    await stop();
     await rm(home, { recursive: true, force: true });
+  }
+}, 30000);
+
+test("a linked worker gets its own tunnel and cannot replace a call or take the home service", async () => {
+  const { database } = stack;
+  const { POST: manage } = await import("../apps/mcp/app/api/daemons/route");
+  const { POST: beat } = await import(
+    "../apps/mcp/app/api/daemons/heartbeat/route"
+  );
+  const { relayFor } = await import("../apps/mcp/home-box/relay");
+  const owner = "atm_owner";
+  const token = "atm_peer";
+  const request = (key: string, body: unknown) =>
+    new Request("https://tools.example.com", {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}` },
+      body: JSON.stringify(body),
+    });
+  let tunnelToken = "";
+  let tamper = false;
+  const mock = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async (url: string | URL | Request, init?: RequestInit) => {
+        expect(new URL(String(url)).origin).toBe("https://peer.example.com");
+        if (!new Headers(init?.headers).has("cf-access-client-id"))
+          return Response.redirect("https://team.cloudflareaccess.com/login");
+        const opened = openRequest(tunnelToken, String(init?.body));
+        if (opened?.ask.kind !== "relay")
+          return Response.json({ refused: "token" }, { status: 401 });
+        expect(opened.ask.payload).not.toContain("private prompt");
+        const output = {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: tamper ? "t3_thread_launch" : opened.ask.tool,
+            arguments: opened.ask.payload,
+          },
+        };
+        return new Response(
+          sealReply(tunnelToken, opened.id, {
+            code: "test",
+            known: true,
+            result: { ok: true, output },
+          }),
+        );
+      },
+      { preconnect: fetch.preconnect },
+    ),
+  );
+  try {
+    const { rows } = await database.query(
+      "insert into machines(user_id,name,system,token_hash,is_home_connection) values ($1,'test','linux',$2,true),($1,'owner','linux',$3,false) returning id,is_home_connection",
+      [OWNER, hashOf(token), hashOf(owner)],
+    );
+    const id = rows.find((r) => r.is_home_connection).id;
+    const peer = {
+      environment: "linked",
+      tunnel: {
+        address: "https://peer.example.com",
+        accessId: "test",
+        accessSecret: "synthetic-secret",
+      },
+    };
+    const enroll = { action: "enroll", id, peer, allowed: ["queue-worker"] };
+    expect((await manage(request(owner, enroll))).status).toBe(204);
+    const report = { code: "test", release: 1, capabilities: ["queue-worker"] };
+    expect(
+      (
+        await beat(
+          request(token, { ...report, capabilities: ["home-services"] }),
+        )
+      ).status,
+    ).toBe(403);
+    tunnelToken = (await (await beat(request(token, report))).json()).token;
+    expect(tunnelToken).toBeTruthy();
+    const listed = await (
+      await manage(request(owner, { action: "list" }))
+    ).text();
+    expect(listed).not.toContain("synthetic-secret");
+    expect(listed).not.toContain(tunnelToken);
+    expect(listed).not.toContain("encryptedTunnel");
+    const relay = relayFor(OWNER);
+    const args = { environmentId: "linked", text: "private prompt" };
+    expect(await relay("t3_thread_send", args)).toMatchObject({
+      params: { arguments: args },
+    });
+    expect(await relay("t3_thread_send", {})).toBeUndefined();
+    tamper = true;
+    await expect(relay("t3_thread_send", args)).rejects.toThrow();
+    expect(
+      (await manage(request(owner, { action: "revoke", id }))).status,
+    ).toBe(204);
+    await expect(relay("t3_thread_send", args)).rejects.toThrow();
+    expect((await beat(request(token, report))).status).toBe(401);
+  } finally {
+    mock.mockRestore();
   }
 }, 30000);

@@ -1,5 +1,5 @@
 {
-  "id": "9c0c0fb9-8b41-4c25-864e-bf216914a1fb",
+  "id": "706d8518-d92d-4cec-86ae-e4618038911b",
   "prevId": "45a36972-039a-4e2b-acb9-24d2850fc2e0",
   "version": "7",
   "dialect": "postgresql",
@@ -1324,6 +1324,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "environment": {
+          "name": "environment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encrypted_tunnel": {
+          "name": "encrypted_tunnel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "legacy": {
           "name": "legacy",
           "type": "boolean",
@@ -1344,7 +1356,30 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "daemon_environment": {
+          "name": "daemon_environment",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "environment",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"daemons\".\"legacy\"=false and \"daemons\".\"revoked\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "daemons_id_machines_id_fk": {
           "name": "daemons_id_machines_id_fk",

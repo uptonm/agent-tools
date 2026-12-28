@@ -160,8 +160,9 @@ export async function markHomeBoxSeen(userId: string): Promise<void> {
 export async function homeBoxTokensFor(
   userId: string,
   machineId: string,
+  database: Pick<ReturnType<typeof db>, "select"> = db(),
 ): Promise<{ token: string; tunnelToken: string | null } | undefined> {
-  const [row] = await db()
+  const [row] = await database
     .select({
       token: homeBoxes.encryptedToken,
       tunnelToken: homeBoxes.encryptedTunnelToken,
