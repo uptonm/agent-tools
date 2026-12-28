@@ -426,7 +426,7 @@ export async function startSample(repo: string) {
       pendingUsageSources = sources;
     },
     pushSpec(path: string, words: string) {
-      const target = stack.github.repos.find("uptonm/agent-tools");
+      const target = stack.github.repos.find("example/basement");
       if (!target)
         throw new Error("The sample specs repo has not been set up.");
       target.push({ [path]: words }, { at: new Date(Date.now()) });

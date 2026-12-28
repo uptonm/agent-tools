@@ -55,9 +55,8 @@ try {
     await ready;
     return page;
   }
-  if (suite !== "foundation")
-    await checkPages(sample, session, suite === "gestures");
-  if (suite !== "pages" && suite !== "gestures") {
+  if (suite !== "foundation") await checkPages(sample, session, suite);
+  if (suite !== "pages" && suite !== "gestures" && suite !== "github") {
     const phone = await session(390, "/approvals");
     const tasks = await session(1440, "/tasks?view=now");
     const editing = await session(1440, "/tasks");

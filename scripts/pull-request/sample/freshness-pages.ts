@@ -10,7 +10,7 @@ const DESKTOP = 1440;
 export async function checkPages(
   sample: Sample,
   session: Session,
-  gesturesOnly = false,
+  suite = "pages",
 ) {
   async function measure(
     widths: number[],
@@ -97,7 +97,7 @@ export async function checkPages(
   }
 
   const widths = [PHONE, DESKTOP];
-  if (!gesturesOnly) {
+  if (suite !== "gestures" && suite !== "github") {
     const { database } = sample;
     await database.query("update agents set paused_at = null where id = $1", [
       CODER,
@@ -226,25 +226,6 @@ export async function checkPages(
     await verify(() =>
       measure(
         widths,
-        ["/specs?view=changes"],
-        "GitHub source",
-        () =>
-          sample.pushSpec(
-            "docs/specs/live-check.md",
-            "# Synthetic GitHub change\n",
-          ),
-        (page) =>
-          page
-            .getByText(/Synthetic GitHub change|live-check/i)
-            .filter({ visible: true })
-            .first()
-            .waitFor({ timeout: 30000 }),
-        30000,
-      ),
-    );
-    await verify(() =>
-      measure(
-        widths,
         ["/usage"],
         "Usage socket",
         () => sample.usagePending(2),
@@ -293,6 +274,44 @@ export async function checkPages(
       ),
     );
     sample.homeOnline(true);
+  }
+
+  if (suite !== "gestures") {
+    await verify(async () => {
+      try {
+        await measure(
+          widths,
+          ["/specs?view=changes"],
+          "GitHub source",
+          () =>
+            sample.pushSpec(
+              "docs/specs/live-check.md",
+              "# Synthetic GitHub change\n",
+            ),
+          (page) =>
+            page
+              .getByText(/Synthetic GitHub change|live-check/i)
+              .filter({ visible: true })
+              .first()
+              .waitFor({ timeout: 30000 }),
+          30000,
+        );
+      } catch (error) {
+        const { rows } = await sample.database.query(
+          `select problem, skipped_at, read_at, pushed_at,
+            exists(select 1 from repo_texts where path = 'docs/specs/live-check.md') as copied,
+            (select max(looked_at) from repo_looks) as last_attempt
+          from repo_folders where name = 'example/basement'`,
+        );
+        console.error("Synthetic GitHub copy", rows);
+        throw error;
+      }
+    });
+  }
+
+  if (suite === "github") {
+    if (failures.length) throw new Error("GitHub freshness check failed");
+    return;
   }
 
   for (const width of widths) {
