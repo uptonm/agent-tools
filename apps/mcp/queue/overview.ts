@@ -301,6 +301,7 @@ export interface RunLine {
     | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
   readonly machine?: string;
+  readonly afterCheckpoint?: "requeue" | "dequeue";
   readonly isReader: boolean;
   readonly model: string;
   readonly agent?: AgentIdentity;
@@ -435,7 +436,10 @@ export async function overview(userId: string) {
         issueId,
         task,
         state,
-        machine: destinationOf(run, "") || undefined,
+        machine: run.workerRun?.includes("/")
+          ? destinationOf(run, "")
+          : (run.startEnvironment ?? undefined),
+        ...(run.afterCheckpoint && { afterCheckpoint: run.afterCheckpoint }),
         isReader: run.reads !== null,
         model,
         ...(agent && { agent }),

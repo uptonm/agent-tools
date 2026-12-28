@@ -84,8 +84,9 @@ export const queueSettings = pgTable("queue_settings", {
     .default({}),
   pools: json("pools").$type<ModelPools>(),
   projects: json("projects").$type<readonly Picked[]>().notNull(),
-  /** Stable Linear IDs, first to last. Reservations and retries retain their slots. */
+  /** Open issues explicitly removed from dispatch, even across Linear refreshes. */
   dequeued: jsonb("dequeued").$type<readonly string[]>(),
+  /** Stable Linear IDs, first to last. Reservations and retries retain their slots. */
   dispatchOrder: jsonb("dispatch_order").$type<readonly string[]>(),
   /** Why the last scheduler pass skipped each waiting issue. */
   skipped: jsonb("skipped").$type<Record<string, string>>(),

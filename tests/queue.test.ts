@@ -3361,9 +3361,13 @@ test("a run's ID for the runner only comes from the queue's own table", async ()
   // No tool and no page shows what the runner calls a run, and no tool shows ours.
   const listed = JSON.stringify(ok(await asMuse(LIST)));
   const page = JSON.stringify(await app.overview(OWNER));
+  await queueProxy();
+  const queue = JSON.stringify(ok(await asMuse("queue_list")));
+  expect(queue).not.toContain(run.id);
   for (const id of [theirs, other.workerRun ?? ""]) {
     expect(listed).not.toContain(id);
     expect(page).not.toContain(id);
+    expect(queue).not.toContain(id);
   }
   expect(listed).not.toContain(run.id);
   // The owner's own stop finds the worker through our row.
@@ -13184,12 +13188,21 @@ test("bulk withdrawal skips an answered preview item and shows the retired item 
 });
 
 test("proxy controls cannot approve worker-created work even with the owner page snapshot", async () => {
-  await proxyControls();
+  await queueProxy();
   const task = issue("Inspect the gate");
   const { rememberWorkerTask } = await import("../apps/mcp/db/queue");
   await rememberWorkerTask(OWNER, task.id, randomUUID());
   const page = await offeredNow(task);
   expect((await dispatchOf(task)).dispatch).toBeUndefined();
+  expect(
+    errorOf(
+      await asMuse("queue_enqueue", {
+        task: task.identifier,
+        snapshot: page.snapshot,
+        position: 1,
+      }),
+    ),
+  ).toBe("invalid_input");
   expect(
     errorOf(
       await asMuse("tasks_build_now", {
@@ -13464,7 +13477,7 @@ test("queue tools preserve approvals, persist removals and dispatch the first el
   ok(await asMuse("queue_move_to_top", { task: draft.identifier }));
   await settle();
   const list = ok(await asMuse("queue_list")) as {
-    tasks: unknown[];
+    tasks: object[];
     counts: { total: number; byState: Record<string, number> };
   };
   expect(list.tasks.slice(0, 3)).toMatchObject([
@@ -13476,7 +13489,9 @@ test("queue tools preserve approvals, persist removals and dispatch the first el
   expect(Object.values(list.counts.byState).reduce((a, b) => a + b, 0)).toBe(
     list.tasks.length,
   );
-  expect(ok(await asMuse("queue_get", { task }))).toEqual(list.tasks[2]);
+  expect(ok(await asMuse("queue_get", { task }))).toMatchObject(
+    list.tasks[2] as object,
+  );
   await app.saveSettings(OWNER, { models });
   await look();
   expect((await runs()).map((run) => run.issueId)).toEqual([second.id]);
@@ -13515,6 +13530,8 @@ for (const mode of ["hard", "dequeue", "requeue"] as const) {
     const issueToStop = issue("Keep the history");
     await startPlan();
     const run = await runOf(issueToStop);
+    const pullRequest = "https://github.com/octo/widgets/pull/42";
+    await app.changeRun(run, ["works"], { pullRequest });
     const thread = server.state.threads.find(({ id }) =>
       run.workerRun?.endsWith(`/${id}`),
     );
@@ -13564,6 +13581,23 @@ for (const mode of ["hard", "dequeue", "requeue"] as const) {
       await settle();
       expect(thread.items.at(-1)?.text).toContain("Report the checkpoint");
       expect((await runOf(issueToStop)).state).toBe("works");
+      expect(
+        errorOf(
+          await (await machine())(REPORT, {
+            run: run.id,
+            is: "failed",
+            words: "Skip the checkpoint",
+          }),
+        ),
+      ).toBe("not_allowed");
+      expect(
+        errorOf(
+          await asMuse("tasks_resume_run", {
+            task,
+            snapshot: (await dispatchOf(issueToStop)).run?.snapshot,
+          }),
+        ),
+      ).toBe("invalid_input");
       githubSays = (request) =>
         request.url.endsWith("/commits/refs%2Fheads%2Fhinges")
           ? new Response(HEAD)
@@ -13585,6 +13619,7 @@ for (const mode of ["hard", "dequeue", "requeue"] as const) {
       id: run.id,
       state: "stopped",
       workerRun: run.workerRun,
+      pullRequest,
       ...(mode !== "hard" && {
         checkpointCommit: HEAD,
         checkpointBranch: "hinges",

@@ -17,6 +17,28 @@ export async function readQueue(userId: string) {
   const view = await overview(userId);
   const { plans, runs } = view;
   const settings = queueSettingsView(view);
+  const workers = runs.map(
+    ({
+      task,
+      state,
+      machine,
+      afterCheckpoint,
+      isReader,
+      model,
+      since,
+      isQuiet,
+    }) => ({
+      task,
+      state,
+      machine,
+      afterCheckpoint,
+      isReader,
+      model,
+      since: since.toISOString(),
+      isQuiet: isQuiet ?? false,
+    }),
+  );
+  const byTask = Object.groupBy(workers, (worker) => worker.task);
   // Only identifiers and queue state. Reading Queue never grants task text.
   const tasks = plans
     ?.flatMap((plan) =>
@@ -25,15 +47,7 @@ export async function readQueue(userId: string) {
         position: row.queueOrder + 1,
         approved: row.isApproved,
         after: row.after,
-        runs: runs
-          .filter((run) => run.issueId === row.issueId)
-          .map(({ state, machine, model, isReader, since }) => ({
-            state,
-            machine,
-            model,
-            isReader,
-            since: since.toISOString(),
-          })),
+        runs: byTask[row.task] ?? [],
         is:
           row.is !== "in line"
             ? row.is
@@ -89,17 +103,7 @@ export async function readQueue(userId: string) {
         cordoned: machine.cordoned,
         draining: machine.draining,
       })),
-      runs: runs.map(
-        ({ task, state, machine, isReader, model, since, isQuiet }) => ({
-          task,
-          state,
-          machine,
-          isReader,
-          model,
-          since: since.toISOString(),
-          isQuiet: isQuiet ?? false,
-        }),
-      ),
+      runs: workers,
     },
   };
 }
