@@ -14,6 +14,7 @@ if (
   repo === "settling" ||
   repo === "refresh" ||
   repo === "refresh-interactions" ||
+  repo === "pull-wrapper" ||
   repo === "safe-area" ||
   repo === "home-connection-width"
 ) {
@@ -22,6 +23,7 @@ if (
   await checkOut(await git("rev-parse", "HEAD"), folder);
   await skipTypes(folder);
   const log = join(work, "log");
+  if (repo === "pull-wrapper") console.log(`Screenshots: ${work}`);
   const code = await runHeavy(
     ["bun", import.meta.path, folder, findBrowser(), ...(repo ? [repo] : [])],
     { work, queue: findQueue(work), log },
@@ -37,11 +39,23 @@ const sample = await startSample(repo, {
   olderHomeCli: suite === "home-connection-width",
 });
 const browser = await launchBrowser(executable);
-if (suite === "settling" || suite === "home-connection-width") {
+if (
+  suite === "settling" ||
+  suite === "home-connection-width" ||
+  suite === "pull-wrapper"
+) {
   try {
     await sample.states["home only"]();
     await sample.states["in use"]();
-    if (suite === "settling") {
+    if (suite === "pull-wrapper") {
+      const { capturePullRefresh, checkRefreshInteractions } = await import(
+        "./refresh-pages"
+      );
+      await capturePullRefresh(sample, browser, process.cwd());
+      await checkRefreshInteractions(sample, browser);
+      const { checkSettling } = await import("./freshness-settling");
+      await checkSettling(sample, browser);
+    } else if (suite === "settling") {
       const { checkSettling } = await import("./freshness-settling");
       await checkSettling(sample, browser);
     } else {
