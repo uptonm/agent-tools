@@ -184,11 +184,14 @@
 
 .node,
 .device {
-  display: flex;
   align-items: center;
   min-width: 0;
-  gap: var(--space-8);
   padding: var(--space-4) var(--space-8);
+}
+
+.node {
+  display: flex;
+  gap: var(--space-8);
 }
 
 .node > div {
@@ -233,6 +236,8 @@
 .branches {
   position: relative;
   display: grid;
+  grid-template-columns: var(--space-32) minmax(0, 1fr) fit-content(40%);
+  column-gap: var(--space-8);
   padding-inline-start: var(--space-24);
 }
 
@@ -252,6 +257,9 @@
 
 .device {
   position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   white-space: normal;
   text-decoration: none;
 }
@@ -285,16 +293,12 @@
   border: 0;
 }
 
-.device > :where(span:last-child) {
-  margin-inline-start: auto;
-  text-align: end;
-}
-
 .device > .noAnswer:last-child {
   color: var(--warning);
 }
 
 .emptyDevices {
+  grid-column: 1 / -1;
   margin: 0;
   padding: var(--space-8);
 }
@@ -501,6 +505,7 @@
   .branches {
     grid-column: 1 / -1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0;
     padding: var(--space-8) 0 0;
   }
 
@@ -518,12 +523,12 @@
   }
 
   .device {
-    display: grid;
-    grid-template-columns: auto minmax(0, max-content);
-    grid-template-rows: auto auto;
-    justify-content: center;
+    grid-column: auto;
+    grid-row: span 2;
+    grid-template-columns: var(--space-24) minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    align-items: start;
     column-gap: var(--space-8);
-    row-gap: 0;
     min-height: var(--touch);
   }
 
@@ -545,16 +550,12 @@
 
   .device:only-child {
     grid-column: 1 / -1;
+    justify-self: center;
   }
 
   .device > span:first-child {
-    grid-row: span 2;
-  }
-
-  .device > :where(span:last-child) {
-    grid-column: 2;
-    margin: 0;
-    text-align: start;
+    grid-row: 1 / -1;
+    align-self: center;
   }
 
   .device + .device {
@@ -579,10 +580,6 @@
 
   .device:nth-child(n + 3)::before {
     display: none;
-  }
-
-  .emptyDevices {
-    grid-column: 1 / -1;
   }
 
   .groups :global(.ls-lrow .trail) {
