@@ -1,4 +1,5 @@
 import { ago } from "../../../server/time";
+import { SnapshotAge } from "../snapshot-age";
 import styles from "./fleet.module.css";
 import { HISTORY_MINUTES, type Reading } from "./resource-readings";
 
@@ -21,8 +22,9 @@ export function Resources({
   const latest = readings?.at(-1);
   if (!latest || !readings)
     return <p className={styles.meta}>Resource readings unavailable</p>;
-  const updated = latest.timestamp
-    ? ago(new Date(latest.timestamp))
+  const sampledAt = Date.parse(latest.timestamp ?? "");
+  const updated = Number.isFinite(sampledAt)
+    ? ago(new Date(sampledAt))
     : undefined;
   const now = Date.now();
   const duration = HISTORY_MINUTES * 60_000;
@@ -117,9 +119,18 @@ export function Resources({
             </div>
           );
         })}
-        {updated && (
-          <span className={styles.sampleTime}>Sampled {updated}</span>
-        )}
+        <span className={styles.sampleTime}>
+          {updated ? (
+            <>
+              <SnapshotAge remaining={sampledAt + 25_000 - now}>
+                Stale sample ·{" "}
+              </SnapshotAge>
+              Sampled {updated}
+            </>
+          ) : (
+            "Sample time unavailable"
+          )}
+        </span>
       </div>
       {showHistory && (
         <div className={styles.historyAxis}>

@@ -16,6 +16,7 @@ import { PageHeader } from "../../../../../design/page-header";
 import { systemName } from "../../../../../server/system-name";
 import { dayOf } from "../../../../../server/time";
 import { Name } from "../../../../untrusted";
+import { livePage } from "../../../live-page";
 import { PRESET_CHANGED, showPresets } from "../../api-preset";
 import { LetIn } from "../../let-in";
 import { itemsOf } from "../../permissions";
@@ -50,7 +51,7 @@ const minutes = (count: number) =>
  * machine. It opens by the request's ID, which only a code gives that they
  * typed or opened themselves. Until Allow, nothing is saved about the agent.
  */
-export default async function AddAgent({
+async function AddAgent({
   params,
   searchParams,
 }: {
@@ -249,3 +250,5 @@ function Outcome({ request, there }: { request: Asked; there: There }) {
     </EmptyState>
   );
 }
+
+export default livePage("agents", AddAgent);

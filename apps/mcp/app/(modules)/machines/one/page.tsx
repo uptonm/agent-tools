@@ -37,6 +37,7 @@ import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { AgentPlace } from "../../../agent-place";
 import { ButtonWords, Name } from "../../../untrusted";
 import { IdentityMark } from "../../agents/identity";
+import { livePage } from "../../live-page";
 import {
   callSeparate,
   disconnect,
@@ -89,7 +90,7 @@ const isAfter = (after: string | undefined): after is keyof typeof AFTER =>
  * One machine: who's signed in there, and how far its agents are apart from
  * the owner. The name is in the query, because it can be anything.
  */
-export default async function Machine({
+async function Machine({
   searchParams,
 }: {
   searchParams: Promise<{
@@ -711,3 +712,5 @@ function Everything({
     </TitledCard>
   );
 }
+
+export default livePage("machines", Machine, "T3 Code");

@@ -25,6 +25,7 @@ import { ago } from "../../../../server/time";
 import { AgentPortrait } from "../../../agent-place";
 import { TaskLabels } from "../../../task-labels";
 import { Name, UntrustedLine, UntrustedMarkdown } from "../../../untrusted";
+import { livePage } from "../../live-page";
 import { listAddress, taskAddress } from "../task-address";
 import {
   LinearNumber,
@@ -303,7 +304,7 @@ function History({ detail }: { detail: Detail }) {
   );
 }
 
-export default async function TaskPage({
+async function TaskPage({
   params,
   searchParams,
 }: {
@@ -551,3 +552,5 @@ export default async function TaskPage({
     </>
   );
 }
+
+export default livePage("tasks", TaskPage, "Linear");

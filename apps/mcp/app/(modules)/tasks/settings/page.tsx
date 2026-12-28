@@ -3,13 +3,14 @@ import { requireOwner } from "../../../../auth/clerk";
 import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { overview } from "../../../../queue/overview";
+import { livePage } from "../../live-page";
 import * as press from "./actions";
 import { QueueSettings } from "./settings";
 import styles from "./settings.module.css";
 
 export const metadata = { title: "Queue settings" };
 
-export default async function QueueSettingsPage() {
+async function QueueSettingsPage() {
   const userId = await requireOwner();
   return (
     <>
@@ -29,3 +30,5 @@ export default async function QueueSettingsPage() {
     </>
   );
 }
+
+export default livePage("tasks", QueueSettingsPage, "T3 Code");

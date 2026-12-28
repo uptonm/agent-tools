@@ -30,6 +30,12 @@ export interface AskedSignIn {
   checkedAt: Date;
 }
 
+/** A fingerprint of this owner's machine sign-ins, for page invalidation. */
+export function signInVersions(userId: string) {
+  return sql`(select bit_xor(hashtextextended(ctid::text || ':' || xmin::text, 0))
+    from ${agentSignIns} where user_id = ${userId})`;
+}
+
 /** How `agents.returns_to` begins for these. */
 const CLI_PLACE = "the CLI on ";
 

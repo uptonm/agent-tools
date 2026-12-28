@@ -84,7 +84,7 @@ export function Shell({
           {/* That page says it itself, with the button to resume. */}
           {path !== AGENTS.path && (
             <Suspense>
-              <PausedStrip isPaused={isPaused} />
+              <PausedStrip isPaused={isPaused} current={live.paused} />
             </Suspense>
           )}
           {opening && <LoadingPage title={opening.label} />}
@@ -104,21 +104,31 @@ export function Shell({
   );
 }
 
-const PausedStrip = ({ isPaused }: { isPaused: Promise<boolean> }) =>
-  use(isPaused) && (
-    <div className={styles.strip}>
-      <Banner
-        tone="warning"
-        actions={
-          <Button size="sm" href={AGENTS.path}>
-            Go to Agents
-          </Button>
-        }
-      >
-        Agents and queue are paused.
-      </Banner>
-    </div>
+function PausedStrip({
+  isPaused,
+  current,
+}: {
+  isPaused: Promise<boolean>;
+  current?: boolean;
+}) {
+  const initial = use(isPaused);
+  return (
+    (current ?? initial) && (
+      <div className={styles.strip}>
+        <Banner
+          tone="warning"
+          actions={
+            <Button size="sm" href={AGENTS.path}>
+              Go to Agents
+            </Button>
+          }
+        >
+          Agents and queue are paused.
+        </Banner>
+      </div>
+    )
   );
+}
 
 function Count({
   waiting,

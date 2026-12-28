@@ -2,6 +2,7 @@ import { requireOwner } from "../../../../auth/clerk";
 import { listEntries } from "../../../../connectors/entries";
 import { listPresets } from "../../../../db/presets";
 import { PageHeader } from "../../../../design/page-header";
+import { livePage } from "../../live-page";
 import { Connect } from "../connect";
 import { itemsOf } from "../permissions";
 import { PresetList } from "../presets/preset-list";
@@ -9,7 +10,7 @@ import { AgentWorkspace, Sections } from "../sections";
 
 export const metadata = { title: "Connect an agent" };
 
-export default async function ConnectAgent() {
+async function ConnectAgent() {
   const userId = await requireOwner();
   const [presets, entries] = await Promise.all([
     listPresets(userId),
@@ -30,3 +31,5 @@ export default async function ConnectAgent() {
     </>
   );
 }
+
+export default livePage("agents", ConnectAgent);

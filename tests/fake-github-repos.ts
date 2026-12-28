@@ -575,6 +575,10 @@ export class KeptRepos {
     return repo;
   }
 
+  find(name: string) {
+    return this.#repos.find((repo) => repo.name === name);
+  }
+
   /** All that the App may see. */
   list() {
     return this.#repos

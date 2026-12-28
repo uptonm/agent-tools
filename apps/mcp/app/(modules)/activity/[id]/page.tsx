@@ -12,6 +12,7 @@ import { requireOwner } from "../../../../auth/clerk";
 import { listCalls } from "../../../../db/activity";
 import { PageHeader } from "../../../../design/page-header";
 import { dayOf } from "../../../../server/time";
+import { livePage } from "../../live-page";
 import { Burst, Detail } from "../detail";
 import { Ledger } from "../ledger-view";
 import { activityTimeZone } from "../load";
@@ -20,7 +21,7 @@ import { activityUpdate, RecordedUpdate } from "../recorded-updates";
 
 export const metadata = { title: "Activity record" };
 
-export default async function ActivityRecord({
+async function ActivityRecord({
   params,
   searchParams,
 }: {
@@ -137,3 +138,5 @@ export default async function ActivityRecord({
     </>
   );
 }
+
+export default livePage("activity", ActivityRecord);

@@ -87,7 +87,7 @@ async function loadApp() {
   const { LookAgain } = await import(
     "../apps/mcp/app/(modules)/specs/look-again"
   );
-  const { Refresh } = await import("../apps/mcp/app/(modules)/specs/refresh");
+  const { moduleVersion } = await import("../apps/mcp/db/page-versions");
   const { Inbox } = await import("../apps/mcp/app/(modules)/approvals/inbox");
   const { specs } = await import("../apps/mcp/repo-texts/specs");
   const read = await import("../apps/mcp/repo-texts/read");
@@ -111,7 +111,7 @@ async function loadApp() {
     ) => Promise<{ problem?: string }>,
     pressedOf: pressedOf as (done: unknown) => object,
     LookAgain,
-    Refresh,
+    moduleVersion,
     Inbox,
     specs,
     ...address,
@@ -565,7 +565,9 @@ test("the list shows what it has at once, and says when GitHub has something new
 
   repo.push({ [BACKUPS]: FIRST });
   await later();
-  expect(await app.LookAgain({ userId: OWNER })).toEqual(<app.Refresh />);
+  const before = await app.moduleVersion(OWNER, "specs");
+  await app.LookAgain({ userId: OWNER });
+  expect(await app.moduleVersion(OWNER, "specs")).not.toBe(before);
   expect(await app.LookAgain({ userId: OWNER })).toBeUndefined();
 });
 
@@ -611,7 +613,9 @@ test("freshness filters count source checks rather than edit dates", async () =>
 
   // A verification updates freshness even when GitHub has no new edits.
   await later();
-  expect(await app.LookAgain({ userId: OWNER })).toEqual(<app.Refresh />);
+  const before = await app.moduleVersion(OWNER, "specs");
+  await app.LookAgain({ userId: OWNER });
+  expect(await app.moduleVersion(OWNER, "specs")).not.toBe(before);
   expect(await seeList({ freshness: "checked" })).toContain(
     "|Accepted specs|3 specs|",
   );

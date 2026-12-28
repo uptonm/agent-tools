@@ -40,12 +40,20 @@ export async function lookAtSpecs(
   userId: string,
   options: LookOptions = {},
 ): Promise<boolean> {
+  return (await checkSpecs(userId, options)).hasNews;
+}
+
+export async function checkSpecs(userId: string, options: LookOptions = {}) {
   const { folder } = SPECS;
   const { isThorough = false } = options;
-  const { changed, closed, hasNews } = await look(specsOf(userId), options);
+  const { changed, closed, hasNews, checkedAt } = await look(
+    specsOf(userId),
+    options,
+  );
   const hadLeftovers = await takeLeftovers(specsOf(userId));
   const isAll = isThorough || hadLeftovers;
-  if (!isAll && changed.length + closed.length === 0) return hasNews;
+  if (!isAll && changed.length + closed.length === 0)
+    return { hasNews, checkedAt };
   const places = new Set(changed.map(placeOf));
   try {
     // This look may have asked nobody, and the one that left something knew.
@@ -63,7 +71,7 @@ export async function lookAtSpecs(
     await leaveForLater(specsOf(userId));
     throw error;
   }
-  return hasNews || hadLeftovers;
+  return { hasNews: hasNews || hadLeftovers, checkedAt };
 }
 
 /**

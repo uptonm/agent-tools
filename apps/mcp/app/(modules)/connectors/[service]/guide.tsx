@@ -23,7 +23,6 @@ import { DRAFT, type Draft, pathOf } from "../draft";
 import { allow, bring, choose, shareKey } from "../guide-actions";
 import { FieldInput, titleOf } from "./field-input";
 import styles from "./guide.module.css";
-import { LookAgain } from "./look-again";
 import { HaveIt, OpenPage } from "./open-page";
 import { PasteKey } from "./paste-key";
 import { NotYet, SignIn } from "./sign-in";
@@ -315,7 +314,6 @@ function Allow(props: Props) {
   const { service, label } = connector;
   return (
     <form action={allow} className={styles.step}>
-      <LookAgain />
       <input type="hidden" name="service" value={service} />
       <input type="hidden" name={DRAFT} value={sealed} />
       <NotYet draft={draft} />
