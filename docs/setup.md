@@ -5,7 +5,7 @@ Go through the list from top to bottom. You can stop after any step: what you've
 1. [Install the CLI and sign in](#install-the-cli-and-sign-in)
 2. [Get the values `home` already has](#get-the-values-home-already-has)
 3. [Register the server's apps](#register-the-servers-apps), once, as the owner
-4. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify), [Cloudflare](#cloudflare), [T3 Code](#t3-code)
+4. Connect the online services: [Clerk](#clerk), [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify), [Cloudflare](#cloudflare), [T3 Code](#t3-code)
 5. [Set up Home Connection](#home-connection)
 6. Connect the devices at home: [Home Assistant](#home-assistant), [Beszel](#beszel), [Uptime Kuma](#uptime-kuma), [UniFi](#unifi), [UniFi Protect](#unifi-protect), [Sonos](#sonos)
 7. [Install the programs for Graphite and text to speech](#graphite-and-text-to-speech)
@@ -348,6 +348,10 @@ Vercel also requires a EULA and a privacy policy. Agent Tools has a short page f
 If somebody else installs the integration on their own team, that gives them nothing. Agent Tools only saves an installation that comes back to a browser where you pressed Connect in the last 15 minutes, and only if Vercel says that it's on the team in `VERCEL_TEAM`. To use another team, change that setting, redeploy and connect again.
 
 To replace the secret, select **Rotate Secret** under **Credentials**. The tools don't work until the new one is saved and deployed.
+
+## Clerk
+
+Open Connectors, choose Clerk and open the [keys page](https://dashboard.clerk.com/~/api-keys). Choose your app and **Development**. Add a secret key called **Agent Tools**. Copy it while Clerk shows it and paste it only into the Development key field on the connector page. Use a dedicated key even if you already have one in `home`. The site checks it before saving it encrypted. Production is unavailable.
 
 ## Linear
 

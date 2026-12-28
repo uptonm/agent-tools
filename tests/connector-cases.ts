@@ -58,6 +58,18 @@ const song = (name: string) => `spotify:track:${spotifyId(name)}`;
 /** Run by hosted-app.test.ts, through both the compiled CLI and MCP. */
 export const CONNECTOR_CASES: ConnectorCase[] = [
   {
+    service: "clerk",
+    fields: { developmentKey: "sk_test_connectorSentinel" },
+    secrets: ["sk_test_connectorSentinel", "privateSentinel", "+12025550123"],
+    calls: {
+      clerk_list_users: {},
+      clerk_get_user: { id: "user_test" },
+      clerk_list_sign_ins: {},
+      clerk_get_sign_in: { id: "sia_test" },
+      clerk_delete_test_user: { id: "user_test" },
+    },
+  },
+  {
     service: "vercel",
     // Vercel may leave the state out: see service-apps.test.ts.
     connect: { app: FAKE_VERCEL_APP, approve: installVercelWithState },

@@ -23,6 +23,8 @@ export interface ToolContext {
    * tool that could break one has to refuse.
    */
   ownHosts?(): Promise<readonly string[]>;
+  isSeparateClerkKey?(candidate: string): boolean;
+  clerkOwner?(): Promise<{ ids: string[]; emails: string[] }>;
   /** Dispatches work under the same destination lock as cordon changes. */
   dispatchOnMachine?<T>(
     machine: { readonly id: string; readonly name?: string },
