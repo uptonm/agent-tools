@@ -20,4 +20,6 @@ We run such a tool as it is, and don't fork it into this repo. T3 Code is the ex
 | [Computer use](computer-use.md) | A computer of their own for workers   | Try Cua, after the security check |
 | [Memory](memory.md)             | What agents look up when they need it | Build it ourselves                |
 
+**[GitHub's pull request artifacts](pr-artifacts.md)** is about how we show evidence, not about a tool to run: use them as an extra, once the owner says yes.
+
 **What each connector could still do** gets a page for each one, in `docs/research/connectors/`: the tools that we have or plan, and all that the service's API could do. The pages also say which tools workers need first. They're being written.
