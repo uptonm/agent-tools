@@ -140,6 +140,35 @@ It has to say the agent's name. If it says you or Unnamed, the app didn't pass t
 
 - **Any other app.** Set `AGENT_TOOLS_AGENT=<name>` where the app's settings take environment variables for the commands that it runs, or put `--as <name>` before each command.
 
+### A worker without sudo
+
+An agent that has to work on a Linux machine itself, such as on Boris, gets a user of its own there, without `sudo`. The queue can't give it tasks: you start it yourself.
+
+From a checkout of Agent Tools on that machine, one command makes the user and one removes it:
+
+```sh
+sudo bash scripts/host-worker/install.sh
+sudo bash scripts/host-worker/remove.sh
+```
+
+The user is called `claude-worker`. It has no password and no group but its own, so no Docker either, and only it can get into its home folder. `install.sh` then tries, as that user, whether it can:
+
+- use `sudo`, or write to the socket of Docker or another program that runs containers,
+- get into the home folder of a person or of root,
+- read a sign-in of Agent Tools in any account's folder.
+
+If it can, the command says which and how to close it, and takes a new user away again. Run it again at any time to check once more, such as after somebody new got an account there.
+
+**That's less than a machine of its own.** It can read what every user of the machine can read, the command lines of running programs included. It reaches whatever answers on the machine itself and on your home network, and Off and Ask don't apply there.
+
+Then sign it in, as that user (`sudo -iu claude-worker`):
+
+1. [Install Claude Code](https://code.claude.com/docs/en/setup), run `claude` and sign in.
+2. Install the CLI with a command from [Machines](https://tools.uptonm.dev/machines). When it prints a link to sign the machine in, press Ctrl+C: this user needs no sign-in but its agent's. Open a new shell.
+3. Run `agent-tools agent add claude-code --app https://tools.uptonm.dev`, pick what it may do and select **Allow**.
+
+Then the machine's page can [call it Separate](#machines). `remove.sh` asks you to type the user's name, and deletes its folder with all that's in it. Disconnect its agent afterwards.
+
 ## Get the values `home` already has
 
 Run these on a machine where `home` is set up:
