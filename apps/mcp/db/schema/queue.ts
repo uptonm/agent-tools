@@ -71,8 +71,7 @@ export const queueSettings = pgTable("queue_settings", {
   /** Changes on both sides of a Linear task edit. An interrupted write holds its task past the host timeout. */
   taskEdit: json("task_edit").$type<{
     id: string;
-    issueId?: string;
-    until?: number;
+    pending: { id: string; issueId: string; until: number }[];
   }>(),
   /** How many workers run at once. The rest waits in line. */
   workers: integer("workers").notNull(),

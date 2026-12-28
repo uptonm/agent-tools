@@ -13134,3 +13134,81 @@ test("task edits bind a builder to its own active task and cannot remove Sensiti
   ok(await call(update, input));
   expect(a.priority).toBe(1);
 });
+
+test("task edits on Ask require a fresh preview and never approve the new instructions", async () => {
+  const a = issue("Oil the hinges");
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
+  expect(await startPlan()).toBe("done");
+  const tool = "tasks_update_task";
+  await app.changePermissions(OWNER, muse, { tool, setting: "ask" });
+  const input = { task: a.identifier, title: "Oil the hinges twice" };
+  const agent = await app.findAgent(OWNER, muse);
+  if (!agent) throw new Error("Missing test agent.");
+  expect(errorOf(await app.callTool(agent, "mcp", tool, input))).toBe(
+    "confirmation_required",
+  );
+  const asked = await asMuse(tool, input);
+  expect(errorOf(asked)).toBe("approval_required");
+  const [, request = ""] =
+    (asked.ok ? "" : asked.error.message).match(/request "([^"]+)"/) ?? [];
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(shown?.preview).toContain("fresh approval");
+  expect(a.title).toBe("Oil the hinges");
+  a.title = "An intervening title";
+  expect(
+    (await app.requests.approve(OWNER, request, shown?.seen ?? "")).status,
+  ).not.toBe("done");
+  expect(a.title).toBe("An intervening title");
+  expect(await approveIt(request)).toBe("done");
+  expect(a.title).toBe(input.title);
+  expect((await app.approvals(OWNER)).has(a.id)).toBe(false);
+});
+
+test("task edits to non-routing labels invalidate an open plan review", async () => {
+  const a = issue("Inspect the hinge");
+  const id = await app.askToStart(OWNER, OWNERS, launch.id);
+  const before = await decisionOf(id);
+  await app.changePermissions(OWNER, muse, {
+    tool: "tasks_update_task",
+    setting: "allow",
+  });
+  ok(await asMuse("tasks_update_task", { task: a.id, labels: testLabel.id }));
+  expect(
+    await app.answer(OWNER, id, before.seen ?? "", { answer: "yes" }),
+  ).toBe("changed");
+  expect((await app.approvals(OWNER)).has(a.id)).toBe(false);
+});
+
+test("task edits close the race with approval before Linear replies, including a lost reply", async () => {
+  const task = issue("Try the latch");
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
+  expect(await startPlan()).toBe("done");
+  const yes = (await app.approvals(OWNER)).get(task.id);
+  if (!yes) throw new Error("Expected an approved task.");
+  const save = (observed?: string) =>
+    app.savePlan(
+      OWNER,
+      { ...PICKED, adds: false },
+      [{ issueId: task.id, plan: PICKED.id, version: yes.version }],
+      new Date(),
+      [],
+      observed,
+    );
+  const id = randomUUID();
+  await database.query(
+    "insert into activity (id,user_id,agent_id,tool,error_code,duration_ms) values ($1,$2,$3,'tasks_update_task','unfinished',0)",
+    [id, OWNER, muse],
+  );
+  await expect(
+    app.applyTaskEdit(OWNER, id, {}, task.id, async () => {
+      expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+      expect(await save()).toBe(false);
+      expect(await save((await settings()).taskEdit?.id)).toBe(false);
+      throw new Error("Lost reply");
+    }),
+  ).rejects.toThrow("Lost reply");
+  expect(await save()).toBe(false);
+  expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+  expect(await startPlan()).toBe("done");
+});

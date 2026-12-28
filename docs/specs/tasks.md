@@ -29,6 +29,19 @@ A task number opens Linear. A title opens the description, status, labels, routi
 - **A finished plan stays in Done and All for seven days,** in one quiet line with how many tasks the queue did, and a link to its project in Linear. See [your yes](#your-yes).
 - There's no number on Tasks in the menu.
 
+## Editing tasks and plans
+
+Each edit tool starts Off. On Ask you review the call before it runs. On Allow a confirmed call runs immediately. Approving an edit never approves the work.
+
+- `tasks_update_task` changes title, body, labels, priority or state. Give the complete list of labels. Only you can remove Sensitive in Linear. A change to the title, body or any label withdraws task approval, even a spelling correction or a higher difficulty. Priority and state alone keep approval. They can change when work starts.
+- `tasks_move_to_project` moves the task and withdraws approval. Moving it back does not restore approval. Once a builder has a reservation, wait until its run ends to change instructions, labels or project.
+- `tasks_link_blocker` makes a task wait for another. `tasks_unlink_blocker` removes only that direction of blocking. Both keep approval.
+- `tasks_update_project` replaces the plan overview. It leaves the repo and task approvals alone.
+
+Use an agent sign-in through MCP. A builder on a CLI sign-in can change only its own task’s priority with its active run ID. Use `tasks_raise_labels` for a worker’s classification raise.
+
+Activity shows who edited what and the before and after values sent to Linear. Private text appears as lengths and version fingerprints. Replacement descriptions and overviews include the agent’s name. When an edit needs fresh approval the queue withdraws the old one before writing, even if Linear never answers. Review the current task again before starting it.
+
 ## Task comments
 
 Open a task to read its Linear comment thread. Comments show the author, time and Markdown. Replies sit under their thread, and comments added in Linear appear when you reopen the task.

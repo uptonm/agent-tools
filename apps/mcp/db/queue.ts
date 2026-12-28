@@ -330,9 +330,10 @@ export async function startPlan(
     const edit = saved.taskEdit;
     if (
       edit?.id !== observedEdit ||
-      (edit?.issueId &&
-        issueIds.includes(edit.issueId) &&
-        (edit.until ?? 0) > Date.now())
+      edit?.pending.some(
+        ({ issueId, until }) =>
+          issueIds.includes(issueId) && until > Date.now(),
+      )
     )
       return false;
     if (issueIds.length > 0) {
@@ -1741,10 +1742,12 @@ export async function applyTaskEdit(
       .from(queueSettings)
       .where(eq(queueSettings.userId, userId))
       .for("update");
-    if ((saved?.taskEdit?.until ?? 0) > Date.now())
+    const pending =
+      saved?.taskEdit?.pending.filter((row) => row.until > Date.now()) ?? [];
+    if (pending.some((row) => row.issueId === issueId))
       throw new ToolError(
         "invalid_input",
-        "Another task edit is in progress. Try again.",
+        "This task is already being edited. Read it again before retrying.",
       );
     await tx
       .delete(tasks)
@@ -1757,7 +1760,13 @@ export async function applyTaskEdit(
     await tx
       .update(queueSettings)
       .set({
-        taskEdit: { id: activityId, issueId, until: Date.now() + 6 * 60_000 },
+        taskEdit: {
+          id: activityId,
+          pending: [
+            ...pending,
+            { id: activityId, issueId, until: Date.now() + 6 * 60_000 },
+          ],
+        },
       })
       .where(eq(queueSettings.userId, userId));
   });
@@ -1765,14 +1774,12 @@ export async function applyTaskEdit(
     await apply();
   } finally {
     if (issueId)
-      await db()
-        .update(queueSettings)
-        .set({ taskEdit: { id: randomUUID() } })
-        .where(
-          and(
-            eq(queueSettings.userId, userId),
-            sql`${queueSettings.taskEdit}->>'id' = ${activityId}`,
-          ),
-        );
+      await changeSettings(userId, ({ taskEdit }) => ({
+        taskEdit: {
+          id: randomUUID(),
+          pending:
+            taskEdit?.pending.filter((row) => row.id !== activityId) ?? [],
+        },
+      }));
   }
 }

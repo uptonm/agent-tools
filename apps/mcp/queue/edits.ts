@@ -46,11 +46,9 @@ async function plan(
       isResearch(worker.version) ||
       !("task" in edit) ||
       ![worker.task, worker.issueId].includes(edit.task) ||
-      Object.keys(edit).some(
-        (key) =>
-          key !== "task" &&
-          key !== "priority" &&
-          edit[key as keyof typeof edit] !== undefined,
+      Object.entries(edit).some(
+        ([key, value]) =>
+          key !== "task" && key !== "priority" && value !== undefined,
       )
     )
       throw new ToolError(
@@ -82,8 +80,8 @@ async function plan(
     description: [
       attribution,
       id,
-      JSON.stringify(audit.before),
-      JSON.stringify(audit.after),
+      `Before ${JSON.stringify(audit.before)}`,
+      `After ${JSON.stringify(audit.after)}`,
       approval,
     ].join("\n"),
     async apply() {
