@@ -538,7 +538,7 @@ export function useFreshness({ pollPage = true } = {}) {
 
   const refresh = useCallback(() => retry.current(), []);
   const refreshing = busy || requested;
-  usePullToRefresh(refresh, setPull, refreshing);
+  usePullToRefresh(refresh, setPull, refreshing, path);
   const notice =
     pull === "ready"
       ? "Release to refresh."

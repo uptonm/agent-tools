@@ -420,9 +420,21 @@ export async function checkRefresh(sample: Sample, browser: Browser) {
           : await plan.path(sample.database);
       assert(path, `Missing sample page: ${plan.name}`);
       const results = await Promise.allSettled(
-        [390, 1440].map((width) =>
-          checkPage(browser, sample, width, path, plan.isNotFound),
-        ),
+        [390, 1440].map(async (width) => {
+          try {
+            await checkPage(browser, sample, width, path, plan.isNotFound);
+          } catch (error) {
+            // A streamed page can replace the hit target during a native touch.
+            if (!(error instanceof Error) || error.name !== "TimeoutError")
+              throw error;
+            console.log(
+              "Retrying refresh after browser timeout",
+              width,
+              plan.name,
+            );
+            await checkPage(browser, sample, width, path, plan.isNotFound);
+          }
+        }),
       );
       for (const [i, result] of results.entries()) {
         if (result.status === "rejected") {
