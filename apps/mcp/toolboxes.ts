@@ -7,6 +7,7 @@ import { requestAccess } from "./agent-tools/request";
 import { agentsAnswer, agentTools } from "./agent-tools/roster";
 import { artifactTools } from "./artifacts/tools";
 import { connectorsAnswer, connectorTools } from "./connectors/tools";
+import { homeConnectionTools, readHomeConnection } from "./home-box/tools";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
 import { machineToolboxes } from "./machine-permissions";
 import {
@@ -16,7 +17,9 @@ import {
 } from "./machines/read";
 import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
+import { notificationsAnswer, notificationTools } from "./notify/tools";
 import { taskCommentsAnswer } from "./queue/comments";
+import { queueGet, readQueue } from "./queue/read";
 import { DISPATCH, LIST_COMMENTS } from "./queue/tool-names";
 import {
   dispatchAnswer,
@@ -170,6 +173,26 @@ const entries: readonly OwnEntry[] = [
     tools: () => approvalTools,
   },
   {
+    service: "home",
+    label: "Home Connection",
+    about: "Read tunnel status, local connector health and recent availability",
+    icon: "server",
+    readsShow:
+      "the home machine’s name, tunnel health and local connector availability",
+    answerToShow: (_tool, _input, { userId }) => readHomeConnection(userId),
+    tools: () => homeConnectionTools,
+  },
+  {
+    service: "notifications",
+    label: "Notifications",
+    about: "Read the recent notification log and browser push delivery",
+    icon: "bell",
+    readsShow:
+      "notification titles, senders and delivery device names across your account",
+    answerToShow: (...call) => notificationsAnswer(...call),
+    tools: () => notificationTools,
+  },
+  {
     service: "machines",
     label: "Machines",
     about:
@@ -208,7 +231,11 @@ const entries: readonly OwnEntry[] = [
     about: "Worker capacity and ordered model pools by tier",
     icon: "checklist",
     writesChange: "how many workers can start and which models they use",
-    tools: () => queueTools,
+    readsShow:
+      "worker machine names, active task identifiers and model routing across the queue",
+    showsAnswerFor: (tool) => tool === "queue_get",
+    answerToShow: (_tool, _input, { userId }) => readQueue(userId),
+    tools: () => [...queueTools, queueGet],
   },
   {
     service: "tasks",

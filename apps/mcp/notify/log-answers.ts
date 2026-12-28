@@ -1,6 +1,6 @@
-import type { NotificationEntry } from "../../../db/notifications";
-import { notificationDecisionState } from "../../../decisions/look";
-import { retirement } from "../../../inbox/terminal";
+import type { NotificationEntry } from "../db/notifications";
+import { notificationDecisionState } from "../decisions/look";
+import { retirement } from "../inbox/terminal";
 
 export async function withDecisionAnswers(
   userId: string,

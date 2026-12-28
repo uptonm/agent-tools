@@ -1,5 +1,5 @@
-import type { NotificationEntry } from "../../../db/notifications";
-import type { NotificationReason } from "../../../db/schema/notifications";
+import type { NotificationEntry } from "../db/notifications";
+import type { NotificationReason } from "../db/schema/notifications";
 
 export const reasons = {
   question: { label: "Question", tone: "info" },
@@ -74,6 +74,8 @@ export function deliveryOf({
     outcome,
     failed: failed.length > 0 || total === 0,
     count: `${sent.length}/${total}`,
+    delivered: sent.length,
+    total,
     problems: problems.join(" · "),
     sounded: sent.some(({ loud }) => loud),
   };

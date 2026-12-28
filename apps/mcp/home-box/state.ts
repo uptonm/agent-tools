@@ -1,15 +1,19 @@
 import { cache } from "react";
 import { findHomeBox } from "../db/home-box";
-import { observeHomeBox } from "./health";
+import { observeHomeBox, probeHomeBox } from "./health";
 
 /** `serve` asks for its tunnel every 15 seconds, and opens it within one or two minutes. */
 const IN_TOUCH_MS = 3 * 60_000;
 
 /** Asks the home box how it's doing, once for each page. Undefined before it's set up. */
-export const readHomeBox = cache(async (userId: string) => {
+export const readHomeBox = cache(loadHomeBox);
+
+export async function loadHomeBox(userId: string, record = true) {
   const box = await findHomeBox(userId);
   if (!box) return undefined;
-  const observation = await observeHomeBox(userId, box);
+  const observation = record
+    ? await observeHomeBox(userId, box)
+    : { ...(await probeHomeBox(box)), health: box.health };
   const { sent } = observation;
   const wasNeverOpen =
     box.isOurTunnel &&
@@ -27,6 +31,6 @@ export const readHomeBox = cache(async (userId: string) => {
     /** Everything is there on Cloudflare, but `serve` doesn't run on the machine, or can't open the tunnel. */
     isUnfinished: wasNeverOpen && !isInTouch,
   };
-});
+}
 
 export type HomeBoxState = NonNullable<Awaited<ReturnType<typeof readHomeBox>>>;

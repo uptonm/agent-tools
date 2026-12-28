@@ -146,7 +146,9 @@ const navigation = [...MODULES, NOTIFICATIONS];
 function destination(service: OwnPart) {
   if (service === "self") return AGENTS;
   if (service === "messages") return NOTIFICATIONS;
-  return navigation.find(({ path }) => path === `/${service}`);
+  const destinationPath =
+    service === "home" ? "/home-connection" : `/${service}`;
+  return navigation.find(({ path }) => path === destinationPath);
 }
 
 const placement: Partial<
@@ -165,6 +167,7 @@ const placement: Partial<
     label: "Artifact storage",
     icon: "database",
   },
+  messages: { group: "own", label: "Messages" },
   self: { group: "own", label: "Agent profile and access" },
   tts: { group: "home", icon: "mic" },
 };
