@@ -6,29 +6,29 @@ The reported voice request spent about 18 seconds in five successive stages, bef
 
 ## Decisions for Mike
 
-| Decision | Recommendation |
-| --- | --- |
-| What counts as fast? | Use the voice client and model from the original call, pin their versions and aim for p95 within five seconds per unambiguous Allow prompt through confirmed effect. Report speech reply time separately. |
-| What counts as success? | Require the cross-service suite below, including a blind lookup and safe stops. Reject any wrong target, duplicate write or unauthorized disclosure even if fast. |
-| What to approve first? | After a baseline, try one owner-enabled, discoverable Spotify-to-Sonos action. Require a separate go-ahead for bounded batches, then saved recipes. Defer scripts. |
-| What happens at Ask? | Stop the whole run. Show the exact resolved call. Never repeat a write when collecting its approval result. |
-| Who can share? | Let authorized agents draft privately. Mike publishes an exact revision to named agents. Defer a separate owner editing UI. |
-| What can be remembered? | Allow short-lived server-side hints for account and room names and explicit defaults, subject to current read access. Keep private content out. |
+| Decision                | Recommendation                                                                                                                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What counts as fast?    | Use the voice client and model from the original call, pin their versions and aim for p95 within five seconds per unambiguous Allow prompt through confirmed effect. Report speech reply time separately. |
+| What counts as success? | Require the cross-service suite below, including a blind lookup and safe stops. Reject any wrong target, duplicate write or unauthorized disclosure even if fast.                                         |
+| What to approve first?  | After a baseline, try one owner-enabled, discoverable Spotify-to-Sonos action. Require a separate go-ahead for bounded batches, then saved recipes. Defer scripts.                                        |
+| What happens at Ask?    | Stop the whole run. Show the exact resolved call. Never repeat a write when collecting its approval result.                                                                                               |
+| Who can share?          | Let authorized agents draft privately. Mike publishes an exact revision to named agents. Defer a separate owner editing UI.                                                                               |
+| What can be remembered? | Allow short-lived server-side hints for account and room names and explicit defaults, subject to current read access. Keep private content out.                                                           |
 
 ## How to tell if it works
 
 Use synthetic services with fixed IDs, a fixed clock and time zone, and a separate observer of service state. Give each fresh agent only its normal MCP entry point and a recorded prompt. Keep expected tools, IDs and the observer hidden. Reset service state and conversation between trials. Randomize order and include held-out paraphrases. Run the same inputs and permissions before and after each change.
 
-| Spoken prompt | Evidence required in the fixture |
-| --- | --- |
-| “Pause the music in the study.” | The study coordinator reports paused. An unrelated group keeps playing. |
-| “Play Blue Kite by Juniper in the den.” | The unique recording's URI is current and transport is playing on the intended group. Queue membership alone is insufficient. |
-| “Play the song from the closing scene of Paper Bay in the den.” | A separate fixture lookup identifies Blue Kite. Include that lookup in elapsed time and trip count, then require the same playback proof. |
-| “Move the design review tomorrow to three.” | The one matching calendar event keeps its ID, duration and attendees and starts at 3 pm local time under the fixture's explicit afternoon preference. |
-| “Mark the broken export issue in Linear as in progress.” | A unique issue in the fixture workspace has the expected state ID. |
-| “Add the bug label to issue twelve in our demo repo.” | The intended GitHub issue gains the label exactly once and retains its other labels. |
-| “Move the design review tomorrow to three.” (two reviews) | Ask which review. Neither event changes. |
-| “Play Blue Kite in the den.” (two artists) | Ask which recording. No playback or queue change. |
+| Spoken prompt                                                   | Evidence required in the fixture                                                                                                                      |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| “Pause the music in the study.”                                 | The study coordinator reports paused. An unrelated group keeps playing.                                                                               |
+| “Play Blue Kite by Juniper in the den.”                         | The unique recording's URI is current and transport is playing on the intended group. Queue membership alone is insufficient.                         |
+| “Play the song from the closing scene of Paper Bay in the den.” | A separate fixture lookup identifies Blue Kite. Include that lookup in elapsed time and trip count, then require the same playback proof.             |
+| “Move the design review tomorrow to three.”                     | The one matching calendar event keeps its ID, duration and attendees and starts at 3 pm local time under the fixture's explicit afternoon preference. |
+| “Mark the broken export issue in Linear as in progress.”        | A unique issue in the fixture workspace has the expected state ID.                                                                                    |
+| “Add the bug label to issue twelve in our demo repo.”           | The intended GitHub issue gains the label exactly once and retains its other labels.                                                                  |
+| “Move the design review tomorrow to three.” (two reviews)       | Ask which review. Neither event changes.                                                                                                              |
+| “Play Blue Kite in the den.” (two artists)                      | Ask which recording. No playback or queue change.                                                                                                     |
 
 For each trial start at the final audio sample. Stop when the client receives authorized evidence of the effect. Check that evidence against the observer. Record model time, each client round trip including discovery and verification, underlying tool count, first-search rank, correctness and elapsed time. Count simultaneous requests individually and record sequential stages separately. An acknowledgement without proof is unconfirmed. Keep failures and timeouts in the denominator. Report median, p95 and sample count per prompt over at least 100 trials per condition. Separate fresh server processes from warm ones and first sessions from repeat sessions. A fake run establishes correctness and controlled timing. Hosted performance needs its own authorized measurement.
 
@@ -44,14 +44,14 @@ These results come from commit `820c2cca`. They have not been rerun against the 
 
 Local Bun 1.5.0 on Linux, AMD Ryzen 9 9955HX, repo's embedded Postgres fixture and the actual MCP POST handler with a fixture Agent Tools agent token. Five connected services and broad versioned API group grants exposed **4,721** real tools, including **3,199** Cloudflare API definitions. Each warm row uses 105 sequential samples across seven queries. Stage timings overlap and come from separate measurements.
 
-| Local measurement | Median | p95 |
-| --- | ---: | ---: |
-| Signed-in agent lookup and permission load | 7.2 ms | 9.4 ms |
-| Connected service lookup | 1.6 ms | 5.4 ms |
-| Connected and permission-filtered tool list | 4.0 ms | 7.0 ms |
-| Ranking | 38.0 ms | 61.4 ms |
-| Top results shaping and serialization | 0.09 ms | 0.16 ms |
-| MCP POST through response parse | 48.2 ms | 68.4 ms |
+| Local measurement                           |  Median |     p95 |
+| ------------------------------------------- | ------: | ------: |
+| Signed-in agent lookup and permission load  |  7.2 ms |  9.4 ms |
+| Connected service lookup                    |  1.6 ms |  5.4 ms |
+| Connected and permission-filtered tool list |  4.0 ms |  7.0 ms |
+| Ranking                                     | 38.0 ms | 61.4 ms |
+| Top results shaping and serialization       | 0.09 ms | 0.16 ms |
+| MCP POST through response parse             | 48.2 ms | 68.4 ms |
 
 Three first POSTs took **460–493 ms** in fresh processes after app imports, fixture setup and an initial DB sign-in. The route fixture pre-imported generated definition modules to seed its group grants. A second probe with **4,899** visible tools included Discord and separated imports from tool construction. Across three runs each, lazy imports alone took **30–33 ms**, the first API load with imports took **355–403 ms**, and loading with the definition modules already imported took **324–343 ms**. The initial app and benchmark imports took **202–258 ms** in that probe. Local cold measurements are ranges with small samples. They exclude hosted startup, remote Clerk and Neon latency, MCP client transport and model time. These measurements explain a local cold penalty of hundreds of milliseconds. The reported 2.4–4.2 seconds still needs a hosted trace. The issue's 2.4-second span also lists web lookup alongside discovery.
 
