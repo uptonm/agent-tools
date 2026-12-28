@@ -1,3 +1,4 @@
+import { GITHUB_PAT_SCOPES } from "@agent-tools/internal";
 import { notificationsCredential } from "../../../../calls/github-credentials";
 import {
   expiryRange,
@@ -25,9 +26,10 @@ export async function PersonalToken({ userId }: { userId: string }) {
           </p>
           <p>{credential.reason}</p>
           <p className="ls-help">
-            The personal token is used for the repository notifications read on
-            switched-on repositories. Set each agent’s access under Who may use
-            it. GitHub App tools use the installation.
+            Repository notifications, stargazers, subscribers, user Codespaces,
+            user Projects, Packages and user billing reports use this token.
+            Changes appear on GitHub as yours. Check each agent’s access under
+            Who may use it. Other tools use the GitHub App.
           </p>
           {saved && (
             <form
@@ -50,9 +52,9 @@ export async function PersonalToken({ userId }: { userId: string }) {
           {saved && (
             <p>
               In GitHub Settings → Developer settings → Personal access tokens →
-              Tokens (classic), create a token with the{" "}
-              <code>notifications</code> scope, then paste it here. You can
-              enter an expiry date within the next 30 days.
+              Tokens (classic), create a token with these scopes and paste it
+              here. <code>{GITHUB_PAT_SCOPES}</code>. You can enter an expiry
+              date within the next 30 days.
             </p>
           )}
           <p className="ls-help">

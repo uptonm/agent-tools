@@ -12,6 +12,7 @@ import type {
 import { z } from "zod";
 import { type AppClient, createAppClient } from "../client";
 import { appFields, fields } from "../connect";
+import { isImport, reservedPath, retiredImport } from "../personal";
 import { nameOf, parseRepo, pathOf, type Repo } from "../refs";
 import {
   isOff,
@@ -179,8 +180,9 @@ async function enabledRepo(
 export const bindSend: NonNullable<ApiConnector["bindSend"]> = (
   call,
   values,
+  requestOf,
 ) => {
-  const verify = bindPersonal(call, values);
+  const verify = bindPersonal(call, values, requestOf);
   return verify
     ? (request, context) => dispatch(request, context, verify)
     : send;
@@ -194,15 +196,15 @@ async function dispatch(
   context: ToolContext,
   verify?: ReturnType<typeof bindPersonal>,
 ) {
-  const personalPath = verify?.(request);
+  const personal = verify?.(request);
+  if (isImport(request.path)) throw new ToolError("not_allowed", retiredImport);
   if (
     Object.keys(request.headers ?? {}).some(
       (name) => name.trim().toLowerCase() === "authorization",
     ) ||
-    (!personalPath &&
-      (context.githubNotificationsToken ||
-        (request.method === "GET" &&
-          /^\/repos\/[^/]+\/[^/]+\/notifications\/?$/i.test(request.path))))
+    (!personal &&
+      (context.githubNotificationsToken || reservedPath(request.path))) ||
+    (personal && !context.githubNotificationsToken)
   )
     refuseRoute();
   if (!request.path.startsWith("/") || request.path.startsWith("//")) {
@@ -222,7 +224,15 @@ async function dispatch(
   );
   const app = createAppClient(credential);
   const { account } = await app.getInstallation(installationId);
-  const login = account?.login.toLowerCase();
+  const byId = personal?.entry.path.startsWith("/users/{user_id}/");
+  if (
+    personal &&
+    ((request.path.startsWith("/users/") && account?.type !== "User") ||
+      (request.path.startsWith("/orgs/") && account?.type !== "Organization"))
+  )
+    refuseRoute();
+  const login =
+    byId && account ? String(account.id) : account?.login.toLowerCase();
   if (
     !login ||
     [scope.account, scope.repoOwner].some(
@@ -246,41 +256,65 @@ async function dispatch(
         ),
       ]
     : enabled;
-  if (personalPath) {
-    const address = new URL(personalPath, "https://api.github.com");
+  if (personal) {
+    const { path, entry, name } = personal;
+    const address = new URL(path, "https://api.github.com");
     address.search = request.query.toString();
     if (
       address.origin !== "https://api.github.com" ||
-      address.pathname !== personalPath ||
-      verify?.(request) !== personalPath ||
+      address.pathname !== path ||
+      verify?.(request).entry !== entry ||
       !context.githubNotificationsToken
     )
       refuseRoute();
-    const token = await context.githubNotificationsToken();
+    const body = request.body;
+    const token = await context.githubNotificationsToken(name, entry.scopes);
     if (!token) refuseRoute();
     context.dispatchedWith?.("Personal access token");
     const response = await fetch(address, {
-      method: "GET",
-      headers: { ...jsonHeaders, authorization: `Bearer ${token}` },
+      method: entry.method,
+      headers: {
+        ...jsonHeaders,
+        authorization: `Bearer ${token}`,
+        ...(body !== undefined && { "content-type": "application/json" }),
+      },
+      ...(body !== undefined && { body }),
       redirect: "manual",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(entry.effect === "read" ? 15_000 : 30_000),
     }).catch(() => {
+      if (entry.effect !== "read") throw unconfirmedChange();
       throw new ToolError("upstream", "GitHub did not answer.");
     });
+    const notificationRead =
+      entry.scopes === "notifications" && entry.method === "GET";
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      const refusal = notificationsRefusal(response);
-      if (refusal) {
-        await context.observeGitHubNotifications?.(refusal);
-        const { code, reason } = githubNotificationRefusals[refusal];
-        throw new ToolError(code, reason);
+      if (entry.effect !== "read" && response.status >= 500)
+        throw unconfirmedChange();
+      if (notificationRead || response.status === 401) {
+        const refusal = notificationsRefusal(response);
+        if (refusal) {
+          await context.observeGitHubNotifications?.(refusal);
+          const { code, reason } = githubNotificationRefusals[refusal];
+          throw new ToolError(code, reason);
+        }
       }
+      if (rateLimited(response))
+        throw new ToolError(
+          "rate_limited",
+          "GitHub rate-limited the personal token. Wait for the rate limit to reset.",
+        );
       throw new ToolError(
-        "upstream",
-        `GitHub did not return notifications (HTTP ${response.status}). Check GitHub Status and try the read again on a switched-on repository.`,
+        response.status === 403
+          ? "not_allowed"
+          : response.status === 404
+            ? "not_found"
+            : "upstream",
+        `GitHub refused the personal token request (HTTP ${response.status}). Check access to this target, organization SSO and token scopes (${entry.scopes}).`,
       );
     }
-    await context.observeGitHubNotifications?.("accepted");
+    if (notificationRead)
+      await context.observeGitHubNotifications?.("accepted");
     return { response, secrets: [token, credential.privateKey] };
   }
   const { token } = await app.createToken(installationId, {
@@ -335,9 +369,7 @@ async function dispatch(
     const check =
       response.status === 401
         ? "Check the GitHub App installation in Connectors → GitHub."
-        : /^\/repos\/[^/]+\/[^/]+\/stargazers$/.test(request.path)
-          ? "Check the App’s Metadata read grant and GitHub’s admin or collaborator restriction on listing stargazers."
-          : "Check the GitHub App grant for this endpoint, access to the target, and any GitHub policy for this endpoint.";
+        : "Check the GitHub App grant for this endpoint, access to the target, and any GitHub policy for this endpoint.";
     throw new ToolError(
       response.status === 401 ? "unauthorized" : "not_allowed",
       `GitHub refused the App request (HTTP ${response.status}). ${check}`,

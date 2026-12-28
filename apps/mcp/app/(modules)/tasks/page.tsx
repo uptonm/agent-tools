@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
+import { sessionLinks } from "../../../db/task-sessions";
 import { pageVersion } from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
 import { LoadingPage } from "../../../design/page-skeleton";
@@ -59,6 +60,17 @@ async function TaskResults({
     queue,
     readTaskList(userId, { find, queuedIds, after }).catch(() => undefined),
   ]);
+  const { byRun } = await sessionLinks(
+    userId,
+    shown.runs.map(({ id }) => id),
+  );
+  const ownerView = {
+    ...shown,
+    runs: shown.runs.map((run) => ({
+      ...run,
+      sessionHref: byRun.get(run.id) ?? null,
+    })),
+  };
   const check = checkLinear.bind(null, {
     find,
     after,
@@ -74,7 +86,7 @@ async function TaskResults({
         </QueueShortcut>
       </PageHeader>
       <TasksView
-        overview={shown}
+        overview={ownerView}
         press={press}
         notSaved={notSaved !== undefined}
         list={list}

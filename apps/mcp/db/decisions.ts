@@ -1329,6 +1329,8 @@ export async function pageVersion(userId: string, page: "tasks" | "approvals") {
   const questions = sql`(select string_agg(id::text || xmin::text ||
     coalesce((ends_at <= now())::text, ''), ',' order by id)
     from ${decisions} where user_id = ${userId})`;
+  const runVersion = sql`(select string_agg(id::text || xmin::text, ',' order by id)
+    from ${runs} where user_id = ${userId})`;
   const rows =
     page === "approvals"
       ? sql`
@@ -1336,13 +1338,11 @@ export async function pageVersion(userId: string, page: "tasks" | "approvals") {
       from ${approvals} where user_id = ${userId})`
       : sql`
     (select string_agg(id::text || xmin::text, ',' order by id)
-      from ${runs} where user_id = ${userId}),
-    (select string_agg(id::text || xmin::text, ',' order by id)
       from ${tasks} where user_id = ${userId}),
     (select xmin::text from ${queueSettings} where user_id = ${userId}),
     (select xmin::text from ${pauses} where user_id = ${userId})`;
   const result = await db().execute<{ version: string }>(sql`
-    select md5(json_build_array(${questions}, ${rows})::text) as version`);
+    select md5(json_build_array(${questions}, ${runVersion}, ${rows})::text) as version`);
   const [row] = result.rows;
   if (!row) throw new Error("Missing page version");
   return row.version;

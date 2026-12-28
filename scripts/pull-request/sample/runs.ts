@@ -266,6 +266,7 @@ export async function addRuns(
     await add({
       ...example,
       state: "asks",
+      worker_run: `${ENVIRONMENT}/sample-question`,
       asked: "8 minutes",
       model,
       question,

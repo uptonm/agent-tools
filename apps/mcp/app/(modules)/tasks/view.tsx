@@ -28,6 +28,7 @@ import type {
 } from "../../../queue/overview";
 import { ago, agoAfter } from "../../../server/time";
 import { AgentPortrait } from "../../agent-place";
+import { TaskSessionLink } from "../../task-session-link";
 import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
@@ -44,6 +45,9 @@ import type { Filter } from "./task-tree";
 
 type Press = (form: FormData) => Promise<void>;
 
+type OwnerRun = RunLine & { readonly sessionHref?: string | null };
+type OwnerOverview = Omit<Overview, "runs"> & { readonly runs: OwnerRun[] };
+
 /** What the buttons do. Only the page has them, with the owner's own sign-in. */
 export interface Presses {
   readonly lookAtPlan: Press;
@@ -52,7 +56,7 @@ export interface Presses {
 }
 
 interface Props {
-  readonly overview: Overview;
+  readonly overview: OwnerOverview;
   readonly press?: Presses;
   /** It's in the page's address, and anybody can send the owner a link with that. So it's true too when they pressed nothing. */
   readonly notSaved?: boolean;
@@ -120,14 +124,14 @@ const ICONS: Record<Standing, ReactNode> = {
  * waits for a new yes. Not after its merge: that's on the main branch, and
  * the queue watches it to its end.
  */
-function RunRow({
+export function RunRow({
   run,
   press,
   task,
   checks,
   offered,
 }: {
-  run: RunLine;
+  run: OwnerRun;
   press: Presses | undefined;
   task?: TaskListIssue | TaskLine;
   checks?: boolean;
@@ -192,6 +196,9 @@ function RunRow({
               )}
             </span>
           )}
+          <span>
+            <TaskSessionLink href={run.sessionHref ?? null} />
+          </span>
           {update && <Untrusted text={update} />}
         </span>
       }
@@ -412,7 +419,7 @@ function Now({
   attention,
   models,
 }: {
-  overview: Overview;
+  overview: OwnerOverview;
   press: Presses | undefined;
   issues: readonly TaskListIssue[];
   attention: ReturnType<typeof attentionOf>;
@@ -670,11 +677,14 @@ export function TasksView({
                 lookup={lookup}
                 list={list}
                 plans={plans ?? []}
-                runs={overview.runs.map(({ issueId, task, state }) => ({
-                  issueId,
-                  task,
-                  state,
-                }))}
+                runs={overview.runs.map(
+                  ({ issueId, task, state, sessionHref }) => ({
+                    issueId,
+                    task,
+                    state,
+                    sessionHref,
+                  }),
+                )}
                 models={models}
                 filter={filter}
                 find={find}

@@ -16,6 +16,7 @@ import { NO_END } from "../../../db/activity";
 import { HOURS_TO_DECIDE } from "../../../db/approvals";
 import { durationOf, lengthOf } from "../../../server/time";
 import { titleOf, wordsOf } from "../../../services/words";
+import { TaskSessionLink } from "../../task-session-link";
 import { Name, Untrusted } from "../../untrusted";
 import { TaskModel } from "../tasks/task-list";
 import { AnswerRecord } from "./answer-record";
@@ -164,6 +165,9 @@ export function Burst({ members }: { members: Entry[] }) {
           <ConnectorMark entry={first} />
           <Actor entry={first} />
           <TaskReference entry={first} />
+          {first.call.taskIssueId && (
+            <TaskSessionLink href={first.call.taskSessionHref} />
+          )}
         </div>
         <h1 className="ls-h1">
           {members.length} reads · {first.operation.what}
@@ -276,6 +280,7 @@ export function Detail({
           <Actor entry={entry} isWhole showProvider={!call.model} />
           {call.model && <TaskModel model={call.model} />}
           <TaskReference entry={entry} />
+          {call.taskIssueId && <TaskSessionLink href={call.taskSessionHref} />}
           {entry.found && <code dir="ltr">{call.tool}</code>}
           {call.via && (
             <span>

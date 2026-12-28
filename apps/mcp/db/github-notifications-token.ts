@@ -8,7 +8,7 @@ import {
 import { githubPersonalTokens as tokens } from "./schema/connections";
 import { openValues } from "./sealed-values";
 
-/** Only for the hosted repo notifications sender, after authorization.
+/** Only for the hosted GitHub personal-token sender, after authorization.
  * Never substitute a newer credential for the one authorized. */
 export async function readNotificationsToken(userId: string, version: string) {
   const metadata = await personalMetadata(userId);

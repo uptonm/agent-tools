@@ -5,7 +5,7 @@ import { addAgent } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
 import { codeIn, importsOf } from "./imports";
 
-test("only a dedicated hosted notifications sender may import the token reader", async () => {
+test("only a dedicated hosted GitHub sender may import the token reader", async () => {
   for (const folder of ["apps", "packages"]) {
     const imports = await importsOf(await codeIn(folder));
     expect(
@@ -16,7 +16,7 @@ test("only a dedicated hosted notifications sender may import the token reader",
   }
 });
 
-test("personal token versions isolate App settings and invalidate only notification requests", async () => {
+test("personal token versions isolate App settings and invalidate only personal-token requests", async () => {
   Object.assign(process.env, {
     GITHUB_APP_ID: "123",
     GITHUB_PRIVATE_KEY: "fixture",

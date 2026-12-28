@@ -3,12 +3,13 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { github } from "@agent-tools/github";
+import { personalNames, personalRoute } from "@agent-tools/github/personal";
 import { foundToolsSchema, type ToolContext } from "@agent-tools/internal";
 import type { ApiCall } from "@agent-tools/internal/api";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadApi } from "../apps/mcp/access/api-catalog";
 import { bindSend, send } from "../packages/github/api/send";
-import { createAppClient } from "../packages/github/client";
+
 import { startInProcess } from "./app-in-process";
 import { buildCli } from "./cli-binary";
 import { addAgent, requestIn } from "./discord-agent";
@@ -36,13 +37,39 @@ if (!notifications || !languages || !stargazers)
 const input = { owner: "octo", repo: "widgets" };
 const target = `/repos/${REPO}/notifications`;
 
-test("only the catalog read can bind the personal sender, without aliases or previews", async () => {
+test("only reviewed catalog calls can bind the personal sender, without aliases or previews", async () => {
   const modes = catalog.tools.filter(
     (t) => t.apiDetails?.authentication === "Personal access token",
   );
-  expect(modes.map((t) => t.name)).toEqual([notifications.name]);
+  expect(modes).toHaveLength(44);
+  expect(modes.map((t) => t.name).sort()).toEqual([...personalNames].sort());
+  for (const [pattern, scope, count] of [
+    [/_notifications/, "notifications", 2],
+    [/_codespaces_/, "codespace", 6],
+    [/_projects_/, "project", 12],
+    [/_billing_/, "user", 4],
+    [/_packages_delete_/, "read:packages, delete:packages", 4],
+    [/_packages_restore_/, "read:packages, write:packages", 4],
+    [/_packages_(get|list)_/, "read:packages", 10],
+    [/_list_(watchers|stargazers)_/, "repo", 2],
+  ] as const) {
+    const group = modes.filter((tool) => pattern.test(tool.name));
+    expect(group).toHaveLength(count);
+    for (const tool of group) {
+      expect(tool.hasPreview).toBe(false);
+      expect(tool.apiDetails?.personalScopes).toBe(scope);
+    }
+  }
+  const retired = catalog.tools.filter(
+    (t) => t.apiDetails?.authentication === "Retired",
+  );
+  expect(retired).toHaveLength(6);
+  for (const tool of retired)
+    expect(() => tool.check(input)).toThrow("retired Source Imports");
   for (const call of [
     { ...notifications, name: languages.name },
+    { ...stargazers, name: "github_api_missing_review" },
+    { ...notifications, needs: ["repo"] },
     { ...notifications, method: "PUT" as const },
     { ...notifications, path: languages.path },
     { ...notifications, before: notifications },
@@ -78,6 +105,7 @@ test("only the catalog read can bind the personal sender, without aliases or pre
     { path: target.replace("widgets", "%77idgets") },
     { headers: { aUtHoRiZaTiOn: "fake" } },
     { body: "{}" },
+    { query: new URLSearchParams("page=9") },
   ])
     await expect(bound({ ...request, ...changed }, context)).rejects.toThrow();
   await expect(
@@ -101,6 +129,8 @@ test("permission gates, credential isolation and rotation during an approved not
   let status = 200;
   let sentHeaders: Record<string, string> = {};
   let collaborator = false;
+  let accountType = "User";
+  let markBody: BodyInit | null | undefined;
   const stargazerSends: string[] = [];
   const consoleError = spyOn(console, "error");
   const consoleWarn = spyOn(console, "warn");
@@ -118,7 +148,7 @@ test("permission gates, credential isolation and rotation during an approved not
       }
       if (url.pathname === `/repos/${REPO}/stargazers`) {
         stargazerSends.push(
-          auth.startsWith("Bearer ghs_") ? "app" : "unexpected",
+          auth === `Bearer ${token}` ? "personal" : "unexpected",
         );
         return collaborator
           ? Response.json([{ login: "example-stargazer" }])
@@ -135,6 +165,7 @@ test("permission gates, credential isolation and rotation during an approved not
         url.pathname.endsWith("/languages") ||
         auth.startsWith("Bearer ghp_")
       ) {
+        if (init?.method === "PUT") markBody = init.body;
         sends.push(
           [
             url.origin,
@@ -162,7 +193,19 @@ test("permission gates, credential isolation and rotation during an approved not
       }
       if (url.hostname !== "api.github.com" || url.pathname === "/user")
         throw new Error("Unexpected destination");
-      return original(input, init);
+      const reply = await original(input, init);
+      if (
+        url.pathname.startsWith("/app/installations/") &&
+        !url.pathname.endsWith("/access_tokens") &&
+        reply.ok
+      ) {
+        const data = await reply.json();
+        return Response.json({
+          ...data,
+          account: { ...data.account, type: accountType },
+        });
+      }
+      return reply;
     },
     original,
   );
@@ -479,31 +522,98 @@ test("permission gates, credential isolation and rotation during an approved not
       setting: "allow",
       since: stargazers.since,
     });
-    // The sample deliberately holds the target fixed and tests a fresh
-    // Metadata-read installation credential alongside the existing sender.
     expect(await call(stargazers)).toMatchObject({
       ok: false,
-      error: {
-        code: "not_allowed",
-        message: expect.stringContaining("admin or collaborator"),
-      },
+      error: { code: "not_allowed", message: expect.stringContaining("repo") },
     });
-    const metadata = await createAppClient({
-      appId: String(installed.id),
-      privateKey: pem,
-    }).createToken(String(installed.id * 10), {
-      repository_ids: [repo.id],
-      permissions: { metadata: "read" },
-    });
-    const withMetadata = () =>
-      fetch(`https://api.github.com/repos/${REPO}/stargazers`, {
-        headers: { authorization: `Bearer ${metadata.token}` },
-      });
-    expect((await withMetadata()).status).toBe(403);
     collaborator = true;
-    expect((await withMetadata()).status).toBe(200);
-    expect(stargazerSends).toEqual(["app", "app", "app"]);
+    expect((await call(stargazers)).ok).toBe(true);
+    expect(stargazerSends).toEqual(["personal", "personal"]);
 
+    status = 200;
+    const { notificationsContext } = await import(
+      "../apps/mcp/calls/github-notifications"
+    );
+    const samples: Record<string, unknown> = {
+      ...input,
+      username: "octo",
+      org: "octo",
+      user_id: "1",
+      package_name: "demo",
+      package_type: "npm",
+      name: "demo",
+      layout: "table",
+      body: "{}",
+      fields: "[]",
+    };
+    for (const route of catalog.api.calls) {
+      const entry = personalRoute(route.name);
+      if (!entry || route === notifications || route === stargazers) continue;
+      const tool = catalog.byName.get(route.name);
+      if (!tool?.apiDetails) throw new Error("missing tool");
+      await expect(
+        notificationsContext(OWNER, {
+          ...tool,
+          apiDetails: { ...tool.apiDetails, personalScopes: "wrong" },
+        }),
+      ).rejects.toThrow("route changed");
+      const args: Record<string, unknown> = {};
+      for (const field of route.inputs)
+        if (field.required) args[field.name] = samples[field.name] ?? 1;
+      if (route.effect !== "read") args.confirm = true;
+      if (route.method === "PUT") args.last_read_at = "2026-01-01T00:00:00Z";
+      accountType = route.path.startsWith("/orgs/") ? "Organization" : "User";
+      expect((await call(route, args)).ok).toBe(false);
+      expect(sends).toEqual([]);
+      await changePermissions(OWNER, agentId, {
+        tool: route.name,
+        setting: "allow",
+        since: route.since,
+      });
+      if (route.path.startsWith("/users/") || route.path.startsWith("/orgs/")) {
+        const key =
+          "user_id" in args ? "user_id" : "org" in args ? "org" : "username";
+        expect((await call(route, { ...args, [key]: "other" })).ok).toBe(false);
+        expect(sends).toEqual([]);
+      }
+      const result = await call(route, args);
+      scan(result);
+      expect(result, route.name).toMatchObject({ ok: true });
+      const path = route.path.replace(/\{(\w+)\}/g, (_, key: string) =>
+        String(args[key]),
+      );
+      expect(sends.splice(0)).toEqual([
+        `https://api.github.com ${path} ${route.method} manual personal`,
+      ]);
+    }
+    expect(markBody).toBe(
+      JSON.stringify({ last_read_at: "2026-01-01T00:00:00Z" }),
+    );
+    // A change on Ask must never issue the generated GET preview. Replacing
+    // its credential cancels the waiting call, even with identical token text.
+    const mark = catalog.api.calls.find(
+      (c) => c.path === path && c.method === "PUT",
+    );
+    if (!mark) throw new Error("missing mark-read tool");
+    await changePermissions(OWNER, agentId, {
+      tool: mark.name,
+      setting: "ask",
+      since: mark.since,
+    });
+    const markInput = { ...input, confirm: true };
+    const waiting = requestIn(await call(mark, markInput));
+    const prior = await readRequest(OWNER, waiting);
+    if (!prior) throw new Error("missing write approval");
+    const review = await describeRequest(prior);
+    if (!review) throw new Error("missing write description");
+    expect(sends).toEqual([]);
+    expect(
+      await changePersonalToken(OWNER, await personalVersion(OWNER), values),
+    ).toBe(true);
+    expect((await readRequest(OWNER, waiting))?.status).toBe("cancelled");
+    const stale = await approve(OWNER, waiting, review.seen);
+    expect("result" in stale && stale.result?.ok).toBeFalsy();
+    expect(sends).toEqual([]);
     const log = await database.query(
       "select input->>'Authentication' as mode, agent_id from activity where error_code is null",
     );
