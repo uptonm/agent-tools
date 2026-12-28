@@ -226,7 +226,7 @@ async function saved() {
 
 // The list of what has tools, and how it loads.
 
-test("Approvals has two reads and one write, and its row says what they do", () => {
+test("Approvals has two reads and three writes, and its row says what they do", () => {
   const toolbox = app.ownToolboxes.find(
     ({ service }) => service === "approvals",
   );
@@ -235,6 +235,8 @@ test("Approvals has two reads and one write, and its row says what they do", () 
     [LIST, "read"],
     [GET, "read"],
     [ANSWER, "destructive"],
+    ["approvals_withdraw", "destructive"],
+    ["approvals_withdraw_for_owner", "destructive"],
   ]);
   expect(toolbox?.readsShow).toBe(
     "all that waits for you in full, such as another agent's mail to send, also from what's off here",
@@ -270,7 +272,14 @@ test("whichever file of it loads first, in a process of its own, the list has it
       return [file, (await child.exited) === 0 ? stdout.trim() : stderr.trim()];
     }),
   );
-  const all = [LIST, GET, ANSWER, true].join();
+  const all = [
+    LIST,
+    GET,
+    ANSWER,
+    "approvals_withdraw",
+    "approvals_withdraw_for_owner",
+    true,
+  ].join();
   expect(loaded).toEqual(first.map((file) => [file, all]));
 }, 60_000);
 

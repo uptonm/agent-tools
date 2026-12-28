@@ -143,7 +143,9 @@ function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
   };
 }
 
-export type NotificationEntry = ReturnType<typeof entryOf>;
+export type NotificationEntry = ReturnType<typeof entryOf> & {
+  withdrawn?: boolean | undefined;
+};
 export const LOG_SIZE = 100;
 
 export async function listNotifications(

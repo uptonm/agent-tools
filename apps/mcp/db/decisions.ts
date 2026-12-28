@@ -34,6 +34,21 @@ import { runs } from "./schema/queue";
 
 /** How long one that's over stays in the list. As long as a request, and the activity log. */
 const DAYS_LISTED = 30;
+
+export async function withdrawnIds(userId: string, ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const rows = await db()
+    .select({ id: decisions.id })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        inArray(decisions.id, ids),
+        eq(decisions.status, "withdrawn"),
+      ),
+    );
+  return new Set(rows.map((row) => row.id));
+}
 const DAY_MS = 24 * 60 * 60_000;
 
 /** Which requests have an actual reply, without reading the words or choices. */
@@ -95,7 +110,19 @@ export interface Problem {
 }
 
 /** How an answer ended, if its kind had something to say about that. */
+export interface Withdrawal {
+  reason: string;
+  seen: string;
+  actor?: {
+    agentId: string;
+    name: string;
+    returnsTo: string;
+    delegated: boolean;
+    approvedRequest?: string | undefined;
+  };
+}
 export interface SavedEnding {
+  readonly withdrawal?: Withdrawal;
   readonly line: string;
   readonly link?: string | undefined;
 }
@@ -628,7 +655,13 @@ export async function listDecisions(
         changedSince && gt(decisions.changedAt, changedSince),
       ),
     )
-    .orderBy(desc(decisions.createdAt));
+    .orderBy(
+      desc(
+        statuses.includes("withdrawn")
+          ? decisions.changedAt
+          : decisions.createdAt,
+      ),
+    );
   const rows = await (most === undefined ? query : query.limit(most));
   return rows.map(tryRow);
 }
@@ -693,6 +726,47 @@ export async function endUnanswered(
     .where(and(one(userId, id), isOver(now)))
     .returning({ id: decisions.id });
   return ended.length > 0;
+}
+
+// Plan presses are immutable while waiting. Their live Linear version is
+// checked immediately before this claim. An answer claims the same row.
+export async function withdrawPlan(
+  decision: Decision,
+  shown: unknown,
+  withdrawal: Withdrawal,
+  check?: SaveDelegation,
+) {
+  return db().transaction(async (transaction) => {
+    if (check) await check(transaction);
+    return move(
+      decision,
+      "waiting",
+      {
+        status: "withdrawn",
+        encryptedContext: seal(
+          key(),
+          labelOf(decision, "context"),
+          JSON.stringify(shown),
+        ),
+        encryptedEnding: seal(
+          key(),
+          labelOf(decision, "ending"),
+          JSON.stringify({ line: "Withdrawn", withdrawal }),
+        ),
+      },
+      and(
+        eq(decisions.kind, "start-plan"),
+        eq(decisions.about, decision.about),
+        withdrawal.actor && decision.askedBy && "agentId" in decision.askedBy
+          ? sql`${decisions.askedBy}->>'agentId' = ${decision.askedBy.agentId}`
+          : undefined,
+        isNull(decisions.answer),
+        isNull(decisions.endsAt),
+        sql`date_trunc('milliseconds', ${decisions.changedAt}) = ${decision.changedAt.toISOString()}::timestamptz`,
+      ),
+      transaction,
+    );
+  });
 }
 
 /** Saves what the owner said, once, and only until its time is over. From `now` on it can be carried out. */
@@ -954,7 +1028,7 @@ export async function nextDue(kinds: string[]): Promise<Date | null> {
   return row?.at ?? null;
 }
 
-/** Deletes what was over a month ago. */
+/** Withdrawn plans retain the encrypted review and reason beyond routine cleanup. */
 export async function tidyDecisions(): Promise<void> {
   await db()
     .delete(decisions)

@@ -14,3 +14,6 @@ export function originalRequest(context: string) {
   } = JSON.parse(context) as Record<string, unknown>;
   return request;
 }
+
+export const WITHDRAW = "approvals_withdraw";
+export const WITHDRAW_FOR_OWNER = "approvals_withdraw_for_owner";

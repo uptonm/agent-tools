@@ -1,5 +1,5 @@
 import type { NotificationEntry } from "../../../db/notifications";
-import { answeredDecisionIds } from "../../../decisions/look";
+import { answeredDecisionIds, withdrawnIds } from "../../../decisions/look";
 
 export async function withDecisionAnswers(
   userId: string,
@@ -8,9 +8,13 @@ export async function withDecisionAnswers(
   const ids = entries.flatMap(({ answered, requestId }) =>
     !answered && requestId ? [requestId] : [],
   );
-  const replied = await answeredDecisionIds(userId, ids);
+  const [replied, withdrawn] = await Promise.all([
+    answeredDecisionIds(userId, ids),
+    withdrawnIds(userId, ids),
+  ]);
   return entries.map((entry) => ({
     ...entry,
+    withdrawn: entry.requestId !== null && withdrawn.has(entry.requestId),
     answered:
       entry.answered ||
       (entry.requestId !== null && replied.has(entry.requestId)),

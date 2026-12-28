@@ -287,6 +287,7 @@ test("newer delegated spec acceptances do not displace a plan's attribution", as
 
 /** What the button of each action says. */
 const BUTTONS: Record<keyof typeof app.actions, RegExp> = {
+  takeBack: /Withdraw request/,
   sayYes: /\|(Approve|Pass gate|Approve and queue)\|/,
   choose: /\|Approve this one\|/,
   sayNo: /\|(Deny|Deny both|Deny all|Not yet|Decline plan)\|/,

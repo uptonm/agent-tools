@@ -11834,6 +11834,23 @@ test("a paused epic child waits through edits and both priority actions until th
   const id = held[0]?.id ?? "";
   const { shown, can } = await decisionOf(id);
   expect(shown.words).toContain(input.reason);
+  // An agent can withdraw its own plan request, but never its own pause.
+  const withdraw = "approvals_withdraw";
+  await app.changePermissions(OWNER, muse, {
+    tool: withdraw,
+    setting: "allow",
+  });
+  expect(
+    (
+      await asMuse(withdraw, {
+        id,
+        seen: (await toldOf(id)).seen,
+        reason: "Skip review",
+        confirm: true,
+      })
+    ).ok,
+  ).toBeFalse();
+  expect(await waiting("task-paused")).toEqual(held);
   expect(can).toMatchObject({ yes: true, no: false });
   expect(JSON.stringify(ok(await asMuse(LIST)))).toContain('"paused"');
   child.title = "Updated homepage";
@@ -11917,4 +11934,173 @@ test("a pause after builder selection still wins before reservation", async () =
   }
   expect(await runs()).toEqual([]);
   expect(jobs()).toEqual([]);
+});
+
+test("plan withdrawal binds the requester and version, retains the snapshot and releases the waiting key", async () => {
+  const task = issue("Prepare the gate");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [pending] = await waiting(START_PLAN);
+  if (!pending) throw new Error("Missing plan");
+  const { id } = pending;
+  const tool = "approvals_withdraw";
+  const input = {
+    id,
+    seen: (await toldOf(id)).seen,
+    reason: "Split the gate work",
+    confirm: true,
+  };
+  expect((await asMuse(tool, input)).ok).toBeFalse();
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  const worker = await unnamed();
+  await app.changePermissions(OWNER, worker.agentId, {
+    tool,
+    setting: "allow",
+  });
+  expect((await worker.call(tool, input)).ok).toBeFalse();
+  const delegated = "approvals_withdraw_for_owner";
+  await app.changePermissions(OWNER, worker.agentId, {
+    tool: delegated,
+    setting: "ask",
+  });
+  const attempt = await worker.call(delegated, input);
+  expect(errorOf(attempt)).not.toBe("approval_required");
+  expect(attempt.ok).toBeFalse();
+  task.title = "Repair the gate";
+  expect(await asMuse(tool, input)).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining("changed") },
+  });
+  const page = await decisionOf(id);
+  input.seen = (await toldOf(id)).seen;
+  ok(await asMuse(tool, input));
+  expect(await asMuse(tool, input)).toMatchObject({
+    ok: false,
+    error: { message: "Already withdrawn." },
+  });
+  const { notificationDecisionState } = await import(
+    "../apps/mcp/decisions/look"
+  );
+  expect(await notificationDecisionState(OWNER, id)).toEqual({
+    waiting: false,
+    answered: false,
+    withdrawn: true,
+  });
+  expect(await waiting(START_PLAN)).toEqual([]);
+  expect(await app.answer(OWNER, id, page.seen ?? "", { answer: "yes" })).toBe(
+    "withdrawn",
+  );
+  expect(jobs()).toEqual([]);
+  const { listOver } = await import("../apps/mcp/decisions/look");
+  expect(await listOver(OWNER)).toContainEqual(
+    expect.objectContaining({ id, status: "withdrawn" }),
+  );
+  expect(await decisionOf(id)).toMatchObject({
+    status: "withdrawn",
+    shown: page.shown,
+    ending: {
+      withdrawal: {
+        reason: input.reason,
+        actor: { agentId: muse, delegated: false },
+      },
+    },
+  });
+  const { activityUpdate } = await import(
+    "../apps/mcp/app/(modules)/activity/recorded-updates"
+  );
+  expect(await activityUpdate(OWNER, id)).toMatchObject({
+    status: "withdrawn",
+  });
+  await database.query(
+    "update decisions set changed_at=now()-interval '45 days' where id=$1",
+    [id],
+  );
+  const { tidyDecisions } = await import("../apps/mcp/db/decisions");
+  await tidyDecisions();
+  expect((await decisionOf(id)).status).toBe("withdrawn");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [again] = await waiting(START_PLAN);
+  if (!again) throw new Error("Missing fresh plan request");
+  expect(again.id).not.toBe(id);
+  const fresh = { ...input, id: again.id, seen: (await toldOf(again.id)).seen };
+  await app.answer(OWNER, again.id, (await decisionOf(again.id)).seen ?? "", {
+    answer: "no",
+  });
+  expect(await asMuse(tool, fresh)).toMatchObject({
+    ok: false,
+    error: { message: "Already answered." },
+  });
+});
+
+test("plan withdrawal for another agent needs the owner's exact Ask", async () => {
+  issue("Prepare the gate");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [pending] = await waiting(START_PLAN);
+  if (!pending) throw new Error("Missing plan");
+  const { id } = pending;
+  const akira = await addAgent(database, "Akira");
+  const tool = "approvals_withdraw_for_owner";
+  const input = {
+    id,
+    seen: (await toldOf(id, akira)).seen,
+    reason: "Split the work",
+    confirm: true,
+  };
+  await app.changePermissions(
+    OWNER,
+    akira,
+    { tool, setting: "ask" },
+    { tool: "approvals_withdraw", setting: "allow" },
+  );
+  const caller = await app.findAgent(OWNER, akira);
+  if (!caller) throw new Error("Missing agent");
+  expect(
+    (await app.callTool(caller, "mcp", "approvals_withdraw", input)).ok,
+  ).toBeFalse();
+  const request = requestIn(await app.callTool(caller, "mcp", tool, input));
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(shown?.preview).toContain("Prepare the gate");
+  expect((await decisionOf(id)).status).toBe("waiting");
+  await app.requests.approve(OWNER, request, shown?.seen ?? "");
+  expect(await decisionOf(id)).toMatchObject({
+    status: "withdrawn",
+    ending: {
+      withdrawal: {
+        actor: { agentId: akira, delegated: true, approvedRequest: request },
+      },
+    },
+  });
+});
+
+test("plan withdrawal and an answer contend for one waiting row", async () => {
+  issue("Prepare the gate");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [pending] = await waiting(START_PLAN);
+  if (!pending) throw new Error("Missing plan");
+  const { id } = pending;
+  const { withdrawAsOwner } = await import("../apps/mcp/decisions/withdraw");
+  const seen = (await decisionOf(id)).seen ?? "";
+  const lock = await database.connect();
+  await lock.query("begin");
+  await lock.query("select id from decisions where id=$1 for update", [id]);
+  const both = Promise.all([
+    withdrawAsOwner(OWNER, id, seen, "Replaced"),
+    app.answer(OWNER, id, seen, { answer: "no" }),
+  ]);
+  try {
+    await locked(2);
+  } finally {
+    await lock.query("commit");
+    lock.release();
+  }
+  const outcomes = await both;
+  const row = await decisionOf(id);
+  if (row.status === "withdrawn") {
+    expect(outcomes).toEqual(["withdrawn", "withdrawn"]);
+    expect(row.saved).toBeUndefined();
+  } else {
+    expect(row.saved?.answer).toBe("no");
+    expect(outcomes).not.toContain("withdrawn");
+    expect(row.ending?.withdrawal).toBeUndefined();
+  }
 });
