@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { github } from "@agent-tools/github";
-import { unseal } from "@agent-tools/internal";
+import { seal, unseal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { acceptAll } from "./accept-all";
 import { createClients, factsOn, stateOn, visible } from "./clients";
@@ -518,7 +518,7 @@ test("personal tokens stay out of HTML, logs, approvals, Activity, App tools, MC
   expect(enrollment).toContain('type="password"');
   expect(enrollment).toContain(grants.scopes);
   expect(enrollment).toContain("Agent Tools dual auth");
-  expect(enrollment).toContain("30 days or less");
+  expect(enrollment).toContain("Expiration is optional");
   expect(enrollment).not.toContain('name="expiry"');
   const added = await submit("Add token", first);
   expect(added.html).toContain("40 characters");
@@ -534,13 +534,25 @@ test("personal tokens stay out of HTML, logs, approvals, Activity, App tools, MC
   const rejected = await submit("Replace token", second);
   expect(rejected.html).toContain("select write:packages");
   expect(await version()).toBe(initial);
-  Object.assign(grants, original, { expiry: "2099-01-01T00:00:00Z" });
+  Object.assign(grants, original, { expiry: "invalid" });
   const malformed = await submit("Replace token", second);
   expect(malformed.html).toContain("Token not saved");
   expect(await version()).toBe(initial);
-  Object.assign(grants, original);
+  const legacy = seal(
+    Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64"),
+    `${OWNER}/github/personalMetadata/${initial}`,
+    JSON.stringify({ name: "Agent Tools dual auth", length: "40", expiry }),
+  );
+  await database.query(
+    "update github_personal_tokens set encrypted_metadata=$1 where version=$2",
+    [legacy, initial],
+  );
+  expect(await page()).toContain("Token verification required");
+  Object.assign(grants, original, { omitExpiry: true });
   const replacement = await submit("Replace token", second);
-  expect(replacement.html).toContain(`Expires ${expiry}`);
+  expect(replacement.html).toContain("No expiry");
+  expect(replacement.html).toContain("Verified scopes");
+  expect(replacement.html).not.toContain("Token verification required");
   const current = await version();
   expect(current).toBeTruthy();
   expect(current).not.toBe(initial);
