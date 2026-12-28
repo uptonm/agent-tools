@@ -1,0 +1,293 @@
+import assert from "node:assert/strict";
+import type { Page } from "playwright-core";
+import { ASSISTANT } from "./data";
+import type { Sample } from "./start";
+
+type Session = (width: number, path: string) => Promise<Page>;
+const PHONE = 390;
+const DESKTOP = 1440;
+
+export async function checkPages(sample: Sample, session: Session) {
+  async function measure(
+    widths: number[],
+    paths: string[],
+    label: string,
+    write: () => unknown,
+    visible: (page: Page) => Promise<unknown>,
+    limit = 2000,
+    ready?: (page: Page) => Promise<unknown>,
+  ) {
+    const pages = await Promise.all(
+      widths.flatMap((width) => paths.map((path) => session(width, path))),
+    );
+    try {
+      if (ready) await Promise.all(pages.map(ready));
+      const reloaded = new Set<Page>();
+      for (const page of pages) {
+        page.on("request", (request) => {
+          if (request.resourceType() === "document") reloaded.add(page);
+        });
+      }
+      const started = performance.now();
+      await write();
+      await Promise.all(
+        pages.map(async (page) => {
+          await visible(page);
+          const elapsed = Math.round(performance.now() - started);
+          console.log(
+            label,
+            page.viewportSize()?.width,
+            new URL(page.url()).pathname,
+            elapsed,
+            "ms",
+          );
+          assert(!reloaded.has(page), "The document reloaded");
+          assert(
+            elapsed <= limit,
+            `${label} took ${elapsed} ms (target ${limit})`,
+          );
+          assert(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth === innerWidth,
+            ),
+          );
+        }),
+      );
+    } finally {
+      await Promise.all(pages.map((page) => page.close()));
+    }
+  }
+
+  const failures: unknown[] = [];
+  async function verify(run: () => Promise<void>) {
+    try {
+      await run();
+    } catch (error) {
+      failures.push(error);
+      console.error(error);
+    }
+  }
+
+  const widths = [PHONE, DESKTOP];
+  const { database } = sample;
+
+  await verify(() => measure(
+    widths,
+    ["/agents", `/agents/${ASSISTANT}`],
+    "Agent identity",
+    () =>
+      database.query(
+        `insert into agent_profiles (agent_id, display_name) values ($1, 'Synthetic live agent')
+      on conflict (agent_id) do update set display_name = excluded.display_name`,
+        [ASSISTANT],
+      ),
+    (page) =>
+      page
+        .getByText("Synthetic live agent", { exact: true })
+        .filter({ visible: true })
+        .first()
+        .waitFor(),
+  ));
+
+  const { rows: calls } = await database.query<{ id: string }>(
+    "select id from activity where error_code is distinct from 'unfinished' order by created_at desc limit 1",
+  ));
+  const call = calls[0];
+  assert(call);
+  await verify(() => measure(
+    widths,
+    ["/activity", `/activity/${call.id}`],
+    "Activity",
+    () =>
+      database.query("update activity set duration_ms = 47 where id = $1", [
+        call.id,
+      ]),
+    (page) =>
+      page
+        .getByText("47 ms", { exact: true })
+        .filter({ visible: true })
+        .first()
+        .waitFor(),
+  ));
+
+  await verify(() => measure(
+    widths,
+    ["/machines", "/home-connection"],
+    "Machine name",
+    () =>
+      database.query(
+        "update machines set name = 'Synthetic live server' where id in (select machine_id from home_boxes)",
+      ),
+    (page) =>
+      page
+        .getByText("Synthetic live server", { exact: true })
+        .filter({ visible: true })
+        .first()
+        .waitFor(),
+    2000,
+    (page) =>
+      page
+        .getByText("Studio server", { exact: true })
+        .filter({ visible: true })
+        .first()
+        .waitFor(),
+  ));
+
+  const { rows: notes } = await database.query<{ id: string }>(
+    "select id from notifications where opened_at is null order by created_at desc limit 1",
+  ));
+  const note = notes[0];
+  assert(note);
+  await verify(() => measure(
+    widths,
+    [`/notifications/${note.id}`],
+    "Notification detail",
+    () =>
+      database.query(
+        "update notifications set opened_at = now() where id = $1",
+        [note.id],
+      ),
+    (page) =>
+      page
+        .getByText(/Opened at/)
+        .filter({ visible: true })
+        .first()
+        .waitFor(),
+  ));
+
+  await verify(() => measure(
+    widths,
+    ["/approvals", "/notifications"],
+    "Message and notification",
+    async () => {
+      const result = await sample.sendMessage(
+        "Is the synthetic freshness check visible?",
+      );
+      assert(!result.isFailure, result.text);
+    },
+    (page) =>
+      page
+        .getByText(/Is the synthetic freshness check visible/)
+        .filter({ visible: true })
+        .first()
+        .waitFor(),
+  ));
+
+  await verify(() => measure(
+    widths,
+    ["/specs?view=changes"],
+    "GitHub source",
+    () =>
+      sample.pushSpec(
+        "docs/specs/live-check.md",
+        "# Synthetic GitHub change\n",
+      ),
+    (page) =>
+      page
+        .getByText("Synthetic GitHub change", { exact: true })
+        .filter({ visible: true })
+        .first()
+        .waitFor({ timeout: 30000 }),
+    30000,
+  ));
+  await verify(() => measure(
+    widths,
+    ["/usage"],
+    "Usage socket",
+    () => sample.usagePending(2),
+    (page) =>
+      page
+        .getByText("2 sources are waiting for access in T3 Code.", {
+          exact: true,
+        })
+        .waitFor({ timeout: 30000 }),
+    30000,
+    (page) =>
+      page
+        .getByText("API-equivalent estimate", { exact: false })
+        .filter({ visible: true })
+        .first()
+        .waitFor(),
+  ));
+  await verify(() => measure(
+    widths,
+    ["/home-connection"],
+    "Home Connection source",
+    () => sample.homeOnline(false),
+    (page) => page.locator("[data-state=offline]").waitFor({ timeout: 30000 }),
+    30000,
+    (page) => page.locator("[data-state=online]").waitFor(),
+  ));
+  sample.homeOnline(true);
+
+  for (const width of widths) {
+    for (const path of [
+      "/activity",
+      "/agents",
+      "/connectors",
+      "/connectors/github",
+      "/machines",
+      "/home-connection",
+      "/specs",
+      "/usage",
+      "/notifications",
+    ]) {
+      const page = await session(width, path);
+      try {
+        const refresh = page
+          .getByRole("button", { name: "Refresh", exact: true })
+          .first();
+        await refresh.waitFor();
+        await page.route("**/freshness*", (route) => route.abort());
+        const stale = page.getByText(/Reconnecting/);
+        await stale.waitFor({ timeout: 10000 });
+        await page.unroute("**/freshness*");
+        const started = performance.now();
+        if (width === PHONE) {
+          const cdp = await page.context().newCDPSession(page);
+          const { x, y } = await page.evaluate(() => {
+            const area = document.querySelector(".ls-shell > .frame > .scroll");
+            if (!area) throw new Error("Missing page scroller");
+            area.scrollTop = 0;
+            return {
+              x: area.clientWidth - 12,
+              y: area.getBoundingClientRect().top + 56,
+            };
+          });
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [{ x, y }],
+          });
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: [{ x, y: y + 130 }],
+          });
+          await page
+            .getByText("Release to refresh.")
+            .waitFor({ timeout: 2000 });
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+          });
+          await cdp.detach();
+        } else {
+          await refresh.click();
+        }
+        await stale.waitFor({ state: "hidden", timeout: 3000 });
+        console.log(
+          "Recovered",
+          width,
+          path,
+          Math.round(performance.now() - started),
+          "ms",
+        );
+      } catch (error) {
+        failures.push(error);
+        console.error("Recovery failed", width, path, error);
+      } finally {
+        await page.close();
+      }
+    }
+  }
+  if (failures.length) throw new Error(`${failures.length} freshness checks failed`);
+}

@@ -96,6 +96,7 @@ export async function startSample(repo: string) {
   const problems: string[] = [];
   /** What the made-up data has, and this version's tables don't. */
   const unfit = new Set<string>();
+  let pendingUsageSources = 0;
   async function attempt(what: string, work: () => Promise<unknown>) {
     try {
       await work();
@@ -164,7 +165,12 @@ export async function startSample(repo: string) {
           if (request === "history 7\n" || request === "history 30\n") {
             clearTimeout(timer);
             const days = request === "history 7\n" ? 7 : 30;
-            client.end(JSON.stringify(sampleUsageHistory(CLOCK.shows, days)));
+            const result = sampleUsageHistory(CLOCK.shows, days);
+            if (result.status !== "unavailable" && pendingUsageSources > 0) {
+              result.snapshot.pendingAccess = pendingUsageSources;
+              result.snapshot.readAt = new Date(Date.now()).toISOString();
+            }
+            client.end(JSON.stringify(result));
           }
         });
       });
@@ -412,6 +418,25 @@ export async function startSample(repo: string) {
     states,
     problems,
     unfit,
+    homeOnline(online: boolean) {
+      if (!tunnel) throw new Error("The sample tunnel has not been set up.");
+      tunnel.state.tunnel = online ? "up" : "down";
+    },
+    usagePending(sources: number) {
+      pendingUsageSources = sources;
+    },
+    pushSpec(path: string, words: string) {
+      const target = stack.github.repos.find("uptonm/agent-tools");
+      if (!target)
+        throw new Error("The sample specs repo has not been set up.");
+      target.push({ [path]: words }, { at: new Date(Date.now()) });
+    },
+    sendMessage: (text: string) =>
+      callAs({ clients, stack }, CODER, "messages_ask_owner", {
+        text,
+        answers: "Yes\nNo",
+        confirm: true,
+      }),
     repair: () => attempt("Putting it right again", repair),
     /** A machine of the owner's, to run the CLI on. */
     signInMachine: () => clients.createSignedInMachine({ env }),

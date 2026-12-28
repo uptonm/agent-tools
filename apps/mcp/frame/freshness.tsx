@@ -33,6 +33,7 @@ interface View {
 interface Controls {
   show: (view: View | undefined) => void;
   refresh: () => void;
+  checked: (source: string, at: number, path: string) => void;
   busy: boolean;
 }
 
@@ -55,6 +56,14 @@ export function PageVersion({
 }
 
 export const Refresh = PageVersion;
+
+/** A candidate snapshot only counts once the source has actually answered. */
+export function SourceChecked({ source, at }: { source: string; at: number }) {
+  const checked = useContext(Live)?.checked;
+  const path = usePathname();
+  useEffect(() => checked?.(source, at, path), [checked, source, at, path]);
+  return null;
+}
 
 export function RefreshButton() {
   const live = useContext(Live);
@@ -131,6 +140,13 @@ export function useFreshness() {
   const show = useCallback((view: View | undefined) => {
     current.current = view;
   }, []);
+  const verified = useRef<
+    { source: string; at: number; path: string } | undefined
+  >(undefined);
+  const checked = useCallback((source: string, at: number, path: string) => {
+    if (verified.current?.path === path && verified.current.at > at) return;
+    verified.current = { source, at, path };
+  }, []);
   const [count, setCount] = useState<number>();
   const [paused, setPaused] = useState<boolean>();
   const [problem, setProblem] = useState(false);
@@ -154,7 +170,6 @@ export function useFreshness() {
     return () => clearTimeout(timeout);
   }, [busy]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Navigation clears drafts and in-flight checks from the old page.
   useEffect(() => {
     let stopped = false;
     const pointers = new Set<number>();
@@ -174,6 +189,9 @@ export function useFreshness() {
     let triedAt = 0;
     let sourceView: View | undefined;
     let sourceDeadline = 0;
+    let firstSourceAt: number | undefined;
+    let verifiedStamp: number | undefined;
+    let verifiedAt: number | undefined;
     let serverTime: { at: number; received: number } | undefined;
 
     const down = (event: PointerEvent) => {
@@ -269,7 +287,21 @@ export function useFreshness() {
           sourceDeadline = serverTime.received + view.startedAt - serverTime.at;
         }
         const age = now - sourceDeadline;
-        setExpiredSource(age >= STALE_MS ? view.source : undefined);
+        let displayedAge = age;
+        if (view.source === "GitHub") {
+          firstSourceAt ??= sourceDeadline;
+          const result = verified.current;
+          if (
+            result?.path === path &&
+            result.source === view.source &&
+            result.at !== verifiedStamp
+          ) {
+            verifiedStamp = result.at;
+            verifiedAt = serverTime.received + result.at - serverTime.at;
+          }
+          displayedAge = now - (verifiedAt ?? firstSourceAt);
+        }
+        setExpiredSource(displayedAge >= STALE_MS ? view.source : undefined);
         if (
           age >= SOURCE_MS &&
           (triedSource !== view || now - triedAt >= SOURCE_MS)
@@ -417,8 +449,9 @@ export function useFreshness() {
   const refresh = useCallback(() => retry.current(), []);
   usePullToRefresh(refresh, setArmed);
   const refreshing = busy || requested;
-  const notice =
-    problem || slow
+  const notice = armed
+    ? "Release to refresh."
+    : problem || slow
       ? "Updates paused. Reconnecting…"
       : held === "editing"
         ? "Changes available. Finish editing to update."
@@ -426,15 +459,13 @@ export function useFreshness() {
           ? "Changes available."
           : expiredSource
             ? `${expiredSource} may be out of date.`
-            : armed
-              ? "Release to refresh."
-              : requested
-                ? "Refreshing…"
-                : null;
+            : requested
+              ? "Refreshing…"
+              : null;
   return {
     count,
     paused,
-    controls: { show, refresh, busy: refreshing },
+    controls: { show, refresh, checked, busy: refreshing },
     banner: notice && (
       <div role="status" className={styles.live}>
         <Banner

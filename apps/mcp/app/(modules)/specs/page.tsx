@@ -10,6 +10,7 @@ import { type Folder, SPECS } from "../../../db/repo-texts";
 import { listReposOn } from "../../../db/repos-on";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
+import { SourceChecked } from "../../../frame/freshness";
 import { openTexts } from "../../../repo-texts/opened";
 import {
   findInFiles,
@@ -249,6 +250,9 @@ async function All({
   return (
     <div className={styles.home} data-search-layout>
       <Problems repos={repos} />
+      {first?.checkedAt !== undefined && (
+        <SourceChecked source="GitHub" at={first.checkedAt} />
+      )}
       {!first && (
         <Suspense>
           <LookAgain userId={userId} />

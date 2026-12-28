@@ -21,7 +21,6 @@ import {
   connectorKeys,
   githubPersonalTokens,
 } from "./schema/connections";
-import { decisions } from "./schema/decisions";
 import { devices } from "./schema/devices";
 import { homeBoxes, homeBoxSetups } from "./schema/home-box";
 import {
@@ -36,10 +35,11 @@ import { notificationSounds, notifications } from "./schema/notifications";
 import { givenPresets, presets } from "./schema/presets";
 import { runs } from "./schema/queue";
 import { repoFolders, repoTexts } from "./schema/repo-texts";
-import { agentSignIns, saidSeparate } from "./schema/sign-ins";
+import { saidSeparate } from "./schema/sign-ins";
 import { suggestions } from "./schema/suggestions";
+import { signInVersions } from "./sign-ins";
 
-const identities = [agents, machines, agentSignIns];
+const identities = [agents, machines];
 const settings = [
   connectorFields,
   connectorKeys,
@@ -78,14 +78,13 @@ const byPage = {
     saidSeparate,
   ],
   "home-connection": [...home, machines],
-  specs: [...settings, repoFolders, repoTexts, suggestions, decisions],
+  specs: [...settings, repoFolders, repoTexts, suggestions],
   notifications: [
     ...identities,
     notifications,
     notificationSounds,
     devices,
     messagesToOwner,
-    decisions,
   ],
   usage: [...settings, ...home],
 } satisfies Record<string, PgTable[]>;
@@ -97,7 +96,7 @@ export function isLivePageName(name: string | null): name is LivePageName {
 }
 
 function rows(table: PgTable, where: SQL) {
-  return sql`(select string_agg(item.ctid::text || ':' || item.xmin::text, ',' order by item.ctid)
+  return sql`(select bit_xor(hashtextextended(item.ctid::text || ':' || item.xmin::text, 0))
     from ${table} as item where ${where})`;
 }
 
@@ -115,7 +114,7 @@ export async function moduleVersion(userId: string, page: LivePageName) {
     )
   ) {
     const ownerAgent = sql`item.agent_id in (select id from ${agents} where user_id = ${userId})`;
-    versions.push(rows(agentProfiles, ownerAgent));
+    versions.push(rows(agentProfiles, ownerAgent), signInVersions(userId));
     if (page === "agents" || page === "connectors") {
       versions.push(...access.map((table) => rows(table, ownerAgent)));
     }

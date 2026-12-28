@@ -1,8 +1,8 @@
 import { requireOwner } from "../../../auth/clerk";
-import { isLivePageName, moduleVersion } from "../../../db/page-versions";
+import { isLivePageName } from "../../../db/page-versions";
 import { readPause } from "../../../db/pause";
-import { pageVersion } from "../../../decisions/look";
 import { countWaiting } from "../../../inbox/count";
+import { visibleVersion } from "../version";
 
 /** The same session and count as the frame. No page render, cleanup or provider calls. */
 export async function GET(request: Request) {
@@ -11,11 +11,9 @@ export async function GET(request: Request) {
   const checkedAt = Date.now();
   const [waiting, version, pause] = await Promise.all([
     countWaiting(userId),
-    page === "tasks" || page === "approvals"
-      ? pageVersion(userId, page)
-      : isLivePageName(page)
-        ? moduleVersion(userId, page)
-        : null,
+    page === "tasks" || page === "approvals" || isLivePageName(page)
+      ? visibleVersion(userId, page)
+      : null,
     readPause(userId),
   ]);
   return Response.json(

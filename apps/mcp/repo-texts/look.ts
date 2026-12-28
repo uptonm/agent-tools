@@ -54,6 +54,8 @@ export interface Looked {
   readonly closed: readonly number[];
   /** Whether a page that was made before this shows something old. */
   readonly hasNews: boolean;
+  /** When a complete provider check began. */
+  readonly checkedAt?: number;
 }
 
 export interface LookOptions {
@@ -290,6 +292,7 @@ export async function look(
   const changed: FilePlace[] = [];
   let closed: readonly number[] = [];
   let hasNews = false;
+  let complete = true;
   try {
     // With nothing on, there's nothing that GitHub may be asked. Then all of the copy is of repos that are off.
     const repos = client.countOn() > 0 ? await listAllRepos(client) : [];
@@ -315,6 +318,7 @@ export async function look(
     await eachOf(behind, REPOS_AT_ONCE, async (repo) => {
       const before = noted.before.get(repo.id);
       if (isOver || Date.now() - startedAt > PATIENCE_MS) {
+        complete = false;
         skipped.push(repo.id);
         hasNews ||= !before?.skippedAt;
         return;
@@ -322,6 +326,7 @@ export async function look(
       try {
         const read = await readRepo(client, turn, repo, before, startedAt);
         const { paths, problem } = read;
+        if (problem) complete = false;
         changed.push(...paths.map((path) => ({ repoId: repo.id, path })));
         hasNews ||=
           paths.length > 0 ||
@@ -332,6 +337,7 @@ export async function look(
           orNull(before?.problem) !== problem;
       } catch (error) {
         if (error instanceof Overtaken || mustRead) throw error;
+        complete = false;
         const isKnown = error instanceof ToolError;
         if (!isKnown) console.error(`A look at a repo: ${traceOf(error)}`);
         // Asking on would only make it take longer.
@@ -351,11 +357,17 @@ export async function look(
     }
   } catch (error) {
     if (!(error instanceof Overtaken)) throw error;
+    complete = false;
     if (mustRead)
       throw new ToolError(
         "upstream",
         "Another look took over before the repo could be checked.",
       );
   }
-  return { changed, closed, hasNews };
+  return {
+    changed,
+    closed,
+    hasNews,
+    ...(complete && { checkedAt: startedAt }),
+  };
 }
