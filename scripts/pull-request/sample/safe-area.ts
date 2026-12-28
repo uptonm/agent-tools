@@ -30,15 +30,20 @@ async function imitate(
   }, insets);
 }
 
+const STATUS_BAR = 'head meta[name="apple-mobile-web-app-status-bar-style"]';
+
 async function metadata(page: Page) {
+  // Next can briefly render both the streamed metadata and the document copy.
+  await page.waitForFunction(
+    (selector) => document.querySelectorAll(selector).length === 1,
+    STATUS_BAR,
+  );
   assert.match(
     (await page.locator('meta[name="viewport"]').getAttribute("content")) ?? "",
     /viewport-fit=cover/,
   );
   assert.equal(
-    await page
-      .locator('meta[name="apple-mobile-web-app-status-bar-style"]')
-      .getAttribute("content"),
+    await page.locator(STATUS_BAR).getAttribute("content"),
     "black-translucent",
   );
   for (const [scheme, color] of [
@@ -395,11 +400,11 @@ export async function checkSafeAreas(sample: Sample, browser: Browser) {
       style.parentNode?.removeChild(style),
     );
     await page
-      .locator('meta[name="apple-mobile-web-app-status-bar-style"]')
+      .locator(STATUS_BAR)
       .evaluate((node) => node.setAttribute("content", "default"));
     await assert.rejects(() => metadata(page), /black-translucent/);
     await page
-      .locator('meta[name="apple-mobile-web-app-status-bar-style"]')
+      .locator(STATUS_BAR)
       .evaluate((node) => node.setAttribute("content", "black-translucent"));
     await page
       .locator('meta[name="viewport"]')

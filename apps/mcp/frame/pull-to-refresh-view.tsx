@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  Banner,
-  Button,
-  Icon,
-  IconButton,
-  Spinner,
-} from "@agent-tools/design-kit";
+import { Icon, IconButton, Spinner, Toast } from "@agent-tools/design-kit";
 import { usePathname } from "next/navigation";
 import {
   type CSSProperties,
@@ -158,16 +152,12 @@ export function PullToRefresh({
       )}
       {view.phase === "error" && (
         <div className={styles.notice}>
-          <Banner
+          <Toast
             tone="warning"
-            actions={
-              <Button size="sm" onClick={refresh}>
-                Try again
-              </Button>
-            }
-          >
-            {REFRESH_FAILED}
-          </Banner>
+            title={REFRESH_FAILED}
+            action="Try again"
+            onAction={refresh}
+          />
         </div>
       )}
     </div>

@@ -83,6 +83,13 @@
   left: calc(var(--safe-area-left) + var(--space-8));
   margin-inline: auto;
   width: fit-content;
+  max-width: calc(
+    100% -
+    var(--safe-area-left) -
+    var(--safe-area-right) -
+    2 *
+    var(--space-8)
+  );
   z-index: var(--layer-toast);
 }
 
