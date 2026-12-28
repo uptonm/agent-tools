@@ -455,11 +455,11 @@ If one is missing, the tools that need it say which, and the others go on workin
 
 Agent Tools no longer requests these account permissions when it creates an installation token. The three named-user reads keep their App route and request only Metadata (read). GitHub allows public results without the corresponding user permission. A private profile can limit results.
 
-| Account permission to omit | Public read |
-| --- | --- |
-| Starring | [GET /users/{username}/starred](https://docs.github.com/en/rest/activity/starring#list-repositories-starred-by-a-user) |
-| Watching | [GET /users/{username}/subscriptions](https://docs.github.com/en/rest/activity/watching#list-repositories-watched-by-a-user) |
-| Git SSH keys | [GET /users/{username}/keys](https://docs.github.com/en/rest/users/keys#list-public-keys-for-a-user) |
+| Account permission to omit | Public read                                                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Starring                   | [GET /users/{username}/starred](https://docs.github.com/en/rest/activity/starring#list-repositories-starred-by-a-user)       |
+| Watching                   | [GET /users/{username}/subscriptions](https://docs.github.com/en/rest/activity/watching#list-repositories-watched-by-a-user) |
+| Git SSH keys               | [GET /users/{username}/keys](https://docs.github.com/en/rest/users/keys#list-public-keys-for-a-user)                         |
 
 Keep Administration for listing repository invitations. That route already uses it instead of Private repository invitations. Keep Contents and Codespaces metadata. [GitHub’s permission table](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) lists installation token support for repository contents and the Codespaces devcontainers and machines reads. Moving calls to a personal token alone does not establish that the App cannot use a permission. The request changes above do not edit the App registration. Review any pending change on GitHub before accepting it.
 
