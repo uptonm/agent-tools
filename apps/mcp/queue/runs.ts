@@ -283,7 +283,7 @@ export async function retireWaitingReader(
     // A launch can still be arriving. Give its thread time to appear.
     return false;
   }
-  return stopReservedReader(saved, now);
+  return stopReservedReader(saved, now, found);
 }
 /** A terminal builder report reserves the run before anything changes in Linear. */
 export const REPORTED_FAILED = "reported failed";
