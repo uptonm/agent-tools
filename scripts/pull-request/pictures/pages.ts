@@ -328,6 +328,16 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   {
+    name: "A finished task",
+    path: async (database) => {
+      const { rows } = await database.query(
+        "select task from runs where worker_run like '%/sample-phone-retry'",
+      );
+      return rows[0] && `/tasks/${rows[0].task}`;
+    },
+    state: "in use",
+  },
+  {
     name: "A plan that waits to start",
     path: decision("start-plan", false, "waiting"),
     state: "in use",
