@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { Browser, Page } from "playwright-core";
 import { PAGES } from "../pictures/pages";
+import { ASSISTANT } from "./data";
 import type { Sample } from "./start";
 import { STATES } from "./states";
 
@@ -275,7 +276,12 @@ async function checkRecovery(browser: Browser, sample: Sample) {
 }
 
 async function checkScroll(browser: Browser, sample: Sample) {
-  const page = await session(browser, sample, 1440, "/activity");
+  const page = await session(
+    browser,
+    sample,
+    1440,
+    `/agents/${ASSISTANT}/api/spotify`,
+  );
   try {
     await page.setViewportSize({ width: 1440, height: 600 });
     await page.getByText(/Reconnecting/).waitFor();
