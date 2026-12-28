@@ -24,47 +24,47 @@ A pull request artifact is a Markdown or HTML document next to a pull request, i
 
 ## How one behaves
 
-| Question            | Answer                                                                                                               |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Same name again     | A new version of the same artifact (tried). The name belongs to who published it, and its type never changes         |
-| Commit              | Whatever the publisher says. **GitHub doesn't check it:** 40 zeros and an old commit of `main` were both taken (tried) |
-| No commit           | The REST call ties it to none, and then it counts as current after every push. The extension takes the head instead  |
-| Update without one  | Keeps the commit it had (tried)                                                                                      |
-| After a new push    | Tied to the old commit, it leaves the API's default list. No mark "stale" is documented                              |
-| Size                | A text of 1,048,577 letters was taken (tried). A pull request's text stops at 65,536                                 |
-| Attachments         | Images up to 10 MB, videos up to 100 MB or less by plan, 50 for each command of the extension                        |
-| Kept for how long   | Not documented                                                                                                       |
-| Delete              | For good, with all versions. Somebody with write access can delete or edit anybody's                                 |
-| HTML                | Scripts don't run, and only pictures inside the file load, by users' reports. GitHub says it's looking at scripts    |
+| Question           | Answer                                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Same name again    | A new version of the same artifact (tried). The name belongs to who published it, and its type never changes           |
+| Commit             | Whatever the publisher says. **GitHub doesn't check it:** 40 zeros and an old commit of `main` were both taken (tried) |
+| No commit          | The REST call ties it to none, and then it counts as current after every push. The extension takes the head instead    |
+| Update without one | Keeps the commit it had (tried)                                                                                        |
+| After a new push   | Tied to the old commit, it leaves the API's default list (tried). No mark "stale" is documented                        |
+| Size               | A text of 1,048,577 letters was taken (tried). A pull request's text stops at 65,536                                   |
+| Attachments        | Images up to 10 MB, videos up to 100 MB or less by plan, 50 for each command of the extension                          |
+| Kept for how long  | Not documented                                                                                                         |
+| Delete             | For good, with all versions. Somebody with write access can delete or edit anybody's                                   |
+| HTML               | Scripts don't run, and only pictures inside the file load, by users' reports. GitHub says it's looking at scripts      |
 
 So an HTML coverage report with several pages and scripts won't work. Markdown does.
 
 ## How a worker would publish
 
-| Way                               | For us                                                                                                                                                                                                  |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **REST, from `bun run pull-request`** | **Take this.** One `gh api --method PUT` for each artifact, with `commit_oid` always set. Pictures go up with our own `attachments.ts`, as now. No new key, no new program                                 |
-| `gh-pr-artifact` extension        | Good by hand. It's one more program on each worker, young, and does nothing that we need beyond the call above                                                                                           |
-| GitHub MCP Server 2.3.0 or later  | Off by default, and one more server to set up for each agent. Not needed                                                                                                                                 |
-| GitHub Actions                    | No. Text needs `pull-requests: write`, and attachments also `contents: write`, by the extension's README. Our test job runs the branch's code and only reads. More access for it weakens that, and is Mike's |
+| Way                                   | For us                                                                                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **REST, from `bun run pull-request`** | **Take this.** One `gh api --method PUT` for each artifact, with `commit_oid` always set. Pictures go up with our own `attachments.ts`, as now. No new key, no new program                                   |
+| `gh-pr-artifact` extension            | Good by hand. It's one more program on each worker, young, and does nothing that we need beyond the call above                                                                                               |
+| GitHub MCP Server 2.3.0 or later      | Off by default, and one more server to set up for each agent. Not needed                                                                                                                                     |
+| GitHub Actions                        | No. Text needs `pull-requests: write`, and attachments also `contents: write`, by the extension's README. Our test job runs the branch's code and only reads. More access for it weakens that, and is Mike's |
 
 **Forks.** A fork's `pull_request` run gets a read-only token, so it can't publish. Never publish from `pull_request_target` or `workflow_run` with anything a fork made. Whether a fork's author can publish on their own pull request by hand isn't documented and wasn't tried. So an artifact counts only if `creator` and `updated_by_actor` are accounts we expect, and even then it's what somebody says, not proof. The required checks stay the proof.
 
 ## What goes where
 
-| Evidence                          | Pull request text (always)        | Artifact                        |
-| --------------------------------- | --------------------------------- | ------------------------------- |
-| What changes, spec, issues        | All of it                         | Never                           |
-| Pictures, desktop and phone       | The pages the change is about     | `pictures`: every page that differs, which the text now only names |
-| CLI and tool output               | What matters most                 | `calls`: the rest               |
-| Coverage                          | The one-line figure and the areas | `coverage`: every changed file  |
-| Test results                      | Nothing: the Checks tab has them  | Never                           |
-| Checked by hand or on the live site | One or two sentences            | `verification`                  |
-| Deliberate break                  | One sentence: what turned red     | `break-proof`                   |
-| Audit tables                      | The conclusion                    | `audit`. What has to last goes in `docs` |
-| CI timings before and after       | The two numbers                   | `timings`                       |
-| Review findings                   | Comments on lines, as now         | Never: they can't be resolved there |
-| Questions for Mike                | Never: Approvals                  | Never                           |
+| Evidence                            | Pull request text (always)        | Artifact                                                           |
+| ----------------------------------- | --------------------------------- | ------------------------------------------------------------------ |
+| What changes, spec, issues          | All of it                         | Never                                                              |
+| Pictures, desktop and phone         | The pages the change is about     | `pictures`: every page that differs, which the text now only names |
+| CLI and tool output                 | What matters most                 | `calls`: the rest                                                  |
+| Coverage                            | The one-line figure and the areas | `coverage`: every changed file                                     |
+| Test results                        | Nothing: the Checks tab has them  | Never                                                              |
+| Checked by hand or on the live site | One or two sentences              | `verification`                                                     |
+| Deliberate break                    | One sentence: what turned red     | `break-proof`                                                      |
+| Audit tables                        | The conclusion                    | `audit`. What has to last goes in `docs`                           |
+| CI timings before and after         | The two numbers                   | `timings`                                                          |
+| Review findings                     | Comments on lines, as now         | Never: they can't be resolved there                                |
+| Questions for Mike                  | Never: Approvals                  | Never                                                              |
 
 Today's pictures are 1280 wide on a desktop and 390 on a phone. 19 of the last 80 merged texts left something out for room.
 
