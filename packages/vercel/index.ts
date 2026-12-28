@@ -1,7 +1,7 @@
 import type { Connector } from "@agent-tools/internal";
 import { connect, fields } from "./connect";
 import { connection } from "./connection";
-import { checkStatus } from "./operations/status";
+import { checkStatus, inspectPermissions } from "./operations/status";
 import { tools } from "./tools";
 
 export const vercel: Connector = {
@@ -25,4 +25,5 @@ export const vercel: Connector = {
   api: () => import("./api"),
   tools,
   status: async (context) => checkStatus(await connect(context)),
+  inspect: async (context) => inspectPermissions(await connect(context)),
 };

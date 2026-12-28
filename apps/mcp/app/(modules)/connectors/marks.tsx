@@ -1,7 +1,7 @@
+import type { ConnectorAgent } from "../../../connectors/usage";
 import { count } from "../../../texts/hidden";
 import { AgentPortrait } from "../../agent-place";
 import styles from "./connected.module.css";
-import type { ConnectorAgent } from "./usage";
 
 export function AgentMark({
   model,

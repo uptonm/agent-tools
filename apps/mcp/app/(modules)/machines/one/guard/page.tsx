@@ -7,20 +7,20 @@ import {
 } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
 import { requireOwner } from "../../../../../auth/clerk";
+import { listEntries } from "../../../../../connectors/entries";
 import { listPresets } from "../../../../../db/presets";
 import { PageHeader } from "../../../../../design/page-header";
-import { ago, dayOf } from "../../../../../server/time";
-import { OWNERS_ONLY, ownersOnly } from "../../../../../sign-ins/owners-only";
-import { Name } from "../../../../untrusted";
-import { PRESET_CHANGED, showPresets } from "../../../agents/api-preset";
-import { itemsOf } from "../../../agents/permissions";
-import { listEntries } from "../../../connectors/entries";
 import {
   LONGEST_NAME,
   listOnMachines,
   type OnMachine,
   pageOf,
-} from "../../on-machines";
+} from "../../../../../machines/on-machines";
+import { ago, dayOf } from "../../../../../server/time";
+import { OWNERS_ONLY, ownersOnly } from "../../../../../sign-ins/owners-only";
+import { Name } from "../../../../untrusted";
+import { PRESET_CHANGED, showPresets } from "../../../agents/api-preset";
+import { itemsOf } from "../../../agents/permissions";
 import styles from "../../page.module.css";
 import { GuardForm } from "./guard-form";
 

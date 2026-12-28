@@ -11,6 +11,11 @@ import { requireOwner } from "../../../auth/clerk";
 import { INSTALL_CODE_MINUTES } from "../../../db/install-codes";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
+import {
+  listOnMachines,
+  type OnMachine,
+  pageOf,
+} from "../../../machines/on-machines";
 import { systemName } from "../../../server/system-name";
 import { ago } from "../../../server/time";
 import { Name } from "../../untrusted";
@@ -20,7 +25,6 @@ import { fleetOf } from "./fleet";
 import fleet from "./fleet.module.css";
 import { InstallCommand } from "./install-command";
 import { badgeOf, KIND } from "./kind-words";
-import { listOnMachines, type OnMachine, pageOf } from "./on-machines";
 import styles from "./page.module.css";
 
 export const metadata = { title: "Machines" };

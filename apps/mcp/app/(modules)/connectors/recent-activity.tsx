@@ -1,11 +1,11 @@
 import { Icon, TextLink } from "@agent-tools/design-kit";
+import { prefixOf } from "../../../connectors/usage";
 import type { listCalls } from "../../../db/activity";
 import { agoAfter } from "../../../server/time";
 import { titleOf } from "../../../services/words";
 import styles from "./connected.module.css";
 import type { Listed } from "./health-strip";
 import { AgentMark } from "./marks";
-import { prefixOf } from "./usage";
 
 export function RecentActivity({
   rows,

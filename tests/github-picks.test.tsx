@@ -149,6 +149,33 @@ const laptop = async (tool: string, input: object = {}) => {
   return app.callTool({ ...caller, machineId }, "cli", tool, input);
 };
 
+test("the connector read reports the selected repos and partial credential coverage", async () => {
+  await switchReposOn(database, OWNER, widgets);
+  fake.givenForAll.length = 0;
+  const result = await laptop("connectors_get", { service: "github" });
+  expect(result).toMatchObject({
+    ok: true,
+    output: {
+      connector: {
+        service: "github",
+        state: "Partially available",
+        connectionCheck: "passed",
+        switchedOn: [
+          {
+            id: String(widgets.id),
+            name: widgets.full_name,
+            availability: "unchecked",
+          },
+        ],
+        notifications: { route: "Personal access token", state: "blocked" },
+      },
+    },
+  });
+  expect(fake.givenForAll).toHaveLength(0);
+  expect(JSON.stringify(result)).not.toContain(first.full_name);
+  expect(JSON.stringify(result)).not.toContain("installationId");
+});
+
 test("a new connection starts with nothing on, and the page says what that means", async () => {
   expect(await on()).toEqual([]);
   const { text, html } = await see();

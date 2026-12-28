@@ -8,6 +8,7 @@ import {
 } from "@agent-tools/design-kit";
 import { loadApi } from "../../../access/api-catalog";
 import { requireOwner } from "../../../auth/clerk";
+import { listEntries } from "../../../connectors/entries";
 import { listAgentProfiles, profileName } from "../../../db/agent-profiles";
 import { isCliClient, listAgents, listRefusals } from "../../../db/agents";
 import { readPause, readSignInPause } from "../../../db/pause";
@@ -16,7 +17,6 @@ import { PageHeader } from "../../../design/page-header";
 import { SubmitButton } from "../../../design/submit-button";
 import { ago, agoAfter } from "../../../server/time";
 import { Name } from "../../untrusted";
-import { listEntries } from "../connectors/entries";
 import { SearchShortcut } from "../guided-search";
 import { countApiAccess } from "./access-api";
 import { AccessOverview } from "./access-summary";

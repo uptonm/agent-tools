@@ -16,13 +16,13 @@ import {
   appCredential,
   credentialFor,
 } from "../../../calls/github-credentials";
+import type { Entry } from "../../../connectors/entries";
 import type { listAgents } from "../../../db/agents";
 import type { Option } from "../../../design/choice";
 import { AGENTS, MODULES, NOTIFICATIONS } from "../../../frame/modules";
 import { GROUPS } from "../../../services/groups";
 import { titleOf } from "../../../services/words";
 import { machineToolboxes, ownToolboxes, toolboxes } from "../../../toolboxes";
-import type { Entry } from "../connectors/entries";
 import type { PermissionItem } from "./permission-rows";
 import { COLUMNS, columnsWith, fieldOf } from "./permission-words";
 

@@ -1,15 +1,14 @@
 import type { Connector, Tool } from "@agent-tools/internal";
 import { cache } from "react";
-import { hasApiSetting, loadApi } from "../../../access/api-catalog";
-import { mayCall } from "../../../access/may-call";
-import { countCallsToday, listLastCalls } from "../../../db/activity";
+import { hasApiSetting, loadApi } from "../access/api-catalog";
+import { mayCall } from "../access/may-call";
+import { countCallsToday, listLastCalls } from "../db/activity";
 import {
   type AgentIdentity,
   listAgentProfiles,
   profileName,
-} from "../../../db/agent-profiles";
-import { listAgents } from "../../../db/agents";
-import { isIn } from "../agents/permissions";
+} from "../db/agent-profiles";
+import { listAgents } from "../db/agents";
 
 export interface ConnectorAgent extends AgentIdentity {
   id: string;
@@ -26,7 +25,7 @@ export const readUsage = cache(async (userId: string) => {
     listAgentProfiles(userId),
   ]);
   const callers = agents
-    .filter(isIn)
+    .filter(({ allowedAt, disconnectedAt }) => allowedAt && !disconnectedAt)
     .map(({ id, name, returnsTo, permissions }) => ({
       agent: {
         id,
