@@ -27,12 +27,12 @@ import {
   type SavedRequest,
   tidyRequests,
 } from "../../../db/approvals";
-import { pageVersion } from "../../../db/freshness";
 import {
   askerOf,
   findDecision,
   listAnswered,
   listOver,
+  pageVersion,
 } from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
 import { Refresh } from "../../../frame/freshness";

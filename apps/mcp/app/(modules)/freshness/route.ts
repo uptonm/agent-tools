@@ -1,5 +1,5 @@
 import { requireOwner } from "../../../auth/clerk";
-import { pageVersion } from "../../../db/freshness";
+import { pageVersion } from "../../../decisions/look";
 import { countWaiting } from "../../../inbox/count";
 
 /** The same session and count as the frame. No page render, cleanup or provider calls. */

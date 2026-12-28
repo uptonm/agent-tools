@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
-import { pageVersion } from "../../../db/freshness";
+import { pageVersion } from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
 import { LoadingPage } from "../../../design/page-skeleton";
 import { StreamOnOpen } from "../../../design/stream-on-open";
