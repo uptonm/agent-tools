@@ -17,13 +17,18 @@ import { SidePanel } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { retirement } from "../../../../inbox/terminal";
 import { pushKeys } from "../../../../notify/keys";
+import {
+  deliveryOf,
+  deviceOutcome,
+  requestOf,
+  titleOf,
+} from "../../../../notify/log-entries";
 import { quoted } from "../../../../notify/quoted";
 import { durationOf } from "../../../../server/time";
 import { Name, Untrusted } from "../../../untrusted";
 import { activityTimeZone } from "../../activity/load";
 import { SettingsButton } from "../controls";
 import { deviceRows } from "../device-rows";
-import { deliveryOf, deviceOutcome, requestOf, titleOf } from "../entries";
 import { Reason, Sender } from "../log";
 import styles from "./detail.module.css";
 

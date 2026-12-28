@@ -1,5 +1,5 @@
-import { providerOf } from "../../../../design/worker-provider";
-import type { SelectionInputs } from "../../../../queue/selection";
+import { providerOf } from "../design/worker-provider";
+import type { SelectionInputs } from "./selection";
 
 type ProviderUsage = SelectionInputs["usage"][number];
 

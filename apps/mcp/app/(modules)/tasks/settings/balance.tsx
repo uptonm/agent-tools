@@ -2,23 +2,15 @@
 
 import { Button, ProgressBar, TextLink } from "@agent-tools/design-kit";
 import { useEffect, useRef, useState } from "react";
-import type { ModelChoice, PoolName } from "../../../../db/queue";
+import type { PoolName } from "../../../../db/queue";
 import {
   type Provider,
   ProviderMark,
 } from "../../../../design/worker-provider";
 import { BUILDER_POOLS, REVIEWER_POOLS } from "../../../../queue/pools";
-import type { ModelRow } from "./controls";
+import type { UsageRoom } from "../../../../queue/settings-usage";
+import type { ModelRow, PoolRoute } from "../../../../queue/settings-view";
 import styles from "./settings.module.css";
-import type { UsageRoom } from "./usage";
-
-export interface PoolRoute {
-  pool: PoolName;
-  next?: string;
-  reason?: ModelChoice["reason"];
-  note?: string;
-  waiting: readonly string[];
-}
 
 export type ProviderRoom = Provider & { usage: UsageRoom };
 

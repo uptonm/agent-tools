@@ -21,10 +21,7 @@ import {
 } from "react";
 import type { ModelPools, PoolMember, PoolName } from "../../../../db/queue";
 import { useIsPhone } from "../../../../design/use-is-phone";
-import {
-  type Provider,
-  ProviderMark,
-} from "../../../../design/worker-provider";
+import { ProviderMark } from "../../../../design/worker-provider";
 import {
   BUILDER_POOLS,
   changePool,
@@ -34,18 +31,9 @@ import {
   startingEffort,
 } from "../../../../queue/pools";
 import { eligibleInPool } from "../../../../queue/selection";
-import { Balance, type PoolRoute, type ProviderRoom } from "./balance";
+import type { ModelRow, PoolRoute } from "../../../../queue/settings-view";
+import { Balance, type ProviderRoom } from "./balance";
 import styles from "./settings.module.css";
-
-export interface ModelRow {
-  readonly id: string;
-  readonly instance: string;
-  readonly name: string;
-  readonly provider: Provider;
-  readonly efforts: readonly string[];
-  readonly available: boolean;
-  readonly left?: number;
-}
 
 export interface SettingsPress {
   setWorkers: (workers: number) => Promise<string | null>;

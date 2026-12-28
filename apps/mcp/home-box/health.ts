@@ -9,15 +9,24 @@ import { ask } from "./send";
 
 type Box = NonNullable<Awaited<ReturnType<typeof findHomeBox>>>;
 
-/** Measures the existing authenticated hello, including the trip through the tunnel. */
-export async function observeHomeBox(userId: string, box: Box) {
+/** Measures the authenticated hello, including the trip through the tunnel. */
+export async function probeHomeBox(box: Box) {
   const at = Date.now();
   const start = performance.now();
   const sent = box.machine.revokedAt
     ? ({ problem: "revoked" } as const)
     : await ask(box, { kind: "hello" });
+  return {
+    sent,
+    at,
+    roundTrip: "reply" in sent ? Math.round(performance.now() - start) : null,
+  };
+}
+
+export async function observeHomeBox(userId: string, box: Box) {
+  const probe = await probeHomeBox(box);
+  const { sent, at } = probe;
   const online = "reply" in sent;
-  const roundTrip = online ? Math.round(performance.now() - start) : null;
   let health = box.health;
   const beforeFirstOpening =
     box.isOurTunnel &&
@@ -29,7 +38,7 @@ export async function observeHomeBox(userId: string, box: Box) {
       health = await recordHomeBoxHealth(userId, box.revision, at, online);
     });
   }
-  return { sent, at, roundTrip, health };
+  return { ...probe, health };
 }
 
 /** Uses the existing clock's wake-up budget, and leaves the rest due if a batch fills. */
