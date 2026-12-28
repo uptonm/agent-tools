@@ -58,4 +58,3 @@ export const github: Connector = {
   inspect: async (context, enabledApiTools) =>
     inspectInstallation(await connect(context, "look"), enabledApiTools),
 };
-export { personalNames, personalRoute, retiredImport } from "./personal";

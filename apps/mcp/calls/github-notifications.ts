@@ -1,4 +1,4 @@
-import { personalRoute, retiredImport } from "@agent-tools/github";
+import { personalRoute, retiredImport } from "@agent-tools/github/personal";
 import { type Tool, ToolError } from "@agent-tools/internal";
 import { githubPersonalVersion } from "../approvals/connection-version";
 import { readNotificationsToken } from "../db/github-notifications-token";

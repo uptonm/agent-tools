@@ -1,4 +1,4 @@
-import { personalRoute, retiredImport } from "@agent-tools/github";
+import { personalRoute, retiredImport } from "@agent-tools/github/personal";
 import {
   type GitHubCredential,
   githubNotificationRefusals,

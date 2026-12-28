@@ -1,4 +1,4 @@
-import { personalRoute } from "@agent-tools/github";
+import { personalRoute } from "@agent-tools/github/personal";
 import type { OwnPart, Service } from "@agent-tools/internal";
 import { listConnections } from "../db/connections";
 import { personalMetadata, personalTokenExpired } from "../db/github-personal";

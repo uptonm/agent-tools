@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { personalNames } from "@agent-tools/github";
+import { personalNames } from "@agent-tools/github/personal";
 import {
   type GitHubTokenObservation,
   githubTokenObservation,
