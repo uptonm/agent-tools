@@ -702,6 +702,7 @@ test("task comments round-trip through Linear, tools and the task thread", async
     replyTo: native.id,
   };
   expect(errorOf(await asMuse(ADD_COMMENT, post))).toBe("not_allowed");
+  expect(errorOf(await asMuse(LIST_COMMENTS, target))).toBe("not_allowed");
   await app.changePermissions(
     OWNER,
     muse,
@@ -775,10 +776,12 @@ test("worker comments require the caller's own run and stay on its task", async 
   const otherRun = await runOf(second);
   const { call, agentId } = await unnamed();
   await app.claimRun(OWNER, run.id, agentId, true);
-  await app.changePermissions(OWNER, agentId, {
-    tool: ADD_COMMENT,
-    setting: "allow",
-  });
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    { tool: ADD_COMMENT, setting: "allow" },
+    { tool: LIST_COMMENTS, setting: "allow" },
+  );
   const post = { task: first.identifier, run: run.id, body: "Worker update" };
   expect(
     errorOf(await call(ADD_COMMENT, { ...post, task: second.identifier })),

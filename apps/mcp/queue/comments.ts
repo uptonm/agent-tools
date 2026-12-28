@@ -156,6 +156,7 @@ const listCommentsTool = defineTool({
   description:
     "Read a task's Linear comments and replies, with their authors and edit versions. CLI agents supply their own queue run ID.",
   effect: "read",
+  startsOff: true,
   input: listInput,
   run: list,
 });
