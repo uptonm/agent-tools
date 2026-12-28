@@ -17,7 +17,11 @@ import { askedOf, kindNames, kindOf, saidIn } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
 
-export { answeredDecisionIds, taskDecisions } from "../db/decisions";
+export {
+  answeredDecisionIds,
+  taskDecisions,
+  withdrawnIds,
+} from "../db/decisions";
 export type { Decision, Unreadable };
 
 /** What one that can't be read is called, because nobody knows what it's about. */
@@ -93,6 +97,7 @@ export async function notificationDecisionState(userId: string, id: string) {
   const row = await readDecisionState(userId, id);
   if (!row) return undefined;
   return {
+    withdrawn: row.status === "withdrawn",
     answered:
       row.answer === "yes" || row.answer === "no" || row.answer === "choice",
     waiting:
@@ -149,7 +154,10 @@ export async function lookUp(
   try {
     const show = async () => {
       if (isOpen) return kind?.show(askedOf(decision), { onlyLooks });
-      if (!onlyLooks && (status === "recorded" || status === "done")) {
+      if (
+        !onlyLooks &&
+        (status === "withdrawn" || status === "recorded" || status === "done")
+      ) {
         return decision.context as Shown | undefined;
       }
     };
@@ -283,7 +291,7 @@ export async function listOver(userId: string): Promise<Decision[]> {
   const over = await listDecisions(
     userId,
     kindNames(),
-    ["done", "dropped", "late", "gone", "recorded"],
+    ["done", "dropped", "late", "gone", "recorded", "withdrawn"],
     new Date(Date.now() - DAY_MS),
   );
   return over.filter((each) => !each.isUnreadable);
@@ -294,7 +302,7 @@ export async function listRecorded(
   userId: string,
   kinds: string[],
   most: number,
-  status: "recorded" | "done" = "recorded",
+  status: "recorded" | "done" | "withdrawn" = "recorded",
 ) {
   const rows = await listDecisions(userId, kinds, [status], undefined, most);
   return rows.filter((each) => !each.isUnreadable);
@@ -304,7 +312,7 @@ export async function findRecorded(
   userId: string,
   id: string,
   kinds: string[],
-  status: "recorded" | "done" = "recorded",
+  status: "recorded" | "done" | "withdrawn" = "recorded",
 ) {
   const row = await readIfPossible(userId, id);
   if (

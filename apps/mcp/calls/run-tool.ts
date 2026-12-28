@@ -1,6 +1,10 @@
 import { type Tool, type ToolContext, ToolError } from "@agent-tools/internal";
 import { apiNamed } from "../access/api-catalog";
-import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
+import {
+  DELEGATED_ANSWER_TOOL,
+  WITHDRAW,
+  WITHDRAW_FOR_OWNER,
+} from "../approvals/delegation";
 import type { AgentCaller } from "../auth/caller";
 import { claimRun, START_PENDING, workerRunFor } from "../db/queue";
 import { callOnHomeBox } from "../home-box/call";
@@ -104,7 +108,9 @@ export async function runTool(
     return markOutside(
       await tool.run(input, {
         ...ownContext(caller),
-        ...(tool.name === DELEGATED_ANSWER_TOOL &&
+        ...((tool.name === DELEGATED_ANSWER_TOOL ||
+          tool.name === WITHDRAW ||
+          tool.name === WITHDRAW_FOR_OWNER) &&
           options?.execution && {
             execution: options.execution,
           }),

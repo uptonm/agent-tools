@@ -24,6 +24,7 @@ export type DecisionStatus =
   | "done"
   | "dropped"
   | "late"
+  | "withdrawn"
   | "gone"
   | "recorded";
 

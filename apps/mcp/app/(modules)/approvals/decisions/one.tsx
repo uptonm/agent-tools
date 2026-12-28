@@ -253,6 +253,19 @@ export function OneDecision({
                     )
                   }
                 />
+                <SayNo
+                  withdraw
+                  id={id}
+                  seen={decision.seen ?? ""}
+                  label="Withdraw request"
+                  why={{
+                    title: "Withdraw this request?",
+                    about:
+                      "Give a reason for the record. The plan won’t start. You can request it again.",
+                  }}
+                  longest={LONGEST_SENTENCE}
+                  main={{}}
+                />
                 <NextRequest />
               </OneOf>
             ) : (
@@ -341,6 +354,27 @@ function HowItIs({
   delegated: boolean;
 }) {
   const { status, problem, saved, shown, hasChanged } = decision;
+  if (status === "withdrawn" && decision.ending?.withdrawal) {
+    const { actor, reason } = decision.ending.withdrawal;
+    return (
+      <InlineAlert tone="neutral" title="Withdrawn">
+        {actor ? (
+          <>
+            <Name text={actor.name} />
+            <AgentPlace text={actor.returnsTo} isWhole isAfterName />{" "}
+            {actor.delegated
+              ? "withdrew this for you."
+              : "withdrew their request."}
+          </>
+        ) : (
+          "You withdrew this request."
+        )}{" "}
+        The plan didn’t start.
+        <Untrusted text={reason} />
+        <TextLink href={`/activity/${decision.id}`}>Activity</TextLink>
+      </InlineAlert>
+    );
+  }
   const byAgent = delegated && saved?.answer !== "drop";
   const said = byAgent ? "An agent answered for you" : saidOf(decision);
   const choice =

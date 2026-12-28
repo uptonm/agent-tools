@@ -7,7 +7,7 @@ import {
   listRecorded,
 } from "../../../decisions/look";
 import { MESSAGE_UPDATE } from "../../../messages/kinds";
-import { WORKER_UPDATE } from "../../../queue/runs";
+import { START_PLAN, WORKER_UPDATE } from "../../../queue/runs";
 import { SPEC_ACCEPTED, type SpecReview } from "../../../repo-texts/review";
 import { AgentPlace } from "../../agent-place";
 import { Name, Untrusted } from "../../untrusted";
@@ -19,11 +19,13 @@ import styles from "./detail.module.css";
 
 const kinds = [MESSAGE_UPDATE, WORKER_UPDATE];
 const label = (kind: string) =>
-  kind === SPEC_ACCEPTED
-    ? "Spec change accepted"
-    : kind === WORKER_UPDATE
-      ? "Worker update"
-      : "Message update";
+  kind === START_PLAN
+    ? "Plan request withdrawn"
+    : kind === SPEC_ACCEPTED
+      ? "Spec change accepted"
+      : kind === WORKER_UPDATE
+        ? "Worker update"
+        : "Message update";
 
 const contextSchema = z.object({
   words: z.string().optional(),
@@ -40,17 +42,23 @@ const contextSchema = z.object({
 });
 
 export const activityUpdates = async (userId: string) => {
-  const [updates, accepted] = await Promise.all([
+  const [updates, accepted, withdrawn] = await Promise.all([
     listRecorded(userId, kinds, 20),
     listRecorded(userId, [SPEC_ACCEPTED], 20, "done"),
+    listRecorded(userId, [START_PLAN], 20, "withdrawn"),
   ]);
-  return [...updates, ...accepted]
+  return [
+    ...updates,
+    ...accepted,
+    ...withdrawn.map((entry) => ({ ...entry, createdAt: entry.changedAt })),
+  ]
     .sort((one, other) => Number(other.createdAt) - Number(one.createdAt))
     .slice(0, 20);
 };
 export const activityUpdate = async (userId: string, id: string) =>
   (await findRecorded(userId, id, [...kinds, SPEC_ACCEPTED])) ??
-  findRecorded(userId, id, [SPEC_ACCEPTED], "done");
+  (await findRecorded(userId, id, [SPEC_ACCEPTED], "done")) ??
+  findRecorded(userId, id, [START_PLAN], "withdrawn");
 
 export function RecordedUpdates({
   updates,
@@ -107,6 +115,33 @@ export async function RecordedUpdate({
   timeZone: string;
 }) {
   const { context, userId, about, kind, createdAt } = update;
+  if (kind === START_PLAN && update.ending?.withdrawal) {
+    const { actor, reason } = update.ending.withdrawal;
+    return (
+      <Card
+        title="Plan request withdrawn"
+        actions={
+          <TextLink href={`/approvals/${update.id}`}>
+            View original plan
+          </TextLink>
+        }
+      >
+        {actor ? (
+          <>
+            <Name text={actor.name} />
+            <AgentPlace text={actor.returnsTo} />{" "}
+            {actor.delegated
+              ? "withdrew this for you."
+              : "withdrew their request."}
+          </>
+        ) : (
+          "You withdrew this request."
+        )}
+        <Relative date={update.changedAt} now={now} timeZone={timeZone} />
+        <Untrusted text={reason} />
+      </Card>
+    );
+  }
   if (kind === SPEC_ACCEPTED) {
     return (
       <Card
