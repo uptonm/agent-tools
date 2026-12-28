@@ -1,4 +1,8 @@
-import {
+import { type ReactNode, useEffect, useState } from "react";
+import type * as DesignKit from "../../../attributes";
+import * as builtKit from "../../../built/kit";
+
+const {
   AppShell,
   BottomSheet,
   Breadcrumb,
@@ -17,9 +21,35 @@ import {
   Select,
   Sidebar,
   SkeletonRows,
-} from "@agent-tools/design-kit";
-import { type ReactNode, useEffect, useState } from "react";
-import { MODULES, SECTIONS } from "../../../../../apps/mcp/frame/modules";
+} = builtKit as typeof DesignKit;
+
+const sections = [
+  {
+    title: "",
+    modules: [
+      { path: "/approvals", icon: "inbox", label: "Approvals" },
+      { path: "/activity", icon: "activity", label: "Activity" },
+      { path: "/usage", icon: "clock", label: "Usage" },
+    ],
+  },
+  {
+    title: "Workspace",
+    modules: [
+      { path: "/tasks", icon: "checklist", label: "Tasks" },
+      { path: "/specs", icon: "file", label: "Specs" },
+      { path: "/connectors", icon: "grid", label: "Connectors" },
+      { path: "/agents", icon: "bot", label: "Agents" },
+    ],
+  },
+  {
+    title: "Infrastructure",
+    modules: [
+      { path: "/home-connection", icon: "home", label: "Home Connection" },
+      { path: "/machines", icon: "laptop", label: "Machines" },
+    ],
+  },
+];
+const modules = sections.flatMap((section) => section.modules);
 
 const endpoint = "https://tools.example.com/mcp";
 
@@ -721,9 +751,9 @@ export function Sketch() {
                 Agent Tools
               </div>
             }
-            sections={SECTIONS.map(({ title, modules }) => ({
-              title,
-              items: modules.map(({ path, icon, label }) => ({
+            sections={sections.map(({ title, modules: items }) => ({
+              title: title || undefined,
+              items: items.map(({ path, icon, label }) => ({
                 id: path,
                 icon,
                 label,
@@ -1220,7 +1250,7 @@ export function Sketch() {
           open
           title="Navigation"
           onClose={() => setShowMore(false)}
-          items={MODULES.map(({ path, icon, label }) => ({
+          items={modules.map(({ path, icon, label }) => ({
             icon,
             label,
             ...(path === "/agents" && {
