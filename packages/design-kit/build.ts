@@ -78,7 +78,7 @@ function withSystemTheme(tokens: string): string {
 @media (display-mode: standalone) {
   @supports (-webkit-touch-callout: none) {
     /* iOS puts white status icons over the installed app. */
-    :is([data-status-bar="page"], [data-status-bar="auth"] .ls-authpage header) ${dark}
+    :is([data-status-bar="page"], [data-status-bar="auth"] .ls-authpage header) ${withoutComments(dark).replace(/[ \t]+$/gm, "")}
   }
 }`;
 }

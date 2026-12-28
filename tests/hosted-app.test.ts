@@ -948,8 +948,8 @@ test("the install metadata, icons and link preview are served without signing in
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>',
   ]);
   expect(tags.filter((tag) => tag.includes('name="theme-color"'))).toEqual([
-    '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f9fa"/>',
-    '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121213"/>',
+    '<meta name="theme-color" content="#f9f9fa" media="(prefers-color-scheme: light)"/>',
+    '<meta name="theme-color" content="#121213" media="(prefers-color-scheme: dark)"/>',
   ]);
   expect(addressIn('name="apple-mobile-web-app-capable"')).toBe("yes");
   expect(addressIn('name="apple-mobile-web-app-status-bar-style"')).toBe(
