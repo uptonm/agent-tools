@@ -385,8 +385,9 @@ test("permission gates, credential isolation and rotation during an approved not
     scan(await form());
     expect(await connectorState()).not.toContain("Partially available");
     // Even an agent setting left on for a retired import cannot make a live route unavailable.
-    for (const tool of catalog.tools.filter(
-      (t) => t.apiDetails?.authentication === "Retired",
+    for (const tool of catalog.api.calls.filter(
+      (t) =>
+        catalog.byName.get(t.name)?.apiDetails?.authentication === "Retired",
     )) {
       await changePermissions(OWNER, agentId, {
         tool: tool.name,
