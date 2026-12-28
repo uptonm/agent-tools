@@ -2,9 +2,10 @@ import { MachineCordoned, NotSure } from "@agent-tools/internal";
 import { listCordons, resumeInPlace, whileDraining } from "../db/cordons";
 import { currentDrains, type Drain } from "../db/drains";
 import { destinationOf, powerStates } from "../db/fleet";
-import { changeRun, type Run } from "../db/queue";
+import { changeRun, finishKilledRun, type Run } from "../db/queue";
 import { workersOf } from "../workers";
 import type { WorkerNow } from "../workers/workers";
+import { putBack } from "./linear";
 import { isHeld } from "./runs";
 import { WORKER_RULES } from "./text";
 
@@ -112,6 +113,12 @@ export async function lookAtCheckpoint(
     checkpointedAt &&
     (current.state === "done" || current.state === "stopped")
   ) {
+    if (run.afterCheckpoint) {
+      await finishKilledRun(run, run.afterCheckpoint, async () => {
+        await putBack(userId, run.issueId);
+      });
+      return true;
+    }
     await changeRun(
       run,
       ["works"],

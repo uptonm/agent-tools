@@ -937,7 +937,12 @@ async function fill(userId: string, now: Date): Promise<void> {
   };
   if (Object.keys(change).length > 0) await saveSettings(userId, change);
   // Only enabled projects can leave automatically.
-  await letGo(userId, projects, { issues, open, paused }, now);
+  await letGo(
+    userId,
+    projects,
+    { issues: snapshot.allIssues, open, paused },
+    now,
+  );
   if (!tells) return;
   notify(userId, async () => ({
     reason: "question",

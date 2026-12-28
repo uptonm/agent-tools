@@ -393,7 +393,11 @@ test.each([
     "notifications",
     "notifications_list,notifications_get,notifications_update",
   ],
-  ["queue", "queue", "queue_get_settings,queue_update_settings,queue_get"],
+  [
+    "queue",
+    "queue",
+    "queue_get_settings,queue_update_settings,queue_get,queue_list,queue_enqueue,queue_dequeue,queue_reorder,queue_move_to_top,queue_soft_kill,queue_hard_kill",
+  ],
   [
     "machines",
     "machines",

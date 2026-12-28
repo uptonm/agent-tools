@@ -22,10 +22,11 @@ import { messageTools } from "./messages/tools";
 import { updateNotifications } from "./notify/preferences";
 import { notificationsAnswer, notificationTools } from "./notify/tools";
 import { taskCommentsAnswer } from "./queue/comments";
-import { queueGet, readQueue } from "./queue/read";
+import { queueAnswer, queueGet, queueList } from "./queue/read";
 import { DISPATCH, LIST_COMMENTS } from "./queue/tool-names";
 import {
   dispatchAnswer,
+  dispatchTools,
   isTaskCatalogRead,
   queueTools,
   taskCatalogAnswer,
@@ -242,14 +243,16 @@ const entries: readonly OwnEntry[] = [
   {
     service: "queue",
     label: "Queue",
-    about: "Worker capacity and ordered model pools by tier",
+    about:
+      "Dispatch order, waiting tasks, worker capacity, model pools and stopping runs",
     icon: "checklist",
-    writesChange: "how many workers can start and which models they use",
+    writesChange:
+      "dispatch order, task approvals, worker capacity and models, and can stop work without saving it",
     readsShow:
       "worker machine names, task identifiers, dispatch order, wait states and model routing across the queue",
-    showsAnswerFor: (tool) => tool === "queue_get",
-    answerToShow: (_tool, _input, { userId }) => readQueue(userId),
-    tools: () => [...queueTools, queueGet],
+    showsAnswerFor: (tool) => tool === "queue_get" || tool === "queue_list",
+    answerToShow: (_tool, input, { userId }) => queueAnswer(userId, input),
+    tools: () => [...queueTools, queueGet, queueList, ...dispatchTools],
   },
   {
     service: "tasks",

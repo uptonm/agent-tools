@@ -1,5 +1,6 @@
 import { ToolError } from "@agent-tools/internal";
 import { type AgentIdentity, agentIdentities } from "../db/agent-profiles";
+import { destinationOf } from "../db/fleet";
 import { readPause } from "../db/pause";
 import {
   type Approved,
@@ -299,6 +300,8 @@ export interface RunLine {
       )
     | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
+  readonly machine?: string;
+  readonly afterCheckpoint?: "requeue" | "dequeue";
   readonly isReader: boolean;
   readonly model: string;
   readonly agent?: AgentIdentity;
@@ -433,6 +436,10 @@ export async function overview(userId: string) {
         issueId,
         task,
         state,
+        machine: run.workerRun?.includes("/")
+          ? destinationOf(run, "")
+          : (run.startEnvironment ?? undefined),
+        ...(run.afterCheckpoint && { afterCheckpoint: run.afterCheckpoint }),
         isReader: run.reads !== null,
         model,
         ...(agent && { agent }),

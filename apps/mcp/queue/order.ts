@@ -23,5 +23,10 @@ export async function dispatchLine(userId: string, settings: Settings) {
   );
   if (!order) return;
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
-  return { order, yeses, issues: order.flatMap((id) => byId.get(id) ?? []) };
+  return {
+    order,
+    yeses,
+    allIssues: issues,
+    issues: order.flatMap((id) => byId.get(id) ?? []),
+  };
 }
