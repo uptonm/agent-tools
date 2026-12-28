@@ -1,4 +1,6 @@
-"use client";
+import { AgentPortrait } from "../../agent-place";
+
+("use client");
 
 import {
   Badge,
@@ -38,6 +40,9 @@ export function Reason({ reason }: { reason: NotificationEntry["reason"] }) {
 export function Sender({ entry }: { entry: NotificationEntry }) {
   return (
     <span className={styles.sender}>
+      {entry.fromPicture && (
+        <AgentPortrait name={entry.from} picture={entry.fromPicture} />
+      )}
       {entry.model && (
         <ProviderMark provider={taskModelProvider(entry.model)} named />
       )}

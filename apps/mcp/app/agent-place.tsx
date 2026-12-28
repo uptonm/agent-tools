@@ -1,3 +1,5 @@
+import { Avatar } from "@agent-tools/design-kit";
+import type { AgentIdentity } from "../db/agent-profiles";
 import { isCliPlace } from "../db/sign-ins";
 import { AgentIcon } from "../design/worker-provider";
 import { Address, Name } from "./untrusted";
@@ -46,14 +48,52 @@ export const AgentPlace = ({
     </>
   );
 
+/** Uses the picture bytes as the source, so changed bytes change the URL. */
+export function AgentPortrait({
+  name,
+  picture,
+  origin,
+  model,
+  fallback,
+  size = 18,
+  decorative = true,
+}: {
+  name?: string | null | undefined;
+  picture?: string | null | undefined;
+  origin?: string | null | undefined;
+  model?: string | null | undefined;
+  fallback?: Parameters<typeof AgentIcon>[0]["fallback"];
+  size?: number;
+  decorative?: boolean;
+}) {
+  if (picture?.startsWith("data:image/webp;base64,")) {
+    return (
+      <span
+        aria-hidden={decorative || undefined}
+        style={{
+          display: "inline-flex",
+          flexShrink: 0,
+          verticalAlign: "middle",
+        }}
+      >
+        <Avatar name={name ?? "Agent"} src={picture} size={size} square />
+      </span>
+    );
+  }
+  return (
+    <AgentIcon origin={origin} model={model} fallback={fallback ?? "bot"} />
+  );
+}
+
 /**
  * Who something is from, in a line of a list. "From" is for an address: with
  * it, what an agent says about itself would read as two sentences in one.
  */
-export const FromAgent = ({ name, place }: { name: string; place: string }) => (
+export const FromAgent = ({ name, returnsTo, picture }: AgentIdentity) => (
   <>
-    <AgentIcon origin={place} /> {!isCliPlace(place) && "From "}
-    <Name text={name} /> <AgentPlace text={place} isAfterName />
+    <AgentPortrait name={name} origin={returnsTo} picture={picture} />{" "}
+    {!isCliPlace(returnsTo) && "From "}
+    <Name text={name} /> <AgentPlace text={returnsTo} isAfterName />
   </>
 );
 

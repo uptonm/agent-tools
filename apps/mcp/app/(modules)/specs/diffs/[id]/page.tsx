@@ -136,9 +136,7 @@ export default async function DiffPage({
                       <h2 className="ls-h2">
                         {option ? `Proposal ${index + 1}` : "Agent changes"}
                       </h2>
-                      {from && (
-                        <FromAgent name={from.name} place={from.returnsTo} />
-                      )}
+                      {from && <FromAgent {...from} />}
                       {why && <Untrusted text={why} />}
                       <Suggested
                         target={

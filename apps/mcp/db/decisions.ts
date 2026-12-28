@@ -17,10 +17,10 @@ import {
 import { z } from "zod";
 import { settings } from "../server/settings";
 import { traceOf } from "../server/trace";
+import { type AgentIdentity, agentIdentity } from "./agent-profiles";
 import type { SaveDelegation } from "./approval-answers";
 import { db } from "./client";
 import { hasRunWaitingFor } from "./queue";
-import { agents } from "./schema/agents";
 import { approvalAnswers } from "./schema/approval-answers";
 import { approvals } from "./schema/approvals";
 import {
@@ -30,7 +30,9 @@ import {
   decisions,
 } from "./schema/decisions";
 import { machines } from "./schema/machines";
+import { messagesToOwner } from "./schema/messages";
 import { runs } from "./schema/queue";
+import { suggestions } from "./schema/suggestions";
 
 /** How long one that's over stays in the list. As long as a request, and the activity log. */
 const DAYS_LISTED = 30;
@@ -493,19 +495,46 @@ async function readRow(userId: string, id: string): Promise<Row | undefined> {
 export async function readAsker(
   userId: string,
   by: Exclude<AskedBy, { isOwner: true }>,
-): Promise<{ name: string; returnsTo?: string } | undefined> {
+): Promise<(Pick<AgentIdentity, "name"> & Partial<AgentIdentity>) | undefined> {
   if ("agentId" in by) {
-    const [agent] = await db()
-      .select({ name: agents.name, returnsTo: agents.returnsTo })
-      .from(agents)
-      .where(and(eq(agents.id, by.agentId), eq(agents.userId, userId)));
-    return agent;
+    return agentIdentity(userId, by.agentId);
   }
   const [machine] = await db()
     .select({ name: machines.name })
     .from(machines)
     .where(and(eq(machines.id, by.machineId), eq(machines.userId, userId)));
   return machine;
+}
+
+/** Sender IDs for messages whose decisions predate recorded askers. */
+export async function decisionMessageSenders(userId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const rows = await db()
+    .select({ id: messagesToOwner.id, agentId: messagesToOwner.agentId })
+    .from(messagesToOwner)
+    .where(
+      and(eq(messagesToOwner.userId, userId), inArray(messagesToOwner.id, ids)),
+    );
+  return new Map(rows.map(({ id, agentId }) => [id, agentId]));
+}
+
+/** Suggestion IDs are in older snapshots, even when only a name was shown. */
+export async function decisionSuggestionSenders(userId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const rows = await db()
+    .select({ id: suggestions.id, agentId: suggestions.agentId })
+    .from(suggestions)
+    .where(and(eq(suggestions.userId, userId), inArray(suggestions.id, ids)));
+  return new Map(rows.map(({ id, agentId }) => [id, agentId]));
+}
+
+export async function decisionRunWorkers(userId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, string | null>();
+  const rows = await db()
+    .select({ id: runs.id, agentId: runs.agentId })
+    .from(runs)
+    .where(and(eq(runs.userId, userId), inArray(runs.id, ids)));
+  return new Map(rows.map(({ id, agentId }) => [id, agentId]));
 }
 
 /** Throws when it can't be read. */

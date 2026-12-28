@@ -10,6 +10,7 @@ import {
 import { exactCall, inputsOf } from "../approvals/exact-call";
 import { actionOf, findWaiting, isLate } from "../approvals/look";
 import { findShownTool, titleShown } from "../calls/run-tool";
+import { pictureLink } from "../db/agent-profiles";
 import { digestOf } from "../db/sealed-values";
 import { isCliPlace } from "../db/sign-ins";
 import {
@@ -52,15 +53,27 @@ const LOOKS = { onlyLooks: true } as const;
 interface Asker {
   readonly name: string;
   readonly address?: string;
+  readonly pictureUrl?: string;
   /** Instead of an address, for one that signed in from a machine: nobody proved it. */
   readonly saysItIs?: string;
 }
 
 /** An agent as the owner's page shows it: by its address, or by what it says about itself. */
-const agentAt = (name: string, returnsTo: string): Asker =>
-  isCliPlace(returnsTo)
-    ? { name, saysItIs: returnsTo }
-    : { name, address: returnsTo };
+const agentAt = (
+  name: string,
+  returnsTo: string,
+  picture?: string | null,
+  agentId?: string,
+): Asker => {
+  const pictureUrl = pictureLink(agentId, picture);
+  return {
+    name,
+    ...(isCliPlace(returnsTo)
+      ? { saysItIs: returnsTo }
+      : { address: returnsTo }),
+    ...(pictureUrl && { pictureUrl }),
+  };
+};
 
 interface Item {
   readonly id: string;
@@ -98,9 +111,17 @@ async function requestItem(
   request: Request,
   tool: Tool | undefined,
 ): Promise<Item> {
-  const { id, agentName, agentReturnsTo, createdAt, expiresAt } = request;
+  const {
+    id,
+    agentId,
+    agentName,
+    agentReturnsTo,
+    agentPicture,
+    createdAt,
+    expiresAt,
+  } = request;
   const call = await callInShort(request, tool);
-  const agent = agentAt(agentName, agentReturnsTo);
+  const agent = agentAt(agentName, agentReturnsTo, agentPicture, agentId);
   // Then the owner decides about the service's question, and not only about the call.
   const { question, changedAt } = request;
   const asks =
@@ -132,8 +153,10 @@ async function decisionItem(decision: LookedUp | Unreadable): Promise<Item> {
     ...{ id, kind, state: status === "stuck" ? "stuck" : "waiting" },
     askedBy:
       askers.length > 0
-        ? askers.map(({ name, returnsTo }) =>
-            returnsTo === undefined ? { name } : agentAt(name, returnsTo),
+        ? askers.map(({ name, returnsTo, picture, agentId }) =>
+            returnsTo === undefined
+              ? { name }
+              : agentAt(name, returnsTo, picture, agentId),
           )
         : [{ name: by }],
     summary,
@@ -290,7 +313,9 @@ function decisionInFull(decision: LookedUp | Unreadable) {
     ...(choices && {
       choices: choices.map(({ value, label, words, from }) => ({
         ...{ id: value, label, words },
-        ...(from && { from: agentAt(from.name, from.returnsTo) }),
+        ...(from && {
+          from: agentAt(from.name, from.returnsTo, from.picture, from.agentId),
+        }),
       })),
     }),
     ...(details !== undefined && { details }),

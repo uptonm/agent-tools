@@ -211,7 +211,7 @@ export default async function NotificationDetail({
             )}
             <Untrusted
               whole
-              text={`${entry.from ? `${quoted(entry.from, 40)} ` : ""}${entry.text}`}
+              text={`${entry.sentFrom ? `${quoted(entry.sentFrom, 40)} ` : ""}${entry.text}`}
             />
           </section>
           <DeliveryTrace entry={entry} zone={zone} />

@@ -1363,6 +1363,31 @@ export async function fillWithData(place: Place) {
   await activityExample(place, hasMachines);
   await copySpecs(place);
   await seenAsBefore(place);
+  // Change the profiles after the records and notifications were made.
+  await insert(
+    place,
+    "agent_profiles",
+    [
+      {
+        agent_id: ASSISTANT,
+        display_name: "Aster Star",
+        picture:
+          "data:image/webp;base64,UklGRjABAABXRUJQVlA4ICQBAAAQBwCdASowADAAPp0+nUmloyMhLjQLMLATiWcAdgAq2atzcyKoB0RPQAJt6Qa6He2uCMb8DAtweAY2mhivMHkwgAD+8U2v/qIiCkXr/4bVWaxOArSLTPhtNtnPz4KwUitNtp2ZVDG/obBkSIyH8eofj/XA6lvMwUsVs7f/fp19pcntYVZVy+HzWdtCzNJH6YQ/3w30lyztGaoaW1wxemKNp4mPCutzB0+zL6ML2X6n+KRLu2MAw95dIKrWylhe7z5ngfYlUwTn4s0YTjchtKc/9NH0RbaTi3x9nkK2ugfxMy9U3FSjpLC/N2/fFcKp48szUAMWsTlu0y/IBN9M11C+yLQsD/Bdec9zL5gEKR7ERV1bI23/jjU3vte0oM1FE6687QgA",
+      },
+      {
+        agent_id: CODER,
+        display_name: "Juniper Vale",
+        picture:
+          "data:image/webp;base64,UklGRhABAABXRUJQVlA4IAQBAAAwBgCdASowADAAPok4lEglI6IhPHYIAKARCWIAuSGKO+hUlZ96jUjVraqyRT/PQitwDOiBIFEMNxNAAP7wmmY7/kdhDdgpd+48cMzjYyS34miaEVGjll7EZHBqZk/HvlOIlVbpvjQMrJx9X4WuljI/146gPkNnJkGUPw+moO+FvFjGo9+WXF5J/I9+pF1mjp4MFCjzFc8b92M77H8+UuxpGx8iMlakXqomZctGUxvJ9HQBR3BzarFqVSd7asPC3QlfmhbvcpmFbXxtVy0DgGQNWZu8i2d/jIz+/ZmAobY+Yx89g1KSrd3A7sKMUXiL7ZvUaM/nALb1bqYISXVGwGkAAWcAAA==",
+      },
+      {
+        agent_id: IN_CONTAINER,
+        display_name: "Cobalt Ring",
+        picture:
+          "data:image/webp;base64,UklGRo4BAABXRUJQVlA4IIIBAACQCwCdASowADAAPp1KnUulpCKho4sAsBOJZACy/9qCyU/0r24DZAP4AfBnqy/9V5C/of2AP1T9AD11+i7+pKwv4EZXcaQttk1UB2OoTDUF1cgHhTEhtuWk+sSMLbjF1L7BDvtjAAD8IZao3IcXntuGMEUUHiE1a9+o5V3AVUn1tWziZM127b4GIx30D0fMmjuT2K9V5MLxsFrUTuJl2uB0vp1bf4mxrtjcb/B76RQxZslTXIjOKPONjKnzGrjrmbv4KsXEtAMZ+ybLQMWHpIYYnHFBAEOpA0Rihi4TMQK4/MyW1k0Obrca4ZZaZCjuW5MI2UPaJZW2cN3kYs9CoifujQzf5AzTEuatgXNhkaBuqJB/Xft9yvqUxT/9Tn0/zQ66Vn5J+LOmicHA9zG8kLM0JhqcqziHMGkNlUMeJapB0b1Q6Quyhn2Ea9TTcXj3MGT+bdSt2qdugx30fht1qIvlJFeBzHkhaN1OpO6ypJzDJ2F9+7c53A0ZcAl0fozRLAAAAA==",
+      },
+    ].filter(({ agent_id }) => hasMachines || agent_id !== IN_CONTAINER),
+  );
   if (
     existsSync(
       join(place.repo, "apps/mcp/app/(modules)/agents/access-summary.tsx"),

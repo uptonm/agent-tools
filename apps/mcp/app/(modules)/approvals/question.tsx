@@ -1,10 +1,12 @@
 import type { QuestionChoice } from "@agent-tools/internal";
 import { useId } from "react";
+import type { DelegatedAnswer } from "../../../db/approval-answers";
 import type { SavedRequest } from "../../../db/approvals";
 import { OneOf } from "../../../design/one-of";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import { agoAfter } from "../../../server/time";
+import { AgentPortrait } from "../../agent-place";
 import {
   ButtonWords,
   Name,
@@ -26,7 +28,7 @@ export const QuestionCard = ({
   question: Question;
   /** What the service says is from then, and may have changed since. */
   askedAt: Date;
-  approver?: string | undefined;
+  approver?: DelegatedAnswer | undefined;
 }) => (
   <TitledCard title={`${from} asks you too`}>
     <p>
@@ -34,7 +36,12 @@ export const QuestionCard = ({
         <>
           {approver !== undefined ? (
             <>
-              <Name text={approver} /> approved this for you.
+              <AgentPortrait
+                name={approver.agentName}
+                picture={approver.agentPicture}
+                origin={approver.agentPlace}
+              />
+              <Name text={approver.agentName} /> approved this for you.
             </>
           ) : approvedByActivityId ? (
             "This was approved for you."

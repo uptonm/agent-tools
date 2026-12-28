@@ -1,10 +1,24 @@
-import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { note } from "../server/note";
+import { agentIdentities } from "./agent-profiles";
 import { statusNow } from "./approvals";
 import { db } from "./client";
+import { agents } from "./schema/agents";
 import { approvals } from "./schema/approvals";
+import { decisions } from "./schema/decisions";
+import { messagesToOwner } from "./schema/messages";
 import { type NotificationReason, notifications } from "./schema/notifications";
+import { suggestions } from "./schema/suggestions";
 import { openValues, sealValues } from "./sealed-values";
 
 const contentSchema = z.object({
@@ -12,6 +26,7 @@ const contentSchema = z.object({
   text: z.string(),
   path: z.string(),
   from: z.string().optional(),
+  agentId: z.uuid().optional(),
   model: z.string().optional(),
   context: z.string().optional(),
 });
@@ -55,6 +70,7 @@ export async function startNotification(
         text: content.text,
         path: content.path,
         ...(content.from && { from: content.from }),
+        ...(content.agentId && { agentId: content.agentId }),
         ...(content.context && { context: content.context }),
         ...(content.model && { model: content.model }),
       }),
@@ -106,6 +122,10 @@ const logRows = () =>
       createdAt: notifications.createdAt,
       openedAt: notifications.openedAt,
       approvalStatus: statusNow,
+      approvalAgent: approvals.agentId,
+      decisionAsker: decisions.askedBy,
+      decisionAbout: decisions.about,
+      messageAgent: messagesToOwner.agentId,
     })
     .from(notifications)
     .leftJoin(
@@ -114,11 +134,27 @@ const logRows = () =>
         eq(approvals.userId, notifications.userId),
         eq(approvals.id, notifications.requestId),
       ),
+    )
+    .leftJoin(
+      decisions,
+      and(
+        eq(decisions.userId, notifications.userId),
+        eq(decisions.id, notifications.requestId),
+      ),
+    )
+    .leftJoin(
+      messagesToOwner,
+      and(
+        eq(messagesToOwner.userId, notifications.userId),
+        eq(messagesToOwner.id, notifications.requestId),
+      ),
     );
 
 function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
   const label = labelOf(row);
-  const content = contentSchema.parse(openValues(label, row.content));
+  const { agentId, ...content } = contentSchema.parse(
+    openValues(label, row.content),
+  );
   const history = openValues(`${label}/deliveries`, row.deliveries ?? "");
   const deliveries = z
     .array(deliverySchema)
@@ -136,6 +172,14 @@ function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
       row.approvalStatus === "done" ||
       row.approvalStatus === "unknown",
     ...content,
+    senderId:
+      agentId ??
+      row.approvalAgent ??
+      row.messageAgent ??
+      (row.decisionAsker && "agentId" in row.decisionAsker
+        ? row.decisionAsker.agentId
+        : undefined),
+    decisionAbout: row.decisionAbout,
     deliveries,
     disabledDevices: history.disabled
       ? z.array(disabledDeviceSchema).parse(JSON.parse(history.disabled))
@@ -143,7 +187,63 @@ function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
   };
 }
 
-export type NotificationEntry = ReturnType<typeof entryOf>;
+/** Old suggestion notifications have a request and the original sign-in name. */
+async function currentSenders(
+  userId: string,
+  rows: Awaited<ReturnType<typeof logRows>>,
+) {
+  const entries = rows.map(entryOf);
+  const requests = entries.flatMap(({ senderId, decisionAbout, from }) =>
+    !senderId &&
+    from &&
+    z.uuid().safeParse(decisionAbout).success &&
+    decisionAbout
+      ? [decisionAbout]
+      : [],
+  );
+  const proposals = requests.length
+    ? await db()
+        .selectDistinct({
+          request: suggestions.request,
+          id: agents.id,
+          name: agents.name,
+        })
+        .from(suggestions)
+        .innerJoin(
+          agents,
+          and(eq(agents.id, suggestions.agentId), eq(agents.userId, userId)),
+        )
+        .where(
+          and(
+            eq(suggestions.userId, userId),
+            inArray(suggestions.request, requests),
+          ),
+        )
+    : [];
+  const senders = entries.map(({ senderId, decisionAbout, from }) => {
+    if (senderId) return senderId;
+    const matches = proposals.filter(
+      ({ request, name }) => request === decisionAbout && name === from,
+    );
+    return matches.length === 1 ? matches[0]?.id : undefined;
+  });
+  const identities = await agentIdentities(userId, senders);
+  return entries.map(
+    ({ senderId: _sender, decisionAbout: _about, ...entry }, index) => {
+      const agent = identities.get(senders[index] ?? "");
+      return {
+        ...entry,
+        from: agent?.name ?? entry.from,
+        fromPicture: agent?.picture,
+        sentFrom: entry.from,
+      };
+    },
+  );
+}
+
+export type NotificationEntry = Awaited<
+  ReturnType<typeof currentSenders>
+>[number];
 export const LOG_SIZE = 100;
 
 export async function listNotifications(
@@ -158,7 +258,7 @@ export async function listNotifications(
     )
     .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(LOG_SIZE);
-  return rows.map(entryOf);
+  return currentSenders(userId, rows);
 }
 
 export async function readNotification(
@@ -167,7 +267,7 @@ export async function readNotification(
   const [row] = await logRows().where(
     and(one(key), isNotNull(notifications.deliveries)),
   );
-  return row && entryOf(row);
+  return row && (await currentSenders(key.userId, [row]))[0];
 }
 
 export async function nearbyNotifications(userId: string, id: string) {

@@ -90,6 +90,7 @@
   ],
   "decisions": [
     "clock/tell",
+    "db/agent-profiles",
     "db/approval-answers",
     "db/decisions",
     "db/schema/decisions",
@@ -123,6 +124,7 @@
     "approvals/exact-call",
     "approvals/look",
     "calls/run-tool",
+    "db/agent-profiles",
     "db/agents",
     "db/approval-answers",
     "db/approvals",
@@ -181,6 +183,7 @@
     "clock/daily",
     "clock/job",
     "clock/tell",
+    "db/agent-profiles",
     "db/approval-answers",
     "db/cordons",
     "db/drains",

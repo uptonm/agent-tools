@@ -2,14 +2,14 @@ import { Badge, Card, TextLink } from "@agent-tools/design-kit";
 import { z } from "zod";
 import { findRun } from "../../../db/queue";
 import {
-  type Decision,
   findRecorded,
   listRecorded,
+  type PresentedDecision,
 } from "../../../decisions/look";
 import { MESSAGE_UPDATE } from "../../../messages/kinds";
 import { WORKER_UPDATE } from "../../../queue/runs";
 import { SPEC_ACCEPTED, type SpecReview } from "../../../repo-texts/review";
-import { AgentPlace } from "../../agent-place";
+import { AgentPlace, AgentPortrait } from "../../agent-place";
 import { Name, Untrusted } from "../../untrusted";
 import { SpecReviewReceipt } from "../specs/spec-review-receipt";
 import { taskAddress } from "../tasks/task-address";
@@ -27,7 +27,13 @@ const label = (kind: string) =>
 
 const contextSchema = z.object({
   words: z.string().optional(),
-  from: z.object({ name: z.string(), returnsTo: z.string() }).optional(),
+  from: z
+    .object({
+      name: z.string(),
+      returnsTo: z.string(),
+      picture: z.string().nullish(),
+    })
+    .optional(),
   details: z
     .object({
       task: z.string(),
@@ -57,7 +63,7 @@ export function RecordedUpdates({
   now,
   timeZone,
 }: {
-  updates: Decision[];
+  updates: PresentedDecision[];
   now: number;
   timeZone: string;
 }) {
@@ -65,9 +71,10 @@ export function RecordedUpdates({
   return (
     <Card title="Recorded updates" flush>
       <ul className={styles.recent}>
-        {updates.map(({ id, kind, context, createdAt }) => {
+        {updates.map(({ id, kind, context, createdAt, requester }) => {
           const saved = contextSchema.safeParse(context).data;
           const worker = saved?.details?.tries.at(-1);
+          const from = saved?.from ?? requester;
           return (
             <li key={id}>
               <div className={styles.facts}>
@@ -81,10 +88,15 @@ export function RecordedUpdates({
                   )}
                 </TextLink>
                 {worker?.model && <TaskModel model={worker.model} />}
-                {saved?.from && (
+                {from && (
                   <>
-                    <Name text={saved.from.name} />
-                    <AgentPlace text={saved.from.returnsTo} />
+                    <AgentPortrait
+                      name={from.name}
+                      origin={from.returnsTo}
+                      picture={from.picture}
+                    />
+                    <Name text={from.name} />
+                    <AgentPlace text={from.returnsTo} />
                   </>
                 )}
               </div>
@@ -102,7 +114,7 @@ export async function RecordedUpdate({
   now,
   timeZone,
 }: {
-  update: Decision;
+  update: PresentedDecision;
   now: number;
   timeZone: string;
 }) {
@@ -125,6 +137,7 @@ export async function RecordedUpdate({
   const detail = saved?.details;
   const worker = detail?.tries.at(-1);
   const run = kind === WORKER_UPDATE ? await findRun(userId, about) : undefined;
+  const from = saved?.from ?? update.requester;
   const words = worker?.words ?? saved?.words;
   return (
     <>
@@ -146,10 +159,15 @@ export async function RecordedUpdate({
             ) : (
               <Name text={detail.task} />
             ))}
-          {saved?.from && (
+          {from && (
             <>
-              <Name text={saved.from.name} isWhole />
-              <AgentPlace text={saved.from.returnsTo} isWhole />
+              <AgentPortrait
+                name={from.name}
+                origin={from.returnsTo}
+                picture={from.picture}
+              />
+              <Name text={from.name} isWhole />
+              <AgentPlace text={from.returnsTo} isWhole />
             </>
           )}
           {detail?.approvalId && (

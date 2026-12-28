@@ -8,7 +8,7 @@ import {
 } from "@agent-tools/design-kit";
 import { loadApi } from "../../../access/api-catalog";
 import { requireOwner } from "../../../auth/clerk";
-import { listAgentProfiles } from "../../../db/agent-profiles";
+import { listAgentProfiles, profileName } from "../../../db/agent-profiles";
 import { isCliClient, listAgents, listRefusals } from "../../../db/agents";
 import { readPause, readSignInPause } from "../../../db/pause";
 import { Page, SidePanel } from "../../../design/page";
@@ -69,7 +69,7 @@ export default async function Agents() {
   );
   const rows: DirectoryEntry[] = agents.flatMap((agent): DirectoryEntry[] => {
     const machine = isCliClient(agent.clientId);
-    const profile = isIn(agent) ? profiles.get(agent.id) : undefined;
+    const profile = profiles.get(agent.id);
     const identity = {
       name: profile?.displayName
         ? [profile.displayName, agent.name].join(" ")
@@ -105,6 +105,7 @@ export default async function Agents() {
                 <IdentityMark
                   decorative
                   origin={agent.returnsTo}
+                  name={profileName(agent.name, profile)}
                   picture={profile?.picture}
                 />
               }
