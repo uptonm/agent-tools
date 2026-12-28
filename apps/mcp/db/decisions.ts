@@ -19,9 +19,10 @@ import { settings } from "../server/settings";
 import { traceOf } from "../server/trace";
 import { type AgentIdentity, agentIdentity } from "./agent-profiles";
 import type { SaveDelegation } from "./approval-answers";
+import { statusNow } from "./approvals";
 import { db } from "./client";
 import { hasRunWaitingFor } from "./queue";
-import { agents } from "./schema/agents";
+import { agents, pauses } from "./schema/agents";
 import { approvalAnswers } from "./schema/approval-answers";
 import { approvals } from "./schema/approvals";
 import {
@@ -32,7 +33,7 @@ import {
 } from "./schema/decisions";
 import { machines } from "./schema/machines";
 import { messagesToOwner } from "./schema/messages";
-import { runs } from "./schema/queue";
+import { queueSettings, runs, tasks } from "./schema/queue";
 import { suggestions } from "./schema/suggestions";
 
 /** How long one that's over stays in the list. As long as a request, and the activity log. */
@@ -1221,4 +1222,33 @@ export async function notificationDecisionSenders(
     }
   }
   return senders;
+}
+
+/**
+ * A change hint, never an authorization or action version. PostgreSQL gives
+ * each replacement row a new xmin. Include identity so swaps and deletes
+ * count too, and effective expiry even when cleanup hasn't run. Only the
+ * digest leaves Postgres. Read BEFORE rendering so races cause a recheck.
+ */
+export async function pageVersion(userId: string, page: "tasks" | "approvals") {
+  const questions = sql`(select string_agg(id::text || xmin::text ||
+    coalesce((ends_at <= now())::text, ''), ',' order by id)
+    from ${decisions} where user_id = ${userId})`;
+  const rows =
+    page === "approvals"
+      ? sql`
+    (select string_agg(id::text || xmin::text || ${statusNow}, ',' order by id)
+      from ${approvals} where user_id = ${userId})`
+      : sql`
+    (select string_agg(id::text || xmin::text, ',' order by id)
+      from ${runs} where user_id = ${userId}),
+    (select string_agg(id::text || xmin::text, ',' order by id)
+      from ${tasks} where user_id = ${userId}),
+    (select xmin::text from ${queueSettings} where user_id = ${userId}),
+    (select xmin::text from ${pauses} where user_id = ${userId})`;
+  const result = await db().execute<{ version: string }>(sql`
+    select md5(json_build_array(${questions}, ${rows})::text) as version`);
+  const [row] = result.rows;
+  if (!row) throw new Error("Missing page version");
+  return row.version;
 }

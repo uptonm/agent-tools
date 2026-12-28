@@ -1,7 +1,11 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
+import { pageVersion } from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
 import { LoadingPage } from "../../../design/page-skeleton";
 import { StreamOnOpen } from "../../../design/stream-on-open";
+import { Refresh } from "../../../frame/freshness";
 import { readTaskList } from "../../../queue/linear";
 import { overview } from "../../../queue/overview";
 import * as press from "./actions";
@@ -40,6 +44,7 @@ async function TaskResults({
   const { after, find, searchShortened, cursorInvalid } = shortcutsOf(params);
   const filter: Filter =
     show === "ideas" || show === "done" || show === "all" ? show : "open";
+  const version = await pageVersion(userId, "tasks");
   const queue = overview(userId);
   const queuedIds = queue.then(
     ({ plans, runs }) => [
@@ -54,9 +59,16 @@ async function TaskResults({
     queue,
     readTaskList(userId, { find, queuedIds, after }).catch(() => undefined),
   ]);
+  const check = checkLinear.bind(null, {
+    find,
+    after,
+    queuedIds: [...new Set(await queuedIds)],
+    saved: digest(list),
+  });
   return (
     <>
       <PageHeader title="Tasks">
+        <Refresh page="tasks" version={version} checkLinear={check} />
         <QueueShortcut>
           <QueueSettings overview={shown} press={settingsPress} />
         </QueueShortcut>
@@ -88,4 +100,32 @@ async function lookup(term: string) {
   return readTaskList(owner, { find: term, queuedIds: [] }).catch(
     () => undefined,
   );
+}
+
+// A bound action still receives client input. Keep the same search and
+// cursor limits as the page, and bound extra lookups by issue ID.
+const cursor = z.string().min(1).max(2048).optional();
+const linearCheck = z.object({
+  find: z.string().max(MAX_TASK_SEARCH),
+  after: z.object({ open: cursor, closed: cursor, search: cursor }),
+  queuedIds: z.array(z.uuid()).max(1000),
+  saved: z.string().length(64),
+});
+
+async function checkLinear(input: unknown) {
+  "use server";
+  const owner = await requireOwner();
+  const { find, after, queuedIds, saved } = linearCheck.parse(input);
+  const list = await readTaskList(owner, { find, queuedIds, after });
+  return digest(list) !== saved;
+}
+
+function digest(value: unknown) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify(value ?? null, (_, item) =>
+        item instanceof Set ? [...item].sort() : item,
+      ),
+    )
+    .digest("hex");
 }
