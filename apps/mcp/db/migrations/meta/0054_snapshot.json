@@ -1,6 +1,6 @@
 {
-  "id": "706d8518-d92d-4cec-86ae-e4618038911b",
-  "prevId": "45a36972-039a-4e2b-acb9-24d2850fc2e0",
+  "id": "9ba2f142-31aa-4778-9c6b-8ed6f7852333",
+  "prevId": "28d164bd-e658-4895-b79c-589774b99d4e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2751,6 +2751,18 @@
           "type": "json",
           "primaryKey": false,
           "notNull": true
+        },
+        "dispatch_order": {
+          "name": "dispatch_order",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "skipped": {
+          "name": "skipped",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "told_low_at": {
           "name": "told_low_at",

@@ -540,7 +540,11 @@ async function activityExample(place: Place, hasMachines: boolean) {
       attempt: 1,
       model: "grokBuild/claude-opus-5-6",
       state: "done",
-      encrypted_text: "sample history",
+      encrypted_text: seal(
+        Buffer.from(place.stack.env.KEY_ENCRYPTION_KEY, "base64"),
+        `${OWNER}/run/${run}/text`,
+        "sample history",
+      ),
       version: "sample",
       created_at: ago("40 minutes"),
       ended_at: ago("2 minutes"),

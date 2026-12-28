@@ -418,7 +418,7 @@ function Now({
   attention: ReturnType<typeof attentionOf>;
   models: ReadonlyMap<string, TaskModelInfo>;
 }) {
-  const { plans = [], runs, heldPlans, pickupHasMore } = overview;
+  const { plans = [], runs, heldPlans } = overview;
   const tasks = new Map<string, TaskListIssue | TaskLine>(
     plans.flatMap((plan) =>
       plan.tasks.map((task) => [task.issueId, task] as const),
@@ -553,24 +553,23 @@ function Now({
           ))}
         </section>
       )}
-      {(next.length > 0 || pickupHasMore) && (
+      {next.length > 0 && (
         <section aria-label="Next" className={styles.nowGroup}>
           <h2>Next</h2>
           {overview.isPaused && (
             <p className="ls-help">When the queue resumes</p>
           )}
-          {pickupHasMore && (
-            <InlineAlert tone="info">
-              The queue checks the first 250 open queue tasks in enabled repos.
-              More tasks are outside this window.
-            </InlineAlert>
-          )}
-          {next.map(({ task, title, url }) => (
+          {next.map(({ task, title, url, queueOrder, waitingForMachine }) => (
             <ListRow
               key={task}
               lead={ICONS["in line"]}
               title={<Name text={title} isWhole />}
-              subtitle={<LinearNumber task={task} url={url} />}
+              subtitle={
+                <span className={styles.checkLine}>
+                  #{queueOrder + 1} <LinearNumber task={task} url={url} />
+                  {waitingForMachine && "Waiting for a machine"}
+                </span>
+              }
             />
           ))}
         </section>

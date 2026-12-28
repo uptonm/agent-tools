@@ -232,7 +232,7 @@ const entries: readonly OwnEntry[] = [
     icon: "checklist",
     writesChange: "how many workers can start and which models they use",
     readsShow:
-      "worker machine names, active task identifiers and model routing across the queue",
+      "worker machine names, task identifiers, dispatch order, wait states and model routing across the queue",
     showsAnswerFor: (tool) => tool === "queue_get",
     answerToShow: (_tool, _input, { userId }) => readQueue(userId),
     tools: () => [...queueTools, queueGet],

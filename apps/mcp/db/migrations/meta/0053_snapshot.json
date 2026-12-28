@@ -1,5 +1,5 @@
 {
-  "id": "45a36972-039a-4e2b-acb9-24d2850fc2e0",
+  "id": "28d164bd-e658-4895-b79c-589774b99d4e",
   "prevId": "242c2579-9e5e-4add-ac02-bd9235425585",
   "version": "7",
   "dialect": "postgresql",
@@ -1287,65 +1287,6 @@
           "columnsFrom": ["user_id", "service"],
           "columnsTo": ["user_id", "service"],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.daemons": {
-      "name": "daemons",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "allowed": {
-          "name": "allowed",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "report": {
-          "name": "report",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "seen": {
-          "name": "seen",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked": {
-          "name": "revoked",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "daemons_id_machines_id_fk": {
-          "name": "daemons_id_machines_id_fk",
-          "tableFrom": "daemons",
-          "tableTo": "machines",
-          "columnsFrom": ["id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -2709,6 +2650,18 @@
           "type": "json",
           "primaryKey": false,
           "notNull": true
+        },
+        "dispatch_order": {
+          "name": "dispatch_order",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "skipped": {
+          "name": "skipped",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "told_low_at": {
           "name": "told_low_at",
