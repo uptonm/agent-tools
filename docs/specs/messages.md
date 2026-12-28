@@ -92,19 +92,19 @@ After **10 messages** with no progress on the task, the conversation stops. Prog
 
 **The website sends them itself.** That's free, needs no other app, and reaches the lock screen. A tap opens the exact request, task or question.
 
-There are four kinds, and each title starts with what it is:
+There are four kinds:
 
 | Kind | What it's for | Also for |
 | --- | --- | --- |
-| **Approval** | Your tap makes something happen | A plan to start, a suggestion, and work that failed twice, because Try again starts it |
-| **Task** | Something that only you can do | |
+| **Approval** | Your tap makes something happen | A plan to start or a suggestion |
+| **Test** | Something an agent asks you to try | |
 | **Question** | What you prefer | A conversation that stopped |
-| **Alert,** later | Something is wrong | |
+| **Access** | An agent needs more access or asks you to do something | |
 
-- **None says that something is finished.** You don't have to follow along.
+- **Status updates, finished work and acknowledgments stay in Agent Tools.**
 - Set it up once: put Agent Tools on the iPhone's Home Screen, sign in there and turn it on. Turn delivery on separately on each device.
-- One comes for each new thing on Approvals. The first makes a sound. Until you've looked, more come without one, for four hours at most. A task or a question never makes an approval silent.
-- The title is from Agent Tools. An agent's name and its words are in quotes.
+- A burst of the same kind sends one notification. A tap opens the newest item in that burst. The first makes a sound. Until you've looked, more come without one, for four hours at most. Agent messages have their own sound timer.
+- The lock screen shows “Agent Tools” and how many requests were received. Sign in to see who asked and what they wrote. A push expires within a minute or when the request expires, whichever comes first. An answer stops later retries. If the phone already showed the push, a tap still shows the current state.
 - **It has no buttons.** An iPhone doesn't show them for a website. Approving from the lock screen needs your own app.
 - If they stop getting through, Approvals says so.
 - The Notifications page shows what was sent, when, who it was from, and the request it belongs to. The four log reasons are question, approval, test, and access. An agent uses `reason: "test"` when asking the owner to try something. Other tasks use access.

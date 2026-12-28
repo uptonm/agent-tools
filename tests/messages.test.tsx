@@ -248,7 +248,7 @@ const UPDATES = [
 ];
 
 test("a test request is logged as a test and an acknowledgment sends nothing", async () => {
-  await addPhone();
+  const phone = await addPhone();
   const agent = await agentWith();
   const testRequest = outputOf(
     await agent.ask({
@@ -272,6 +272,13 @@ test("a test request is logged as a test and an acknowledgment sends nothing", a
   expect(
     (await database.query("select request_id, reason from notifications")).rows,
   ).toEqual([{ request_id: testRequest.id, reason: "test" }]);
+  expect(phone.shown()).toMatchObject([
+    {
+      title: "Agent Tools",
+      body: "1 received",
+      navigate: `https://tools.example.com/notifications/${testRequest.id}/open`,
+    },
+  ]);
 });
 
 test.each(UPDATES)(
@@ -307,13 +314,13 @@ test.each(UPDATES)(
       "waiting",
     ]);
     expect(await app.countWaiting(OWNER)).toBe(3);
-    await until(() => phone.shown().length === 3);
+    await until(() => phone.shown().length === 2);
     expect(
       phone
         .shown()
-        .map(({ tag }) => tag.split("/").at(-1))
+        .map(({ navigate }) => new URL(navigate).pathname.split("/")[2])
         .sort(),
-    ).toEqual([mixed.id, question.id, steps.id].sort());
+    ).toEqual([question.id, steps.id].sort());
   },
 );
 
@@ -369,8 +376,8 @@ test("a task reaches the phone and Approvals, and the agent reads that it's done
   await until(() => phone.shown().length === 1);
   const [notice] = phone.shown();
   expect(notice).toMatchObject({
-    title: "Task",
-    body: "“Claude” asks: “Plug in the cable”",
+    title: "Agent Tools",
+    body: "1 received",
     silent: false,
     navigate: expect.stringMatching(/\/notifications\/[0-9a-f-]{36}\/open$/),
   });
@@ -528,8 +535,9 @@ test("a question has the agent's answers to tap, and the agent reads which one",
   const { id } = outputOf(await agent.ask(QUESTION));
   await until(() => phone.shown().length === 1);
   expect(phone.shown()[0]).toMatchObject({
-    title: "Question",
-    body: "“Claude” asks: “When may I restart Boris?”",
+    title: "Agent Tools",
+    body: "1 received",
+    navigate: `https://tools.example.com/notifications/${id}/open`,
   });
   expect(await see()).toContain(
     "|Waiting for you|1|Question|When may I restart",
@@ -605,9 +613,8 @@ test("an agent's words stay words, wherever they're shown", async () => {
   );
   await until(() => phone.shown().length === 1);
   const [notice] = phone.shown();
-  expect(notice?.title).toBe("Question");
-  // Its quotes end where ours do, and nowhere else.
-  expect(notice?.body).toMatch(/^“Agent Tools” asks: “[^“”]*”$/);
+  expect(notice?.title).toBe("Agent Tools");
+  expect(notice?.body).toBe("1 received");
   expect(notice?.body).not.toMatch(/[\u202E\u200B]/);
 
   const html = await open(id);
@@ -710,6 +717,7 @@ test("the same words are the same message while they wait", async () => {
     new Set([first.id]),
   );
   expect(outputOf(again).note).toContain("nothing was sent again");
+  await until(() => phone.shown().length === 1);
   // From somebody else, they're another one.
   const other = outputOf(await (await agentWith("Muse")).ask());
   expect(other.id).not.toBe(first.id);

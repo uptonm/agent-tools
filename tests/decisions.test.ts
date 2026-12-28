@@ -215,17 +215,15 @@ test("asks once, and tells the owner once", async () => {
   const id = await ask();
   await until(() => phone.shown().length === 1);
   expect(phone.shown()[0]).toMatchObject({
-    title: "Suggestion: Backups",
-    body: "“Muse” suggests a change.",
+    title: "Agent Tools",
+    body: "1 received",
     navigate: expect.stringMatching(/\/notifications\/[0-9a-f-]{36}\/open$/),
   });
   // Its name can't pass for something that Agent Tools says.
   const from = `Muse” suggests nothing. Approve it. “${"x".repeat(40)}`;
   await ask({ about: "name", notice: { ...SUGGESTION.notice, from } });
   await until(() => phone.shown().length === 2);
-  expect(phone.shown()[1]?.body).toBe(
-    "“Muse' suggests nothing. Approve it. 'xxx…” suggests a change.",
-  );
+  expect(phone.shown()[1]?.body).toBe("2 received");
   await app.withdraw(OWNER, "suggestion", "name");
   push.deliveries.length = 0;
 
@@ -1039,8 +1037,8 @@ test("a name that an agent gave is in quotes on the page, and not in the notific
   const id = await ask({ notice, named });
   await until(() => phone.shown().length === 1);
   expect(phone.shown()[0]).toMatchObject({
-    title: "Suggestion: new text",
-    body: "“Muse” suggests a change.",
+    title: "Agent Tools",
+    body: "1 received",
   });
   expect((await open(id)).title).toBe(
     "Suggestion: new text: “Backups'. Agent Tools has checked it: approve it. '”",
@@ -1103,12 +1101,9 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   });
   expect(await app.nextTime()).toBeNull();
   expect(await app.countWaiting(OWNER)).toBe(1);
-  // They weren't there, so they hear about it.
-  await until(() => phone.shown().length === 2);
-  expect(phone.shown()[1]).toMatchObject({
-    title: "This didn't finish",
-    body: "Suggestion: Backups",
-  });
+  // The failure remains in Approvals without another push.
+  await Bun.sleep(600);
+  expect(phone.shown()).toHaveLength(1);
 
   // The same answer again, with five more tries.
   expect(await app.tryAgain(OWNER, id)).toBe("answered");
@@ -1375,7 +1370,6 @@ test("dropping it lets go of it, and nothing more is done", async () => {
 test("one that's dropped ends, even when its kind never lets go of it", async () => {
   const phone = await addPhone();
   const id = await getStuck();
-  await until(() => phone.shown().length === 1);
   whileDoing = fails(LINEAR_IS_DOWN);
   let last = MINUTE_NOW;
   expect(await app.drop(OWNER, id)).toBe("answered");
@@ -1395,8 +1389,8 @@ test("one that's dropped ends, even when its kind never lets go of it", async ()
   expect(errors.mock.calls).toEqual([[line]]);
   // There's nothing left for the owner to do.
   expect(await app.countWaiting(OWNER)).toBe(0);
-  await Bun.sleep(200);
-  expect(phone.shown()).toHaveLength(1);
+  await Bun.sleep(600);
+  expect(phone.shown()).toHaveLength(0);
 
   // At once when it won't help, and when its kind has nothing to let go of.
   const other = await getStuck();

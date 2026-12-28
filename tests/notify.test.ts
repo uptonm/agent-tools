@@ -65,11 +65,15 @@ async function loadApp() {
   const agents = await import("../apps/mcp/db/agents");
   const { turnOn } = await import("../apps/mcp/notify/turn-on");
   const notify = await import("../apps/mcp/notify/notify");
+  const open = await import(
+    "../apps/mcp/app/(modules)/notifications/[id]/open/route"
+  );
   return {
     callTool,
     changeFields,
     turnOn,
     actions,
+    open: open.GET,
     ...agents,
     ...devices,
     ...notify,
@@ -96,6 +100,7 @@ beforeEach(async () => {
   for (const table of [
     "activity",
     "approvals",
+    "decisions",
     "devices",
     "notifications",
     "notification_sounds",
@@ -129,6 +134,25 @@ async function addDevice(name = "iPhone", host?: string) {
 
 const ask = (agent: AgentCaller, body = PRIVATE) =>
   app.callTool(agent, "mcp", "linear_comment_on_issue", { ...COMMENT, body });
+
+async function messageNotice(
+  reason: "access" | "test" | "question" = "access",
+  status = "waiting",
+) {
+  const id = randomUUID();
+  await database.query(
+    "insert into decisions (id,user_id,kind,about,encrypted_title,encrypted_context,status) values ($1,$2,'notification-fixture',$1::uuid::text,'','',$3)",
+    [id, OWNER, status],
+  );
+  return {
+    reason,
+    title: PRIVATE,
+    text: PRIVATE,
+    from: PRIVATE,
+    isMessage: true,
+    path: `/approvals/${id}`,
+  };
+}
 
 async function until(isDone: () => boolean | Promise<boolean>) {
   for (let left = 400; !(await isDone()); left--) {
@@ -309,11 +333,10 @@ test("ongoing access uses the Access channel without revealing the target or rea
     error: { code: "approval_required" },
   });
   await until(() => phone.shown().length === 1);
-  const { rows } = await database.query("select id from approvals");
   expect(phone.shown()[0]).toMatchObject({
-    title: "Access request",
-    body: "“Muse” requests ongoing access to one tool.",
-    tag: `/approvals/${rows[0].id}`,
+    title: "Agent Tools",
+    body: "1 received",
+    tag: "access",
   });
   expect(
     (await database.query("select reason from notifications")).rows,
@@ -334,13 +357,13 @@ test("tells every device about a new request, and nothing private", async () => 
   await until(() => phone.shown().length + mac.shown().length === 2);
   const { rows } = await database.query("select id from approvals");
   const notification = {
-    title: "Approval: Comment on issue",
-    body: "“T3 Code” asks, in Linear.",
+    title: "Agent Tools",
+    body: "1 received",
     navigate: expect.stringMatching(
       /^https:\/\/tools\.example\.com\/notifications\/[0-9a-f-]{36}\/open$/,
     ),
     // A second copy of it takes its place.
-    tag: `/approvals/${rows[0].id}`,
+    tag: "approval",
     renotify: true,
     silent: false,
     lang: "en",
@@ -362,10 +385,12 @@ test("tells every device about a new request, and nothing private", async () => 
   const hours = (claims.exp - Date.now() / 1000) / 3600;
   expect(hours).toBeGreaterThan(11);
   expect(hours).toBeLessThan(13);
-  // The request can't be answered any more after a day.
+  // An offline phone should not get the notice long after the request was made.
   const ttl = Number(headers.get("ttl"));
-  expect(ttl).toBeGreaterThan(23 * 3600);
-  expect(ttl).toBeLessThanOrEqual(24 * 3600);
+  expect(ttl).toBeGreaterThan(0);
+  expect(ttl).toBeLessThanOrEqual(60);
+  expect(headers.get("topic")).toMatch(/^[a-f0-9]{32}$/);
+  expect(headers.get("urgency")).toBe("normal");
   expect(headers.get("content-encoding")).toBe("aes128gcm");
   expect(headers.get("content-type")).toBe("application/octet-stream");
 
@@ -373,6 +398,27 @@ test("tells every device about a new request, and nothing private", async () => 
   await ask(agent);
   await Bun.sleep(200);
   expect(push.deliveries).toHaveLength(2);
+  const id = String(rows[0].id);
+  const tap = () =>
+    app.open(new Request(phone.shown()[0]?.navigate ?? ""), {
+      params: Promise.resolve({ id }),
+    });
+  owner = undefined;
+  await expect(tap()).rejects.toThrow("Not the owner.");
+  owner = OWNER;
+  await expect(tap()).rejects.toMatchObject({
+    digest: expect.stringContaining(`/approvals/${id}`),
+  });
+  await database.query("update approvals set status = 'denied' where id = $1", [
+    id,
+  ]);
+  await expect(tap()).rejects.toMatchObject({
+    digest: expect.stringContaining(`/approvals/${id}`),
+  });
+  await database.query("delete from approvals where id = $1", [id]);
+  await expect(tap()).rejects.toMatchObject({
+    digest: expect.stringContaining(";/approvals;"),
+  });
 });
 
 test("only the first makes a sound, until the owner looked", async () => {
@@ -396,6 +442,77 @@ test("only the first makes a sound, until the owner looked", async () => {
   await ask(agent, "four");
   await until(() => push.deliveries.length === 6);
   expect(silent()).toEqual([false, true, true, false]);
+});
+
+test("pending requests use only the four channels and coalesce by channel", async () => {
+  const phone = await addDevice();
+  const question = await messageNotice("question");
+  app.notify(OWNER, async () => question);
+  app.notify(OWNER, async () => question);
+  const next = await messageNotice("question");
+  app.notify(OWNER, async () => next);
+  await until(() => phone.shown().length === 1);
+  const testRequest = await messageNotice("test");
+  app.notify(OWNER, async () => testRequest);
+  await until(() => phone.shown().length === 2);
+  expect(
+    phone.shown().map(({ title, tag, body }) => ({ title, tag, body })),
+  ).toEqual([
+    { title: "Agent Tools", tag: "question", body: "2 received" },
+    { title: "Agent Tools", tag: "test", body: "1 received" },
+  ]);
+  expect(
+    new Set(phone.deliveries().map(({ headers }) => headers.get("topic"))).size,
+  ).toBe(2);
+  expect(phone.shown()[0]?.navigate).toEndWith(
+    `/notifications/${next.path.split("/").at(-1)}/open`,
+  );
+});
+
+test("status, acknowledgments and expired requests never get a push", async () => {
+  const phone = await addDevice();
+  const question = await messageNotice("question");
+  const update = await messageNotice("question", "recorded");
+  const ended = await messageNotice("question");
+  app.notify(OWNER, async () => ({
+    ...question,
+    reason: "status" as "question",
+  }));
+  app.notify(OWNER, async () => ({ ...question, path: "/tasks" }));
+  app.notify(OWNER, async () => update);
+  app.notify(OWNER, async () => ({ ...ended, endsAt: new Date(0) }));
+  await Bun.sleep(1_000);
+  expect(phone.deliveries()).toHaveLength(0);
+  expect((await database.query("select id from notifications")).rows).toEqual(
+    [],
+  );
+});
+
+test("an answer stops a delivery retry", async () => {
+  const phone = await addDevice();
+  const testRequest = await messageNotice("test");
+  const id = testRequest.path.split("/").at(-1);
+  phone.answer(async () => {
+    await database.query(
+      "update decisions set status = 'answered' where id = $1",
+      [id],
+    );
+    return new Response(null, { status: 503 });
+  });
+  app.notify(OWNER, async () => testRequest);
+  await until(
+    async () =>
+      (
+        await database.query(
+          "select id from notifications where deliveries is not null and id = $1",
+          [id],
+        )
+      ).rowCount === 1,
+  );
+  expect(phone.shown().map(({ tag }) => tag)).toEqual(["test"]);
+  expect((await database.query("select failures from devices")).rows).toEqual([
+    { failures: 0 },
+  ]);
 });
 
 test("makes a sound again after some hours, even if the owner never looked", async () => {
@@ -490,14 +607,7 @@ test("an agent's messages never make an approval silent", async () => {
     await until(() => silent().length === sent);
     return silent().at(-1);
   }
-  const message = () =>
-    next(() =>
-      app.notify(OWNER, async () => ({
-        ...{ title: "Task", text: "asks.", isMessage: true },
-        reason: "access",
-        path: `/approvals/${randomUUID()}`,
-      })),
-    );
+  const message = () => next(() => app.notify(OWNER, () => messageNotice()));
   const approval = () => next(() => ask(agent, `${sent}`));
   // Among themselves, only the first makes a sound.
   expect(await message()).toBe(false);
@@ -532,12 +642,7 @@ test("a message that doesn't get there leaves its sound to the next one, and an 
     );
     return rows[0];
   };
-  const message = () =>
-    app.notify(OWNER, async () => ({
-      ...{ title: "Task", text: "asks.", isMessage: true },
-      reason: "access",
-      path: "/approvals/a",
-    }));
+  const message = () => app.notify(OWNER, () => messageNotice());
   const failed = async () => (await sounds()).unseen === 0;
   phone.answer(() => new Response(null, { status: 400 }));
   message();
@@ -567,6 +672,7 @@ test("a message that doesn't get there leaves its sound to the next one, and an 
 test("a push service can't tell messages apart by their length", async () => {
   const phone = await addDevice();
   await ask(await addAgent("A"));
+  await until(() => phone.deliveries().length === 1);
   await ask(await addAgent("An agent with 👍🏽 a very long name".repeat(3)));
   await until(() => phone.deliveries().length === 2);
   const lengths = phone.deliveries().map(({ body }) => body.length);
@@ -589,6 +695,7 @@ test("a device that can't be read doesn't stop the others", async () => {
   );
   const agent = await addAgent();
   await ask(agent, "one");
+  await until(() => phone.shown().length === 1);
   await ask(agent, "two");
   await until(() => phone.shown().length === 2);
   // The owner hears about the other one, and it isn't deleted.
@@ -604,12 +711,13 @@ test("a device that can't be read doesn't stop the others", async () => {
   errors.mockRestore();
 });
 
-test("of several at the same time, one makes a sound", async () => {
+test("a burst sends one notification with its count and makes one sound", async () => {
   const phone = await addDevice();
   const agents = await Promise.all([1, 2, 3, 4].map(() => addAgent()));
   await Promise.all(agents.map((agent) => ask(agent)));
-  await until(() => phone.shown().length === 4);
-  expect(phone.shown().filter(({ silent }) => !silent)).toHaveLength(1);
+  await until(() => phone.shown().length === 1);
+  await Bun.sleep(200);
+  expect(phone.shown()).toMatchObject([{ silent: false, body: "4 received" }]);
 });
 
 test("the agent doesn't wait for it, and never hears that it failed", async () => {
@@ -739,7 +847,7 @@ test("a delayed test reaches only the chosen device, checking again after the wa
   await until(() => phone.shown().length === 1);
   expect(phone.shown()[0]).toMatchObject({
     title: "Test",
-    body: "Notifications get here.",
+    body: "1 received",
     navigate: expect.stringMatching(/\/notifications\/[0-9a-f-]{36}\/open$/),
   });
   expect(tablet.shown()).toEqual([]);

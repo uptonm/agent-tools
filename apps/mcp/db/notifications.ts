@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { note } from "../server/note";
 import { agentIdentities } from "./agent-profiles";
 import { statusNow } from "./approvals";
 import { db } from "./client";
 import { approvals } from "./schema/approvals";
+import { decisions } from "./schema/decisions";
 import { messagesToOwner } from "./schema/messages";
 import { type NotificationReason, notifications } from "./schema/notifications";
 import { openValues, sealValues } from "./sealed-values";
@@ -38,16 +39,20 @@ type Key = { userId: string; id: string };
 const labelOf = ({ userId, id }: Key) => `${userId}/notification/${id}`;
 const one = ({ userId, id }: Key) =>
   and(eq(notifications.userId, userId), eq(notifications.id, id));
+const waitingDecision = and(
+  eq(decisions.status, "waiting"),
+  or(isNull(decisions.endsAt), sql`${decisions.endsAt} > now()`),
+);
 
 export async function startNotification(
   key: Key,
   reason: NotificationReason,
   content: Content,
-): Promise<void> {
+): Promise<boolean> {
   const requestId = z
     .uuid()
     .safeParse(content.path.match(/^\/approvals\/([^/]+)$/)?.[1]).data;
-  await db()
+  const rows = await db()
     .insert(notifications)
     .values({
       ...key,
@@ -63,7 +68,78 @@ export async function startNotification(
         ...(content.model && { model: content.model }),
       }),
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: notifications.id });
+  return rows.length === 1;
+}
+
+/** Both kinds of request share the Approvals page. */
+export async function notificationRequestExists(
+  userId: string,
+  id: string,
+  { waiting = false } = {},
+) {
+  const [requests, choices] = await Promise.all([
+    db()
+      .select({ id: approvals.id })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.userId, userId),
+          eq(approvals.id, id),
+          waiting ? eq(statusNow, "waiting") : undefined,
+        ),
+      ),
+    db()
+      .select({ id: decisions.id })
+      .from(decisions)
+      .where(
+        and(
+          eq(decisions.userId, userId),
+          eq(decisions.id, id),
+          waiting ? waitingDecision : undefined,
+        ),
+      ),
+  ]);
+  return requests.length > 0 || choices.length > 0;
+}
+
+/** Only the newest still-waiting request of a burst sends, including across app instances. */
+export async function latestNotification(
+  userId: string,
+  reason: NotificationReason,
+) {
+  const [row] = await db()
+    .select({
+      id: notifications.id,
+      count: sql<number>`count(*) over ()`.mapWith(Number),
+    })
+    .from(notifications)
+    .leftJoin(
+      approvals,
+      and(
+        eq(approvals.userId, userId),
+        eq(approvals.id, notifications.requestId),
+      ),
+    )
+    .leftJoin(
+      decisions,
+      and(
+        eq(decisions.userId, userId),
+        eq(decisions.id, notifications.requestId),
+      ),
+    )
+    .where(
+      and(
+        eq(notifications.userId, userId),
+        eq(notifications.reason, reason),
+        or(eq(statusNow, "waiting"), waitingDecision),
+        sql`${notifications.createdAt} > now() - interval '1 minute'`,
+      ),
+    )
+    .orderBy(desc(notifications.createdAt), desc(notifications.id))
+    .limit(1);
+  return row;
 }
 
 export async function finishNotification(

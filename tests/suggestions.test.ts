@@ -277,7 +277,7 @@ test("the owner answers on the page, and hears of it once", async () => {
   }
   await Bun.sleep(100);
   expect(phone.shown()).toMatchObject([
-    { title: "Approval: Backups", body: "“Atlas” suggests a change." },
+    { title: "Agent Tools", body: "1 received" },
   ]);
   expect(await app.countWaiting(OWNER)).toBe(1);
   expect((await open()).can).toMatchObject({
@@ -1336,7 +1336,7 @@ test("the name of a new text is the agent's, and never in our words", async () =
     await Bun.sleep(20);
   }
   expect(phone.shown()).toMatchObject([
-    { title: "Approval: new spec", body: "“Atlas” suggests a new one." },
+    { title: "Agent Tools", body: "1 received" },
   ]);
   const { title, shown } = await open();
   expect(title).toBe(`Approval: new spec: “${name}”`);

@@ -1,7 +1,10 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { waitUntil } from "@vercel/functions";
+import { z } from "zod";
 import { agentIdentity } from "../db/agent-profiles";
 import {
   countUnseen,
+  isReachable,
   listDevices,
   listTargets,
   markSeen,
@@ -9,10 +12,13 @@ import {
   recordFailure,
   type Target,
 } from "../db/devices";
+import { hashOf } from "../db/hash";
 import { mutedNotificationReasons } from "../db/notification-sounds";
 import {
   type Delivery,
   finishNotification,
+  latestNotification,
+  notificationRequestExists,
   startNotification,
 } from "../db/notifications";
 import type { NotificationReason } from "../db/schema/notifications";
@@ -22,14 +28,18 @@ import { traceOf } from "../server/trace";
 import type { Subscription } from "./encrypt";
 import { type PushKeys, pushKeys } from "./keys";
 import { type Pushed, push } from "./push";
-import { quoted } from "./quoted";
 
-/** Longer than any agent's real name. */
-const NAME_CHARACTERS = 40;
+const PUSH_LIFETIME_MS = 60_000;
+const BURST_MS = 500;
+const reasons = new Set<NotificationReason>([
+  "question",
+  "approval",
+  "test",
+  "access",
+]);
 
 /**
- * One notification. Anybody can read it on a lock screen, so nothing private
- * may be in it.
+ * One notification's entry in the owner's signed-in log.
  */
 export interface Notice {
   readonly reason: NotificationReason;
@@ -53,7 +63,9 @@ export interface Notice {
 
 /** As WebKit's Declarative Web Push has it. Safari shows it by itself, elsewhere public/notifications.js does. */
 const bodyOf = (
-  { title, from, text, path }: Notice,
+  title: string,
+  count: number,
+  tag: string,
   navigate: string,
   isSilent: boolean,
 ): string =>
@@ -61,11 +73,9 @@ const bodyOf = (
     web_push: 8030,
     notification: {
       title,
-      body: from ? `${quoted(from, NAME_CHARACTERS)} ${text}` : text,
+      body: `${count} received`,
       navigate: `${ownAddress()}${navigate}`,
-      // The next one about the same takes its place, and so does a second copy
-      // after a try that seemed to fail.
-      tag: path,
+      tag,
       renotify: !isSilent,
       silent: isSilent,
       lang: "en",
@@ -80,10 +90,20 @@ async function sendTo(
   {
     notice,
     keys,
-    navigate,
-  }: { notice: Notice; keys: PushKeys; navigate: string },
+    payload,
+    endsAt,
+    topic,
+    stillRelevant,
+  }: {
+    notice: Notice;
+    keys: PushKeys;
+    payload: string;
+    endsAt: Date;
+    topic: string;
+    stillRelevant?: (() => Promise<boolean>) | undefined;
+  },
   { isSilent, isCounted }: { isSilent: boolean; isCounted: boolean },
-): Promise<Pick<Delivery, "result" | "attemptedAt" | "elapsedMs">> {
+): Promise<Pick<Delivery, "result" | "attemptedAt" | "elapsedMs"> | undefined> {
   let pushed: Pushed = "failed";
   const attemptedAt = new Date().toISOString();
   const started = performance.now();
@@ -91,9 +111,15 @@ async function sendTo(
     const { address = "", key = "", secret = "" } = subscription();
     pushed = await push(
       { address, key, secret } satisfies Subscription,
-      bodyOf(notice, navigate, isSilent),
+      payload,
       keys,
-      notice.endsAt,
+      {
+        endsAt,
+        topic,
+        canSend: async () =>
+          (await isReachable(userId, id)) &&
+          (!stillRelevant || (await stillRelevant())),
+      },
     );
   } catch (error) {
     console.error(`Notification not sent to a device: ${traceOf(error)}`);
@@ -107,9 +133,12 @@ async function sendTo(
           wasCounted: isCounted,
           wasSilent: isSilent,
           isMessage: notice.isMessage === true,
+          wasSkipped: pushed === "skipped",
         }),
   );
-  return { result: pushed, attemptedAt, elapsedMs };
+  return pushed === "skipped"
+    ? undefined
+    : { result: pushed, attemptedAt, elapsedMs };
 }
 
 async function sendToAll(
@@ -117,17 +146,52 @@ async function sendToAll(
   write: () => Promise<Notice | undefined>,
   keys: PushKeys,
 ): Promise<void> {
+  const receivedAt = Date.now();
   const pending = await write();
   if (!pending) return;
+  if (!reasons.has(pending.reason)) return;
+  const requestId = z
+    .uuid()
+    .safeParse(pending.path.match(/^\/approvals\/([^/]+)$/)?.[1]).data;
+  if (!requestId) return;
+  const endsAt = new Date(
+    Math.min(
+      receivedAt + PUSH_LIFETIME_MS,
+      pending.endsAt?.getTime() ?? Infinity,
+    ),
+  );
+  if (
+    endsAt.getTime() <= Date.now() ||
+    !(await notificationRequestExists(userId, requestId, { waiting: true }))
+  )
+    return;
+  const devices = await listDevices(userId);
+  if (!devices.some(({ isOn }) => isOn)) return;
   const agent =
     pending.agentId && (await agentIdentity(userId, pending.agentId));
   const notice = agent ? { ...pending, from: agent.name } : pending;
   const { path, isMessage = false } = notice;
+  // The request's UUID is also its idempotency key across app instances.
+  if (
+    !(await startNotification({ userId, id: requestId }, notice.reason, notice))
+  )
+    return;
+  await sleep(BURST_MS);
+  const latest = await latestNotification(userId, notice.reason);
+  if (latest?.id !== requestId || endsAt.getTime() <= Date.now()) return;
   const reasonMuted = (await mutedNotificationReasons(userId)).includes(
     notice.reason,
   );
   const targets = await countUnseen(userId, path, isMessage, reasonMuted);
-  await deliver(userId, notice, keys, targets, true, reasonMuted);
+  await deliver(userId, notice, keys, targets, {
+    id: requestId,
+    count: latest.count,
+    endsAt,
+    reasonMuted,
+    stillRelevant: async () =>
+      (await latestNotification(userId, notice.reason))?.id === requestId,
+    devices,
+  });
 }
 
 async function deliver(
@@ -135,60 +199,69 @@ async function deliver(
   notice: Notice,
   keys: PushKeys,
   targets: (Target & { isLoud: boolean })[],
-  isCounted: boolean,
-  reasonMuted: boolean,
-  onlyDevice?: string,
+  {
+    id,
+    count,
+    endsAt,
+    reasonMuted,
+    stillRelevant,
+    devices,
+  }: {
+    id: string;
+    count: number;
+    endsAt: Date;
+    reasonMuted: boolean;
+    stillRelevant?: (() => Promise<boolean>) | undefined;
+    devices: Awaited<ReturnType<typeof listDevices>>;
+  },
 ): Promise<Delivery[]> {
   const attempted = new Set(targets.map((target) => target.id));
-  const devices = onlyDevice ? [] : await listDevices(userId).catch(() => []);
   const disabled = devices
     .filter(({ id, isOn }) => !isOn && !attempted.has(id))
     .map(({ id, name }) => ({ id, name }));
   const expired: Delivery[] = devices
     .filter(({ id, isOn, hasEnded }) => isOn && hasEnded && !attempted.has(id))
     .map(({ id, name }) => ({ id, name, result: "ended", loud: false }));
-  if (targets.length === 0 && expired.length === 0) return [];
-
-  const id = crypto.randomUUID();
   const key = { userId, id };
-  let navigate = notice.path;
-  const { title, from, agentId, text, path, context, model } = notice;
-  await note("the notification log entry", async () => {
-    await startNotification(key, notice.reason, {
-      title,
-      from,
-      agentId,
-      text,
-      path,
-      context,
-      model,
-    });
-    navigate = `/notifications/${id}/open`;
-  });
+  const navigate = `/notifications/${id}/open`;
+  const topic = stillRelevant ? notice.reason : "device-test";
+  const title = stillRelevant ? "Agent Tools" : "Test";
   const results = await Promise.all(
-    targets.map(
-      async (target): Promise<Delivery> => ({
+    targets.map(async (target): Promise<Delivery | undefined> => {
+      const attempted = await sendTo(
+        userId,
+        target,
+        {
+          notice,
+          keys,
+          endsAt,
+          topic: hashOf(`${userId}/push/${topic}`).slice(0, 32),
+          stillRelevant,
+          payload: bodyOf(title, count, topic, navigate, !target.isLoud),
+        },
+        {
+          isSilent: !target.isLoud,
+          isCounted: !!stillRelevant,
+        },
+      );
+      if (!attempted) return undefined;
+      return {
         id: target.id,
         name: target.name,
-        ...(await sendTo(
-          userId,
-          target,
-          { notice, keys, navigate },
-          {
-            isSilent: !target.isLoud,
-            isCounted,
-          },
-        )),
+        ...attempted,
         loud: target.isLoud,
         silence: target.isLoud
           ? undefined
           : reasonMuted || target.soundMuted
             ? "muted"
             : "recent",
-      }),
-    ),
+      };
+    }),
   );
-  const deliveries = [...results, ...expired];
+  const deliveries = [
+    ...results.filter((entry) => entry !== undefined),
+    ...expired,
+  ];
   await note("the notification delivery results", () =>
     finishNotification(key, deliveries, disabled),
   );
@@ -229,31 +302,38 @@ export async function sendTest(
 ): Promise<{ sent: number; failed: number; deliveries: Delivery[] }> {
   const keys = pushKeys();
   if (!keys) return { sent: 0, failed: 0, deliveries: [] };
+  const endsAt = new Date(Date.now() + PUSH_LIFETIME_MS);
   const notice: Notice = {
     reason: "test",
     title: "Test",
     text: "Notifications get here.",
     path: "/notifications",
-    endsAt: new Date(Date.now() + 60_000),
   };
-  const [targets, mutedReasons] = await Promise.all([
+  const [targets, mutedReasons, devices] = await Promise.all([
     listTargets(userId),
     mutedNotificationReasons(userId),
+    onlyDevice ? [] : listDevices(userId),
   ]);
   const reasonMuted = mutedReasons.includes(notice.reason);
+  const selected = targets.filter(
+    ({ id }) => onlyDevice === undefined || id === onlyDevice,
+  );
+  if (
+    !selected.length &&
+    !devices.some(({ isOn, hasEnded }) => isOn && hasEnded)
+  )
+    return { sent: 0, failed: 0, deliveries: [] };
+  const id = crypto.randomUUID();
+  await startNotification({ userId, id }, notice.reason, notice);
   const deliveries = await deliver(
     userId,
     notice,
     keys,
-    targets
-      .filter(({ id }) => onlyDevice === undefined || id === onlyDevice)
-      .map((target) => ({
-        ...target,
-        isLoud: !reasonMuted && !target.soundMuted,
-      })),
-    false,
-    reasonMuted,
-    onlyDevice,
+    selected.map((target) => ({
+      ...target,
+      isLoud: !reasonMuted && !target.soundMuted,
+    })),
+    { id, count: 1, endsAt, reasonMuted, devices },
   );
   const sent = deliveries.filter(({ result }) => result === "sent").length;
   return { sent, failed: deliveries.length - sent, deliveries };

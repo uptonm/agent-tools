@@ -11,7 +11,7 @@ const WAITS_MS = [500, 3_000];
 const MOST_SECONDS = 7 * 24 * 3600;
 
 /** `ended` when the browser gave this address up, for good. */
-export type Pushed = "sent" | "ended" | "failed";
+export type Pushed = "sent" | "ended" | "failed" | "skipped";
 
 /** One word is all that Apple says about it. Anything longer stays out of the log. */
 async function reasonIn(response: Response): Promise<string> {
@@ -58,14 +58,19 @@ export async function push(
   subscription: Subscription,
   text: string,
   keys: PushKeys,
-  endsAt?: Date,
+  {
+    endsAt,
+    topic,
+    canSend,
+  }: {
+    endsAt: Date;
+    topic: string;
+    canSend?: (() => Promise<boolean>) | undefined;
+  },
 ): Promise<Pushed> {
   // Checked when it was saved too. This is the last place before it's used.
   const address = pushAddressOf(subscription.address);
   if (!address) return "ended";
-  const seconds = endsAt
-    ? Math.floor((endsAt.getTime() - Date.now()) / 1000)
-    : MOST_SECONDS;
   const request: PushRequest = {
     address,
     body: new Uint8Array(encryptFor(subscription, text)),
@@ -73,12 +78,16 @@ export async function push(
       authorization: signedFor(address, keys),
       "content-encoding": "aes128gcm",
       "content-type": "application/octet-stream",
-      ttl: String(Math.min(Math.max(seconds, 0), MOST_SECONDS)),
-      urgency: "high",
+      topic,
+      urgency: "normal",
     },
   };
   const { host } = new URL(address);
   for (const wait of [...WAITS_MS, undefined]) {
+    if (canSend && !(await canSend())) return "skipped";
+    const seconds = Math.floor((endsAt.getTime() - Date.now()) / 1000);
+    if (seconds <= 0) return "skipped";
+    request.headers.ttl = String(Math.min(seconds, MOST_SECONDS));
     const pushed = await tryOnce(request, host);
     if (pushed !== "again") return pushed;
     if (wait === undefined) break;

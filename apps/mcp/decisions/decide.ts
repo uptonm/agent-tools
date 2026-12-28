@@ -145,7 +145,7 @@ export async function answer(
     isSame && kindOf(decision)?.keepHistory ? lookedUp.shown : undefined;
   const saved = { answer: said.answer, words: wordsOf(said), version, context };
   if (await saveAnswer(decision, saved, now, alongside)) {
-    return carryOut(decision, { now, isOwnerHere: true });
+    return carryOut(decision, now);
   }
   return alongside ? "changed" : statusOf(await mustFind(userId, id));
 }
@@ -155,7 +155,7 @@ async function goOn(decision: Decision, instead?: "drop"): Promise<Outcome> {
   const { userId, id } = decision;
   const now = new Date();
   if (await resumeStuck(decision, now, instead)) {
-    return carryOut(decision, { now, isOwnerHere: true });
+    return carryOut(decision, now);
   }
   return statusOf(await mustFind(userId, id));
 }

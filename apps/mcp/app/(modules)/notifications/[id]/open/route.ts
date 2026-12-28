@@ -1,7 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../../../auth/clerk";
-import { openNotification } from "../../../../../db/notifications";
+import {
+  notificationRequestExists,
+  openNotification,
+} from "../../../../../db/notifications";
 
 export async function GET(
   _request: Request,
@@ -18,5 +21,7 @@ export async function GET(
     .uuid()
     .safeParse(path.match(/^\/approvals\/([^/]+)$/)?.[1]).data;
   if (!request) notFound();
+  if (!(await notificationRequestExists(userId, request)))
+    redirect("/approvals");
   redirect(`/approvals/${request}`);
 }
