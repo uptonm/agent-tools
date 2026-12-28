@@ -11,6 +11,7 @@ import { exactCall, inputsOf } from "../approvals/exact-call";
 import { actionOf, findWaiting, isLate } from "../approvals/look";
 import { findShownTool, titleShown } from "../calls/run-tool";
 import { pictureLink } from "../db/agent-profiles";
+import { listEnded } from "../db/approvals";
 import { digestOf } from "../db/sealed-values";
 import { isCliPlace } from "../db/sign-ins";
 import {
@@ -18,6 +19,7 @@ import {
   delegatedChoices,
   findDecision,
   type LookedUp,
+  listOver,
   placeOfKind,
   toldOf,
   type Unreadable,
@@ -37,6 +39,7 @@ import { lengthOf } from "../server/time";
 import { beginningOf, changeInShort } from "../texts/in-short";
 import { listWaiting, type Request } from "./list";
 import { inOrder, nameOfPlace, type Place, placeFor, placeIn } from "./place";
+import { retiredCall, retiredDecision, retirement } from "./terminal";
 
 /**
  * What an agent reads of Approvals, once the owner lets it. It has other
@@ -240,12 +243,47 @@ export async function listPending(
     limit,
     after,
     without,
+    history,
   }: {
     readonly limit: number;
     readonly after?: string | undefined;
     readonly without?: string | undefined;
+    readonly history?: boolean | undefined;
   },
 ) {
+  if (history) {
+    const [calls, decisions] = await Promise.all([
+      listEnded(userId),
+      listOver(userId),
+    ]);
+    const rows = [...calls, ...decisions]
+      .flatMap((row) => {
+        const outcome = "tool" in row ? retiredCall(row) : retiredDecision(row);
+        return outcome
+          ? [
+              {
+                place: placeFor(3, 0, { id: row.id, at: row.changedAt }),
+                item: { id: row.id, ...outcome, link: pageOf(row.id) },
+              },
+            ]
+          : [];
+      })
+      .sort((a, b) => inOrder(a.place, b.place));
+    const start = after === undefined ? undefined : placeIn(after);
+    const remaining = start
+      ? rows.filter(({ place }) => inOrder(place, start) > 0)
+      : rows;
+    const page = remaining.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      pending: [],
+      decided: page.map(({ item }) => item),
+      total: rows.length,
+      hasMore: remaining.length > limit,
+      ...(last &&
+        remaining.length > limit && { next: nameOfPlace(last.place) }),
+    };
+  }
   // First, because a suggestion is compared with the copy that this brings up to date.
   const { specs, note } = await listUnaccepted(userId);
   const inbox = await listWaiting(userId, LOOKS);
@@ -449,6 +487,9 @@ export async function getApproval(
 ) {
   const found = await approvalToAnswer(userId, id);
   if (!found) {
+    const ended =
+      z.uuid().safeParse(id).success && (await retirement(userId, id));
+    if (ended) return { approval: { id, ...ended, link: pageOf(id) } };
     throw new ToolError(
       "not_found",
       "Nothing with this ID waits for the owner. They may have answered it, or its time was over. approvals_list_pending says what waits now.",

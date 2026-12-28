@@ -25,6 +25,7 @@ export const outcomes = [
   "Answered",
   "Withdrawn",
   "Superseded",
+  "Expired",
   "Any failure",
 ] as const;
 
@@ -40,27 +41,32 @@ export function deliveryOf({
   answered,
   withdrawn,
   superseded,
+  expired,
+  approvalStatus,
 }: NotificationEntry) {
   const sent = deliveries.filter(({ result }) => result === "sent");
   const failed = deliveries.filter(({ result }) => result !== "sent");
   const total = deliveries.length;
-  const outcome = superseded
-    ? "Superseded"
-    : withdrawn
-      ? "Withdrawn"
-      : sent.length === 0
-        ? "Failed"
-        : failed.length > 0
-          ? "Partial"
-          : answered
-            ? "Answered"
-            : openedAt
-              ? "Opened"
-              : "Delivered";
-  const expired = failed.filter(({ result }) => result === "ended");
+  const outcome =
+    expired || approvalStatus === "expired"
+      ? "Expired"
+      : superseded
+        ? "Superseded"
+        : withdrawn
+          ? "Withdrawn"
+          : sent.length === 0
+            ? "Failed"
+            : failed.length > 0
+              ? "Partial"
+              : answered
+                ? "Answered"
+                : openedAt
+                  ? "Opened"
+                  : "Delivered";
+  const expiredDevices = failed.filter(({ result }) => result === "ended");
   const outage = failed.some(({ result }) => result === "failed");
   const problems = [
-    ...expired.map(({ name }) => `${name} expired`),
+    ...expiredDevices.map(({ name }) => `${name} expired`),
     ...(outage ? ["Push unavailable"] : []),
     ...(total === 0 ? ["No devices enabled"] : []),
   ];

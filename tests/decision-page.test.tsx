@@ -1297,7 +1297,9 @@ test("one with an end says how long there's left, and then that it's over", asyn
   expect(await see(id)).toMatch(/Expires in.*1h (29|30)m/);
   setSystemTime(new Date(Date.now() + 91 * MINUTE));
   const text = await see(id);
-  expect(text).toContain("|Its time ran out before you answered.|");
+  expect(text).toContain(
+    "|Agent Tools expired this request because its deadline passed before anyone answered.|",
+  );
   expect(text).not.toMatch(/\|(Deny|Approve)\|/);
 });
 
