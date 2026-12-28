@@ -244,11 +244,17 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
 
 async function quietSource(browser: Browser, sample: Sample) {
   const page = await session(browser, sample, 1440, "light");
+  page.setDefaultTimeout(30_000);
   try {
     const status = await watchNotices(page);
     await page.clock.install();
     const ready = nextPoll(page, "connectors");
-    await page.goto(`${sample.app}/connectors`);
+    await page.goto(`${sample.app}/connectors`, {
+      waitUntil: "domcontentloaded",
+    });
+    await page
+      .getByRole("heading", { name: "Connectors", exact: true })
+      .waitFor();
     assert((await ready).ok());
     await pauseClock(page);
     const render = page.waitForResponse((response) =>
