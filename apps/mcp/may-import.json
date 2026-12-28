@@ -266,6 +266,7 @@
     "db/pause",
     "db/queue",
     "db/repos-on",
+    "db/task-sessions",
     "decisions/ask",
     "decisions/kind",
     "notify/notify",
