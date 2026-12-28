@@ -674,11 +674,14 @@ export function TasksView({
                 lookup={lookup}
                 list={list}
                 plans={plans ?? []}
-                runs={overview.runs.map(({ issueId, task, state }) => ({
-                  issueId,
-                  task,
-                  state,
-                }))}
+                runs={overview.runs.map(
+                  ({ issueId, task, state, sessionHref }) => ({
+                    issueId,
+                    task,
+                    state,
+                    sessionHref,
+                  }),
+                )}
                 models={models}
                 filter={filter}
                 find={find}
