@@ -1,7 +1,5 @@
 # Notifications log sketch
 
-[UPT-358](https://linear.app/uptonm/issue/UPT-358/notifications-page-looks-as-good-as-tasks)
-
 | View                    | Desktop, 1440 × 900                  | Phone, 390 × 844           |
 | ----------------------- | ------------------------------------ | -------------------------- |
 | Notification log        | [Desktop](desktop.png)               | [Phone](phone.png)         |
@@ -17,7 +15,7 @@ The log contains 23 fictional events over three days, including two partial deli
 
 **Devices & sound** opens a dialog on desktop and a page on phone. **Send a test** shows a simulated result for each enabled device. **Repair** demonstrates re-registering a device. Visit `/empty` for the first-device flow or `/loading` for the shared navigation skeleton. All data and actions are local to the sketch.
 
-Akira's review rounds refined the delivery labels, sample senders, request context, and repair flow. The sketch follows Tasks B's flat card, base sidebar, compact rows, tinted labels, and right-aligned outcomes. The live sketch was checked at 1440, 390, and 320 px for horizontal overflow, clipped text, and clearance above the phone navigation.
+The design review rounds refined the delivery labels, sample senders, request context, and repair flow. The sketch follows Tasks B's flat card, base sidebar, compact rows, tinted labels, and right-aligned outcomes. The live sketch was checked at 1440, 390, and 320 px for horizontal overflow, clipped text, and clearance above the phone navigation.
 
 A partial delivery reached some devices. A failed delivery reached none. The iPhone expiry affects the two latest entries and the simulated device test.
 
