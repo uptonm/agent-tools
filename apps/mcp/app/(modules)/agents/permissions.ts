@@ -165,6 +165,7 @@ const placement: Partial<
     label: "Artifact storage",
     icon: "database",
   },
+  self: { group: "own", label: "Agent profile and access" },
   tts: { group: "home", icon: "mic" },
 };
 
