@@ -19,7 +19,7 @@ Whoever does one of these says so to the thread that keeps Linear:
 
 The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
 
-**Akira labels each task when cutting its issue.** Pass the UUID of one `Difficulty` label to `agent-tools linear create-issue --labels`, and include the UUID of `Sensitive` when the task needs a careful review. Find the labels and their groups with `agent-tools linear list-labels --team UPT`. Mike sees them when he approves the plan.
+**Akira cuts plans with the Tasks tools.** Create the Linear project and its overview with `tasks_create_project`. Add its issues with `tasks_create_task`, with one Difficulty value and Sensitive when it needs careful review. Give the exact numbers or IDs of any blockers, then use `tasks_ask_to_start` so Mike can review the plan.
 
 For a team that needs the labels, list its labels first. Create a missing group with `agent-tools linear create-label --team UPT --name Difficulty --is-group --confirm`. For each missing child (Light, Standard, Hard), pass the group's UUID as `--parent-id` to `create-label`. Create Sensitive by itself with `--name Sensitive`. Leave the team's other labels alone.
 

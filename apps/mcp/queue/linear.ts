@@ -11,9 +11,13 @@ import {
   planIssues,
   projectsById,
   readTaskComment,
+  readTaskDependencies,
   readTaskDetail,
   type StateType,
   saveResearchFindings,
+  searchTaskCatalog,
+  stageTask,
+  stageTaskProject,
   type TaskListQuery,
   taskCommentIssue,
   taskCommentThread,
@@ -131,3 +135,25 @@ export const issueComment = (userId: string, id: string) =>
 
 export const editIssueComment = (userId: string, id: string, body: string) =>
   updateTaskComment(connection(userId), id, body);
+
+export const draftTask = (
+  userId: string,
+  task: Parameters<typeof stageTask>[1],
+  worker?: Parameters<typeof stageTask>[2],
+) => stageTask(connection(userId), task, worker);
+
+export const draftProject = (
+  userId: string,
+  project: Parameters<typeof stageTaskProject>[1],
+) => stageTaskProject(connection(userId), project);
+
+export const searchCatalog = (
+  userId: string,
+  input: Parameters<typeof searchTaskCatalog>[1],
+) => searchTaskCatalog(connection(userId), input);
+
+export const catalogTask = (userId: string, task: string) =>
+  readTaskDetail(connection(userId), task, false);
+
+export const catalogTaskDependencies = (userId: string, id: string) =>
+  readTaskDependencies(connection(userId), id);

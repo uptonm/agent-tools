@@ -127,7 +127,7 @@ test("the commands in a worker's text are the CLI's own, with words on several l
     "Oil the hinge.\n\nWith the good oil.",
   );
   expect(added.said).toMatchObject({
-    next: "It starts by itself when its turn comes.",
+    next: "It waits for the owner's yes.",
   });
   const made = await machine.run(
     ...["linear", "get-issue", "--issue", added.said.task],
@@ -135,7 +135,9 @@ test("the commands in a worker's text are the CLI's own, with words on several l
   expect(JSON.parse(made.stdout).issue).toMatchObject({
     ...{
       title: "A FEW WORDS",
-      description: "Oil the hinge.\n\nWith the good oil.",
+      description: expect.stringContaining(
+        "Oil the hinge.\n\nWith the good oil.",
+      ),
     },
   });
 

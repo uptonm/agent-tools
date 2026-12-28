@@ -34,6 +34,7 @@ import {
   type TaskLabelState,
   type TaskRouting,
   tasks,
+  workerTaskOrigins,
 } from "./schema/queue";
 
 export type {
@@ -173,6 +174,31 @@ export async function approvals(
       },
     ]),
   );
+}
+
+export async function rememberWorkerTask(
+  userId: string,
+  issueId: string,
+  runId: string,
+) {
+  await db().insert(workerTaskOrigins).values({ userId, issueId, runId });
+}
+
+export async function workerTasks(userId: string, issueIds: readonly string[]) {
+  if (issueIds.length === 0) return new Map<string, string>();
+  const rows = await db()
+    .select({
+      issueId: workerTaskOrigins.issueId,
+      runId: workerTaskOrigins.runId,
+    })
+    .from(workerTaskOrigins)
+    .where(
+      and(
+        eq(workerTaskOrigins.userId, userId),
+        inArray(workerTaskOrigins.issueId, [...issueIds]),
+      ),
+    );
+  return new Map(rows.map(({ issueId, runId }) => [issueId, runId]));
 }
 
 /** Issues whose builder already has a place, even if Linear has not moved yet. */

@@ -11,7 +11,7 @@ import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
 import { taskCommentsAnswer } from "./queue/comments";
 import { LIST_COMMENTS } from "./queue/tool-names";
-import { taskTools } from "./queue/tools";
+import { isTaskCatalogRead, taskCatalogAnswer, taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
 import { usageAnswer, usageTools } from "./usage/tools";
 
@@ -170,11 +170,14 @@ const entries: readonly OwnEntry[] = [
     about: "the queue that gives the owner's plans to workers, task by task",
     icon: "checklist",
     readsShow:
-      "tasks in the projects you picked and comments from your Linear, also while Linear is off",
+      "task and project titles before approval, approved task text, and comments from your Linear, also while Linear is off",
     writesChange:
-      "what waits for you in Approvals, task comments in Linear, and for a worker its own plan",
-    showsAnswerFor: (tool) => tool === LIST_COMMENTS,
-    answerToShow: (...call) => taskCommentsAnswer(...call),
+      "what waits for you in Approvals, and projects, tasks and task comments in Linear",
+    showsAnswerFor: (tool) => tool === LIST_COMMENTS || isTaskCatalogRead(tool),
+    answerToShow: (...call) =>
+      call[0] === LIST_COMMENTS
+        ? taskCommentsAnswer(...call)
+        : taskCatalogAnswer(...call),
     tools: () => taskTools,
   },
   {
