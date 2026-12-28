@@ -59,15 +59,15 @@ On a PR, part 2 compares the merge checkout with its main parent while part 1 ch
 To compare equal samples before and after a CI change, use the last 100 completed PR runs before the merge and repeat once 100 runs have finished on the new workflow. Check the date range and keep cancellations separate from failures. Elapsed time includes queueing and any reruns. Use the throughput report below to investigate individual attempts.
 
 ```sh
-gh run list --workflow ci.yml --event pull_request --status completed --limit 100 \
-  --json createdAt,updatedAt,conclusion,attempt | jq '
+gh api 'repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&status=completed&per_page=100' | jq '
+  .workflow_runs |
   def median: sort | length as $n | if $n > 0 then
     (.[($n/2|floor)] + .[(($n-1)/2|floor)]) / 2 else null end;
-  {first: map(.createdAt)|min, last: map(.createdAt)|max,
+  {first: map(.created_at)|min, last: map(.created_at)|max,
    results: group_by(.conclusion)|map({result: .[0].conclusion, count:length}),
-   reruns: map(.attempt-1)|add,
+   reruns: map(.run_attempt-1)|add,
    successfulSeconds: [ .[] | select(.conclusion=="success") |
-     (.updatedAt|fromdate) - (.createdAt|fromdate) ] | median}'
+     (.updated_at|fromdate) - (.created_at|fromdate) ] | median}'
 ```
 
 ## Measure queue throughput
