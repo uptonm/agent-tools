@@ -1,6 +1,7 @@
 import type { Connector, Values } from "@agent-tools/internal";
 import { checkOnHomeBox } from "../../../home-box/call";
 import { attempt } from "../../../server/attempt";
+import { isSeparateClerkKey } from "../../../server/settings";
 
 /** Asks the service whether these values work, before any of them is saved. */
 export function tryValues(
@@ -14,6 +15,10 @@ export function tryValues(
   return attempt(() =>
     connector.runsOn === "home-box"
       ? checkOnHomeBox(userId, connector, values)
-      : connector.status({ userId, keys: { read: async () => values } }),
+      : connector.status({
+          userId,
+          ...(connector.service === "clerk" && { isSeparateClerkKey }),
+          keys: { read: async () => values },
+        }),
   );
 }

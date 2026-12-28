@@ -153,6 +153,8 @@ async function saveEntered(
 ) {
   const { service, label, fields, connection } = connector;
   const entered = readForm(connector, form);
+  if (service === "clerk" && entered.developmentKey)
+    return tryAndSave(userId, connector, form);
   const mayForget = form.has("forget");
   try {
     await changeFields(userId, service, (saved) =>

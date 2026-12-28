@@ -20,6 +20,7 @@ const REPO = join(import.meta.dir, "..");
 /** Every service the tools talk to, and the push services. Each has a tests/fake-<name>.ts. */
 const FAKES = [
   "linear",
+  "clerk-development",
   "vercel",
   "discord",
   "spotify",

@@ -252,7 +252,20 @@ export function startFakeClerk(
         return reply(publicKeys());
       }
       if (pathname === `/v1/users/${idHere(OWNER)}`) {
-        return reply({ object: "user", id: idHere(OWNER) });
+        return reply({
+          object: "user",
+          id: idHere(OWNER),
+          email_addresses: [
+            {
+              object: "email_address",
+              id: "idn_test",
+              email_address: "owner@example.com",
+            },
+          ],
+          external_accounts: [],
+          saml_accounts: [],
+          enterprise_accounts: [],
+        });
       }
       if (pathname.startsWith("/v1/users/")) {
         return reply({ errors: [{ code: "resource_not_found" }] }, 404);

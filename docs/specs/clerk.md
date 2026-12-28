@@ -1,12 +1,12 @@
 # Clerk
 
-**Not built yet, and not agreed yet.** A draft from December 25, 2026, not tried with a key. [The notes for builders](../clerk-connector.md) say how it's made.
+**Agreed December 27, 2026. Not built yet.** No key has been tried. [The notes for builders](../clerk-connector.md) say how it's made.
 
 Clerk signs people in to your sites. With this, agents can see why a sign-in failed and who signed up, clear away test users, and invite somebody.
 
 **Clerk also signs you in to Agent Tools, and that protects every approval.** So it comes in two steps:
 
-1. **Development,** where only tests sign in. After your yes.
+1. **Development,** where only tests sign in.
 2. **Production,** with real people. Only once Agent Tools refuses a sign-in that somebody else made in your name, which is being fixed now, and once [the CLI has identities](cli-identities.md).
 
 ## What it takes off you

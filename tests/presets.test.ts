@@ -133,7 +133,7 @@ test("an owner starts with the four, and each gives what the spec says", async (
       "Builder",
       {
         ...{ github: "allow/allow", linear: "allow/allow" },
-        ...{ cloudflare: "allow/ask", vercel: "allow/ask" },
+        ...{ clerk: "allow/ask", cloudflare: "allow/ask", vercel: "allow/ask" },
         ...GITHUB,
         ...LINEAR,
       },
@@ -223,7 +223,7 @@ test("an agent gets a copy: neither changes with the other", async () => {
   const { linear_delete_issue: _, ...left } = LINEAR;
   expect(inShort(await permissionsOf(agentId))).toEqual({
     ...{ github: "allow/off", linear: "allow/allow" },
-    ...{ cloudflare: "allow/ask", vercel: "allow/ask" },
+    ...{ clerk: "allow/ask", cloudflare: "allow/ask", vercel: "allow/ask" },
     ...GITHUB,
     ...left,
   });

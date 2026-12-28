@@ -92,6 +92,7 @@ export const firstPresets = (): readonly NewPreset[] => [
     about: "Code and projects",
     permissions: withWrites({
       github: "allow",
+      clerk: "ask",
       vercel: "ask",
       linear: "allow",
       cloudflare: "ask",
