@@ -20,71 +20,90 @@ async function touch(page: Page) {
   };
 }
 
-async function startPoint(page: Page) {
-  return page.evaluate((scroller) => {
+async function gestureStart(
+  page: Page,
+  finger: Awaited<ReturnType<typeof touch>>,
+) {
+  const points = await page.evaluate((scroller) => {
     const area =
       document.querySelector(scroller) ??
       document.querySelector("[data-standalone-page]");
     if (!area) throw new Error("Missing page scroller");
     (area.matches(scroller) ? area : document.scrollingElement)?.scrollTo(0, 0);
     const { left, top, width } = area.getBoundingClientRect();
-    function isInnerScroller(target: Element, page: Element) {
-      for (
-        let node: Element | null = target;
-        node && node !== page;
-        node = node.parentElement
-      ) {
-        const { overflowX, overflowY } = getComputedStyle(node);
-        if (
-          /auto|scroll/.test(overflowX) &&
-          node.scrollWidth > node.clientWidth
-        )
-          return true;
-        if (
-          /auto|scroll/.test(overflowY) &&
-          node.scrollHeight > node.clientHeight
-        )
-          return true;
-      }
-      return false;
-    }
-    function isSurface(x: number, y: number) {
-      const target = document.elementFromPoint(x, y);
-      return (
-        target &&
-        area?.contains(target) &&
-        !target.closest(
-          'a,button,input,select,textarea,label,code,pre,[contenteditable],[role="dialog"],.ls-code,.ls-code-input',
-        ) &&
-        !isInnerScroller(target, area)
-      );
-    }
-    // A real finger has a hit area. Leave room around its starting point.
-    for (const dy of [72, 48, 112, 160, 200, 240, 280, 28, 12]) {
+    const points: Array<{ x: number; y: number }> = [];
+    for (const dy of [12, 28, 48, 72, 112, 160, 200, 240, 280]) {
       for (const dx of [width / 2, width / 3, 24, width - 24, 14, width - 14]) {
         const x = left + dx;
         const y = top + dy;
+        const target = document.elementFromPoint(x, y);
         if (
-          [
-            [0, 0],
-            [10, 0],
-            [-10, 0],
-            [0, 10],
-            [0, -10],
-          ].every(([ox, oy]) => isSurface(x + (ox ?? 0), y + (oy ?? 0)))
+          target &&
+          area.contains(target) &&
+          !target.closest("a,button,input,select,textarea,label")
         )
-          return { x, y };
+          points.push({ x, y });
       }
     }
-    throw new Error("No starting point for the page gesture");
+    return points;
   }, SCROLLER);
+  for (const { x, y } of points) {
+    await page.evaluate((scroller) => {
+      delete document.documentElement.dataset.testPullSurface;
+      document.addEventListener(
+        "touchstart",
+        (event) => {
+          // Chromium can retarget a finger press to a link near the coordinates.
+          const target = event.target;
+          if (
+            !(target instanceof Element) ||
+            target.closest(
+              'a,button,input,select,textarea,label,code,pre,[contenteditable],dialog,[role="dialog"],.ls-code,.ls-code-input',
+            )
+          )
+            return;
+          const area =
+            target.closest(scroller) ??
+            target.closest("[data-standalone-page]");
+          if (!area) return;
+          for (
+            let node: Element | null = target;
+            node && node !== area;
+            node = node.parentElement
+          ) {
+            const { overflowX, overflowY } = getComputedStyle(node);
+            if (
+              /auto|scroll/.test(overflowX) &&
+              node.scrollWidth > node.clientWidth
+            )
+              return;
+            if (
+              /auto|scroll/.test(overflowY) &&
+              node.scrollHeight > node.clientHeight
+            )
+              return;
+          }
+          document.documentElement.dataset.testPullSurface = "yes";
+        },
+        { capture: true, once: true },
+      );
+    }, SCROLLER);
+    await finger.at("touchStart", x, y);
+    if (
+      await page.evaluate(
+        () => document.documentElement.dataset.testPullSurface === "yes",
+      )
+    )
+      return { x, y };
+    await finger.end("touchCancel");
+  }
+  throw new Error("No starting point for the page gesture");
 }
 
 async function pull(page: Page) {
-  const { x, y } = await startPoint(page);
   const finger = await touch(page);
   try {
-    await finger.at("touchStart", x, y);
+    const { x, y } = await gestureStart(page, finger);
     await finger.at("touchMove", x, y + 30);
     await page.getByText("Pull down to refresh.", { exact: true }).waitFor();
     await finger.at("touchMove", x, y + 130);
@@ -123,6 +142,7 @@ async function session(
       waitUntil: "domcontentloaded",
       timeout: 15000,
     });
+    await page.locator("[data-page-loading]").waitFor({ state: "hidden" });
     await page
       .getByRole("button", { name: /^(Refresh|Refreshing)$/ })
       .first()
@@ -166,19 +186,33 @@ async function checkPage(
       "Page scrolls horizontally",
     );
     let reloaded = false;
+    const responses: number[] = [];
     page.on("request", (request) => {
       if (request.resourceType() === "document") reloaded = true;
     });
+    page.on("response", (response) => {
+      if (response.request().headers().rsc === "1")
+        responses.push(response.status());
+    });
     const started = performance.now();
-    await Promise.all([
-      refreshResponse(page, isNotFound ? 404 : 200),
-      width === 390
-        ? pull(page)
-        : page
-            .getByRole("button", { name: "Refresh", exact: true })
-            .first()
-            .press("Enter"),
-    ]);
+    try {
+      await Promise.all([
+        refreshResponse(page, isNotFound ? 404 : 200),
+        width === 390
+          ? pull(page)
+          : page
+              .getByRole("button", { name: "Refresh", exact: true })
+              .first()
+              .press("Enter"),
+      ]);
+    } catch (error) {
+      console.error(
+        "Refresh response statuses",
+        responses,
+        await page.getByRole("status").allTextContents(),
+      );
+      throw error;
+    }
     await page
       .getByText("Refreshing…", { exact: true })
       .waitFor({ state: "hidden" });
@@ -203,8 +237,8 @@ async function checkRecovery(browser: Browser, sample: Sample) {
       }),
     );
     await page.getByText(/Reconnecting/).waitFor();
-    const before = await menu.innerText();
-    assert(/\d/.test(before), "Expected the initial waiting badge");
+    const before = Number((await menu.innerText()).match(/\d+/)?.[0]);
+    assert(before > 1, "Expected the initial waiting badge");
     const { rows } = await sample.database.query<{ id: string }>(
       `update approvals set status = 'denied', changed_at = now()
        where id = (
@@ -220,17 +254,16 @@ async function checkRecovery(browser: Browser, sample: Sample) {
     const started = performance.now();
     await pull(page);
     await item.waitFor({ state: "hidden" });
-    await page.waitForFunction((text) => {
+    await page.waitForFunction((count) => {
       const buttons = document.querySelectorAll(
         'button[aria-haspopup="dialog"]',
       );
       return Array.from(buttons).some(
         (button) =>
-          button.textContent?.trim().startsWith("Menu") &&
-          button.textContent.trim() !== text.trim(),
+          button.textContent?.trim().match(/^Menu\s*(\d+)$/)?.[1] ===
+          String(count),
       );
-    }, before);
-    assert.notEqual(await menu.innerText(), before);
+    }, before - 1);
     console.log(
       "Approval and badge with polling blocked",
       Math.round(performance.now() - started),
@@ -246,19 +279,17 @@ async function checkScroll(browser: Browser, sample: Sample) {
   try {
     await page.setViewportSize({ width: 1440, height: 600 });
     await page.getByText(/Reconnecting/).waitFor();
+    const refresh = page
+      .getByRole("button", { name: "Refresh", exact: true })
+      .first();
+    await refresh.focus();
     const scroller = page.locator(SCROLLER);
     const before = await scroller.evaluate((area) => {
       area.scrollTop = 96;
       return area.scrollTop;
     });
     assert(before > 0, "The fixture must be long enough to scroll");
-    await Promise.all([
-      refreshResponse(page),
-      page
-        .getByRole("button", { name: "Refresh", exact: true })
-        .first()
-        .press("Enter"),
-    ]);
+    await Promise.all([refreshResponse(page), page.keyboard.press("Enter")]);
     await page
       .getByText("Refreshing…", { exact: true })
       .waitFor({ state: "hidden" });
@@ -277,9 +308,8 @@ async function checkExclusions(browser: Browser, sample: Sample) {
     page.on("request", (request) => {
       if (request.headers().rsc === "1") refreshes++;
     });
-    const { x, y } = await startPoint(page);
     try {
-      await finger.at("touchStart", x, y);
+      const { x, y } = await gestureStart(page, finger);
       await finger.at("touchMove", x, y + 40);
       await finger.end();
       assert.equal(await page.getByText(RELEASE).count(), 0);
@@ -353,9 +383,16 @@ export async function checkRefreshInteractions(
   sample: Sample,
   browser: Browser,
 ) {
-  await checkExclusions(browser, sample);
-  await checkScroll(browser, sample);
-  await checkRecovery(browser, sample);
+  const results = await Promise.allSettled([
+    checkExclusions(browser, sample),
+    checkScroll(browser, sample),
+    checkRecovery(browser, sample),
+  ]);
+  const failures = results.flatMap((result) =>
+    result.status === "rejected" ? [result.reason] : [],
+  );
+  if (failures.length)
+    throw new AggregateError(failures, "Refresh interactions");
 }
 
 export async function checkRefresh(sample: Sample, browser: Browser) {
