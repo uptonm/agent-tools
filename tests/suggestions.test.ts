@@ -233,7 +233,11 @@ test("the owner sees a suggestion, says yes, and it's saved once", async () => {
   expect(shown).toEqual({
     title: "Change Backups",
     version: suggested.id,
-    from: { name: "Atlas", returnsTo: "https://agent.example/callback" },
+    from: {
+      agentId: atlas,
+      name: "Atlas",
+      returnsTo: "https://agent.example/callback",
+    },
     words: "It overlaps.",
     place: PLACE,
     details: {

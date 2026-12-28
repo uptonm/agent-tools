@@ -48,6 +48,14 @@ export async function agentIdentity(userId: string, id: string) {
   return (await agentIdentities(userId, [id])).get(id);
 }
 
+/** How much of the sender's name fits before a message title. */
+export function shortAgentName(name: string) {
+  const characters = Array.from(name);
+  return characters.length > 20
+    ? `${characters.slice(0, 20).join("").trimEnd()}…`
+    : name;
+}
+
 export const picturePrefix = "data:image/webp;base64,";
 
 export function pictureVersion(picture?: string | null) {

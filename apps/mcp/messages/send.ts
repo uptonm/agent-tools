@@ -1,3 +1,4 @@
+import { shortAgentName } from "../db/agent-profiles";
 import {
   type DelegatedAnswer,
   delegatedDecisions,
@@ -21,16 +22,6 @@ import { quoted } from "../notify/quoted";
 import { isOwnerUpdate } from "../texts/owner-update";
 import { MESSAGE_UPDATE, QUESTION, TASK, TITLES } from "./kinds";
 import { type GivenWords, LONGEST_TEXT, wordsIn } from "./words";
-
-/** Longer than most names. It leaves room for the text next to it. */
-const SHORT_NAME = 20;
-
-function shortOf(name: string): string {
-  const characters = Array.from(name);
-  return characters.length > SHORT_NAME
-    ? `${characters.slice(0, SHORT_NAME).join("").trimEnd()}…`
-    : name;
-}
 
 const isUpdate = ({ text, steps, answers }: MessageWords) =>
   steps === undefined && answers.length === 0 && isOwnerUpdate(text);
@@ -86,7 +77,7 @@ export async function askOwner(
     };
   }
   // Once it's over, the page only has this. So it also says whose words they are.
-  const named = `${shortOf(from.name)}: ${words.text}`;
+  const named = `${shortAgentName(from.name)}: ${words.text}`;
   const notice = {
     reason: kind === QUESTION ? "question" : (given.reason ?? "access"),
     title: TITLES[kind],

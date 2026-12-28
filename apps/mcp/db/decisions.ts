@@ -21,6 +21,7 @@ import { type AgentIdentity, agentIdentity } from "./agent-profiles";
 import type { SaveDelegation } from "./approval-answers";
 import { db } from "./client";
 import { hasRunWaitingFor } from "./queue";
+import { agents } from "./schema/agents";
 import { approvalAnswers } from "./schema/approval-answers";
 import { approvals } from "./schema/approvals";
 import {
@@ -1012,4 +1013,64 @@ export async function tidyApprovalAnswers(): Promise<void> {
         ),
       ),
     );
+}
+
+/** Older notifications referred to their decision. Old proposals also need the original sender label to disambiguate a group. */
+export async function notificationDecisionSenders(
+  userId: string,
+  entries: readonly { requestId: string; from?: string | undefined }[],
+) {
+  if (!entries.length) return new Map<string, string>();
+  const rows = await db()
+    .select({
+      id: decisions.id,
+      asker: decisions.askedBy,
+      about: decisions.about,
+    })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        inArray(
+          decisions.id,
+          entries.map(({ requestId }) => requestId),
+        ),
+      ),
+    );
+  const groupIds = rows.flatMap(({ asker, about }) =>
+    !asker && z.uuid().safeParse(about).success ? [about] : [],
+  );
+  const proposals = groupIds.length
+    ? await db()
+        .selectDistinct({
+          request: suggestions.request,
+          agentId: agents.id,
+          signIn: agents.name,
+        })
+        .from(suggestions)
+        .innerJoin(
+          agents,
+          and(eq(agents.id, suggestions.agentId), eq(agents.userId, userId)),
+        )
+        .where(
+          and(
+            eq(suggestions.userId, userId),
+            inArray(suggestions.request, groupIds),
+          ),
+        )
+    : [];
+  const senders = new Map<string, string>();
+  for (const { id, asker, about } of rows) {
+    if (asker && "agentId" in asker) {
+      senders.set(id, asker.agentId);
+    } else if (!asker) {
+      const from = entries.find(({ requestId }) => requestId === id)?.from;
+      const matches = proposals.filter(
+        ({ request, signIn }) => request === about && signIn === from,
+      );
+      if (matches.length === 1 && matches[0])
+        senders.set(id, matches[0].agentId);
+    }
+  }
+  return senders;
 }

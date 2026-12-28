@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { agentIdentities } from "../db/agent-profiles";
+import { agentIdentities, shortAgentName } from "../db/agent-profiles";
 import {
   countOpen,
   type Decision,
@@ -22,7 +22,11 @@ import { askedOf, kindNames, kindOf, saidIn } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
 
-export { answeredDecisionIds, taskDecisions } from "../db/decisions";
+export {
+  answeredDecisionIds,
+  notificationDecisionSenders,
+  taskDecisions,
+} from "../db/decisions";
 export type { Decision, Unreadable };
 
 /** What one that can't be read is called, because nobody knows what it's about. */
@@ -149,10 +153,14 @@ async function currentAttribution(
     return {
       decision: {
         ...decision,
-        ...(messageKind(decision.kind) && {
-          // Older message titles also put the sender in front of the quoted text.
-          title: decision.title.replace(/^(Task|Question): “[^:]*: /u, "$1: “"),
-        }),
+        ...(agent &&
+          messageKind(decision.kind) && {
+            title: decision.title.replace(
+              /^(Task|Question): “[^:]*: /u,
+              (_, kind: string) =>
+                `${kind}: “${quoted(shortAgentName(agent.name), 21).slice(1, -1)}: `,
+            ),
+          }),
         requester: agent ?? from,
       },
       shown: shown && {

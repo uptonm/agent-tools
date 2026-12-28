@@ -1,6 +1,4 @@
-import { AgentPortrait } from "../../agent-place";
-
-("use client");
+"use client";
 
 import {
   Badge,
@@ -19,6 +17,7 @@ import {
   ProviderMark,
   taskModelProvider,
 } from "../../../design/worker-provider";
+import { AgentPortrait } from "../../agent-portrait";
 import { Name } from "../../untrusted";
 import {
   deliveryOf,

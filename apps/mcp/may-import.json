@@ -165,6 +165,7 @@
     "queue/look"
   ],
   "messages": [
+    "db/agent-profiles",
     "db/approval-answers",
     "db/messages",
     "decisions/ask",
