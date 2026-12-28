@@ -366,6 +366,15 @@ export async function addTasks(place: Place) {
   const [, finished] = made.match(/"id": ?"([^"]+)"/) ?? [];
   if (!finished) throw new Error(`${FINISHED_PLAN} wasn't made: ${made}`);
   await addRuns(place, LAUNCH, started, finished);
+  // A previous version of the site has no pause tool.
+  await insert(place, "agent_tools", [
+    { agent_id: ASSISTANT, tool: "tasks_pause_task", setting: "allow" },
+  ]);
+  await callAs(place, ASSISTANT, "tasks_pause_task", {
+    task: started[1]?.name,
+    reason: "Please check which search design to use before work resumes.",
+    confirm: true,
+  });
   // The agent asks the owner to start the plan. That waits in Approvals.
   const withBrief = await callAs(place, ASSISTANT, "tasks_ask_to_start", {
     plan: "Launch",

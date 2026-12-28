@@ -11879,6 +11879,7 @@ test("a delegated approver cannot release a task paused by someone else", async 
     }),
   );
   const [held] = await waiting("task-paused");
+  if (!held) throw new Error("No pause to release");
   expect(await delegateDecision(held?.id ?? "", "yes")).toMatchObject({
     isError: true,
   });
