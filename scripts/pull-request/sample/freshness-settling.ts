@@ -157,6 +157,7 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
   const page = await session(browser, sample, 1440, "dark");
   try {
     const renders = watchRenders(page, "/agents");
+    const status = await watchNotices(page);
     await page.clock.install();
     const ready = nextPoll(page, "agents");
     await page.goto(`${sample.app}/agents`);
@@ -201,6 +202,7 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
     assert.equal(checks, 9, "Re-renders must keep just one poll cadence");
     assert(await page.getByText(STALE, { exact: true }).isVisible());
     assert(!(await page.getByText(RECONNECTING, { exact: true }).isVisible()));
+    assert.deepEqual(await status(), [REFRESHING, STALE]);
 
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", {
@@ -234,6 +236,7 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
     await page.getByText(STALE, { exact: true }).waitFor({ state: "hidden" });
     await advance(1000);
     assert.equal(renders(), 1, "Unchanged data after recovery must stay idle");
+    assert.deepEqual(await status(), [REFRESHING, STALE, RECONNECTING]);
     console.log(
       "Agents: one render for a persistent mismatch, one poll cadence, hidden suspension and offline recovery",
     );
