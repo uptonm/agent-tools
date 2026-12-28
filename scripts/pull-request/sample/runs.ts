@@ -133,7 +133,8 @@ export async function addRuns(
     "tasks",
     issues.map(({ id, version }) => ({
       ...{ user_id: OWNER, issue_id: id, version, plan },
-      approved_at: ago("6 hours"),
+      // Match the millisecond precision of the queue’s approval timestamp.
+      approved_at: new Date(Date.now() - 6 * 60 * 60 * 1000),
     })),
   );
   const pull = (number: number) => `https://github.com/acme/web/pull/${number}`;

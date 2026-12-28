@@ -54,6 +54,7 @@ export async function steerWorker(
 }
 
 /** Their entries in `decision-kinds.ts`. */
+export const TASK_PAUSED = "task-paused";
 export const START_PLAN = "start-plan";
 export const RUN_ASKS = "run-asks";
 export const WORKER_UPDATE = "worker-update";
