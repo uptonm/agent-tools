@@ -91,6 +91,8 @@ export interface OAuthRepair {
 export interface ConnectorInspection {
   readonly facts: Record<string, string | null>;
   readonly grants: readonly ConnectorGrant[];
+  /** Permission names from a provider's advisory scope check. */
+  readonly permissionHints?: readonly Pick<ConnectorGrant, "label" | "level">[];
   readonly approvalPage?: string;
   /** The provider's pending approval, when it authorizes all changes together. */
   readonly approvalGrants?: readonly { label: string; level: string }[];

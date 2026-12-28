@@ -4,9 +4,16 @@ import { activityAnswer, activityTools } from "./activity/tools";
 import { listTools } from "./agent-tools/catalog";
 import { updateProfile } from "./agent-tools/profile";
 import { requestAccess } from "./agent-tools/request";
+import { agentsAnswer, agentTools } from "./agent-tools/roster";
 import { artifactTools } from "./artifacts/tools";
+import { connectorsAnswer, connectorTools } from "./connectors/tools";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
 import { machineToolboxes } from "./machine-permissions";
+import {
+  machineReads,
+  machinesAnswer,
+  showsMachineRead,
+} from "./machines/read";
 import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
 import { taskCommentsAnswer } from "./queue/comments";
@@ -122,6 +129,26 @@ const entries: readonly OwnEntry[] = [
     tools: () => activityTools,
   },
   {
+    service: "agents",
+    label: "Agents",
+    about: "Read agent sign-ins, queue workers and effective tool permissions",
+    icon: "users",
+    readsShow:
+      "other agents’ names, sign-in states and access, including tools that are off for this agent",
+    answerToShow: (...call) => agentsAnswer(...call),
+    tools: () => agentTools,
+  },
+  {
+    service: "connectors",
+    label: "Connectors",
+    about: "Read connection health, missing grants and switched-on resources",
+    icon: "plug",
+    readsShow:
+      "switched-on resource names and grant state, also for connectors that are off for this agent",
+    answerToShow: (...call) => connectorsAnswer(...call),
+    tools: () => connectorTools,
+  },
+  {
     service: "artifacts",
     label: "Artifacts",
     about: "Set up private Cloudflare R2 storage for artifacts on Vercel",
@@ -145,11 +172,16 @@ const entries: readonly OwnEntry[] = [
   {
     service: "machines",
     label: "Machines",
-    about: "Cordon, drain or uncordon a machine for maintenance",
+    about:
+      "Read machine capacity and workers, or cordon and drain for maintenance",
     icon: "laptop",
     writesChange:
       "which machines may start work and whether running threads must checkpoint and stop",
-    tools: () => machineTools,
+    readsShow:
+      "machine names, sign-ins, worker tasks and capacity across the fleet",
+    showsAnswerFor: (...call) => showsMachineRead(...call),
+    answerToShow: (...call) => machinesAnswer(...call),
+    tools: () => [...machineReads, ...machineTools],
   },
   {
     service: "messages",

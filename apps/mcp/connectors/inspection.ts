@@ -5,10 +5,10 @@ import type {
   ToolResult,
 } from "@agent-tools/internal";
 import { cache } from "react";
-import { notificationsCredential } from "../../../calls/github-credentials";
-import { toolContext } from "../../../calls/tool-context";
-import { attempt } from "../../../server/attempt";
-import { check } from "./check";
+import { checkConnector } from "../calls/check-connector";
+import { notificationsCredential } from "../calls/github-credentials";
+import { toolContext } from "../calls/tool-context";
+import { attempt } from "../server/attempt";
 import { readUsage } from "./usage";
 
 export type Inspection = {
@@ -25,7 +25,7 @@ export const inspect = cache(
         : undefined;
     const route = notifications ? { notifications } : {};
     if (!connector.inspect)
-      return { result: await check(connector, userId), ...route };
+      return { result: await checkConnector(connector, userId), ...route };
     const usageOf = await readUsage(userId);
     const { enabledApiTools } = await usageOf(connector);
     try {

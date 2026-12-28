@@ -1675,3 +1675,17 @@ export async function ownersWithAYes(alsoLow: boolean): Promise<string[]> {
     .where(alsoLow ? undefined : isNull(queueSettings.restsSince));
   return rows.map(({ userId }) => userId);
 }
+
+/** Roster metadata for live queue workers, without prompts or run credentials. */
+export function activeWorkers(userId: string) {
+  return db()
+    .select({
+      agentId: runs.agentId,
+      task: runs.task,
+      state: runs.state,
+      reviewer: sql<boolean>`${runs.reads} is not null`,
+    })
+    .from(runs)
+    .where(and(eq(runs.userId, userId), isNull(runs.endedAt)))
+    .orderBy(asc(runs.createdAt), asc(runs.id));
+}

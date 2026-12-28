@@ -12,6 +12,7 @@ import {
   withoutSecrets,
 } from "../../../connect/new-settings";
 import { forgetSignIn } from "../../../connect/password";
+import { inspect } from "../../../connectors/inspection";
 import { listConnections } from "../../../db/connections";
 import { changeFields } from "../../../db/key-store";
 import { canFind, findOnHomeBox } from "../../../home-box/find";
@@ -20,7 +21,6 @@ import { note } from "../../../server/note";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
 import { connectorIn } from "./connector-in";
 import { draftPath, pathOf, TRUSTED } from "./draft";
-import { inspect } from "./inspection";
 import { noticePath } from "./notice";
 import { tryValues } from "./try-values";
 

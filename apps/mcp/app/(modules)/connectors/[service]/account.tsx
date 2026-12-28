@@ -1,12 +1,12 @@
 import { DescriptionList, TextLink } from "@agent-tools/design-kit";
 import type { Connector } from "@agent-tools/internal";
 import { type ReactNode, Suspense } from "react";
+import { inspect, missingGrants } from "../../../../connectors/inspection";
 import { listRequests } from "../../../../db/approvals";
 import { SubmitButton } from "../../../../design/submit-button";
 import { ago, dayOf } from "../../../../server/time";
 import { factsOf, notGrantedIn } from "../answer";
 import { shareKey } from "../guide-actions";
-import { inspect, missingGrants } from "../inspection";
 import styles from "./account.module.css";
 import { AccountDisclosure } from "./account-disclosure";
 import { Again } from "./state";

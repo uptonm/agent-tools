@@ -9,6 +9,7 @@ import {
 } from "@agent-tools/design-kit";
 import { latestDrain } from "../../../../db/drains";
 import { machineSlots } from "../../../../machines/capacity";
+import { workerMachinePage } from "../../../../machines/on-machines";
 import {
   availability,
   type WorkerPlaces,
@@ -25,7 +26,6 @@ import {
   stateOf,
   status,
 } from "../machine-display";
-import { workerMachinePage } from "../on-machines";
 import { HISTORY_MINUTES, resourceReadings } from "../resource-readings";
 import { Resources } from "../resources";
 import { WorkControls } from "../work-controls";

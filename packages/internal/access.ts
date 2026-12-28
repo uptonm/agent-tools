@@ -21,8 +21,10 @@ export const columnOf = ({ effect }: Pick<Tool, "effect">): Column =>
  */
 export type OwnPart =
   | "activity"
+  | "agents"
   | "approvals"
   | "artifacts"
+  | "connectors"
   | "graphite"
   | "machines"
   | "messages"

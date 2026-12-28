@@ -302,6 +302,14 @@ test("the status check names the team, and only hints at a missing permission", 
     warning:
       "Vercel may be missing permissions: Domains. Each needs at least Read. Agent Tools may not change these on Vercel: Deployments, Project Environment Variables. Tools that do need Read and write for them.",
   });
+  expect(await vercel.inspect?.(limited, new Set())).toMatchObject({
+    grants: [],
+    permissionHints: [
+      { label: "Domains", level: "read" },
+      { label: "Deployments", level: "read and write" },
+      { label: "Project Environment Variables", level: "read and write" },
+    ],
+  });
   expect(await vercel.status(connectedTo(WITHOUT_TEAM_NAME))).toEqual({
     team: "team_1",
     warning:

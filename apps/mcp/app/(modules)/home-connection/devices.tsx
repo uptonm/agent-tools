@@ -1,9 +1,9 @@
 import { Badge, ListRow } from "@agent-tools/design-kit";
+import type { Entry } from "../../../connectors/entries";
 import { TitledCard } from "../../../design/titled-card";
 import { ServiceTile } from "../../../services/service-tile";
 import { check } from "../connectors/check";
 import { pathOf } from "../connectors/draft";
-import type { Entry } from "../connectors/entries";
 import styles from "./overview.module.css";
 
 export async function readDevices(
